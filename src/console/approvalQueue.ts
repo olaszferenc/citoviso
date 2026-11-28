@@ -177,6 +177,48 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
   });
 }
 
+// ── The waiting list, cached (owner 2026-11-28: „ha rákattintok, menni kéne a következőre … a belső
+// navigálás is” lassú). Measured on citoviso-2 the same evening: listPendingApprovals() takes 4,5–6,4 s
+// with 453 leads under the chain's load, and the page paid it on every list click, twice on every
+// „Mehet” (POST + the next page), and once more per console page for the sidebar badge (navCounts).
+// The page and the badge now read ONE shared snapshot: younger than PENDING_FRESH_MS it is used as is,
+// older it is still used and a refresh starts in the background (one at a time), and with no snapshot
+// yet the first caller waits for it. A decision removes its lead from the snapshot at once, and a refresh
+// that STARTED before the decision cannot bring it back. The decision itself re-checks the row
+// (decideApproval: still held, still a chain note), so a stale snapshot can never send anything.
+const PENDING_FRESH_MS = 20_000;
+let pendingSnap: { readonly at: number; readonly items: readonly PendingApproval[] } | null = null;
+let pendingRun: Promise<readonly PendingApproval[]> | null = null;
+const decidedAt = new Map<string, number>();
+
+function refreshPending(): Promise<readonly PendingApproval[]> {
+  if (pendingRun) return pendingRun;
+  const started = Date.now();
+  pendingRun = listPendingApprovals()
+    .then((items) => {
+      for (const [id, t] of decidedAt) if (t < started - 60_000) decidedAt.delete(id);
+      const kept = items.filter((i) => !((decidedAt.get(i.leadId) ?? 0) >= started));
+      pendingSnap = { at: started, items: kept };
+      return kept;
+    })
+    .finally(() => {
+      pendingRun = null;
+    });
+  return pendingRun;
+}
+
+/** The waiting list for the page and the sidebar badge — the shared snapshot (see above). */
+export async function cachedPendingApprovals(): Promise<readonly PendingApproval[]> {
+  if (!pendingSnap) return refreshPending();
+  if (Date.now() - pendingSnap.at > PENDING_FRESH_MS) void refreshPending().catch(() => undefined);
+  return pendingSnap.items;
+}
+
+function dropDecided(leadId: string): void {
+  decidedAt.set(leadId, Date.now());
+  if (pendingSnap) pendingSnap = { at: pendingSnap.at, items: pendingSnap.items.filter((i) => i.leadId !== leadId) };
+}
+
 // Full-page picture of a mock (the right pane): rendered on this server with the same
 // Chromium the hero shots use, one at a time, cached per mock file version and width.
 const SHOT_DIR = path.resolve(process.cwd(), "sites/_approval-shots");
@@ -262,7 +304,10 @@ export async function decideApproval(leadId: string, approve: boolean, by: strin
     .where("status", "=", "held")
     .where("note", "in", [...CHAIN_WAIT_NOTES])
     .executeTakeFirst();
-  return Number(r.numUpdatedRows ?? 0) > 0;
+  const done = Number(r.numUpdatedRows ?? 0) > 0;
+  // Decided (or no longer waiting at all): either way it is not on the page any more.
+  dropDecided(leadId);
+  return done;
 }
 
 // ── The page (approved plan design-refs/console/messenger-felulet, owner 2026-11-08) ──
@@ -332,6 +377,17 @@ body:has(.aq-page) .con-main__in{max-width:none}
 .aq-empty{padding:40px;text-align:center;color:var(--citui-muted)}
 /* The filters hide rows with the hidden attribute; .aq-list a{display:block} would override it. */
 .aq-page [hidden]{display:none!important}
+/* Owner 2026-11-28 „a gombok megnyomása nincs is animálva”: every click shows at once that it is under way. */
+.aq-prog{position:fixed;top:0;left:0;right:0;height:3px;z-index:50;overflow:hidden;background:color-mix(in srgb,var(--citui-cyan-500) 20%,transparent);display:none}
+.aq-prog::after{content:"";position:absolute;top:0;bottom:0;width:30%;background:var(--citui-cyan-500);animation:aq-prog 1s ease-in-out infinite}
+@keyframes aq-prog{from{left:-30%}to{left:100%}}
+.aq-page.aq-going .aq-prog{display:block}
+.aq-page.aq-going .aq-main{opacity:.45;pointer-events:none;transition:opacity .12s}
+.aq .aq-btn:disabled{cursor:progress;opacity:.75}
+.aq .aq-btn.aq-run::before{content:"";display:inline-block;width:.8em;height:.8em;margin-right:8px;vertical-align:-1px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:aq-spin .7s linear infinite}
+@keyframes aq-spin{to{transform:rotate(360deg)}}
+.aq-list a.aq-gone{opacity:.4;text-decoration:line-through}
+.aq-pre{position:absolute;left:-10000px;top:0;width:1280px;height:900px;border:0;visibility:hidden}
 .aq-sub{font-size:.8rem;font-weight:500;color:var(--citui-muted);margin-left:6px}
 .aq-city{font-weight:600;color:var(--citui-ink)}
 .aq-search{display:inline-flex;gap:4px;align-items:center;font-size:.8rem;font-weight:700;padding:3px 10px;margin-left:8px;border:1px solid var(--citui-line-strong);border-radius:var(--citui-radius-pill);color:var(--citui-ink);text-decoration:none;vertical-align:middle}
@@ -379,6 +435,30 @@ const SCRIPT = `<script>
         else { fr.classList.toggle('m', b.getAttribute('data-w')==='390'); }
       });
     });
+  }
+  var page=document.querySelector('.aq-page');
+  function going(){ if(page) page.classList.add('aq-going'); }
+  document.querySelectorAll('.aq-act form').forEach(function(f){
+    f.addEventListener('submit',function(){
+      var b=f.querySelector('button'); going();
+      document.querySelectorAll('.aq-act button').forEach(function(x){ x.disabled=true; });
+      if(b){ b.classList.add('aq-run'); b.textContent=b.getAttribute('data-busy')||b.textContent; }
+      var on=document.querySelector('.aq-list a.on'); if(on) on.classList.add('aq-gone');
+    });
+  });
+  document.querySelectorAll('.aq-list a[data-f]').forEach(function(a){
+    a.addEventListener('click',function(e){
+      if(e.metaKey||e.ctrlKey||e.shiftKey||e.button) return;
+      document.querySelectorAll('.aq-list a.on').forEach(function(x){ x.classList.remove('on'); });
+      a.classList.add('on'); going();
+    });
+  });
+  window.addEventListener('pageshow',function(e){ if(e.persisted && page) location.reload(); });
+  // The next lead's site loads in the background, so its pictures are already here when it opens.
+  var nx=document.querySelector('.aq-main[data-next]');
+  if(fr && nx){
+    var pre=function(){ var p=document.createElement('iframe'); p.className='aq-pre'; p.setAttribute('aria-hidden','true'); p.tabIndex=-1; p.src='/mock/'+nx.getAttribute('data-next'); document.body.appendChild(p); };
+    if(fr.contentDocument && fr.contentDocument.readyState==='complete') setTimeout(pre,300); else fr.addEventListener('load',function(){ setTimeout(pre,300); },{once:true});
   }
   var list=document.querySelector('.aq-list'); if(!list) return;
   var rows=[].slice.call(list.querySelectorAll('a[data-f]'));
@@ -597,7 +677,7 @@ export function approvalPage(
     (ctx.letter ? `<a class="aq-golink" href="${esc(ownViewHref(ctx.letter.link))}" target="_blank" rel="noopener">${esc(T(lang, "Megkereső link megnyitása (nem számít kattintásnak)"))}</a>` : "") +
     `</div>`;
   const form = (approve: boolean) =>
-    `<form method="post" action="/jovahagyas/${esc(cur.leadId)}"><input type="hidden" name="d" value="${approve ? "mehet" : "nem"}"><button class="aq-btn ${approve ? "aq-yes" : "aq-no"}">${esc(approve ? T(lang, "Mehet") : T(lang, "Nem mehet ki"))}</button></form>`;
+    `<form method="post" action="/jovahagyas/${esc(cur.leadId)}"><input type="hidden" name="d" value="${approve ? "mehet" : "nem"}"><button class="aq-btn ${approve ? "aq-yes" : "aq-no"}" data-busy="${esc(T(lang, "Mentés…"))}">${esc(approve ? T(lang, "Mehet") : T(lang, "Nem mehet ki"))}</button></form>`;
   // Owner 2026-11-08: no recipient line, no reviewer note — the contacts as badges WITH the data,
   // so they can be checked at a glance (e.g. the e-mail badge reads info@szallas.hu).
   const head =
@@ -608,9 +688,11 @@ export function approvalPage(
     contactDataBadges(cur, lang) +
     // Owner 2026-11-25: „A messengeres rész kuka” — no channel ladder; the letter goes by e-mail.
     `<div class="aq-act">${form(true)}${form(false)}</div></div>`;
+  // The lead „Mehet” / „Nem mehet ki” opens next (the route's own pick: the one after it in the list).
+  const nextItem = items[items.findIndex((i) => i.leadId === cur.leadId) + 1] ?? null;
   const right =
-    `<div class="aq-main">${head}${copyPanel}${tabs}<div class="aq-view"><iframe class="aq-frame" title="${esc(cur.name)}" data-main="${esc(cur.mainId)}" src="/mock/${esc(cur.mainId)}"></iframe></div></div>`;
-  return layout(T(lang, "Jóváhagyás"), `${CSS}<div class="aq-page">${top}${flashHtml}<div class="aq">${left}${right}</div></div>${SCRIPT}`, {
+    `<div class="aq-main"${nextItem ? ` data-next="${esc(nextItem.mainId)}"` : ""}>${head}${copyPanel}${tabs}<div class="aq-view"><iframe class="aq-frame" title="${esc(cur.name)}" data-main="${esc(cur.mainId)}" src="/mock/${esc(cur.mainId)}"></iframe></div></div>`;
+  return layout(T(lang, "Jóváhagyás"), `${CSS}<div class="aq-page"><div class="aq-prog" aria-hidden="true"></div>${top}${flashHtml}<div class="aq">${left}${right}</div></div>${SCRIPT}`, {
     active: "/jovahagyas",
   });
 }

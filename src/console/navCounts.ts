@@ -27,7 +27,8 @@ export async function getNavNumbers(): Promise<NavNumbers> {  if (cache && Date.
     getDisabledModules(),
     countOpenReplies(),
     // Only what went through the whole chain counts (owner 2026-11-25) — the same list the page shows.
-    import("./approvalQueue.js").then((m) => m.listPendingApprovals()).then((l) => ({ n: l.length })),
+    // The page's own shared snapshot (approvalQueue.ts): computing it per console page cost 4,5–6,4 s (11-28).
+    import("./approvalQueue.js").then((m) => m.cachedPendingApprovals()).then((l) => ({ n: l.length })),
   ]);
   const value: NavNumbers = {
     players: Number(players?.n ?? 0),

@@ -408,8 +408,8 @@ import { pricingBody, pricingPage, mapPage, regionsPage } from "./views.js";
 import type { PricingEmbed } from "./pricingPage.js";
 import { duplicatesPage, helpPage } from "./views.js";
 import { testLogIndexPage, testLogPage } from "./testLogViews.js";
-import { approvalPage, approvalShot, decideApproval, listPendingApprovals, notSeenPage, selectedApproval, warmApprovalShots } from "./approvalQueue.js";
-import { approvalCopyPanel, approvalLetter, copyEditFromForm, saveApprovalCopy } from "./approvalCopy.js";
+import { approvalPage, approvalShot, cachedPendingApprovals, decideApproval, notSeenPage, selectedApproval } from "./approvalQueue.js";
+import { approvalCopyPanel, approvalView, copyEditFromForm, saveApprovalCopy, warmApprovalViews } from "./approvalCopy.js";
 import { findScenario, listScenarios, stepCount } from "../elek/fkParse.js";
 import { latestSaves, loadSave, persistSave } from "../elek/testLogStore.js";
 import { filterKbEntries, kbAssetPath, loadKbEntries, pickKbEntry, renderKbBody } from "../kb/kb.js";
@@ -2194,7 +2194,7 @@ async function handle(
     if (!op) return redirect(res, "/login");
     const { getMessengerConfig, notSeenList } = await import("../mms/messenger.js");
     const { fixLetterCounts } = await import("../outreach/fixLetter.js");
-    const [items, notSeen, cfg, fixCounts] = await Promise.all([listPendingApprovals(), notSeenList(), getMessengerConfig(), fixLetterCounts()]);
+    const [items, notSeen, cfg, fixCounts] = await Promise.all([cachedPendingApprovals(), notSeenList(), getMessengerConfig(), fixLetterCounts()]);
     // ADR-0508: the correction letter's tab (approved plan design-refs/console/javito-level)
     if (url.searchParams.get("tab") === "javito") {
       const { listFixLetters, fixLetterPreview, planReviewed } = await import("../outreach/fixLetter.js");
@@ -2216,9 +2216,13 @@ async function handle(
       const { requestPresence } = await import("../mms/messenger.js");
       await requestPresence(cur.mobile);
     }
-    const panel = cur ? await approvalCopyPanel(cur) : "";
-    const letter = cur ? await approvalLetter(cur) : null;
-    return send(res, 200, approvalPage(items, cur?.leadId ?? null, url.searchParams.get("ok") ?? "", panel, { cfg, notSeen: notSeen.length, letter, fix: fixCounts }));
+    // One draft build per lead, kept briefly; the next two leads are prepared meanwhile (owner 2026-11-28).
+    const view = cur ? await approvalView(cur) : { panel: "", letter: null };
+    if (cur) {
+      const at = items.findIndex((i) => i.leadId === cur.leadId);
+      warmApprovalViews(items.slice(at + 1, at + 3));
+    }
+    return send(res, 200, approvalPage(items, cur?.leadId ?? null, url.searchParams.get("ok") ?? "", view.panel, { cfg, notSeen: notSeen.length, letter: view.letter, fix: fixCounts }));
   }
   // POST /jovahagyas/javito/:id (d=mehet|nem) — the owner's decision on a correction letter, then the next waiting one.
   {
@@ -2243,7 +2247,7 @@ async function handle(
     if (m) {
       const op = await currentOperator(req);
       if (!op) return send(res, 401, "{}", "application/json");
-      const it = (await listPendingApprovals()).find((i) => i.leadId === m[1]);
+      const it = (await cachedPendingApprovals()).find((i) => i.leadId === m[1]);
       return send(res, 200, JSON.stringify({ channel: it ? it.channel.channel : null }), "application/json");
     }
   }
@@ -2303,7 +2307,7 @@ async function handle(
       const op = await currentOperator(req);
       if (!op) return redirect(res, "/login");
       const form = await readBody(req);
-      const items = await listPendingApprovals();
+      const items = await cachedPendingApprovals();
       const item = items.find((i) => i.leadId === m[1]);
       if (!item) return redirect(res, `/jovahagyas?ok=${encodeURIComponent(T(consoleLang(), "Ez a lead már nem vár jóváhagyásra."))}`);
       const input = form.get("a") === "reset" ? null : copyEditFromForm(form);
@@ -2332,7 +2336,8 @@ async function handle(
       if (!op) return redirect(res, "/login");
       const form = await readBody(req);
       const approve = form.get("d") === "mehet";
-      const before = await listPendingApprovals();
+      // The snapshot only picks the next lead; decideApproval re-checks the row itself.
+      const before = await cachedPendingApprovals();
       const idx = before.findIndex((i) => i.leadId === m[1]);
       const done = await decideApproval(m[1]!, approve, op.displayName || op.username);
       const next = before.filter((i) => i.leadId !== m[1])[Math.max(0, idx)] ?? null;
@@ -6557,6 +6562,9 @@ export const server = http.createServer((req, res) => {
 
 server.listen(PORT, () => {
   console.log(`Citoviso operátor-konzol → http://localhost:${PORT}`);
+  // The approval list's snapshot is built once at boot (read only), so the first page after a
+  // deploy does not wait the 4,5–6,4 s it takes (approvalQueue.ts, measured 2026-11-28).
+  void cachedPendingApprovals().catch(() => undefined);
 });
 
 // ADR-0036 boot-time sync: a deploy+restart applies Bábel's committed packs (the deployed

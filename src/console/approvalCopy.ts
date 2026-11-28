@@ -87,6 +87,53 @@ export async function approvalLetter(item: PendingApproval): Promise<{ prospectI
   return r.ok ? { prospectId: r.ctx.prospectId, link: r.ctx.base.draft.link } : null;
 }
 
+// The approval page's per-lead view (text panel + letter link), built from ONE loadContext and
+// kept briefly per lead, so the page does not build the same draft twice per request and the next
+// leads of the list can be prepared while the owner looks at the current one (owner 2026-11-28:
+// „ha rákattintok, menni kéne a következőre”). A saved wording drops the lead's entry.
+export type ApprovalView = { readonly panel: string; readonly letter: { readonly prospectId: string; readonly link: string } | null };
+const VIEW_TTL_MS = 5 * 60_000;
+const viewCache = new Map<string, { readonly at: number; readonly p: Promise<ApprovalView> }>();
+
+function viewKey(item: PendingApproval): string {
+  return `${item.leadId}:${item.mainId}:${consoleLang()}`;
+}
+
+async function buildView(item: PendingApproval): Promise<ApprovalView> {
+  let loaded: Loaded;
+  try {
+    loaded = await loadContext(item);
+  } catch (e) {
+    loaded = { ok: false, note: (e as Error).message };
+  }
+  return {
+    panel: await approvalCopyPanel(item, null, loaded),
+    letter: loaded.ok ? { prospectId: loaded.ctx.prospectId, link: loaded.ctx.base.draft.link } : null,
+  };
+}
+
+/** The lead's view, from the short cache or built now (a failed build is not kept). */
+export function approvalView(item: PendingApproval): Promise<ApprovalView> {
+  const key = viewKey(item);
+  const hit = viewCache.get(key);
+  if (hit && Date.now() - hit.at < VIEW_TTL_MS) return hit.p;
+  const p = buildView(item);
+  viewCache.set(key, { at: Date.now(), p });
+  p.catch(() => viewCache.delete(key));
+  for (const [k, v] of viewCache) if (Date.now() - v.at >= VIEW_TTL_MS) viewCache.delete(k);
+  return p;
+}
+
+/** Prepare the views of the leads the owner opens next, one after another in the background. */
+export function warmApprovalViews(items: readonly PendingApproval[]): void {
+  void items.reduce<Promise<unknown>>((chain, i) => chain.then(() => approvalView(i)).catch(() => undefined), Promise.resolve());
+}
+
+/** Forget a lead's view (its wording was saved or reset). */
+export function forgetApprovalView(leadId: string): void {
+  for (const k of viewCache.keys()) if (k.startsWith(`${leadId}:`)) viewCache.delete(k);
+}
+
 /** The save form's fields. */
 export function copyEditFromForm(form: URLSearchParams): CopyEditInput {
   const parts: Partial<Record<EditableMailPart, string>> = {};
@@ -102,6 +149,7 @@ export async function saveApprovalCopy(
 ): Promise<{ ok: true; message: string } | { ok: false; reasons: string[] }> {
   if (!input) {
     await storeCopyOverride(item.leadId, item.mainId, null);
+    forgetApprovalView(item.leadId);
     return { ok: true, message: T(consoleLang(), "visszaállítva a gépi szövegre") };
   }
   const loaded = await loadContext(item);
@@ -109,6 +157,7 @@ export async function saveApprovalCopy(
   const j = judgeCopyEdit(loaded.ctx.base, input, by);
   if (!j.ok) return j;
   const stored = await storeCopyOverride(item.leadId, item.mainId, j.override);
+  forgetApprovalView(item.leadId);
   const lang = consoleLang();
   if (!stored) return { ok: false, reasons: [T(lang, "Ez a lead már nem vár jóváhagyásra — a szöveg nem változott.")] };
   return {
@@ -208,13 +257,17 @@ const SCRIPT = (gsm: string, max: number) => `<script>
 export async function approvalCopyPanel(
   item: PendingApproval,
   posted: { input: CopyEditInput; reasons: string[] } | null = null,
+  preloaded: Loaded | null = null,
 ): Promise<string> {
   const lang = consoleLang();
   let loaded: Loaded;
-  try {
-    loaded = await loadContext(item);
-  } catch (e) {
-    loaded = { ok: false, note: (e as Error).message };
+  if (preloaded) loaded = preloaded;
+  else {
+    try {
+      loaded = await loadContext(item);
+    } catch (e) {
+      loaded = { ok: false, note: (e as Error).message };
+    }
   }
   const summary = `<summary>${esc(T(lang, "A megkeresés szövege"))}`;
   if (!loaded.ok) {
