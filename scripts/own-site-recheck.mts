@@ -14,10 +14,12 @@
  *   npx tsx scripts/own-site-recheck.mts --country HR                # DRY-RUN: mit venne le
  *   npx tsx scripts/own-site-recheck.mts --country HR --go           # levesz, mentéssel
  *   … --file ids.txt                                                 # csak ezek a leadek (soronként egy id)
- * Mentés (--go): <CIT_BACKUP_DIR | /opt/citoviso/backups | ./backups>/own-site-recheck-<ts>.jsonl — leadenként a teljes
+ * Mentés (--go): az első ÍRHATÓ hely: CIT_BACKUP_DIR | /opt/citoviso/backups/own-site-recheck | ~/backups | ./backups
+ * (a mentés helye a futás elején dől el; írható hely nélkül a --go semmit nem ír), fájl: own-site-recheck-<ts>.jsonl — leadenként a teljes
  * előző portalProfiles + material; visszaállítás: a sor `before` mezőit vissza kell írni a lead raw-jába.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { accessSync, appendFileSync, constants, mkdirSync, readFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { sql } from "kysely";
@@ -47,7 +49,19 @@ if (COUNTRY) q = q.where(sql<boolean>`upper(coalesce(raw->>'country','')) = ${CO
 const rows = await q.execute();
 
 await loadRegions(true);
-const dir = process.env.CIT_BACKUP_DIR ?? (existsSync("/opt/citoviso/backups") ? "/opt/citoviso/backups" : path.resolve("backups"));
+// The backup goes to the first WRITABLE place (prod 2026-11-28: /opt/citoviso/backups is root's, the citoviso user got
+// EACCES there): CIT_BACKUP_DIR, a subfolder of /opt/citoviso/backups, ~/backups, ./backups. Checked BEFORE any write —
+// a --go without a writable backup place writes nothing.
+const writable = (d: string): boolean => {
+  try { mkdirSync(d, { recursive: true }); accessSync(d, constants.W_OK); return true; } catch { return false; }
+};
+const dir = [process.env.CIT_BACKUP_DIR, "/opt/citoviso/backups/own-site-recheck", path.join(os.homedir(), "backups"), path.resolve("backups")]
+  .filter((d): d is string => !!d)
+  .find((d) => !GO || writable(d)) ?? "";
+if (GO && !dir) {
+  console.error("nincs írható mentési hely (CIT_BACKUP_DIR, /opt/citoviso/backups/own-site-recheck, ~/backups, ./backups) — semmi nem íródott"); // i18n-exempt: operator CLI
+  process.exit(2);
+}
 const backup = path.join(dir, `own-site-recheck-${new Date().toISOString().replace(/[:.]/g, "").slice(0, 15)}.jsonl`);
 const tally = { leads: rows.length, profiles: 0, kept: 0, removed: 0, readError: 0, stored: 0, photosRemoved: 0 };
 for (const row of rows) {
@@ -75,7 +89,6 @@ for (const row of rows) {
   tally.photosRemoved += drop.reduce((n, p) => n + p.photos.length, 0);
   for (const p of drop) console.log(`${GO ? "levéve" : "levenné"}  ${row.id}  ${lead.name}  ${p.url}  (${p.photos.length} kép)`); // i18n-exempt: operator log
   if (!GO) continue;
-  mkdirSync(dir, { recursive: true });
   appendFileSync(backup, JSON.stringify({ lead: row.id, at: new Date().toISOString(), removed: drop.map((p) => p.url), before: { portalProfiles: lead.portalProfiles, material: lead.material } }) + "\n");
   const keep = (lead.portalProfiles ?? []).filter((p) => !drop.includes(p));
   const after: QualifiedLead = { ...lead, portalProfiles: keep };
