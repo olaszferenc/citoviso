@@ -7,6 +7,7 @@
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
 - [2026-11-28_szervervaltas_contabo.md](2026-11-28_szervervaltas_contabo.md) — 2026-11-28 — Szerverváltás: az éles Hetznerről (CX23) a Contabo citoviso-2-re
+- [2026-11-28_production-koordinator-konverzios-fa.md](2026-11-28_production-koordinator-konverzios-fa.md) — 2026-11-28/29 — Production-koordinátor: konverziós fa, szerverváltás utáni élesítések, Codex-dizájn
 - [2026-11-28_poe-valaszjavaslat-mintak.md](2026-11-28_poe-valaszjavaslat-mintak.md) — 2026-11-28 — Poe válasz-javaslata: halott böngésző, szabványos előfizetés, tanulás a kiment válaszokból
 - [2026-11-28_mennyiseg-uj-gep.md](2026-11-28_mennyiseg-uj-gep.md) — 2026-11-28 — Mennyiség az új gépen (citoviso-2, 8 vCPU) + eszkalációs utánkövető elutasítóra
 - [2026-11-28_konverzios-fa-riport.md](2026-11-28_konverzios-fa-riport.md) — 2026-11-28 — Konverziós mechanizmusfa a Riportban (ADR-0510 felülete, SUB `cit0fe2afff`)
