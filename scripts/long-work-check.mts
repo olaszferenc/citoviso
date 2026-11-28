@@ -74,6 +74,7 @@ const ALLOW_BACKGROUND: Record<string, Record<string, string>> = {
     "p.finally": "the screenshot cache's in-flight dedupe cleanup",
     approvalShot: "approval-card screenshot (seconds, file cache) — lost on restart = rendered on the next view",
     warmApprovalShots: "the same screenshots pre-warmed",
+    refreshPending: "stale-while-revalidate of the waiting-list snapshot: one read-only query (~5 s), lost on restart = rebuilt by the next request",
   },
   "src/console/server.ts": {
     alertWebhookFailure: "one alert mail (rate-limited), not work",
@@ -81,6 +82,7 @@ const ALLOW_BACKGROUND: Record<string, Record<string, string>> = {
     startHeroShot: "hero PNG render 2–6 s, cache keyed by artifact id + file mtime (ADR-0203); a restart = the next page view restarts it",
     startOutreachPair: "modem pair: queue mode only inserts mms_outbox (the relay sends); other modes claim mms_sent_at BEFORE sending — never twice; the SMS half is finished by pairRepair",
     approvalShot: "approval-card screenshot (seconds, file cache)",
+    cachedPendingApprovals: "boot-time warm of the waiting-list snapshot: read only, seconds, rebuilt on demand",
   },
   "src/server/public.ts": {
     "(async": "boot-time language-pack sync: seconds, idempotent, re-runs at every boot",
