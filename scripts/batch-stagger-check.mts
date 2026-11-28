@@ -77,7 +77,7 @@ for (const [name, leaderJob] of [
 }
 if ((await runStaggered(0, () => Promise.resolve(1))).length !== 0) fail("0 tagú köteg nem üres eredmény");
 
-// ② wiring — the batch runs in the worker's generate job (ADR-XXXX: the console only enqueues)
+// ② wiring — the batch runs in the worker's generate job (ADR-0513: the console only enqueues)
 {
   const job = readFileSync(join(ROOT, "src/worker/jobs/generate.ts"), "utf8");
   if (!/runStaggered\(\s*todo\.length/.test(job)) {

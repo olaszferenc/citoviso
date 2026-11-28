@@ -5024,7 +5024,7 @@ export interface LeadFlash {
  */
 export interface GenerateState {
   readonly running: boolean;
-  /** ADR-XXXX: the job is in the worker's queue, not started yet (the band says „sorban vár”). */
+  /** ADR-0513: the job is in the worker's queue, not started yet (the band says „sorban vár”). */
   readonly queued?: boolean;
   /** epoch ms; `running` mellett kötelező, különben nincs mit visszaszámolni */
   readonly startedAt?: number | null;

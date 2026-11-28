@@ -1,5 +1,5 @@
 // long-work-check — a konzol és a public szerver CSAK rövid kérést szolgál ki; minden hosszú
-// munka bejegyzett feladat-fajta, a dolgozó végzi (ADR-XXXX, tulaj 2026-11-28: „minden hosszú
+// munka bejegyzett feladat-fajta, a dolgozó végzi (ADR-0513, tulaj 2026-11-28: „minden hosszú
 // munka a dolgozóba”; folytatja az ADR-0497-et).
 //
 // Miért: a konzol folyamatában futó hosszú munkát (felderítés, mock-generálás, szöveg-újraírás)
@@ -43,7 +43,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
 const SELF_TEST = process.argv.includes("--self-test");
-const LEGACY = "c3f6cafc"; // origin/main before ADR-XXXX: in-process generation + fire-and-forget recopy
+const LEGACY = "c3f6cafc"; // origin/main before ADR-0513: in-process generation + fire-and-forget recopy
 const ROOT = path.join(import.meta.dirname, "..");
 let failures = 0;
 function check(name: string, ok: boolean, detail?: unknown): void {
@@ -174,7 +174,7 @@ console.log("①–④ src/console/** és src/server/**: rövid kérés, hosszú
   const files = new Map<string, string>();
   for (const f of [...walk("src/console"), ...walk("src/server")]) files.set(f, read(f));
   if (SELF_TEST) {
-    // the old console (before ADR-XXXX) + synthetic bad patterns
+    // the old console (before ADR-0513) + synthetic bad patterns
     files.set("src/console/server.ts", legacy("src/console/server.ts"));
     files.set("src/console/zz-bad-spawn.ts", 'import { spawn } from "node:child_process";\nspawn(process.execPath, ["src/scraper/run.ts"]);\n');
     files.set("src/server/zz-bad-bg.ts", "export function go(id: string) {\n  void longThing(id);\n  startHeroShot(id);\n}\nconst runningJobs = new Map<string, number>();\n");

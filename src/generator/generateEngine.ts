@@ -308,7 +308,7 @@ export interface GenerateOpts {
   /** A futó szakasz jelentése a hívónak — ebből tudja a konzol, hol tart a munka. */
   onStage?: (stage: GenStageKey) => void;
   /**
-   * ADR-XXXX: the worker's generate job passes the artifact id it DERIVED from (job, template),
+   * ADR-0513: the worker's generate job passes the artifact id it DERIVED from (job, template),
    * so an interrupted unit re-renders onto the same id and file instead of making a second mock.
    * Stored as inputs.workJob too (audit: which queued job made this mock). Absent = a fresh id.
    */

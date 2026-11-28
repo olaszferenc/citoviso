@@ -78,7 +78,7 @@ function reCopyRecipe(recipe: Recipe, copy: EditorialCopy): Recipe {
 export async function recopyArtifact(
   artifactId: string,
   curatorPrompt?: string,
-  // ADR-XXXX: the worker's recopy job stamps itself into the row (inputs.recopyJob) in the same
+  // ADR-0513: the worker's recopy job stamps itself into the row (inputs.recopyJob) in the same
   // UPDATE — a resumed job that finds its own stamp knows the rewrite is already done.
   opts: { workJob?: string } = {},
 ): Promise<RecopyResult> {
@@ -271,7 +271,7 @@ async function recopyInner(artifactId: string, curatorPrompt?: string, workJob?:
   });
   // http-s fotó a https-es mockon nem jelenik meg (ADR-0341): https-emelés vagy saját proxy.
   const secured = await secureMockPhotos(html, String(row.id), (nextSiteData.photos ?? []).map((p) => p.url), row.lead_id);
-  // ⛔ ADR-XXXX: the file is NOT written here any more. It used to be overwritten first and the
+  // ⛔ ADR-0513: the file is NOT written here any more. It used to be overwritten first and the
   // row updated a minute later (after the factuality gate's AI call) — a restart in between left
   // the new words on the page under the OLD recipe and verdicts. Now everything is judged first,
   // and file + row switch together in commitRecopy (temp file → DB commit → rename).
@@ -324,7 +324,7 @@ async function recopyInner(artifactId: string, curatorPrompt?: string, workJob?:
   };
 }
 
-// ── File + DB in one step (ADR-XXXX) ────────────────────────────────────────────────────────
+// ── File + DB in one step (ADR-0513) ────────────────────────────────────────────────────────
 //
 // A file and a row cannot share one transaction, so the order makes the DB the commit point:
 //   1. the new page goes to a TEMP file next to the mock;

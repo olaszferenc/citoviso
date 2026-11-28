@@ -21,7 +21,7 @@ export interface ScrapePayload {
   readonly attempt?: number;
 }
 
-/** A mock generation (ADR-XXXX): the lead, the picked templates, the run's options and who asked. */
+/** A mock generation (ADR-0513): the lead, the picked templates, the run's options and who asked. */
 export interface GeneratePayload {
   readonly lead: string;
   readonly templates: readonly (string | null)[];
@@ -32,7 +32,7 @@ export interface GeneratePayload {
   readonly probe?: string | null;
 }
 
-/** A mock's text rewrite (ADR-XXXX). */
+/** A mock's text rewrite (ADR-0513). */
 export interface RecopyPayload {
   readonly artifact: string;
   readonly lead: string;

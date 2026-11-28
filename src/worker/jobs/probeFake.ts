@@ -1,4 +1,4 @@
-// The restart probe's stand-in engine (scripts/work-restart-probe.mts; ADR-XXXX). The probe has
+// The restart probe's stand-in engine (scripts/work-restart-probe.mts; ADR-0513). The probe has
 // to kill a REAL generate / recopy job child mid-unit — the job scripts, the derived ids, the
 // resume, the temp-file commit — without paying for AI calls and without touching a real lead.
 //

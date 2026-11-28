@@ -463,7 +463,7 @@ import { getRevenueReport, REVENUE_HORIZONS, type RevenueHorizon } from "./reven
 const PORT = Number(process.env.CONSOLE_PORT ?? "4600");
 
 /**
- * A lead's mock generation — ⛔ ADR-XXXX (tulaj 2026-11-28: „minden hosszú munka a dolgozóba”):
+ * A lead's mock generation — ⛔ ADR-0513 (tulaj 2026-11-28: „minden hosszú munka a dolgozóba”):
  * the console NO LONGER runs it. It used to be an in-process background run with its state in
  * two Maps of this process (`generating`, `generateOutcome`): every console restart — each
  * deploy — killed the run AND forgot it, so the curator saw neither the mock nor a reason.
@@ -539,7 +539,7 @@ async function enqueueGenerate(
 }
 
 /**
- * A mock's text rewrite — ⛔ ADR-XXXX: a `recopy` job of the worker, no longer a fire-and-forget
+ * A mock's text rewrite — ⛔ ADR-0513: a `recopy` job of the worker, no longer a fire-and-forget
  * promise of this process. The old in-memory `recopying` Map had to EXPIRE because an entry once
  * wedged and muted the button for good (2026-09-07, „hiába nyomom … semmi nem történik”); the
  * queue's live key cannot wedge: a job is queued, running, interrupted (continued by itself) or
@@ -3647,7 +3647,7 @@ async function handle(
       ),
     );
   }
-  // POST /lead/:id/generate — ENQUEUE (ADR-XXXX): the worker runs the generation (~1-2 min per
+  // POST /lead/:id/generate — ENQUEUE (ADR-0513): the worker runs the generation (~1-2 min per
   // template), the lead page reads the job's state from the DB. Redirect immediately.
   const genMatch = /^\/lead\/([0-9a-f-]{36})\/generate$/i.exec(path);
   if (method === "POST" && genMatch) {
@@ -3980,7 +3980,7 @@ async function handle(
       flash = "Nincs ilyen mock-artefaktum.";
     } else {
       const op = operatorActor(await currentOperator(req));
-      // ADR-XXXX: the worker rewrites (src/worker/jobs/recopy.ts) — file and DB switch together.
+      // ADR-0513: the worker rewrites (src/worker/jobs/recopy.ts) — file and DB switch together.
       const job = await enqueueRecopy(id, owner.lead_id, prompt ?? null, op);
       if (job) {
         await logArtifactActivity(id, "ls-mocks", "mock.recopy", op);

@@ -15,7 +15,7 @@
 #           long jobs run in the separate worker (citoviso-worker); the deploy only SIGNALS
 #           (marker before the code swap), and AFTER the restart it VERIFIES that the worker is
 #           alive and the interrupted work was taken over (or still finishing its step) — else red;
-#           EVERY job kind (ADR-XXXX: scrape, scout, mock generation, text rewrite — src/worker/kinds.ts);
+#           EVERY job kind (ADR-0513: scrape, scout, mock generation, text rewrite — src/worker/kinds.ts);
 #   GATE 6  systemd-időzítők: a cél-commit deploy/systemd/targets.json-jának MINDEN prod
 #           időzítője telepítve (éles alakra renderelve), engedélyezve ÉS futva — visszamérve;
 #           élesen futó, nem-deklarált időzítő is bukás. Nincs kapcsoló, ami átugorja.
@@ -403,7 +403,7 @@ scrape_gate() { # $1 = hol tartunk — TÁJÉKOZTAT, nem blokkol
   echo "── GATE 4 ($1) — éles munka fut (a deploy NEM vár rá; a kódcsere előtt jelez, a futó darab az adaghatáron megáll, a restart után a dolgozó folytatja):"
   echo "$live" | sed 's/^/     · /'
 }
-work_gate() { # $1 = hol tartunk — TÁJÉKOZTAT: a dolgozó élő jobjai fajtánként (ADR-XXXX)
+work_gate() { # $1 = hol tartunk — TÁJÉKOZTAT: a dolgozó élő jobjai fajtánként (ADR-0513)
   local live
   live="$($SSH "sudo -u citoviso psql -d citoviso -t -A -F' ' -c \"SELECT kind, status, count(*) FROM work_job WHERE status IN ('queued','running','interrupted') GROUP BY 1,2 ORDER BY 1,2\"" </dev/null 2>/dev/null || true)"
   [ -n "$live" ] || return 0
@@ -433,7 +433,7 @@ worker_continue_check() {
   echo "── GATE 4 — visszaigazolás a restart után (dolgozó él + átállt + a munka folytatódott; max ${wait}s)…"
   for i in $(seq 1 $(( (wait + 4) / 5 ))); do
     st="$($SSH "sudo -u citoviso psql -d citoviso -t -A -F'|' -c \"SELECT coalesce(code_sha,''), draining, coalesce(current_job::text,'') FROM worker_state WHERE name='main' AND beat_at > now() - interval '30 seconds'\"" </dev/null || true)"
-    # EVERY job kind (ADR-XXXX: scrape, scout, generate, recopy — src/worker/kinds.ts): a worker job
+    # EVERY job kind (ADR-0513: scrape, scout, generate, recopy — src/worker/kinds.ts): a worker job
     # still `interrupted` is not taken over yet; an ssh-started run with a spec not yet resumed either.
     pending="$($SSH "sudo -u citoviso psql -d citoviso -t -A -c \"SELECT (SELECT count(*) FROM scrape_run WHERE job IS NOT NULL AND status='failed' AND stats->>'interrupted'='true' AND resumed_at IS NULL AND finished_at >= '$SIGNAL_AT'::timestamptz) + (SELECT count(*) FROM work_job WHERE status='interrupted' AND finished_at >= '$SIGNAL_AT'::timestamptz)\"" </dev/null || echo '?')"
     IFS='|' read -r sha draining cur <<<"$st"

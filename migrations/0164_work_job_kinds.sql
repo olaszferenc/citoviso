@@ -1,4 +1,4 @@
--- ADR-XXXX (tulaj 2026-11-28: minden hosszú munka a dolgozóba): the work queue (0159, ADR-0497)
+-- ADR-0513 (tulaj 2026-11-28: minden hosszú munka a dolgozóba): the work queue (0159, ADR-0497)
 -- carries every long job kind of the console, not only the felderítés / scrape.
 --   generate — a lead's mock generation (unit = one template; the artifact id is derived from
 --              the job + template, so a resumed unit overwrites its own file and never makes a

@@ -1,4 +1,4 @@
-## ADR-XXXX — Minden hosszú munka a dolgozóba: a konzol és a public szerver csak rövid kérést szolgál ki
+## ADR-0513 — Minden hosszú munka a dolgozóba: a konzol és a public szerver csak rövid kérést szolgál ki
 
 - **Dátum:** 2026-11-28
 - **Státusz:** elfogadva — tulaj IGEN (11-28, a koordinátor `citd231e4fd` briefje: `~/rc-briefs/minden-hosszu-munka-dolgozoba-20261128.md`). Folytatja az ADR-0497-et (felderítés / scrape a dolgozóban).

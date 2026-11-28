@@ -1,5 +1,5 @@
 // work-restart-probe — does EVERY long job kind survive what a deploy (and worse) does to it?
-// (ADR-XXXX, tulaj 2026-11-28: „minden hosszú munka a dolgozóba”; the scout/scrape kinds have
+// (ADR-0513, tulaj 2026-11-28: „minden hosszú munka a dolgozóba”; the scout/scrape kinds have
 // their own probe since ADR-0497: scripts/scrape-restart-probe.mts — `--kind scout` runs it.)
 //
 // Dev machine only (the shared dev DB; the fő fa console :4600 for the console scenario). A

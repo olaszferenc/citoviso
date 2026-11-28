@@ -1,4 +1,4 @@
-// The worker's mock-generation job (kind `generate`, src/worker/kinds.ts; ADR-XXXX, tulaj
+// The worker's mock-generation job (kind `generate`, src/worker/kinds.ts; ADR-0513, tulaj
 // 2026-11-28: „minden hosszú munka a dolgozóba”). It used to be the console's in-process
 // background run (startGenerateRun): a console restart — every deploy — killed it, and its
 // state (a Map in the console's memory) died with it, so the curator saw neither the mock nor

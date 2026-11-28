@@ -1,4 +1,4 @@
-// The worker's text-rewrite job (kind `recopy`, src/worker/kinds.ts; ADR-XXXX, tulaj 2026-11-28).
+// The worker's text-rewrite job (kind `recopy`, src/worker/kinds.ts; ADR-0513, tulaj 2026-11-28).
 // It used to be a fire-and-forget promise of the console (`void recopyArtifact(…)`): a console
 // restart killed it between the file write and the row update, and the page carried new words
 // under the old recipe and verdicts.

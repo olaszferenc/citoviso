@@ -1,4 +1,4 @@
-// The registry of the long job kinds (ADR-XXXX, tulaj 2026-11-28: „minden hosszú munka a
+// The registry of the long job kinds (ADR-0513, tulaj 2026-11-28: „minden hosszú munka a
 // dolgozóba”; continues ADR-0497). The console and the public server serve SHORT requests only:
 // anything that takes more than a few seconds is a kind declared here, enqueued into work_job and
 // run by the separate worker (src/worker/main.ts) as its own child process.

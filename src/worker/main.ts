@@ -4,7 +4,7 @@
 // The console only enqueues (work_job) and reads; this process claims a job and runs it as a
 // child (`node --import tsx <the kind's script> …`, src/worker/kinds.ts — the child IS the
 // script's process, so a signal reaches the code that handles it, not an npx wrapper). One job
-// at a time PER LANE (ADR-XXXX): the scrape lane (felderítés / scrape) and the mock lane
+// at a time PER LANE (ADR-0513): the scrape lane (felderítés / scrape) and the mock lane
 // (generation / text rewrite) run side by side, so a long scrape never holds a mock back.
 //
 // The deploy only SIGNALS (deploy-prod.sh writes the marker, jobSpec.deployMarkerPath): from

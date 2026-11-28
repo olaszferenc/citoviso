@@ -80,7 +80,7 @@ for (const [rel, fn] of Object.entries(ENTRY)) {
     const block = at < 0 ? "" : server.slice(at, at + 4000);
     const ask = block.indexOf("mockSpendToday()");
     // Both generate routes enqueue through enqueueGenerate, the rewrite through enqueueRecopy
-    // (ADR-XXXX: the worker runs them) — the ceiling is asked BEFORE the job is queued.
+    // (ADR-0513: the worker runs them) — the ceiling is asked BEFORE the job is queued.
     const run = block.indexOf(route === "recopy" ? "enqueueRecopy(" : "enqueueGenerate(");
     if (ask < 0 || run < 0 || ask > run) {
       fail(`src/console/server.ts: a(z) ${route} útvonal nem a futás ELŐTT kérdezi a napi plafont.`);

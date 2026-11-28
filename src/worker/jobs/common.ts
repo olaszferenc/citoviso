@@ -1,4 +1,4 @@
-// Shared bits of the worker's job children (src/worker/jobs/*, ADR-XXXX).
+// Shared bits of the worker's job children (src/worker/jobs/*, ADR-0513).
 
 import { createHash } from "node:crypto";
 import { db } from "../../db/client.js";
