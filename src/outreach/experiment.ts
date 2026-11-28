@@ -244,8 +244,14 @@ export function controlAlertVerdict(s: GuardInput, cfg: ExperimentSettings): str
   return null;
 }
 
-/** A complaint-worded reply (no feedback loop exists; the reply text is the signal we have). */
-export const COMPLAINT_PATTERN = /\bspam|zaklat|feljelent|panasz|NAIH|adatvédelmi hatóság|jogi lépés/i;
+/**
+ * A complaint-worded reply (no feedback loop exists; the reply text is the signal we have). A complaint ABOUT US: lodging
+ * one („panaszt teszek/nyújtok be”, „panasszal élek”, „bejelentést teszek”), spam, harassment, a report, the data-protection
+ * authority, legal steps. The writer's own ailments or troubles („panaszaim”, „panaszom”, „panaszaimmal terheltem” — the
+ * 11-26 bereavement reply) and „nem panaszkodhatunk” (= all is well) are not a complaint. Also used as a Postgres regex
+ * (the leading \b is stripped there), so no lookaround.
+ */
+export const COMPLAINT_PATTERN = /\bspam|zaklat|feljelent|panaszt(\s|$|[.,!?;])|panasszal|bejelentést tesz|NAIH|adatvédelmi hatóság|jogi lépés/i;
 
 /** Fill {name} / {city} / {price} / {offerPrice}; null when a placeholder has no value (the variant does not apply to this lead). */
 export function renderTemplate(

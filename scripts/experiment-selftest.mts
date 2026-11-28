@@ -114,6 +114,8 @@ console.log("④ őr");
   check("kontroll 2,5% → riaszt", controlAlertVerdict({ sends: 400, unsubs: 10, complaints: 0 }, cfg) !== null);
   check("panasz-minta: „ez spam, ne zaklassanak”", COMPLAINT_PATTERN.test("Ez spam, ne zaklassanak"));
   check("panasz-minta nem jelez egy sima elutasításra", !COMPLAINT_PATTERN.test("Köszönöm, nem érdekel, van honlapunk."));
+  check("panasz-minta: a ránk tett panasz jelez (panaszt teszek · panasszal élek · bejelentést teszek · NAIH)", ["Panaszt teszek a hatóságnál.", "Panasszal élek az önök levele miatt", "Bejelentést teszek, ha nem hagyják abba", "Továbbítom a NAIH-nak", "Panaszt nyújtok be!"].every((t) => COMPLAINT_PATTERN.test(t)));
+  check("panasz-minta: a saját testi/élethelyzeti panasz és a „nem panaszkodhatunk” nem jelez (11-26 gyászos válasz)", ["Elnézést, hogy a panaszaimmal terheltem.", "Sok a panaszom mostanában, beteg vagyok.", "Nem panaszkodhatunk, telt házunk van.", "A vendégeknek sosem volt panasza."].every((t) => !COMPLAINT_PATTERN.test(t)));
 }
 
 console.log("⑤ levélnyitás-osztályozás");
