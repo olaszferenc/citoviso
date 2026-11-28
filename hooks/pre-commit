@@ -3238,6 +3238,18 @@ if [ -f scripts/work-queue-check.mts ] && \
   npx tsx scripts/work-queue-check.mts >"$GATE_LOG" || gate_failed
   npx tsx scripts/work-queue-check.mts --self-test >"$GATE_LOG" || gate_failed
 fi
+# long-work-check (`_planning/decisions/*-minden-hosszu-munka-a-dolgozoba*`, tulaj 2026-11-28): a konzol és a public
+# szerver CSAK rövid kérést szolgál ki — src/console/** és src/server/** alatt nincs child_process, nincs
+# hosszú-munka függvény, nincs elengedett háttér-hívás és memóriás futás-állapot a szűk, indokolt ALLOW-listán
+# kívül; minden hosszú munka bejegyzett feladat-fajta (src/worker/kinds.ts: egység, kulcs, folytatás,
+# mellékhatások okkal), a recopy fájl+DB együtt vált, a generálás egysége idempotens. Mindig fut (~1 s):
+# a konzol bármely fájlja hozhat új hosszú munkát. Önteszt a régi mintán (in-process startGenerateRun,
+# void recopyArtifact) → piros.
+if [ -f scripts/long-work-check.mts ]; then
+  echo "[pre-commit] long-work-check (minden hosszú munka a dolgozóban)…"
+  npx tsx scripts/long-work-check.mts >"$GATE_LOG" || gate_failed
+  npx tsx scripts/long-work-check.mts --self-test >"$GATE_LOG" || gate_failed
+fi
 if [ -f scripts/room-card-overflow-check.mts ] && \
    changed_files | grep -qE '^src/engine/render\.ts$|^src/engine/templates/|^assets/runtime/cit-modules\.css$|^scripts/room-card-overflow-check'; then
   echo "[pre-commit] room-card-overflow-check (a szoba-kártya képe nem takarja a szöveget)…"

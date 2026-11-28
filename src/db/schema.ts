@@ -54,7 +54,7 @@ export interface ScrapeRunTable {
 /** The separate worker's job queue (0159, src/worker/). The console only enqueues and reads. */
 export interface WorkJobTable {
   id: Generated<string>;
-  kind: "scrape" | "scout";
+  kind: "scrape" | "scout" | "generate" | "recopy";
   payload: JSONColumnType<Record<string, unknown>>;
   dedupe_key: string | null;
   status: Generated<"queued" | "running" | "done" | "failed" | "interrupted">;
@@ -67,6 +67,8 @@ export interface WorkJobTable {
   exit_code: number | null;
   error: string | null;
   log: JSONColumnType<string[], string | undefined, string>;
+  /** 0164: the job's live state for the console (stage, done/total, artifacts, outcome). */
+  progress: ColumnType<Record<string, unknown> | null, string | null | undefined, string | null>;
 }
 
 /** The worker's life sign (0159) — what the deploy's GATE 4 measures after the restart. */

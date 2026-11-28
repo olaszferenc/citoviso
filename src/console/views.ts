@@ -5024,6 +5024,8 @@ export interface LeadFlash {
  */
 export interface GenerateState {
   readonly running: boolean;
+  /** ADR-XXXX: the job is in the worker's queue, not started yet (the band says „sorban vár”). */
+  readonly queued?: boolean;
   /** epoch ms; `running` mellett kötelező, különben nincs mit visszaszámolni */
   readonly startedAt?: number | null;
   /** A MOTOR által jelentett, most futó szakasz (FK-003b L03) — valós jel, nem animáció. */
@@ -6574,10 +6576,10 @@ export function leadPage(
    */
   const runBand = gen.running
     ? `<div class="con-runbar">
-         <span class="con-run-pill"><span class="dot"></span><b>${T(lang, "Mock generálása fut")}</b></span>
+         <span class="con-run-pill"><span class="dot"></span><b>${gen.queued ? T(lang, "Mock generálása sorban vár") : T(lang, "Mock generálása fut")}</b></span>
          <span class="con-run-t" data-cit-elapsed="${gen.startedAt ?? ""}">0:00</span>
          ${progress ? `<span class="con-run-stage">${esc(progress)}</span>` : ""}
-         <span class="con-runbar__mut">${T(lang, "~1-2 perc — a lap magától frissül")}</span>
+         <span class="con-runbar__mut">${gen.queued ? T(lang, "a dolgozó hamarosan indítja — a lap magától frissül") : T(lang, "~1-2 perc — a lap magától frissül")}</span>
        </div>`
     : gen.outcome && !gen.outcome.ok
       ? `<div class="con-runbar bad">${ic("alert", 15)}<span>${esc(gen.outcome.message)}</span>${

@@ -15,6 +15,7 @@
 #           long jobs run in the separate worker (citoviso-worker); the deploy only SIGNALS
 #           (marker before the code swap), and AFTER the restart it VERIFIES that the worker is
 #           alive and the interrupted work was taken over (or still finishing its step) — else red;
+#           EVERY job kind (ADR-XXXX: scrape, scout, mock generation, text rewrite — src/worker/kinds.ts);
 #   GATE 6  systemd-időzítők: a cél-commit deploy/systemd/targets.json-jának MINDEN prod
 #           időzítője telepítve (éles alakra renderelve), engedélyezve ÉS futva — visszamérve;
 #           élesen futó, nem-deklarált időzítő is bukás. Nincs kapcsoló, ami átugorja.
@@ -402,6 +403,13 @@ scrape_gate() { # $1 = hol tartunk — TÁJÉKOZTAT, nem blokkol
   echo "── GATE 4 ($1) — éles munka fut (a deploy NEM vár rá; a kódcsere előtt jelez, a futó darab az adaghatáron megáll, a restart után a dolgozó folytatja):"
   echo "$live" | sed 's/^/     · /'
 }
+work_gate() { # $1 = hol tartunk — TÁJÉKOZTAT: a dolgozó élő jobjai fajtánként (ADR-XXXX)
+  local live
+  live="$($SSH "sudo -u citoviso psql -d citoviso -t -A -F' ' -c \"SELECT kind, status, count(*) FROM work_job WHERE status IN ('queued','running','interrupted') GROUP BY 1,2 ORDER BY 1,2\"" </dev/null 2>/dev/null || true)"
+  [ -n "$live" ] || return 0
+  echo "── GATE 4 ($1) — a dolgozó élő jobjai (a deploy NEM vár rájuk; egységhatáron állnak meg, a restart után folytatódnak):"
+  echo "$live" | sed 's/^/     · /'
+}
 # A jelzés: a kódcsere (checkout, npm install, migráció) ELŐTT. Nem vár semmire.
 deploy_signal() {
   [ -n "$MARKER_SET" ] && return 0
@@ -425,7 +433,9 @@ worker_continue_check() {
   echo "── GATE 4 — visszaigazolás a restart után (dolgozó él + átállt + a munka folytatódott; max ${wait}s)…"
   for i in $(seq 1 $(( (wait + 4) / 5 ))); do
     st="$($SSH "sudo -u citoviso psql -d citoviso -t -A -F'|' -c \"SELECT coalesce(code_sha,''), draining, coalesce(current_job::text,'') FROM worker_state WHERE name='main' AND beat_at > now() - interval '30 seconds'\"" </dev/null || true)"
-    pending="$($SSH "sudo -u citoviso psql -d citoviso -t -A -c \"SELECT count(*) FROM scrape_run WHERE job IS NOT NULL AND status='failed' AND stats->>'interrupted'='true' AND resumed_at IS NULL AND finished_at >= '$SIGNAL_AT'::timestamptz\"" </dev/null || echo '?')"
+    # EVERY job kind (ADR-XXXX: scrape, scout, generate, recopy — src/worker/kinds.ts): a worker job
+    # still `interrupted` is not taken over yet; an ssh-started run with a spec not yet resumed either.
+    pending="$($SSH "sudo -u citoviso psql -d citoviso -t -A -c \"SELECT (SELECT count(*) FROM scrape_run WHERE job IS NOT NULL AND status='failed' AND stats->>'interrupted'='true' AND resumed_at IS NULL AND finished_at >= '$SIGNAL_AT'::timestamptz) + (SELECT count(*) FROM work_job WHERE status='interrupted' AND finished_at >= '$SIGNAL_AT'::timestamptz)\"" </dev/null || echo '?')"
     IFS='|' read -r sha draining cur <<<"$st"
     if [ -n "$st" ] && [ "$sha" = "$SHA" ] && [ "$pending" = "0" ]; then
       echo "     ✓ a dolgozó él, az új kódon fut ($SHA), minden megszakadt munkát átvett (${i}×5s)"
@@ -441,10 +451,16 @@ worker_continue_check() {
   [ -n "$st" ] || fail "GATE 4: a dolgozó ${wait}s alatt sem igazolta, hogy él és átvette a munkát (worker_state 'main' / várakozó megszakadt futás: $pending) — journalctl -u citoviso-worker"
   lost="$($SSH "sudo -u citoviso psql -d citoviso -t -A -c \"SELECT count(*) FROM scrape_run WHERE job IS NOT NULL AND status='failed' AND stats->>'interrupted'='true' AND finished_at >= '$SIGNAL_AT'::timestamptz AND job->>'resumeOutcome' IN ('gave-up','not-resumable')\"" </dev/null || echo 0)"
   [ "$lost" = "0" ] || fail "GATE 4: $lost megszakadt futást a dolgozó NEM indított újra (gave-up / not-resumable) — nézd meg: scrape_run.job->>'resumeOutcome'"
+  lost="$($SSH "sudo -u citoviso psql -d citoviso -t -A -c \"SELECT count(*) FROM work_job WHERE status='failed' AND error='folytatás: gave-up' AND finished_at >= '$SIGNAL_AT'::timestamptz\"" </dev/null || echo 0)"
+  [ "$lost" = "0" ] || fail "GATE 4: $lost megszakadt jobot a dolgozó feladott (MAX_RESUME_ATTEMPTS) — nézd meg: work_job.error / log"
+  # What the worker carries over the deploy, per kind (info): queued / running / continued.
+  $SSH "sudo -u citoviso psql -d citoviso -t -A -F' ' -c \"SELECT kind, status, count(*) FROM work_job WHERE status IN ('queued','running','interrupted') OR finished_at >= '$SIGNAL_AT'::timestamptz GROUP BY 1,2 ORDER BY 1,2\"" </dev/null 2>/dev/null \
+    | sed 's/^/     · /' || true
   legacy="$($SSH "sudo -u citoviso psql -d citoviso -t -A -c \"SELECT count(*) FROM scrape_run WHERE job IS NULL AND status='failed' AND stats->>'interrupted'='true' AND finished_at >= '$SIGNAL_AT'::timestamptz\"" </dev/null || echo 0)"
   [ "$legacy" = "0" ] || echo "     ⚠️  $legacy RÉGI KÓDÚ (job-leírás nélküli) futás szakadt meg — azt csak az átállás előtti kód indította; a csempe 10 perc múlva újra nyílik"
 }
 scrape_gate "deploy eleje"
+work_gate "deploy eleje"
 
 # Current prod version (first sync: no .git yet).
 # Read as the app owner: on citoviso-2 (2026-11-28) root gets "dubious ownership" for the

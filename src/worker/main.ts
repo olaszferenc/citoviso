@@ -2,8 +2,10 @@
 // prioritást élvez”; deploy/systemd/citoviso-worker.service).
 //
 // The console only enqueues (work_job) and reads; this process claims a job and runs it as a
-// child (`node --import tsx src/scraper/run.ts …` — the child IS the run.ts process, so a
-// signal reaches the code that handles it, not an npx wrapper). One job at a time.
+// child (`node --import tsx <the kind's script> …`, src/worker/kinds.ts — the child IS the
+// script's process, so a signal reaches the code that handles it, not an npx wrapper). One job
+// at a time PER LANE (ADR-XXXX): the scrape lane (felderítés / scrape) and the mock lane
+// (generation / text rewrite) run side by side, so a long scrape never holds a mock back.
 //
 // The deploy only SIGNALS (deploy-prod.sh writes the marker, jobSpec.deployMarkerPath): from
 // then on no new job starts, the running child stops by itself at its next unit boundary
@@ -21,7 +23,8 @@ import path from "node:path";
 import { db } from "../db/client.js";
 import { reopenScoutTile } from "../scout/store.js";
 import { ATTEMPT_ENV, RESUME_OF_ENV, WORK_JOB_ENV, deployInProgress, wasInterrupted } from "../scraper/jobSpec.js";
-import { beatWork, claimNextWork, finishWork, releaseOrphanedWork, type ScrapePayload } from "./queue.js";
+import { WORK_KINDS, kindsOfLane, laneOf, type WorkKind, type WorkLane } from "./kinds.js";
+import { beatWork, claimNextWork, finishWork, releaseOrphanedWork, type ClaimedJob } from "./queue.js";
 import { resumeInterrupted } from "./resume.js";
 
 const NAME = process.env.CIT_WORKER_NAME || "main";
@@ -40,14 +43,17 @@ try {
 
 interface Running {
   readonly id: string;
-  readonly kind: "scrape" | "scout";
-  readonly payload: ScrapePayload;
+  readonly kind: WorkKind;
+  readonly payload: ClaimedJob["payload"];
   readonly child: ChildProcess;
   readonly log: string[];
   readonly done: Promise<void>;
 }
 
-let current: Running | null = null;
+const LANES: readonly WorkLane[] = ["scrape", "mock"];
+/** The running job of each lane. */
+const running = new Map<WorkLane, Running>();
+const firstRunning = (): Running | null => running.values().next().value ?? null;
 let sawDeploy = false;
 let stopping = false;
 
@@ -59,27 +65,25 @@ async function beatState(): Promise<void> {
   const now = new Date();
   await db
     .insertInto("worker_state")
-    .values({ name: NAME, pid: process.pid, code_sha: codeSha, started_at: startedAt, beat_at: now, draining: sawDeploy, current_job: current?.id ?? null })
+    .values({ name: NAME, pid: process.pid, code_sha: codeSha, started_at: startedAt, beat_at: now, draining: sawDeploy, current_job: firstRunning()?.id ?? null })
     .onConflict((oc) =>
-      oc.column("name").doUpdateSet({ pid: process.pid, code_sha: codeSha, started_at: startedAt, beat_at: now, draining: sawDeploy, current_job: current?.id ?? null }),
+      oc.column("name").doUpdateSet({ pid: process.pid, code_sha: codeSha, started_at: startedAt, beat_at: now, draining: sawDeploy, current_job: firstRunning()?.id ?? null }),
     )
     .execute();
 }
 
-function argsOf(kind: "scrape" | "scout", p: ScrapePayload): string[] {
-  const a = [path.join("src", "scraper", "run.ts"), p.region];
-  if (kind === "scout" && p.scout) a.push("--scout", p.scout);
-  if (kind === "scrape" && p.cap && p.cap > 0) a.push("--cap", String(p.cap));
-  return a;
+function argsOf(kind: WorkKind, p: ClaimedJob["payload"]): string[] {
+  const spec = WORK_KINDS[kind];
+  return [spec.script, ...spec.args(p)];
 }
 
-function launch(job: { id: string; kind: "scrape" | "scout"; payload: ScrapePayload; attempts: number }): Running {
-  const env: NodeJS.ProcessEnv = { ...process.env, [WORK_JOB_ENV]: job.id };
-  if (job.kind === "scout") env.SCRAPE_PAID_APIS = "off"; // the felderítés is free by construction (ADR-0336)
+function launch(job: ClaimedJob): Running {
+  const spec = WORK_KINDS[job.kind];
+  const env: NodeJS.ProcessEnv = { ...process.env, ...(spec.env?.(job.payload) ?? {}), [WORK_JOB_ENV]: job.id };
   if (job.payload.resumeOf) env[RESUME_OF_ENV] = job.payload.resumeOf;
   env[ATTEMPT_ENV] = String(Math.max(job.payload.attempt ?? 1, job.attempts));
   const args = argsOf(job.kind, job.payload);
-  const lines: string[] = [`$ run.ts ${args.slice(1).join(" ")} (job ${job.id.slice(0, 8)}, ${job.attempts}. indítás)`];
+  const lines: string[] = [`$ ${path.basename(spec.script)} ${args.slice(1).join(" ")} (job ${job.id.slice(0, 8)}, ${job.attempts}. indítás)`];
   const child = spawn(process.execPath, ["--import", "tsx", ...args], { cwd: process.cwd(), env, stdio: ["ignore", "pipe", "pipe"] });
   const push = (chunk: Buffer) => {
     for (const l of chunk.toString("utf8").split(/\r?\n/)) if (l.trim()) lines.push(l);
@@ -101,24 +105,25 @@ function launch(job: { id: string; kind: "scrape" | "scout"; payload: ScrapePayl
         log(`a csempe (${job.payload.scout.slice(0, 8)}) feldolgozása nem futott végig (exit ${code}) — a csempe újra nyitott.`);
       }
       log(`job ${job.id.slice(0, 8)} → ${status} (exit ${code}${signal ? `, ${signal}` : ""})`);
-      current = null;
+      running.delete(laneOf(job.kind));
       resolve();
     };
     child.once("error", (e) => void end(-1, null, e));
     child.once("close", (code, signal) => void end(code, signal));
   });
-  log(`job ${job.id.slice(0, 8)} indul: ${job.kind} ${args.slice(1).join(" ")}`);
+  log(`job ${job.id.slice(0, 8)} indul: ${job.kind} ${args.slice(1).join(" ")} (${spec.lane} sáv)`);
   return { id: job.id, kind: job.kind, payload: job.payload, child, log: lines, done };
 }
 
 async function shutdown(sig: string): Promise<void> {
   if (stopping) return;
   stopping = true;
-  log(`${sig} — leállás${current ? `; a futó job (${current.id.slice(0, 8)}) megszakad, a következő dolgozó folytatja` : ""}`);
-  if (current) {
+  const all = [...running.values()];
+  log(`${sig} — leállás${all.length ? `; a futó job(ok) (${all.map((r) => r.id.slice(0, 8)).join(", ")}) megszakad(nak), a következő dolgozó folytatja` : ""}`);
+  if (all.length) {
     // systemd signals the whole cgroup already; this copy covers a manual kill of the worker only.
-    current.child.kill("SIGTERM");
-    await Promise.race([current.done, new Promise((r) => setTimeout(r, 20_000))]);
+    for (const r of all) r.child.kill("SIGTERM");
+    await Promise.race([Promise.all(all.map((r) => r.done)), new Promise((r) => setTimeout(r, 20_000))]);
   }
   await beatState().catch(() => {});
   await db.destroy().catch(() => {});
@@ -141,19 +146,22 @@ async function main(): Promise<void> {
       await beatState().catch((e) => log(`életjel hiba: ${(e as Error).message}`));
     }
     // The deploy is over and nothing runs any more: exit — systemd starts the NEW code.
-    if (sawDeploy && !deploying && !current) {
+    if (sawDeploy && !deploying && running.size === 0) {
       log("a deploy véget ért — kilépek, a systemd az új kóddal indít újra");
       await db.destroy().catch(() => {});
       process.exit(0);
     }
-    if (!deploying && !sawDeploy && !current) {
+    if (!deploying && !sawDeploy) {
       try {
         if (Date.now() - lastResume >= RESUME_EVERY_MS) {
           lastResume = Date.now();
           await resumeInterrupted();
         }
-        const job = await claimNextWork();
-        if (job) current = launch(job);
+        for (const lane of LANES) {
+          if (running.has(lane)) continue;
+          const job = await claimNextWork(kindsOfLane(lane));
+          if (job) running.set(lane, launch(job));
+        }
       } catch (e) {
         log(`ciklus-hiba: ${(e as Error).message}`);
       }

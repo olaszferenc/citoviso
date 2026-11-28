@@ -30,7 +30,7 @@ import { DEPTH_DIR, DEPTH_ROUTE } from "../media/depthMap.js";
 import { randomUUID } from "node:crypto";
 import http from "node:http";
 import { isPickableTemplate, TEMPLATES } from "../engine/templates.js";
-import { generateEngineMock, type GenerateOpts, type GenStageKey } from "../generator/generateEngine.js";
+import type { GenerateOpts, GenStageKey } from "../generator/generateEngine.js";
 import { POE_BY, validateCuratorCopy, type CuratorCopy } from "../generator/copyCurator.js";
 import { buildSourcePack, fieldVisibility, storedQuoteCorpus } from "./sourcePack.js";
 import {
@@ -43,7 +43,7 @@ import {
   operatorActor,
   type Actor,
 } from "./leadActivity.js";
-import { recopyArtifact } from "../generator/recopy.js";
+import { enqueueWork, isLive, latestJobFor, liveRecopyArtifacts } from "../worker/queue.js";
 import { capReachedMessage, mockSpendToday } from "../ai/dailyCap.js";
 import { isCopyFrozen, saveManualCopy } from "../generator/copyManual.js";
 import { isCopyKey, type CopyKey, type CopyValue } from "../engine/copyFields.js";
@@ -400,7 +400,7 @@ function parseCountrySub(v: string | null): CountrySub {
   return (COUNTRY_SUBS as readonly string[]).includes(v ?? "") ? (v as CountrySub) : "identity";
 }
 import { db } from "../db/client.js";
-import { curatePage, layout, leadPage, leadsPage, tenantAdminPage, scrapePage } from "./views.js";
+import { curatePage, layout, leadPage, leadsPage, tenantAdminPage, scrapePage, type GenerateState } from "./views.js";
 import type { PhotoGateView } from "./views.js";
 import { dashboardPage, modulePage, operatorLoginPage, operatorLoginHelpPage, settingsPage, type HubData, type ReplyNotice } from "./views.js";
 import { getTreeFreshness } from "./treeFreshness.js";
@@ -438,7 +438,6 @@ import path_mod from "node:path";
 import { consoleLang, runWithConsoleLang, setConsoleAi, setConsoleLang, setConsoleNav } from "./i18nCtx.js";
 import { getNavNumbers, resetNavCountsCache } from "./navCounts.js";
 import { getAiSpend } from "./aiSpend.js";
-import { runStaggered } from "./staggeredBatch.js";
 import { HUB_PREFIX } from "./nav.js";
 import { DEFAULT_LANG, langForCountry, uiLangs } from "../i18n/lang.js";
 import { MULTILANG_TIERS } from "../modules.js";
@@ -464,227 +463,98 @@ import { getRevenueReport, REVENUE_HORIZONS, type RevenueHorizon } from "./reven
 const PORT = Number(process.env.CONSOLE_PORT ?? "4600");
 
 /**
- * Lead ids with a generation in flight, with the START TIME — not a bare Set.
+ * A lead's mock generation — ⛔ ADR-XXXX (tulaj 2026-11-28: „minden hosszú munka a dolgozóba”):
+ * the console NO LONGER runs it. It used to be an in-process background run with its state in
+ * two Maps of this process (`generating`, `generateOutcome`): every console restart — each
+ * deploy — killed the run AND forgot it, so the curator saw neither the mock nor a reason.
+ * Now the route ENQUEUES a `generate` job (src/worker/kinds.ts: unit = one template, the
+ * artifact id derived from the job — a resumed unit never makes a second mock) and the lead
+ * page READS the job from the DB: queued / running (stage, done/total) / done / failed.
  *
- * ⛔ MÉRT HIBA (2026-09-11, Elek FK-003b ②): a percekig futó generálás NÉMA volt a lap
- * tetején. A fejléc végig „mock: approved"-ot mutatott, a „folyamatban" felirat pedig a
- * 3014 px-es lap y≈2560-ánál, az alsó ötödben bujkált — ahol a kurátor nem néz. Eltelt
- * idő sehol, tehát nem lehetett tudni, most indult-e vagy két perce beragadt.
- *
- * A start-idő azért kell, mert enélkül nincs eltelt idő és nincs LEJÁRAT sem: a
- * `recopying` ugyanezt a leckét már megtanulta (2026-09-07, „hiába nyomom, semmi nem
- * történik" — egy beragadt Set-elem minden későbbi POST-ot NÉMÁN eldobott).
+ * The lessons of the old state stay true of the new one: the start time is real (elapsed
+ * time on the page), the stage is the engine's own report, and a finished run says „kész" with
+ * its duration and a link — or WHY it failed (FK-003b ② L03 L06).
  */
-/**
- * A futó generálás állapota leadenként.
- *
- * ⛔ A `stage` és a `done` VALÓS jel: a szakaszt a motor jelenti (`onStage`), a `done`
- * a ténylegesen elkészült sablonokat számolja. Nincs kitalált százalék — a régi csík
- * fix 34%-os kitöltése SEMMILYEN adathoz nem kötődött, csak animált (FK-003b L03).
- */
-interface GenRun {
-  startedAt: number;
-  /** A MOST futó szakasz kulcsa. ⚠️ Csak EGY sablonnál értelmes: több sablon
-   *  párhuzamosan fut, ott a `done/total` a becsületes jel. */
-  stage: GenStageKey | null;
-  /** Hány sablon készült el eddig. */
-  done: number;
-  /** Hány sablon indult összesen. */
-  total: number;
-  /** Kurátori szöveggel fut: a „copy” szakaszban AI nem ír és nem ítél (ADR-0329: Vera ítél). */
-  curated: boolean;
-}
-const generating = new Map<string, GenRun>();
-/** Egy generálás ~1-2 perc; ezen túl a bejegyzés halott, nem „fut". */
-const GENERATE_TTL_MS = 10 * 60_000;
-
-/** Tényleg fut-e generálás erre a leadre (a lejárt bejegyzés nem számít)? */
-function generateInFlight(id: string): boolean {
-  const run = generating.get(id);
-  if (run === undefined) return false;
-  if (Date.now() - run.startedAt > GENERATE_TTL_MS) {
-    generating.delete(id); // beragadt vagy elveszett — az operátor újra indíthassa
-    return false;
+async function generateStateOf(leadId: string): Promise<GenerateState> {
+  const j = await latestJobFor("generate", "lead", leadId);
+  if (!j) return { running: false };
+  const pr = j.progress as {
+    stage?: GenStageKey | null;
+    done?: number;
+    total?: number;
+    curated?: boolean;
+    firstStartedAt?: number;
+    outcome?: { ok: boolean; message: string; durationMs?: number; artifactId?: string | null };
+  };
+  const total = pr.total ?? ((j.payload.templates as unknown[] | undefined)?.length ?? 0);
+  if (isLive(j.status)) {
+    return {
+      running: true,
+      queued: j.status === "queued",
+      startedAt: pr.firstStartedAt ?? (j.startedAt ?? j.createdAt).getTime(),
+      stage: pr.stage ?? null,
+      done: pr.done ?? 0,
+      total,
+      curated: pr.curated ?? !!j.payload.curatorCopy,
+    };
   }
-  return true;
+  const at = (j.finishedAt ?? j.createdAt).getTime();
+  if (Date.now() - at > OUTCOME_TTL_MS) return { running: false };
+  const outcome =
+    pr.outcome ??
+    ({ ok: false, message: `A generálás elbukott: ${j.error ?? "ismeretlen hiba"}`, durationMs: 0, artifactId: null } as const);
+  return { running: false, outcome };
+}
+
+/** Is a generation queued / running / about to be continued for this lead? */
+async function generateInFlight(leadId: string): Promise<boolean> {
+  const j = await latestJobFor("generate", "lead", leadId);
+  return !!j && isLive(j.status);
 }
 
 /**
- * Az UTOLSÓ BEFEJEZETT generálás kimenete leadenként — mert a fire-and-forget munkának
- * nincs hova elmondania, hogy elbukott.
- *
- * A háttérmunka NÉGY dolgot tartozik: hogy ELINDULT, hogy FUT, hogy MIÉRT bukott —
- * és hogy KÉSZ (FK-003b L06). ⛔ A negyedik hiányzott: a sáv egyszerűen ELTŰNT, se
- * „kész", se időtartam, se link az eredményhez. Ezért a kimenet viszi a FUTÁSIDŐT és
- * az elkészült mock azonosítóját is.
+ * Put a generation in the worker's queue — the plain („Mock generálása”) and the curated
+ * („Generálás kurátori szöveggel”) path alike. The caller decides the ceiling and the picks;
+ * this only enqueues. Returns the job id, or null when the lead already has a live one.
  */
-const generateOutcome = new Map<
-  string,
-  { ok: boolean; message: string; at: number; durationMs: number; artifactId: string | null }
->();
-
-function lastGenerateOutcome(
-  id: string,
-): { ok: boolean; message: string; durationMs: number; artifactId: string | null } | null {
-  const o = generateOutcome.get(id);
-  if (!o) return null;
-  if (Date.now() - o.at > OUTCOME_TTL_MS) {
-    generateOutcome.delete(id);
-    return null;
-  }
-  return { ok: o.ok, message: o.message, durationMs: o.durationMs, artifactId: o.artifactId };
-}
-/**
- * A háttér-generálás indítása — a sima („Mock generálása”) és a kurátori („Generálás
- * kurátori szöveggel”) út UGYANEZT a gépezetet futtatja: haladás (`generating`), kimenet
- * (`generateOutcome`), hős-kép, lépcsőzetes indítás. A hívó dönt a plafonról és arról,
- * hogy fut-e már valami — ez már csak elindít.
- */
-function startGenerateRun(
+async function enqueueGenerate(
   id: string,
   picks: readonly (string | undefined)[],
   extra: Pick<GenerateOpts, "curatorPrompt" | "curatorCopy">,
   // Who asked for the run — captured at REQUEST time: the mocks are written minutes
   // later, when the request (and its operator) is long gone (lead-lastedit plan ④).
   actor: Actor,
-): void {
-  const startedAt = Date.now();
-  generating.set(id, { startedAt, stage: null, done: 0, total: picks.length, curated: !!extra.curatorCopy });
-  generateOutcome.delete(id); // az új futás nem a régi kimenete alatt fut
-  void loadLead(id)
-    .then((loaded) =>
-      // One mock per picked template; allSettled so one failure does not sink the rest.
-      // STAGGERED (src/console/staggeredBatch.ts): the first template runs alone through
-      // its "copy" stage (brief + guards = the cache-writing calls), the rest start when
-      // it reaches "render" — so they read its prompt cache instead of all writing their own.
-      runStaggered(picks.length, (i, warm) =>
-        generateEngineMock(loaded, undefined, {
-          ...(picks[i] ? { template: picks[i] } : {}),
-          ...extra,
-          // A VALÓS szakasz — a motor jelenti, nem a felület találja ki.
-          onStage: (stage) => {
-            const run = generating.get(id);
-            if (run) run.stage = stage;
-            if (stage === "render") warm();
-          },
-        })
-          // Elkészült sablonok számlálása: TÖBB sablonnál ez a becsületes jel,
-          // mert a szakaszok párhuzamosan futnak, és nincs egyetlen „hol tart".
-          .then((r) => {
-            const run = generating.get(id);
-            if (run) run.done += 1;
-            return r;
-          }),
-      ).then((results) => {
-        // A KIMENET a képernyőre megy, nem csak a logba. Részleges bukásnál is:
-        // „2-ből 1 kész" mellett a MEGBUKOTT ág oka is odakerül — különben a
-        // kurátor egy hiányzó mockot keresne ok nélkül.
-        const failed = results.filter((r) => r.status === "rejected");
-        for (const r of failed) console.error(`[console] generate ${id} hiba:`, r.reason);
-        const durationMs = Date.now() - startedAt;
-        // Egy sikeres ág azonosítója → a lezáró sor ODA tud vinni. Több mocknál a
-        // lead saját mock-listája a cél, ezért ott nem tűzünk ki egyet.
-        const okResults = results.filter(
-          (r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof generateEngineMock>>> =>
-            r.status === "fulfilled",
-        );
-        const artifactId = okResults.length === 1 ? (okResults[0]!.value.artifactId ?? null) : null;
-        // ⛔⛔ A KÉP NEM KÜLÖN KÉRÉS (ADR-0203, felülírja az ADR-0131 „explicit kérésre"
-        // ágát). A régi indok — „egy render ~40 s Chromium" — MÉRVE hamis volt: 5,6 s az
-        // első, 2,0–2,3 s a többi, mert a forrásfotók innentől lemez-cache-ből jönnek
-        // (6/6 találat). A kurátornak viszont KÉP KELL, hogy választani tudjon a
-        // változatok közül — a kattintgatás (19 mock = 19 kattintás) pont a döntést
-        // akadályozta. Sorban futnak: a globális sorompó egyszerre egy Chromiumot enged.
-        for (const r of okResults) {
-          const aid = r.value.artifactId;
-          if (aid) startHeroShot(aid);
-          if (aid)
-            void logLeadActivity({
-              leadId: id,
-              tab: "ls-mocks",
-              action: extra.curatorCopy ? "mock.generate_curated" : "mock.generate",
-              actor,
-              subjectId: aid,
-            });
-        }
-        if (!failed.length) {
-          generateOutcome.set(id, {
-            ok: true,
-            message:
-              results.length > 1
-                ? `Kész: ${results.length} mock legenerálva.`
-                : "Kész: a mock legenerálva.",
-            at: Date.now(),
-            durationMs,
-            artifactId,
-          });
-          return;
-        }
-        const why = errText((failed[0] as PromiseRejectedResult).reason);
-        generateOutcome.set(id, {
-          ok: false,
-          message:
-            failed.length === results.length
-              ? `A generálás elbukott: ${why}`
-              : `${results.length - failed.length}/${results.length} mock készült el; a többi elbukott: ${why}`,
-          at: Date.now(),
-          durationMs,
-          artifactId,
-        });
-      }),
-    )
-    .catch((err) => {
-      console.error(`[console] generate ${id} hiba:`, err);
-      generateOutcome.set(id, {
-        ok: false,
-        message: `A generálás el sem indult: ${errText(err)}`,
-        at: Date.now(),
-        durationMs: Date.now() - startedAt,
-        artifactId: null,
-      });
-    })
-    .finally(() => generating.delete(id));
+): Promise<string | null> {
+  return enqueueWork(
+    "generate",
+    {
+      lead: id,
+      templates: picks.map((t) => t ?? null),
+      curatorPrompt: extra.curatorPrompt ?? null,
+      curatorCopy: (extra.curatorCopy as unknown as Record<string, unknown> | undefined) ?? null,
+      actor: actor as unknown as Record<string, unknown>,
+    },
+    "console",
+  );
 }
 
 /**
- * Artifacts whose text is being rewritten right now (one at a time per artifact),
- * with the START TIME — not a bare Set.
- *
- * MEASURED FAILURE (2026-09-07, owner: "hiába nyomom meg az újragenerálást, semmi
- * nem történik"): the id had got STUCK in the old Set, so every later POST hit the
- * `already running` branch and was dropped IN SILENCE — no log, no DB write, no
- * word on screen. Proven by elimination: the browser DID send the POST and
- * recopyArtifact() called directly on the same artifact succeeded in 40s. A guard
- * that can wedge for the lifetime of the process is not a guard, it is a trap: the
- * entry now EXPIRES, and a wedged/finished run can never mute the button forever.
+ * A mock's text rewrite — ⛔ ADR-XXXX: a `recopy` job of the worker, no longer a fire-and-forget
+ * promise of this process. The old in-memory `recopying` Map had to EXPIRE because an entry once
+ * wedged and muted the button for good (2026-09-07, „hiába nyomom … semmi nem történik”); the
+ * queue's live key cannot wedge: a job is queued, running, interrupted (continued by itself) or
+ * finished, and its outcome — success or the REASON it failed — is read from the DB.
  */
-const recopying = new Map<string, number>();
+async function recopyInFlight(artifactId: string): Promise<boolean> {
+  const j = await latestJobFor("recopy", "artifact", artifactId);
+  return !!j && isLive(j.status);
+}
+
 /** Hand-edit saves in flight (ADR-0323) — one save per mock at a time, and never while an
- *  AI rewrite of the same mock runs: the two would write the same words over each other. */
+ *  AI rewrite of the same mock runs: the two would write the same words over each other.
+ *  An in-request lock (released in the same request's finally), not a background run's state. */
 const copySaving = new Set<string>();
-/** A rewrite takes ~40-60s; past this the entry is treated as dead, not as running. */
-const RECOPY_TTL_MS = 5 * 60_000;
 
-/** Is a rewrite genuinely in flight for this artifact (expired entries do not count)? */
-function recopyInFlight(id: string): boolean {
-  const started = recopying.get(id);
-  if (started === undefined) return false;
-  if (Date.now() - started > RECOPY_TTL_MS) {
-    recopying.delete(id); // wedged or lost — let the operator try again
-    return false;
-  }
-  return true;
-}
-
-/**
- * The OUTCOME of the last finished rewrite per artifact — because a fire-and-forget
- * job that FAILS has nowhere to say so. MEASURED (2026-09-07): three of the owner's
- * requests died on "credit balance is too low"; the route knew, the log knew, the
- * SCREEN said nothing, so he kept pressing a button that could not possibly work.
- * A background job whose failure never reaches the user is indistinguishable from
- * a broken button.
- */
-const recopyOutcome = new Map<string, { ok: boolean; message: string; at: number }>();
 /** How long a finished outcome is still worth showing on the panel. */
 const OUTCOME_TTL_MS = 30 * 60_000;
 
@@ -869,14 +739,18 @@ function errText(e: unknown): string {
   return (text || "ismeretlen hiba").slice(0, 200);
 }
 
-function lastRecopyOutcome(id: string): { ok: boolean; message: string } | null {
-  const o = recopyOutcome.get(id);
-  if (!o) return null;
-  if (Date.now() - o.at > OUTCOME_TTL_MS) {
-    recopyOutcome.delete(id);
-    return null;
-  }
-  return { ok: o.ok, message: o.message };
+/** Put a mock's text rewrite in the worker's queue; null = one is already live for it. */
+async function enqueueRecopy(artifactId: string, leadId: string, prompt: string | null, actor: Actor): Promise<string | null> {
+  return enqueueWork("recopy", { artifact: artifactId, lead: leadId, prompt, actor: actor as unknown as Record<string, unknown> }, "console");
+}
+
+/** The outcome of the last finished rewrite of a mock (success or the REASON it failed). */
+async function lastRecopyOutcome(id: string): Promise<{ ok: boolean; message: string } | null> {
+  const j = await latestJobFor("recopy", "artifact", id);
+  if (!j || isLive(j.status)) return null;
+  if (Date.now() - (j.finishedAt ?? j.createdAt).getTime() > OUTCOME_TTL_MS) return null;
+  const o = (j.progress as { outcome?: { ok: boolean; message: string } }).outcome;
+  return o ? { ok: o.ok, message: o.message } : { ok: false, message: `A szöveg-újragenerálás elszállt: ${j.error ?? "ismeretlen hiba"}` };
 }
 
 /** The operator's answer to a paid scrape button while SCRAPE_PAID_APIS is off (ADR-0336, Q7). */
@@ -3720,15 +3594,7 @@ async function handle(
         d,
         // ② A futó generálás állapota a lap TETEJÉRE megy, eltelt idővel — és ha
         // elbukott, az OK is oda kerül, nem csak a szerver-logba (FK-003b ②).
-        {
-          running: generateInFlight(leadMatch[1]!),
-          startedAt: generating.get(leadMatch[1]!)?.startedAt ?? null,
-          stage: generating.get(leadMatch[1]!)?.stage ?? null,
-          done: generating.get(leadMatch[1]!)?.done ?? 0,
-          total: generating.get(leadMatch[1]!)?.total ?? 0,
-          curated: generating.get(leadMatch[1]!)?.curated ?? false,
-          outcome: lastGenerateOutcome(leadMatch[1]!),
-        },
+        await generateStateOf(leadMatch[1]!),
         conversion, orders, payments, prospects,
         flashMsg
           ? { message: flashMsg, ok: url.searchParams.get("flashKind") !== "bad" }
@@ -3737,9 +3603,9 @@ async function handle(
         // Which artifacts are having their text rewritten right now — the copy
         // panel shows a live "készül…" state and polls, instead of looking idle
         // while an AI call runs in the background (2026-09-07 silent-failure fix).
-        new Set([...recopying.keys()].filter((aid) => recopyInFlight(aid))),
+        await liveRecopyArtifacts(leadMatch[1]!),
         // Outcome of the last finished rewrite (success or the REASON it failed).
-        latestArtifactId ? lastRecopyOutcome(latestArtifactId) : null,
+        latestArtifactId ? await lastRecopyOutcome(latestArtifactId) : null,
         photoGate,
         // mock-cards ③: a pillanatkép állapota artefaktumonként. A mérés itt történik,
         // nem a nézetben — a `leadPage` szinkron marad, és a lap SOHA nem tesz ki
@@ -3781,46 +3647,40 @@ async function handle(
       ),
     );
   }
-  // POST /lead/:id/generate — fire-and-forget; generation runs ~1-2 min in the
-  // background, the lead page polls. Redirect immediately (no 2-min hang).
+  // POST /lead/:id/generate — ENQUEUE (ADR-XXXX): the worker runs the generation (~1-2 min per
+  // template), the lead page reads the job's state from the DB. Redirect immediately.
   const genMatch = /^\/lead\/([0-9a-f-]{36})\/generate$/i.exec(path);
   if (method === "POST" && genMatch) {
-    const id = genMatch[1];
-    // Daily AI ceiling (src/ai/dailyCap.ts): refuse BEFORE the run starts, on the same
-    // outcome line the curator (or Neo) watches — not as a run that flashes and dies.
-    // The engine re-checks it itself, so a path that skips this still cannot spend.
-    const spend = generateInFlight(id) ? null : await mockSpendToday();
+    const id = genMatch[1]!;
+    // A refusal is said NOW, on the page the curator lands on — not as a run that flashes and dies.
+    let refusal: string | null = null;
+    // Daily AI ceiling (src/ai/dailyCap.ts): refuse BEFORE the run is queued, on the same
+    // page the curator (or Neo) watches. The engine re-checks it itself, so a path that skips
+    // this still cannot spend.
+    const live = await generateInFlight(id);
+    const spend = live ? null : await mockSpendToday();
     if (spend?.blocked) {
-      generateOutcome.set(id, {
-        ok: false,
-        message: capReachedMessage(spend),
-        at: Date.now(),
-        durationMs: 0,
-        artifactId: null,
-      });
-    } else if (!generateInFlight(id)) {
+      refusal = capReachedMessage(spend);
+    } else if (!live) {
       // ADR-0027: the CURATOR picks the art template(s) + may steer the voice with a free-text
       // prompt (the §B.17 fact contract still governs downstream). The picker is multi-select:
-      // each chosen template yields its OWN mock (distinct file + artifact row). Unknown/empty
-      // selection → a single default-template mock.
+      // each chosen template yields its OWN mock (distinct file + artifact row).
       const form = await readBody(req);
       // Exactly the picked templates, or a loud refusal (templatePicks.ts) — no silent drop to the default.
       // …and an explicit one: no default template (owner: „random … amelyik jobb”).
       const picked = requireExplicitPick(resolveTemplatePicks(form.getAll("template"), Object.keys(TEMPLATES).length));
       if (!picked.ok) {
-        generateOutcome.set(id, { ok: false, message: picked.message, at: Date.now(), durationMs: 0, artifactId: null });
+        refusal = picked.message;
       } else {
         const curatorPrompt = form.get("curatorPrompt")?.trim().slice(0, 600) || undefined;
         const picks: (string | undefined)[] = [...picked.templates];
-        startGenerateRun(id, picks, curatorPrompt ? { curatorPrompt } : {}, operatorActor(await currentOperator(req)));
+        await enqueueGenerate(id, picks, curatorPrompt ? { curatorPrompt } : {}, operatorActor(await currentOperator(req)));
       }
     }
     // ⛔ ANCHORED, like every other post-action redirect on this page (the recopy route
     // below lands on `#ls-mocks`). Without the fragment `fromHash()` finds nothing and
-    // the tab script falls back to the FIRST tab — so pressing "Mock generálása" on the
-    // "Mock és generálás" tab threw the curator over to "Adatok", away from the run they
-    // had just started and from the artifact list it will land in (Elek FK-003b).
-    return redirect(res, `/lead/${id}#ls-mocks`);
+    // the tab script falls back to the FIRST tab (Elek FK-003b).
+    return redirect(res, refusal ? `/lead/${id}?flash=${encodeURIComponent(refusal)}&flashKind=bad#ls-mocks` : `/lead/${id}#ls-mocks`);
   }
   // „Generálás kurátori szöveggel” (Poe; approved plan: assets/design-refs/console/poe-curator/).
   // POST /lead/:id/curated-check — the form's LIVE validation runs the REAL rule on the server
@@ -3864,14 +3724,15 @@ async function handle(
     if (!templates.length || templates.length > 2)
       return send(res, 422, JSON.stringify({ ...verdict, ok: false, message: T(lang, "Válasszon 1 vagy 2 sablont.") }), "application/json");
     if (!check.ok) return send(res, 422, JSON.stringify(verdict), "application/json");
-    if (generateInFlight(id))
+    if (await generateInFlight(id))
       return send(res, 409, JSON.stringify({ ...verdict, ok: false, message: T(lang, "Erre a leadre már fut egy generálás.") }), "application/json");
     // Daily AI ceiling: refused BEFORE the run, like /generate (the curated run still spends:
     // photos + the three guards).
     const spend = await mockSpendToday();
     if (spend.blocked)
       return send(res, 429, JSON.stringify({ ...verdict, ok: false, message: capReachedMessage(spend) }), "application/json");
-    startGenerateRun(id, templates, { curatorCopy: pack }, operatorActor(op));
+    if (!(await enqueueGenerate(id, templates, { curatorCopy: pack }, operatorActor(op))))
+      return send(res, 409, JSON.stringify({ ...verdict, ok: false, message: T(lang, "Erre a leadre már fut egy generálás.") }), "application/json");
     return send(res, 202, JSON.stringify({ ...verdict, ok: true, redirect: `/lead/${id}#ls-mocks` }), "application/json");
   }
   // GET /lead/:id/source-pack.json — the „Forrás-csomag”: what the writer is given
@@ -3911,7 +3772,7 @@ async function handle(
       .map((t) => t.trim())
       .filter((t) => t && isPickableTemplate(t))
       .slice(0, 2);
-    return send(res, 200, curatePage({ id, name: loaded.lead.name }, { preselect, running: generateInFlight(id) }));
+    return send(res, 200, curatePage({ id, name: loaded.lead.name }, { preselect, running: await generateInFlight(id) }));
   }
   // POST /lead/:id/data — curator edits lead contact/reachability (ADR-0029): add missing
   // OR correct existing (phone/email/website/address/name). Saved onto raw → next generation.
@@ -4107,36 +3968,30 @@ async function handle(
     // back identical, and nothing on screen distinguished "started" from
     // "dropped". A background job the user cannot see is a job they cannot trust.
     let flash: string;
-    const spend = recopyInFlight(id) ? null : await mockSpendToday();
-    if (recopyInFlight(id)) {
+    const live = await recopyInFlight(id);
+    const spend = live ? null : await mockSpendToday();
+    const owner = await db.selectFrom("mock_artifact").select("lead_id").where("id", "=", id).executeTakeFirst();
+    if (live) {
       flash = "Ehhez a mockhoz MÁR fut egy szöveg-újragenerálás — várd meg (~1 perc), és frissíts.";
     } else if (spend?.blocked) {
       // Daily AI ceiling: say it now, not "készül…" followed by a refusal a minute later.
       flash = capReachedMessage(spend);
-      recopyOutcome.set(id, { ok: false, message: flash, at: Date.now() });
+    } else if (!owner) {
+      flash = "Nincs ilyen mock-artefaktum.";
     } else {
-      recopying.set(id, Date.now());
-      await logArtifactActivity(id, "ls-mocks", "mock.recopy", operatorActor(await currentOperator(req)));
-      console.log(`[console] recopy ${id} indul${prompt ? ` · utasítás: ${prompt}` : ""}`); // i18n-exempt: operator log
-      void recopyArtifact(id, prompt)
-        .then((r) => {
-          console.log(`[console] recopy ${id}: ${r.message}`); // i18n-exempt: operator log
-          // The panel reads this — a failed background job must reach the screen.
-          recopyOutcome.set(id, { ok: r.ok, message: r.message, at: Date.now() });
-        })
-        .catch((err) => {
-          console.error(`[console] recopy ${id} hiba:`, err); // i18n-exempt: operator log
-          recopyOutcome.set(id, {
-            ok: false,
-            message: `A szöveg-újragenerálás elszállt: ${(err as Error).message.slice(0, 200)}`,
-            at: Date.now(),
-          });
-        })
-        .finally(() => recopying.delete(id));
-      flash = "Új szöveg készül (~1 perc) — az oldal magától frissül, amint kész.";
+      const op = operatorActor(await currentOperator(req));
+      // ADR-XXXX: the worker rewrites (src/worker/jobs/recopy.ts) — file and DB switch together.
+      const job = await enqueueRecopy(id, owner.lead_id, prompt ?? null, op);
+      if (job) {
+        await logArtifactActivity(id, "ls-mocks", "mock.recopy", op);
+        console.log(`[console] recopy ${id} sorba téve${prompt ? ` · utasítás: ${prompt}` : ""}`); // i18n-exempt: operator log
+        flash = "Új szöveg készül (~1 perc) — az oldal magától frissül, amint kész.";
+      } else {
+        flash = "Ehhez a mockhoz MÁR fut egy szöveg-újragenerálás — várd meg (~1 perc), és frissíts.";
+      }
     }
     const back = (req.headers.referer ?? "/").replace(/[#?].*$/, "");
-    const kind = spend?.blocked ? "&flashKind=bad" : "";
+    const kind = spend?.blocked || !owner ? "&flashKind=bad" : "";
     return redirect(res, `${back}?flash=${encodeURIComponent(flash)}${kind}#ls-mocks`);
   }
   // POST /artifact/:id/review — Vera's verdict on a curator mock's CURRENT text (ADR-0329;
@@ -4238,7 +4093,7 @@ async function handle(
     let result: Awaited<ReturnType<typeof saveManualCopy>>;
     if (copySaving.has(id)) {
       result = { ok: false, message: "Ehhez a mockhoz már fut egy mentés — várd meg, és frissíts." };
-    } else if (recopyInFlight(id)) {
+    } else if (await recopyInFlight(id)) {
       result = { ok: false, message: "Ehhez a mockhoz épp AI szöveg-újraírás fut — várd meg (~1 perc), utána írj át kézzel." };
     } else {
       copySaving.add(id);

@@ -1,10 +1,11 @@
 [Unit]
 # A hosszú munkák KÜLÖN dolgozója (ADR-0497, tulaj 2026-11-26: „a deploy prioritást élvez”).
-# A konzol csak feladatot tesz a sorba (work_job), ez a folyamat futtatja (ma: felderítés / scrape).
+# A konzol csak feladatot tesz a sorba (work_job), ez a folyamat futtatja: felderítés, scrape, mock-generálás,
+# szöveg-újraírás (src/worker/kinds.ts) — sávonként egyet, a scrape és a mock sáv egymás mellett.
 # A konzol újraindítása (deploy) nem érinti. A deploy csak jelez (/opt/citoviso/DEPLOYING): a futó
 # darab a következő adaghatáron megáll, a dolgozó a jelzés végén kilép (exit 0), a systemd az ÚJ
 # kóddal indítja újra, és az folytatja a DB-ből. A deploy ezt nem várja meg.
-Description=Citoviso dolgozó — hosszú munkák a DB-feladatsorból (felderítés, scrape)
+Description=Citoviso dolgozó — hosszú munkák a DB-feladatsorból (felderítés, scrape, mock-generálás, szöveg-újraírás)
 After=network-online.target postgresql.service
 Wants=network-online.target
 OnFailure=citoviso-alert@%n.service

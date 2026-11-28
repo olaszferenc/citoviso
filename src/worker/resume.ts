@@ -19,7 +19,7 @@ import { sql } from "kysely";
 import { db } from "../db/client.js";
 import { MAX_RESUME_ATTEMPTS, RESUME_WINDOW_MS, deployInProgress, type ScrapeJobSpec } from "../scraper/jobSpec.js";
 import { reapStaleScrapeRuns } from "../scraper/persist.js";
-import { enqueueWork, onlyRegion } from "./queue.js";
+import { enqueueWork, scopeSql } from "./queue.js";
 
 export interface ResumeOutcome {
   readonly id: string;
@@ -54,18 +54,16 @@ export async function resumeInterrupted(deploying: () => boolean = () => deployI
   const since = new Date(Date.now() - RESUME_WINDOW_MS);
   const out: ResumeOutcome[] = [];
 
-  // (a) the worker's own interrupted jobs
-  // The probe's own worker (CIT_WORKER_ONLY_REGION) resumes only its own region; a real worker
-  // never the probe's.
-  const only = onlyRegion();
-  const mine = (col: string) =>
-    only ? sql<boolean>`${sql.raw(col)} = ${only}` : sql<boolean>`coalesce(${sql.raw(col)}, '') not like 'zz-restart-%'`;
+  // (a) the worker's own interrupted jobs — EVERY kind (src/worker/kinds.ts: each kind's unit
+  // is resumable by itself: a generate job skips the templates whose mock exists, a recopy job
+  // completes a pending rename first). The probe's own worker (CIT_WORKER_ONLY_REGION) resumes
+  // only its own scope; a real worker never the probe's.
   const jobs = await db
     .selectFrom("work_job")
     .select(["id", "kind", "payload", "attempts"])
     .where("status", "=", "interrupted")
     .where("finished_at", ">", since)
-    .where(mine("payload->>'region'"))
+    .where(scopeSql("payload"))
     .orderBy("created_at")
     .execute();
   for (const j of jobs) {
@@ -111,7 +109,7 @@ export async function resumeInterrupted(deploying: () => boolean = () => deployI
     .where("resumed_at", "is", null)
     .where("finished_at", ">", since)
     .where(sql<boolean>`stats->>'interrupted' = 'true'`)
-    .where(mine("job->>'region'"))
+    .where(scopeSql("job"))
     .orderBy("finished_at")
     .limit(50)
     .execute();

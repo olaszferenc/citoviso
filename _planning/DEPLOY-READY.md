@@ -21,7 +21,7 @@ A fő fából futtasd (`/home/citoviso/citoviso`), a cél-commit legyen `origin/
 | # | Lépés | Blokkol? | Megjegyzés |
 |---|---|---|---|
 | 1 | **GATE 1** — a cél-commit őse az `origin/main`-nek | ⛔ igen | előbb land |
-| 2 | **GATE 4** — fut-e éles munka (deploy eleje) | tájékoztat | ADR-0497: a deploy NEM vár; a munka a külön dolgozóban fut (`citoviso-worker`), a `--ignore-scrape` kivezetve |
+| 2 | **GATE 4** — fut-e éles munka (deploy eleje) | tájékoztat | ADR-0497: a deploy NEM vár; a munka a külön dolgozóban fut (`citoviso-worker`), a `--ignore-scrape` kivezetve; ADR-XXXX: fajtánként kiírja a dolgozó élő jobjait (scrape, scout, generate, recopy) |
 | 3 | **GATE 2** — `git diff --stat <éles>..<cél>` | tájékoztat | a HEAD-egyezés + tiszta fa = checkout kimarad |
 | 4 | **GATE 1b** — `legal-check.mts` + az éles `.env` 5 `LEGAL_ENTITY_*` kulcsa | ⛔ igen | csak ezt az 5 kulcsot nézi — a domain-kulcsokat NEM (lásd §2) |
 | 5 | **GATE 1c/kép** — a cél-commit worktree-jében `kb-shot --check-committed`, pixel-összevetés (ADR-0220) | ⛔ igen | kihagyás CSAK `KB_SHOT_GATE_WAIVE="<≥20 kar. indoklás>"`, a `DEPLOYED`-naplóba íródik |
@@ -40,7 +40,7 @@ A fő fából futtasd (`/home/citoviso/citoviso`), a cél-commit legyen `origin/
 | 16 | **GATE 6 / 6b** — időzítők telepítése, `enable --now`, visszamérés (fájl-hash + enabled + active) | ⛔ igen | ma: +2 új (`events` 05:30, `events-pending` 5 percenként) |
 | 17 | **GATE 4** — mi fut most (közvetlenül a restart előtt) | tájékoztat | a konzol-restart a dolgozót nem éri el |
 | 18 | restart: `citoviso-console` (:4600, kanári, `/leads` → 3xx) → `citoviso-public` (:4800, `/` → 200) | ⛔ igen | a public csak a zöld kanári után |
-| 18b | **GATE 4** — visszaigazolás: jelző le, `citoviso-worker` engedélyezve + fut, életjel friss, új kódon (vagy a folyó lépés végén áll át), minden megszakadt futást átvett (max 180 s) | ⛔ igen | piros, ha a dolgozó nem él vagy munka maradt gazdátlanul |
+| 18b | **GATE 4** — visszaigazolás: jelző le, `citoviso-worker` engedélyezve + fut, életjel friss, új kódon (vagy a folyó lépés végén áll át), minden megszakadt futást átvett (max 180 s) — ADR-XXXX óta MINDEN fajtára (`work_job` interrupted = 0, feladott job = piros) | ⛔ igen | piros, ha a dolgozó nem él vagy munka maradt gazdátlanul |
 | 19 | `journalctl -p err` az utolsó 2 percből | ⚠️ csak kiírja | NÉZD MEG — nem bukik rá |
 | 20 | `/opt/citoviso/DEPLOYED` sor + `prod/<ts>` tag push | ⚠️ tag-hiba csak figyelmeztet | |
 

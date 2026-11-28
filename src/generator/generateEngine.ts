@@ -307,6 +307,13 @@ export interface GenerateOpts {
   curatorCopy?: CuratorCopy;
   /** A futó szakasz jelentése a hívónak — ebből tudja a konzol, hol tart a munka. */
   onStage?: (stage: GenStageKey) => void;
+  /**
+   * ADR-XXXX: the worker's generate job passes the artifact id it DERIVED from (job, template),
+   * so an interrupted unit re-renders onto the same id and file instead of making a second mock.
+   * Stored as inputs.workJob too (audit: which queued job made this mock). Absent = a fresh id.
+   */
+  artifactId?: string;
+  workJob?: string;
 }
 
 export async function generateEngineMock(
@@ -806,7 +813,7 @@ async function generateEngineMockInner(
   opts.onStage?.("render");
   // EGY ARTEFAKTUM = EGY FÁJL (ADR-0140): the id is taken BEFORE the render (see below) — the
   // depth-hero texture URL names it too (ADR-0472).
-  const artifactIdPre = newArtifactId();
+  const artifactIdPre = opts.artifactId ?? newArtifactId();
   // ADR-0472 depth-hero experiment: the arm is decided now, so the rendered file matches it.
   const depth = await withDepthArm(siteData, { leadId, artifactId: artifactIdPre, template: finalRecipe.template });
   siteData = depth.siteData;
@@ -897,6 +904,7 @@ async function generateEngineMockInner(
     path,
     inputs: {
       engine: "composition",
+      ...(opts.workJob ? { workJob: opts.workJob } : {}),
       template: finalRecipe.template ?? null,
       skin: finalRecipe.skin,
       archetype: finalRecipe.archetype,

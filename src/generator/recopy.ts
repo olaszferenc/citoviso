@@ -23,7 +23,8 @@
 
 import { addRunToArtifactUsage, currentAiUsage, formatUsage } from "../ai/usage.js";
 import { AiDailyCapError, withMockBudget } from "../ai/dailyCap.js";
-import { writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readFile, rename, unlink, writeFile } from "node:fs/promises";
 
 import type { EditorialCopy } from "../engine/copywriter.js";
 import type { Recipe, RecipeSection, SiteData } from "../engine/recipe.js";
@@ -77,10 +78,13 @@ function reCopyRecipe(recipe: Recipe, copy: EditorialCopy): Recipe {
 export async function recopyArtifact(
   artifactId: string,
   curatorPrompt?: string,
+  // ADR-XXXX: the worker's recopy job stamps itself into the row (inputs.recopyJob) in the same
+  // UPDATE — a resumed job that finds its own stamp knows the rewrite is already done.
+  opts: { workJob?: string } = {},
 ): Promise<RecopyResult> {
   let run;
   try {
-    run = await withMockBudget(() => recopyInner(artifactId, curatorPrompt));
+    run = await withMockBudget(() => recopyInner(artifactId, curatorPrompt, opts.workJob));
   } catch (err) {
     // The daily AI ceiling is a refusal, not a crash — this function never throws.
     if (err instanceof AiDailyCapError) return { ok: false, message: err.message };
@@ -90,7 +94,7 @@ export async function recopyArtifact(
   return run.result;
 }
 
-async function recopyInner(artifactId: string, curatorPrompt?: string): Promise<RecopyResult> {
+async function recopyInner(artifactId: string, curatorPrompt?: string, workJob?: string): Promise<RecopyResult> {
   const row = await db
     .selectFrom("mock_artifact")
     .select(["id", "lead_id", "path", "status", "inputs", "generated_at"])
@@ -267,7 +271,10 @@ async function recopyInner(artifactId: string, curatorPrompt?: string): Promise<
   });
   // http-s fotó a https-es mockon nem jelenik meg (ADR-0341): https-emelés vagy saját proxy.
   const secured = await secureMockPhotos(html, String(row.id), (nextSiteData.photos ?? []).map((p) => p.url), row.lead_id);
-  await writeFile(row.path, secured.html, "utf8");
+  // ⛔ ADR-XXXX: the file is NOT written here any more. It used to be overwritten first and the
+  // row updated a minute later (after the factuality gate's AI call) — a restart in between left
+  // the new words on the page under the OLD recipe and verdicts. Now everything is judged first,
+  // and file + row switch together in commitRecopy (temp file → DB commit → rename).
 
   const design = checkDesign(html);
   let factCheck: FactCheckVerdict | null = null;
@@ -281,36 +288,31 @@ async function recopyInner(artifactId: string, curatorPrompt?: string): Promise<
     console.warn(`  [recopy] tényhűség kihagyva: ${(err as Error).message}`);
   }
 
-  await db
-    .updateTable("mock_artifact")
-    .set({
-      inputs: {
-        // ADR-0329: the AI rewrote the words and its guards judged them — a review Vera gave
-        // on the previous text (or a "pending" one) no longer describes this page.
-        ...Object.fromEntries(
-          Object.entries(inputs).filter(([k]) => !["review", "reviewVerdict", "reviewReason"].includes(k)),
-        ),
-        recipe: nextRecipe as unknown as Record<string, unknown>,
-        siteData: nextSiteData as unknown as Record<string, unknown>,
-        designVerdict: design.verdict,
-        designReason: design.reason ?? null,
-        ...(mockLanguage ?? {}),
-        factVerdict: factCheck?.verdict ?? null,
-        factUnsourced: factCheck ? factCheck.facts.filter((f) => !f.sourced).map((f) => f.fact) : [],
-        factCandidates: factCheck?.candidates.length ?? 0,
-        marketVerdict: market?.verdict ?? null,
-        marketReason: market?.reason ?? null,
-        marketFactsNamed: market?.factsNamed ?? [],
-        marketMissed: market?.missed ?? [],
-        ...criticInputs,
-        // ADDED to the generation's spend, never overwriting it (dated per run for the daily cap).
-        aiUsage: addRunToArtifactUsage(inputs.aiUsage, new Date(row.generated_at as unknown as string), currentAiUsage(), new Date()),
-        // Audit trail: what the curator asked for on THIS rewrite.
-        ...(curatorPrompt?.trim() ? { recopyPrompt: curatorPrompt.trim() } : {}),
-      } as never,
-    })
-    .where("id", "=", artifactId)
-    .execute();
+  await commitRecopy(artifactId, row.path, secured.html, {
+    // ADR-0329: the AI rewrote the words and its guards judged them — a review Vera gave
+    // on the previous text (or a "pending" one) no longer describes this page.
+    ...Object.fromEntries(
+      Object.entries(inputs).filter(([k]) => !["review", "reviewVerdict", "reviewReason"].includes(k)),
+    ),
+    recipe: nextRecipe as unknown as Record<string, unknown>,
+    siteData: nextSiteData as unknown as Record<string, unknown>,
+    designVerdict: design.verdict,
+    designReason: design.reason ?? null,
+    ...(mockLanguage ?? {}),
+    factVerdict: factCheck?.verdict ?? null,
+    factUnsourced: factCheck ? factCheck.facts.filter((f) => !f.sourced).map((f) => f.fact) : [],
+    factCandidates: factCheck?.candidates.length ?? 0,
+    marketVerdict: market?.verdict ?? null,
+    marketReason: market?.reason ?? null,
+    marketFactsNamed: market?.factsNamed ?? [],
+    marketMissed: market?.missed ?? [],
+    ...criticInputs,
+    // ADDED to the generation's spend, never overwriting it (dated per run for the daily cap).
+    aiUsage: addRunToArtifactUsage(inputs.aiUsage, new Date(row.generated_at as unknown as string), currentAiUsage(), new Date()),
+    // Audit trail: what the curator asked for on THIS rewrite.
+    ...(curatorPrompt?.trim() ? { recopyPrompt: curatorPrompt.trim() } : {}),
+    ...(workJob ? { recopyJob: workJob } : {}),
+  });
 
   const criticBlocked = criticInputs.guestCriticVerdict === "flag" || criticInputs.guestCriticVerdict === "error";
   const blocked = market?.verdict === "flag" || factCheck?.verdict === "flag" || criticBlocked;
@@ -320,4 +322,61 @@ async function recopyInner(artifactId: string, curatorPrompt?: string): Promise<
       ? `Új szöveg elkészült, de egy őr fennakadt rajta (${market?.verdict === "flag" ? "marketing" : factCheck?.verdict === "flag" ? "tényhűség" : "vendég-kritikus"}) — nézd át, kiküldeni így nem lehet.`
       : "Új szöveg elkészült — a kinézet, a fotók és az elrendezés változatlan.",
   };
+}
+
+// ── File + DB in one step (ADR-XXXX) ────────────────────────────────────────────────────────
+//
+// A file and a row cannot share one transaction, so the order makes the DB the commit point:
+//   1. the new page goes to a TEMP file next to the mock;
+//   2. ONE UPDATE writes the new inputs AND the new page's hash (inputs.recopyHtmlSha);
+//   3. rename(temp → mock) — atomic on one filesystem.
+// Killed before 2: the row is old, the page is old, the temp file is garbage (discarded).
+// Killed between 2 and 3: the row is new, the temp file IS the page it describes (its hash is
+// in the row) → finishPendingRecopy completes the rename. No state where the two disagree
+// survives the next run of the job.
+
+export function recopyTmpPath(filePath: string): string {
+  return `${filePath}.recopy.tmp`;
+}
+
+export function htmlSha(html: string): string {
+  return createHash("sha256").update(html, "utf8").digest("hex");
+}
+
+export async function commitRecopy(artifactId: string, filePath: string, html: string, inputs: Record<string, unknown>): Promise<void> {
+  const tmp = recopyTmpPath(filePath);
+  await writeFile(tmp, html, "utf8");
+  await db
+    .updateTable("mock_artifact")
+    .set({ inputs: { ...inputs, recopyHtmlSha: htmlSha(html) } as never })
+    .where("id", "=", artifactId)
+    .execute();
+  // The test hook of the restart probe (scripts/work-restart-probe.mts): a pause exactly in the
+  // window between the commit and the rename, so a kill can land in it. Never set in production.
+  const pause = Number(process.env.CIT_RECOPY_COMMIT_PAUSE_MS) || 0;
+  if (pause > 0) await new Promise((r) => setTimeout(r, pause));
+  await rename(tmp, filePath);
+}
+
+/**
+ * Finish what an interrupted rewrite left (run first by every recopy job): a temp file whose
+ * hash the committed row carries is renamed into place; any other temp file is discarded.
+ */
+export async function finishPendingRecopy(artifactId: string): Promise<"none" | "completed" | "discarded"> {
+  const row = await db.selectFrom("mock_artifact").select(["path", "inputs"]).where("id", "=", artifactId).executeTakeFirst();
+  if (!row?.path) return "none";
+  const tmp = recopyTmpPath(row.path);
+  let pending: string;
+  try {
+    pending = await readFile(tmp, "utf8");
+  } catch {
+    return "none";
+  }
+  const want = ((row.inputs ?? {}) as { recopyHtmlSha?: string }).recopyHtmlSha;
+  if (want && htmlSha(pending) === want) {
+    await rename(tmp, row.path);
+    return "completed";
+  }
+  await unlink(tmp).catch(() => {});
+  return "discarded";
 }

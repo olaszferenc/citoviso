@@ -136,7 +136,7 @@ try {
   if (!SELF_TEST) {
     console.log("② kill -9 után: árva job + futó sora");
     const jA = (await enqueueWork("scout", { region: REGION, scout: tA }, "check"))!;
-    const claimed = await claimNextWork();
+    const claimed = await claimNextWork(["scrape", "scout"]);
     check("a dolgozó felveszi (running, attempts 1)", claimed?.id === jA && (await jobRow(jA)).status === "running" && (await jobRow(jA)).attempts === 1);
     const rA = await makeRun("running", { region: REGION, scout: tA, workJob: jA, attempt: 1 }, false);
     const n = await releaseOrphanedWork();

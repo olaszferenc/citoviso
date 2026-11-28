@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-minden-hosszu-munka-a-dolgozoba.md) — Minden hosszú munka a dolgozóba: a konzol és a public szerver csak rövid kérést szolgál ki
 - [ADR-0512](decisions/0512-sajat-oldal-igazolas-a-helynev-nem-marka.md) — Saját-oldal igazolás: a helynév nem márka; turisztikai portál csak kemény azonosítóval
 - [ADR-0511](decisions/0511-photo-links-idegen-oldal-adatlapkent-kemeny.md) — photo-links: idegen oldal adatlapként, kemény azonosítóval; gépi döntés a közepes sávon
 - [ADR-0510](decisions/0510-konverzios-mechanizmusfa-a-megkereses-vevo-ut.md) — Konverziós mechanizmusfa: a megkeresés → vevő út egyetlen közös modellje

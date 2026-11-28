@@ -1,4 +1,4 @@
-// Őr: a konzol több-sablonos generálás-kötege LÉPCSŐZVE indul (src/console/staggeredBatch.ts).
+// Őr: a konzol több-sablonos generálás-kötege LÉPCSŐZVE indul (src/worker/staggeredBatch.ts).
 //
 // WHY (tulajdonosi döntés, 2026-10-05): a párhuzamosan induló sablonok egymás prompt-cache-ét
 // nem látják, mind maguk írják ugyanazt az előtagot. Az első sablon egyedül fut a „copy”
@@ -9,13 +9,13 @@
 //  ① viselkedés: a követők a `warm()` ELŐTT nem indulnak, utána mind egyszerre; a vezető
 //     bukása (dobás, elutasítás) is elengedi őket és a köteg allSettled-eredményt ad; a
 //     várakozás időkorlátra is kinyit; az eredmények a sablonok sorrendjében jönnek.
-//  ② bekötés: a konzol generálás-útja runStaggered-del indít, és a vezető a „render”
+//  ② bekötés: a dolgozó generálás-jobja (src/worker/jobs/generate.ts) runStaggered-del indít, és a vezető a „render”
 //     szakasznál nyit (az utolsó cache-író hívás után).
 //
 // Se AI, se hálózat, se DB. Futtatás: npx tsx scripts/batch-stagger-check.mts
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { runStaggered } from "../src/console/staggeredBatch.js";
+import { runStaggered } from "../src/worker/staggeredBatch.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const failures: string[] = [];
@@ -77,20 +77,17 @@ for (const [name, leaderJob] of [
 }
 if ((await runStaggered(0, () => Promise.resolve(1))).length !== 0) fail("0 tagú köteg nem üres eredmény");
 
-// ② wiring
+// ② wiring — the batch runs in the worker's generate job (ADR-XXXX: the console only enqueues)
 {
-  const server = readFileSync(join(ROOT, "src/console/server.ts"), "utf8");
-  // Both generate routes (plain + curated) launch through startGenerateRun — the batch lives there.
-  const at = server.indexOf("function startGenerateRun(");
-  const block = at < 0 ? "" : server.slice(at, at + 4000);
-  if (!/runStaggered\(\s*picks\.length/.test(block)) {
-    fail("src/console/server.ts: a generálás-út nem runStaggered(picks.length, …)-del indítja a köteget.");
+  const job = readFileSync(join(ROOT, "src/worker/jobs/generate.ts"), "utf8");
+  if (!/runStaggered\(\s*todo\.length/.test(job)) {
+    fail("src/worker/jobs/generate.ts: a generálás-job nem runStaggered(todo.length, …)-del indítja a köteget.");
   }
-  if (!/stage === "render"\)\s*warm\(\)/.test(block)) {
-    fail('src/console/server.ts: a vezető nem a „render” szakasznál nyit (if (stage === "render") warm()).');
+  if (!/stage === "render"\)\s*warm\(\)/.test(job)) {
+    fail('src/worker/jobs/generate.ts: a vezető nem a „render” szakasznál nyit (if (stage === "render") warm()).');
   }
-  if (/Promise\.allSettled\(\s*picks\.map/.test(block)) {
-    fail("src/console/server.ts: a köteg újra párhuzamosan indul (Promise.allSettled(picks.map…)).");
+  if (/Promise\.allSettled\(/.test(job)) {
+    fail("src/worker/jobs/generate.ts: a köteg újra párhuzamosan indul (Promise.allSettled(…)).");
   }
 }
 
