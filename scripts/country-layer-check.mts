@@ -200,9 +200,16 @@ check("a HU szótár megyéi = a 20 ISO 3166-2 HU-kód", (countryLexicon(HOME)?.
 {
   const huAreas = discoveryAreas("HU");
   const huOrder = (countryLexicon("HU")?.chainFelderitoDiscoveryOrder as string[] | undefined) ?? [];
-  check("felderítés HU: a sorrend a szótáré, a régió-azonosító a régi megye-xx",
-    huAreas.map((a) => a.code).join() === huOrder.join() && huAreas.every((a) => a.region === `megye-${a.code.toLowerCase()}`),
+  check("felderítés HU: a sorrend a szótáré (a listás megyék elöl), a régió-azonosító a régi megye-xx",
+    huAreas.slice(0, huOrder.length).map((a) => a.code).join() === huOrder.join() && huAreas.every((a) => a.region === `megye-${a.code.toLowerCase()}`),
     huAreas.slice(0, 3).map((a) => a.region).join());
+  // 2026-11-27: the order list left HU-CS out → the county dropped out of every walk. The list orders, never selects.
+  check("felderítés: minden szótár MINDEN megyéje/területe pontosan egyszer szerepel (a sorrend-lista nem ejthet ki egyet sem)",
+    allCountryLexicons().every((lx) => {
+      const got = discoveryAreas(lx.iso2).map((a) => a.code).sort().join();
+      return got === lx.subdivisions.map((s) => s.code.toUpperCase()).sort().join();
+    }) && discoveryAreas("HU").some((a) => a.code === "CS"),
+    discoveryAreas("HU").map((a) => a.code).join());
   check("felderítés HR: első a 17 (terulet-hr-17), a kezdőpont Makarska",
     discoveryAreas("HR")[0]?.region === "terulet-hr-17" && Math.abs((discoveryStart("HR")?.lat ?? 0) - 43.3) < 0.1 && discoveryStart("HU") === null);
   check("felderítés: minden szótár-terület régió-azonosítóját az osmAreaForRegion ismeri",

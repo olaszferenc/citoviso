@@ -8,7 +8,7 @@
 //   · WHICH countries are walked = the OPEN markets (markets.ts marketGate: the owner approved it AND
 //     countryReadiness is complete) that have a country lexicon and Maps keywords. Opening a market on
 //     the console „Országok” lap is the only act; nothing else switches a country on.
-//   · WHICH areas, in WHAT order = the lexicon: `chainFelderitoDiscoveryOrder`, else `subdivisions`.
+//   · WHICH areas = every lexicon subdivision; in WHAT order = `chainFelderitoDiscoveryOrder` first, the rest after it.
 //   · WHERE to start = the lexicon's `chainFelderitoStart` ({lat, lon}): the tiles nearest to it are
 //     walked first (HR: the Makarska riviera, owner 2026-11-26). No env, no code.
 //   · THE region id = discoveryRegionId() — ONE spelling for the repo (run.ts, osmAreaForRegion) and the
@@ -77,7 +77,11 @@ export function discoveryAreas(iso2: string): DiscoveryArea[] {
   const order = Array.isArray(lex.chainFelderitoDiscoveryOrder)
     ? (lex.chainFelderitoDiscoveryOrder as unknown[]).filter((c): c is string => typeof c === "string")
     : [];
-  const codes = order.length ? order.map((c) => c.toUpperCase()).filter((c) => byCode.has(c)) : [...byCode.keys()];
+  // The order list ORDERS, it never selects (2026-11-27: HU-CS was missing from the HU list and so from every walk —
+  // its 1 495 cards of 11-06 never got their ELESITVE mark and the county was never walked again). A subdivision the
+  // list does not name follows the listed ones, in the lexicon's own order.
+  const listed = order.length ? order.map((c) => c.toUpperCase()).filter((c) => byCode.has(c)) : [];
+  const codes = [...listed, ...[...byCode.keys()].filter((c) => !listed.includes(c))];
   return [...new Set(codes)].map((code) => ({
     iso2: lex.iso2,
     code,
