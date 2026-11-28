@@ -488,7 +488,11 @@ export async function regateStaleQueue(
 export const REGATE_RENDER_ROOM_MS = 60_000;
 /** After the budget the step waits at most this long for the audits in flight, then closes the browser and returns. */
 export const REGATE_GRACE_MS = 15_000;
-export const REGATE_CONCURRENCY_DEFAULT = 2;
+/**
+ * Half the cores, at least 2 (measured 11-28 on the 8-core citoviso-2: the fixed 2 judged ~14 plans per 8-minute firing
+ * with 19 GB free while 798 rows waited for the gate). The memory floor below still wins.
+ */
+export const REGATE_CONCURRENCY_DEFAULT = Math.max(2, Math.min(8, Math.floor(os.cpus().length / 2)));
 /** Below this much available memory (MB) one plan at a time — the dispatcher, the console and the scrapers come first. */
 export const REGATE_MIN_FREE_MB = 700;
 /** Each extra parallel audit needs about this much (MB): a context with two pages + its image buffers. */

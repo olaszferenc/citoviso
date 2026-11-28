@@ -13,3 +13,6 @@ SUB `citf2359c67`, koordinátor `cit96bd8170-14`. Élesen csak olvasás (diagnos
 
 ## A nyitókép-cím kiemelt sora (minőségi kolléga 11-28 12:47: Horizont, Káma, Napfény)
 A kapu a h1 `<em>` sorát a mögötte lévő képhez méri: a betűk egy pillanatra átlátszók, árnyék nélkül, a háttér világosabb negyede (75. percentilis), 3:1. Bukáskor a fehér és a sötét tartalék közül a jobban olvashatót írja elő (`fix`), az újrapróba azzal rendereli (`siteData.heroAccentTone` → Parallax `.t-em-light/.t-em-dark`). Kép- és sablonváltás nincs, bélyeg- és kapu-verzió-emelés sincs (csak új / újrarenderelt tervre). Mellékesen: a kapu a `color-mix()` színét („color(srgb …)”) nem olvasta, a kiemelést mérés nélkül engedte → `cssRgb`. Mérve: Horizont 2,36 · Napfény 2,80 bukik, fehérrel átmegy; Káma mobilon 4,07 (rendben); vak 24 új Parallax: 2 találat (Agria Retúr, Viola), szemmel mindkettő valódi, 0 téves.
+
+## Beáramlás-mérés 21:31 UTC (élesen, olvasás)
+Tulaj lapja 425 (HU 402, HR 23; 19:00-kor 380). Újraválasztott településlap 334, ebből 119 kapott v6 képet; a lapra még egyik sem ért, mert a kapu sorában állnak (798 sor „gépi kapura vár”). A kapu 8 percenként ~14 tervet ítél meg, párhuzamosság 2, ~68 mp/terv, és 19 GB szabad a 8 magon → a kapu az első blokkoló. Javítás: REGATE_CONCURRENCY_DEFAULT = a magok fele (8 magon 4), a memória-padló marad.

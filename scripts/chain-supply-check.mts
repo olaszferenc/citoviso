@@ -6,7 +6,8 @@
 // Hermetic: the pure rules are run, the wiring is read from the files. No DB, no browser.
 import { readFileSync } from "node:fs";
 import { chainSupplyEnabled, curatedFieldsOf, GATE_RETRY_LEAD_MAX, GATE_RETRY_PHOTO_MAX, retryPlanFor, SECOND_PLAN_TEMPLATES } from "../src/generator/chainSupply.js";
-import { memoryHasRoom, regateConcurrency, REGATE_MIN_FREE_MB } from "../src/generator/mockRefresh.js";
+import os from "node:os";
+import { memoryHasRoom, regateConcurrency, REGATE_CONCURRENCY_DEFAULT, REGATE_MIN_FREE_MB } from "../src/generator/mockRefresh.js";
 import type { RenderFinding } from "../src/outreach/mockRenderGate.js";
 import { renderSkinVars, SKINS } from "../src/engine/skins.js";
 import { headingKey, withUniqueSectionHeadings } from "../src/engine/render.js";
@@ -62,7 +63,7 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   check("CHAIN_SUPPLY=off leállítja", !chainSupplyEnabled({ CHAIN_SUPPLY: "off" }) && chainSupplyEnabled({}));
   check("a párhuzamosság kevés szabad memórián 1", regateConcurrency({}, { freeMb: 100, availMb: REGATE_MIN_FREE_MB - 1 }) === 1);
   check("a párhuzamosság a szabad memóriához igazodik (egy mérés ~350 MB)", regateConcurrency({ RENDER_GATE_CONCURRENCY: "8" }, { freeMb: 0, availMb: REGATE_MIN_FREE_MB + 400 }) === 2);
-  check("a párhuzamosság szabad gépen az alapérték (2), a beállítás felülírja", regateConcurrency({}, { freeMb: 4000, availMb: 4000 }) === 2 && regateConcurrency({ RENDER_GATE_CONCURRENCY: "3" }, { freeMb: 4000, availMb: 4000 }) === 3);
+  check("a párhuzamosság szabad gépen a magok fele (legalább 2), a beállítás felülírja", REGATE_CONCURRENCY_DEFAULT === Math.max(2, Math.min(8, Math.floor(os.cpus().length / 2))) && regateConcurrency({}, { freeMb: 40000, availMb: 40000 }) === REGATE_CONCURRENCY_DEFAULT && regateConcurrency({ RENDER_GATE_CONCURRENCY: "3" }, { freeMb: 4000, availMb: 4000 }) === 3);
   check("a nehéz lépés (generálás) kevés memórián kimarad", !memoryHasRoom({ freeMb: 0, availMb: REGATE_MIN_FREE_MB - 1 }) && memoryHasRoom({ freeMb: 0, availMb: REGATE_MIN_FREE_MB }));
   const mr = read("../src/generator/mockRefresh.ts");
   check("⑧ félkész ajánlat elöl, az országok felváltásán belül (FAIR_ORDER: országon belül a lapon volt / félkész (bármely kapu-verzió), a mai passz, aztán a kor)", /partition by \$\{LEAD_COUNTRY_SQL\} order by \$\{OFFER_PROGRESS_SQL\} desc, \$\{sql`\(select \$\{HALF_DONE_SQL\}\)`\} desc, d\.queued_at/.test(mr) && /renderGate'->>'verdict' = 'pass' and \(hm\.inputs->'renderGate'->>'version'\)::int = \$\{RENDER_GATE_VERSION\}/.test(mr));
