@@ -317,5 +317,20 @@ console.log("⑪ the geosearch town photo must NAME the lead's town — never th
   check("vesszős település-mező: „Pécsley, Klára-puszta”", namesTown("Pécsley, református templom", "Pécsley, Klára-puszta") && !namesTown("Pécsely, templom", "Pécsley, Klára-puszta"));
 }
 
+// ⑩ the console serves every picture the mock may use (owner 2026-11-29: empty „UZORAK” slots in the approval
+//    preview on admin.citoviso.com — nginx sends /assets/ there to the console, which knew only one stock level).
+{
+  const { readdirSync, statSync } = await import("node:fs");
+  const { consolePublicAsset } = await import("../src/console/publicAssets.js");
+  const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const f = path.join(d, n); return statSync(f).isDirectory() ? walk(f) : [f]; });
+  const pics = walk("public/assets/stock").filter((f) => /\.(jpe?g|png|webp|svg)$/i.test(f));
+  const missing = pics.filter((f) => consolePublicAsset("/" + path.relative("public", f).split(path.sep).join("/")) === null);
+  check(`konzol: a stock-tár minden képét kiszolgálja (${pics.length} kép, a stílusos szobatár is)`, missing.length === 0, missing.slice(0, 3).join(" · "));
+  check("konzol: stock/styled/mediterranean/<fájl> kiszolgálva", consolePublicAsset("/assets/stock/styled/mediterranean/bedroom-0c9f98cb71e1.jpg") !== null);
+  check("konzol: ui/ és runtime/ marad", consolePublicAsset("/assets/ui/citui.css") !== null && consolePublicAsset("/assets/runtime/x.js") !== null);
+  for (const bad of ["/assets/stock/../../.env", "/assets/stock/styled/../../../package.json", "/assets/stock/%2e%2e/x.jpg", "/assets/vendor/x.js", "/assets/stock/a/b/c/d.jpg", "/assets/stock/x.jpg"])
+    check(`konzol: nem szolgál ki: ${bad}`, consolePublicAsset(bad) === null);
+}
+
 console.log(failed ? `\n✗ ${failed} hiba` : "\n✓ stock-fill-check: minden rendben");
 process.exit(failed ? 1 : 0);

@@ -408,6 +408,7 @@ import { pricingBody, pricingPage, mapPage, regionsPage } from "./views.js";
 import type { PricingEmbed } from "./pricingPage.js";
 import { duplicatesPage, helpPage } from "./views.js";
 import { testLogIndexPage, testLogPage } from "./testLogViews.js";
+import { consolePublicAsset } from "./publicAssets.js";
 import { approvalFilterOf, approvalFilterQuery, approvalPage, approvalShot, cachedPendingApprovals, decideApproval, filteredApprovals, notSeenPage, selectedApproval } from "./approvalQueue.js";
 import { approvalCopyPanel, approvalView, copyEditFromForm, saveApprovalCopy, warmApprovalViews } from "./approvalCopy.js";
 import { findScenario, listScenarios, stepCount } from "../elek/fkParse.js";
@@ -1686,10 +1687,11 @@ async function handle(
   // nem bízzuk egy proxy-sorra: a lapot kiszolgáló processz szolgálja ki azt is,
   // ami nélkül a lap hazudik. Ez a szakasz az AUTH-KAPU ELŐTT van, tehát a két
   // fájl bejelentkezés nélkül is elérhető — ahogy a sávnak kell.
-  // `stock/<category>/<file>`: the mock's watermarked illustrations (engine/stock.ts) — the mock
-  // served from /mock/ and /configure/ must show them in dev, where nginx does not route /assets/.
-  if (method === "GET" && /^\/assets\/(?:(?:ui|runtime)\/|stock\/[a-z-]+\/)[a-z0-9._-]+$/i.test(path)) {
-    const file = path_mod.resolve(process.cwd(), "public", path.slice(1));
+  // `stock/<category>/<file>` and `stock/styled/<style>/<file>`: the mock's illustrations (engine/stock.ts) — the
+  // mock served from /mock/ and /configure/ must show them wherever nginx sends /assets/ here (dev, admin.citoviso.com).
+  const publicAsset = method === "GET" ? consolePublicAsset(path) : null;
+  if (publicAsset) {
+    const file = publicAsset;
     try {
       const type = path.endsWith(".css")
         ? "text/css; charset=utf-8"
