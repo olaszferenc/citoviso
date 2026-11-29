@@ -92,3 +92,13 @@ Vak mérések:
   - Harka: „Bagage el harka”;
   - Nagyrécse: „Zalasárszeg02”, a kamera Nagyrécsén áll.
 - Ellenőrző esetek: Gyula, Kamensko, Rakamaz, Gyulakeszi rendben.
+
+## Termelés 11-29 este: saját honlapkép, talált honlap, kapu-gyorsítás, Startpage-NINCS (koordinátor)
+- 50a02969: az elavult honlapos lead tárolt honlapjának képeit a chain-supply tick beolvassa (ownSitePhotoStep, attachPhotoLinks útján, provenance "website"). Leadenként egyszer fut (raw.ownSiteRead), a tartott ajánlatot újragenerálja. Vak mérés 24 leaden: 12-nél ≥5 saját kép, 7-nél nyitóképnek alkalmas saját fotó.
+- e30f312d: a honlap-kapu által talált honlap (VAN_HONLAP) csak igazolt azonosság után lesz a lead honlapja, és ekkor minősül át (foundSiteStep, raw.foundSiteRead). Vak mérés 25 leaden: 16 igazolt honlap, ebből 2 elavult és 14 modern; 9 nem igazolható.
+- 85cf8a35: a felirat-olvasó OCR egyetlen workeren futott, és ez fogta vissza a kapu-újramérést. Most worker-készlet fut (OCR_WORKERS = magok−2), a kapu-párhuzamosság magok−2. Dev-mérés: 8 kép 74 s → 25 s.
+- Fő terv-utánpótlás (mérve 17:40): a fo-cand 48 jelöltet adott, és mind kipróbált volt. A dugó a 194 lead, amelynek nincs saját képe és a településének sincs jó nyitóképe. A tulaj szava: „legyen valami alap hero”; ezt a cit085c26fd viszi, a fo-cand.sql-t neki adtam át.
+- Brave nélkül (a ~/rc-briefs/uj-lanc/honlapcheck alatt, mentés: *.bak-20261129-sp):
+  - A Startpage egyedüli NINCS-ítélete megáll; kb. 3% hamis NINCS (31-ből 1), a koordinátor vállalta.
+  - A korábbi GYANÚS-ok egyszer újra sorra kerülnek (rule='sp1').
+  - Bing, Yahoo és DuckDuckGo második keresőnek nem használható: tiltanak vagy kihívást adnak.
