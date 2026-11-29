@@ -189,7 +189,7 @@ import { checkWebcimAvailability } from "../domains/availability.js";
 import { mockPayRoutesEnabled } from "../payment/index.js";
 import { MODULE_CATALOG, missingRequiredModules, modulesForConversion, orderPresetId } from "../modules.js";
 import { getDisabledModules, sampleDenyKeys, setDisabledModules } from "../moduleSales.js";
-import { packageAssignmentErrors, parsePackageAssignment } from "../packages.js";
+import { isTier, packageAssignmentErrors, parsePackageAssignment } from "../packages.js";
 import { getRegistrar } from "../domains/registrar/index.js";
 import { getRepliesBlock, getReplySuggestion, markAnswered, unmarkAnswered } from "../replies/store.js";
 import { BABEL_USERNAME, saveTranslation } from "../replies/translation.js";
@@ -4858,7 +4858,12 @@ async function handle(
           freeDaysLeft: Math.max(0, trialDaysLeft(new Date(), new Date(ft.trial_until as unknown as string))),
           hadOffer: !!ft.offer_id,
           // K1 (Elek 10-11): the package the trial ran on is the preselection — not the largest.
-          preset: (await tenantTrialPackage(trial.tenantId)).tier,
+          // ADR-XXXX §7: unless the trialist chose one on the admin's Modulok tab (?pkg=), and the
+          // modules picked on top of it (?mods=) — both whitelisted, the address bar is editable.
+          preset: isTier(url.searchParams.get("pkg")) ? url.searchParams.get("pkg") : (await tenantTrialPackage(trial.tenantId)).tier,
+          extra: (url.searchParams.get("mods") ?? "")
+            .split(",")
+            .filter((id) => MODULE_CATALOG.some((m) => m.id === id && !m.spine && m.billing !== "once" && !m.retired)),
         },
         ...(p.lang ? { lang: p.lang } : {}),
         billingPrefill: leadBillingPrefill(pf.leadAddress ?? null, pf.leadRaw, pf.contactEmail ?? null, contRegion),

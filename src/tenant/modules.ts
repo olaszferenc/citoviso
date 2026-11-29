@@ -9,9 +9,10 @@ import { calendarSyncPortals } from "../country.js";
 import { countryOfTenant } from "./siteCountry.js";
 import { budapestIsoDay } from "../text/budapestTime.js";
 import { db } from "../db/client.js";
-import { MODULE_CATALOG, renderableModules, supersederOf, type ModuleGroup } from "../modules.js";
+import { MODULE_CATALOG, PRESETS, renderableModules, supersederOf, type ModuleGroup } from "../modules.js";
 import { getDisabledModules } from "../moduleSales.js";
-import { getBaseMonthly, getModulePrice, loadPricing } from "../pricing.js";
+import { getAnnualFreeMonths, getBaseMonthly, getModulePrice, getPackageAssignment, loadPricing } from "../pricing.js";
+import { TIERS, tierHasDomain, tierModules, type Tier } from "../packages.js";
 
 export interface TenantModule {
   readonly id: string;
@@ -45,6 +46,13 @@ export interface TenantModule {
    * Optional for hand-made fixtures; absent = shown.
    */
   readonly hidden?: boolean;
+  /**
+   * ADR-XXXX (7 napos modul-kipróbálás): on BY A TRY through this day ('YYYY-MM-DD', Budapest —
+   * the try ends at that day's last instant) — not bought,
+   * never on an invoice (isBilledModule), switched off by the hourly tick unless kept.
+   * Optional for hand-made fixtures; absent = not a try.
+   */
+  readonly tryUntil?: string | null;
 }
 
 export interface TenantModuleView {
@@ -73,6 +81,47 @@ export interface TenantModuleView {
    * no country known (a legacy Hungarian tenant): the catalog wording stays as it always was.
    */
   readonly syncPortals?: readonly string[];
+  /**
+   * ADR-XXXX: every module this tenant has EVER tried (module_try) — a module is tried once.
+   * Optional for hand-made fixtures; absent = none tried.
+   */
+  readonly triedIds?: readonly string[];
+  /**
+   * ADR-XXXX (Modulok és díjak „B” §1/§3): the three packages as the tenant's region prices them —
+   * lowest first. Optional for hand-made fixtures; absent = no package ladder, no package name.
+   */
+  readonly packages?: readonly PackageTierView[];
+  /** The region's annual free months (annual fee = monthly × (12 − this)). Optional for fixtures. */
+  readonly annualFreeMonths?: number;
+}
+
+/** One package of the ladder (ADR-0360 assignment, this tenant's region prices). */
+export interface PackageTierView {
+  readonly tier: Tier;
+  /** Owner-facing name (Hungarian source, rendered through T()). */
+  readonly label: string;
+  /** Module ids the package carries (own + inherited), spine included, domain excluded. */
+  readonly modules: readonly string[];
+  /** The package carries the own domain as package content. */
+  readonly domain: boolean;
+}
+
+/**
+ * The package the tenant's modules make up: the LARGEST package whose every orderable module
+ * the tenant owns; whatever it owns beyond that is „külön”. None complete → null (the view
+ * says „Egyedi összeállítás”). A module the tenant cannot order (not in `orderable`) never
+ * counts against a package — it could not have been bought.
+ */
+export function packageOf(
+  packages: readonly PackageTierView[],
+  owned: ReadonlySet<string>,
+  orderable: ReadonlySet<string>,
+): { readonly tier: PackageTierView | null; readonly extras: readonly string[] } {
+  const full = [...packages]
+    .reverse()
+    .find((p) => p.modules.every((id) => owned.has(id) || !orderable.has(id)));
+  const inPkg = new Set(full?.modules ?? []);
+  return { tier: full ?? null, extras: [...owned].filter((id) => !inPkg.has(id)) };
 }
 
 /** A module the shop cannot offer right now — named, so its absence is explained. */
@@ -152,6 +201,7 @@ export function isBilledModule(m: TenantModule): boolean {
     !m.supersededBy &&
     !m.cancelAtPeriodEnd &&
     !m.trialGrant &&
+    !m.tryUntil &&
     MODULE_CATALOG.some((c) => c.id === m.id && c.billing !== "once")
   );
 }
@@ -248,9 +298,15 @@ export async function getTenantModules(
   const disabledSales = await getDisabledModules();
   const rows = await db
     .selectFrom("module_entitlement")
-    .select(["module", "active", "cancel_at_period_end", "awaiting_first_charge", "trial_grant", "hidden_at"])
+    .select(["module", "active", "cancel_at_period_end", "awaiting_first_charge", "trial_grant", "hidden_at", "try_until"])
     .where("tenant_id", "=", tenantId)
     .execute();
+  // ADR-XXXX: modules on by a 7-day try — keyed to their last day (Budapest).
+  const tryUntilOf = new Map(
+    rows
+      .filter((r) => r.active && r.try_until)
+      .map((r) => [r.module, budapestIsoDay(new Date(r.try_until as unknown as string))] as const),
+  );
   const trialGrantIds = new Set(rows.filter((r) => r.active && r.trial_grant).map((r) => r.module));
   const activeIds = new Set(rows.filter((r) => r.active).map((r) => r.module));
   const cancelIds = new Set(
@@ -295,13 +351,14 @@ export async function getTenantModules(
     awaitingFirstCharge: awaitingIds.has(m.id),
     trialGrant: trialGrantIds.has(m.id),
     hidden: hiddenIds.has(m.id),
+    tryUntil: tryUntilOf.get(m.id) ?? null,
   }));
   const baseMonthly = getBaseMonthly(region);
   // A replaced module is never billed: the page cannot show it, so charging for it
   // would be selling nothing.
   // A trial-granted module is not paid for either (ADR-0354 ⓑ, Elek3 K1).
   const totalMonthly = modules
-    .filter((m) => m.active && !m.spine && !m.supersededBy && !m.trialGrant)
+    .filter((m) => m.active && !m.spine && !m.supersededBy && !m.trialGrant && !m.tryUntil)
     .reduce((sum, m) => sum + m.priceMonthly, baseMonthly);
   // Elek2 #14: an unsellable module the tenant had during a continued trial must not
   // vanish without a word. Only asked when there IS such a module (one cheap read).
@@ -322,13 +379,28 @@ export async function getTenantModules(
     if (t?.trial_until) trialUntil = budapestIsoDay(new Date(t.trial_until as unknown as string));
   }
   const country = await countryOfTenant(tenantId);
+  const triedIds = (
+    await db.selectFrom("module_try").select("module").where("tenant_id", "=", tenantId).execute()
+  ).map((r) => r.module);
+  const assignment = getPackageAssignment();
+  const spineIds = MODULE_CATALOG.filter((m) => m.spine).map((m) => m.id);
+  const packages: PackageTierView[] = TIERS.map((t) => ({
+    tier: t,
+    // The catalog's own preset label (harvested for Bábel there) — never a second copy here.
+    label: PRESETS.find((p) => p.id === t)?.label ?? t,
+    modules: [...new Set([...spineIds, ...tierModules(assignment, t)])],
+    domain: tierHasDomain(assignment, t),
+  }));
   return {
     modules,
     currency,
+    packages,
+    annualFreeMonths: getAnnualFreeMonths(region),
     baseMonthly,
     totalMonthly,
     notOrderable,
     trialUntil,
+    triedIds,
     ...(country ? { syncPortals: calendarSyncPortals(country.iso2) } : {}),
   };
 }

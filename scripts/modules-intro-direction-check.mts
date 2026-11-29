@@ -164,17 +164,19 @@ const intro = introOf(liveHtml);
 check(Boolean(intro), "a modul-form bevezető bekezdése megvan");
 check(liveHtml.includes("Az én moduljaim"), "a kimenet tartalmazza „Az én moduljaim” blokkot");
 check(
-  liveHtml.includes("Bővítés — amit még hozzáadhat"),
+  liveHtml.includes("A csomagon kívül megvásárolható modulok"),
   "a kimenet tartalmazza a kirakat-blokkot",
 );
 
 // ── ① a tényleges sorrend ──────────────────────────────────────────────────
-console.log("\n① A RENDERELT sorrend: bevezető → az én moduljaim → kirakat:\n");
+// ADR-XXXX (Modulok és díjak „B”, 2026-11-29): a kirakat („A csomagon kívül megvásárolható
+// modulok”) közvetlenül a csomag-lépcső után jön, a birtokolt modulok munkafelülete utána.
+console.log("\n① A RENDERELT sorrend: bevezető → kirakat → az én moduljaim:\n");
 const mineAt = liveHtml.indexOf("Az én moduljaim");
-const shopAt = liveHtml.indexOf("Bővítés — amit még hozzáadhat");
+const shopAt = liveHtml.indexOf("A csomagon kívül megvásárolható modulok");
 check(
-  intro !== null && intro.at < mineAt && mineAt < shopAt,
-  `a bevezető (${intro?.at}) MEGELŐZI a birtokolt blokkot (${mineAt}), az pedig a kirakatot (${shopAt})`,
+  intro !== null && intro.at < shopAt && shopAt < mineAt,
+  `a bevezető (${intro?.at}) MEGELŐZI a kirakatot (${shopAt}), az pedig a birtokolt blokkot (${mineAt})`,
 );
 
 // ── ② az irány-állítás egyezik a sorrenddel ────────────────────────────────

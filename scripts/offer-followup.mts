@@ -42,6 +42,9 @@ import { flushNightSmsDigest } from "../src/console/houseAlert.js";
 import { flushRenewalPaymentDigest } from "../src/console/paymentAlert.js";
 import { runNonOpenerFollowups } from "../src/outreach/nonOpenerFollowup.js";
 import { db } from "../src/db/client.js";
+import { runModuleTryTick } from "../src/tenant/moduleTry.js";
+import { sendModuleTryReminder } from "../src/payment/accountMail.js";
+import { rerenderTenantSnapshot } from "../src/tenant/editor.js";
 
 const nowArg = process.argv.find((a) => a.startsWith("--now="));
 const now = nowArg ? new Date(nowArg.slice("--now=".length)) : new Date();
@@ -56,6 +59,17 @@ try {
   console.log(`offer-followup @ ${now.toISOString()}:`, JSON.stringify(f));
 } catch (e) {
   console.error("offer-followup HIBA:", e);
+  process.exitCode = 1;
+}
+// ADR-XXXX: 7-day module tries — switched off at their end (no charge), reminded a day before.
+try {
+  const mt = await runModuleTryTick(now, {
+    rerender: (tenantId) => rerenderTenantSnapshot(tenantId, { as: "live" }),
+    remind: sendModuleTryReminder,
+  });
+  console.log(`module-try @ ${now.toISOString()}:`, JSON.stringify(mt));
+} catch (e) {
+  console.error("module-try HIBA:", e);
   process.exitCode = 1;
 }
 try {

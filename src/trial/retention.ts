@@ -216,6 +216,8 @@ export const PURGE_TABLES: readonly { readonly table: string; readonly where: st
   // search_console_event log keeps its rows, target_id → NULL).
   { table: "search_console_target", where: `site_id IN ${SITES}` },
   { table: "module_entitlement", where: "tenant_id = $1" },
+  // ADR-XXXX (0165): the 7-day module tries — tenant data, gone with the tenant.
+  { table: "module_try", where: "tenant_id = $1" },
   // ADR-0407: the owner's own admin activity (Próba riport) goes with the tenant.
   { table: "tenant_activity", where: "tenant_id = $1" },
   { table: "tenant_user", where: "tenant_id = $1" },

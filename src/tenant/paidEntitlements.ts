@@ -87,7 +87,7 @@ export async function syncEntitlementsToPaid(tenantId: string): Promise<Entitlem
   const paidSet = new Set(paid);
   const rows = await db
     .selectFrom("module_entitlement")
-    .select(["module", "active", "awaiting_first_charge", "cancelled_at", "trial_grant"])
+    .select(["module", "active", "awaiting_first_charge", "cancelled_at", "trial_grant", "try_until"])
     .where("tenant_id", "=", tenantId)
     .execute();
   // ADR-0342: a cancellation made while the module was still a trial grant cancelled
@@ -125,6 +125,14 @@ export async function syncEntitlementsToPaid(tenantId: string): Promise<Entitlem
     .where("tenant_id", "=", tenantId)
     .where("trial_until", ">", new Date())
     .executeTakeFirst();
+  // ADR-XXXX: a running 7-day module try is promised to its end like the trial grant above —
+  // the hourly tick (moduleTry.ts) switches it off then, without a charge.
+  const now = new Date();
+  const runningTries = new Set(
+    current
+      .filter((c) => c.active && c.try_until && new Date(c.try_until as unknown as string) > now)
+      .map((c) => c.module),
+  );
   const keptTrialGrants = new Set(
     trialRunning ? current.filter((c) => c.active && c.trial_grant).map((c) => c.module) : [],
   );
@@ -186,6 +194,10 @@ export async function syncEntitlementsToPaid(tenantId: string): Promise<Entitlem
   for (const module of activeNow) {
     if (paidSet.has(module)) continue;
     if (keptTrialGrants.has(module)) continue;
+    // ⛔ Never cleared here: `paid` is the HISTORICAL union, so a module bought years ago,
+    // cancelled, and now tried would turn into a free purchase. Only activateUpsell (the
+    // payment for THIS module) ends a try as kept.
+    if (runningTries.has(module)) continue;
     if (awaitingFirstCharge.has(module)) {
       console.log(
         `[entitlement] ${tenantId}: ${module} első díjra vár (B-opció) — nem vonjuk vissza`,

@@ -882,7 +882,23 @@ export async function renderTenantModulePreview(
   const s = await loadSiteForEdit(tenantId);
   if (!s) return null;
   const renderable = new Set(renderableModules(activeIds));
-  const { effective, hideGallery, hideAnchors } = await assembleEffective(s, s.overrides, s.status, renderable);
+  const assembled = await assembleEffective(s, s.overrides, s.status, renderable);
+  const { hideGallery, hideAnchors } = assembled;
+  // ADR-XXXX §5 (approved plan modulok-dijak): „Megnézem az oldalamon” never shows an empty
+  // section. The usp module is built from the owner's own words, so a site with none had no
+  // section to jump to — the preview printed „beállítás után jelenik meg” instead. It now
+  // renders a few SAMPLE strengths, marked by the MINTA badge (decoratePreview) as every sample.
+  const effective =
+    renderable.has("usp") && !assembled.effective.usp?.length && !assembled.effective.highlights?.length
+      ? {
+          ...assembled.effective,
+          usp: [
+            T(assembled.effective, "Csendes környezet, mégis minden közel"),
+            T(assembled.effective, "Saját parkoló a szállásnál"),
+            T(assembled.effective, "Személyes vendéglátás, gyors válasz"),
+          ],
+        }
+      : assembled.effective;
   const sampleAllow = new Set<string>();
   for (const id of renderable) {
     const key = SAMPLE_KEY_OF[id];

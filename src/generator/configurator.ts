@@ -474,6 +474,8 @@ export interface ContinuationInfo {
   readonly hadOffer: boolean;
   /** K1 (Elek 10-11): the tier the trial ran on — the page preselects it (null = none matches). */
   readonly preset?: string | null;
+  /** ADR-XXXX §7: modules the trialist picked in the admin on top of the package — ticked too. */
+  readonly extra?: readonly string[];
 }
 
 /** Lead-derived checkout prefill — every field optional and unverified. */

@@ -26,6 +26,7 @@ import { db } from "../db/client.js";
 import { getDisabledModules } from "../moduleSales.js";
 import { MODULE_CATALOG, type DependencyIssue } from "../modules.js";
 import { cancellationGroup, dependencyIssuesFor } from "./moduleRequirements.js";
+import { closeModuleTries } from "./moduleTry.js";
 import { computeMonthly, getModulePrice, loadPricing } from "../pricing.js";
 import { activeDomainCommitment } from "../domains/domainCommitment.js";
 import { isSubscriptionFrozen } from "../payment/subscription.js";
@@ -87,7 +88,7 @@ export async function applyModuleChange(
 
   const rows = await db
     .selectFrom("module_entitlement")
-    .select(["module", "active", "cancel_at_period_end", "awaiting_first_charge"])
+    .select(["module", "active", "cancel_at_period_end", "awaiting_first_charge", "try_until"])
     .where("tenant_id", "=", tenantId)
     .execute();
   const state = new Map(rows.map((r) => [r.module, r]));
@@ -107,7 +108,9 @@ export async function applyModuleChange(
   for (const m of MODULE_CATALOG) {
     if (!toggleable(m.id)) continue;
     const s = state.get(m.id);
-    const activeOn = !!s?.active && !s.cancel_at_period_end; // what the switch shows
+    // ADR-XXXX: a module on by a 7-day TRY is not owned — its switch shows OFF, ticking it is a
+    // purchase (the paid upsell clears the try), and leaving it unticked changes nothing.
+    const activeOn = !!s?.active && !s.cancel_at_period_end && !s.try_until; // what the switch shows
     const wantOn = want.has(m.id);
     if (wantOn === activeOn) continue;
 
@@ -125,7 +128,7 @@ export async function applyModuleChange(
         refusedWhileFrozen.push(m.id);
         continue;
       }
-      if (s?.active && s.cancel_at_period_end) rejoined.push(m.id);
+      if (s?.active && s.cancel_at_period_end && !s.try_until) rejoined.push(m.id);
       else if (getModulePrice(m.id, region) > 0) requiresPayment.push(m.id);
       else added.push(m.id);
     } else {
@@ -219,10 +222,12 @@ export async function applyModuleChange(
           awaiting_first_charge: false,
           cancel_at_period_end: false,
           cancelled_at: null,
+          try_until: null,
         }),
       )
       .execute();
   }
+  if (added.length) await closeModuleTries(tenantId, added, "kept");
   for (const id of switchedOff) {
     // Legacy B-opció row: added pre-ADR-0113, never billed → plain off.
     await db

@@ -120,6 +120,7 @@ import {
   tenantRendersModule,
 } from "../tenant/modules.js";
 import { applyModuleChange } from "../tenant/moduleChange.js";
+import { startModuleTry, stopModuleTry } from "../tenant/moduleTry.js";
 import { createFirstChargeOrder } from "../tenant/moduleUpsell.js";
 import { getSubscriptionAdmin, getSubscriptionSummary, setSubscriptionCancel } from "../tenant/subscriptionAdmin.js";
 import { trialAdminState } from "../trial/admin.js";
@@ -2192,6 +2193,23 @@ async function serveAdmin(
         payFailedUrl: await openUpsellPayUrl(session.tenantId),
       };
     }
+    // ADR-XXXX: the 7-day module try — started / stopped / refused (ids whitelisted by ids(),
+    // the reason by the closed list).
+    const tryStart = ids("trystart");
+    const tryStop = ids("trystop");
+    const tryReason = (["no-subscription", "not-active", "unknown", "not-sellable", "owned", "already-tried", "requirement-tried"] as const).find(
+      (k) => k === q.get("tryrefused"),
+    );
+    if (tryStart.length || tryStop.length || tryReason) {
+      moduleApplied = {
+        added: [],
+        cancelled: [],
+        other: [],
+        ...(tryStart.length ? { tryStarted: tryStart } : {}),
+        ...(tryStop.length ? { tryStopped: tryStop } : {}),
+        ...(tryReason ? { tryRefused: { reason: tryReason, module: ids("trym")[0] ?? null } } : {}),
+      };
+    }
     // 0126: what the show/hide switch just did — the id is whitelisted by ids().
     const visId = ids("vis")[0];
     if (visId) {
@@ -3153,6 +3171,28 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       return redirect(res, link.payUrl);
     }
     return redirect(res, `/admin?tab=modulok&applied=1${q ? `&${q}` : ""}`);
+  }
+  // ADR-XXXX — the 7-day free module try (approved plan modulok-dijak §6): start / stop.
+  // Both answer with a redirect back to the row (#mod-<id>) and a notice in the query.
+  if (req.method === "POST" && (pathname === "/admin/modules/try" || pathname === "/admin/modules/try-stop")) {
+    const session = await currentTenant(req);
+    if (!session) return redirect(res, "/login");
+    const form = await readFormBody(req);
+    const id = String(form.get("module") ?? "");
+    if (pathname.endsWith("/try-stop")) {
+      const off = await stopModuleTry(session.tenantId, id);
+      if (off.length) await rerenderTenantSnapshot(session.tenantId, { as: "live" });
+      return redirect(res, `/admin?tab=modulok&trystop=${encodeURIComponent(off.join(","))}#mod-${encodeURIComponent(id)}`);
+    }
+    const r = await startModuleTry(session.tenantId, id);
+    if (!r.ok) {
+      return redirect(
+        res,
+        `/admin?tab=modulok&tryrefused=${encodeURIComponent(r.reason)}&trym=${encodeURIComponent(r.module ?? id)}#mod-${encodeURIComponent(id)}`,
+      );
+    }
+    await rerenderTenantSnapshot(session.tenantId, { as: "live" });
+    return redirect(res, `/admin?tab=modulok&trystart=${encodeURIComponent(r.ids.join(","))}#mod-${encodeURIComponent(id)}`);
   }
   // ADR-0080 ③ — whole-subscription cancel / resume (danger zone of the B plan).
   // Cancel arms cancel_at_period_end: the site stays live until the period end,

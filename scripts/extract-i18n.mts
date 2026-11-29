@@ -205,6 +205,12 @@ async function main(): Promise<void> {
       add(JSON.parse(`"${m[1]}"`));
     }
   }
+  // ADR-XXXX (Modulok és díjak „B”): the inline „Részletek” copy — arrays of plain sentences,
+  // rendered through T(lang, …) on the Modulok tab. Every string literal of the file is copy.
+  {
+    const src = await readFile(path.join(ROOT, "src/moduleDetails.ts"), "utf8").catch(() => "");
+    for (const m of src.matchAll(/"((?:[^"\\]|\\.){3,})"/g)) note(JSON.parse(`"${m[1]}"`), "admin");
+  }
   // ORSZÁG-RÉTEG 3/8 (ADR-0460): buyer-facing strings rendered from the console's big view
   // module (the pay-result page, the lead's own-page alt text, the prospect privacy notice) —
   // the file is mostly operator text, so these few are named one by one. Only strings the

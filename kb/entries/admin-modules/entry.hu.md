@@ -4,12 +4,14 @@ title: Modulok — szolgáltatások be- és kikapcsolása, beállítása
 audience: tenant
 category: modules
 anchors: admin.modules
-updated: 2026-11-06
+updated: 2026-11-29
 ---
 
-A **Modulok** fülön dönti el, milyen szolgáltatások legyenek az oldalán — például szoba-bemutató,
-árak vagy foglalási naptár. A fül két részből áll: fent **„Az én moduljaim”** (ami már az Öné),
-alatta **„Bővítés — amit még hozzáadhat”** (amit még választhat). A legtöbbet megnézheti
+A **Modulok** fülön látja, mit vett meg, mi nincs meg, és mennyibe kerül — és itt dönti el, milyen
+szolgáltatások legyenek az oldalán (például szoba-bemutató, árak vagy foglalási naptár). Fentről
+lefelé: a havidíja egy számban és a csomagja neve, a csomagok összevetése, **„A csomagon kívül
+megvásárolható modulok”** (amit még megrendelhet vagy ingyen kipróbálhat), **„Az én moduljaim”** (ami
+már az Öné — itt állítja be és mondja le), legalul az **„Előfizetés”** doboz. Mindent megnézhet
 előnézetben, mielőtt dönt.
 
 ![Képernyőkép: a Modulok fül telefonon](assets/hu/screen.png)
@@ -28,23 +30,62 @@ például „1/3 szobának van ára”.
   (például: előbb az árak kellenek). A kártyára koppintva oda jut, amit előbb kell elvégezni.
 - A **„Végigmegyek lépésenként”** link a teljes beállítást nyitja meg, az elejétől.
 
-A kártyák alatt a modulok listája és a bővítés áll, mint eddig.
+A kártyák alatt áll a díja, a csomagok összevetése és a modulok listája (lásd a következő szakaszokat).
+
+## Az Ön díja, havi vagy éves, és a csomagok
+
+- **„Minden ár itt:”** — a lap tetején egy sáv, ami görgetés közben is látszik. A **„Havonta”** és az
+  évenkénti gomb között vált: a lap **minden** ára átvált, és minden ár mellett ott a mértékegység
+  (/hó, /év). A sáv jobb oldalán ki is mondja, mit lát: **„HAVI díj”**, vagy az éves díjnál azt, hogy
+  hány havi díjat fizet 12 hónapért. ⚠️ Ez a váltó csak **megmutatja** az árakat; a fizetése üteme
+  ettől nem változik. Éves fizetésre az **„Előfizetés”** dobozban válthat.
+- **„Az Ön díja most”** — a havidíja egy számban, alatta a csomagja neve és amit azon felül vett
+  (például „Ajánlott csomag + Online foglalás”), mellette a következő terhelés napja és a kártyája.
+  A csomag neve az a legnagyobb csomag, amelynek minden modulja megvan; ha egyik sem teljes,
+  **„Egyedi összeállítás”** áll ott.
+- **„Mi van a csomagokban”** — a három csomag egymás mellett (telefonon fülek), árral. A sajátját
+  **„Ön ezt használja”** jelöli; a többinél az **„Erre váltok”** gomb, alatta a különbözet a mostani
+  díjához képest. Soronként pipa jelzi, mi van a csomagban; a „+ külön” jel azt, amit a csomagján
+  felül vett meg. Az **„Erre váltok”** semmit nem vesz meg és nem mond le: csak a kosárba teszi a
+  változást, és Ön a kosárban, megerősítéssel dönt.
+
+## Kipróbálom 7 napig ingyen
+
+A **„A csomagon kívül megvásárolható modulok”** részben a modul sorában a **„Részletek”** lenyitja,
+mit kap, mit kell beállítania, és mennyibe kerül (mennyit fizet most a fordulónapig, és mennyi lesz
+utána a díja). Itt áll a „Kipróbálom 7 napig ingyen” gomb is:
+
+- a modul **azonnal megjelenik** az oldalán, a vendégei is látják;
+- a díjában **nem szerepel**, és a kipróbálásért **nem terhelünk semmit**;
+- a sorában **„Kipróbálja — …-ig”** áll; a 7. nap végén **magától kikapcsol**, kártyaterhelés nélkül;
+- egy nappal előtte e-mailt küldünk, hogy megtartja-e;
+- ha megtartja, a sorban a **„Megtartom”** gombbal teszi a kosárba — ez rendes megrendelés, az
+  első díj a fordulónapig szól. Ha nem kell, a **„Kikapcsolom most”** azonnal kikapcsolja.
+
+Minden modult **egyszer** lehet kipróbálni. Ha a modulhoz egy másik is kell (például az Online
+foglaláshoz az Árak), azt is bekapcsoljuk a kipróbálás idejére. Rendezetlen díj, felfüggesztés vagy
+lemondott előfizetés mellett kipróbálni nem lehet.
 
 ## A bal oldali menüben is látja, mi hiányzik még
 
 Asztali gépen a bal oldali menüben a **Modulok** alatt a megvett modulok listája áll. Alatta
 egy halvány **„Még nem vette meg”** címke után azok a modulok következnek, amelyeket még
 hozzáadhat — mindegyik mellett egy kerek, kék **+** jel. Ha egy ilyen sorra kattint, a lap a
-**„Bővítés — amit még hozzáadhat”** részben arra a modulra ugrik, és keretet kap; a hozzáadás
+**„A csomagon kívül megvásárolható modulok”** részben arra a modulra ugrik, és keretet kap; a hozzáadás
 ott történik, a szokásos **„Kosárba teszem”** gombbal. Maga a sor nem vásárol semmit.
 Telefonon ugyanez a lista a **Menü** gomb mögött van. A lista a Modulok fülön és a modulok
 beállító képernyőin nyitva van, a többi fülön a Modulok melletti nyíllal nyitható le.
 
 ## A Modulok fül az ingyenes próba alatt
 
-Amíg az ingyenes próba fut, a Modulok fül **másképp néz ki**, mint ez a cikk lent leírja: nincs „Az én
-moduljaim” / „Bővítés” rész, nincsenek árak, és soronként sem lehet vásárolni — a próbában a modulok díj
-nélkül be vannak kapcsolva, nincs előfizetés, amihez egyenként hozzá lehetne adni.
+Amíg az ingyenes próba fut, a Modulok fül **másképp néz ki**, mint ez a cikk lent leírja: a próbában a
+modulok díj nélkül be vannak kapcsolva, nincs előfizetés, amihez egyenként hozzá lehetne adni.
+
+- Fent az **„A próba után”** összeg: ennyi lesz a díja, ha a választott csomagot rendeli meg. A
+  csomagok összevetésénél az **„Ezt választom”** gombbal választ csomagot, alatta pedig pipálja be,
+  amit a csomagon felül megtartana. Alul egy sáv mutatja a választást és az összeget; a gombja a
+  rendelő panelre visz, ahol ez a választás már be van jelölve. Most nem fizet semmit — az első
+  terhelés a próba vége után jön.
 
 - Fent a **„Modulok a próbában”** kártya elmondja, mi van bekapcsolva, és hogy a megtartani kívántakat a gomb
   mögött választja ki; amit nem választ, az is bekapcsolva marad a próba végéig. Ha a próbához kedvezményt is
@@ -66,10 +107,11 @@ kapcsolnak ki, hacsak nem veszi meg őket.
 ## „Így nézne ki az oldalamon” — nézze meg, mielőtt fizet
 
 A gomb felirata attól függ, hol áll: az **„Az én moduljaim”** listában **„Megnézem”**, a
-**„Bővítés”** kártyákon **„Megnézem az oldalamon”**. Mindkettő ugyanazt teszi: megnyílik a
+megvásárolható modulok sorában **„Megnézem az oldalamon”**. Mindkettő ugyanazt teszi: megnyílik a
 saját honlapja úgy, ahogy azzal a modullal kinézne, és a kérdéses szakasz ki van emelve. Fent
 válthat a **„Mobil”** és az **„Asztali”** nézet között, a **„Teljes képernyő”** gombbal pedig
-kitölti az egész kijelzőt. A **„Bezárom”** gombbal lép vissza.
+kitölti az egész kijelzőt. A felső sáv megmondja, melyik modult és milyen áron látja, és ott áll a
+megrendelés és a 7 napos kipróbálás gombja is. A **„Vissza a modulokhoz”** gombbal lép vissza.
 
 ⚠️ **A bővítés-kártyákon nincs mindig gomb** — és ez szándékos. Van modul, ami nem az oldalán
 jelenik meg, hanem másképp szolgálja Önt (például a saját e-mail cím egy postafiók-szolgáltatás).
@@ -82,8 +124,8 @@ szakasza az oldalon.
 ígéri, hogy a saját oldalán megnézheti, mert az oldal ilyenkor a látogatók számára nem
 elérhető. Amit lát, az így is valós előnézet; az oldal a díj rendezése után áll vissza.
 
-Ez csak előnézet: **nem élesít és nem kerül pénzbe**. A felül látható
-**„Előnézet — még nincs élesítve”** felirat mindig erre emlékeztet.
+Ez csak előnézet: **nem élesít és nem kerül pénzbe** — a megrendelés gombja is csak a kosárba tesz.
+Ahol az oldalán még nincs adat a szakaszhoz, minta-adatokkal töltjük ki, hogy lássa, hogyan nézne ki.
 
 Amit még nem vásárolt meg, azon a szakaszon sárga **„MINTA — az Ön adataival töltjük fel”** címke
 áll. Ez azt jelenti, hogy a szakasz elrendezését látja, de a tartalom majd az Ön adataiból lesz —
@@ -99,8 +141,9 @@ szokásos módon működik.
 
 ## Hozzáadás és kikapcsolás
 
-1. A **„Bővítés — amit még hozzáadhat”** részben minden modul egy kártyán van: a kártya tetején a
-   szakasz kicsinyített képe, alatta hogy mit ad és mennyibe kerül. Az **„az árban”** címkéjű
+1. A **„A csomagon kívül megvásárolható modulok”** részben minden modul egy sor: a neve, egy mondat
+   arról, mit ad, az állapota (**„Nincs meg”**, **„Megvan — fizet érte”** vagy hogy meddig próbálja ki)
+   és az ára. A **„Részletek”** lenyitja, mit kap és mibe kerül. Az **„az árban”** címkéjű
    modulok az alapdíj részei, a többinél a felár szerepel — abban az ütemben, ahogyan Ön fizet
    (lásd a következő szakaszt).
 2. A **„Kosárba teszem”** gombbal teszi a kosarába. Meggondolta magát? Ugyanott a
@@ -204,8 +247,9 @@ lemondás” csak akkor történik meg, ha Ön a piros gombbal kifejezetten kér
 ## Mennyibe kerül? — az árak abban az ütemben állnak, ahogy fizet
 
 Minden fizetős modul mellett egy árcímke áll. Hogy mit ír, az attól függ, **havi vagy éves
-fizetést** választott. Ezt fentebb, az **„Előfizetés”** dobozban a **„Jelenlegi díj”** mezőn
-olvassa le: ha „/hó” áll a végén, havi a fizetése; ha „/év”, akkor éves.
+fizetést** választott. Ezt lentebb, az **„Előfizetés”** dobozban a **„Jelenlegi díj”** mezőn
+olvassa le: ha „/hó” áll a végén, havi a fizetése; ha „/év”, akkor éves. (Hogy a lap éppen melyik
+ütemben mutatja az árakat, azt a tetején a **„Minden ár itt:”** sáv mondja meg.)
 
 - **Havi fizetésnél** a címke egyszerűen a havi felár, például „490 Ft/hó”.
 - **Éves fizetésnél** a címke mindkettőt kiírja, és **az éves összeg áll elöl, nagyobb betűvel**:
@@ -214,7 +258,7 @@ olvassa le: ha „/hó” áll a végén, havi a fizetése; ha „/év”, akkor
 
 Az **„Az én moduljaim”** listában, azaz a már megvett moduloknál **nincs „+” jel az ár előtt** —
 az ott álló összeg nem hozzáadandó tétel, hanem amit már fizet értük. A „+” jel csak a
-**„Bővítés — amit még hozzáadhat”** kártyáin szerepel, mert ott valóban növekmény.
+**„A csomagon kívül megvásárolható modulok”** kártyáin szerepel, mert ott valóban növekmény.
 
 ![Egy modul árcímkéje éves fizetésnél](assets/hu/arcimke.png)
 
@@ -255,7 +299,7 @@ Az **„Az én moduljaim”** lista alatt három doboz összegzi, mit fizet:
 > az ajándékhónapok ugyanis beleszámítanak. A kettő nem mond ellent egymásnak: a dobozok azt
 > mutatják, **miből áll össze a számla**, a mondat pedig azt, **mennyi ebből egy hónap**.
 
-Ez a végösszeg **ugyanaz**, mint amit fentebb az **„Előfizetés”** doboz **„Következő számla”**
+Ez a végösszeg **ugyanaz**, mint amit lentebb az **„Előfizetés”** doboz **„Következő számla”**
 mezője mutat, és ugyanaz, ami az **„Az én moduljaim”** fejlécében a **„Jelenleg”** kezdetű címkén áll —
 a lapon nem lehet kétféle összeg. A fejléc-címke azért van ott, hogy ne kelljen végiggörgetnie a
 listát, ha csak a mai díjára kíváncsi.
@@ -397,17 +441,17 @@ Modulok lap ugyanazt a „működik az oldalán” számot mutatja — a kivált
 A mindig aktív alap-modul pedig azért nem kapcsolható ki, mert ezen keresztül keresik meg a
 vendégek — enélkül az oldal nem hozna megkeresést.
 
-## Miért nincs egy modul a Bővítésben?
+## Miért nincs egy modul a megvásárolhatók között?
 
 Egyes modulokat egy ideig nem lehet megrendelni (például a saját e-mail cím
-modult). Ezek nem szerepelnek a Bővítés kártyái között, de a Bővítés rész alján név szerint
+modult). Ezek nem szerepelnek a megvásárolható modulok sorai között, de annak a résznek az alján név szerint
 kiírjuk, hogy most nem rendelhetők. Ha ingyenes próbával indult, és a próba csomagjában ezek is benne
 voltak, a próba alatt be voltak kapcsolva; a próba folytatásakor viszont kikapcsoltak, mert előfizetéssel még nem vehetők
 fel. Amint rendelhetők lesznek, ugyanitt veheti fel őket.
 
-## Mi az a kupon a Bővítés fölött?
+## Mi az a kupon a megvásárolható modulok fölött?
 
-Ha kapott tőlünk kupont vagy más kedvezményt, azt a **Bővítés** rész tetején látja: mennyi
+Ha kapott tőlünk kupont vagy más kedvezményt, azt a megvásárolható modulok részének tetején látja: mennyi
 a kedvezmény, mi a neve és meddig él. A kártya mindig a kedvezmény saját nevén szól:
 
 - az induló előfizetéséért kapott kupon „kupon” néven jelenik meg, és a kártya azt is kiírja,

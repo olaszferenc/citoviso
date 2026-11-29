@@ -164,7 +164,7 @@ check(
   "⭐ felület nélküli modul NEM kap „Megnézem” gombot (nem ígér üres képernyőt)",
 );
 check(tabHtml.includes("Az én moduljaim"), "a fülön ott a megvásárolt modulok blokkja");
-check(tabHtml.includes("Bővítés"), "a fülön ott a kirakat-blokk");
+check(tabHtml.includes("A csomagon kívül megvásárolható modulok"), "a fülön ott a kirakat-blokk");
 check(
   (tabHtml.match(/data-modrow="rooms"/g) ?? []).length === 1,
   "egy modul PONTOSAN egy blokkban szerepel (nincs duplikálás)",

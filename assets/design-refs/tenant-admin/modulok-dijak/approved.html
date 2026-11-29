@@ -1,0 +1,790 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modulok és díjak — három változat</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Design tokens copied from public/assets/ui/citui.css (self-contained mock). */
+:root{
+  --citui-navy-950:#0a1f36;--citui-navy-900:#0e2a47;--citui-navy-800:#16283f;--citui-navy-700:#203a59;
+  --citui-cyan-500:#1fb6d6;--citui-cyan-400:#35c4e0;--citui-cyan-300:#6fd8eb;--citui-white:#ffffff;
+  --citui-ink:#10243a;--citui-ink-inverse:#eaf3f8;--citui-muted:#5a6d82;--citui-surface:#f6fbfd;--citui-surface-2:#eef7fa;
+  --citui-line:rgba(14,42,71,.12);--citui-line-strong:rgba(14,42,71,.22);
+  --citui-ok:#2fa96b;--citui-ok-soft:#e7f8ef;--citui-warn:#d29922;--citui-bad:#e5484d;
+  --citui-ok-ink:#19733f;--citui-bad-ink:#b3262b;--citui-warn-ink:#7d5a12;--citui-link-ink:#10697a;
+  --citui-on-ok:var(--citui-white);
+  --citui-shadow-sm:0 10px 30px rgba(14,42,71,.08);--citui-shadow-md:0 24px 60px rgba(14,42,71,.14);
+  --citui-radius-sm:14px;--citui-radius:22px;--citui-radius-pill:999px;
+  --citui-font-display:"Space Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --citui-font-text:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --citui-bg:#ffffff;--citui-panel:#ffffff;--citui-side:#fafafa;--citui-field:#f6f7f8;--citui-hover:#f2f3f5;
+  --citui-accent-ink:#06131b;--citui-accent-soft:color-mix(in srgb,var(--citui-cyan-500) 12%,transparent);
+  --warn-soft:color-mix(in srgb,var(--citui-warn) 14%,var(--citui-panel));
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--citui-surface-2);color:var(--citui-ink);font:15px/1.5 var(--citui-font-text)}
+button{font:inherit;color:inherit;cursor:pointer}
+svg.i{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ── mock chrome (not part of the product) ── */
+.chrome{position:sticky;top:0;z-index:50;background:var(--citui-navy-900);color:var(--citui-ink-inverse);padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.chrome b{font-family:var(--citui-font-display);font-weight:600;margin-right:4px}
+.seg{display:inline-flex;border:1px solid color-mix(in srgb,var(--citui-ink-inverse) 30%,transparent);border-radius:var(--citui-radius-pill);overflow:hidden}
+.seg button{background:transparent;border:0;padding:6px 12px;color:var(--citui-ink-inverse);font-size:13px}
+.seg button[aria-pressed=true]{background:var(--citui-cyan-500);color:var(--citui-accent-ink);font-weight:600}
+.chrome .lbl{font-size:12px;opacity:.75;margin-right:2px}
+.explain{max-width:1180px;margin:14px auto 0;padding:0 16px;color:var(--citui-muted);font-size:14px}
+.explain strong{color:var(--citui-ink)}
+.stage-wrap{padding:14px 16px 60px;display:flex;justify-content:center}
+.stage{container-type:inline-size;width:100%;max-width:1180px;background:var(--citui-bg);border:1px solid var(--citui-line);border-radius:18px;overflow:clip;box-shadow:var(--citui-shadow-sm);transition:max-width .25s ease}
+.stage.mobile{max-width:390px}
+
+/* ── admin shell ── */
+.shell{display:grid;grid-template-columns:1fr;min-height:720px}
+.side{display:none}
+@container (min-width:900px){
+  .shell{grid-template-columns:220px 1fr}
+  .side{display:block;background:var(--citui-side);border-right:1px solid var(--citui-line);padding:18px 12px}
+}
+.side .brand{font-family:var(--citui-font-display);font-weight:700;padding:4px 10px 14px}
+.side .brand small{display:block;font:500 12px var(--citui-font-text);color:var(--citui-muted)}
+.side a{display:block;padding:7px 10px;border-radius:8px;color:var(--citui-ink);text-decoration:none;font-size:14px}
+.side a.on{background:var(--citui-accent-soft);font-weight:600}
+.main{padding:18px 16px 120px;min-width:0}
+@container (min-width:900px){.main{padding:26px 32px 120px}}
+.mtop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+.mtop .site{font-size:13px;color:var(--citui-muted)}
+h1{font:600 24px/1.2 var(--citui-font-display);margin:0 0 4px}
+h2{font:600 17px/1.3 var(--citui-font-display);margin:0}
+h3{font:600 15px/1.3 var(--citui-font-text);margin:0}
+.muted{color:var(--citui-muted)}
+.small{font-size:13px}
+.card{background:var(--citui-panel);border:1px solid var(--citui-line);border-radius:var(--citui-radius-sm);padding:16px}
+.stack>*+*{margin-top:14px}
+.pill{display:inline-flex;align-items:center;gap:4px;border-radius:var(--citui-radius-pill);padding:2px 9px;font-size:12px;font-weight:600;white-space:nowrap}
+.p-ok{background:var(--citui-ok-soft);color:var(--citui-ok-ink)}
+.p-trial{background:var(--citui-accent-soft);color:var(--citui-link-ink)}
+.p-no{background:var(--citui-field);color:var(--citui-muted)}
+.p-warn{background:var(--warn-soft);color:var(--citui-warn-ink)}
+.p-inc{background:color-mix(in srgb,var(--citui-navy-700) 9%,var(--citui-panel));color:var(--citui-navy-700)}
+.btn{border:1px solid var(--citui-line-strong);background:var(--citui-panel);border-radius:10px;padding:7px 12px;font-size:14px;font-weight:500;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{background:var(--citui-hover)}
+.btn.pri{background:var(--citui-navy-900);border-color:var(--citui-navy-900);color:var(--citui-ink-inverse)}
+.btn.pri:hover{background:var(--citui-navy-700)}
+.btn.add{border-color:color-mix(in srgb,var(--citui-cyan-500) 60%,transparent);color:var(--citui-link-ink)}
+.btn.quiet{border-color:transparent;background:transparent;color:var(--citui-link-ink);padding:4px 6px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.money{font-variant-numeric:tabular-nums;white-space:nowrap}
+.big{font:700 34px/1.1 var(--citui-font-display)}
+.trialbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;background:var(--citui-accent-soft);border:1px solid color-mix(in srgb,var(--citui-cyan-500) 35%,transparent);border-radius:12px;padding:10px 14px;font-size:14px;margin-bottom:14px}
+.trialbar strong{font-weight:600}
+.flash{background:var(--citui-ok-soft);border:1px solid color-mix(in srgb,var(--citui-ok) 40%,transparent);color:var(--citui-ok-ink);border-radius:12px;padding:10px 14px;font-size:14px}
+.note{font-size:13px;color:var(--citui-muted)}
+.diffup{color:var(--citui-warn-ink);font-weight:600}
+.diffdown{color:var(--citui-ok-ink);font-weight:600}
+
+/* change bar (shared) */
+.changebar{position:sticky;bottom:0;margin:18px -16px -120px;background:var(--citui-navy-900);color:var(--citui-ink-inverse);padding:12px 16px 14px;display:none}
+@container (min-width:900px){.changebar{margin:18px -32px -120px;padding:14px 32px}}
+.changebar.show{display:block}
+.changebar ul{margin:0 0 8px;padding:0;list-style:none;font-size:13px}
+.changebar li{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
+.changebar .tot{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;justify-content:space-between}
+.changebar .tot .n{font:700 20px var(--citui-font-display)}
+.changebar .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.changebar .btn{background:transparent;color:var(--citui-ink-inverse);border-color:color-mix(in srgb,var(--citui-ink-inverse) 35%,transparent)}
+.changebar .btn.go{background:var(--citui-cyan-500);border-color:var(--citui-cyan-500);color:var(--citui-accent-ink);font-weight:600}
+.changebar .up{color:var(--citui-cyan-300)}
+
+/* ── Variant A: statement ── */
+.a-head{display:grid;gap:14px}
+@container (min-width:700px){.a-head{grid-template-columns:1.3fr 1fr}}
+.a-facts{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;align-content:start}
+.a-facts dt{color:var(--citui-muted)}
+.a-facts dd{margin:0;font-weight:500}
+.a-sec{margin-top:18px}
+.a-sec>header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:6px}
+.a-table{width:100%;border-collapse:collapse}
+.a-row{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:11px 0;border-top:1px solid var(--citui-line);align-items:center}
+.a-row .nm{font-weight:500}
+.a-row .ds{font-size:13px;color:var(--citui-muted)}
+.a-row .pr{text-align:right}
+.a-row .ac{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@container (min-width:700px){
+  .a-row{grid-template-columns:1fr 170px 110px 150px}
+  .a-row .ac{grid-column:auto;justify-content:flex-end}
+}
+.a-row.pend{box-shadow:inset 3px 0 0 var(--citui-cyan-500);padding-left:8px}
+.a-row.gone .nm{text-decoration:line-through;color:var(--citui-muted)}
+.a-sum{display:flex;justify-content:space-between;align-items:baseline;padding:12px 0 2px;border-top:2px solid var(--citui-ink);font-weight:600}
+.a-sum .money{font:700 20px var(--citui-font-display)}
+.chk{display:inline-flex;align-items:center;gap:8px;font-size:14px;cursor:pointer}
+.chk input{width:18px;height:18px;accent-color:var(--citui-navy-900)}
+.presets{display:flex;gap:6px;flex-wrap:wrap}
+.presets .btn{font-size:13px;padding:5px 10px}
+.presets .btn[aria-pressed=true]{background:var(--citui-accent-soft);border-color:var(--citui-cyan-500);font-weight:600}
+
+/* ── Variant B: package ladder ── */
+.b-summary{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center;justify-content:space-between}
+.b-grid{display:none}
+.b-tabs{display:flex;gap:6px;margin:12px 0}
+.b-tabs button{flex:1;border:1px solid var(--citui-line-strong);background:var(--citui-panel);border-radius:12px;padding:8px 4px;text-align:center;font-size:13px}
+.b-tabs button .p{display:block;font:700 16px var(--citui-font-display)}
+.b-tabs button[aria-pressed=true]{border-color:var(--citui-navy-900);box-shadow:inset 0 0 0 1px var(--citui-navy-900)}
+.b-tabs button .tag{display:block;font-size:11px;color:var(--citui-ok-ink);font-weight:600;min-height:16px}
+.b-list .row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--citui-line);font-size:14px;align-items:center}
+.b-list .row .st{display:flex;align-items:center;gap:6px}
+.yes{color:var(--citui-ok-ink)} .no{color:var(--citui-line-strong)}
+@container (min-width:760px){
+  .b-tabs,.b-list{display:none}
+  .b-grid{display:grid;grid-template-columns:minmax(200px,1.4fr) repeat(3,1fr);border:1px solid var(--citui-line);border-radius:var(--citui-radius-sm);overflow:hidden;margin-top:14px}
+  .b-grid>div{padding:10px 12px;border-top:1px solid var(--citui-line);font-size:14px;display:flex;align-items:center}
+  .b-grid>.c{justify-content:center;text-align:center}
+  .b-grid>.hd{border-top:0;flex-direction:column;align-items:center;justify-content:flex-start;gap:4px;padding:14px 10px}
+  .b-grid>.hd .p{font:700 22px var(--citui-font-display)}
+  .b-grid>.cur{background:color-mix(in srgb,var(--citui-cyan-500) 8%,var(--citui-panel))}
+  .b-grid>.mn{flex-direction:column;align-items:flex-start;justify-content:center}
+}
+.b-extra{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;color:var(--citui-link-ink)}
+.b-ext .row{display:grid;grid-template-columns:1fr auto;gap:6px 12px;padding:10px 0;border-top:1px solid var(--citui-line);align-items:center}
+@container (min-width:700px){.b-ext .row{grid-template-columns:1fr 160px 120px 140px}.b-ext .row .ac{text-align:right}}
+.b-ext .row .ac{grid-column:1/-1}
+@container (min-width:700px){.b-ext .row .ac{grid-column:auto}}
+
+.pbar{position:sticky;top:var(--chrome-h,0px);z-index:10;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 -16px 14px;padding:10px 16px;background:color-mix(in srgb,var(--citui-panel) 94%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--citui-line)}
+@container (min-width:900px){.pbar{margin:0 -32px 16px;padding:10px 32px}}
+.pbar .pb-l{font-size:13px;color:var(--citui-muted)}
+.pbar .pb-t{font-size:13px}
+.hlh{margin:-16px -16px 6px;padding:12px 16px;background:var(--citui-accent-soft);border-bottom:1px solid color-mix(in srgb,var(--citui-cyan-500) 30%,transparent);border-radius:var(--citui-radius-sm) var(--citui-radius-sm) 0 0}
+.hlh p{margin:2px 0 0;font-size:13px;color:var(--citui-muted)}
+.more{font-size:13px;padding-left:0!important}
+.rowlinks{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:2px}
+.det{grid-column:1/-1;margin:8px 0 4px;padding:14px;border:1px solid var(--citui-line);border-radius:12px;background:var(--citui-surface)}
+.det-cols{display:grid;gap:4px 24px}
+@container (min-width:700px){.det-cols{grid-template-columns:1.2fr 1fr}}
+.det .dr-h:first-child{margin-top:0}
+.calc{background:var(--citui-panel);border:1px solid var(--citui-line);border-radius:12px;padding:12px;font-size:14px}
+.calc div{display:flex;justify-content:space-between;gap:10px;padding:3px 0}
+.c-card.open{grid-column:1/-1}
+.pvtop{position:sticky;top:var(--chrome-h,0px);z-index:10;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:-18px -16px 0;padding:10px 16px;background:var(--citui-navy-900);color:var(--citui-ink-inverse)}
+@container (min-width:900px){.pvtop{margin:-26px -32px 0;padding:12px 32px}}
+.pvtop .btn{background:transparent;color:var(--citui-ink-inverse);border-color:color-mix(in srgb,var(--citui-ink-inverse) 35%,transparent)}
+.pvtop .btn.go{background:var(--citui-cyan-500);border-color:var(--citui-cyan-500);color:var(--citui-accent-ink);font-weight:600}
+.pvt-t{font-size:14px;flex:1;min-width:200px}.pvt-a{display:flex;gap:8px;flex-wrap:wrap}.pvt-n{color:var(--citui-cyan-300)}
+.site{margin:0 -16px;background:var(--citui-panel)}
+@container (min-width:900px){.site{margin:0 -32px}}
+.site-h{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 16px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--citui-line);font-family:var(--citui-font-display)}
+.site-h nav{display:flex;gap:14px;flex-wrap:wrap;font-size:13px}.site-h a{color:var(--citui-ink);text-decoration:none}
+.site-hero{min-height:220px;display:flex;align-items:flex-end;padding:22px 20px;color:var(--citui-white);background:linear-gradient(160deg,color-mix(in srgb,var(--citui-cyan-500) 55%,var(--citui-navy-900)) 0%,var(--citui-navy-900) 100%)}
+.site-hero h2{font-size:30px;margin:0 0 4px}.site-hero p{margin:0}
+.site-hero .pv-btn{background:var(--citui-white);color:var(--citui-navy-900)}
+.site-sec{position:relative;padding:26px 20px;border-bottom:1px solid var(--citui-line)}
+.site-sec .pv-body,.site-sec{font-size:14px}
+.site-sec h4{font:600 20px var(--citui-font-display);margin:0 0 12px}
+.site-sec.focus{outline:3px solid var(--citui-cyan-500);outline-offset:-3px;background:color-mix(in srgb,var(--citui-cyan-500) 5%,var(--citui-panel))}
+.pv-badge{display:inline-block;margin-bottom:10px;font-size:11px;font-weight:700;letter-spacing:.03em;padding:3px 8px;border-radius:6px;background:var(--citui-warn);color:var(--citui-navy-950)}
+.site-f{padding:20px;font-size:12px;color:var(--citui-muted)}
+@container (min-width:900px){.site-sec>*:not(.pv-badge){max-width:720px}}
+.dr-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.dr-h{margin:18px 0 8px;font-size:14px}
+.dr-what{list-style:none;margin:0;padding:0;font-size:14px}
+.dr-what li{display:flex;gap:8px;padding:3px 0}.dr-what svg{color:var(--citui-ok-ink);margin-top:3px}
+.dr-act{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}.dr-act .note{flex-basis:100%}
+.pv{border:1px solid var(--citui-line-strong);border-radius:12px;overflow:hidden;background:var(--citui-panel)}
+.pv-bar{display:flex;align-items:center;gap:5px;padding:7px 10px;background:var(--citui-field);font-size:12px;color:var(--citui-muted)}
+.pv-bar i{width:8px;height:8px;border-radius:50%;background:var(--citui-line-strong)}.pv-bar span{margin-left:8px}
+.pv-body{padding:14px;font-size:14px}
+.pv-body h4{font:600 18px var(--citui-font-display);margin:0 0 10px}
+.pv-sample{margin-top:12px;font-size:11px;color:var(--citui-muted);text-align:right}
+.pv-btn{margin-top:10px;background:var(--citui-navy-900);color:var(--citui-ink-inverse);border:0;border-radius:var(--citui-radius-pill);padding:8px 16px;font-weight:600}
+.pv-ok{margin-top:10px;background:var(--citui-ok-soft);color:var(--citui-ok-ink);border-radius:8px;padding:8px 10px;font-size:13px}
+.pv-big{height:150px;border-radius:10px;display:flex;align-items:flex-end;padding:10px;color:var(--citui-white);font-weight:600;background:linear-gradient(135deg,color-mix(in srgb,var(--citui-cyan-500) 70%,var(--citui-navy-900)),var(--citui-navy-700));filter:hue-rotate(calc(var(--h,0)*1deg))}
+.pv-thumbs{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:6px}
+.pv-thumbs button{height:40px;border:2px solid transparent;border-radius:6px;background:linear-gradient(135deg,color-mix(in srgb,var(--citui-cyan-500) 70%,var(--citui-navy-900)),var(--citui-navy-700));filter:hue-rotate(calc(var(--h,0)*1deg))}
+.pv-thumbs button.on{border-color:var(--citui-warn)}
+.pv-map{position:relative;height:130px;border-radius:10px;background:repeating-linear-gradient(0deg,var(--citui-surface-2) 0 18px,var(--citui-surface) 18px 20px),var(--citui-surface);border:1px solid var(--citui-line);overflow:hidden}
+.pv-map::after{content:"";position:absolute;left:0;right:0;bottom:0;height:38%;background:color-mix(in srgb,var(--citui-cyan-500) 30%,var(--citui-panel))}
+.pv-map .pin{position:absolute;left:46%;top:38%;width:16px;height:16px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--citui-bad);z-index:1}
+.pv-map .lbl{position:absolute;left:8px;top:8px;font-size:12px;background:var(--citui-panel);padding:2px 6px;border-radius:6px;z-index:1}
+.pv-list{list-style:none;margin:10px 0 0;padding:0}.pv-list li{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--citui-line)}
+.pv-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.pv-tabs button{border:1px solid var(--citui-line-strong);background:var(--citui-panel);border-radius:var(--citui-radius-pill);padding:4px 10px;font-size:13px}
+.pv-tabs button.on{background:var(--citui-navy-900);color:var(--citui-ink-inverse)}
+.pv-ams{display:grid;grid-template-columns:1fr 1fr;gap:6px}.pv-ams span{display:flex;gap:6px;align-items:center}.pv-ams svg{color:var(--citui-ok-ink)}
+.pv-usp{margin:0;padding-left:18px}.pv-usp li{padding:4px 0}
+.pv-score{font-size:15px;color:var(--citui-warn-ink);margin-bottom:6px}.pv-score b{font:700 22px var(--citui-font-display);color:var(--citui-ink)}.pv-score span{color:var(--citui-muted);font-size:13px}
+.pv-body blockquote{margin:8px 0 0;padding:8px 10px;background:var(--citui-surface-2);border-radius:8px}.pv-body cite{display:block;font-size:12px;color:var(--citui-muted);font-style:normal;margin-top:2px}
+.pv-tab{width:100%;border-collapse:collapse}.pv-tab td,.pv-tab th{text-align:left;padding:6px 0;border-top:1px solid var(--citui-line)}.pv-tab td:last-child,.pv-tab th:last-child{text-align:right}
+.pv-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center;font-size:13px}.pv-cal i{font-style:normal;color:var(--citui-muted);font-size:11px}
+.pv-cal button{border:1px solid var(--citui-line);background:var(--citui-panel);border-radius:6px;padding:5px 0}.pv-cal button.on{background:var(--citui-navy-900);color:var(--citui-ink-inverse)}
+.pv-cal .busy{padding:5px 0;color:var(--citui-muted);text-decoration:line-through;background:var(--citui-field);border-radius:6px}
+.pv-sum{margin-top:10px}
+.pv-form{display:grid;gap:6px}.pv-form span{background:var(--citui-field);border-radius:8px;padding:7px 10px}
+/* ── Variant C: cards + meter ── */
+.c-meter .bar{display:flex;height:22px;border-radius:8px;overflow:hidden;margin:10px 0 8px;background:var(--citui-field)}
+.c-meter .bar span{display:block;height:100%;border-right:2px solid var(--citui-panel);transition:flex-grow .25s}
+.c-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--citui-muted)}
+.c-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.c-filters{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0 10px}
+.c-filters button{border:1px solid var(--citui-line-strong);background:var(--citui-panel);border-radius:var(--citui-radius-pill);padding:5px 12px;font-size:13px}
+.c-filters button[aria-pressed=true]{background:var(--citui-navy-900);color:var(--citui-ink-inverse);border-color:var(--citui-navy-900)}
+.c-grid{display:grid;grid-template-columns:1fr;gap:10px}
+@container (min-width:640px){.c-grid{grid-template-columns:1fr 1fr}}
+@container (min-width:1000px){.c-grid{grid-template-columns:1fr 1fr 1fr}}
+.c-card{border:1px solid var(--citui-line);border-radius:var(--citui-radius-sm);background:var(--citui-panel);text-align:left;padding:0;overflow:hidden;display:flex;flex-direction:column}
+.c-card:hover{box-shadow:var(--citui-shadow-sm)}
+.c-card .rib{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 12px;font-size:12px;font-weight:700;letter-spacing:.02em}
+.c-card .rib.own{background:var(--citui-ok-soft);color:var(--citui-ok-ink)}
+.c-card .rib.inc{background:color-mix(in srgb,var(--citui-navy-700) 9%,var(--citui-panel));color:var(--citui-navy-700)}
+.c-card .rib.off{background:var(--citui-field);color:var(--citui-muted)}
+.c-card .rib.tri{background:var(--citui-accent-soft);color:var(--citui-link-ink)}
+.c-card .rib.can{background:var(--warn-soft);color:var(--citui-warn-ink)}
+.c-card .bd{padding:10px 12px 12px;display:flex;flex-direction:column;gap:6px;flex:1}
+.c-card .bd .ds{font-size:13px;color:var(--citui-muted);flex:1}
+.c-card .bd .go{font-size:13px;color:var(--citui-link-ink);font-weight:600;display:flex;align-items:center;gap:4px}
+.shell{position:relative}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div class="chrome" role="toolbar" aria-label="Mock-vezérlő">
+  <b>Mock</b>
+  <span class="lbl">Változat</span>
+  <span class="seg" id="sw-var"><button data-v="A" aria-pressed="false">A · Számla</button><button data-v="B" aria-pressed="false">B · Csomag-lépcső</button><button data-v="C" aria-pressed="false">C · Kártyák + mérleg</button></span>
+  <span class="lbl">Helyzet</span>
+  <span class="seg" id="sw-mode"><button data-m="paid" aria-pressed="true">Előfizető</button><button data-m="trial" aria-pressed="false">Próba alatt</button></span>
+  <span class="lbl">Méret</span>
+  <span class="seg" id="sw-size"><button data-s="m" aria-pressed="false">Mobil 390px</button><button data-s="d" aria-pressed="true">Asztali</button></span>
+  <button class="btn quiet" id="reset" style="color:var(--citui-cyan-300)">Alaphelyzet</button>
+</div>
+<p class="explain" id="explain"></p>
+
+<div class="stage-wrap"><div class="stage" id="stage">
+  <div class="shell">
+    <nav class="side" aria-label="Admin menü">
+      <div class="brand">Apartments Bešo<small>Makarska · apartmentsbeso.com</small></div>
+      <a href="#">Áttekintés</a><a href="#">Foglalások</a><a href="#">Szövegek, képek</a><a href="#">Árak</a>
+      <a href="#" class="on">Modulok és díjak</a><a href="#">Pénztárca</a><a href="#">Dokumentumok</a><a href="#">Webcím</a>
+    </nav>
+    <main class="main" id="main"></main>
+  </div>
+</div></div>
+
+<script>
+/* ===== Real rules mirrored from the code (src/modules.ts presets, module_price_region HR,
+   pricing_config HR, moduleUpsell.proratedFirstChargeMonths). Prices in euro cents. ===== */
+const BASE = 500;                 // pricing_config HR base_monthly
+const ANNUAL_FREE = 2;            // annual = monthly × (12 − 2)
+const DOMAIN = {name:"apartmentsbeso.com", fee:300, freeInPackage:true, minPackage:500};
+const MODS = [
+  {id:"enquiry",  name:"Időpontkérés, kapcsolat", price:0,   tier:0, spine:true, desc:"A vendég dátummal érdeklődik, a kérés e-mailben érkezik. Az alapdíj része."},
+  {id:"gallery",  name:"Képek a szállásról",      price:100, tier:0, desc:"Fotógaléria a nyitóképpel és a szobák képeivel."},
+  {id:"location", name:"Térkép, megközelítés",    price:100, tier:0, desc:"Térkép, útvonal, parkolás, a strand távolsága."},
+  {id:"rooms",    name:"Szobák, apartmanok",      price:200, tier:1, desc:"Apartmanonként külön kártya: férőhely, ágyak, képek."},
+  {id:"amenities",name:"Amit kínál (felszereltség)",price:100,tier:1, desc:"Klíma, wifi, parkoló, terasz — ikonos lista."},
+  {id:"usp",      name:"Miért Önt válasszák",     price:100, tier:1, desc:"A szállás 3–4 legerősebb érve, a nyitókép alatt."},
+  {id:"reviews",  name:"Vendégek véleménye",      price:200, tier:1, desc:"A Google-értékelések kiemelve, kattintható csillagszám."},
+  {id:"pricing",  name:"Árak, szezonok",          price:100, tier:2, desc:"Szezononkénti ártáblázat, ellátás és felárak."},
+  {id:"hours",    name:"Nyitvatartás, érkezés",   price:100, tier:2, desc:"Bejelentkezés, kijelentkezés, kulcsátadás."},
+  {id:"poi",      name:"Heti programajánló",      price:100, tier:2, desc:"Hetente frissülő helyi programok Makarska környékén."},
+  {id:"booking",  name:"Online foglalás",         price:200, tier:2, desc:"A vendég szabad napot választ és foglal; naptár-szinkron Booking.com / Airbnb felé díj nélkül."},
+  {id:"email",    name:"Saját e-mail cím",        price:100, tier:2, disabled:true, desc:"info@apartmentsbeso.com postafiók."},
+];
+const ONE_TIME = [
+  {id:"ml1", name:"Többnyelvű honlap — 1 további nyelv", price:1300},
+  {id:"ml6", name:"Többnyelvű honlap — 6 nyelv", price:1600},
+  {id:"ml28",name:"Többnyelvű honlap — 28 nyelv", price:2100},
+];
+const PKGS = [{id:0,name:"Alap"},{id:1,name:"Ajánlott"},{id:2,name:"Teljes"}];
+const sellable = m => !m.disabled;
+const pkgSet = t => new Set(MODS.filter(m => m.tier<=t && sellable(m)).map(m=>m.id));
+const TODAY = new Date(2026,10,29);
+const PERIOD = {m:{end:new Date(2026,11,14), label:"december 14"}, y:{end:new Date(2027,2,14), label:"2027. március 14"}};
+const TRIAL_END = "december 8.", TRIAL_DAYS = 9;
+
+/* ===== state ===== */
+let S;
+function reset(){
+  S = {
+    v: S?S.v:"B", mode: S?S.mode:"paid", size: S?S.size:(innerWidth<700?"m":"d"),
+    period:"m",
+    owned:new Set([...pkgSet(1),"booking"]),     // paid sample: Ajánlott + Online foglalás
+    cancelled:new Set(["poi_x"]),
+    pending:null, tried:new Set(), openDet:null, preview:null, noJump:false,                 // pending = target set while editing; tried = free 7-day try
+    trialPick:new Set(pkgSet(2)),                 // trial: what to keep after the trial
+    flash:null, cfilter:"all", btab:null, ordered:false,
+  };
+}
+reset();
+
+/* ===== money ===== */
+const fmt = c => (c/100).toLocaleString("hu-HU",{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/ /g," ")+" €";
+const monthly = set => BASE + MODS.filter(m=>set.has(m.id)).reduce((a,m)=>a+m.price,0);
+const inPeriod = c => S.period==="y" ? c*(12-ANNUAL_FREE) : c;
+const per = () => S.period==="y" ? "/év" : "/hó";
+function firstChargeMonths(){
+  const cap = S.period==="y" ? 12-ANNUAL_FREE : 1;
+  let n=0; const cur=new Date(TODAY);
+  while(cur<PERIOD[S.period].end && n<12){cur.setMonth(cur.getMonth()+1);n++;}
+  return Math.min(Math.max(n,1),cap);
+}
+function pkgOf(set){
+  // the largest package fully contained in the set; the rest are extras
+  let best=-1; for(const p of PKGS){ if([...pkgSet(p.id)].every(id=>set.has(id))) best=p.id; }
+  const base = best>=0 ? pkgSet(best) : new Set(["enquiry"]);
+  const extras = MODS.filter(m=>set.has(m.id) && !base.has(m.id));
+  return {pkg: best>=0?PKGS[best].name:null, extras};
+}
+function pkgLine(set){
+  const {pkg,extras}=pkgOf(set);
+  const ex = extras.length ? " + " + extras.map(m=>m.name).join(", ") : "";
+  return (pkg? pkg+" csomag" : "Egyedi összeállítás") + ex;
+}
+const target = () => S.mode==="trial" ? S.trialPick : (S.pending||S.owned);
+const svg = {
+  check:'<svg class="i" viewBox="0 0 24 24"><path d="M5 12.5l4.2 4L19 7"/></svg>',
+  plus:'<svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  minus:'<svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg>',
+  x:'<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  arrow:'<svg class="i" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  eye:'<svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  down:'<svg class="i" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
+  up:'<svg class="i" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',
+  back:'<svg class="i" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>',
+  undo:'<svg class="i" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>',
+};
+
+/* ===== shared building blocks ===== */
+function periodBar(){
+  const y=S.period==="y";
+  return `<div class="pbar ${y?"yr":""}"><span class="pb-l">Minden ár itt:</span>${periodSeg()}
+    <span class="pb-t">${y?"<b>ÉVES díj</b> — 10 havi díj 12 hónapért":"<b>HAVI díj</b>"}</span></div>`;
+}
+function periodSeg(){
+  return `<span class="seg" style="border-color:var(--citui-line-strong)" data-period>
+    <button data-p="m" aria-pressed="${S.period==="m"}" style="color:var(--citui-ink)">Havonta</button>
+    <button data-p="y" aria-pressed="${S.period==="y"}" style="color:var(--citui-ink)">Évente — 2 hónap ajándék</button></span>`;
+}
+function trialBar(){
+  if(S.mode!=="trial") return "";
+  if(S.ordered) return `<div class="flash">Megrendelve: ${pkgLine(S.trialPick)} — ${fmt(inPeriod(monthly(S.trialPick)))}${per()}. A próba ${TRIAL_END} végéig ingyenes marad, az első terhelés utána jön.</div><div style="height:14px"></div>`;
+  return `<div class="trialbar"><strong>Ingyenes próba: még ${TRIAL_DAYS} nap (${TRIAL_END}).</strong>
+    <span>Most minden modul be van kapcsolva, és semmit nem fizet. Alább választja ki, mi maradjon a próba után.</span></div>`;
+}
+function domainRow(){ return {name:"Saját webcím — "+DOMAIN.name, note:"a csomag része, nem fizet érte külön", price:0}; }
+function changes(){
+  if(S.mode==="trial"||!S.pending) return [];
+  const out=[];
+  for(const m of MODS){
+    const a=S.owned.has(m.id), b=S.pending.has(m.id);
+    if(!a&&b) out.push({m,kind:"add"});
+    if(a&&!b) out.push({m,kind:"rem"});
+  }
+  return out;
+}
+function changeBar(){
+  if(S.mode==="trial"){
+    if(S.ordered) return "";
+    const t=monthly(S.trialPick);
+    return `<div class="changebar show"><div class="tot"><span>A próba után: <b>${pkgLine(S.trialPick)}</b></span>
+      <span class="n money">${fmt(inPeriod(t))}${per()}</span></div>
+      <div class="small" style="opacity:.8;margin-top:2px">Most 0 € · az első terhelés ${TRIAL_END} után · bármikor módosítható</div>
+      <div class="acts"><button class="btn go" data-act="order">Megrendelem — ${fmt(inPeriod(t))}${per()}</button></div></div>`;
+  }
+  const ch=changes(); if(!ch.length) return `<div class="changebar"></div>`;
+  const now=monthly(S.owned), nxt=monthly(S.pending), d=nxt-now;
+  const months=firstChargeMonths();
+  const payNow = ch.filter(c=>c.kind==="add").reduce((a,c)=>a+c.m.price*months,0);
+  const lis = ch.map(c=> c.kind==="add"
+    ? `<li><span>+ ${c.m.name}</span><span>azonnal él · most ${fmt(c.m.price*months)} (${PERIOD[S.period].label}-ig)</span></li>`
+    : `<li><span>− ${c.m.name}</span><span>${PERIOD[S.period].label}-ig még él, utána nem fizet érte</span></li>`).join("");
+  return `<div class="changebar show"><ul>${lis}</ul>
+    <div class="tot"><span>Következő számla: <span class="n money">${fmt(inPeriod(nxt))}${per()}</span>
+      <span class="up">(${d>=0?"+":"−"}${fmt(Math.abs(inPeriod(d)))} a mostanihoz képest)</span></span>
+      ${payNow?`<span>Most fizetendő: <b class="money">${fmt(payNow)}</b> · Visa •••• 4242</span>`:""}</div>
+    <div class="acts"><button class="btn go" data-act="apply">${payNow?"Fizetek és alkalmazom":"Alkalmazom a módosítást"}</button>
+      <button class="btn" data-act="discard">Elvetem</button></div></div>`;
+}
+function flash(){ return S.flash ? `<div class="flash">${S.flash}</div>` : ""; }
+function toggleTarget(id){
+  if(S.mode==="trial"){ S.trialPick.has(id)?S.trialPick.delete(id):S.trialPick.add(id); return; }
+  if(!S.pending) S.pending=new Set(S.owned);
+  S.pending.has(id)?S.pending.delete(id):S.pending.add(id);
+  S.flash=null;
+}
+function setTarget(set){
+  if(S.mode==="trial"){ S.trialPick=new Set(set); return; }
+  S.pending=new Set(set); S.flash=null;
+}
+function statusOf(m){
+  // returns {cls, text} for one module in the current situation
+  if(m.disabled) return {k:"dis", cls:"p-no", text:"Hamarosan rendelhető"};
+  if(m.spine) return {k:"inc", cls:"p-inc", text:"Az alapdíj része"};
+  if(S.mode==="trial"){
+    return S.trialPick.has(m.id)
+      ? {k:"tri", cls:"p-trial", text:"Próbában ingyen · megtartja"}
+      : {k:"trioff", cls:"p-no", text:"Próbában ingyen · a próba után kikapcsol"};
+  }
+  const a=S.owned.has(m.id), b=target().has(m.id);
+  if(m.spine) return {k:"inc", cls:"p-inc", text:"Az alapdíj része"};
+  if(a&&b) return {k:"own", cls:"p-ok", text:"Megvan — fizet érte"};
+  if(a&&!b) return {k:"can", cls:"p-warn", text:"Lemondaná — "+PERIOD[S.period].label+"-ig él"};
+  if(!a&&b) return {k:"add", cls:"p-trial", text:"Hozzáadná — azonnal él"};
+  if(S.tried.has(m.id)) return {k:"off", cls:"p-trial", text:"Kipróbálja — dec. 6-ig"};
+  return {k:"off", cls:"p-no", text:"Nincs meg"};
+}
+
+/* ===== Variant A — statement ===== */
+function viewA(){
+  const T=target(), trial=S.mode==="trial";
+  const tot=monthly(T);
+  const head = trial
+    ? `<div class="card a-head"><div><div class="muted small">Most fizet</div><div class="big money">0,00 €</div>
+        <div class="small muted" style="margin-top:6px">A próba után ennyi lesz a díja, ha így hagyja:</div>
+        <div style="font:600 20px var(--citui-font-display)" class="money">${fmt(inPeriod(tot))}${per()}</div>
+        <div class="small">${pkgLine(T)}</div></div>
+        <div><div class="small muted" style="margin-bottom:6px">Gyors választás — a pipákat ez állítja:</div>
+        <div class="presets">${PKGS.map(p=>{const s=pkgSet(p.id);const on=[...T].length===s.size&&[...s].every(x=>T.has(x));
+          return `<button class="btn" data-preset="${p.id}" aria-pressed="${on}">${p.name} · ${fmt(inPeriod(monthly(s)))}</button>`}).join("")}</div>
+        </div></div>`
+    : `<div class="card a-head"><div><div class="muted small">Az Ön díja most</div>
+        <div class="big money">${fmt(inPeriod(monthly(S.owned)))}<span style="font-size:18px">${per()}</span></div>
+        <div style="margin-top:4px">${pkgLine(S.owned)}</div>
+        </div>
+        <dl class="a-facts"><dt>Következő terhelés</dt><dd>${PERIOD[S.period].label}.</dd>
+        <dt>Összeg</dt><dd class="money">${fmt(inPeriod(monthly(S.owned)))}</dd>
+        <dt>Fizetés</dt><dd>Visa •••• 4242, automatikusan</dd>
+        <dt>Számlák</dt><dd><a href="#" style="color:var(--citui-link-ink)">Dokumentumok</a></dd></dl></div>`;
+
+  const row = (m) => {
+    const st=statusOf(m), on=T.has(m.id);
+    let ac="";
+    if(m.disabled) ac=`<span class="note">most nem rendelhető</span>`;
+    else if(m.spine) ac=`<span class="note">mindig benne van</span>`;
+    else if(trial) ac=`<label class="chk"><input type="checkbox" data-tog="${m.id}" ${on?"checked":""}> Megtartom</label>`;
+    else if(st.k==="own") ac=`<button class="btn" data-tog="${m.id}">${svg.minus} Lemondom</button>`;
+    else if(st.k==="can") ac=`<button class="btn quiet" data-tog="${m.id}">${svg.undo} Mégis megtartom</button>`;
+    else if(st.k==="add") ac=`<button class="btn quiet" data-tog="${m.id}">${svg.undo} Mégsem</button>`;
+    else ac=`<button class="btn add" data-tog="${m.id}">${svg.plus} Hozzáadom</button>`;
+    const price = m.spine ? `<span class="money">0,00 €</span>`
+      : m.disabled ? `<span class="money muted">${fmt(inPeriod(m.price))}${per()}</span>`
+      : trial ? `<span class="money ${on?"":"muted"}">${on?fmt(inPeriod(m.price))+per():"—"}</span><div class="note">a próba után</div>`
+      : (st.k==="off"||st.k==="add") ? `<span class="money">+${fmt(inPeriod(m.price))}${per()}</span>`
+      : `<span class="money">${fmt(inPeriod(m.price))}${per()}</span>`;
+    return `<div class="a-row ${st.k==="add"?"pend":""} ${st.k==="can"?"gone":""}">
+      <div><div class="nm">${m.name}</div><div class="ds">${m.desc}</div>${rowLinks(m.id)}</div>
+      <div><span class="pill ${st.cls}">${st.text}</span></div>
+      <div class="pr">${price}</div><div class="ac">${ac}</div>${S.openDet===m.id?detailBlock(m.id):""}</div>`;
+  };
+  const paying = MODS.filter(m=>!m.disabled && (trial ? true : (S.owned.has(m.id)||T.has(m.id))));
+  const notOwned = trial ? [] : MODS.filter(m=>!m.disabled && !S.owned.has(m.id) && !T.has(m.id));
+  const disabled = MODS.filter(m=>m.disabled);
+  const d=domainRow();
+  const baseRow = `<div class="a-row"><div><div class="nm">Alapdíj</div><div class="ds">Honlap, tárhely, biztonsági mentés, frissítések</div></div>
+    <div><span class="pill p-inc">Mindig</span></div><div class="pr money">${fmt(inPeriod(BASE))}${per()}</div><div class="ac"></div></div>`;
+  const domRow = `<div class="a-row"><div><div class="nm">${d.name}</div><div class="ds">${d.note} (külön ${fmt(DOMAIN.fee)}/hó lenne)</div></div>
+    <div><span class="pill p-inc">A csomag része</span></div><div class="pr money">0,00 €</div><div class="ac"></div></div>`;
+  return `${trialBar()}${flash()}
+  <div class="stack">${head}</div>
+  <section class="a-sec card"><header><h2>${trial?"Mi van most az oldalán":"Amiért fizet"}</h2>
+    <span class="note">${trial?"pipálja be, mi maradjon a próba után":"minden tétel, ami a havidíjban van"}</span></header>
+    ${baseRow}${paying.map(row).join("")}${domRow}
+    <div class="a-sum"><span>${trial?"A próba után összesen":"Összesen"}</span><span class="money">${fmt(inPeriod(tot))}${per()}</span></div>
+    ${S.period==="y"?`<div class="note">Évente ${12-ANNUAL_FREE} havi díjat fizet 12 hónapért (havonta ${fmt(tot)} lenne).</div>`:""}
+  </section>
+  ${notOwned.length?`<section class="a-sec card"><header class="hlh" style="display:block"><h2>A csomagon kívül megvásárolható modulok</h2><p>Egyenként is megrendelheti vagy ingyen kipróbálhatja. Nézze meg, mit kap.</p></header>${notOwned.map(row).join("")}</section>`:""}
+  <section class="a-sec card"><header><h2>Egyszeri vásárlás</h2><span class="note">nem havidíj, egyszer fizeti</span></header>
+    ${ONE_TIME.map(o=>`<div class="a-row"><div><div class="nm">${o.name}</div><div class="ds">A honlap fordítása; egyszer fizeti, utána nincs díja.</div></div><div><span class="pill p-no">Nincs meg</span></div><div class="pr money">${fmt(o.price)} egyszer</div><div class="ac"><button class="btn add" data-one="${o.id}">${svg.plus} Megveszem</button></div></div>`).join("")}
+  </section>
+  <section class="a-sec card"><header><h2>Hamarosan</h2></header>${disabled.map(row).join("")}</section>
+  ${changeBar()}`;
+}
+
+/* ===== Variant B — package ladder ===== */
+function viewB(){
+  const T=target(), trial=S.mode==="trial";
+  const cur = pkgOf(T), curId = PKGS.findIndex(p=>p.name===cur.pkg);
+  if(S.btab===null) S.btab = curId<0?1:curId;
+  const pkgMods = MODS.filter(m=>!m.disabled);
+  const pPrice = id => monthly(pkgSet(id));
+  const cell = (m,p) => {
+    const inPkg = m.tier<=p.id;
+    if(inPkg) return `<span class="yes">${svg.check}</span>`;
+    if(p.id===curId && T.has(m.id)) return `<span class="b-extra">${svg.plus} külön</span>`;
+    return `<span class="no">${svg.minus}</span>`;
+  };
+  const headCell = p => {
+    const isCur = p.id===curId;
+    const tag = isCur ? (trial?"Ezt választotta":"Ön ezt használja") : "";
+    const d = pPrice(p.id) - monthly(T);
+    const btn = isCur ? `<span class="pill p-ok">${svg.check} ${tag}</span>`
+      : `<button class="btn ${d>0?"add":""}" data-preset="${p.id}">${trial?"Ezt választom":(d>0?"Váltok erre":"Erre váltok")}</button>`;
+    return `<div class="hd c ${isCur?"cur":""}"><h3>${p.name}</h3><span class="p money">${fmt(inPeriod(pPrice(p.id)))}</span><span class="note">${per().slice(1)==="hó"?"havonta":"évente"}</span>${btn}
+      ${!isCur&&!trial?`<span class="note">${d>=0?"+":"−"}${fmt(Math.abs(inPeriod(d)))} a mostanihoz</span>`:""}</div>`;
+  };
+  const grid = `<div class="b-grid"><div class="hd mn" style="align-items:flex-start"><h3>Mi van a csomagokban</h3><span class="note">Az árban benne van az alapdíj (${fmt(inPeriod(BASE))}) és a saját webcím.</span></div>
+    ${PKGS.map(headCell).join("")}
+    ${pkgMods.map(m=>`<div class="mn"><button class="btn quiet" style="padding:0;color:var(--citui-ink);text-align:left" ${m.disabled?"":`data-look="${m.id}"`} title="Megnézem az oldalamon">${m.name}</button><span class="note">${m.spine?"alapdíj része":fmt(inPeriod(m.price))+(S.period==="y"?"/év":"/hó")+" külön"}</span></div>${PKGS.map(p=>`<div class="c ${p.id===curId?"cur":""}">${cell(m,p)}</div>`).join("")}`).join("")}
+    <div class="mn"><span>Saját webcím</span></div>${PKGS.map(p=>`<div class="c ${p.id===curId?"cur":""}"><span class="yes">${svg.check}</span></div>`).join("")}
+    </div>`;
+  const tab = PKGS[S.btab];
+  const tabs = `<div class="b-tabs">${PKGS.map(p=>`<button data-btab="${p.id}" aria-pressed="${S.btab===p.id}"><span class="tag">${p.id===curId?(trial?"választott":"az Öné"):""}</span>${p.name}<span class="p money">${fmt(inPeriod(pPrice(p.id)))}</span></button>`).join("")}</div>
+    <div class="b-list card">${pkgMods.map(m=>{const inPkg=m.tier<=tab.id, extra=!inPkg&&tab.id===curId&&T.has(m.id);
+      return `<div class="row"><button class="btn quiet" style="padding:0;color:var(--citui-ink);text-align:left" ${m.disabled?"":`data-look="${m.id}"`} title="Megnézem az oldalamon">${m.name}</button><span class="st">${inPkg?`<span class="yes">${svg.check}</span> benne`:extra?`<span class="b-extra">${svg.plus} külön · ${fmt(inPeriod(m.price))}${per()}</span>`:`<span class="muted small">nincs benne</span>`}</span></div>`}).join("")}
+      <div class="row"><span>Saját webcím</span><span class="st"><span class="yes">${svg.check}</span> benne</span></div>
+      <div style="padding-top:10px">${tab.id===curId?`<span class="pill p-ok">${svg.check} ${trial?"Ezt választotta":"Ön ezt használja"}</span>`:`<button class="btn pri" data-preset="${tab.id}">${trial?"Ezt választom":"Erre váltok"} — ${fmt(inPeriod(pPrice(tab.id)))}${per()}</button>`}</div></div>`;
+  const extras = pkgMods.filter(m=>m.tier>(curId<0?0:curId) && !m.spine);
+  const ext = extras.length ? `<section class="card b-ext" style="margin-top:14px"><header class="hlh"><h2>A csomagon kívül megvásárolható modulok</h2><p>Ezek nincsenek benne az Ön csomagjában. Egyenként is megrendelheti vagy ingyen kipróbálhatja.</p></header>
+    ${extras.map(m=>{const st=statusOf(m), on=T.has(m.id);
+      const ac = trial ? `<label class="chk"><input type="checkbox" data-tog="${m.id}" ${on?"checked":""}> Kérem</label>`
+        : st.k==="own"?`<button class="btn" data-tog="${m.id}">${svg.minus} Lemondom</button>`
+        : st.k==="can"?`<button class="btn quiet" data-tog="${m.id}">${svg.undo} Mégis megtartom</button>`
+        : st.k==="add"?`<button class="btn quiet" data-tog="${m.id}">${svg.undo} Mégsem</button>`
+        : `<button class="btn add" data-tog="${m.id}">${svg.plus} Hozzáadom</button>`;
+      return `<div class="row"><div><b style="font-weight:500">${m.name}</b><div class="note">${m.desc}</div>${rowLinks(m.id)}</div><div><span class="pill ${st.cls}">${trial?(on?"kéri":"nem kéri"):st.text}</span></div><div class="money">+${fmt(inPeriod(m.price))}${per()}</div><div class="ac">${ac}</div>${S.openDet===m.id?detailBlock(m.id):""}</div>`}).join("")}
+    </section>` : "";
+  const summary = `<div class="card b-summary"><div><div class="muted small">${trial?"A próba után":"Az Ön díja most"}</div>
+      <div class="big money">${fmt(inPeriod(trial?monthly(T):monthly(S.owned)))}<span style="font-size:18px">${per()}</span></div>
+      <div>${pkgLine(trial?T:S.owned)}</div></div>
+      <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">
+      <span class="note">${trial?"Most 0 € — a próba "+TRIAL_END+"-ig ingyenes.":"Következő terhelés: "+PERIOD[S.period].label+". · Visa •••• 4242"}</span></div></div>`;
+  return `${trialBar()}${flash()}${summary}${grid}${tabs}${ext}
+    <section class="card" style="margin-top:14px"><h2>Egyszeri vásárlás</h2>
+    ${ONE_TIME.map(o=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--citui-line);align-items:center"><span>${o.name}</span><span class="money">${fmt(o.price)} egyszer</span></div>`).join("")}
+    <p class="note">Hamarosan: Saját e-mail cím (${fmt(100)}/hó).</p></section>
+    ${changeBar()}`;
+}
+
+/* ===== Variant C — cards + meter ===== */
+const SHADES = [100,82,66,52,40,30,22,16,12,9,7,5];
+function viewC(){
+  const T=target(), trial=S.mode==="trial";
+  const shown = trial ? T : S.owned;
+  const parts = [{name:"Alapdíj",price:BASE}].concat(MODS.filter(m=>shown.has(m.id)&&m.price>0));
+  const total = monthly(shown);
+  const bar = parts.map((p,i)=>`<span title="${p.name}: ${fmt(inPeriod(p.price))}" style="flex-grow:${p.price};background:color-mix(in srgb,${i===0?"var(--citui-navy-900)":"var(--citui-cyan-500)"} ${i===0?100:SHADES[(i-1)%SHADES.length]+20}%,var(--citui-panel))"></span>`).join("");
+  const legend = parts.map((p,i)=>`<span><i style="background:color-mix(in srgb,${i===0?"var(--citui-navy-900)":"var(--citui-cyan-500)"} ${i===0?100:SHADES[(i-1)%SHADES.length]+20}%,var(--citui-panel))"></i>${p.name} ${fmt(inPeriod(p.price))}</span>`).join("");
+  const meter = `<div class="card c-meter"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:flex-end">
+      <div><div class="muted small">${trial?"A próba után ennyit fizetne":"Erre megy a díja"}</div>
+      <div class="big money">${fmt(inPeriod(total))}<span style="font-size:18px">${per()}</span></div>
+      <div class="small">${pkgLine(shown)}${trial?" · most 0 €":""}</div></div></div>
+      <div class="bar">${bar}</div><div class="c-legend">${legend}<span><i style="background:var(--citui-ok-soft);border:1px solid var(--citui-ok)"></i>Saját webcím 0,00 € (a csomag része)</span></div>
+      ${trial?"":`<div class="note" style="margin-top:8px">Következő terhelés: ${PERIOD[S.period].label}. · Visa •••• 4242</div>`}</div>`;
+  const mods = MODS;
+  const cnt = {all:mods.length, have:mods.filter(m=>shown.has(m.id)).length, not:mods.filter(m=>!shown.has(m.id)).length};
+  const filters = `<div class="c-filters">
+    <button data-cf="all" aria-pressed="${S.cfilter==="all"}">Mind (${cnt.all})</button>
+    <button data-cf="have" aria-pressed="${S.cfilter==="have"}">${trial?"Megtartja":"Megvan"} (${cnt.have})</button>
+    <button data-cf="not" aria-pressed="${S.cfilter==="not"}">${trial?"Nem tartja meg":"Nincs meg"} (${cnt.not})</button></div>`;
+  const list = mods.filter(m=> S.cfilter==="all" || (S.cfilter==="have")===shown.has(m.id));
+  const card = m => {
+    let rib, cls;
+    if(m.disabled){cls="off";rib=`<span>HAMAROSAN</span><span class="money">${fmt(inPeriod(m.price))}${per()}</span>`;}
+    else if(m.spine){cls="inc";rib=`<span>AZ ALAPDÍJ RÉSZE</span><span class="money">0,00 €</span>`;}
+    else if(trial){cls=shown.has(m.id)?"tri":"off";rib=`<span>${shown.has(m.id)?"PRÓBÁBAN · MEGTARTJA":"PRÓBÁBAN · UTÁNA KI"}</span><span class="money">${shown.has(m.id)?"utána "+fmt(inPeriod(m.price))+per():"0,00 €"}</span>`;}
+    else if(S.owned.has(m.id)){cls="own";rib=`<span>${svg.check} MEGVAN</span><span class="money">${fmt(inPeriod(m.price))}${per()}</span>`;}
+    else if(S.tried.has(m.id)){cls="tri";rib=`<span>KIPRÓBÁLJA · ${TRY_UNTIL.toUpperCase()}-IG INGYEN</span><span class="money">utána +${fmt(inPeriod(m.price))}${per()}</span>`;}
+    else {cls="off";rib=`<span>NINCS MEG</span><span class="money">+${fmt(inPeriod(m.price))}${per()}</span>`;}
+    const go = m.disabled?"Még nem rendelhető": m.spine?"Mindig benne van": trial?(shown.has(m.id)?"Részletek, kikapcsolás":"Részletek, megtartás"):(S.owned.has(m.id)?"Részletek, lemondás":(S.tried.has(m.id)?"Kipróbálja — részletek":"Részletek, előnézet, kipróbálás"));
+    return `<div class="c-card ${S.openDet===m.id?"open":""}"><div class="rib ${cls}">${rib}</div>
+      <div class="bd"><h3>${m.name}</h3><div class="ds">${m.desc}</div>${rowLinks(m.id)}${S.openDet===m.id?detailBlock(m.id):""}</div></div>`;
+  };
+  return `${trialBar()}${flash()}${meter}${filters}<div class="c-grid">${list.map(card).join("")}</div>
+    <section class="card" style="margin-top:14px"><h2>Egyszeri vásárlás</h2>
+    ${ONE_TIME.map(o=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--citui-line)"><span>${o.name}</span><span class="money">${fmt(o.price)} egyszer</span></div>`).join("")}</section>
+    ${trial?changeBar():""}`;
+}
+/* ===== Module detail: concrete description + clickable preview + free try (shared by A/B/C) ===== */
+const TRY_DAYS = 7, TRY_UNTIL = "december 6";
+const DET = {
+  enquiry:{what:["„Érdeklődöm” gomb az oldal több pontján","A vendég megadja a dátumot, a létszámot és üzenetet ír","A kérés azonnal e-mailben érkezik Önhöz, a válaszát innen küldheti"],setup:"Nincs teendő, már működik.",time:"0 perc"},
+  gallery:{what:["Nyitókép-váltó az oldal tetején a legjobb 5 fotóval","Galéria-rács: koppintásra teljes képernyő, lapozható","A meglévő fotóiból mi válogatunk; Ön cserélheti és sorba rendezheti"],setup:"Nincs teendő: a mostani fotóiból azonnal összeáll.",time:"0 perc"},
+  location:{what:["Térkép a ház pontos helyével","„Útvonal” gomb: a vendég telefonján megnyílik a navigáció","Távolságok: strand, központ, buszállomás, parkolás"],setup:"A címet a Google-adataiból töltjük ki, a távolságokat Ön pontosíthatja.",time:"2 perc"},
+  rooms:{what:["Apartmanonként külön kártya: fotó, férőhely, ágyak, alapterület","A vendég összeveti, melyik apartman kell neki","Érdeklődésnél, foglalásnál apartmant választ"],setup:"Apartmanonként megadja a férőhelyet és az ágyakat, a fotókat a meglévőkből választja.",time:"10 perc"},
+  amenities:{what:["Ikonos lista: klíma, wifi, parkoló, terasz, tengerre néző kilátás…","Apartmanonként eltérhet","A vendég első pillantásra látja, megvan-e, ami neki fontos"],setup:"Kipipálja a listából, ami van.",time:"3 perc"},
+  usp:{what:["3–4 rövid érv közvetlenül a nyitókép alatt","A vélemények és a leírása alapján előre megírjuk","Ön bármikor átírhatja"],setup:"Átnézi és jóváhagyja a megírt érveket.",time:"2 perc"},
+  reviews:{what:["A Google-értékelések átlaga és száma, kattintható","3 kiemelt vendégvélemény","A távozó vendég kap egy kérést, hogy értékeljen"],setup:"Nincs teendő: a Google-adataiból frissül.",time:"0 perc"},
+  pricing:{what:["Ártábla szezononként (elő-, fő-, utószezon)","Ellátás és felárak: reggeli, gyerekár, idegenforgalmi adó","A vendég kiválaszt egy szezont, és látja az éjszakánkénti árat"],setup:"Megadja a szezonok dátumát és az éjszakánkénti árat apartmanonként.",time:"10 perc"},
+  hours:{what:["Bejelentkezés és kijelentkezés ideje","A kulcsátadás módja (személyesen vagy kulcsdobozzal)","Csendes órák, röviden a házirend"],setup:"Négy mező kitöltése.",time:"2 perc"},
+  poi:{what:["Hetente frissülő helyi programok Makarska környékén","A vendég napra szűrhet","Mi gyűjtjük össze, Önnek nincs vele dolga"],setup:"Nincs teendő.",time:"0 perc"},
+  booking:{what:["A vendég a naptárban szabad napot választ, és azonnal foglal","Az ár és a végösszeg a dátumokból számol","Naptár-szinkron a Booking.com és az Airbnb felé díj nélkül, így nincs dupla foglalás","Minden foglalásról e-mailt kap"],setup:"Bemásolja a Booking.com / Airbnb naptár-linkjét, és megadja a foglalási szabályokat.",time:"15 perc"},
+  email:{what:["Saját postafiók: info@apartmentsbeso.com","Telefonon és gépen is olvasható"],setup:"—",time:"—"},
+};
+const PV = {gal:0, season:1, day:"all", room:0, d1:null, d2:null, sent:false, toast:""};
+
+function pvHtml(id){
+  switch(id){
+  case "enquiry": return `<h4>Érdeklődés</h4><div class="pv-form"><span>Érkezés: 2027. 07. 10.</span><span>Távozás: 2027. 07. 17.</span><span>2 felnőtt, 1 gyerek</span></div><button class="pv-btn" data-pv="toast:Elküldve — a kérés e-mailben megy a szállásadónak.">Érdeklődöm</button>`;
+  case "gallery": {const caps=["Terasz a tengerre","Apartman A2 nappali","Hálószoba","Konyha","Kilátás a rivára","Fürdőszoba"];
+    return `<h4>Képek</h4><div class="pv-big" style="--h:${PV.gal*40}">${caps[PV.gal]}</div><div class="pv-thumbs">${caps.map((c,i)=>`<button data-pv="gal:${i}" class="${i===PV.gal?"on":""}" style="--h:${i*40}" aria-label="${c}"></button>`).join("")}</div>`;}
+  case "location": return `<h4>Hol vagyunk</h4><div class="pv-map"><span class="pin"></span><span class="lbl">Obala kralja Tomislava 27, Makarska</span></div>
+    <ul class="pv-list"><li>Strand<b>50 m</b></li><li>Óváros, főtér<b>300 m</b></li><li>Buszállomás<b>900 m</b></li><li>Parkolás<b>a ház mögött</b></li></ul><button class="pv-btn" data-pv="toast:A vendég telefonján itt megnyílna a navigáció.">Útvonal</button>`;
+  case "rooms": {const r=[{n:"Apartman A2",p:"2 fő · 1 franciaágy · 32 m²",x:"Erkély a tengerre"},{n:"Apartman A4",p:"4 fő · 1 franciaágy + 2 egyszemélyes · 48 m²",x:"Terasz, grill"}];
+    return `<h4>Apartmanok</h4><div class="pv-tabs">${r.map((a,i)=>`<button data-pv="room:${i}" class="${i===PV.room?"on":""}">${a.n}</button>`).join("")}</div><div class="pv-big" style="--h:${PV.room*120+20}">${r[PV.room].n}</div><p><b>${r[PV.room].p}</b><br>${r[PV.room].x}</p>`;}
+  case "amenities": return `<h4>Amit kínálunk</h4><div class="pv-ams">${["Klíma","Wifi","Parkoló","Terasz","Tengerre néző","Mosógép","Konyha","Grill"].map(a=>`<span>${svg.check}${a}</span>`).join("")}</div>`;
+  case "usp": return `<h4>Miért minket?</h4><ol class="pv-usp"><li><b>50 méterre a strandtól</b> — reggel a tengerbe, este a rivára</li><li><b>Terasz tengerre néző kilátással</b></li><li><b>Saját parkoló</b> a ház mögött, a nyári csúcsban is</li></ol>`;
+  case "reviews": return `<h4>Vendégeink mondták</h4><div class="pv-score"><b>4,8</b> ${"★".repeat(5)} <span>(126 Google-értékelés)</span></div>${[["Marta, Zágráb","Tiszta, közel a strand, a házigazda nagyon kedves."],["Thomas, München","Wunderbare Terrasse, wir kommen wieder."],["Kata, Budapest","A kilátás miatt érdemes jönni."]].map(r=>`<blockquote>„${r[1]}”<cite>${r[0]}</cite></blockquote>`).join("")}`;
+  case "pricing": {const ss=[["Előszezon","05.01–06.20",65],["Főszezon","06.21–08.31",95],["Utószezon","09.01–10.15",70]];
+    return `<h4>Árak</h4><div class="pv-tabs">${ss.map((s,i)=>`<button data-pv="season:${i}" class="${i===PV.season?"on":""}">${s[0]}</button>`).join("")}</div>
+    <table class="pv-tab"><tr><th>${ss[PV.season][1]}</th><th>/ éj</th></tr><tr><td>Apartman A2 (2 fő)</td><td>${ss[PV.season][2]} €</td></tr><tr><td>Apartman A4 (4 fő)</td><td>${ss[PV.season][2]+40} €</td></tr><tr><td>Reggeli</td><td>12 € / fő</td></tr><tr><td>Idegenforgalmi adó</td><td>1,86 € / fő / éj</td></tr></table>`;}
+  case "hours": return `<h4>Érkezés, távozás</h4><ul class="pv-list"><li>Bejelentkezés<b>14:00–21:00</b></li><li>Kijelentkezés<b>10:00-ig</b></li><li>Kulcsátadás<b>személyesen</b></li><li>Csendes órák<b>23:00–07:00</b></li></ul>`;
+  case "poi": {const ev=[["sat","Szombat","Halpiac és reggeli piac a rivánál"],["sat","Szombat","Esti klapa-koncert az óvárosban"],["sun","Vasárnap","Biokovo Skywalk — kilátó a hegyen"],["wed","Szerda","Hajókirándulás Brač szigetére"]];
+    const days=[["all","Mind"],["wed","Szerda"],["sat","Szombat"],["sun","Vasárnap"]];
+    return `<h4>Ezen a héten Makarskán</h4><div class="pv-tabs">${days.map(d=>`<button data-pv="day:${d[0]}" class="${PV.day===d[0]?"on":""}">${d[1]}</button>`).join("")}</div><ul class="pv-list">${ev.filter(e=>PV.day==="all"||e[0]===PV.day).map(e=>`<li>${e[2]}<b>${e[1]}</b></li>`).join("")}</ul>`;}
+  case "booking": {const first=3; // July 2027 starts on Thursday → 3 empty cells (Mon-first)
+    const busy=new Set([5,6,7,19,20,21,22]); let cells="";
+    for(let i=0;i<first;i++) cells+=`<span></span>`;
+    for(let d=1;d<=31;d++){const sel=PV.d1&&(d===PV.d1||(PV.d2&&d>=PV.d1&&d<=PV.d2));
+      cells+= busy.has(d)?`<span class="busy">${d}</span>`:`<button data-pv="date:${d}" class="${sel?"on":""}">${d}</button>`;}
+    const n = PV.d1&&PV.d2 ? PV.d2-PV.d1 : 0;
+    const sum = n ? `<div class="pv-sum">${n} éj × 95 € = <b>${n*95} €</b></div><button class="pv-btn" data-pv="send">Foglalás elküldése</button>` : `<div class="pv-sum">Válassza ki az érkezés és a távozás napját.</div>`;
+    return `<h4>Foglalás — 2027. július</h4><div class="pv-cal">${["H","K","Sze","Cs","P","Szo","V"].map(x=>`<i>${x}</i>`).join("")}${cells}</div>${PV.sent?`<div class="pv-ok">Foglalás elküldve: július ${PV.d1}–${PV.d2}. A szállásadó e-mailt kap.</div>`:sum}`;}
+  default: return `<p>Előnézet hamarosan.</p>`;
+  }
+}
+/* Inline detail (no overlay): what you get, what to set up, what it costs, actions. */
+function detailBlock(id){
+  const m=MODS.find(x=>x.id===id), trial=S.mode==="trial", det=DET[id];
+  const have = trial ? S.trialPick.has(id) : S.owned.has(id);
+  const tried = !trial && S.tried.has(id);
+  const months=firstChargeMonths();
+  let calc="", act="";
+  const look = m.disabled ? "" : `<button class="btn pri" data-look="${id}">${svg.eye} Megnézem az oldalamon</button>`;
+  if(m.disabled){ calc=`<div><span>Ára</span><b class="money">${fmt(inPeriod(m.price))}${per()}</b></div><div class="note">Még nem rendelhető.</div>`; }
+  else if(trial){
+    const t1=monthly(S.trialPick), t2=have?t1-m.price:t1+m.price;
+    calc=`<div><span>Most</span><b>0,00 € — a próbában ingyen él</b></div><div><span>A próba után</span><b class="money">${fmt(inPeriod(m.price))}${per()}</b></div><div><span>A díja így</span><b class="money">${fmt(inPeriod(t1))} → ${fmt(inPeriod(t2))}${per()}</b></div>`;
+    act=`${look}<button class="btn" data-dtog="${id}">${have?"Nem tartom meg a próba után":"Megtartom a próba után"}</button>`;
+  } else if(have){
+    const t1=monthly(S.owned);
+    calc=`<div><span>Most fizet érte</span><b class="money">${fmt(inPeriod(m.price))}${per()}</b></div><div><span>Ha lemondja</span><b>${PERIOD[S.period].label}-ig még él</b></div><div><span>A díja utána</span><b class="money">${fmt(inPeriod(t1))} → ${fmt(inPeriod(t1-m.price))}${per()}</b></div>`;
+    act=`${look}<button class="btn" data-dtog="${id}">${svg.minus} Lemondom</button>`;
+  } else {
+    const t1=monthly(S.owned);
+    calc=`<div><span>Ára</span><b class="money">${fmt(inPeriod(m.price))}${per()}</b></div>
+      <div><span>Ha most megrendeli</span><b class="money">${fmt(m.price*months)} most</b></div>
+      <div class="note" style="display:block">${months===1?"egy havi díj a következő fordulónapig ("+PERIOD[S.period].label+".)":months+" havi díj a fordulónapig ("+PERIOD[S.period].label+".)"}, utána a díjában</div>
+      <div><span>A díja így</span><b class="money">${fmt(inPeriod(t1))} → ${fmt(inPeriod(t1+m.price))}${per()}</b></div>`;
+    act = tried
+      ? `${look}<button class="btn" data-dtog="${id}">${svg.plus} Megtartom — most ${fmt(m.price*months)}</button><button class="btn quiet" data-untry="${id}">Kikapcsolom most</button><div class="note">Kipróbálja: ${TRY_UNTIL}-ig ingyen él az oldalán, utána magától kikapcsol, kártyaterhelés nélkül.</div>`
+      : `${look}<button class="btn" data-dtog="${id}">${svg.plus} Megrendelem — most ${fmt(m.price*months)}</button><button class="btn add" data-try="${id}">Kipróbálom ${TRY_DAYS} napig ingyen</button><div class="note">Kipróbálás: ${TRY_UNTIL}-ig ingyen él az oldalán, a vendégei is látják. Utána magától kikapcsol, kártyaterhelés nélkül.</div>`;
+  }
+  return `<div class="det"><div class="det-cols">
+    <div><h3 class="dr-h">Mit kap</h3><ul class="dr-what">${det.what.map(w=>`<li>${svg.check}<span>${w}</span></li>`).join("")}</ul>
+      <h3 class="dr-h">Mit kell Önnek beállítania</h3><p style="margin:0">${det.setup}${det.time!=="0 perc"&&det.time!=="—"?` <span class="note">Kb. ${det.time}, a beállító végigvezeti.</span>`:""}</p></div>
+    <div><h3 class="dr-h">Mennyibe kerül</h3><div class="calc">${calc}</div></div></div>
+    <div class="dr-act">${act}</div></div>`;
+}
+function rowLinks(id){
+  const m=MODS.find(x=>x.id===id); if(m.spine) return "";
+  return `<span class="rowlinks">${m.disabled?"":`<button class="btn quiet more" data-look="${id}">${svg.eye} Megnézem az oldalamon</button>`}<button class="btn quiet more" data-open="${id}" aria-expanded="${S.openDet===id}">${S.openDet===id?"Részletek bezárása":"Részletek"} ${S.openDet===id?svg.up:svg.down}</button></span>`;
+}
+/* The tenant's own site with the module switched on — jumps to and outlines that section (ADR-0089). */
+const SITE_ORDER = ["usp","rooms","gallery","amenities","pricing","booking","reviews","poi","hours","location","enquiry"];
+const SITE_NAV = {rooms:"Apartmanok",gallery:"Képek",pricing:"Árak",booking:"Foglalás",location:"Térkép",enquiry:"Kapcsolat"};
+function previewView(){
+  const id=S.preview, m=MODS.find(x=>x.id===id), trial=S.mode==="trial";
+  const owned = trial ? new Set(MODS.map(x=>x.id)) : new Set([...S.owned,...S.tried]);
+  const shown = new Set([...owned, id, "enquiry"]);
+  const months=firstChargeMonths(), have=owned.has(id);
+  const acts = trial ? `<span class="note pvt-n">A próbában ingyen él az oldalán</span>`
+    : S.owned.has(id) ? `<span class="pill p-ok">${svg.check} Ez már él az oldalán</span>`
+    : S.tried.has(id) ? `<button class="btn go" data-dtog="${id}">Megtartom — most ${fmt(m.price*months)}</button>`
+    : `<button class="btn go" data-dtog="${id}">Megrendelem — most ${fmt(m.price*months)}</button><button class="btn" data-try="${id}">Kipróbálom ${TRY_DAYS} napig ingyen</button>`;
+  const secs = SITE_ORDER.filter(x=>shown.has(x)).map(x=>{
+    const nm=MODS.find(y=>y.id===x);
+    return `<section class="site-sec ${x===id?"focus":""}" id="pv-${x}">${!owned.has(x)?`<span class="pv-badge">MINTA — az Ön adataival töltjük fel</span>`:""}${pvHtml(x)}${x===id&&PV.toast?`<div class="pv-ok">${PV.toast}</div>`:""}</section>`;
+  }).join("");
+  return `<div class="pvtop"><button class="btn" data-back>${svg.back} Vissza a modulokhoz</button>
+      <span class="pvt-t">Előnézet: így nézne ki az oldala ezzel: <b>${m.name}</b> · ${fmt(inPeriod(m.price))}${per()}</span>
+      <span class="pvt-a">${acts}</span></div>
+    <div class="site">
+      <header class="site-h"><b>Apartments Bešo</b><nav>${SITE_ORDER.filter(x=>shown.has(x)&&SITE_NAV[x]).map(x=>`<a href="#">${SITE_NAV[x]}</a>`).join("")}</nav></header>
+      <div class="site-hero"><div><h2>Apartments Bešo</h2><p>Apartmanok 50 méterre a strandtól, Makarska rivájánál</p><button class="pv-btn" data-pv="toast:">Érdeklődöm</button></div></div>
+      ${secs}
+      <footer class="site-f">Apartments Bešo · Obala kralja Tomislava 27, 21300 Makarska · apartmentsbeso.com</footer>
+    </div>`;
+}
+function pvAction(v){
+  const k=v.split(":")[0], val=v.slice(v.indexOf(":")+1);
+  PV.toast="";
+  if(k==="gal") PV.gal=+val; else if(k==="season") PV.season=+val; else if(k==="day") PV.day=val; else if(k==="room") PV.room=+val;
+  else if(k==="toast") PV.toast=val||"Elküldve — a kérés e-mailben megy a szállásadónak.";
+  else if(k==="send") PV.sent=true;
+  else if(k==="date"){const n=+val; PV.sent=false; if(!PV.d1||PV.d2||n<=PV.d1){PV.d1=n;PV.d2=null;} else PV.d2=n;}
+  const y=scrollY; S.noJump=true; render(); scrollTo(0,y);
+}
+function jumpToFocus(){
+  const f=document.querySelector(".site-sec.focus"); if(!f) return;
+  const top=document.querySelector(".chrome").offsetHeight+document.querySelector(".pvtop").offsetHeight+12;
+  scrollTo({top:Math.max(0,f.getBoundingClientRect().top+scrollY-top)});
+}
+
+/* ===== render + events ===== */
+const EXPLAIN = {
+  A:"<strong>A · Számla.</strong> Úgy olvasható, mint egy telefonszámla: fent egy szám, hogy mennyit fizet, alatta tételesen, miért. Minden sor kimondja, megvan-e, és mennyibe kerül. Ami nincs meg, külön csoportban áll, árral. Ez a változat azt dönti el, elég-e egy tételes lista, csomag-összevetés nélkül.",
+  B:"<strong>B · Csomag-lépcső.</strong> A három csomag egymás mellett, kiemelve, melyiket használja, és jelölve, mit vett meg külön. Váltásnál látszik a különbözet. Ez a változat azt dönti el, hogy a tulaj a csomagokban gondolkodjon-e, ne modulokban.",
+  C:"<strong>C · Kártyák + mérleg.</strong> Fent egy sáv mutatja, mire megy a díja. Alatta minden modul egy kártya, a színes fejléc kimondja, megvan-e, és mennyibe kerül. Koppintásra kiszámolja, mit fizetne most és utána. Ez a változat azt dönti el, hogy modulonként, egyesével döntsön-e, azonnali megerősítéssel.",
+};
+function render(){
+  document.querySelectorAll("#sw-var button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===S.v));
+  document.querySelectorAll("#sw-mode button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.m===S.mode));
+  document.querySelectorAll("#sw-size button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.s===S.size));
+  document.getElementById("stage").classList.toggle("mobile",S.size==="m");
+  document.getElementById("explain").innerHTML=EXPLAIN[S.v];
+  const title = `<div class="mtop"><div><h1>Modulok és díjak</h1><div class="site">Apartments Bešo · Makarska</div></div></div>
+    <p class="muted" style="margin:0 0 14px">${S.mode==="trial"?"Itt látja, mi van most az oldalán, és mennyibe kerül a próba után.":"Itt látja, mit vett meg, mit nem, és mennyit fizet érte."}</p>`;
+  document.getElementById("main").innerHTML = S.preview ? previewView() : title + periodBar() + (S.v==="A"?viewA():S.v==="B"?viewB():viewC());
+  if(S.preview && !S.noJump) jumpToFocus();
+  S.noJump=false;
+}
+document.addEventListener("click",e=>{
+  const t=e.target.closest("button,a"); if(!t) return;
+  if(t.tagName==="A"){e.preventDefault();return;}
+  if(t.hasAttribute("data-back")){const id=S.preview;S.preview=null;render();const r=document.querySelector(`[data-open="${id}"]`);if(r)scrollTo({top:r.getBoundingClientRect().top+scrollY-200});return;}
+  const d=t.dataset;
+  if(d.v){S.v=d.v;S.flash=null;S.preview=null;S.openDet=null;render();return;}
+  if(d.m){S.preview=null;S.openDet=null;S.mode=d.m;S.pending=null;S.flash=null;S.btab=null;render();return;}
+  if(d.s){S.size=d.s;render();chromeH();return;}
+  if(t.id==="reset"){reset();render();return;}
+  if(d.p){S.period=d.p;render();return;}
+  if(d.tog){toggleTarget(d.tog);render();return;}
+  if(d.preset!==undefined){setTarget(pkgSet(+d.preset)); S.btab=+d.preset; render();return;}
+  if(d.btab!==undefined){S.btab=+d.btab;render();return;}
+  if(d.cf){S.cfilter=d.cf;render();return;}
+  if(d.open){S.openDet=S.openDet===d.open?null:d.open;const y=scrollY;render();scrollTo(0,y);return;}
+  if(d.look){PV.toast="";S.preview=d.look;render();return;}
+  if(d.pv){pvAction(d.pv);return;}
+  if(d.try){S.preview=null;S.tried.add(d.try);const m=MODS.find(x=>x.id===d.try);S.flash=`Kipróbálás elindult: ${m.name} — ${TRY_UNTIL}-ig ingyen él az oldalán. Utána magától kikapcsol, ha nem rendeli meg.`;render();return;}
+  if(d.untry){S.tried.delete(d.untry);S.flash=`Kikapcsolva: ${MODS.find(x=>x.id===d.untry).name}. Nem terheltük meg.`;render();return;}
+  if(d.dtog){
+    const id=d.dtog, m=MODS.find(x=>x.id===id); S.preview=null;
+    if(S.mode==="trial"){toggleTarget(id);render();return;}
+    const months=firstChargeMonths();
+    if(S.owned.has(id)){S.owned.delete(id);S.flash=`Lemondva: ${m.name}. ${PERIOD[S.period].label}-ig még látszik az oldalán, utána nem fizet érte. Új díja: ${fmt(inPeriod(monthly(S.owned)))}${per()}.`;}
+    else {S.owned.add(id);S.tried.delete(id);S.flash=`Hozzáadva és kifizetve: ${m.name} (${fmt(m.price*months)}). Már látszik az oldalán. Új díja: ${fmt(inPeriod(monthly(S.owned)))}${per()}.`;}
+    render();return;
+  }
+  if(d.one){const o=ONE_TIME.find(x=>x.id===d.one); S.flash=`Egyszeri vásárlás: ${o.name} — ${fmt(o.price)}. (A mockban itt a fizetés indulna.)`; render(); return;}
+  if(d.act==="discard"){S.pending=null;render();return;}
+  if(d.act==="apply"){
+    const ch=changes(), months=firstChargeMonths();
+    const add=ch.filter(c=>c.kind==="add"), rem=ch.filter(c=>c.kind==="rem");
+    S.owned=new Set(S.pending); S.pending=null;
+    S.flash = [add.length?`Él az oldalán: ${add.map(c=>c.m.name).join(", ")} (kifizetve ${fmt(add.reduce((a,c)=>a+c.m.price*months,0))}).`:"",
+      rem.length?`Lemondva: ${rem.map(c=>c.m.name).join(", ")} — ${PERIOD[S.period].label}-ig még él.`:"",
+      `Következő számla: ${fmt(inPeriod(monthly(S.owned)))}${per()}, ${PERIOD[S.period].label}-én.`].filter(Boolean).join(" ");
+    render();return;
+  }
+  if(d.act==="order"){S.ordered=true;render();return;}
+});
+document.addEventListener("change",e=>{const t=e.target; if(t.dataset&&t.dataset.tog){toggleTarget(t.dataset.tog);render();}});
+function chromeH(){document.documentElement.style.setProperty("--chrome-h",document.querySelector(".chrome").offsetHeight+"px");}
+addEventListener("resize",chromeH);
+render(); chromeH();
+</script>
+</body>
+</html>

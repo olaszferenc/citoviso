@@ -21,10 +21,14 @@ import type { PhotoEdit, TenantContentEdits } from "../tenant/editor.js";
 import {
   isHideableModule,
   moduleCounts,
+  packageOf,
   shownModuleIds,
+  type PackageTierView,
   type TenantModule,
   type TenantModuleView,
 } from "../tenant/modules.js";
+import { moduleDetail } from "../moduleDetails.js";
+import { MODULE_TRY_DAYS, moduleTryUntil } from "../tenant/moduleTry.js";
 import { MODCFG_STYLE, hasSettingsScreen, moduleDescFor, tocNav, tocScript, type TocItem } from "./moduleConfigViews.js";
 import { bookingsSection, hoursLeft } from "./bookingViews.js";
 import type { InboxItem } from "../booking/requests.js";
@@ -36,7 +40,7 @@ import type { WebcimAvailability } from "../domains/availability.js";
 import type { SubscriptionAdminData, SubscriptionSummary } from "../tenant/subscriptionAdmin.js";
 import { proratedFirstChargeMonths } from "../tenant/moduleUpsell.js";
 import { RETRY_COOLDOWN_MINUTES } from "../payment/retryCharge.js";
-import { COUPON_JS } from "../payment/couponRule.js";
+import { COUPON_JS, couponRule } from "../payment/couponRule.js";
 import { SHRINK_JS } from "../tenant/photoUpload.js";
 import type { CountryLegalLocal, TenantLegalIdentity } from "../legal.js";
 import { legalTextForLang } from "../legalPack.js";
@@ -1147,6 +1151,12 @@ export interface ModuleAppliedFlash {
    * than pointing at nothing.
    */
   readonly payFailedUrl?: string | null;
+  /** ADR-XXXX: a 7-day module try just started — these modules are on (with their requirements). */
+  readonly tryStarted?: string[];
+  /** ADR-XXXX: „Kikapcsolom most” — these tried modules went off, nothing charged. */
+  readonly tryStopped?: string[];
+  /** ADR-XXXX: the try was refused, and why (closed list — see moduleTry.ts). */
+  readonly tryRefused?: { readonly reason: string; readonly module: string | null };
 }
 
 /** ADR-0094 ② (approved plan B): how the danger zone must behave under a domain
@@ -1429,6 +1439,212 @@ function visibilityNotice(
   );
 }
 
+  // ADR-XXXX: the period switch (§2), the ladder tabs and „Erre váltok” (§3), and the texts that
+  // follow a module checkbox from another row (owned extras, the detail's buy button).
+  // ⛔ „Erre váltok” only TICKS the cart's boxes and fires their change event — the cart, its
+  // dependency rules and its confirmation decide (§8); nothing is bought or cancelled here.
+function overviewScript(currency: string, lang: string, withCart = true): string {
+  return (
+    `<script>(function(){` +
+    `${MONEY_JS}` +
+    `var CUR=${jsonForScript(currency)};` +
+    `var fmt=function(n){return CitMoney.formatMinor(n,CUR,${jsonForScript(lang)})};` +
+    `var UM=${jsonForScript(T(lang, "{price}/hó", { price: "\u0001" }))},UY=${jsonForScript(T(lang, "{price}/év", { price: "\u0001" }))};` +
+    `var per=document.getElementById("adm-per");` +
+    `function paintPer(p){if(!per)return;var mult=+per.dataset.mult||10;per.dataset.per=p;` +
+    `[].forEach.call(per.querySelectorAll("[data-per-set]"),function(b){b.setAttribute("aria-pressed",String(b.dataset.perSet===p))});` +
+    `[].forEach.call(per.querySelectorAll("[data-per-show]"),function(e){e.hidden=e.dataset.perShow!==p});` +
+    `[].forEach.call(document.querySelectorAll(".adm-pp"),function(e){var m=+e.dataset.pm||0,d=+e.dataset.pd||0;` +
+    `var v=p==="y"?m*mult+d*12:m+d;var sg=e.dataset.signed?(v>0?"+":v<0?"\u2212":""):e.dataset.plus?"+":"";` +
+    `var a=sg+fmt(Math.abs(v));e.textContent=e.dataset.nounit?a:(p==="y"?UY:UM).replace("\u0001",a)})}` +
+    `if(per){per.addEventListener("click",function(e){var b=e.target.closest("[data-per-set]");if(!b)return;` +
+    `paintPer(b.dataset.perSet);try{localStorage.setItem("cit-adm-per",b.dataset.perSet)}catch(x){}});` +
+    `try{var sv=localStorage.getItem("cit-adm-per");if(sv==="m"||sv==="y")paintPer(sv)}catch(x){}}` +
+    `var lad=document.getElementById("adm-lad");` +
+    `if(lad)lad.addEventListener("click",function(e){var t=e.target.closest("[data-lad-tab]");if(t){lad.dataset.sel=t.dataset.ladTab;` +
+    `[].forEach.call(lad.querySelectorAll("[data-lad-tab]"),function(b){b.setAttribute("aria-selected",String(b===t))});return}` +
+    // The cart half („Erre váltok”) exists only where there is a cart — not during a trial.
+    (withCart
+      ?     `var g=e.target.closest("[data-pkg-go]");if(!g)return;var want=g.dataset.pkgMods.split(",");` +
+    `var f=document.getElementById("adm-modform");if(!f)return;` +
+    // Two passes: set every box first, THEN announce — announcing one by one would let the
+    // cart's dependency guard see a half-switched set (pricing off while booking still on).
+    `var ch=[];[].forEach.call(f.querySelectorAll('input[name="module"][data-committed]'),function(c){var on=want.indexOf(c.value)>=0;` +
+    `if(c.checked!==on){c.checked=on;ch.push(c)}});` +
+    `ch.forEach(function(c){c.dispatchEvent(new Event("change",{bubbles:true}))});` +
+    `var cart=document.getElementById("adm-cartpill");if(cart&&!cart.hidden&&getComputedStyle(cart).display!=="none")cart.click();` +
+    `else{var pb=document.getElementById("adm-planbar");if(pb)pb.scrollIntoView({behavior:"smooth",block:"start"})}});`
+      : `});`) +
+    `function follow(c){[].forEach.call(document.querySelectorAll('[data-ext-for="'+c.value+'"]'),function(w){` +
+    `w.querySelector("[data-ext-on]").hidden=!c.checked;w.querySelector("[data-ext-off]").hidden=c.checked})}` +
+    `document.addEventListener("change",function(e){var c=e.target;if(c&&c.name==="module"&&c.type==="checkbox")follow(c)});` +
+    `})();</script>`
+  );
+}
+
+/**
+ * ADR-XXXX §7 (approved plan modulok-dijak, „Próba alatt”): the same page as the subscriber's —
+ * what it will cost AFTER the trial. Until now this tab printed no price at all, and the only
+ * way on was the external configurator. Now: the package ladder with „Ezt választom”, a tick for
+ * each module on top of it, and a bottom bar „A próba után: … · <összeg>” whose „Megrendelem”
+ * hands the choice to the EXISTING continuation (/p/<t>/folytatas?pkg=&mods=, preselected).
+ * Nothing is bought here: the price shown is the list price; the trial discount is taken off at
+ * the order, which says so. No JS: the plain „Megrendelem — csomag és modulok” button remains.
+ */
+function trialPlanBlock(mv: TenantModuleView, t: TrialAdminState, lang: string): string {
+  const packages = mv.packages ?? [];
+  if (!packages.length || !t.continueUrl) return "";
+  const money = moneyIn(mv.currency, lang);
+  const free = mv.annualFreeMonths ?? 2;
+  const mult = 12 - free;
+  const orderable = new Set(mv.modules.map((m) => m.id));
+  const sellable = mv.modules.filter((m) => !m.spine && m.priceMonthly > 0);
+  const pkgMods = (p: PackageTierView) => p.modules.filter((id) => orderable.has(id));
+  const pkgMonthly = (p: PackageTierView) =>
+    mv.baseMonthly + pkgMods(p).reduce((s, id) => s + (mv.modules.find((m) => m.id === id)?.priceMonthly ?? 0), 0);
+  const start =
+    packages.find((p) => p.tier === t.pkg.tier) ??
+    packageOf(packages, new Set(mv.modules.filter((m) => m.active).map((m) => m.id)), orderable).tier ??
+    packages[packages.length - 1]!;
+  const pp = (monthly: number, opts: Parameters<typeof periodPrice>[5] = {}) => periodPrice(money, lang, monthly, false, mult, opts);
+  const startTotal = pkgMonthly(start);
+  const lastDay = formatDay(t.untilIso, lang);
+
+  const perBar =
+    `<div class="adm-per" id="adm-per" data-per="m" data-mult="${mult}">` +
+    `<span class="adm-per__l">${T(lang, "Minden ár itt:")}</span>` +
+    `<span class="adm-per__seg" role="group" aria-label="${esc(T(lang, "Minden ár itt:"))}">` +
+    `<button type="button" data-per-set="m" aria-pressed="true">${T(lang, "Havonta")}</button>` +
+    `<button type="button" data-per-set="y" aria-pressed="false">${T(lang, "Évente — {n} hónap ajándék", { n: String(free) })}</button>` +
+    `</span>` +
+    `<b class="adm-per__now" data-per-show="m">${T(lang, "HAVI díj")}</b>` +
+    `<b class="adm-per__now" data-per-show="y" hidden>${T(lang, "ÉVES díj — {paid} havi díj 12 hónapért", { paid: String(mult) })}</b>` +
+    `</div>`;
+  const feeCard =
+    `<section class="adm-card adm-fee" id="adm-fee">` +
+    `<div class="adm-fee__main"><div class="adm-fee__l">${
+      t.daysLeft > 0
+        ? T(lang, "Ingyenes próba: még {n} nap", { n: String(t.daysLeft) })
+        : T(lang, "Ingyenes próba: ma az utolsó nap")
+    } · ${T(lang, "A próba után")}</div>` +
+    `<div class="adm-fee__n" data-tp-total>${pp(startTotal)}</div>` +
+    `<div class="adm-fee__pkg" data-tp-line>${esc(T(lang, "{name} csomag", { name: T(lang, start.label) }))}</div></div>` +
+    `<div class="adm-fee__next">${T(lang, "Most 0 € · az első terhelés {date} után", { date: esc(lastDay) })}</div>` +
+    `</section>`;
+  const head =
+    `<div class="adm-lad__row adm-lad__row--head">` +
+    `<div class="adm-lad__name"><h2>${T(lang, "Mi van a csomagokban")}</h2>` +
+    `<p class="citui-hint">${T(lang, "Az árban benne van az alapdíj ({base}).", { base: pp(mv.baseMonthly) })}</p></div>` +
+    packages
+      .map(
+        (p) =>
+          `<div class="adm-lad__col${p.tier === start.tier ? " is-mine" : ""}" data-col="${esc(p.tier)}">` +
+          `<b class="adm-lad__pkg">${esc(T(lang, p.label))}</b><span class="adm-lad__price">${pp(pkgMonthly(p))}</span>` +
+          `<button type="button" class="citui-btn citui-btn--ghost adm-lad__go" data-tp-pick="${esc(p.tier)}" aria-pressed="${p.tier === start.tier ? "true" : "false"}">` +
+          `<span data-tp-on${p.tier === start.tier ? "" : " hidden"}>${ic("check", 14)} ${T(lang, "Ezt választotta")}</span>` +
+          `<span data-tp-off${p.tier === start.tier ? " hidden" : ""}>${T(lang, "Ezt választom")}</span></button>` +
+          `</div>`,
+      )
+      .join("") +
+    `</div>`;
+  const body = mv.modules
+    .filter((m) => m.spine || packages.some((p) => p.modules.includes(m.id)))
+    .sort((a, b) => Number(b.spine) - Number(a.spine))
+    .map(
+      (m) =>
+        `<div class="adm-lad__row"><div class="adm-lad__name"><b>${esc(T(lang, m.label))}</b><small>${
+          m.spine ? T(lang, "alapdíj része") : `${pp(m.priceMonthly)} ${T(lang, "külön")}`
+        }</small></div>` +
+        packages
+          .map(
+            (p) =>
+              `<div class="adm-lad__col${p.tier === start.tier ? " is-mine" : ""}" data-col="${esc(p.tier)}">` +
+              (p.modules.includes(m.id)
+                ? `<span class="adm-lad__yes">${ic("check", 16)}</span>`
+                : `<span class="adm-lad__no">—</span>`) +
+              `</div>`,
+          )
+          .join("") +
+        `</div>`,
+    )
+    .join("");
+  const ladder =
+    `<section class="adm-card adm-lad" id="adm-lad" data-sel="${esc(start.tier)}">` +
+    `<div class="adm-lad__tabs" role="tablist">` +
+    packages
+      .map(
+        (p) =>
+          `<button type="button" role="tab" data-lad-tab="${esc(p.tier)}" aria-selected="${p.tier === start.tier ? "true" : "false"}">${esc(T(lang, p.label))}</button>`,
+      )
+      .join("") +
+    `</div><div class="adm-lad__grid">${head}${body}</div></section>`;
+  const extras =
+    `<section class="adm-card adm-extcard" id="adm-extras">` +
+    `<div class="adm-ext__head"><h2>${T(lang, "A csomagon kívül megvásárolható modulok")}</h2>` +
+    `<p>${T(lang, "Amit a választott csomagon felül megtartana a próba után, pipálja be.")}</p></div>` +
+    `<div class="adm-ext adm-tp__list">` +
+    sellable
+      .map((m) => {
+        const inStart = start.modules.includes(m.id);
+        return (
+          // In the chosen package already → not an extra: the row hides (the ladder shows it).
+          `<label class="adm-tp__row" data-tp-mod="${esc(m.id)}"${inStart ? " hidden" : ""}>` +
+          `<input type="checkbox" value="${esc(m.id)}"${inStart ? " checked disabled" : ""}>` +
+          `<span class="adm-tp__n"><b>${esc(T(lang, m.label))}</b>` +
+          `<small data-tp-inpkg${inStart ? "" : " hidden"}>${T(lang, "benne van a választott csomagban")}</small></span>` +
+          `<span class="adm-tp__p">${pp(m.priceMonthly, { plus: true })}</span>` +
+          (domAnchorsOf(m.id).length
+            ? `<a class="adm-ext__link" target="_blank" rel="noopener" href="/admin/modules/preview?on=${encodeURIComponent(m.id)}#focus=${encodeURIComponent(m.id)}">${ic("preview", 16)}<span>${T(lang, "Megnézem az oldalamon")}</span></a>`
+            : "") +
+          `</label>`
+        );
+      })
+      .join("") +
+    `</div></section>`;
+  const bar =
+    `<div class="adm-tp__bar" id="adm-tp-bar">` +
+    `<div><b data-tp-sumline>${T(lang, "A próba után:")} ${esc(T(lang, "{name} csomag", { name: T(lang, start.label) }))} · ${pp(startTotal)}</b>` +
+    `<small>${T(lang, "Most 0 € · az első terhelés {date} után", { date: esc(lastDay) })}` +
+    (t.discount ? ` · ${T(lang, "A kedvezményt a rendelésnél vonjuk le az első díjból.")}` : "") +
+    `</small></div>` +
+    `<a class="citui-btn citui-btn--primary" data-tp-go href="${esc(t.continueUrl)}&pkg=${encodeURIComponent(start.tier)}">` +
+    `${T(lang, "Megrendelem — {price}", { price: pp(startTotal) })}</a></div>`;
+  const data = {
+    base: mv.baseMonthly,
+    price: Object.fromEntries(mv.modules.map((m) => [m.id, m.spine ? 0 : m.priceMonthly])),
+    label: Object.fromEntries(mv.modules.map((m) => [m.id, T(lang, m.label)])),
+    pkgs: packages.map((p) => ({ tier: p.tier, name: T(lang, "{name} csomag", { name: T(lang, p.label) }), mods: pkgMods(p) })),
+    url: t.continueUrl,
+    msg: {
+      after: T(lang, "A próba után:"),
+      order: T(lang, "Megrendelem — {price}", { price: "\u0001" }),
+    },
+  };
+  const js =
+    `<script>(function(){var D=${jsonForScript(data)};var sel=${jsonForScript(start.tier)};` +
+    `var root=document.getElementById("adm-tp");if(!root)return;` +
+    `function pkg(){return D.pkgs.filter(function(p){return p.tier===sel})[0]}` +
+    `function pp(m){var s=document.createElement("span");s.className="adm-pp";s.dataset.pm=String(m);return s}` +
+    `function paint(){var p=pkg(),extra=[],sum=D.base;p.mods.forEach(function(id){sum+=D.price[id]||0});` +
+    `[].forEach.call(root.querySelectorAll("[data-tp-mod]"),function(r){var id=r.dataset.tpMod,cb=r.querySelector("input"),inP=p.mods.indexOf(id)>=0;` +
+    `if(inP){cb.checked=true;cb.disabled=true}else{if(cb.disabled){cb.checked=false}cb.disabled=false;if(cb.checked){extra.push(id);sum+=D.price[id]||0}}` +
+    `r.querySelector("[data-tp-inpkg]").hidden=!inP;r.hidden=inP});` +
+    `[].forEach.call(root.querySelectorAll("[data-tp-pick]"),function(b){var on=b.dataset.tpPick===sel;b.setAttribute("aria-pressed",String(on));` +
+    `b.querySelector("[data-tp-on]").hidden=!on;b.querySelector("[data-tp-off]").hidden=on;b.parentNode.classList.toggle("is-mine",on)});` +
+    `[].forEach.call(root.querySelectorAll(".adm-lad__col"),function(c){c.classList.toggle("is-mine",c.dataset.col===sel)});` +
+    `var line=[p.name].concat(extra.map(function(id){return D.label[id]})).join(" + ");` +
+    `root.querySelector("[data-tp-line]").textContent=line;` +
+    `var tot=root.querySelector("[data-tp-total]");tot.innerHTML="";tot.appendChild(pp(sum));` +
+    `var sl=root.querySelector("[data-tp-sumline]");sl.textContent=D.msg.after+" "+line+" · ";sl.appendChild(pp(sum));` +
+    `var go=root.querySelector("[data-tp-go]");go.href=D.url+"&pkg="+encodeURIComponent(sel)+(extra.length?"&mods="+encodeURIComponent(extra.join(",")):"");` +
+    `var parts=D.msg.order.split("\\u0001");go.textContent=parts[0];go.appendChild(pp(sum));if(parts[1])go.appendChild(document.createTextNode(parts[1]));` +
+    `var per=document.getElementById("adm-per");if(per){var b=per.querySelector('[aria-pressed="true"]');if(b)b.click()}}` +
+    `root.addEventListener("click",function(e){var b=e.target.closest("[data-tp-pick]");if(b){sel=b.dataset.tpPick;paint()}});` +
+    `root.addEventListener("change",function(e){if(e.target.closest("[data-tp-mod]"))paint()});` +
+    `})();</script>`;
+  return `<div id="adm-tp">${perBar}${feeCard}${ladder}${extras}${bar}</div>${js}`;
+}
+
 function trialModulesTab(
   mv: TenantModuleView,
   t: TrialAdminState,
@@ -1477,7 +1693,11 @@ function trialModulesTab(
         `</li>`,
     )
     .join("");
+  // ADR-XXXX §7: the cost after the trial and the package choice come first.
+  const plan = trialPlanBlock(mv, t, lang);
   return (
+    plan +
+    (plan ? overviewScript(viewCurrency(mv.currency), lang, false) : "") +
     `<form id="adm-visform" method="POST" action="/admin/module-visibility"></form>` +
     `<section class="adm-card adm-trial-keep" data-trial-keep>` +
     `<div class="adm-trial-keep__t"><h2>${T(lang, "Modulok a próbában")}</h2><p>${text}</p></div>` +
@@ -1841,6 +2061,227 @@ function renewalNote(
   );
 }
 
+// ── ADR-XXXX · approved plan assets/design-refs/tenant-admin/modulok-dijak („B · Csomag-lépcső”) ──
+//
+// The owner after testing the Croatian line (2026-11-29): for the tenant it was „teljesen
+// átláthatatlan, hogy mi van megvéve, mi nincs megvéve, mi mennyibe kerül”. Measured: the paid
+// Modulok tab named no package anywhere, and on an annual view some prices stood without a unit.
+// So the top of the tab now answers the three questions in this order:
+//   §2 a sticky „Minden ár itt: Havonta | Évente” bar — every price on the page carries its unit
+//      and follows the switch (a DISPLAY switch; paying annually stays the „Váltok éves
+//      fizetésre” path of the Előfizetés card);
+//   §1 the fee in ONE number, and under it the package name + what is bought on top of it;
+//   §3 the package ladder: the three packages side by side (tabs on a phone), the tenant's own
+//      highlighted, „Erre váltok” with the difference — which only TICKS the cart (§8: every
+//      change still passes the cart and its confirmation).
+
+/** What the owner owns and pays for — no trial grant, no try, no pending cancellation. */
+function ownedModuleIds(mv: TenantModuleView): Set<string> {
+  const out = new Set<string>();
+  for (const m of mv.modules) {
+    if (m.spine) out.add(m.id);
+    else if (m.active && !m.trialGrant && !m.tryUntil && !m.cancelAtPeriodEnd) out.add(m.id);
+  }
+  return out;
+}
+
+/**
+ * A price that follows the „Havonta | Évente” switch (§2). `monthly` × the annual multiplier,
+ * plus `domainMonthly` × 12 — the own domain is billed for 12 months a year, not (12 − free)
+ * (ADR-0109 ⑥). The client re-renders every `.adm-pp` from these attributes.
+ */
+function periodPrice(
+  money: (n: number) => string,
+  lang: string,
+  monthly: number,
+  annual: boolean,
+  mult: number,
+  opts: { domainMonthly?: number; plus?: boolean; signed?: boolean; noUnit?: boolean } = {},
+): string {
+  const d = opts.domainMonthly ?? 0;
+  const v = annual ? monthly * mult + d * 12 : monthly + d;
+  const sign = opts.signed ? (v > 0 ? "+" : v < 0 ? "−" : "") : opts.plus ? "+" : "";
+  const amount = sign + money(Math.abs(v));
+  const text = opts.noUnit
+    ? amount
+    : annual
+      ? T(lang, "{price}/év", { price: amount })
+      : T(lang, "{price}/hó", { price: amount });
+  return (
+    `<span class="adm-pp" data-pm="${monthly}"${d ? ` data-pd="${d}"` : ""}` +
+    `${opts.plus ? ` data-plus="1"` : ""}${opts.signed ? ` data-signed="1"` : ""}${opts.noUnit ? ` data-nounit="1"` : ""}>` +
+    `${esc(text)}</span>`
+  );
+}
+
+function modulesOverview(
+  mv: TenantModuleView,
+  sub: SubscriptionAdminData,
+  lang: string,
+  o: {
+    readonly renewDate: string;
+    readonly previewHref: (focus: string) => string;
+  },
+): string {
+  const packages = mv.packages ?? [];
+  const money = moneyIn(mv.currency ?? sub.currency, lang);
+  // The subscription's own setting first (the invoice's truth), the region's for a fixture.
+  const free = sub.annualFreeMonths ?? mv.annualFreeMonths;
+  const mult = 12 - free;
+  const annual = sub.billingPeriod === "annual" || sub.pendingAnnual;
+  const pp = (monthly: number, opts: Parameters<typeof periodPrice>[5] = {}) =>
+    periodPrice(money, lang, monthly, annual, mult, opts);
+  const closing = sub.cancelAtPeriodEnd;
+
+  const owned = ownedModuleIds(mv);
+  const orderable = new Set(mv.modules.map((m) => m.id));
+  const priceOf = (id: string): number => {
+    const m = mv.modules.find((x) => x.id === id);
+    return m && !m.spine ? m.priceMonthly : 0;
+  };
+  const labelOf = (id: string): string => T(lang, mv.modules.find((x) => x.id === id)?.label ?? id);
+  // The fee as the owner pays it from now on: base + owned modules (a superseded one is not
+  // billed — isBilledModule) + the own domain's fee when it is a separate line.
+  const modulesFee =
+    mv.baseMonthly +
+    mv.modules.filter((m) => owned.has(m.id) && !m.spine && !m.supersededBy).reduce((s, m) => s + m.priceMonthly, 0);
+  const domainMonthly = sub.domainFee?.monthly ?? 0;
+  const { tier: myTier, extras } = packageOf(packages, owned, orderable);
+  const tries = mv.modules.filter((m) => m.tryUntil);
+
+  // ── §2 the period bar ──
+  const perBar =
+    `<div class="adm-per" id="adm-per" data-per="${annual ? "y" : "m"}" data-mult="${mult}">` +
+    `<span class="adm-per__l">${T(lang, "Minden ár itt:")}</span>` +
+    `<span class="adm-per__seg" role="group" aria-label="${esc(T(lang, "Minden ár itt:"))}">` +
+    `<button type="button" data-per-set="m" aria-pressed="${annual ? "false" : "true"}">${T(lang, "Havonta")}</button>` +
+    `<button type="button" data-per-set="y" aria-pressed="${annual ? "true" : "false"}">${T(lang, "Évente — {n} hónap ajándék", { n: String(free) })}</button>` +
+    `</span>` +
+    `<b class="adm-per__now" data-per-show="m"${annual ? " hidden" : ""}>${T(lang, "HAVI díj")}</b>` +
+    `<b class="adm-per__now" data-per-show="y"${annual ? "" : " hidden"}>${T(lang, "ÉVES díj — {paid} havi díj 12 hónapért", { paid: String(mult) })}</b>` +
+    `</div>`;
+
+  // ── §1 the fee in one number ──
+  const pkgName = myTier ? T(lang, "{name} csomag", { name: T(lang, myTier.label) }) : T(lang, "Egyedi összeállítás");
+  const pkgLine =
+    [pkgName, ...extras.map(labelOf)].join(" + ") +
+    (domainMonthly > 0 ? ` + ${T(lang, "Saját webcím")}` : "");
+  const tryLine = tries.length
+    ? `<div class="adm-fee__try">${T(lang, "Kipróbálja, ingyen: {list}", {
+        list: tries
+          .map((m) => `${esc(labelOf(m.id))} (${T(lang, "{date}-ig", { date: esc(formatDayStem(m.tryUntil!, lang)) })})`)
+          .join(" · "),
+      })}</div>`
+    : "";
+  const nextLine = closing
+    ? T(lang, "Az előfizetését lemondta: {date} napján zárul. Nem terhelünk, és fizetési linket sem küldünk.", { date: esc(o.renewDate) })
+    : sub.autoCharge
+      ? T(lang, "Következő terhelés: {date}", { date: esc(o.renewDate) }) + (sub.cardLabel ? ` · ${esc(sub.cardLabel)}` : "")
+      : T(lang, "Következő díjbekérő: {date}", { date: esc(o.renewDate) });
+  const feeCard =
+    `<section class="adm-card adm-fee" id="adm-fee">` +
+    `<div class="adm-fee__main"><div class="adm-fee__l">${T(lang, "Az Ön díja most")}</div>` +
+    `<div class="adm-fee__n">${pp(modulesFee, { domainMonthly })}</div>` +
+    `<div class="adm-fee__pkg" data-fee-pkg>${esc(pkgLine)}</div>${tryLine}</div>` +
+    `<div class="adm-fee__next">${nextLine}</div>` +
+    `</section>`;
+
+  if (!packages.length) return perBar + feeCard;
+
+  // ── §3 the package ladder ──
+  const pkgMonthly = (p: PackageTierView) =>
+    mv.baseMonthly + p.modules.filter((id) => orderable.has(id)).reduce((s, id) => s + priceOf(id), 0);
+  const anyDomain = packages.some((p) => p.domain);
+  // The base-fee row first (it is in every package), then catalog order — as the plan shows it.
+  const rows = mv.modules
+    .filter((m) => m.spine || packages.some((p) => p.modules.includes(m.id)) || owned.has(m.id) || m.tryUntil)
+    .sort((a, b) => Number(b.spine) - Number(a.spine));
+  const sel = myTier?.tier ?? packages[packages.length - 1]!.tier;
+  const head =
+    `<div class="adm-lad__row adm-lad__row--head">` +
+    `<div class="adm-lad__name"><h2>${T(lang, "Mi van a csomagokban")}</h2>` +
+    `<p class="citui-hint">${T(lang, "Az árban benne van az alapdíj ({base}).", { base: pp(mv.baseMonthly) })}` +
+    (anyDomain ? ` ${T(lang, "A saját webcím a pipával jelölt csomagok része.")}` : "") +
+    `</p></div>` +
+    packages
+      .map((p) => {
+        const mine = myTier?.tier === p.tier;
+        const diff = pkgMonthly(p) - modulesFee;
+        const act = mine
+          ? `<span class="adm-lad__mine">${ic("check", 14)}<span>${T(lang, "Ön ezt használja")}</span></span>`
+          : closing
+            ? ""
+            : `<button type="button" class="citui-btn citui-btn--ghost adm-lad__go" data-pkg-go="${esc(p.tier)}"` +
+              ` data-pkg-mods="${esc(p.modules.filter((id) => orderable.has(id)).join(","))}">${T(lang, "Erre váltok")}</button>` +
+              (diff !== 0
+                ? `<span class="adm-lad__diff">${T(lang, "{diff} a mostanihoz", { diff: pp(diff, { signed: true, noUnit: true }) })}</span>`
+                : "");
+        return (
+          `<div class="adm-lad__col${mine ? " is-mine" : ""}" data-col="${esc(p.tier)}">` +
+          `<b class="adm-lad__pkg">${esc(T(lang, p.label))}</b>` +
+          `<span class="adm-lad__price">${pp(pkgMonthly(p))}</span>${act}</div>`
+        );
+      })
+      .join("") +
+    `</div>`;
+  const cell = (p: PackageTierView, id: string): string => {
+    const mine = myTier?.tier === p.tier;
+    const inner = p.modules.includes(id)
+      ? `<span class="adm-lad__yes" title="${esc(T(lang, "benne van"))}">${ic("check", 16)}</span>`
+      : mine && owned.has(id)
+        ? `<span class="adm-lad__extra">${T(lang, "+ külön")}</span>`
+        : mine && mv.modules.find((m) => m.id === id)?.tryUntil
+          ? `<span class="adm-lad__extra">${T(lang, "kipróbálja")}</span>`
+          : `<span class="adm-lad__no" aria-label="${esc(T(lang, "nincs benne"))}">—</span>`;
+    return `<div class="adm-lad__col${mine ? " is-mine" : ""}" data-col="${esc(p.tier)}">${inner}</div>`;
+  };
+  const body = rows
+    .map((m) => {
+      const sub2 = m.spine
+        ? T(lang, "alapdíj része")
+        : `${pp(m.priceMonthly)} ${T(lang, "külön")}`;
+      const name = domAnchorsOf(m.id).length
+        ? `<a href="${o.previewHref(m.id)}" target="_blank" rel="noopener" data-pv="${esc(m.id)}">${esc(labelOf(m.id))}</a>`
+        : esc(labelOf(m.id));
+      return (
+        `<div class="adm-lad__row"><div class="adm-lad__name"><b>${name}</b><small>${sub2}</small></div>` +
+        packages.map((p) => cell(p, m.id)).join("") +
+        `</div>`
+      );
+    })
+    .join("");
+  const domainRow = anyDomain
+    ? `<div class="adm-lad__row"><div class="adm-lad__name"><b>${T(lang, "Saját webcím")}</b></div>` +
+      packages
+        .map(
+          (p) =>
+            `<div class="adm-lad__col${myTier?.tier === p.tier ? " is-mine" : ""}" data-col="${esc(p.tier)}">` +
+            (p.domain
+              ? `<span class="adm-lad__yes">${ic("check", 16)}</span>`
+              : `<span class="adm-lad__no">—</span>`) +
+            `</div>`,
+        )
+        .join("") +
+      `</div>`
+    : "";
+  const tabs =
+    `<div class="adm-lad__tabs" role="tablist">` +
+    packages
+      .map(
+        (p) =>
+          `<button type="button" role="tab" data-lad-tab="${esc(p.tier)}" aria-selected="${p.tier === sel ? "true" : "false"}">` +
+          `${esc(T(lang, p.label))}${myTier?.tier === p.tier ? ` <small>${T(lang, "az Öné")}</small>` : ""}</button>`,
+      )
+      .join("") +
+    `</div>`;
+  const ladder =
+    `<section class="adm-card adm-lad" id="adm-lad" data-sel="${esc(sel)}">` +
+    tabs +
+    `<div class="adm-lad__grid">${head}${body}${domainRow}</div>` +
+    `</section>`;
+  return perBar + feeCard + ladder;
+}
+
 export function modulesSection(
   mv: TenantModuleView,
   sub: SubscriptionAdminData | null,
@@ -2161,9 +2602,7 @@ export function modulesSection(
         `</div></div>`;
 
     subCard =
-      stateCard +
-      banner +
-      `<div class="adm-card">` +
+      `<section class="adm-card" id="adm-subcard">` +
       `<div class="adm-card__head"><span class="adm-sub__dot${dotCls}"></span><h2>${T(lang, "Előfizetés")}</h2>${helpLink("admin.subscription", lang)}</div>` +
       `<div class="adm-sub">` +
       `<div class="adm-sub__cell"><div class="adm-sub__l">${T(lang, "Fordulónap")}</div><div class="adm-sub__v">${annual ? T(lang, "évente, {day}", { day: formatMonthDay(sub.renewDay, lang) }) : T(lang, "minden hónap {day}", { day: formatMonthDay(sub.renewDay, lang) })}</div></div>` +
@@ -2226,7 +2665,7 @@ export function modulesSection(
             })
           : T(lang, "A következő számla tételei")
       }</summary>${itemRows}</details>`) +
-      `</div>`;
+      `</section>`;
   }
 
   // ── applied-changes confirmation (after POST, from the redirect params) ──
@@ -2345,6 +2784,42 @@ export function modulesSection(
       `</div>`;
   }
 
+  // ── ADR-XXXX §6: the 7-day try — what just happened, said where the owner looks ──
+  if (applied?.tryStarted?.length) {
+    const ids = applied.tryStarted;
+    const until = mv.modules.find((m) => m.id === ids[0])?.tryUntil ?? null;
+    appliedBox =
+      `<div class="adm-applied" role="status"><b>${T(lang, "Kész.")}</b> ` +
+      T(lang, "Kipróbálja: {list}. {date}-ig ingyen él az oldalán, a vendégei is látják; utána magától kikapcsol, kártyaterhelés nélkül. Egy nappal előtte e-mailt küldünk.", {
+        list: ids.map((id) => esc(T(lang, labelOf(id)))).join(" · "),
+        date: esc(until ? formatDayStem(until, lang) : ""),
+      }) +
+      (ids.length > 1 ? ` ${T(lang, "A többi modul azért jött vele, mert nélküle nem működne.")}` : "") +
+      `</div>`;
+  } else if (applied?.tryStopped?.length) {
+    appliedBox =
+      `<div class="adm-applied" role="status"><b>${T(lang, "Kész.")}</b> ` +
+      T(lang, "Kikapcsoltuk: {list} — terhelés nem történt.", {
+        list: applied.tryStopped.map((id) => esc(T(lang, labelOf(id)))).join(" · "),
+      }) +
+      `</div>`;
+  } else if (applied?.tryRefused) {
+    const name = esc(T(lang, labelOf(applied.tryRefused.module ?? "")));
+    const why =
+      applied.tryRefused.reason === "already-tried"
+        ? T(lang, "„{name}” modult már kipróbálta — modulonként egyszer lehet. Megrendelni bármikor tudja.", { name })
+        : applied.tryRefused.reason === "requirement-tried"
+          ? T(lang, "Ehhez a modulhoz kell „{name}” is, azt pedig már kipróbálta — ezért együtt nem indítható újra. Megrendelni bármikor tudja.", { name })
+          : applied.tryRefused.reason === "owned"
+            ? T(lang, "„{name}” már az Öné.", { name })
+            : applied.tryRefused.reason === "not-active"
+              ? T(lang, "Kipróbálni csak rendezett, futó előfizetés mellett lehet.")
+              : T(lang, "Ez a modul most nem próbálható ki.");
+    appliedBox =
+      `<div class="adm-applied" role="alert" style="background:color-mix(in srgb, var(--citui-warn) 12%, transparent)">` +
+      `<b>${T(lang, "A kipróbálás nem indult el.")}</b> ${why}</div>`;
+  }
+
   // ── ① AZ ÉN MODULJAIM / ② BŐVÍTÉS (ADR-0089) ─────────────────────────────
   // The old single list mixed what the tenant OWNS with what they could buy: the
   // first is a work surface (configure it, switch it off), the second is a shop —
@@ -2364,7 +2839,7 @@ export function modulesSection(
   /** The hidden-but-submitting checkbox every switchable module carries. The
    *  visible controls are <label>s bound to it, so the tab still works with no JS. */
   const cb = (m: TenantModuleView["modules"][number], checkedOn: boolean): string =>
-    `<input type="checkbox" class="adm-mod__cb" name="module" value="${esc(m.id)}"${
+    `<input type="checkbox" class="adm-mod__cb" id="modcb-${esc(m.id)}" name="module" value="${esc(m.id)}"${
       checkedOn ? " checked" : ""
     } data-committed="${checkedOn ? "1" : "0"}" data-price="${m.spine ? 0 : m.priceMonthly}"` +
     // ADR-0113: re-ticking a cancelled-but-still-active module is a FREE rejoin
@@ -2443,7 +2918,8 @@ export function modulesSection(
    */
   let plainActive = 0;
   const mineRows = mv.modules
-    .filter((m) => m.active)
+    // ADR-XXXX: a module on by a 7-day try is not owned — it lives in the extras list below.
+    .filter((m) => m.active && !m.tryUntil)
     .map((m) => {
       const replacedBy = m.supersededBy
         ? mv.modules.find((x) => x.id === m.supersededBy)?.label
@@ -2753,70 +3229,180 @@ export function modulesSection(
     (sub ? sumBar : "") +
     `</section>`;
 
-  // ② The shop — what they could still add, as product cards with a REAL mini
-  // render of the section (an icon would sell nothing; ADR-0015).
-  const groups: ModuleGroup[] = ["offer", "reach", "extra"];
-  const shopBlocks = groups
-    .map((g) => {
-      const items = mv.modules.filter((m) => m.group === g && !m.active && !m.spine);
-      if (!items.length) return "";
-      const cards = items
-        .map((m) => {
-          // HR dev-próba (2026-11-25): the calendar-sync portals are the lodging country's —
-          // no Szállás.hu for a Croatian owner (the same wording the order configurator shows).
-          const descHu = m.publicDesc ? moduleDescFor(m.id, m.publicDesc, mv.syncPortals) : m.publicDesc;
-          const desc = descHu ? `<p>${esc(T(lang, descHu))}</p>` : "";
-          // A module with no page surface (the custom e-mail address is a mailbox,
-          // not a section) gets no thumbnail and no preview link — an empty frame
-          // and a button that shows nothing would both be lies.
-          const hasSurface = domAnchorsOf(m.id).length > 0;
-          const thumb = hasSurface
-            ? `<div class="adm-shop__thumb" data-thumb="${esc(m.id)}">` +
-              `<iframe title="${esc(T(lang, m.label))}" tabindex="-1" aria-hidden="true" scrolling="no"` +
-              ` data-src="/admin/modules/preview?on=*#only=${encodeURIComponent(m.id)}"></iframe></div>`
-            : "";
-          // Ugyanaz a szabály, mint a saját moduloknál (fent): fagyás alatt a link egy
-          // BELSŐ előnézetet nyit, nem a felfüggesztett nyilvános oldalt — az
-          // „oldalamon" szó ilyenkor elérhetőséget ígérne, holott a lap teteje épp
-          // azt mondja, hogy a honlap nem érhető el.
-          const look = hasSurface
-            ? `<a class="citui-btn citui-btn--ghost" data-pv="${esc(m.id)}" target="_blank" rel="noopener"` +
-              ` href="${previewHref(m.id, committedIds)}">${eyeIcon}<span>${frozen ? T(lang, "Előnézet") : T(lang, "Megnézem az oldalamon")}</span></a>`
-            : "";
-          return (
-            `<article class="adm-shop__card${hasSurface ? "" : " adm-shop__card--plain"}" id="mod-${esc(m.id)}" data-modrow="${esc(m.id)}">` +
-            (coupon && !m.spine && m.priceMonthly > 0
-              ? `<span class="adm-shop__coupon">−${coupon.percent}%</span>`
-              : "") +
-            thumb +
-            // ⭐ APPROVED CONTRACT (modules-cart-dependency, owner „3. B”, 2026-10-02): the shop
-            // card is where buying happens since the 09-28 cart, so the module-dependency
-            // pill + rail live here too (markDeps() fills them from data-modrow), and the
-            // card that BROUGHT others in says so at the click (paintNote()).
-            `<div class="adm-shop__body"><h3>${esc(T(lang, m.label))}` +
-            `<span class="dep-tag">${ic("link", 14)}<span>${T(lang, "együtt jár")}</span></span></h3>${desc}` +
-            `<div class="adm-shop__foot">${shopPriceChip(m)}` +
-            look +
-            // ADR-0119 ⑥: the shop is CLOSED while the site is suspended for
-            // non-payment — selling a new module to someone whose page we just
-            // switched off is asking for more money for something they cannot
-            // see. The card stays (so they know what exists), the buying does
-            // not. The real gate is on the write, in applyModuleChange.
-            (frozen
-              ? `<span class="adm-shop__shut">${T(lang, "Rendezés után vehető fel")}</span>`
-              : `<label class="citui-btn citui-btn--primary adm-shop__add">${cb(m, false)}` +
-                `<span class="adm-when-off">${T(lang, "Kosárba teszem")}</span>` +
-                `<span class="adm-when-on">${T(lang, "Kiveszem a kosárból")}</span></label>`) +
-            `</div>` +
-            `<span class="dep-rail">${ic("link", 14)}<span data-dep-why></span></span>` +
-            `<div class="adm-shop__notice" data-dep-notice hidden></div>` +
-            `</div></article>`
-          );
-        })
-        .join("");
-      return `<div class="adm-modgroup">${esc(T(lang, GROUP_LABELS[g]))}</div><div class="adm-shop">${cards}</div>`;
+  // ② ADR-XXXX §4 — „A csomagon kívül megvásárolható modulok” (approved plan
+  // assets/design-refs/tenant-admin/modulok-dijak). Until now the shop was a wall of thumbnail
+  // cards with a switch and a price chip — the owner: „nem tudja kipróbálni, megnézni, hogy mit
+  // vásárol meg. Nincs leírás konkrétan, nincs tesztelési lehetőség, semmi.” Now one row per
+  // module OUTSIDE the tenant's package: state, price WITH its unit, „Megnézem az oldalamon”
+  // (ADR-0089, the tenant's own page with the module on) and „Részletek”, which opens IN THE ROW
+  // (no side panel, no veil — owner ruling round 4): what you get, what you set up, what it
+  // costs now and after, and the 7-day free try (§6).
+  const extOwned = ownedModuleIds(mv);
+  const extPkg = packageOf(mv.packages ?? [], extOwned, new Set(mv.modules.map((m) => m.id)));
+  const extInPkg = new Set(extPkg.tier?.modules ?? []);
+  const extTried = new Set(mv.triedIds ?? []);
+  const canTry = Boolean(sub && sub.status === "active" && !sub.cancelAtPeriodEnd && !frozen);
+  const extMult = 12 - (sub?.annualFreeMonths ?? mv.annualFreeMonths ?? 0);
+  const extPP = (monthly: number, opts: Parameters<typeof periodPrice>[5] = {}) =>
+    periodPrice(huf, lang, monthly, annualMult > 0, extMult, opts);
+  const extFee =
+    mv.baseMonthly +
+    mv.modules.filter((m) => extOwned.has(m.id) && !m.spine && !m.supersededBy).reduce((s, m) => s + m.priceMonthly, 0);
+  const tryUntilDay = budapestIsoDay(moduleTryUntil(new Date()));
+  /** Text that follows a module checkbox elsewhere on the page (owned extras, the detail's buy). */
+  const follow = (id: string, on: string, off: string, checked: boolean): string =>
+    `<span data-ext-for="${esc(id)}"><span data-ext-on${checked ? "" : " hidden"}>${on}</span>` +
+    `<span data-ext-off${checked ? " hidden" : ""}>${off}</span></span>`;
+  // Without package data (a hand-made fixture) nothing owned is „külön” — only stock is listed.
+  const hasPkgs = Boolean(mv.packages?.length);
+  const extRows = mv.modules
+    .filter((m) => !m.spine && !extInPkg.has(m.id) && !(m.active && m.trialGrant && !m.tryUntil))
+    .filter((m) => hasPkgs || !m.active || Boolean(m.tryUntil))
+    .map((m) => {
+      const tryRow = Boolean(m.tryUntil);
+      const ownedRow = m.active && !tryRow;
+      const descHu = m.publicDesc ? moduleDescFor(m.id, m.publicDesc, mv.syncPortals) : m.publicDesc;
+      const desc = descHu ? `<p>${esc(T(lang, descHu))}</p>` : "";
+      const hasSurface = domAnchorsOf(m.id).length > 0;
+      const tryDate = tryRow ? formatDayStem(m.tryUntil!, lang) : "";
+      const state = tryRow
+        ? `<span class="adm-chip adm-chip--free adm-ext__st" data-try-until="${esc(m.tryUntil!)}">${T(lang, "Kipróbálja — {date}-ig", { date: esc(tryDate) })}</span>`
+        : ownedRow
+          ? m.cancelAtPeriodEnd
+            ? `<span class="adm-chip adm-ext__st">${T(lang, "Lemondva — {date}-ig él", { date: esc(renewDateS) })}</span>`
+            : `<span class="adm-chip adm-chip--free adm-ext__st">${T(lang, "Megvan — fizet érte")}</span>`
+          : `<span class="adm-chip adm-ext__st">${T(lang, "Nincs meg")}</span>`;
+      const look = hasSurface
+        ? `<a class="adm-ext__link" data-pv="${esc(m.id)}" target="_blank" rel="noopener"` +
+          ` href="${previewHref(m.id, committedIds)}">${eyeIcon}<span>${frozen ? T(lang, "Előnézet") : T(lang, "Megnézem az oldalamon")}</span></a>`
+        : "";
+      // The cart checkbox stays THE control (ADR-0255): ticking it = buying, through the cart
+      // and its confirmation (§8). A try row's box is unticked — „Megtartom” is a purchase.
+      const tryStop =
+        `<button class="adm-ext__quiet" type="submit" form="adm-try" formaction="/admin/modules/try-stop" name="module" value="${esc(m.id)}">` +
+        `${T(lang, "Kikapcsolom most")}</button>`;
+      const action = frozen
+        ? ownedRow
+          ? ""
+          : `<span class="adm-shop__shut">${T(lang, "Rendezés után vehető fel")}</span>`
+        : ownedRow
+          ? m.cancelAtPeriodEnd || m.supersededBy
+            ? ""
+            : `<label class="citui-btn citui-btn--ghost adm-ext__btn" for="modcb-${esc(m.id)}">` +
+              follow(m.id, T(lang, "Lemondom"), T(lang, "Mégis megtartom"), true) +
+              `</label>`
+          : `<label class="citui-btn citui-btn--primary adm-shop__add adm-ext__btn">${cb(m, false)}` +
+            `<span class="adm-when-off">${tryRow ? T(lang, "Megtartom") : T(lang, "Kosárba teszem")}</span>` +
+            `<span class="adm-when-on">${T(lang, "Kiveszem a kosárból")}</span></label>`;
+
+      // ── the inline detail ──
+      const det = moduleDetail(m.id);
+      const gives = det?.gives.length
+        ? `<h4>${T(lang, "Mit kap")}</h4><ul class="adm-ext__gives">` +
+          det.gives.map((g) => `<li>${ic("check", 14)}<span>${esc(T(lang, g))}</span></li>`).join("") +
+          `</ul>`
+        : "";
+      const setup = det
+        ? `<h4>${T(lang, "Mit kell Önnek beállítania")}</h4><p>${esc(T(lang, det.setup))}` +
+          (det.minutes > 0
+            ? ` <span class="citui-hint">${T(lang, "Kb. {n} perc, a beállító végigvezeti.", { n: String(det.minutes) })}</span>`
+            : "") +
+          `</p>`
+        : "";
+      const first =
+        coupon && m.priceMonthly > 0
+          ? couponRule.splitFirstCharge([m.priceMonthly], fcMonths, coupon.percent).total
+          : m.priceMonthly * fcMonths;
+      const firstTxt = esc(huf(first));
+      const calc = ownedRow
+        ? `<div><span>${T(lang, "Most fizet érte")}</span><b>${extPP(m.priceMonthly)}</b></div>` +
+          `<div><span>${T(lang, "Ha lemondja")}</span><b>${T(lang, "{date}-ig még él", { date: esc(renewDateS) })}</b></div>` +
+          `<div><span>${T(lang, "A díja utána")}</span><b>${extPP(extFee)} → ${extPP(extFee - m.priceMonthly)}</b></div>`
+        : `<div><span>${T(lang, "Ára")}</span><b>${extPP(m.priceMonthly)}</b></div>` +
+          (sub
+            ? `<div><span>${T(lang, "Ha most megrendeli")}</span><b>${T(lang, "{price} most", { price: firstTxt })}</b></div>` +
+              `<p class="citui-hint">${
+                fcMonths === 1
+                  ? T(lang, "Egy havi díj a következő fordulónapig ({date}), utána a díjában.", { date: esc(renewDate) })
+                  : T(lang, "{n} hónap díja a fordulónapig ({date}), utána a díjában.", { n: String(fcMonths), date: esc(renewDate) })
+              }${coupon ? " " + T(lang, "A kedvezményt már levontuk.") : ""}</p>` +
+              `<div><span>${T(lang, "A díja így")}</span><b>${extPP(extFee)} → ${extPP(extFee + m.priceMonthly)}</b></div>`
+            : "");
+      const detActs = frozen
+        ? ""
+        : ownedRow
+          ? ""
+          : `<label class="citui-btn citui-btn--primary" for="modcb-${esc(m.id)}">` +
+            follow(
+              m.id,
+              T(lang, "Kiveszem a kosárból"),
+              tryRow ? T(lang, "Megtartom — most {price}", { price: firstTxt }) : T(lang, "Megrendelem — most {price}", { price: firstTxt }),
+              false,
+            ) +
+            `</label>` +
+            (tryRow
+              ? tryStop
+              : canTry && !extTried.has(m.id)
+                ? `<button class="citui-btn citui-btn--ghost adm-ext__try" type="submit" form="adm-try" name="module" value="${esc(m.id)}">` +
+                  `${T(lang, "Kipróbálom {n} napig ingyen", { n: String(MODULE_TRY_DAYS) })}</button>`
+                : "");
+      const tryNote = frozen || ownedRow
+        ? ""
+        : tryRow
+          ? `<p class="citui-hint">${T(lang, "Kipróbálja: {date}-ig ingyen él az oldalán, utána magától kikapcsol, kártyaterhelés nélkül.", { date: esc(tryDate) })}</p>`
+          : extTried.has(m.id)
+            ? `<p class="citui-hint">${T(lang, "Ezt a modult már kipróbálta — most megrendelheti.")}</p>`
+            : canTry
+              ? `<p class="citui-hint">${T(lang, "Kipróbálás: {date}-ig ingyen él az oldalán, a vendégei is látják. Utána magától kikapcsol, kártyaterhelés nélkül.", { date: esc(formatDayStem(tryUntilDay, lang)) })}</p>`
+              : "";
+      const details =
+        `<details class="adm-ext__det" data-ext-det="${esc(m.id)}"><summary>${T(lang, "Részletek")}</summary>` +
+        `<div class="adm-ext__detbody"><div class="adm-ext__cols">` +
+        `<div>${gives}${setup}</div>` +
+        `<div><h4>${T(lang, "Mennyibe kerül")}</h4><div class="adm-ext__calc">${calc}</div></div>` +
+        `</div>` +
+        (detActs || look ? `<div class="adm-ext__acts">${look}${detActs}</div>` : "") +
+        tryNote +
+        `</div></details>`;
+      return (
+        `<article class="adm-shop__card adm-ext__row${tryRow ? " is-try" : ""}" id="mod-${esc(m.id)}"${ownedRow ? "" : ` data-modrow="${esc(m.id)}"`}>` +
+        (coupon && !ownedRow && m.priceMonthly > 0 ? `<span class="adm-shop__coupon">−${coupon.percent}%</span>` : "") +
+        `<div class="adm-shop__body adm-ext__main"><h3>${esc(T(lang, m.label))}` +
+        `<span class="dep-tag">${ic("link", 14)}<span>${T(lang, "együtt jár")}</span></span></h3>${desc}` +
+        `<div class="adm-ext__links">${look}${details}</div>` +
+        `<span class="dep-rail">${ic("link", 14)}<span data-dep-why></span></span>` +
+        `<div class="adm-shop__notice" data-dep-notice hidden></div></div>` +
+        `<div class="adm-shop__foot adm-ext__side">${state}` +
+        (ownedRow || !coupon
+          ? `<span class="adm-price"><b class="adm-price__lead">${extPP(m.priceMonthly, { plus: !ownedRow })}</b></span>`
+          : shopPriceChip(m)) +
+        action +
+        `</div></article>`
+      );
     })
     .join("");
+  // „Everything bought” is judged on what can still be BOUGHT: an owned extra row is
+  // information, not stock (admin-module-count-truth ⑦ — the true sentence must stay).
+  const extBuyable = mv.modules.some((m) => !m.spine && !m.active && !extInPkg.has(m.id)) || mv.modules.some((m) => m.tryUntil);
+  const shopBlocks = extRows && extBuyable ? `<div class="adm-shop adm-ext">${extRows}</div>` : "";
+  const extOwnedOnly = extRows && !extBuyable ? `<div class="adm-shop adm-ext">${extRows}</div>` : "";
+  // The preview overlay's bar offers the same two decisions as the detail (§5) — same figures.
+  const pvFirst = Object.fromEntries(
+    mv.modules.map((m) => [
+      m.id,
+      coupon && m.priceMonthly > 0
+        ? couponRule.splitFirstCharge([m.priceMonthly], fcMonths, coupon.percent).total
+        : m.priceMonthly * fcMonths,
+    ]),
+  );
+  const pvTryOk = Object.fromEntries(
+    mv.modules.map((m) => [m.id, canTry && !m.active && !m.spine && !extTried.has(m.id) && m.priceMonthly > 0]),
+  );
+  const pvTrying = Object.fromEntries(
+    mv.modules
+      .filter((m) => m.tryUntil)
+      .map((m) => [m.id, T(lang, "Kipróbálja — {date}-ig", { date: formatDayStem(m.tryUntil!, lang) })]),
+  );
 
   // ADR-0088 ⑨ coupon card (contract mandate-coupon: percent, where it came from,
   // until when, no stacking). Elek ADM-2 (2026-10-02): the card printed "kupon" and
@@ -2884,16 +3470,18 @@ export function modulesSection(
   // azt alább"), and after an ALL-IN purchase it disappeared without a trace
   // (Elek FK-002 H1). No stock left → honest empty state.
   const shopCard =
-    `<section class="adm-card">` +
-    `<div class="adm-card__head"><span class="adm-ico">${ic("plus")}</span>` +
-    `<h2>${T(lang, "Bővítés — amit még hozzáadhat")}</h2>${helpLink("admin.modules", lang)}</div>` +
+    // ADR-XXXX §4: the title word for word; ONLY the header is highlighted (owner round 3:
+    // „csak a fejlécet akartam kiemelni”) — rows, frame and background stay neutral.
+    `<section class="adm-card adm-extcard" id="adm-extras">` +
+    `<div class="adm-ext__head"><h2>${T(lang, "A csomagon kívül megvásárolható modulok")}</h2>${helpLink("admin.modules", lang)}` +
+    `<p>${T(lang, "Ezek nincsenek benne az Ön csomagjában. Egyenként is megrendelheti vagy ingyen kipróbálhatja.")}</p></div>` +
     (shopBlocks
       ? // ADR-0119 ⑥: under a freeze the shop stays VISIBLE (so the owner keeps
         // seeing what exists) but states plainly that it is closed, and why. A
         // silently dead button would read as a broken page.
         (frozen
           ? `<p class="adm-lead">${T(lang, "A honlapja felfüggesztése alatt új modult nem tud felvenni — előbb a rendezetlen díjat kell rendezni a lap tetején. Addig is megnézheti, mit kínálunk, és a meglévő moduljait le tudja mondani.")}</p>`
-          : `<p class="adm-lead">${T(lang, "Mindegyiket megnézheti a saját oldalán, mielőtt dönt — a kapcsolók itt még nem élesítenek.")}</p>`) +
+          : "") +
         (coupon && !frozen ? couponBanner(coupon, sub?.keptOffers ?? []) : "") +
         shopBlocks +
         naNote
@@ -2901,6 +3489,7 @@ export function modulesSection(
         ? `<p class="adm-lead">${T(lang, "A most rendelhető modulokat mind megvette. Az egyszeri szolgáltatásokat (például a többnyelvű honlapot) lentebb találja.")}</p>` +
           naNote
         : `<p class="adm-lead">${T(lang, "Minden elérhető modult megvett — jelenleg nincs több bővíthető elem. Az egyszeri szolgáltatásokat (például a többnyelvű honlapot) lentebb találja.")}</p>`) +
+    extOwnedOnly +
     `</section>`;
 
   // ADR-0088 ⑨ confirm dialog for revoking the mandate (approved B plan). A
@@ -2931,7 +3520,9 @@ export function modulesSection(
         `</div>`
       : "";
 
-  const blocks = mineCard + shopCard + mandateDialog;
+  // ADR-XXXX: the extras follow the package ladder directly (approved plan); the owned-module
+  // work surface (settings, visibility, cancel) comes after them.
+  const blocks = shopCard + mineCard + mandateDialog;
 
   // ── the cart (approved modules-cart contract, B, 2026-09-28) ──────────────
   // Measured before: the old sticky plan bar was 407 px = 48% of a 390×844 phone
@@ -3014,8 +3605,11 @@ export function modulesSection(
   const previewOverlay =
     `<div class="adm-pv" id="adm-pv" hidden>` +
     `<div class="adm-pv__bar">` +
-    `<span class="adm-pv__warn">${T(lang, "Előnézet — még nincs élesítve")}</span>` +
+    // ADR-XXXX §5: the bar says WHICH module, at WHAT price, and carries the two decisions —
+    // „Megrendelem — most X” (into the cart, confirmed there) and „Kipróbálom 7 napig ingyen”.
+    `<button type="button" class="adm-pv__back" data-pvx="1">${ic("back", 14)}<span>${T(lang, "Vissza a modulokhoz")}</span></button>` +
     `<span class="adm-pv__ttl" id="adm-pv-ttl"></span>` +
+    `<span class="adm-pv__acts" id="adm-pv-acts"></span>` +
     `<span class="adm-pv__tools">` +
     `<button type="button" class="adm-pv__b" data-pvw="phone" aria-pressed="false">${T(lang, "Mobil")}</button>` +
     `<button type="button" class="adm-pv__b" data-pvw="desktop" aria-pressed="true">${T(lang, "Asztali")}</button>` +
@@ -3338,6 +3932,18 @@ export function modulesSection(
     `var OWNED=${jsonForScript(Object.fromEntries(mv.modules.map((m) => [m.id, m.active])))};` +
     `var LABEL=${jsonForScript(Object.fromEntries(mv.modules.map((m) => [m.id, T(lang, m.label)])))};` +
     `var PRICE=${jsonForScript(Object.fromEntries(mv.modules.map((m) => [m.id, m.spine ? 0 : m.priceMonthly])))};` +
+    // ADR-XXXX §5/§6: owned = bought (a try is not), the first charge per module (the detail's
+    // figure), who may start a try, and the running tries' „Kipróbálja — …-ig”.
+    `OWNED=${jsonForScript(Object.fromEntries(mv.modules.map((m) => [m.id, m.active && !m.tryUntil && !m.trialGrant])))};` +
+    `var FIRST=${jsonForScript(pvFirst)};var TRYOK=${jsonForScript(pvTryOk)};var TRYING=${jsonForScript(pvTrying)};` +
+    `var MSG=${jsonForScript({
+      buy: T(lang, "Megrendelem — most {price}", { price: "\u0001" }),
+      keep: T(lang, "Megtartom — most {price}", { price: "\u0001" }),
+      tryit: T(lang, "Kipróbálom {n} napig ingyen", { n: String(MODULE_TRY_DAYS) }),
+      live: T(lang, "Ez már él az oldalán"),
+      ttl: T(lang, "Előnézet: így nézne ki az oldala ezzel: {name}{price}", { name: "\u0001", price: "\u0002" }),
+      per: T(lang, "{price}/hó", { price: "\u0001" }),
+    })};` +
     `function cbOf(id){return f.querySelector('input[name="module"][value="'+id+'"][data-committed]')}` +
     `function wanted(){var ids=[];cbs.forEach(function(c){if(c.checked)ids.push(c.value)});return ids}` +
     `function total(){var s=base;cbs.forEach(function(c){if(c.checked)s+=+c.dataset.price});return s}` +
@@ -3356,17 +3962,20 @@ export function modulesSection(
     // and skipped at runtime: an unreachable label is still shipped text, and a
     // guard reading the page cannot tell the difference between a button that is
     // there and one that merely could be. Don't ship what must not happen.
-    `function paint(){var t=total();` +
+    `var acts=document.getElementById("adm-pv-acts");` +
+    `function paint(){var t=total();var a="";` +
+    `if(focus&&TRYING[focus]){a='<span class="adm-chip adm-chip--free">'+TRYING[focus]+'</span>'}` +
     `if(focus&&!OWNED[focus]){var c=cbOf(focus),on=c&&c.checked;` +
-    `foot.innerHTML='<span class="adm-chip">+'+HUF(PRICE[focus])+'/${T(lang, "hó")}</span>'+` +
-    `'<button type="button" class="citui-btn citui-btn--ghost" data-pvx="1">${T(lang, "Bezárom")}</button>'+` +
     (frozen
-      ? `'<span class="adm-shop__shut">${T(lang, "Rendezés után vehető fel")}</span>'}`
-      : `'<button type="button" class="citui-btn '+(on?"citui-btn--ghost":"citui-btn--primary")+'" data-pvadd="'+focus+'">'+` +
-        `(on?'${T(lang, "Kiveszem a kosárból")}':'${T(lang, "Kosárba teszem")}')+'</button>'}`) +
-    `else{foot.innerHTML='<span class="adm-chip">${T(lang, "Havi díj így:")} '+HUF(t)+'</span>'+` +
-    `'<button type="button" class="citui-btn citui-btn--ghost" data-pvx="1">${T(lang, "Bezárom")}</button>'}` +
-    `ttl.textContent=focus?LABEL[focus]+" — ${T(lang, "így nézne ki az oldalán")}":"${T(lang, "Így nézne ki az oldalán")}"}` +
+      ? `a+='<span class="adm-shop__shut">${T(lang, "Rendezés után vehető fel")}</span>';`
+      : `a+='<button type="button" class="citui-btn '+(on?"citui-btn--ghost":"citui-btn--primary")+'" data-pvadd="'+focus+'">'+` +
+        `(on?'${T(lang, "Kiveszem a kosárból")}':(TRYING[focus]?MSG.keep:MSG.buy).replace("\u0001",HUF(FIRST[focus]||0)))+'</button>';` +
+        `if(TRYOK[focus])a+='<button type="submit" class="citui-btn citui-btn--ghost" form="adm-try" name="module" value="'+focus+'">'+MSG.tryit+'</button>';`) +
+    `foot.innerHTML='<span class="adm-chip">${T(lang, "Havi díj így:")} '+HUF(t)+'</span>'}` +
+    `else{if(focus&&OWNED[focus])a+='<span class="adm-chip adm-chip--free">'+MSG.live+'</span>';` +
+    `foot.innerHTML='<span class="adm-chip">${T(lang, "Havi díj így:")} '+HUF(t)+'</span>'}` +
+    `acts.innerHTML=a;` +
+    `ttl.textContent=focus?MSG.ttl.replace("\u0001",LABEL[focus]).replace("\u0002",OWNED[focus]?"":" · "+MSG.per.replace("\u0001",HUF(PRICE[focus]))):"${T(lang, "Így nézne ki az oldalán")}"}` +
     `function load(){var ids=wanted();if(focus&&ids.indexOf(focus)<0)ids.push(focus);` +
     `frame.src="/admin/modules/preview?on="+encodeURIComponent(ids.join(","))+` +
     `(focus?"#focus="+encodeURIComponent(focus):"")}` +
@@ -3380,7 +3989,7 @@ export function modulesSection(
     `if(t.dataset.pvw){setVw(t.dataset.pvw);return}` +
     `if(t.dataset.pvx){close();return}` +
     `if(t.dataset.pvadd){var c=cbOf(t.dataset.pvadd);if(c){c.checked=!c.checked;` +
-    `c.dispatchEvent(new Event("change",{bubbles:true}))}}});` +
+    `c.dispatchEvent(new Event("change",{bubbles:true}));if(c.checked)close()}}});` +
     `document.getElementById("adm-pv-x").addEventListener("click",close);` +
     `var fs=document.getElementById("adm-pv-fs");` +
     `fs.addEventListener("click",function(){if(document.fullscreenElement)document.exitFullscreen();` +
@@ -3448,14 +4057,27 @@ export function modulesSection(
   // The cancel/resume forms live OUTSIDE the module form (nested forms are invalid).
   const dangerForms =
     `<form id="adm-visform" method="POST" action="/admin/module-visibility"></form>` +
+    // ADR-XXXX §6: the 7-day try (start / „Kikapcsolom most”) — its buttons live inside the
+    // module form and point here with form="adm-try", never nested.
+    `<form id="adm-try" method="POST" action="/admin/modules/try"></form>` +
     `<form id="adm-sub-cancel" method="POST" action="/admin/subscription/cancel"></form>` +
     `<form id="adm-sub-resume" method="POST" action="/admin/subscription/resume"></form>` +
     (sub?.autoCharge
       ? `<form id="adm-mand-off" method="POST" action="/admin/subscription/auto-charge-off"></form>`
       : "");
 
+  const overviewJs = overviewScript(viewCurrency(mv.currency ?? sub?.currency), lang);
+  // ADR-XXXX (approved plan modulok-dijak): the money answer FIRST — the period bar, the fee in
+  // one number with the package name, the package ladder. Not under a freeze: that page is about
+  // the debt (freeze-state-v2 ①), and the shop is shut anyway.
+  const overview =
+    sub && !frozen
+      ? modulesOverview(mv, sub, lang, { renewDate, previewHref: (id) => previewHref(id, committedIds) })
+      : "";
   return (
-    subCard +
+    stateCard +
+    banner +
+    overview +
     `<form method="POST" action="/admin/modules" id="adm-modform">` +
     // ADR-0113 (approved "B" contract, design-refs/console/modules-pay-gate): say
     // what the switches DO before the click — a paid module appears AFTER its
@@ -3476,8 +4098,8 @@ export function modulesSection(
     // mostantól a `modules-intro-direction-check` őr köti a RENDERELT sorrendhez.
     `<p class="adm-lead">${
       frozen
-        ? T(lang, "Ami már az Öné, azt alább találja; amit még hozzáadhat, azt utána — az előnézet ilyenkor is megmutatja őket, de csak Önnek. A kapcsolók itt még nem élesítenek: a kosárba gyűjtjük, mi változna és mennyibe kerül. A felfüggesztés alatt új modul nem vehető fel, és a meglévők sem jelennek meg a vendégeknek. Amit lemond, a már kifizetett időszak végéig az Öné marad.")
-        : T(lang, "Ami már az Öné, azt alább találja; amit még hozzáadhat, azt utána — és mindegyiket meg is nézheti a saját oldalán, mielőtt dönt. A kapcsolók itt még nem élesítenek: a kosárba gyűjtjük, mi változna és mennyibe kerül. Fizetős modul a díj kifizetése után jelenik meg az oldalán — az első díj időarányos, a fordulónapig szól, utána a modul a normál számláján szerepel. Amit lemond, a már kifizetett időszak végéig aktív marad.")
+        ? T(lang, "Amit még hozzáadhatna, azt alább találja; ami már az Öné, azt utána — az előnézet ilyenkor is megmutatja őket, de csak Önnek. A kapcsolók itt még nem élesítenek: a kosárba gyűjtjük, mi változna és mennyibe kerül. A felfüggesztés alatt új modul nem vehető fel, és a meglévők sem jelennek meg a vendégeknek. Amit lemond, a már kifizetett időszak végéig az Öné marad.")
+        : T(lang, "Amit még megrendelhet vagy ingyen kipróbálhat, azt alább találja; ami már az Öné, azt utána — és mindegyiket meg is nézheti a saját oldalán, mielőtt dönt. A kapcsolók itt még nem élesítenek: a kosárba gyűjtjük, mi változna és mennyibe kerül. Fizetős modul a díj kifizetése után jelenik meg az oldalán — az első díj időarányos, a fordulónapig szól, utána a modul a normál számláján szerepel. Amit lemond, a már kifizetett időszak végéig aktív marad.")
     }</p>` +
     appliedBox +
     // The desktop cart is a column beside the shop, but only while it holds
@@ -3491,10 +4113,12 @@ export function modulesSection(
     planModals +
     `<p class="citui-hint" style="margin-top:14px">${T(lang, "Kérdése van a csomagról? Írjon:")} <a href="mailto:${esc(contactEmail)}">${esc(contactEmail)}</a></p>` +
     `</form>` +
+    subCard +
     danger +
     dangerForms +
     previewOverlay +
-    js
+    js +
+    overviewJs
   );
 }
 

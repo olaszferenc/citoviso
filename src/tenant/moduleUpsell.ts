@@ -29,6 +29,7 @@ import { bestActiveCouponForTenant } from "../payment/offers.js";
 import { testChargeForTenant } from "../payment/testCharge.js";
 import { isTrialOffer } from "../trial/offer.js";
 import { getAnnualFreeMonths, getModulePrice, loadPricing } from "../pricing.js";
+import { closeModuleTries } from "./moduleTry.js";
 
 /**
  * ADR-0113 ②: how many months the first charge covers — the STARTED months
@@ -240,11 +241,14 @@ export async function activateUpsell(orderIntentId: string): Promise<string[]> {
             awaiting_first_charge: false,
             cancel_at_period_end: false,
             cancelled_at: null,
+            // ADR-XXXX: a module bought during its 7-day try is now owned — no longer a try.
+            try_until: null,
           }),
         )
         .execute();
     }
   });
+  await closeModuleTries(tenantId, bought, "kept");
   return bought;
 }
 

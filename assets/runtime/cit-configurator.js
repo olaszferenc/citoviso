@@ -4203,6 +4203,30 @@
   // or the card says „Ajánlott” while the total charges „Teljes” (measured on the first cut).
   if (contPreset) applyPreset(contPreset);
   else setActivePreset(PRESETS.length ? PRESETS[0].id : "teljes");
+  // ADR-XXXX §7 (Modulok és díjak „B”, próba alatt): the trialist picked the package AND the
+  // modules on top of it in the admin — those arrive ticked too, with their hard requirements,
+  // painted the way a hand toggle paints them (two phases: settle the selection, then the DOM).
+  if (CONT && CONT.extra && CONT.extra.length) {
+    var contBefore = setOf(selectedIds());
+    CONT.extra.forEach(function (id) {
+      if (defOf(id) && !selected[id]) {
+        selected[id] = true;
+        selfPicked[id] = true;
+      }
+    });
+    depClosure(selectedIds()).forEach(function (id) {
+      if (selected[id]) return;
+      selected[id] = true;
+      selfPicked[id] = false;
+    });
+    MODULES.forEach(function (m2) {
+      if (!!contBefore[m2.id] === !!selected[m2.id]) return;
+      applyModule(m2, selected[m2.id]);
+      setRow(m2, selected[m2.id]);
+      if (m2.supersedes) refreshSuperseded(m2.supersedes);
+    });
+    markCustom();
+  }
   updateSummary();
   // The phone menu is built by cit-runtime.js at ITS boot, which may come after a
   // selection restored above — re-check the links once the page has settled.

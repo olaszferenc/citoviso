@@ -2468,6 +2468,13 @@ if [ -f scripts/documents-paging-check.mts ] && \
   echo "[pre-commit] documents-paging-check (lapozás ≠ csonkolt pénz)…"
   npx tsx scripts/documents-paging-check.mts
 fi
+# ADR-XXXX: a 7 napos modul-kipróbálás — ingyen, egyszer, a számlán nem szerepel, lejáratkor
+# terhelés nélkül kikapcsol. Saját eldobható DB-t épít.
+if [ -f scripts/module-try-check.mts ] && \
+   changed_files | grep -qE '^src/tenant/(moduleTry|modules|moduleChange|moduleUpsell|paidEntitlements)\.ts$|^src/payment/billing\.ts$|^migrations/0165|^scripts/module-try-check'; then
+  echo "[pre-commit] module-try-check (7 napos modul-kipróbálás)…"
+  npx tsx scripts/module-try-check.mts
+fi
 # 0033: a fizetős modul CSAK fizetés után kapcsolhat be. A rés a ROUTE-ban volt
 # (a posztolt lista nyersen ment a setTenantModules-nak), ezért az őr a route
 # alakját ÉS a viselkedést is méri. Saját eldobható DB-t épít.

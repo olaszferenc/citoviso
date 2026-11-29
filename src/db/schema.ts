@@ -604,6 +604,22 @@ export interface ModuleEntitlementTable {
   hidden_at: Timestamp | null;
   /** 0126: who hid it (tenant user id / operator), for the audit trail. */
   hidden_by: string | null;
+  /** 0165 (ADR-XXXX): on BY A 7-DAY TRY until this instant — not bought, never billed;
+   *  the hourly tick switches it off then. NULL = not a try (bought, trial grant, or off). */
+  try_until: Timestamp | null;
+}
+
+/** 0165 (ADR-XXXX): one row per (tenant, module) EVER — the "once per module" try rule,
+ *  the reminder stamp and the outcome. */
+export interface ModuleTryTable {
+  id: Generated<string>;
+  tenant_id: string;
+  module: string;
+  started_at: Generated<Timestamp>;
+  try_until: Timestamp;
+  reminded_at: Timestamp | null;
+  ended_at: Timestamp | null;
+  outcome: "kept" | "stopped" | "expired" | null;
 }
 
 /** 0097 (ADR-0342): the card-less free trial — one per lead. A trialling tenant has
@@ -2550,6 +2566,7 @@ export interface Database {
   offer: OfferTable;
   tenant: TenantTable;
   module_entitlement: ModuleEntitlementTable;
+  module_try: ModuleTryTable;
   free_trial: FreeTrialTable;
   free_trial_notice: FreeTrialNoticeTable;
   free_trial_alert: FreeTrialAlertTable;

@@ -20,7 +20,10 @@ kapna. Modult csak **láthatóan** adunk el (ADR-0015).
    név, állapot egy mondatban, ár-chip, **Megnézem**, **Beállítás** (ahol van
    `hasSettingsScreen`), **Kikapcsolom**. A gerinc-modul (`enquiry`) itt
    „az árban" chippel, kapcsoló nélkül.
-2. **„Bővítés — amit még hozzáadhat"** — a nem vásárolt modulok **termék-kártyaként**,
+2. „Bővítés — amit még hozzáadhat" — a nem vásárolt modulok **termék-kártyaként**,
+   ⛔ **FELÜLÍRVA (ADR-XXXX, 2026-11-29, `tenant-admin/modulok-dijak`):** a cím „A csomagon kívül
+   megvásárolható modulok”, a kártyák helyén sorok lenyíló Részletekkel, és a blokk az
+   „Az én moduljaim” ELŐTT áll (a csomag-lépcső után). A kötés ezért itt megszűnt;
    a mai `MODULE_CATALOG.publicLabel` / `publicDesc` szövegekkel, csoportonként
    (Amit bemutat / Elérhetőség / További lehetőségek).
 

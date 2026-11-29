@@ -378,3 +378,33 @@ export function buildPaymentReceivedEmail(input: {
   ];
   return billingMail({ to, lang, subject, siteName, text: lines.join("\n\n") + "\n", lines });
 }
+
+/**
+ * ADR-XXXX (7 napos modul-kipróbálás): the day before a module try ends. The module goes off
+ * by itself, with no charge — the letter only asks whether to keep it, and links the Modulok
+ * tab where „Megtartom” is the ordinary purchase.
+ */
+export function buildModuleTryEndingEmail(input: {
+  to: string;
+  siteName: string;
+  /** Owner-facing module names (already translated). */
+  modules: readonly string[];
+  /** ISO day of the try's last day. */
+  lastDay: string;
+  /** The Modulok tab of the tenant admin. */
+  modulesUrl: string;
+  lang?: string;
+}): EmailMessage {
+  const { to, siteName, modules, lastDay, modulesUrl, lang } = input;
+  const list = modules.join(", ");
+  const subject = T(lang, "Holnap kikapcsol a kipróbált modul — {site}", { site: siteName });
+  const lines = [
+    T(lang, "A kipróbált modul ({list}) {date} végéig él az oldalán, utána magától kikapcsol. Kártyaterhelés nem lesz.", {
+      list,
+      date: formatDay(lastDay, lang),
+    }),
+    T(lang, "Ha megtartaná, a Modulok és díjak lapon a „Megtartom” gombbal rendelheti meg; az első díj a következő fordulónapig szól."),
+  ];
+  const text = lines.join("\n\n") + `\n\n${T(lang, "Modulok és díjak")}: ${modulesUrl}\n`;
+  return billingMail({ to, lang, subject, siteName, text, lines: [...lines, mailButton(modulesUrl, T(lang, "Megnézem a modulokat"))] });
+}

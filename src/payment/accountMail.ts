@@ -6,6 +6,7 @@
 import { db } from "../db/client.js";
 import {
   buildAutoChargeRevokedEmail,
+  buildModuleTryEndingEmail,
   buildSubscriptionCancelArmedEmail,
   buildSubscriptionResumedEmail,
 } from "../email/billingEmail.js";
@@ -13,6 +14,10 @@ import { getEmailSender, type EmailMessage } from "../email/sender.js";
 import { langForTenant, prepareMailLang } from "../i18n/mail.js";
 import { logTenantMessage } from "../tenant/messages.js";
 import { billingEmails } from "../billing/partner.js";
+import { config } from "../config.js";
+import { MODULE_CATALOG } from "../modules.js";
+import { T } from "../i18n/mail.js";
+import { budapestIsoDay } from "../text/budapestTime.js";
 
 export type AccountAction = "cancel" | "resume" | "revoke";
 
@@ -76,4 +81,30 @@ export async function storedCardLabel(tenantId: string): Promise<string | null> 
     .executeTakeFirst();
   if (!r?.card_last4) return null;
   return `${r.card_brand ?? ""} ····${r.card_last4}`.trim();
+}
+
+/**
+ * ADR-XXXX: the letter one day before a module try ends (moduleTry.ts runModuleTryTick).
+ * Returns the count sent; a failure is logged loudly and never blocks the switch-off.
+ */
+export async function sendModuleTryReminder(tenantId: string, moduleIds: readonly string[], until: Date): Promise<number> {
+  const row = await db.selectFrom("tenant").select("display_name as siteName").where("id", "=", tenantId).executeTakeFirst();
+  if (!row) return 0;
+  const recipients = await billingEmails(tenantId);
+  if (!recipients.length) {
+    console.error(`[account-mail] ${row.siteName}: nincs értesítési cím — a kipróbálás-emlékeztető NEM ment ki`);
+    return 0;
+  }
+  const lang = await prepareMailLang(await langForTenant(tenantId));
+  const names = moduleIds.map((id) => T(lang, MODULE_CATALOG.find((m) => m.id === id)?.publicLabel ?? id));
+  const modulesUrl = `${config.publicSiteUrl.replace(/\/$/, "")}/admin?tab=modulok`;
+  let sent = 0;
+  for (const to of recipients) {
+    const msg = buildModuleTryEndingEmail({ to, siteName: row.siteName, modules: names, lastDay: budapestIsoDay(until), modulesUrl, lang });
+    await getEmailSender().send(msg);
+    await logTenantMessage({ tenantId, channel: "email", kind: "other", subject: msg.subject, bodyText: msg.text, recipient: to });
+    sent++;
+  }
+  console.log(`[account-mail] modul-kipróbálás emlékeztető → ${row.siteName} · ${moduleIds.join(", ")}`);
+  return sent;
 }

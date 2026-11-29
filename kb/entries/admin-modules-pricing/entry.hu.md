@@ -206,8 +206,8 @@ szünetelnek (a portálokkal megosztott naptárát sem zárják), és ha újra b
 foglalást, ugyanúgy élnek tovább.
 
 Az Online foglalás külön havidíjas modul. A sor alatti **„Online foglalás”** link a Modulok
-fülre visz; ott a **„Bővítés — amit még hozzáadhat”** részben keresse meg az Online foglalás
-kártyáját — rajta látja a havidíjat is —, és koppintson a **„Kosárba teszem”** gombra.
+fülre visz; ott a **„A csomagon kívül megvásárolható modulok”** részben keresse meg az Online foglalás
+sorát — benne látja a havidíjat is —, és koppintson a **„Kosárba teszem”** gombra.
 
 ## Több szoba, több ár
 
