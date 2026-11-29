@@ -9,6 +9,7 @@
 - [2026-11-29_jovahagyo-lap-gyorsitas.md](2026-11-29_jovahagyo-lap-gyorsitas.md) — 2026-11-29 — Jóváhagyó lap: kattintásra azonnal a következő lead (élesen)
 - [2026-11-29_idegen-postafiok.md](2026-11-29_idegen-postafiok.md) — 2026-11-29 — Idegen postafiók nem megy ki (portál / panasz / közös cím)
 - [2026-11-29_hr-tolcser-javitas.md](2026-11-29_hr-tolcser-javitas.md) — 2026-11-29 — HR tölcsér: a lánc ne akadjon el (cit660f125d, SUB a koordinátor cit9b4690e3 alatt)
+- [2026-11-29_codex-konzol-tervezo-teszt.md](2026-11-29_codex-konzol-tervezo-teszt.md) — 2026-11-29 · Codex mint frontend-tervező — első teszt (belső konzol, öt irány)
 - [2026-11-28_szervervaltas_contabo.md](2026-11-28_szervervaltas_contabo.md) — 2026-11-28 — Szerverváltás: az éles Hetznerről (CX23) a Contabo citoviso-2-re
 - [2026-11-28_production-koordinator-konverzios-fa.md](2026-11-28_production-koordinator-konverzios-fa.md) — 2026-11-28/29 — Production-koordinátor: konverziós fa, szerverváltás utáni élesítések, Codex-dizájn
 - [2026-11-28_poe-valaszjavaslat-mintak.md](2026-11-28_poe-valaszjavaslat-mintak.md) — 2026-11-28 — Poe válasz-javaslata: halott böngésző, szabványos előfizetés, tanulás a kiment válaszokból
