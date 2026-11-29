@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import { sql } from "kysely";
 import { db } from "../src/db/client.js";
-import { townVerdict, TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION, type TownPick, type TownScores } from "../src/media/townPick.js";
+import { hilltopRefusal, HILLTOP_RISE_M, namesTownInFile, townHillRefusal, townVerdict, TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION, type TownPick, type TownScores } from "../src/media/townPick.js";
 import { shareTownSet, townKey, townName, type TownPhotoSetRow } from "../src/media/townPhotoSet.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_TOWN_PICK_OK_SQL } from "../src/outreach/mockPhotoGate.js";
 import { townHeroesOnly, townHeroRefusal, TOWN_HERO_LAND_MAX_KM } from "../src/media/townCurated.js";
@@ -63,9 +63,23 @@ check("gyenge minőség (<0,40) → ki", townVerdict(S({ q: 0.3 }), "town") !== 
   check("render-kapu: a lap bemenetéből a hibás nyitókép jelölve", townHeroRefusalsOf({ siteData: { city: "Tiszaújváros", townPhoto: { url: B, pick: { tier: "region" } } } })[B] !== undefined);
   const gate = src("src/outreach/mockRenderGate.ts");
   check("render-kapu: a régi „pass” elévül, ha a nyitókép nem a település (bekötve)", /!g\.townHeroRule && heroUrl && townHeroRefusalsOf\(inputs\)\[heroUrl\]/.test(gate) && /notTown: townHeroRefusalsOf\(a\.inputs\)/.test(gate));
-  check("választó: a bíró elé csak a települést mutató kép kerül (bekötve)", /heroSized\(a\) && !townHeroRefusal\(/.test(src("src/media/townPick.ts")));
+  check("választó: a bíró elé csak a települést mutató kép kerül (bekötve)", /heroSized\(a\)[^\n]*!townHeroRefusal\(/.test(src("src/media/townPick.ts")));
   check("lánc: újraosztáskor csak a települést mutató kép léphet nyitóképnek (bekötve)", /const next = pickFrom\(fresh\) \?\? pickFrom\(sd\.townGallery\)/.test(src("src/generator/chainSupply.ts")));
   check("tár olvasása bekötve (townHeroesOnly)", /townHeroesOnly\(stored, stored\.city\)/.test(src("src/media/townPhotoSet.ts")));
+}
+
+// ── ①c v7: the lead's country and the view from a hill (coordinator 11-29: Kamensko → Ohrid, Rakamaz → Zemplén) ──
+check("koordináta nélkül a névrokon templom-kategória nem a település (Kamensko ≠ Ohrid)", !namesTownInFile("File:Ohrid - downtown - P1100780.JPG", "Dormition of the Theotokos Kamensko Church | Urban squares in Ohrid", "Kamensko"));
+check("a településsel egyező kategória igen (zárójeles megyével is)", namesTownInFile("File:IMG_1.jpg", "Kamensko (Split-Dalmatia County)", "Kamensko"));
+check("a fájlcím megnevezi a települést → igen", namesTownInFile("File:Szendrő látképe 2020.jpg", "", "Szendrő"));
+check("hegyről készült környékkép (394 m-rel fölötte) → nem nyitókép", hilltopRefusal(93, 487) !== null);
+check(`${HILLTOP_RISE_M} m alatt → mehet`, hilltopRefusal(93, 160) === null);
+check("ismeretlen magasság → nem tilt", hilltopRefusal(null, 487) === null);
+check("síkvidéki településen hegyi CLIP-kép → nem nyitókép", townHillRefusal({ hill: 0.6 }, true) !== null && townHillRefusal({ hill: 0.6 }, false) === null && townHillRefusal({ hill: 0.2 }, true) === null);
+{
+  const pick = src("src/media/townPick.ts");
+  check("választó: a település-szintű kép országa a leadé (bekötve)", /cc && cc !== t\.country\.toUpperCase\(\)/.test(pick));
+  check("választó: hegyi kép és hegyről készült kép a bíró elé sem kerül (bekötve)", /!townHillRefusal\(a\.s, flat \?\? null\)/.test(pick) && /hilltopRefusal\(hs\[0\]/.test(pick));
 }
 
 // ── ② sharing out ──

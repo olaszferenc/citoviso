@@ -122,6 +122,8 @@ export interface TownScores {
   readonly bucket: GalleryBucket;
   /** Round-2 pair probabilities: outdoor, wide, view, day, sport, sky. */
   readonly x: Readonly<Record<string, number>>;
+  /** v7: the probability mass of the hill and mountain labels (HILL_LABELS). */
+  readonly hill?: number;
 }
 
 interface Label {
@@ -194,7 +196,105 @@ export function scoreTownEmbedding(emb: Float32Array): TownScores {
     topBadP: +prob.get(topBad.i)!.toFixed(3),
     bucket: BUCKET_OF[topGood.l.label] ?? "landscape",
     x,
+    hill: +subj.reduce((a, q) => a + (HILL_LABELS.has(q.l.label) ? prob.get(q.i)! : 0), 0).toFixed(3),
   };
+}
+
+/**
+ * v7 (coordinator 11-29, Kamensko → a street of Ohrid, North Macedonia): without a coordinate a file vouches for the
+ * town only by its TITLE, or by a category that IS the town („Kamensko”, „Kamensko (Split-Dalmatia County)”,
+ * „Kamensko, Croatia”) — a category that merely contains the name (a namesake church, a street, a district) does not.
+ */
+export function namesTownInFile(title: string, cats: string, city: string): boolean {
+  if (namesTown(title.replace(/^File:/, ""), city)) return true;
+  const want = fold(city).trim();
+  return cats
+    .split(" | ")
+    .map((c) => fold(c).replace(/\s*\(.*\)\s*$/, "").replace(/,.*$/, "").trim())
+    .some((c) => c === want);
+}
+
+/** The CLIP labels of hill and mountain country (their probability mass is TownScores.hill). */
+const HILL_LABELS = new Set(["a mountain landscape", "rolling hills countryside", "a forest landscape", "a castle on a hill", "vineyards on a hillside", "a sea coast with mountains"]);
+/** v7 hill picture: this much hill-and-mountain mass (calibrated 11-29, see townHillRefusal). */
+export const HILL_PICTURE_MIN = 0.5;
+/** v7 flat town: the ground rises less than this within FLAT_RING_KM of the town (SRTM 90 m). */
+export const FLAT_RELIEF_M = 50;
+const FLAT_RING_KM = 3;
+
+/**
+ * v7 A FLAT TOWN NEVER OPENS WITH MOUNTAINS (coordinator 11-29: Rakamaz, a Tisza-side town, got the Zemplén hills
+ * from the Kopasz-hegy, 4 km off). Pure: flat = the town's relief (townIsFlat), the picture's hill mass from CLIP.
+ */
+export function townHillRefusal(s: Pick<TownScores, "hill"> | null | undefined, flat: boolean | null): string | null {
+  if (flat !== true || !s || s.hill === undefined) return null;
+  return s.hill >= HILL_PICTURE_MIN ? `hegyi tájkép síkvidéki településen (${s.hill.toFixed(2)})` : null;
+}
+
+const flatMemo = new Map<string, boolean | null>();
+/**
+ * Is the town flat: the SRTM height at its point and 8 points FLAT_RING_KM around (one OpenTopoData call, free,
+ * ≤ 1 req/s; cached per ~1 km cell). Null = unknown (no answer) — never refuses then.
+ */
+export async function townIsFlat(lat: number, lon: number): Promise<boolean | null> {
+  const key = `${lat.toFixed(2)}|${lon.toFixed(2)}`;
+  if (flatMemo.has(key)) return flatMemo.get(key)!;
+  const dLat = FLAT_RING_KM / 111;
+  const dLon = FLAT_RING_KM / (111 * Math.cos((lat * Math.PI) / 180));
+  const pts = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]].map(([a, b]) => `${(lat + a! * dLat).toFixed(5)},${(lon + b! * dLon).toFixed(5)}`);
+  let flat: boolean | null = null;
+  for (let i = 0; i < 3 && flat === null; i++) {
+    const wait = lastTopo + 1100 - Date.now();
+    if (wait > 0) await sleep(wait);
+    lastTopo = Date.now();
+    try {
+      const r = await fetch(`https://api.opentopodata.org/v1/srtm90m?locations=${pts.join("|")}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (r.ok) {
+        const hs = (((await r.json()) as { results?: { elevation?: number | null }[] }).results ?? []).map((x) => Number(x.elevation)).filter(Number.isFinite);
+        if (hs.length >= 5) flat = Math.max(...hs) - Math.min(...hs) < FLAT_RELIEF_M;
+      } else if (r.status !== 429 && r.status < 500) break;
+    } catch {
+      // next try
+    }
+    if (flat === null) await sleep(2000);
+  }
+  flatMemo.set(key, flat);
+  return flat;
+}
+let lastTopo = 0;
+
+/** v7: a landscape whose camera stands this much above the town looks out from a hill, not at the town. */
+export const HILLTOP_RISE_M = 150;
+
+/** SRTM heights of points (one OpenTopoData call, ≤ 100 points, ≤ 1 req/s); null where unknown. */
+export async function heightsAt(points: readonly { lat: number; lon: number }[]): Promise<(number | null)[]> {
+  if (!points.length) return [];
+  for (let i = 0; i < 3; i++) {
+    const wait = lastTopo + 1100 - Date.now();
+    if (wait > 0) await sleep(wait);
+    lastTopo = Date.now();
+    try {
+      const r = await fetch(`https://api.opentopodata.org/v1/srtm90m?locations=${points.map((p) => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`).join("|")}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (r.ok) {
+        const res = ((await r.json()) as { results?: { elevation?: number | null }[] }).results ?? [];
+        return points.map((_, k) => (Number.isFinite(Number(res[k]?.elevation)) && res[k]?.elevation !== null ? Number(res[k]!.elevation) : null));
+      }
+      if (r.status !== 429 && r.status < 500) break;
+    } catch {
+      // next try
+    }
+    await sleep(2000);
+  }
+  return points.map(() => null);
+}
+
+/**
+ * v7 THE VIEW FROM A HILL IS NOT THE TOWN (coordinator 11-29, Rakamaz: three „landscape around” heroes taken on the
+ * Kopasz-hegy 4 km off, looking at the Zemplén hills — the camera ~400 m above a Tisza-side town). Pure.
+ */
+export function hilltopRefusal(townM: number | null, cameraM: number | null): string | null {
+  if (townM === null || cameraM === null) return null;
+  return cameraM - townM >= HILLTOP_RISE_M ? `hegyről készült kép (${Math.round(cameraM - townM)} m-rel a település fölött)` : null;
 }
 
 /**
@@ -715,10 +815,17 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     if (a.c.tier !== "town") continue;
     let own: boolean;
     if (a.c.lat !== undefined && a.c.lon !== undefined) {
+      // v7 THE LEAD'S COUNTRY (coordinator 11-29): a namesake settlement across a border is not the town.
+      const cc = await countryAtPoint(a.c.lat, a.c.lon);
+      if (cc && cc !== t.country.toUpperCase()) {
+        net.reject("más ország képe");
+        accepted.splice(i, 1);
+        continue;
+      }
       const at = await settlementAtPoint(a.c.lat, a.c.lon);
-      own = at === null ? namesTown(`${a.c.title} | ${a.c.cats}`, t.city) : fold(at) === fold(t.city) || namesTown(at, t.city);
+      own = at === null ? namesTownInFile(a.c.title, a.c.cats, t.city) : fold(at) === fold(t.city) || namesTown(at, t.city);
     } else {
-      own = namesTown(`${a.c.title} | ${a.c.cats}`, t.city);
+      own = namesTownInFile(a.c.title, a.c.cats, t.city);
     }
     if (own) continue;
     const asLand: Cand = { ...a.c, tier: "land" };
@@ -824,9 +931,24 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
   // image verdict decides — tier by tier (the town, then the landscape around, then the region), the CLIP top 6 of
   // a tier in ONE call. Only „jó” may open a page; no „jó” in any tier → no hero → the lead gets no letter.
   const judged = new Set<TownTier>();
+  // v7: the town's relief, asked once when a hero pool is first judged (townIsFlat).
+  let flat: boolean | null | undefined;
   const goodOf = async (tier: TownTier): Promise<(typeof accepted)[number][]> => {
     // Only a picture that shows the town itself may open its page (townCurated.townHeroRefusal, coordinator 11-29).
-    const pool = distinct.filter((a) => a.c.tier === tier && heroSized(a) && !townHeroRefusal({ url: a.c.pageUrl, title: a.c.title.replace(/^File:/, ""), tier: a.c.tier, ...(a.km !== undefined ? { km: a.km } : {}) }, t.city)).slice(0, 6);
+    if (flat === undefined) flat = await townIsFlat(t.lat, t.lon);
+    let pool = distinct.filter((a) => a.c.tier === tier && heroSized(a) && !townHillRefusal(a.s, flat ?? null) && !townHeroRefusal({ url: a.c.pageUrl, title: a.c.title.replace(/^File:/, ""), tier: a.c.tier, ...(a.km !== undefined ? { km: a.km } : {}) }, t.city));
+    if (tier !== "town") {
+      // v7: a landscape taken high above the town (hilltopRefusal) — one height call for the town and the cameras
+      const cams = pool.slice(0, 12).filter((a) => a.c.lat !== undefined && a.c.lon !== undefined);
+      const hs = await heightsAt([{ lat: t.lat, lon: t.lon }, ...cams.map((a) => ({ lat: a.c.lat!, lon: a.c.lon! }))]);
+      const out = new Set(cams.filter((a, k) => {
+        const why = hilltopRefusal(hs[0] ?? null, hs[k + 1] ?? null);
+        if (why) net.reject("hegyről készült kép");
+        return why !== null;
+      }));
+      pool = pool.filter((a) => !out.has(a));
+    }
+    pool = pool.slice(0, 6);
     if (!pool.length || judged.has(tier)) return pool.filter((a) => a.verdict?.verdict === "jó");
     judged.add(tier);
     const note = tier === "town" ? "A képek a település saját képei." : tier === "land" ? "A képek a település KÖRNYÉKÉNEK tájképei (a lapon „a környék tája” felirattal jelennek meg)." : "A képek a település RÉGIÓJÁNAK tájképei.";
