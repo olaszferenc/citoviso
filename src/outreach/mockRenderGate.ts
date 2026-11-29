@@ -50,6 +50,8 @@ import { classifyPhotoBuffer, fitsBand, fitsContact, fitsHero, fitsOpening, isOf
 import { createPhotoCache } from "./photoCache.js";
 import { stockUrl } from "../engine/stock.js";
 import { judgeTownPicture } from "../media/townPick.js";
+import { townHeroRefusal, type TownHeroLike } from "../media/townCurated.js";
+import { townName } from "../media/townPhotoSet.js";
 import { TEXT_MIN_CONTRAST } from "../engine/palette.js";
 import { headingKey } from "../text/headingKey.js";
 
@@ -168,6 +170,21 @@ export interface TownUrls {
   /** The pick's tier of the hero (town / land / region): the gate re-judges it at that tier, as it was picked. */
   readonly heroTier?: "town" | "land" | "region";
   readonly gallery: readonly string[];
+  /** The town pictures that must not open the page (not the town itself — townCurated.townHeroRefusal): url → why. */
+  readonly notTown?: Readonly<Record<string, string>>;
+}
+
+/** The page's town pictures that may not open it (townCurated.townHeroRefusal) — from the plan's inputs. */
+export function townHeroRefusalsOf(inputs: unknown): Record<string, string> {
+  const sd = (inputs as { siteData?: { city?: string; townPhoto?: TownHeroLike; townGallery?: TownHeroLike[] } } | null)?.siteData;
+  const out: Record<string, string> = {};
+  const city = townName(sd?.city ?? "");
+  for (const p of [...(sd?.townPhoto ? [sd.townPhoto] : []), ...(sd?.townGallery ?? [])]) {
+    if (typeof p?.url !== "string") continue;
+    const why = townHeroRefusal(p, city);
+    if (why) out[p.url] = why;
+  }
+  return out;
 }
 
 const VIEWPORT = { width: 390, height: 844 };
@@ -204,6 +221,8 @@ export interface RenderGateResult {
   readonly slots: number;
   /** 0155: the country rule the verdict was judged by (dispatch_stock_ok); absent = true (older verdicts). */
   readonly stockOk?: boolean;
+  /** 1 = judged with the „town hero shows the town” rule (11-29); an older pass of a refused town hero is stale. */
+  readonly townHeroRule?: number;
 }
 
 interface Slot {
@@ -787,7 +806,11 @@ export async function auditMockFile(
     // THE HERO SHOWS THE LODGING AT ITS BEST (11-24: a bathroom mirror, a stove, a Booking award
     // banner opened 9 of 18 letters) — never a bathroom, toilet, kitchen or a non-lodging picture.
     const heroBytes = heroUrl ? bodies.get(heroUrl) : undefined;
-    if (heroUrl && heroBytes && isTown(heroUrl)) {
+    if (heroUrl && town.notTown?.[heroUrl]) {
+      // THE TOWN HERO SHOWS THE TOWN ITSELF (coordinator 11-29: a county picture opened Tiszaújváros) — the chain's
+      // retry gives the town's next picture that does, else the page goes on without a town hero.
+      findings.push({ code: "subject", detail: `a település-nyitókép nem magát a települést mutatja (${town.notTown[heroUrl]}): ${fileOf(heroUrl)}`, url: heroUrl });
+    } else if (heroUrl && heroBytes && isTown(heroUrl)) {
       // The TOWN's picture opens the page (plan kepnelkuli-hero, ADR-0479): re-judged with the very rule
       // that picked it (media/townPick.ts) — a vehicle, an interior, a road, a dusk field never opens.
       const tv = await judgeTownPicture(await townJudgeBytes(heroUrl, heroBytes), town.heroTier ?? "town", true);
@@ -961,6 +984,10 @@ export function cachedRenderGate(inputs: unknown, mtime: number, stockOk = true)
   const g = (inputs as { renderGate?: RenderGateResult } | null)?.renderGate;
   // 0155: a verdict judged under another stock rule of the country is stale.
   if (!g || g.mtime !== mtime || (g.stockOk ?? true) !== stockOk) return null;
+  // A pass of a page whose town hero does not show the town (the rule came 11-29, after the verdict) is no pass:
+  // judged again, the gate's own finding sends it to the chain's retry.
+  const heroUrl = (inputs as { siteData?: { townPhoto?: { url?: string } } } | null)?.siteData?.townPhoto?.url;
+  if (g.verdict === "pass" && !g.townHeroRule && heroUrl && townHeroRefusalsOf(inputs)[heroUrl]) return null;
   if (g.version === RENDER_GATE_VERSION) return g;
   return g.verdict === "pass" && g.version >= MIN_ACCEPTED_PASS_VERSION ? g : null;
 }
@@ -1000,9 +1027,10 @@ export async function renderGateFor(artifactId: string, opts: { readonly browser
       ...(sd?.townPhoto?.url ? { hero: sd.townPhoto.url } : {}),
       ...(sd?.townPhoto?.pick?.tier ? { heroTier: sd.townPhoto.pick.tier } : {}),
       gallery: (sd?.townGallery ?? []).map((t) => t.url).filter((u): u is string => typeof u === "string"),
+      notTown: townHeroRefusalsOf(a.inputs),
     };
     const r = await auditMockFile(mockAbs, town, { stockOk, proper, ...(opts.browser ? { browser: opts.browser } : {}) });
-    result = { version: RENDER_GATE_VERSION, mtime, at: now, ...r, ...(stockOk ? {} : { stockOk }) };
+    result = { version: RENDER_GATE_VERSION, mtime, at: now, ...r, ...(stockOk ? {} : { stockOk }), townHeroRule: 1 };
   } catch (e) {
     // Not stored: a crashed browser is our gap, the next send attempt renders again.
     return {

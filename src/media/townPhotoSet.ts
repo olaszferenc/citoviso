@@ -20,7 +20,7 @@ import { hashDistance, NEAR_DUP_BITS } from "../engine/samePicture.js";
 import { langForCountry } from "../i18n/lang.js";
 import type { TownPhoto } from "../engine/recipe.js";
 import { LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL } from "../outreach/mockPhotoGate.js";
-import { bestTier, curatedTown, mergeCurated } from "./townCurated.js";
+import { bestTier, curatedTown, mergeCurated, townHeroesOnly } from "./townCurated.js";
 import { pickTownPhotos, TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION, type TownPick, type TownPickResult, type TownStyle } from "./townPick.js";
 
 export type TownSetTrigger = "scrape" | "generate" | "backfill" | "chain";
@@ -95,7 +95,13 @@ export async function readTownPhotoSet(country: string, city: string): Promise<T
     .where("country", "=", country.toUpperCase())
     .where("city_key", "=", townKey(city))
     .executeTakeFirst();
-  const own = r ? rowOf(r as never) : null;
+  const stored = r ? rowOf(r as never) : null;
+  // Only a picture that shows the town itself opens a page (townCurated.townHeroRefusal, coordinator 11-29): applied
+  // at READ time, so a set stored before the rule loses its region / far-landscape heroes without a database write.
+  const own = stored ? (() => {
+    const only = townHeroesOnly(stored, stored.city);
+    return { ...stored, heroes: only.heroes, gallery: only.gallery, tier: bestTier(only.heroes) as TownPhotoSetRow["tier"] };
+  })() : null;
   const cur = curatedTown(country, townKey(city));
   if (!cur) return own;
   const merged = mergeCurated(own && isCurrentPick(own) ? own : null, cur);

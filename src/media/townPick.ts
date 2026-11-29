@@ -29,6 +29,7 @@ import { namesTown } from "../generator/townPhoto.js";
 import { clipImageEmbedding, photoKindAvailable } from "./photoKind.js";
 import LABELS from "./townPickLabels.json" with { type: "json" };
 import { judgeTownCandidates, type JudgeItem, type JudgeVerdict } from "./townJudge.js";
+import { townHeroRefusal } from "./townCurated.js";
 
 /** Bump when the labels, the rules or the thresholds change: the send gate refuses an older pick. */
 export const TOWN_PICK_VERSION = 6;
@@ -824,7 +825,8 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
   // a tier in ONE call. Only „jó” may open a page; no „jó” in any tier → no hero → the lead gets no letter.
   const judged = new Set<TownTier>();
   const goodOf = async (tier: TownTier): Promise<(typeof accepted)[number][]> => {
-    const pool = distinct.filter((a) => a.c.tier === tier && heroSized(a)).slice(0, 6);
+    // Only a picture that shows the town itself may open its page (townCurated.townHeroRefusal, coordinator 11-29).
+    const pool = distinct.filter((a) => a.c.tier === tier && heroSized(a) && !townHeroRefusal({ url: a.c.pageUrl, title: a.c.title.replace(/^File:/, ""), tier: a.c.tier, ...(a.km !== undefined ? { km: a.km } : {}) }, t.city)).slice(0, 6);
     if (!pool.length || judged.has(tier)) return pool.filter((a) => a.verdict?.verdict === "jó");
     judged.add(tier);
     const note = tier === "town" ? "A képek a település saját képei." : tier === "land" ? "A képek a település KÖRNYÉKÉNEK tájképei (a lapon „a környék tája” felirattal jelennek meg)." : "A képek a település RÉGIÓJÁNAK tájképei.";

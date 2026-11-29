@@ -43,6 +43,8 @@ import { generateEngineMock } from "./generateEngine.js";
 import { FAIR_ORDER, memoryHasRoom, refreshMock } from "./mockRefresh.js";
 import { loadLead } from "./persist.js";
 import { townPhotosForMock, type TownPhotosForMock } from "./townHero.js";
+import { townHeroRefusal } from "../media/townCurated.js";
+import { townName } from "../media/townPhotoSet.js";
 import { countryConfigSync, countryOfLead } from "../country.js";
 
 /** Who the regenerated plans are signed by (curatorCopy.by → the copy's provenance). */
@@ -411,7 +413,7 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
     if (step.step === "photos" && sdIn?.townPhoto && drop.has(sizelessPhotoKey(sdIn.townPhoto.url)) && !(sdIn.townGallery ?? []).some((g) => !drop.has(sizelessPhotoKey(g.url)))) {
       const lead = (await loadLead(plan.lead_id)).lead;
       const town = await townPhotosForMock({ leadId: plan.lead_id, city: lead.city, country: await countryOfLead(plan.lead_id), lat: lead.lat, lon: lead.lon, email: lead.email, ownPhotos: now }).catch(() => null);
-      const left = [...(town?.hero ? [town.hero] : []), ...(town?.gallery ?? [])].filter((g) => !drop.has(sizelessPhotoKey(g.url)));
+      const left = [...(town?.hero ? [town.hero] : []), ...(town?.gallery ?? [])].filter((g) => !drop.has(sizelessPhotoKey(g.url)) && !townHeroRefusal(g, townName(lead.city ?? "")));
       if (!left.length) step = { step: "hold", reason: "a településnek nincs más jóváhagyott képe a nyitóképre (town_photo_set)" };
     }
   }
@@ -434,7 +436,13 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
         const lead = (await loadLead(plan.lead_id)).lead;
         const town = await townPhotosForMock({ leadId: plan.lead_id, city: lead.city, country: await countryOfLead(plan.lead_id), lat: lead.lat, lon: lead.lon, email: lead.email, ownPhotos: sd.photos }).catch(() => null);
         const fresh = [...(town?.hero ? [town.hero] : []), ...(town?.gallery ?? [])].filter(keep) as Pic[];
-        const next = fresh.shift() ?? sd.townGallery?.shift();
+        // only a picture that shows the town itself may move up to open the page (townCurated.townHeroRefusal, 11-29)
+        const opens = (p: Pic) => !townHeroRefusal(p as never, townName(lead.city ?? ""));
+        const pickFrom = (list: Pic[] | undefined): Pic | undefined => {
+          const i = (list ?? []).findIndex(opens);
+          return i < 0 ? undefined : list!.splice(i, 1)[0];
+        };
+        const next = pickFrom(fresh) ?? pickFrom(sd.townGallery);
         if (next) {
           sd.townPhoto = next;
           if (fresh.length) sd.townGallery = fresh;

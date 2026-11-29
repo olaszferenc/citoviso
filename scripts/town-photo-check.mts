@@ -15,6 +15,8 @@ import { db } from "../src/db/client.js";
 import { townVerdict, TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION, type TownPick, type TownScores } from "../src/media/townPick.js";
 import { shareTownSet, townKey, townName, type TownPhotoSetRow } from "../src/media/townPhotoSet.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_TOWN_PICK_OK_SQL } from "../src/outreach/mockPhotoGate.js";
+import { townHeroesOnly, townHeroRefusal, TOWN_HERO_LAND_MAX_KM } from "../src/media/townCurated.js";
+import { townHeroRefusalsOf } from "../src/outreach/mockRenderGate.js";
 
 let failed = 0;
 function check(label: string, ok: boolean): void {
@@ -43,6 +45,28 @@ check("tartalékban település-jellegű kép → ki", townVerdict(S({ town: 0.5
 check("tartalékban tájkép → elfogadva", townVerdict(S({ town: 0.1, land: 0.8, topKind: "land", top: "a forest landscape" }), "land") === null);
 check("gyenge téma (<0,50) → ki", townVerdict(S({ town: 0.3, land: 0.1 }), "town") !== null);
 check("gyenge minőség (<0,40) → ki", townVerdict(S({ q: 0.3 }), "town") !== null);
+
+// ── ①b the hero shows the town itself (coordinator 11-29: a county picture opened Tiszaújváros) ──
+{
+  const B = "https://upload.wikimedia.org/wikipedia/commons/thumb/c/ce/Boldogk%C5%91_Castle_-_view_from_the_castle_-_Hungary.jpg/1920px-Boldogk%C5%91_Castle_-_view_from_the_castle_-_Hungary.jpg";
+  check("megyekép (régió-szint) → nem nyitókép", townHeroRefusal({ url: B, tier: "region" }, "Tiszaújváros") !== null);
+  check("a TownPhoto pick-je is számít (régió)", townHeroRefusal({ url: B, pick: { tier: "region" } }, "Miskolc") !== null);
+  check("környék 16,7 km-re → nem nyitókép", townHeroRefusal({ url: "https://x/Gy%C5%91r_l%C3%A1tv%C3%A1nya.jpg", tier: "land", km: 16.7 }, "Rábaszentmihály") !== null);
+  check("környék hely-adat nélkül → nem nyitókép", townHeroRefusal({ url: "https://x/Gorice_Goronci1.JPG", tier: "land" }, "Felsőszölnök") !== null);
+  check(`környék ≤ ${TOWN_HERO_LAND_MAX_KM} km → mehet`, townHeroRefusal({ url: "https://x/a.jpg", tier: "land", km: 3.2 }, "Bükkszentkereszt") === null);
+  check("a fájl címe megnevezi a települést → mehet (régió is)", townHeroRefusal({ url: "https://x/1920px-Tisza%C3%BAjv%C3%A1ros_l%C3%A1tk%C3%A9p.jpg", tier: "region" }, "Tiszaújváros") === null);
+  check("a település saját képe → mehet", townHeroRefusal({ url: B, tier: "town" }, "Boldogkőváralja") === null);
+  const set = { heroes: [{ url: B, tier: "region" }, { url: "https://x/far.jpg", tier: "land", km: 12 }, { url: "https://x/own.jpg", tier: "town" }], gallery: [{ url: "https://x/g.jpg", tier: "town" }] } as unknown as { heroes: TownPick[]; gallery: TownPick[] };
+  const only = townHeroesOnly(set, "Tiszaújváros");
+  check("tár olvasása: csak a települést mutató nyitókép marad", only.heroes.length === 1 && only.heroes[0]!.url === "https://x/own.jpg");
+  check("tár olvasása: a távoli tájkép a galériába megy, a megyekép kiesik", only.gallery.some((p) => p.url === "https://x/far.jpg") && !only.gallery.some((p) => p.url === B));
+  check("render-kapu: a lap bemenetéből a hibás nyitókép jelölve", townHeroRefusalsOf({ siteData: { city: "Tiszaújváros", townPhoto: { url: B, pick: { tier: "region" } } } })[B] !== undefined);
+  const gate = src("src/outreach/mockRenderGate.ts");
+  check("render-kapu: a régi „pass” elévül, ha a nyitókép nem a település (bekötve)", /!g\.townHeroRule && heroUrl && townHeroRefusalsOf\(inputs\)\[heroUrl\]/.test(gate) && /notTown: townHeroRefusalsOf\(a\.inputs\)/.test(gate));
+  check("választó: a bíró elé csak a települést mutató kép kerül (bekötve)", /heroSized\(a\) && !townHeroRefusal\(/.test(src("src/media/townPick.ts")));
+  check("lánc: újraosztáskor csak a települést mutató kép léphet nyitóképnek (bekötve)", /const next = pickFrom\(fresh\) \?\? pickFrom\(sd\.townGallery\)/.test(src("src/generator/chainSupply.ts")));
+  check("tár olvasása bekötve (townHeroesOnly)", /townHeroesOnly\(stored, stored\.city\)/.test(src("src/media/townPhotoSet.ts")));
+}
 
 // ── ② sharing out ──
 const P = (i: number): TownPick => ({
