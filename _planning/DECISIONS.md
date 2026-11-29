@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-telepuleskep-a-vagatot-itelje-a-biro.md) — Településkép: a bíró a VÁGOTT nyitóképet ítéli, a lap ugyanonnan vág
+- [ADR-0517](decisions/0517-telepuleskep-a-biro-a-vagott-nyitokepet-iteli-a.md) — Településkép: a bíró a VÁGOTT nyitóképet ítéli, a lap ugyanonnan vág
 - [ADR-0516](decisions/0516-a-places-nyitokep-is-mozog-a-cdn-cimebol.md) — A Places-nyitókép is mozog: a CDN-címéből mélységtérkép készül, a kulcsos API-hívás továbbra sem
 - [ADR-0515](decisions/0515-modulok-es-dijak-csomag-lepcso-egy-szam-fent-7.md) — Modulok és díjak: csomag-lépcső, egy szám fent, 7 napos ingyenes modul-kipróbálás
 - [ADR-0514](decisions/0514-hr-tolcser-a-lanc-nem-akad-el-a-jegyzet-koveti.md) — HR tölcsér: a lánc nem akad el (a jegyzet követi az ítéletet, a kimerült újrapróbának van következő útja, időkorlát a kontakt-tömegesen, a feladott tétel visszajön, a honlap-kapu Brave nélkül is halad)

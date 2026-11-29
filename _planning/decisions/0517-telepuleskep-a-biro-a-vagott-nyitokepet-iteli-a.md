@@ -1,4 +1,4 @@
-## ADR-XXXX — Településkép: a bíró a VÁGOTT nyitóképet ítéli, a lap ugyanonnan vág
+## ADR-0517 — Településkép: a bíró a VÁGOTT nyitóképet ítéli, a lap ugyanonnan vág
 
 - **Dátum:** 2026-11-29
 - **Státusz:** elfogadva (koordinátor `cit9b4690e3`, brief `~/rc-briefs/hr-telepuleskep-minoseg-20261129.md`; SUB `cit45bca899`)

@@ -1,6 +1,6 @@
 # Településkép: a bíró a vágott nyitóképet ítéli (HR „sziklás Makarska”) — 2026-11-29
 
-SUB `cit45bca899`, koordinátor `cit9b4690e3`, brief `~/rc-briefs/hr-telepuleskep-minoseg-20261129.md`. Döntés: ADR-XXXX (`_planning/decisions/XXXX-telepuleskep-a-vagatot-itelje-a-biro.md`).
+SUB `cit45bca899`, koordinátor `cit9b4690e3`, brief `~/rc-briefs/hr-telepuleskep-minoseg-20261129.md`. Döntés: ADR-0517 (`_planning/decisions/XXXX-telepuleskep-a-vagatot-itelje-a-biro.md`).
 
 ## Ok (file:line)
 - A lap fix pontból vág: `object-position: var(--cit-hero-fx,50%) 35%` — `src/engine/templates/wordmarkGrow.ts:123`, `gateOpening.ts:274`, `parallax.ts:81` (a land előtti állapot). A település-herónak nem volt fókusza (`render.ts` `withTownHero`).

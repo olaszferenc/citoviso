@@ -270,7 +270,7 @@ export async function refreshStaleQueue(
     .where(sql<boolean>`(${LEAD_OWN_PHOTOS_SQL} >= ${LEAD_MIN_OWN_PHOTOS_SQL} or a.inputs->'siteData'->'townPhoto' is not null)`)
     .where(sql<boolean>`a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz`)
     // …or its PAIR's town set was upgraded (the second plan alone may carry the town hero — the owner's Makarska page
-    // was a 2. terv): the pair is re-rendered together below (ADR-XXXX).
+    // was a 2. terv): the pair is re-rendered together below (ADR-0517).
     .where(sql<boolean>`(not ${MOCK_CURRENT_GENERATOR_SQL} or ${TOWN_PICK_STALE_SQL} or ${PAIR_REPICK_DUE_SQL})`)
     .$if(page, (q) => q.where(sql<boolean>`(${TOWN_PICK_STALE_SQL} or ${OFFER_PROGRESS_SQL} >= 1)`))
     // The page's offers first, a town re-pick with them (coordinator 11-29), then the half-done, then the rest — the
