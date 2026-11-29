@@ -4,7 +4,7 @@ title: Lead-lap — a munkafolyamat: adat, mock, kuráció, megkeresés, konverz
 audience: operator
 category: lead-path
 anchors: console.lead
-updated: 2026-11-05
+updated: 2026-11-29
 ---
 
 A lead-lap a napi munka szíve: itt fut végig egy szereplő a teljes láncon —
@@ -250,6 +250,13 @@ A generálás 1–2 percig tart, ezért **a lap tetején** — közvetlenül a s
 sáv alatt — végig ott van egy világoskék csík: **„Mock generálása fut”**, mellette az **eltelt
 idő** (percre-másodpercre ketyeg) és a „~1-2 perc — a lap magától frissül” felirat. Amíg fut:
 
+- ha a csík azt írja: **„Mock generálása sorban vár”** — „a dolgozó hamarosan indítja”, akkor
+  a generálást a háttérben futó **dolgozó** (a szerver külön munkafolyamata, ami a hosszú
+  munkákat sorban végzi) még nem kezdte el, mert épp egy másik munkán dolgozik. Ilyenkor sincs
+  teendőd: amint sorra kerül, a felirat „Mock generálása fut”-ra vált. Az óra a várakozás
+  alatt is ketyeg, ezért ilyenkor az eltelt idő az 1–2 percnél több is lehet;
+- ha ugyanerre a leadre közben újra megnyomod a generálást, ezt az üzenetet kapod:
+  **„Erre a leadre már fut egy generálás.”** — nem indul második, várd meg az elsőt;
 - a sáv megnevezi, HOL TART — de kétféleképpen, attól függően, hány kinézetet indítottál:
   **egy kinézetnél** a szakaszt írja ki (**„adatok betöltése”** → **„fotók gyűjtése és
   szűrése”** → **„szöveg generálása”** → **„oldal renderelése”**), **több kinézetnél** pedig
@@ -267,8 +274,8 @@ ad egy **„Megnézem a mockot”** linket (több mock esetén **„A lead mockj
 látod a végeredményt, ha közben máshol dolgoztál — nem tűnik el abban a pillanatban, ahogy
 befejeződött.
 
-⚠️ **Meddig marad ott?** Körülbelül **fél óráig**, utána magától eltűnik (és a szerver
-újraindulásakor azonnal — ez a jelzés nem tárolt adat, csak egy emlékeztető). Az **„Elrejtem”**
+⚠️ **Meddig marad ott?** Körülbelül **fél óráig**, utána magától eltűnik. Az eredményt a
+rendszer elmenti, ezért a sáv a szerver újraindulása után is visszajön, a bukás oka is. Az **„Elrejtem”**
 (×) gombbal magad is bezárhatod, de az csak a képernyőről veszi le: ha a fél órán belül
 újratöltöd a lapot, visszajön. Ha a mock kell, ne a sávot keresd, hanem a **„Mock és generálás”**
 fület — ott a lista nem évül el.
@@ -509,7 +516,9 @@ változtatást. Két chip-csoport van, és **csak az alsó kattintható**:
 ⚠️ A koppintás **nem cseréli le a szöveget**, hanem beírja a tételt az alatta lévő utasítás-mezőbe
 (**„Mit csináljon másképp? (elhagyható — vagy koppintson a fenti pontokra)”**) — ugyanoda,
 ahova te is írhatsz saját kérést. A panel ezt maga is kimondja. A tényleges átírást a
-**„Szöveg újragenerálása”** gomb indítja.
+**„Szöveg újragenerálása”** gomb indítja. Az átírás a háttérben fut, kb. egy percig. Ha közben
+újra megnyomod, a lap tetején egy üzenet jelzi, hogy ehhez a mockhoz már fut egy átírás. Nem
+indul második: várd meg, amíg a futó befejeződik (kb. 1 perc), és frissítsd a lapot.
 
 A forrás-panel „igazolt tény kimaradt” sora is ide mutat vissza, és **pontosan ugyanazt a
 listát** mutatja, mint a fenti chipek — ugyanannyi tételt, ugyanazokkal a nevekkel. Ha a kettő
