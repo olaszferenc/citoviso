@@ -21,8 +21,11 @@ igazolásnak vette a portál postafiókjára.
 
 **Vak mérés (20 új, fixtúrán kívüli cím):** 14 jó · 6 gyenge (portál-továbbító postafiókok) · 0 rossz.
 
-**Nyitott:** a már beírt idegen címek a leadeken maradtak (a küldés nem megy rájuk, de Neo nem keresi újra
-őket, amíg ott vannak) — éles adat-takarítás csak tulaj-engedéllyel.
+**Élesítve (tulaj: „Mehet élesre, töröljük ki. Neo kereshet újat.”):** `d852efce`, tag `prod/20261129-1040`
+(KB-őr PASS a súgó-kiegészítés után). Takarítás: `scripts/foreign-mailbox-purge.mts --go` élesen 207 leadről
+207 címet vett le (206 cím nélkül maradt, 1-nek maradt saját címe), mentés
+`/opt/citoviso/backups/foreign-mailbox-purge/foreign-mailbox-purge-20261129T094138/leads.json`; utóellenőrzés zöld.
+Futtatás élesen: `sudo -u citoviso env CIT_BACKUP_DIR=<citoviso-írható mappa> npx tsx …` (a backups gyökere root-é).
 
 **Fájlok:** src/scraper/{foreignMailbox,qualify,enrichWebSearch}.ts · src/console/{approvalQueue,leadContactRules}.ts ·
 src/outreach/sharedContactGate.ts · scripts/foreign-mailbox-check.mts · hooks/pre-commit · MEMORY.md
