@@ -14,6 +14,7 @@
 // the phone helpers, langForCountry) work in every process without each entry point having
 // to remember a warm-up. The async readers refresh the snapshot after REFRESH_MS, so an edit
 // on the console reaches a long-running server without a restart.
+import { sql } from "kysely";
 import pg from "pg";
 import { db, poolConfig } from "./db/client.js";
 
@@ -297,6 +298,12 @@ export function countryOf(
   return resolveCountryCode(fallback ?? null);
 }
 
+// ONLY raw.country travels (owner 2026-11-29 „rohadt lassú”, measured on citoviso-2): countryOf()
+// reads nothing else, but the whole scrape payload of every lead was pulled and parsed in the
+// console's one thread — the duplicates scan passed all ~40 000 ids, 7 s per call. Same value,
+// same key, absent where absent (a non-string country stays non-string, countryOf ignores it).
+const LEAD_COUNTRY_RAW = sql<{ country?: unknown } | null>`jsonb_strip_nulls(jsonb_build_object('country', lead.raw->'country'))`.as("raw");
+
 /** countryOf() for a stored lead: its raw + its scrape area's country as the fallback. */
 export async function countryOfLead(leadId: string): Promise<string | null> {
   await fresh();
@@ -304,7 +311,7 @@ export async function countryOfLead(leadId: string): Promise<string | null> {
     .selectFrom("lead")
     .leftJoin("scrape_run", "scrape_run.id", "lead.scrape_run_id")
     .leftJoin("scraper_definition", "scraper_definition.id", "scrape_run.scraper_definition_id")
-    .select(["lead.raw as raw", "scraper_definition.country as areaCountry"])
+    .select([LEAD_COUNTRY_RAW, "scraper_definition.country as areaCountry"])
     .where("lead.id", "=", leadId)
     .executeTakeFirst();
   if (!row) return null;
@@ -320,7 +327,7 @@ export async function countryOfLeads(leadIds: readonly string[]): Promise<Map<st
     .selectFrom("lead")
     .leftJoin("scrape_run", "scrape_run.id", "lead.scrape_run_id")
     .leftJoin("scraper_definition", "scraper_definition.id", "scrape_run.scraper_definition_id")
-    .select(["lead.id as id", "lead.raw as raw", "scraper_definition.country as areaCountry"])
+    .select(["lead.id as id", LEAD_COUNTRY_RAW, "scraper_definition.country as areaCountry"])
     .where("lead.id", "in", [...new Set(leadIds)])
     .execute();
   for (const r of rows) out.set(r.id, countryOf(r.raw as { country?: unknown } | null, r.areaCountry));

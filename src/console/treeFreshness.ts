@@ -16,6 +16,7 @@
 // Read-only: runs `git` in the main tree, never writes, never throws.
 
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
@@ -48,6 +49,22 @@ async function git(tree: string, args: string[]): Promise<string> {
  * clone: a staleness detector that has never been seen to fire is not evidence.
  */
 export async function getTreeFreshness(tree: string = MAIN_TREE): Promise<TreeFreshness | null> {
+  // ONCE A MINUTE, AND NOT WHERE THERE IS NO TREE (owner 2026-11-29 „rohadt lassú”, profiled on
+  // citoviso-2): every dashboard load spawned `git` from the ~600 MB console process — 1.8 s of
+  // its one thread per minute — and on the production box the main tree does not even exist, so
+  // every spawn failed into null. The main tree follows origin/main once a minute anyway.
+  if (!existsSync(tree)) return null;
+  const hit = cache.get(tree);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
+  const value = await readTreeFreshness(tree);
+  cache.set(tree, { at: Date.now(), value });
+  return value;
+}
+
+const CACHE_MS = 60_000;
+const cache = new Map<string, { at: number; value: TreeFreshness | null }>();
+
+async function readTreeFreshness(tree: string): Promise<TreeFreshness | null> {
   try {
     const behind = Number(await git(tree, ["rev-list", "--count", "HEAD..origin/main"]));
     if (!Number.isFinite(behind) || behind <= 0) return null;

@@ -18,7 +18,7 @@ import { deaccent, tokens } from "../scraper/enrichPresence.js";
 import { distanceKm } from "../scraper/regions.js";
 import type { ContactCandidate, PortalListing, QualifiedLead } from "../scraper/types.js";
 import { leadEmails } from "../email/leadEmails.js";
-import { countryConfigSync, countryOfLeads } from "../country.js";
+import { countryConfig, countryConfigSync, countryOf } from "../country.js";
 import { phoneKey as ledgerPhoneKey } from "../scraper/contactLedger.js";
 import { phoneKeyIn } from "../text/phoneCountry.js";
 import { matcherWords } from "../scraper/genericWords.js";
@@ -94,14 +94,37 @@ function brandTokens(name: string, country: string | null | undefined): string[]
  * classified as has_own.
  */
 export async function findDuplicateCandidates(limit = 60): Promise<DupCandidate[]> {
+  // LEAN READ (owner 2026-11-29 „rohadt lassú”, measured on citoviso-2): the scan read the WHOLE
+  // scrape payload of every open lead (up to 25 s, then parsed in the console's one thread) and
+  // asked countryOfLeads() for ~40 000 ids in one IN list. Only the fields below are read here —
+  // same keys, absent where absent — and the country comes from the same row (ADR-0437 ②:
+  // the lead's own, else its scrape area's), so the candidates are unchanged.
+  await countryConfig(null); // refresh the country snapshot once; countryOf() per row is sync
   const rows = await db
     .selectFrom("lead")
-    .select(["id", "name", "qualification", "lifecycle_status", "lat", "lng", "raw"])
-    .where("lifecycle_status", "not in", ["terminated", "disqualified"])
+    .leftJoin("scrape_run", "scrape_run.id", "lead.scrape_run_id")
+    .leftJoin("scraper_definition", "scraper_definition.id", "scrape_run.scraper_definition_id")
+    .select([
+      "lead.id as id",
+      "lead.name as name",
+      "lead.qualification as qualification",
+      "lead.lifecycle_status as lifecycle_status",
+      "lead.lat as lat",
+      "lead.lng as lng",
+      "scraper_definition.country as areaCountry",
+      sql<QualifiedLead>`jsonb_strip_nulls(jsonb_build_object(
+        'city', lead.raw->'city',
+        'website', lead.raw->'website',
+        'email', lead.raw->'email',
+        'otherEmails', lead.raw->'otherEmails',
+        'phone', lead.raw->'phone',
+        'contacts', lead.raw->'contacts',
+        'listings', lead.raw->'listings',
+        'country', lead.raw->'country'))`.as("raw"),
+    ])
+    .where("lead.lifecycle_status", "not in", ["terminated", "disqualified"])
     .execute();
 
-  // The lead's country: its own, else its scrape area's (countryOfLeads, ADR-0437 ②).
-  const countries = await countryOfLeads(rows.map((r) => r.id));
   const leads: DupLead[] = rows.map((r) => {
     const raw = (typeof r.raw === "string" ? JSON.parse(r.raw) : r.raw) as QualifiedLead;
     return {
@@ -118,7 +141,7 @@ export async function findDuplicateCandidates(limit = 60): Promise<DupCandidate[
       listings: raw.listings,
       lat: r.lat ?? undefined,
       lon: r.lng ?? undefined,
-      country: countries.get(r.id) ?? null,
+      country: countryOf(raw as { country?: unknown }, r.areaCountry),
     };
   });
 

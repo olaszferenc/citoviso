@@ -15,7 +15,7 @@
 // The data is the report's own (loadProspectFacts), so a number here and the Riport
 // „Honnan nyitották” panel are attributed by the same rules.
 
-import { loadProspectFacts, reportPeriod, type ProspectFacts, type ReportPeriod } from "./reportData.js";
+import { prospectFactsFor, reportPeriod, type ProspectFacts, type ReportPeriod } from "./reportData.js";
 
 export const OPEN_CHANNELS = ["email", "sms", "viber", "whatsapp"] as const;
 export type OpenChannel = (typeof OPEN_CHANNELS)[number];
@@ -75,7 +75,7 @@ export function foldFollowupCell(reFacts: readonly ProspectFacts[], period: Repo
 }
 
 export async function getOpenChannels(now = new Date()): Promise<OpenChannelsData> {
-  const [facts, reFacts] = await Promise.all([loadProspectFacts(), loadProspectFacts("re")]);
+  const [facts, reFacts] = await Promise.all([prospectFactsFor(), prospectFactsFor("re")]);
   const out = {} as Record<OpenPeriod, OpenChannelsPeriod>;
   for (const k of OPEN_PERIODS) {
     const period = reportPeriod(k, null, null, now);

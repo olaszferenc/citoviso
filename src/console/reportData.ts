@@ -62,6 +62,7 @@ import { db } from "../db/client.js";
 import { isTestLeadName } from "../outreach/ownerTestPhone.js";
 import { ELEK_LEAD_NAME } from "../elek/park.js";
 import { sql } from "kysely";
+import { swr } from "./swrCache.js";
 import { partsIn, APP_TZ, addIsoDays, isoDayDiff, isoDayIn, midnightIn, todayIn } from "../text/zoneTime.js";
 import { countryConfig, countryConfigSync, countryOf } from "../country.js";
 import { tooSoonAfterSend } from "../outreach/emailOpen.js";
@@ -726,6 +727,20 @@ function foldVisit(id: string, startedAt: Date, device: Device, events: readonly
  */
 export type ReportRound = "first" | "re";
 export const REPORT_ROUNDS: readonly ReportRound[] = ["first", "re"];
+
+// CONSOLE-ONLY CACHE (owner 2026-11-29 „rákapcsolok a riportokra, megy a malmozás”, measured on
+// citoviso-2: /report 4–6 s on every click). Every Tölcsér/Viselkedés/Mock view re-read ALL sent
+// prospects with their visits twice (both rounds) and parsed them in the console's one thread. The
+// running console turns on a stale-while-revalidate cache (swrCache.ts: ≤ ttl old, the click never
+// waits, one refresh behind it); scripts and checks never call this, so they read fresh facts.
+let factsTtlMs = 0;
+export function cacheProspectFacts(ttlMs: number): void {
+  factsTtlMs = ttlMs;
+}
+/** loadProspectFacts() through the console cache when it is on (`cacheProspectFacts`), else fresh. */
+export function prospectFactsFor(round: ReportRound = "first"): Promise<ProspectFacts[]> {
+  return factsTtlMs > 0 ? swr(`report.facts.${round}`, factsTtlMs, () => loadProspectFacts(round)) : loadProspectFacts(round);
+}
 
 /** Load the facts of every SENT prospect (the whole pilot; the range filter is applied in the fold). */
 export async function loadProspectFacts(round: ReportRound = "first"): Promise<ProspectFacts[]> {
@@ -1694,11 +1709,11 @@ export async function getReportData(
 ): Promise<ReportData> {
   const cur = round ?? "first";
   // The tree reads the first cold touch only (its letter-open step is the first letter's).
-  const [all, targets, notes, tasks] = await Promise.all([loadProspectFacts(cur), loadTargets(), loadNotes(), cur === "first" ? loadTreeTasks() : Promise.resolve(null)]);
+  const [all, targets, notes, tasks] = await Promise.all([prospectFactsFor(cur), loadTargets(), loadNotes(), cur === "first" ? loadTreeTasks() : Promise.resolve(null)]);
   const main = foldReport(all, targets, notes, days, dim, now, seg, country, tasks ? { mailbox, tasks } : undefined);
   if (!round) return main;
   const other: ReportRound = round === "re" ? "first" : "re";
-  const o = foldReport(await loadProspectFacts(other), targets, notes, days, dim, now, seg, country);
+  const o = foldReport(await prospectFactsFor(other), targets, notes, days, dim, now, seg, country);
   return { ...main, round, peer: { round: other, counts: o.counts, hypotheses: o.hypotheses } };
 }
 
@@ -2208,5 +2223,5 @@ export async function getMockReport(
   now = new Date(),
   country: ReportCountry = "all",
 ): Promise<MockReport> {
-  return foldMockReport(await loadProspectFacts(), labels, days, ch, now, country);
+  return foldMockReport(await prospectFactsFor(), labels, days, ch, now, country);
 }

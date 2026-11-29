@@ -102,7 +102,7 @@ import {
 } from "./partnerMessages.js";
 import { MESSAGE_FILTERS, messageBubble, messagesTab, type ComposeState, type MessageFilter } from "./partnerMessageViews.js";
 import { reportFunnelPage, reportBehaviourPage, reportMockPage, reportLeadStockPage, type ReasonMode } from "./reportViews.js";
-import { addNote, getMockReport, getReportData, parseTreeMailbox, MOCK_CHANNELS, MOCK_PAGE, MOCK_SORTS, PANEL_FILTERS, REPORT_DIMS, REPORT_SEGS, reportPeriod, type MockChannelFilter, type MockSort, type PanelFilter, type ReportDays, type ReportDim, type ReportSeg } from "./reportData.js";
+import { addNote, cacheProspectFacts, getMockReport, getReportData, parseTreeMailbox, MOCK_CHANNELS, MOCK_PAGE, MOCK_SORTS, PANEL_FILTERS, REPORT_DIMS, REPORT_SEGS, reportPeriod, type MockChannelFilter, type MockSort, type PanelFilter, type ReportDays, type ReportDim, type ReportSeg } from "./reportData.js";
 import { todayIn, APP_TZ } from "../text/zoneTime.js";
 import { huTaxNumberProblem, normalizeHuTaxNumber, parseEuVat } from "../billing/taxId.js";
 import { loadLead } from "../generator/persist.js";
@@ -6415,6 +6415,9 @@ export const server = http.createServer((req, res) => {
   );
 });
 
+// The report pages read the sent-prospect facts through a ≤ 60 s stale-while-revalidate cache
+// (reportData.prospectFactsFor; owner 2026-11-29 „rákapcsolok a riportokra, megy a malmozás”).
+cacheProspectFacts(HUB_CACHE_TTL_MS);
 server.listen(PORT, () => {
   console.log(`Citoviso operátor-konzol → http://localhost:${PORT}`);
   // The approval list's snapshot is built once at boot (read only), so the first page after a
