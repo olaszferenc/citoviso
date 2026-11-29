@@ -1,4 +1,4 @@
-## ADR-XXXX — HR tölcsér: a lánc nem akad el (a jegyzet követi az ítéletet, a kimerült újrapróbának van következő útja, időkorlát a kontakt-tömegesen, a feladott tétel visszajön, a honlap-kapu Brave nélkül is halad)
+## ADR-0514 — HR tölcsér: a lánc nem akad el (a jegyzet követi az ítéletet, a kimerült újrapróbának van következő útja, időkorlát a kontakt-tömegesen, a feladott tétel visszajön, a honlap-kapu Brave nélkül is halad)
 
 - **Dátum:** 2026-11-29
 - **Státusz:** elfogadva (tulaj „Igen” a javaslatcsomagra a koordinátoron át, `cit9b4690e3`; brief `~/rc-briefs/hr-tolcser-javitas-20261129.md`)
