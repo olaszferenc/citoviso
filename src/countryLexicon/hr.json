@@ -51,6 +51,7 @@
   "chainKontaktOsmTourism": "apartment|guest_house|chalet|hostel|motel|camp_site|hotel",
   "chainPlaceAdminPrefixes": ["Grad ", "Općina "],
   "chainHonlapContactPaths": ["/kontakt", "/hr/kontakt", "/contact"],
+  "chainHonlapDomainPrefixes": ["apartmani", "apartman", "apartments", "villa", "vila", "kuca", "house", "sobe", "rooms"],
   "chainHonlapSearchPortalRegex": "(booking\\.|airbnb\\.|facebook\\.|instagram\\.|google\\.|tripadvisor|youtube|tiktok|wikipedia|viamichelin|mapcarta|maps\\.|expedia|agoda|trivago|kayak|hotels\\.com|holidaycheck|momondo|hrs\\.|yelp|apartmanija|direct-croatia|adriagate|adriatic\\.hr|smjestaj\\.com\\.hr|croatia\\.hr|booking-croatia|croatia-apartments|apartmani-hrvatska|croatia-travel|privatni-smjestaj|smjestaj-|turisticka-zajednica|tz[a-z-]*\\.hr$|visit[a-z-]*\\.hr$|-info\\.hr$|pincode|adriaticapartments|novasol|interhome|hrvatska\\.hr|ferienhausmiete|e-gastro|tripadvisor|holidaycheck|fininfo|poslovna\\.hr|companywall|sudreg|njuskalo)",
   "chainHonlapSearchStopWords": ["smjestaj", "apartman", "apartmani", "apartmana", "sobe", "soba", "kuca", "odmor", "vila", "villa", "pansion", "hotel", "i", "the", "guesthouse", "apartment", "apartments", "rooms", "room", "studio", "privatni"],
   "chainHonlapClassifyStopWords": ["smjestaj", "apartman", "apartmani", "apartmana", "sobe", "soba", "kuca", "kuce", "odmor", "vila", "villa", "pansion", "hotel", "hostel", "motel", "kamp", "camping", "i", "the", "guesthouse", "apartment", "apartments", "rooms", "room", "studio", "privatni", "house", "pension", "haus", "lux", "luxury"],
