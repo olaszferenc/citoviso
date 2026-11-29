@@ -6,6 +6,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [2026-11-29_konzol-lassusag-uj-gepen.md](2026-11-29_konzol-lassusag-uj-gepen.md) — 2026-11-29 — Konzol-lassúság az új gépen: a fő szál fulladt le (riport, duplikátumok, lead-lista)
 - [2026-11-29_jovahagyo-lap-gyorsitas.md](2026-11-29_jovahagyo-lap-gyorsitas.md) — 2026-11-29 — Jóváhagyó lap: kattintásra azonnal a következő lead (élesen)
 - [2026-11-29_idegen-postafiok.md](2026-11-29_idegen-postafiok.md) — 2026-11-29 — Idegen postafiók nem megy ki (portál / panasz / közös cím)
 - [2026-11-29_hr-tolcser-javitas.md](2026-11-29_hr-tolcser-javitas.md) — 2026-11-29 — HR tölcsér: a lánc ne akadjon el (cit660f125d, SUB a koordinátor cit9b4690e3 alatt)
