@@ -133,6 +133,28 @@ export function isPortalReferrerHost(rawHost: string): boolean {
   });
 }
 
+/**
+ * Is this the domain of an E-MAIL address at a catalogued portal (2026-11-29, owner: „szemre
+ * láthatóan nem jó e-mail cím” — Négyfenyő panzió carried info@bedsandhotels.com)? A portal's
+ * mailbox is the portal's, never the lodging's. Only the catalogue entries that name a WHOLE
+ * domain ("bedsandhotels.com") or a brand label ("airbnb.") count here: the bare-word entries
+ * ("szallashely") match inside a host, and measured on prod they would call the lodging's own
+ * kuckoszallashely.hu / kehidaszallashely.hu a portal. Path entries ("host/path") are listing
+ * branches of a site whose other pages are someone's own — not the whole mail domain.
+ */
+export function isPortalMailDomain(rawDomain: string): boolean {
+  const host = rawDomain.trim().toLowerCase().replace(/^www\./, "");
+  if (!host || !host.includes(".")) return false;
+  const labels = host.split(".");
+  return portalDomains().some((entry) => {
+    const d = entry.toLowerCase();
+    if (d.includes("/")) return false;
+    if (d.endsWith(".")) return labels.includes(d.slice(0, -1));
+    if (d.includes(".")) return host === d || host.endsWith(`.${d}`);
+    return false;
+  });
+}
+
 function isPortalHost(url: string): boolean {
   let host: string;
   let pathname: string;

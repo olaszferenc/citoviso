@@ -29,6 +29,7 @@ import { leadEmails } from "../email/leadEmails.js";
 import { countryConfigSync, countryOf } from "../country.js";
 import { normalizePhoneIn, type PhoneRules } from "../text/phoneCountry.js";
 import { isTestLeadName } from "./ownerTestPhone.js";
+import { foreignMailboxReason, isReservedTestMailbox } from "../scraper/foreignMailbox.js";
 
 /** Leads that no longer receive anything — their contacts cannot collide. */
 export const INACTIVE = ["terminated", "disqualified"] as const;
@@ -166,6 +167,65 @@ export async function foreignHoldersOf(
 }
 
 /**
+ * The approval page's view of the e-mail gate above, for MANY leads in one pass (owner
+ * 2026-11-29: a lead whose letter would go to a portal's address stood on the owner's page).
+ * For each asked lead: the reason sharedContactBlocks would hold its PRIMARY address, or nothing.
+ * One query instead of foreignHoldersOf's whole-table read per lead (the page lists ~500). It
+ * reads the primaries and the extra addresses of the active leads, and the same_owner /
+ * duplicate rulings; the send-time gate stays the final word (it also reads the ledger and
+ * prospects), this only keeps the page from offering what that gate would hold.
+ */
+export async function emailHoldsFor(
+  leads: readonly { readonly leadId: string; readonly email: string | null; readonly name?: string | null }[],
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const asked = new Map<string, string>(); // leadId → key
+  for (const l of leads) {
+    const k = keyOf("email", l.email ?? "");
+    // Fixtures on reserved test domains share one address on purpose (approval-chain-e2e …).
+    if (!k || k === normalizeEmail(ELEK_EMAIL) || isTestLeadName(l.name ?? "") || isReservedTestMailbox(k)) continue;
+    const foreign = foreignMailboxReason(k);
+    if (foreign) out.set(l.leadId, foreign);
+    else asked.set(l.leadId, k);
+  }
+  if (!asked.size) return out;
+  const keys = [...new Set(asked.values())];
+  const holders = await sql<{ key: string; id: string }>`
+    select distinct lower(btrim(e.v)) as key, l.id::text as id
+      from lead l
+      cross join lateral (
+        select l.raw->>'email' as v
+        union all
+        select oe from jsonb_array_elements_text(
+          case when jsonb_typeof(l.raw->'otherEmails') = 'array' then l.raw->'otherEmails' else '[]'::jsonb end) oe
+      ) e
+     where l.lifecycle_status not in (${sql.join([...INACTIVE])})
+       and lower(btrim(e.v)) in (${sql.join(keys)})`.execute(db);
+  const byKey = new Map<string, Set<string>>();
+  for (const h of holders.rows) (byKey.get(h.key) ?? byKey.set(h.key, new Set()).get(h.key)!).add(h.id);
+  const askedIds = [...asked.keys()];
+  const links = await db
+    .selectFrom("lead_link")
+    .select(["lead_a", "lead_b"])
+    .where("verdict", "in", ["same_owner", "duplicate"])
+    .where((eb) => eb.or([eb("lead_a", "in", askedIds), eb("lead_b", "in", askedIds)]))
+    .execute();
+  const released = new Set(links.flatMap((l) => [`${l.lead_a}|${l.lead_b}`, `${l.lead_b}|${l.lead_a}`]));
+  for (const [leadId, k] of asked) {
+    const others = [...(byKey.get(k) ?? [])].filter((id) => id !== leadId && !released.has(`${leadId}|${id}`));
+    if (others.length) {
+      out.set(
+        leadId,
+        others.length + 1 >= INTERMEDIARY_MIN
+          ? `ez az e-mail-cím (${k}) további ${others.length} szálláson is szerepel — közvetítő vagy iroda címe`
+          : `ez az e-mail-cím (${k}) egy másik szálláshoz is tartozik`,
+      );
+    }
+  }
+  return out;
+}
+
+/**
  * The gate itself: the operator-facing reason when the send must stop, or null.
  * `exempt` covers the owner's own test identities (Elek's address, allowlisted
  * test numbers) — they sit on several test leads BY DESIGN.
@@ -178,6 +238,12 @@ export async function sharedContactBlocks(
 ): Promise<string | null> {
   if (exempt) return null;
   if (kind === "email" && normalizeEmail(value) === normalizeEmail(ELEK_EMAIL)) return null;
+  // Not the lodging's mailbox at all (a portal's, a role desk's — foreignMailbox.ts): held
+  // whoever else carries it.
+  if (kind === "email") {
+    const foreign = foreignMailboxReason(value);
+    if (foreign) return `${foreign}. Add meg a lead saját elérhetőségét a Begyűjtött adatok panelen.`;
+  }
 
   const others = await foreignHoldersOf(leadId, kind, value);
   if (!others.length) return null;

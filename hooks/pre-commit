@@ -3604,6 +3604,14 @@ if [ -f scripts/aggregator-host-check.mts ] && \
   echo "[pre-commit] aggregator-host-check (aggregátor-host soha nem saját modern honlap)…"
   npx tsx scripts/aggregator-host-check.mts >"$GATE_LOG" || gate_failed
 fi
+# IDEGEN POSTAFIÓK (tulaj 2026-11-29, Négyfenyő panzió ← info@bedsandhotels.com): portál-,
+# panaszkezelő-, adatvédelmi- és minta-cím soha nem a szállásé — a kurátori mentés elutasítja, a
+# küldés-kapu megfogja, a jóváhagyó lap nem kínálja. Mért éles címeken + saját-cím kontrollokon.
+if [ -f scripts/foreign-mailbox-check.mts ] && \
+   changed_files | grep -qE '^src/scraper/(qualify|enrichWebSearch|foreignMailbox)\.ts$|^src/console/(approvalQueue|leadContactRules)\.ts$|^src/outreach/sharedContactGate\.ts$|^scripts/foreign-mailbox-check\.mts$'; then
+  echo "[pre-commit] foreign-mailbox-check (idegen postafiók nem megy ki)…"
+  npx tsx scripts/foreign-mailbox-check.mts >"$GATE_LOG" || gate_failed
+fi
 # MINTA ≠ TÉNY (Elek 3. kör, OP3-1, 2026-10-02): a tényhűség-kapu a lap saját MINTA-jelölt
 # blokkjait (szoba, szolgáltatás, érkezés, programok) forrástalan ténynek számolta, és a verdiktet
 # a modell mezője adta, nem a tétel-listája — az Erika Séta-mock „13 forrás nélküli” FLAG lett,

@@ -12,7 +12,7 @@ import { lexList } from "../countryLexicon.js";
 import { phoneTextRegexIn, splitPhonesIn, type PhoneRules } from "../text/phoneCountry.js";
 import { FOREIGN_DOMAIN_REASON, freemailRe, mergeContacts } from "./contactLedger.js";
 import { matcherWords } from "./genericWords.js";
-import { classifyWebsite } from "./qualify.js";
+import { classifyWebsite, isPortalMailDomain } from "./qualify.js";
 import { webSearch, webSearchAvailable } from "./sources/webSearch.js";
 import type { ContactCandidate, PortalListing, QualifiedLead, Region } from "./types.js";
 
@@ -51,8 +51,12 @@ const EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
 // fished a Sentry ingest hash, a media company's sales address, a portal's own
 // address and a university address). Cold-mailing any of these is spam to the
 // wrong door, so they are never a contact.
-const NON_BUSINESS_EMAIL_RE =
-  /tourinform|turisztikaikozpont|onkormanyzat|@.*\.gov\b|sentry|no-?reply|newsletter|webmaster|postmaster|zimmerinfo|centralmediacsoport|@uni-|\.edu\b/i;
+// Split 2026-11-29 (foreignMailbox.ts): the first half is never a lodging's mailbox; the public
+// bodies of the second half are no SCRAPE contact either, but a town or a university can run a
+// hostel of its own, so a curator-typed one is not refused for that.
+const NEVER_LODGING_EMAIL_RE =
+  /tourinform|turisztikaikozpont|sentry|no-?reply|newsletter|webmaster|postmaster|zimmerinfo|centralmediacsoport/i;
+const PUBLIC_BODY_EMAIL_RE = /onkormanyzat|@.*\.gov\b|@uni-|\.edu\b/i;
 
 /** Machine-generated local parts (long hex hashes) are never a person. */
 const HASH_LOCAL_RE = /^[0-9a-f]{16,}@/i;
@@ -62,7 +66,13 @@ const HASH_LOCAL_RE = /^[0-9a-f]{16,}@/i;
 // ("domain-em" = "my domain") and az@gmail.com ("az" = a two-letter filler).
 // Mailing these is either a bounce or a stranger.
 const PLACEHOLDER_EMAIL_RE =
-  /@(domain|domainem|example|sajatdomain|yourdomain|valami)\.|^(your|youremail|email|sajat|nev|az|xy)@/i;
+  /@(domain|domainem|example|sajatdomain|yourdomain|valami|mysite)\.|^(your|youremail|email|sajat|nev|az|xy|pelda|example)@/i;
+
+// ROLE MAILBOXES that no lodging answers (2026-11-29, measured on prod): the abuse desk of a
+// registrar (abuse@domainradar.hu on 3 leads), a data-protection officer (dpo-google@google.com
+// on 3), a portal's complaints desk (complaint@holiday-link.com on 54). They come from footers,
+// WHOIS records and imprint pages, never from the business itself.
+const ROLE_EMAIL_RE = /^(abuse|dpo|dpo-[a-z0-9-]+|privacy|gdpr|complaints?|legal|hostmaster|domains?)@/i;
 
 // A local part that starts or ends with a dot (or has two in a row) is no mailbox
 // (RFC 5321 dot-string) — it is the tail of a word the text cut off: ".bela@gmail.com"
@@ -71,11 +81,21 @@ const CUT_LOCAL_RE = /^\.|\.@|\.\.[^@]*@/;
 
 /** Is this address plausibly the business's own contact? (Reused by reenrich.) */
 export function isBusinessEmail(email: string): boolean {
+  return !PUBLIC_BODY_EMAIL_RE.test(email) && !isNeverLodgingMailbox(email);
+}
+
+/**
+ * The part of isBusinessEmail with NO legitimate counterexample — no lodging answers at a
+ * tourist office, a no-reply, a placeholder or a registrar's abuse desk — so it also judges an
+ * address a curator typed (foreignMailbox.ts). Public bodies are left out: see above.
+ */
+export function isNeverLodgingMailbox(email: string): boolean {
   return (
-    !CUT_LOCAL_RE.test(email) &&
-    !NON_BUSINESS_EMAIL_RE.test(email) &&
-    !HASH_LOCAL_RE.test(email) &&
-    !PLACEHOLDER_EMAIL_RE.test(email)
+    CUT_LOCAL_RE.test(email) ||
+    NEVER_LODGING_EMAIL_RE.test(email) ||
+    HASH_LOCAL_RE.test(email) ||
+    PLACEHOLDER_EMAIL_RE.test(email) ||
+    ROLE_EMAIL_RE.test(email)
   );
 }
 
@@ -103,6 +123,9 @@ export function isCorroboratedEmail(
 ): boolean {
   if (freemailRe(country).test(email)) return true;
   const domain = deaccent(email.split("@")[1]?.toLowerCase() ?? "");
+  // A portal's mailbox is never corroborated — not even by a "website" on that portal's own
+  // subdomain (pelsowellnesshotel.bedsandhotels.com made info@bedsandhotels.com "match the site").
+  if (isPortalMailDomain(domain)) return false;
   const nameTokens = tokens(lead.name).filter((t) => t.length >= 4);
   const siteHost = lead.website ? deaccent(lead.website.toLowerCase()) : "";
   const domainCore = domain.split(".")[0] ?? "";

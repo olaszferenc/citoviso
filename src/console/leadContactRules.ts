@@ -23,6 +23,7 @@
 import { findHuTaxNumberInText } from "../billing/taxId.js";
 import { normalizeCountryCode } from "../markets.js";
 import { checkEmailList } from "../email/leadEmails.js";
+import { foreignMailboxReason } from "../scraper/foreignMailbox.js";
 
 /** Country names that mean an ISO-2 code (scrape output, browser autofill, typed). */
 const COUNTRY_ALIASES: Readonly<Record<string, string>> = {
@@ -110,6 +111,12 @@ export function checkLeadContact(input: LeadContactInput): LeadContactVerdict {
           ? `„${pr.addr}” nem érvényes e-mail-cím.`
           : `„${pr.addr}” ugyanaz a postafiók, mint „${pr.sameAs}” — egy cím csak egyszer szerepelhet.`,
       );
+    }
+    // A mailbox that is not the lodging's — a portal's, a tourist office's, a role desk's
+    // (foreignMailbox.ts, owner 2026-11-29). No lodging answers there, so it is never stored.
+    for (const addr of v.emails) {
+      const why = foreignMailboxReason(addr);
+      if (why) problems.push(`Nem menthető: ${why}. Keresd meg a szállás saját e-mail-címét, vagy hagyd üresen.`);
     }
     emails = v.emails;
   }

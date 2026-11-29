@@ -34,6 +34,7 @@ import { ownViewHref } from "./prospectPath.js";
 import type { FixLetterCounts, FixLetterView } from "../outreach/fixLetter.js";
 import { cachedRenderGate, stockOkFor } from "../outreach/mockRenderGate.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL } from "../outreach/mockPhotoGate.js";
+import { emailHoldsFor } from "../outreach/sharedContactGate.js";
 
 /** The dispatch note of a lead waiting for the owner (the colleague's pass writes it — mockQaReview.ts). */
 export { APPROVAL_PENDING_NOTE };
@@ -104,6 +105,11 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
        and ${DISPATCH_PHOTOS_OK_SQL}
        and ${MOCK_CURRENT_GENERATOR_SQL}
      order by (l.qualification = 'no_site') desc, d.queued_at asc`.execute(db);
+  // Owner 2026-11-29 („szemre láthatóan nem jó e-mail cím van egy kiküldendő mockhoz beállítva”,
+  // Négyfenyő panzió ← info@bedsandhotels.com): a lead whose letter the send gate would hold — a
+  // portal's or role desk's mailbox, or one another unreleased lead also carries — is not offered.
+  const mailHolds = await emailHoldsFor(rows.rows.map((r) => ({ leadId: r.lead_id, email: r.email, name: r.name })));
+  if (mailHolds.size) rows.rows.splice(0, rows.rows.length, ...rows.rows.filter((r) => !mailHolds.has(r.lead_id)));
   // ORSZÁG-RÉTEG 3/5: a mobile of the lead's OWN country, and only where the country's row lets
   // the mobile pair go (the local modem; a foreign mobile-only lead is held, not offered).
   const mobileOf = (raw: string | null, cc: string | null): string | null => {
