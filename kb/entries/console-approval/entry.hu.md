@@ -36,6 +36,10 @@ lista felül áll, alatta a kiválasztott lead.
   elérhetőségei jelvényként, benne az adattal. A megkeresés mindig e-mailben megy,
   országtól függetlenül. SMS, MMS és Viber nem megy ki, akkor sem, ha a leadnek van mobilszáma.
   Ezzel nincs teendőd — a „Mehet” az e-mailt engedi ki.
+- **A döntési sor** (a **„Mehet”** és a **„Nem mehet ki”** gomb) görgetéskor a felső menü alatt marad,
+  így a terv alján is egy koppintással döntesz. A sorban álló jelvény a lead honlapját mutatja:
+  **„Van honlap”**, **„Elavult honlap”** vagy **„Nincs honlap”**. Ha a leadnek van talált honlapja, a
+  jelvényre koppintva új lapon megnyílik, így a döntés előtt megnézheted, mit váltana ki az ajánlat.
 - **A megkeresés szövege** (alapból összecsukva, a címére kattintva nyílik le): a levél tárgya és
   bekezdései, szerkeszthetően. Ha átírsz valamit, nyomd meg a **„Mentés”** gombot, mielőtt a
   **„Mehet”**-re koppintasz — a „Mehet” a szöveget nem menti el. Üresen hagyott mező = a gépi szöveg megy; ha már elmentettél saját szöveget, a **„Vissza a gépi szövegre”** gomb visszaállítja. Ha a mentés nem sikerül, piros
