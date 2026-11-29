@@ -33,7 +33,7 @@ import sharp from "sharp";
 import { config } from "../src/config.js";
 import { db } from "../src/db/client.js";
 import type { SiteData } from "../src/engine/recipe.js";
-import { depthCoin, withDepthArm } from "../src/generator/depthArm.js";
+import { depthCoin, lh3Upsized, withDepthArm } from "../src/generator/depthArm.js";
 import { renderedHeroUrl } from "../src/engine/render.js";
 import { allowedPhotoSources, isPlacesApiMedia } from "../src/generator/photoTransport.js";
 import { textureUrlFor } from "../src/tenant/heroMotion.js";
@@ -94,6 +94,12 @@ await db.deleteFrom("photo_depth_map").where("url_key", "=", CDN_KEY).execute();
 ok(cdnFetched && cdn?.ok === false && !cdn.ok && cdn.skip === "fetch", `④d a Places CDN-képe (lh3.googleusercontent.com) letöltődik és mozoghat — nem 'paid' (kapott: ${cdn && !cdn.ok ? cdn.skip : "ok"})`);
 ok(!isPlacesApiMedia(CDN_KEY) && isPlacesApiMedia("https://places.googleapis.com/v1/x/media?key=1") && textureUrlFor(CDN_KEY, ids[0]!) !== null,
   "④d a mock fotó-útja és a bérlői textúra a CDN-képet kiszolgálja, a kulcsos API-hívást nem");
+ok(lh3Upsized("https://lh3.googleusercontent.com/grass-cs/AB12=w1200") === "https://lh3.googleusercontent.com/grass-cs/AB12=w2048"
+  && lh3Upsized("https://lh3.googleusercontent.com/p/AB12=s4800-w1200") === "https://lh3.googleusercontent.com/p/AB12=w2048"
+  && lh3Upsized("https://lh3.googleusercontent.com/p/AB12=w2048") === null && lh3Upsized("https://hovamenjek.hu/x.jpg") === null,
+  "④d a kicsinek kért Places CDN-hős ugyanaz a kép =w2048-cal (díjmentes): 16:9-ben 2048×1152, átlépi a 700 px-es padlót");
+const depthArmSrc = readFileSync(new URL("../src/generator/depthArm.ts", import.meta.url), "utf8");
+ok(/result\.skip === "small" \? lh3Upsized\(first\)/.test(depthArmSrc) && /p\.url === first \? \{ \.\.\.p, url: big \}/.test(depthArmSrc), "④d bekötés: 'small' Places-hősnél a térhatás-ág a nagy címmel próbál, és a hős a nagy címre vált");
 const serverSrc = readFileSync(new URL("../src/console/server.ts", import.meta.url), "utf8");
 ok(/\|\| isPlacesApiMedia\(source\)\) return send\(res, 404/.test(serverSrc) && !/isPaidPhotoHost\(source\)/.test(serverSrc), "④d bekötés: a /configure/…/photo/ út csak a kulcsos Places-hívást tiltja");
 mutable.depthHero = "all";

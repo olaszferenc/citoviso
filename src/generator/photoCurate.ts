@@ -12,6 +12,7 @@
 
 import { bandScore, classifyPhotoUrl, fitsBand, fitsContact, fitsHero, fitsOpening, NOT_CARD_MASS, notCardMass, photoFocusX, isOffPagePhoto, isShowcase, withBestHeroFirst, withLetters, withShowcaseFirst, photoTextWhy, type PhotoKind } from "../media/photoKind.js";
 import { fingerprintAndDedupe } from "./photoHash.js";
+import { deadPhotoUrls } from "./photoAlive.js";
 import { detectPhotoObjects, type DetectedObject, showsBathroomFixture, showsBed, showsPerson, showsSittingArea, showsVehicleOrAnimal } from "../media/photoObjects.js";
 import { applyHeroPin } from "./heroOverride.js";
 
@@ -48,7 +49,10 @@ export async function curateMockPhotos<T extends { url: string }>(
   /** The quality colleague's hero choice (lead_hero_override, owner 2026-11-25: „wow-hatás”) — it wins. */
   opts: { readonly pinnedUrl?: string | null } = {},
 ): Promise<CuratedPhotos<T & { dhash?: string }>> {
-  const dd = await fingerprintAndDedupe(input);
+  // A DEAD PHOTO NEVER REACHES A SLOT (11-29, Bodzavirág: 6 empty gallery frames, the portal had taken them down):
+  // 404 / 410 / an HTML page instead of the picture — out before anything is picked (photoAlive.ts).
+  const dead = new Set(await deadPhotoUrls(input.map((p) => p.url)).catch(() => [] as string[]));
+  const dd = await fingerprintAndDedupe(dead.size ? input.filter((p) => !dead.has(p.url)) : input);
   const judged = await Promise.all(dd.photos.map((p) => classifyPhotoUrl(p.url)));
   // ㉒ LETTERING ON EVERY PHOTO (11-29, until then the hero only — the band picker put the labelled photo back): the camera
   // watermark and painted labels (photoKind.withLetters, the gate's own read) attached to the verdict, so isOffPagePhoto
@@ -118,7 +122,7 @@ export async function curateMockPhotos<T extends { url: string }>(
   return {
     photos: curated,
     duplicates: dd.dropped.map((p) => fileOf(p.url)),
-    offPage: dd.photos.filter((_, i) => !keep.includes(i)).map((p) => `${fileOf(p.url)} (${detailOff(dd.photos.indexOf(p)) ? "tárgy: ember/WC/mosdó" : (photoTextWhy(kinds[dd.photos.indexOf(p)] ?? null) ?? kinds[dd.photos.indexOf(p)]?.label ?? "?")})`),
+    offPage: [...[...dead].map((u) => `${fileOf(u)} (halott kép: a forrás már nem adja)`), ...dd.photos.filter((_, i) => !keep.includes(i)).map((p) => `${fileOf(p.url)} (${detailOff(dd.photos.indexOf(p)) ? "tárgy: ember/WC/mosdó" : (photoTextWhy(kinds[dd.photos.indexOf(p)] ?? null) ?? kinds[dd.photos.indexOf(p)]?.label ?? "?")})`)],
     heroMoved: curated[0]?.url !== dd.photos.find((_, i) => !isOffPagePhoto(kinds[i] ?? null, false) && !detailOff(i))?.url,
   };
 }

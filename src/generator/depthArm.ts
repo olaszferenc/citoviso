@@ -61,15 +61,30 @@ export async function withDepthArm(
   if (!o.template || !DEPTH_TEMPLATES.has(o.template)) return { siteData, arm: "skip:template" };
   // The picture the page ACTUALLY opens on (engine/render.renderedHeroUrl — the town's picture on a town page, the own
   // hero otherwise), never photos[0] alone: 11-29 the approval page had 257 town-picture plans opening still („no-photo”).
-  const hero = renderedHeroUrl(siteData);
-  if (!hero) return { siteData, arm: "skip:no-photo" };
+  const first = renderedHeroUrl(siteData);
+  if (!first) return { siteData, arm: "skip:no-photo" };
   try {
-    const turn = (await leadPhotoRotations(o.leadId)).get(hero);
-    const result = await ensureDepthMap(hero, async () => {
-      const got = await fetchPhoto(hero);
-      if (!got.ok || !got.body) return null;
-      return turn ? rotatedPhoto(got.body, turn) : got.body;
-    });
+    const rotations = await leadPhotoRotations(o.leadId);
+    const mapOf = (url: string, turnOf: string) =>
+      ensureDepthMap(url, async () => {
+        const got = await fetchPhoto(url);
+        if (!got.ok || !got.body) return null;
+        const turn = rotations.get(turnOf);
+        return turn ? rotatedPhoto(got.body, turn) : got.body;
+      });
+    let hero = first;
+    let result = await mapOf(hero, first);
+    // A PLACES CDN HERO ASKED SMALL (11-29: a 16:9 Places photo at =w1200 is 1200×675 — under the 700 px floor): the same
+    // photo at =w2048 from the same CDN, free of charge; the hero takes the larger address (lh3Upsized).
+    const big = result && !result.ok && result.skip === "small" ? lh3Upsized(first) : null;
+    if (big) {
+      const again = await mapOf(big, first);
+      if (again?.ok) {
+        hero = big;
+        result = again;
+        siteData = { ...siteData, photos: siteData.photos.map((p) => (p.url === first ? { ...p, url: big } : p)) };
+      }
+    }
     if (!result) return { siteData, arm: "skip:no-model" };
     if (!result.ok) return { siteData, arm: `skip:${result.skip}` };
     return {
@@ -80,4 +95,16 @@ export async function withDepthArm(
     console.warn(`  ⚠️ térhatás-ág: hiba, a mock térhatás nélkül készül (${e instanceof Error ? e.message : String(e)})`); // i18n-exempt: operator log
     return { siteData, arm: "skip:compute" };
   }
+}
+
+/** The width a Places CDN hero is asked at when its own size is under the depth floor (free: the CDN resizes). */
+export const LH3_HERO_WIDTH = 2048;
+/**
+ * The same Google-hosted photo at LH3_HERO_WIDTH (lh3.googleusercontent.com/…=w1200 or =s4800-w1200 → …=w2048), or null
+ * when the URL carries no size suffix or is already that wide. No key, no billing: the CDN serves every size.
+ */
+export function lh3Upsized(url: string): string | null {
+  const m = /^(https:\/\/lh3\.googleusercontent\.com\/[^"'\s=]+)=(?:s\d+-)?w(\d+)$/.exec(url);
+  if (!m || Number(m[2]) >= LH3_HERO_WIDTH) return null;
+  return `${m[1]}=w${LH3_HERO_WIDTH}`;
 }

@@ -26,7 +26,7 @@
 
 import { readFile } from "node:fs/promises";
 import { db } from "../src/db/client.js";
-import { refreshStaleQueue, regateStaleQueue, replanUnfitQueue, syncNoEmailHolds } from "../src/generator/mockRefresh.js";
+import { markDeadPhotoPlans, refreshStaleQueue, regateStaleQueue, replanUnfitQueue, syncNoEmailHolds } from "../src/generator/mockRefresh.js";
 import {
   cancelDispatch,
   DISPATCH_HOME_COUNTRY,
@@ -56,6 +56,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DRAIN_BUDGET_MS = 8 * 60_000;
 /** The refresh step's share of a firing, and the unit's whole budget (TimeoutStartSec=600, with air). */
 const REFRESH_BUDGET_MS = 75_000;
+/** The dead-photo look per firing (mockRefresh.markDeadPhotoPlans): one request per photo, three at a time. */
+const ALIVE_BUDGET_MS = 60_000;
 /** Re-judging the waiting plans (mockRefresh.regateStaleQueue): ~30 s a plan. At least this much a firing, and since
  *  2026-11-27 (HR approval chain: 4 105 of 4 137 waiting plans had no current verdict, ~5 judged a firing) whatever
  *  the unit has left, minus room for the one render still running when the budget ends. */
@@ -113,6 +115,12 @@ async function main(): Promise<void> {
         if (!opt("now")) {
           const p = await replanUnfitQueue();
           if (p.replanned || p.setAside || p.measured || p.released) console.log(`újratervezés: ${JSON.stringify(p)}`);
+        }
+        // A waiting plan whose photo the portal took down (404 / an HTML page) is no longer current: the refresh below
+        // re-renders it without the dead photo (11-29, Bodzavirág — photoAlive.ts). Up to a minute per firing.
+        if (!opt("now")) {
+          const a = await markDeadPhotoPlans(Math.min(ALIVE_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted)));
+          if (a.dead) console.log(`halott képes tervek: ${JSON.stringify(a)}`);
         }
         const budget = Math.min(REFRESH_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted));
         if (!opt("now") && budget > 0) {

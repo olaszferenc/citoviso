@@ -131,7 +131,10 @@ export const MOCK_HEROFIX_STAMP = "2026-11-29-textoff1";
 // the depth arm read photos[0], 257 town-picture plans got 'skip:no-photo'): the owner's rule (11-26) is a moving cover,
 // so a skipped depth arm is no ready offer — it is refreshed with the fixed arm (depthArm.renderedHeroUrl) and re-gated.
 export const STILL_HERO_ARMS: readonly string[] = ["skip:no-photo", "skip:paid", "skip:small", "skip:fetch", "skip:compute", "skip:no-model"];
+// …and a plan with a DEAD photo (inputs.deadPhotos, mockRefresh.markDeadPhotoPlans — 11-29, Bodzavirág's 6 empty gallery
+// frames) is never current: the refresher re-renders it without them.
 export const MOCK_CURRENT_GENERATOR_SQL = sql<boolean>`(a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz
+  and not (coalesce(a.inputs, '{}'::jsonb) ? 'deadPhotos')
   and (coalesce(a.inputs->>'terhatasAt', '') >= ${MOCK_HEROFIX_STAMP}
        or (a.inputs->'renderGate'->>'verdict' = 'pass' and coalesce((a.inputs->'renderGate'->>'version')::int, 0) >= 15
            and coalesce(a.inputs->>'heroDepthArm', '') not in (${sql.join([...STILL_HERO_ARMS])}))))`;

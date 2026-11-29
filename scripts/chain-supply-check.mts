@@ -221,5 +221,40 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   check("saját honlap képei: a jelölt-lekérdezés fut (elavult honlap, e-mail, kevés kép, még nem olvasott)", Array.isArray(rows));
 }
 
+{
+  // DEAD PHOTOS LEAVE THE PAGE (11-29, Bodzavirág: 6 empty gallery frames — the portal took 6 of 8 photos down)
+  const http = await import("node:http");
+  const sharpMod = (await import("sharp")).default;
+  const jpg = await sharpMod({ create: { width: 8, height: 8, channels: 3, background: "#888" } }).jpeg().toBuffer();
+  const srv = http.createServer((req, res) => {
+    if (req.url?.startsWith("/gone")) { res.writeHead(404); res.end("nope"); }
+    else if (req.url?.startsWith("/html")) { res.writeHead(200, { "content-type": "text/html" }); res.end("<html>nincs</html>"); }
+    else if (req.url?.startsWith("/busy")) { res.writeHead(503); res.end("later"); }
+    else if (req.url?.startsWith("/hotlink")) { res.writeHead(403); res.end("no"); }
+    else { res.writeHead(200, { "content-type": "image/jpeg" }); res.end(jpg); }
+  });
+  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r()));
+  const port = (srv.address() as { port: number }).port;
+  const u = (p: string) => `http://127.0.0.1:${port}/${p}-${Date.now()}.jpg`;
+  const { deadPhotoUrls } = await import("../src/generator/photoAlive.js");
+  const urls = { gone: u("gone"), html: u("html"), busy: u("busy"), hotlink: u("hotlink"), ok: u("ok") };
+  const dead = await deadPhotoUrls(Object.values(urls)).catch(() => null);
+  srv.close();
+  check("halott kép: a 404 és a kép helyett kapott weboldal halott; az 503, a 403 (hotlink) és az élő kép nem (nem dobunk el képet egy akadáson)",
+    !!dead && dead.length === 2 && dead.includes(urls.gone) && dead.includes(urls.html));
+  const cur = read("../src/generator/photoCurate.ts");
+  const ref = read("../src/generator/mockRefresh.ts");
+  const pg = read("../src/outreach/mockPhotoGate.ts");
+  const od = read("./outreach-dispatch.mts");
+  check("halott kép: generáláskor és minden újrarenderelésnél kiesik (curateMockPhotos), a településkép is (refreshMock)",
+    /const dead = new Set\(await deadPhotoUrls\(input\.map/.test(cur) && /input\.filter\(\(p\) => !dead\.has\(p\.url\)\)/.test(cur) && /deadTown\.has\(g\.url\)/.test(ref));
+  check("halott kép: a várakozó terv képeit naponta megnézzük, a halottas terv nem aktuális, a frissítő nélküle rendereli újra (a jel lekerül)",
+    /not \(coalesce\(a\.inputs, '\{\}'::jsonb\) \? 'deadPhotos'\)/.test(pg) && /await markDeadPhotoPlans\(/.test(od) && /\.\.\.withoutDeadMark\(inputs\)/.test(ref) && /ALIVE_RECHECK_HOURS = 24/.test(ref));
+  // the plan query runs (dev DB): budget 1 ms, no photo fetched
+  const { markDeadPhotoPlans } = await import("../src/generator/mockRefresh.js");
+  const q = await markDeadPhotoPlans(1, 1).then((r) => r, (e: Error) => e);
+  check(`halott kép: a terv-lekérdezés fut (${q instanceof Error ? q.message.slice(0, 80) : "ok"})`, !(q instanceof Error));
+}
+
 console.log(failed ? `\n✗ chain-supply-check: ${failed} hiba` : "\n✓ chain-supply-check: minden szabály zöld");
 process.exit(failed ? 1 : 0);

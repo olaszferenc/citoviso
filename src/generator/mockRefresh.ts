@@ -33,6 +33,7 @@ import { DEPTH_TEMPLATES, withDepthArm } from "./depthArm.js";
 import { persistMockLanguage, renderMockMeasured } from "./mockLanguage.js";
 import { secureMockPhotos } from "./photoTransport.js";
 import { curateMockPhotos } from "./photoCurate.js";
+import { deadPhotoUrls } from "./photoAlive.js";
 import { getHeroPin } from "./heroOverride.js";
 import { townPhotosForMock } from "./townHero.js";
 import { loadLead } from "./persist.js";
@@ -75,6 +76,18 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
   }
   const { heroDepth: _old, ...base } = stored;
   let siteData = base as SiteData;
+  // DEAD PHOTOS OUT (11-29, photoAlive.ts): the town's pictures here (the own photos: curateMockPhotos below). A dead
+  // town hero leaves too — the page then opens on the own hero, or the gate's still-hero rule sends it down the ladder.
+  {
+    const sdx = siteData as SiteData & { townPhoto?: { url: string }; townGallery?: { url: string }[] };
+    const townUrls = [...(sdx.townPhoto ? [sdx.townPhoto.url] : []), ...(sdx.townGallery ?? []).map((g) => g.url)];
+    const deadTown = new Set(townUrls.length ? await deadPhotoUrls(townUrls).catch(() => [] as string[]) : []);
+    if (deadTown.size) {
+      const { townPhoto, townGallery, ...rest } = sdx;
+      const gallery = (townGallery ?? []).filter((g) => !deadTown.has(g.url));
+      siteData = { ...rest, ...(townPhoto && !deadTown.has(townPhoto.url) ? { townPhoto } : {}), ...(gallery.length ? { townGallery: gallery } : {}) } as SiteData;
+    }
+  }
   // A stale town picture (no / an old picker stamp): the town's CURRENT judged set, the generator's own reader (townHero.ts).
   // None yet → the old one stays and the next try is a day later (TOWN_PICK_STALE_SQL reads townRepickAt).
   let townRepickAt: string | undefined;
@@ -130,11 +143,67 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
   await writeFile(row.path, secured.html, "utf8");
   await db
     .updateTable("mock_artifact")
-    .set({ inputs: JSON.stringify({ ...inputs, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, ...(townRepickAt ? { townRepickAt } : {}) }) } as never)
+    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}) }) } as never)
     .where("id", "=", row.id)
     .execute();
   await persistMockLanguage(String(row.id), language);
   return { arm: depth.arm ?? "off", depth: depth.arm === "depth", gateChanged, duplicates, offPage, heroMoved };
+}
+
+/** The plan's inputs without the dead-photo mark (the re-render just dropped them). */
+function withoutDeadMark(inputs: Record<string, unknown>): Record<string, unknown> {
+  const { deadPhotos: _d, ...rest } = inputs;
+  return rest;
+}
+
+/** How often a waiting plan's photos are looked at again (a portal takes photos down any day). */
+export const ALIVE_RECHECK_HOURS = 24;
+/** How many plans one dispatcher firing looks at most. */
+export const ALIVE_BATCH = 20;
+
+/**
+ * THE WAITING STOCK LOSES ITS DEAD PHOTOS (11-29, Bodzavirág: a plan that passed the gate while its photos lived kept
+ * its pass — „a pass stays a pass” — after the portal took 6 of 8 down). Each firing looks at up to ALIVE_BATCH current
+ * waiting plans not looked at for ALIVE_RECHECK_HOURS: every photo of the plan (own, town hero, town gallery) through
+ * photoAlive.deadPhotoUrls. A dead one → inputs.deadPhotos (the plan is no longer current: the refresher re-renders it
+ * without them, the slots fill from the rest or the MINTA library, the gate judges it anew); none → aliveCheckedAt.
+ */
+export async function markDeadPhotoPlans(budgetMs: number, limit = ALIVE_BATCH): Promise<{ looked: number; dead: number }> {
+  if (budgetMs <= 0) return { looked: 0, dead: 0 };
+  const rows = await db
+    .selectFrom("outreach_dispatch as d")
+    .innerJoin("mock_artifact as a", "a.lead_id", "d.lead_id")
+    .innerJoin("lead as l", "l.id", "d.lead_id")
+    .select(["a.id as id", "a.inputs as inputs"])
+    .where("d.status", "in", ["queued", "held"])
+    .where(CHAIN_ROWS)
+    .where(sql<boolean>`a.status <> 'rejected'`)
+    .where(MOCK_CURRENT_GENERATOR_SQL)
+    .where(sql<boolean>`coalesce((a.inputs->>'aliveCheckedAt')::timestamptz, 'epoch'::timestamptz) < now() - make_interval(hours => ${ALIVE_RECHECK_HOURS})`)
+    .orderBy(sql`coalesce((a.inputs->>'aliveCheckedAt')::timestamptz, 'epoch'::timestamptz)`)
+    .limit(limit)
+    .execute();
+  const started = Date.now();
+  let looked = 0;
+  let dead = 0;
+  for (const r of rows) {
+    if (Date.now() - started > budgetMs) break;
+    const sd = ((r.inputs ?? {}) as { siteData?: { photos?: { url?: string }[]; townPhoto?: { url?: string }; townGallery?: { url?: string }[] } }).siteData;
+    const urls = [...(sd?.photos ?? []), ...(sd?.townPhoto ? [sd.townPhoto] : []), ...(sd?.townGallery ?? [])]
+      .map((p) => p?.url)
+      .filter((u): u is string => typeof u === "string");
+    const gone = await deadPhotoUrls(urls).catch(() => null);
+    if (gone == null) continue;
+    looked++;
+    const patch = gone.length ? { deadPhotos: gone } : { aliveCheckedAt: new Date().toISOString() };
+    if (gone.length) dead++;
+    await db
+      .updateTable("mock_artifact")
+      .set({ inputs: sql`coalesce(inputs, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb` as never })
+      .where("id", "=", r.id)
+      .execute();
+  }
+  return { looked, dead };
 }
 
 /** How many below-the-bar mocks one dispatcher firing refreshes at most. */
