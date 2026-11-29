@@ -20,6 +20,8 @@ const REGEN_BUDGET_MS = 300_000;
 const REGEN_YIELD_BUDGET_MS = 90_000;
 /** The lead's own website read into its photo set (src/scraper/ownSitePhotoStep.ts): a dozen sites at most. */
 const OWN_SITE_BUDGET_MS = 90_000;
+/** …and the site the own-site gate found, identity-checked and assessed (foundSiteStep). */
+const FOUND_SITE_BUDGET_MS = 90_000;
 /** The correction letters' plans (src/outreach/fixLetter.ts) — a handful of leads, before the old stock. */
 const FIX_BUDGET_MS = 120_000;
 
@@ -44,7 +46,11 @@ async function main(): Promise<void> {
       if (r.tried || r.held) console.log(`render-kapu újrapróba: ${JSON.stringify(r)}`);
       // the lead's OWN website into its photo set (11-29, owner: „HORVÁT leaden nem találunk képet?”) — one read per lead,
       // never blocking the main plan; a held offer that gained photos is regenerated with them
-      const { ownSitePhotoStep } = await import("../src/scraper/ownSitePhotoStep.js");
+      const { foundSiteStep, ownSitePhotoStep } = await import("../src/scraper/ownSitePhotoStep.js");
+      // the site the own-site gate found (VAN_HONLAP): the lead's website only when its identity is proven, then
+      // re-qualified (outdated → a main-plan candidate, its photos read by the step below on the next firing)
+      const fs = await foundSiteStep(FOUND_SITE_BUDGET_MS);
+      if (fs.read) console.log(`talált honlap: ${JSON.stringify(fs)}`);
       const os = await ownSitePhotoStep(OWN_SITE_BUDGET_MS, (id) => regenerateRow(id));
       if (os.read) console.log(`saját honlap képei: ${JSON.stringify(os)}`);
       // the correction letter (ADR-0508): select by the rule, make both plans, retry a held one, send the approved —

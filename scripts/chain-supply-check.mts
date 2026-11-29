@@ -219,6 +219,13 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   const { ownSiteCandidates } = await import("../src/scraper/ownSitePhotoStep.js");
   const rows = await ownSiteCandidates(3).then((r) => r, () => null);
   check("saját honlap képei: a jelölt-lekérdezés fut (elavult honlap, e-mail, kevés kép, még nem olvasott)", Array.isArray(rows));
+  const { foundSiteCandidates } = await import("../src/scraper/ownSitePhotoStep.js");
+  const fr = await foundSiteCandidates(3).then((r) => r, () => null);
+  check("talált honlap (VAN_HONLAP): a jelölt-lekérdezés fut", Array.isArray(fr));
+  const os2 = read("../src/scraper/ownSitePhotoStep.ts");
+  check("talált honlap: csak igazolt azonosság után lesz a lead honlapja (a talált URL nem igazolhatja önmagát), utána értékelés és átminősítés",
+    /readOwnSitePhotos\(c\.url, \{ \.\.\.raw, website: undefined, websiteStatus: "none" \}/.test(os2) && /assessWebsite\(c\.url\)/.test(os2) && /qualification: q \}/.test(os2) && /l\.raw->'foundSiteRead' is null/.test(os2)
+      && /foundSiteStep\(FOUND_SITE_BUDGET_MS\)/.test(read("./chain-supply.mts")));
 }
 
 {

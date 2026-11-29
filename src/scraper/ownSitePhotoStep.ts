@@ -21,7 +21,13 @@
 import { sql } from "kysely";
 import { db } from "../db/client.js";
 import { CLOSED_NAME_SQL_PATTERN } from "./closedPlace.js";
-import { attachPhotoLinks } from "./attachPhotoLinks.js";
+import { attachPhotoLinks, readOwnSitePhotos } from "./attachPhotoLinks.js";
+import { buildMaterial } from "./enrichMaterial.js";
+import { qualificationOf } from "./persist.js";
+import { classifyWebsite } from "./qualify.js";
+import { getRegion, loadRegions } from "./regions.js";
+import type { QualifiedLead } from "./types.js";
+import { assessWebsite } from "./website.js";
 import { LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL } from "../outreach/mockPhotoGate.js";
 
 /** Leads read per firing at most (each is one site, a few pages, polite per host). */
@@ -102,4 +108,98 @@ export async function ownSitePhotoStep(
     }
   }
   return { read, gained, photos, regenerated };
+}
+
+// ── THE SITE THE GATE FOUND (coordinator 11-29: „a VAN_HONLAP no_site leadek … továbbmennek-e?”) ──────────────────────
+// The external own-site gate (honlapcheck) writes ownSiteCheck = VAN_HONLAP + the URL it found and stops there: the lead
+// stays „no_site”, is never a main-plan candidate, and nobody asks whether that site is outdated (measured 11-29: HU
+// 1031, HR 137 open such leads). But the found URL is often NOT the lodging's own site (a town's lodging list, the
+// next business, a club page — 11-29 sample: orvenyes.hu/…/szallashelyek, celldomolk.hu, gammarus.es). So the URL
+// becomes the lead's website ONLY when the own-site reader's identity check proves it (readOwnSitePhotos with no
+// stored site: the brand in the domain + the town on the page, or the lead's phone on the page — §F.17b); then the
+// site is assessed (outdated / modern, the scraper's own rule) and the lead re-qualified. Unproven → marked, left.
+// Only leads without a row or with a held one (a cancelled offer stays cancelled). One attempt per lead (raw.foundSiteRead).
+
+export interface FoundSiteStepResult {
+  readonly read: number;
+  readonly proven: number;
+  readonly outdated: number;
+  readonly modern: number;
+}
+
+export async function foundSiteCandidates(limit: number): Promise<{ id: string; url: string }[]> {
+  const r = await sql<{ id: string; url: string }>`
+    select l.id, l.raw->'ownSiteCheck'->>'url' as url
+      from lead l
+      left join outreach_dispatch d on d.lead_id = l.id
+     where l.qualification = 'no_site'
+       and l.raw->'ownSiteCheck'->>'verdict' = 'VAN_HONLAP'
+       and btrim(coalesce(l.raw->'ownSiteCheck'->>'url', '')) <> ''
+       and btrim(coalesce(l.raw->>'email', '')) <> ''
+       and l.contact_block_at is null
+       and l.lifecycle_status not in ('disqualified', 'terminated')
+       and l.name !~* ${CLOSED_NAME_SQL_PATTERN}
+       and l.raw->'foundSiteRead' is null
+       and coalesce(d.status, '-') in ('-', 'held')
+       and not exists (select 1 from prospect p where p.lead_id = l.id
+                        and (p.sent_at is not null or p.email_sent_at is not null or p.sms_sent_at is not null or p.mms_sent_at is not null))
+     order by l.created_at desc
+     limit ${limit}`.execute(db);
+  return r.rows;
+}
+
+async function markFound(leadId: string, mark: Record<string, unknown>): Promise<void> {
+  await db
+    .updateTable("lead as l")
+    .set({ raw: sql`jsonb_set(coalesce(l.raw, '{}'::jsonb), '{foundSiteRead}', ${JSON.stringify(mark)}::jsonb)` as never })
+    .where("l.id", "=", leadId)
+    .execute();
+}
+
+export async function foundSiteStep(budgetMs: number, limit = OWN_SITE_READS_PER_FIRING): Promise<FoundSiteStepResult> {
+  const started = Date.now();
+  let read = 0;
+  let proven = 0;
+  let outdated = 0;
+  let modern = 0;
+  const cands = await foundSiteCandidates(limit);
+  if (cands.length) await loadRegions(true);
+  for (const c of cands) {
+    if (Date.now() - started > budgetMs) break;
+    read++;
+    const at = new Date().toISOString();
+    const row = await db.selectFrom("lead").select(["raw"]).where("id", "=", c.id).executeTakeFirst();
+    const raw = (typeof row?.raw === "string" ? JSON.parse(row.raw) : row?.raw) as QualifiedLead | undefined;
+    if (!raw) continue;
+    if (classifyWebsite(c.url) !== "has_own") {
+      await markFound(c.id, { at, url: c.url, proven: false, note: "portál vagy fájl-link, nem saját honlap" });
+      continue;
+    }
+    let region;
+    try {
+      region = getRegion(raw.region);
+    } catch {
+      await markFound(c.id, { at, url: c.url, proven: false, note: `ismeretlen régió: ${raw.region}` });
+      continue;
+    }
+    // the identity check WITHOUT the found URL as the stored site (else it would vouch for itself)
+    const probe = await readOwnSitePhotos(c.url, { ...raw, website: undefined, websiteStatus: "none" } as never, region).catch((e: Error) => ({ skipped: `hiba: ${e.message}` }));
+    if (!("profile" in probe) || !probe.profile) {
+      await markFound(c.id, { at, url: c.url, proven: false, note: String(probe.skipped ?? "nem igazolható").slice(0, 200) });
+      continue;
+    }
+    proven++;
+    const assessment = await assessWebsite(c.url);
+    let after: QualifiedLead = { ...raw, website: c.url, websiteStatus: "has_own", assessment } as QualifiedLead;
+    after = { ...after, material: buildMaterial(after, raw.material?.streetView ?? false) };
+    const q = qualificationOf(after);
+    if (q === "outdated") outdated++;
+    else if (q === "modern") modern++;
+    await db
+      .updateTable("lead")
+      .set({ raw: sql`${JSON.stringify({ ...after, foundSiteRead: { at, url: c.url, proven: true, qualification: q } })}::jsonb` as never, qualification: q })
+      .where("id", "=", c.id)
+      .execute();
+  }
+  return { read, proven, outdated, modern };
 }
