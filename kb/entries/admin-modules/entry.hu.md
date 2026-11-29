@@ -113,14 +113,14 @@ válthat a **„Mobil”** és az **„Asztali”** nézet között, a **„Telj
 kitölti az egész kijelzőt. A felső sáv megmondja, melyik modult és milyen áron látja, és ott áll a
 megrendelés és a 7 napos kipróbálás gombja is. A **„Vissza a modulokhoz”** gombbal lép vissza.
 
-⚠️ **A bővítés-kártyákon nincs mindig gomb** — és ez szándékos. Van modul, ami nem az oldalán
+⚠️ **A megvásárolható modulok sorában nincs mindig gomb** — és ez szándékos. Van modul, ami nem az oldalán
 jelenik meg, hanem másképp szolgálja Önt (például a saját e-mail cím egy postafiók-szolgáltatás).
 Ezeknél a kirakatban nem mutatunk előnézetet, mert nem lenne mit megmutatnia. Ha viszont már
 megvette, az **„Az én moduljaim”** sorában a gomb ott áll — akkor is, ha a modulnak nincs saját
 szakasza az oldalon.
 
 ⚠️ **Ha a honlapja fel van függesztve** (rendezetlen díj miatt), a gomb felirata mindenütt
-**„Előnézet”** — a már megvett moduloknál és a bővítés-kártyákon egyaránt —, és a szöveg nem
+**„Előnézet”** — a már megvett moduloknál és a megvásárolható modulok sorában egyaránt —, és a szöveg nem
 ígéri, hogy a saját oldalán megnézheti, mert az oldal ilyenkor a látogatók számára nem
 elérhető. Amit lát, az így is valós előnézet; az oldal a díj rendezése után áll vissza.
 
@@ -146,8 +146,11 @@ szokásos módon működik.
    és az ára. A **„Részletek”** lenyitja, mit kap és mibe kerül. Az **„az árban”** címkéjű
    modulok az alapdíj részei, a többinél a felár szerepel — abban az ütemben, ahogyan Ön fizet
    (lásd a következő szakaszt).
-2. A **„Kosárba teszem”** gombbal teszi a kosarába. Meggondolta magát? Ugyanott a
-   **„Kiveszem a kosárból”** gomb áll.
+2. A **„Kosárba teszem”** gombbal teszi a kosarába — vagy a **„Részletek”** alján a
+   „Megrendelem — most …” gombbal, amelyen az is áll, mennyit fizet most érte. Meggondolta magát?
+   Ugyanott a **„Kiveszem a kosárból”** gomb áll. Ha egy már megvett modul is ebben a részben áll
+   (mert nem része a csomagjának), a sorában a **„Lemondom”** gomb mondja le; meggondolva ugyanott a
+   **„Mégis megtartom”** áll.
 3. Ami már az Öné, azt az **„Az én moduljaim”** részben a **„Kikapcsolom”** felirattal mondhatja
    le. Ez **aláhúzott szöveg a sor jobb szélén**, nem gomb — szándékosan halkabb a
    „Megnézem”/„Beállítás” gomboknál, de ugyanúgy egyetlen kattintás. Ha meggondolja magát,
@@ -214,13 +217,13 @@ előfizetése és a beállításai megmaradnak.”**
 Van modul, amelyik csak egy másikkal együtt tud működni — például mert annak az adataira épül.
 Ilyenkor a lap ezt Ön helyett kezeli, és mindig ki is mondja, mit miért tett:
 
-- **Bekapcsoláskor a szükséges társ magától a kosarába kerül.** A sora (vagy a még meg nem vett modulnál a kártyája) megjelölve látszik: a
+- **Bekapcsoláskor a szükséges társ magától a kosarába kerül.** A sora (a még meg nem vett modulnál is) megjelölve látszik: a
   neve mellett egy **„együtt jár”** címke áll, alatta pedig egy magyarázó sor megnevezi,
   melyik modul hozta magával („… — ehhez jár.”), és hogy miért van rá szükség. A társ modul
   díja ugyanúgy számít: a kosár és a fejléc összege azonnal az együttes árat
   mutatja — még a véglegesítés előtt, ahogy minden más kapcsolásnál.
 - **A kattintás pillanatában szólunk.** Ha a **„Kosárba teszem”** gomb más fizetős modult is
-  magával hoz, a kártyán, amire kattintott, azonnal megjelenik egy rövid tájékoztatás: melyik
+  magával hoz, a sorban, amelyre kattintott, azonnal megjelenik egy rövid tájékoztatás: melyik
   modulok kerültek még a kosárba, mennyit fizet most együtt, és mennyivel nő a havidíj. Alatta a
   **„Mit miért? — a kosárban”** link kinyitja a kosarat (telefonon a kosár addig csukva van).
 - **A kosár csoportosítva mutatja.** A saját választása sora alatt behúzva állnak az **„ehhez
@@ -258,7 +261,7 @@ olvassa le: ha „/hó” áll a végén, havi a fizetése; ha „/év”, akkor
 
 Az **„Az én moduljaim”** listában, azaz a már megvett moduloknál **nincs „+” jel az ár előtt** —
 az ott álló összeg nem hozzáadandó tétel, hanem amit már fizet értük. A „+” jel csak a
-**„A csomagon kívül megvásárolható modulok”** kártyáin szerepel, mert ott valóban növekmény.
+**„A csomagon kívül megvásárolható modulok”** soraiban szerepel, mert ott valóban növekmény.
 
 ![Egy modul árcímkéje éves fizetésnél](assets/hu/arcimke.png)
 
@@ -459,7 +462,7 @@ a kedvezmény, mi a neve és meddig él. A kártya mindig a kedvezmény saját n
 - minden más kedvezmény a saját nevén: Egyedi ajánlat, Bemutatkozó ajánlat a levélből vagy
   Döntés-segítő ajánlat.
 
-A kirakat-kártyákon ilyenkor az eredeti ár áthúzva jelenik meg, mellette a kedvezményes ár
+A megvásárolható modulok sorában ilyenkor az eredeti ár áthúzva jelenik meg, mellette a kedvezményes ár
 „az első hónapban” (éves fióknál „az első évben”), alatta pedig a tartós díj: „utána +490 Ft/hó”.
 A kedvezmény ugyanis csak az első díjra szól — a következő számlán már a teljes havidíj szerepel,
 ahogy a kosár „Következő számla így” sora is mutatja. A levonás magától történik, nem kell kódot
