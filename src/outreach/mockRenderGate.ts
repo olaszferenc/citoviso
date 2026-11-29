@@ -863,8 +863,11 @@ export async function auditMockFile(
     // 259 of 623 plans opened still — the depth arm read photos[0], not the town picture the page shows). The page's
     // hero photo carries no depth layer → named with its URL: the retry puts the next picture first (a Places / small
     // cover cannot move, an own photo or the town's next picture can); without one the plan never reaches the owner.
-    if (opts.depthTemplate && heroUrl && !/\bdata-cit-depth="/.test(html)) {
-      findings.push({ code: "subject", detail: `mozdulatlan nyitókép mozgó nyitóképes sablonon: ${fileOf(heroUrl)}`, url: heroUrl });
+    // No hero photo at all (no own photo, no town picture: the typographic cover) is a still hero too — no url, the
+    // ladder finds no picture to swap and holds the row: it never reaches the owner's page (coordinator 11-29).
+    if (opts.depthTemplate && !/\bdata-cit-depth="/.test(html)) {
+      if (heroUrl) findings.push({ code: "subject", detail: `mozdulatlan nyitókép mozgó nyitóképes sablonon: ${fileOf(heroUrl)}`, url: heroUrl });
+      else findings.push({ code: "subject", detail: "nincs nyitókép-fotó mozgó nyitóképes sablonon (sem saját kép, sem településkép)" });
     }
     // Each picture with the SLOT it fills (11-27): every slot is judged with its own photoKind predicate — the very
     // function the generator filled it with (photoCurate okOpening / okBand / okContact → templateKit.fitsSlot).

@@ -95,8 +95,8 @@ ok(renderedHeroUrl(townFirst) === TOWN.url && renderedHeroUrl(SD) === "https://e
   "④c a térhatás-ág nyitóképe = a lap nyitóképe (render.renderedHeroUrl: településkép elöl, különben a saját első kép)");
 ok(allowedPhotoSources({ siteData: { photos: [], townPhoto: TOWN } }).includes(TOWN.url), "④c a településkép a mock saját fotó-útján is kiszolgálható (a WebGL-textúra azonos eredetű)");
 const gateSrc = readFileSync(new URL("../src/outreach/mockRenderGate.ts", import.meta.url), "utf8");
-ok(/opts\.depthTemplate && heroUrl && !\/\\bdata-cit-depth="\/\.test\(html\)/.test(gateSrc) && /DEPTH_TEMPLATES\.has\(planTemplateOf\(a\.inputs\)/.test(gateSrc),
-  "④c a render-kapu megbuktatja a mozdulatlan nyitóképet mozgó nyitóképes sablonon (URL-lel: az újrapróba a következő képet teszi elöl)");
+ok(/opts\.depthTemplate && !\/\\bdata-cit-depth="\/\.test\(html\)/.test(gateSrc) && /nincs nyitókép-fotó mozgó nyitóképes sablonon/.test(gateSrc) && /DEPTH_TEMPLATES\.has\(planTemplateOf\(a\.inputs\)/.test(gateSrc),
+  "④c a render-kapu megbuktatja a mozdulatlan és a fotó nélküli nyitóképet mozgó nyitóképes sablonon (URL-lel: az újrapróba a következő képet teszi elöl)");
 const photoGateSrc = readFileSync(new URL("../src/outreach/mockPhotoGate.ts", import.meta.url), "utf8");
 ok(/heroDepthArm', ''\) not in \(\$\{sql\.join\(\[\.\.\.STILL_HERO_ARMS\]\)\}\)/.test(photoGateSrc) && STILL_HERO_ARMS.includes("skip:no-photo") && !STILL_HERO_ARMS.includes("skip:template"),
   "④c a kapun átment, de mozdulatlan nyitóképű terv nem „aktuális”: a meglévő frissítő újrarendereli (nem kézzel)");
