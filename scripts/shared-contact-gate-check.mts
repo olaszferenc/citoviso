@@ -24,6 +24,8 @@
 //   ⑩ Elek's address and the caller's exemption pass
 //   ⑪ WIRING: the mail path's own dry-run refuses with this reason, and stops
 //      refusing after the ruling; the mobile path calls the gate with the phone
+//   ⑫ ONE OWNER, ONE OUTREACH (coordinator 2026-11-29): an e-mail shared by a small group
+//      lets exactly ONE member through without a ruling — the keeper the approval page offers
 //
 // Usage: npx tsx scripts/shared-contact-gate-check.mts
 
@@ -31,7 +33,7 @@ import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { sql } from "kysely";
 import { db } from "../src/db/client.js";
-import { sharedContactBlocks } from "../src/outreach/sharedContactGate.js";
+import { pickTwinKeeper, sharedContactBlocks, twinStates } from "../src/outreach/sharedContactGate.js";
 import { sendOutreachMail } from "../src/outreach/sendBatch.js";
 import { ELEK_EMAIL } from "../src/elek/park.js";
 
@@ -101,6 +103,9 @@ try {
     city: "Tesztfalva",
     contacts: [{ kind: "email", value: mail.toUpperCase(), source: "x", accepted: false }],
   });
+  // B has already had an outreach (to another address): of any e-mail group it joins, B is the
+  // ONE that goes (pickTwinKeeper, coordinator 2026-11-29) — so A's blocks below are deterministic.
+  await db.insertInto("prospect").values({ lead_id: b, token: `sc-${tag}-b0`, contact_email: `sc-${tag}-other@example.invalid`, email_sent_at: new Date() } as never).execute();
   ok((await sharedContactBlocks(a, "email", mail)) === null, "③ a másik lead ELUTASÍTOTT sorában → nem számít");
   await setRaw(b, {
     name: `_sc B ${tag}`,
@@ -111,6 +116,18 @@ try {
   ok(r4 !== null && r4.includes(`_sc B ${tag} (Tesztfalva)`), "④ ELFOGADOTT ledger-sor a másikon → blokkol, és megnevezi", String(r4));
   await setRaw(b, { name: `_sc B ${tag}`, email: mail });
   ok((await sharedContactBlocks(a, "email", mail)) !== null, "② a másik lead ELSŐDLEGES címe → blokkol");
+  // ⑫ ONE OWNER, ONE OUTREACH: the group's keeper passes, its twin does not — without a ruling.
+  ok((await sharedContactBlocks(b, "email", mail)) === null, "⑫ a csoport kiválasztottja (B, már ment neki) átmegy a kapun");
+  {
+    const mail2 = `sc-${tag}-twin@example.invalid`;
+    const c = await mkLead(`_sc C ${tag}`, { email: mail2 });
+    const d = await mkLead(`_sc D ${tag}`, { email: mail2 });
+    const keeper = pickTwinKeeper(await twinStates([c, d]));
+    const rc = await sharedContactBlocks(c, "email", mail2);
+    const rd = await sharedContactBlocks(d, "email", mail2);
+    ok((rc === null) !== (rd === null), "⑫ ikerpár ítélet nélkül: pontosan EGY megy át", `${rc} | ${rd}`);
+    ok((keeper === c ? rc : rd) === null, "⑫ az megy át, akit a jóváhagyó lap is kínál (pickTwinKeeper)");
+  }
 
   // ⑤
   await setRaw(b, { name: `_sc B ${tag}`, phone: phoneB });
@@ -150,11 +167,11 @@ try {
   const pa = await db.selectFrom("prospect").select("id").where("token", "=", `sc-${tag}-a`).executeTakeFirstOrThrow();
   const before = await sendOutreachMail(pa.id, { dryRun: true, probe: true });
   const reasonBefore = before.outcome.kind === "skipped" ? before.outcome.reason : before.outcome.kind;
-  ok(reasonBefore.includes("másik szálláshoz is tartozik"), "⑪ a levél-út száraz próbája ezzel az okkal áll meg", reasonBefore);
+  ok(reasonBefore.includes("TARTVA iker"), "⑪ a levél-út száraz próbája ezzel az okkal áll meg", reasonBefore);
   await rule(a, b, "same_owner");
   const after = await sendOutreachMail(pa.id, { dryRun: true, probe: true });
   const reasonAfter = after.outcome.kind === "skipped" ? after.outcome.reason : after.outcome.kind;
-  ok(!reasonAfter.includes("másik szálláshoz"), "⑪ az ítélet után a levél-út továbbenged (a következő kapuig)", reasonAfter);
+  ok(!reasonAfter.includes("TARTVA iker") && !reasonAfter.includes("másik szálláshoz"), "⑪ az ítélet után a levél-út továbbenged (a következő kapuig)", reasonAfter);
 
   const smsSrc = readFileSync("src/outreach/sendOutreachSms.ts", "utf8");
   // Since ADR-0319 the call lives in phoneContactBlocks(), which the chain calls with

@@ -185,12 +185,10 @@ export async function emailHoldsFor(
     readonly leadId: string;
     readonly email: string | null;
     readonly name?: string | null;
-    readonly queuedAt?: Date | string | null;
   }[],
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const asked = new Map<string, string>(); // leadId → key
-  const order = new Map<string, string>(); // leadId → sort key (queue time, then id)
   for (const l of leads) {
     const k = keyOf("email", l.email ?? "");
     // Fixtures on reserved test domains share one address on purpose (approval-chain-e2e …).
@@ -201,14 +199,11 @@ export async function emailHoldsFor(
       continue;
     }
     asked.set(l.leadId, k);
-    const t = l.queuedAt ? new Date(l.queuedAt).toISOString() : "9999";
-    order.set(l.leadId, `${t}|${l.leadId}`);
   }
   if (!asked.size) return out;
   const keys = [...new Set(asked.values())];
-  const holders = await sql<{ key: string; id: string; going: boolean }>`
-    select distinct lower(btrim(e.v)) as key, l.id::text as id,
-           exists (select 1 from outreach_dispatch d where d.lead_id = l.id and d.status in ('queued', 'sent')) as going
+  const holders = await sql<{ key: string; id: string }>`
+    select distinct lower(btrim(e.v)) as key, l.id::text as id
       from lead l
       cross join lateral (
         select l.raw->>'email' as v
@@ -218,24 +213,52 @@ export async function emailHoldsFor(
       ) e
      where l.lifecycle_status not in (${sql.join([...INACTIVE])})
        and lower(btrim(e.v)) in (${sql.join(keys)})`.execute(db);
-  const byKey = new Map<string, Map<string, boolean>>();
-  for (const h of holders.rows) {
-    const m = byKey.get(h.key) ?? byKey.set(h.key, new Map()).get(h.key)!;
-    m.set(h.id, m.get(h.id) === true || h.going === true);
+  const groupIds = new Map<string, Set<string>>();
+  for (const h of holders.rows) (groupIds.get(h.key) ?? groupIds.set(h.key, new Set()).get(h.key)!).add(h.id);
+  const shared = [...groupIds.values()].filter((g) => g.size > 1);
+  const states = await twinStates([...new Set(shared.flatMap((g) => [...g]))]);
+  const byKey = new Map<string, Map<string, TwinState>>();
+  for (const [k, g] of groupIds) {
+    if (g.size < 2) continue;
+    byKey.set(k, new Map([...g].map((id) => [id, states.get(id) ?? { going: false, order: `9999|${id}` }])));
   }
-  for (const [id, why] of decideSharedEmailHolds(asked, order, byKey)) out.set(id, why);
+  for (const [id, why] of decideSharedEmailHolds(asked, byKey)) out.set(id, why);
   return out;
+}
+
+/** One holder of a shared address: already contacted / on its way, and its place in the queue. */
+export interface TwinState {
+  /** A queued or sent dispatch row, or a prospect with a sent mail — this member IS the outreach. */
+  readonly going: boolean;
+  /** Its earliest (non-cancelled) dispatch queue time, then its id — "9999|id" when it has none. */
+  readonly order: string;
+}
+
+const byOrder = (st: ReadonlyMap<string, TwinState>) => (a: string, b: string): number =>
+  (st.get(a)?.order ?? `9999|${a}`).localeCompare(st.get(b)?.order ?? `9999|${b}`);
+
+/**
+ * ONE OWNER, ONE OUTREACH (coordinator 2026-10-09 / 2026-11-29): of a small group of leads on one
+ * address, the member that gets the outreach. The one already going (first by queue order when
+ * several), else the first of `candidates` (the page's offer) — or of the whole group when no
+ * candidate is named (a send with no page behind it). Pure; the page and the send gate share it.
+ */
+export function pickTwinKeeper(states: ReadonlyMap<string, TwinState>, candidates?: readonly string[]): string | undefined {
+  const ids = [...states.keys()];
+  const going = ids.filter((id) => states.get(id)?.going).sort(byOrder(states));
+  if (going.length) return going[0];
+  const pool = candidates?.length ? [...candidates] : ids;
+  return pool.sort(byOrder(states))[0];
 }
 
 /**
  * The grouping decision of emailHoldsFor, pure (the guard and the prod measurement run it on
- * real rows). `asked`: page lead → its address key; `order`: page lead → sort key; `byKey`:
- * address key → every active holder → whether it is already going (queued / sent dispatch).
+ * real rows). `asked`: page lead → its address key; `byKey`: address key → every active holder →
+ * its TwinState. A page lead missing from its group's states counts as not going, unqueued.
  */
 export function decideSharedEmailHolds(
   asked: ReadonlyMap<string, string>,
-  order: ReadonlyMap<string, string>,
-  byKey: ReadonlyMap<string, ReadonlyMap<string, boolean>>,
+  byKey: ReadonlyMap<string, ReadonlyMap<string, TwinState>>,
 ): Map<string, string> {
   const out = new Map<string, string>();
   for (const [k, members] of byKey) {
@@ -248,12 +271,33 @@ export function decideSharedEmailHolds(
       }
       continue;
     }
-    const going = [...members].find(([, g]) => g)?.[0];
-    const keep = going ?? [...onPage].sort((a, b) => (order.get(a) ?? a).localeCompare(order.get(b) ?? b))[0];
+    const keep = pickTwinKeeper(members, onPage);
     for (const id of onPage) {
       if (id !== keep) out.set(id, `TARTVA iker: ez az e-mail-cím (${k}) egy gazda több szállásáé — egy megkeresés megy`);
     }
   }
+  return out;
+}
+
+/** The TwinState of each lead (one query). */
+export async function twinStates(
+  ids: readonly string[],
+  q: Pick<typeof db, "selectFrom"> = db,
+): Promise<Map<string, TwinState>> {
+  const out = new Map<string, TwinState>();
+  if (!ids.length) return out;
+  const rows = await q
+    .selectFrom("lead as l")
+    .select([
+      sql<string>`l.id::text`.as("id"),
+      sql<boolean>`(exists (select 1 from outreach_dispatch d where d.lead_id = l.id and d.status in ('queued', 'sent'))
+                  or exists (select 1 from prospect p where p.lead_id = l.id and (p.sent_at is not null or p.email_sent_at is not null)))`.as("going"),
+      sql<string | null>`(select to_char(min(d.queued_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') from outreach_dispatch d
+                          where d.lead_id = l.id and d.status <> 'cancelled')`.as("first_q"),
+    ])
+    .where(sql<boolean>`l.id::text in (${sql.join([...ids])})`)
+    .execute();
+  for (const r of rows) out.set(r.id, { going: r.going === true, order: `${r.first_q ?? "9999"}|${r.id}` });
   return out;
 }
 
@@ -285,6 +329,20 @@ export async function sharedContactBlocks(
     return (
       `ez a ${what} (${value}) további ${others.length} szálláson is szerepel — közvetítő vagy iroda címe, ` +
       `nem a szállás saját elérhetősége. Add meg a lead saját elérhetőségét a Begyűjtött adatok panelen.`
+    );
+  }
+  // ONE OWNER, ONE OUTREACH (coordinator 2026-11-29: „a küldés-kapu UGYANAZT a »csoportból egy«
+  // döntést használja”): an e-mail address on a small group of leads is one owner's several
+  // lodgings — the group's keeper (pickTwinKeeper, the very choice the approval page offers) is
+  // sent without a same_owner ruling, every other member never. The agency case is above.
+  if (kind === "email") {
+    const st = await twinStates([leadId, ...others.map((o) => o.id)]);
+    const keeper = pickTwinKeeper(st);
+    if (keeper === leadId) return null;
+    const k = others.find((o) => o.id === keeper);
+    return (
+      `TARTVA iker: ez az e-mail-cím (${value}) egy gazda több szállásáé — egy megkeresés megy, ` +
+      `azt ${k ? (k.city ? `${k.name} (${k.city})` : k.name) : "egy másik szállás"} kapja.`
     );
   }
   const names = others

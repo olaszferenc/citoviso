@@ -29,7 +29,7 @@ import { readFileSync } from "node:fs";
 import { foreignMailboxReason } from "../src/scraper/foreignMailbox.js";
 import { checkLeadContact } from "../src/console/leadContactRules.js";
 import { isCorroboratedEmail } from "../src/scraper/enrichWebSearch.js";
-import { decideSharedEmailHolds } from "../src/outreach/sharedContactGate.js";
+import { decideSharedEmailHolds, pickTwinKeeper, type TwinState } from "../src/outreach/sharedContactGate.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
@@ -86,20 +86,26 @@ if (!isCorroboratedEmail("info@pelsowellness.hu", { name: "Pelso Wellness Hotel"
 
 // 6. ONE OWNER, ONE OUTREACH (coordinator 2026-11-29: the first version hid BOTH halves of
 //    Apartmani Zora / Villa Lozica / Škarpa): a twin pair on the page keeps exactly one (the first
-//    by queue time), a pair whose other half is already going keeps none, an agency's address
-//    (≥ 7 holders, info@prominens.hr on 9) keeps none.
+//    by queue order), a pair whose other half is already going keeps none, an agency's address
+//    (≥ 7 holders, info@prominens.hr on 9) keeps none — and the send gate picks the SAME keeper.
 {
+  const st = (going: boolean, order: string): TwinState => ({ going, order });
   const asked = new Map([["zora-a", "z@x.hr"], ["zora-b", "z@x.hr"], ["lozica-a", "l@x.hr"], ["agency-1", "info@prominens.hr"], ["agency-2", "info@prominens.hr"]]);
-  const order = new Map([["zora-a", "2026-11-28|zora-a"], ["zora-b", "2026-11-27|zora-b"], ["lozica-a", "x|lozica-a"], ["agency-1", "a"], ["agency-2", "b"]]);
-  const byKey = new Map<string, Map<string, boolean>>([
-    ["z@x.hr", new Map([["zora-a", false], ["zora-b", false]])],
-    ["l@x.hr", new Map([["lozica-a", false], ["lozica-sent", true]])],
-    ["info@prominens.hr", new Map(Array.from({ length: 9 }, (_, i) => [`agency-${i + 1}`, false] as [string, boolean]))],
+  const zora = new Map([["zora-a", st(false, "2026-11-28|zora-a")], ["zora-b", st(false, "2026-11-27|zora-b")]]);
+  const byKey = new Map<string, Map<string, TwinState>>([
+    ["z@x.hr", zora],
+    ["l@x.hr", new Map([["lozica-a", st(false, "2026-11-20|lozica-a")], ["lozica-sent", st(true, "2026-11-25|lozica-sent")]])],
+    ["info@prominens.hr", new Map(Array.from({ length: 9 }, (_, i) => [`agency-${i + 1}`, st(false, `a${i}`)] as [string, TwinState]))],
   ]);
-  const h = decideSharedEmailHolds(asked, order, byKey);
+  const h = decideSharedEmailHolds(asked, byKey);
   if (h.has("zora-b") || !h.has("zora-a")) fails.push("ikerpár: nem pontosan az első (sorba-állítás szerint) maradt a lapon");
   if (!h.has("lozica-a")) fails.push("ikerpár: a már kiment társ mellett a másik is a lapon maradt");
   if (!h.has("agency-1") || !h.has("agency-2")) fails.push("ügynökség-cím (9 lead): a lapon maradt");
+  // The send gate after the owner's „Mehet" on the kept one: its row is queued → it is the keeper.
+  const afterMehet = new Map([["zora-a", st(false, "2026-11-28|zora-a")], ["zora-b", st(true, "2026-11-27|zora-b")]]);
+  if (pickTwinKeeper(afterMehet) !== "zora-b") fails.push("küldés-kapu: a lapon meghagyott tag Mehet után nem mehet ki");
+  if (pickTwinKeeper(afterMehet) === "zora-a") fails.push("küldés-kapu: a TARTVA iker is kimehetne");
+  if (pickTwinKeeper(zora) !== "zora-b") fails.push("küldés-kapu: lap nélkül sem a sorban első a kiválasztott");
 }
 
 const gate = readFileSync(`${ROOT}src/outreach/sharedContactGate.ts`, "utf8");
