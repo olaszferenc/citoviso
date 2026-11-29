@@ -30,9 +30,22 @@ import { classifyPhotoBuffer, clipImageEmbedding, peopleMass, PEOPLE_OFF_PAGE, p
 import LABELS from "./townPickLabels.json" with { type: "json" };
 import { judgeTownCandidates, type JudgeItem, type JudgeVerdict } from "./townJudge.js";
 import { personNamedTitle, townHeroRefusal } from "./townCurated.js";
+import { framedPicture, heroCrops, heroFocus } from "./heroCrop.js";
 
 /** Bump when the labels, the rules or the thresholds change: the send gate refuses an older pick. */
 export const TOWN_PICK_VERSION = 6;
+/**
+ * THE CROP RULES (2026-11-29, brief hr-telepuleskep-minoseg — Makarska's hero showed the Biokovo rock face), stored with
+ * the set (stats.rules): the judge rules on the HERO CROP a guest sees (heroCrop.ts — wide desktop band + phone screen, at
+ * the focus point that shows the most of the place, kept as focusX / focusY and used by the page), with the place's
+ * character (coast / mountains / city / countryside) in the criteria; never a framed picture; the landscape around
+ * ≤ 15 km, the region ≤ 60 km.
+ * ⛔ NOT a TOWN_PICK_VERSION bump: the send gate refuses an older version, and 4 019 waiting HU rows (+ 52 HR, measured
+ * 11-29 on prod) carry a v6 town hero — a bump would strand them all at once. An older set stays valid; the chain upgrades
+ * the sets of the waiting plans town by town (scripts/town-photo-gather.mts --upgrade) and marks those plans for the
+ * re-pick (mock_artifact.inputs.townRepickDue → mockRefresh), so a bad crop is replaced, a good page is not held.
+ */
+export const TOWN_PICK_RULES = 7;
 /** The approved threshold variant (owner 2026-11-25: „Laza” + the second round). */
 export const TOWN_PICK_THRESHOLD = "laza";
 const T_MIN = 0.5;
@@ -46,6 +59,12 @@ const HERO_MIN_RATIO = 1.3;
 const GALLERY_MIN_W = 1200;
 const GALLERY_MIN_RATIO = 1.2;
 const TOWN_MAX_KM = 15;
+/** Crop rules (TOWN_PICK_RULES 7): a landscape „around” the town is taken within this distance of it (measured 11-29: the hero of Uble (Lastovo)
+ *  was Smokvica on Korčula, 20.7 km across the sea; Pasadur's a framed Zavalatica, 18.7 km). */
+export const LAND_MAX_KM = 15;
+/** Crop rules: a region picture WITH a coordinate is taken within this distance (Okrug Donji's hero was Baška on Krk, 200 km —
+ *  a beach category under a namesake of the region's place). Without a coordinate the region item still vouches. */
+export const REGION_MAX_KM = 60;
 const WIKIDATA_MAX_KM = 25;
 export const HEROES_MAX = 6;
 export const HEROES_WANT = 3;
@@ -76,6 +95,9 @@ export interface TownPick {
   readonly heroOk: boolean;
   /** v6: the final judge's verdict on this picture (media/townJudge.ts), when it was judged. */
   readonly judge?: { readonly verdict: JudgeVerdict; readonly reason: string };
+  /** Crop rules: the hero crop's focus point (CSS object-position x / y, 0–100; heroCrop.heroFocus) — the crop the judge saw. */
+  readonly focusX?: number;
+  readonly focusY?: number;
 }
 
 export interface TownPickInput {
@@ -89,6 +111,8 @@ export interface TownPickInput {
 }
 
 export interface TownPickStats {
+  /** The crop rules the set was judged under (TOWN_PICK_RULES; absent = before 2026-11-29, the whole picture). */
+  rules?: number;
   apiCalls: number;
   bytes: number;
   clipRuns: number;
@@ -402,7 +426,7 @@ export async function judgeTownPicture(
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 class Net {
-  readonly stats: TownPickStats = { apiCalls: 0, bytes: 0, clipRuns: 0, candidates: 0, seconds: 0, rejected: {} };
+  readonly stats: TownPickStats = { rules: TOWN_PICK_RULES, apiCalls: 0, bytes: 0, clipRuns: 0, candidates: 0, seconds: 0, rejected: {} };
 
   async json(url: string): Promise<any> {
     for (let i = 0; i < 4; i++) {
@@ -799,7 +823,7 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
   if (!photoKindAvailable()) throw new Error("a képfelismerő modell hiányzik ezen a gépen — a településkép nem választható");
   const t0 = Date.now();
   const net = new Net();
-  const accepted: { c: Cand; s: TownScores; rank: number; km?: number; dhash?: string; buf: Buffer; verdict?: JudgeItem }[] = [];
+  const accepted: { c: Cand; s: TownScores; rank: number; km?: number; dhash?: string; buf: Buffer; verdict?: JudgeItem; focus?: { fx: number; fy: number } }[] = [];
   const seen = new Set<string>();
 
   const judge = async (cands: Cand[], max: number): Promise<void> => {
@@ -819,6 +843,11 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
           net.reject("letöltés sikertelen");
           continue;
         }
+        // Crop rules: a passe-partout / scanned margin is no hero and no gallery picture (heroCrop.framedPicture)
+        if (await framedPicture(b)) {
+          net.reject("keretezett kép");
+          continue;
+        }
         const emb = await clipImageEmbedding(b);
         net.stats.clipRuns++;
         if (!emb) {
@@ -827,7 +856,8 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
         }
         const s = scoreTownEmbedding(emb);
         const km = c.lat !== undefined && c.lon !== undefined ? +kmBetween(t, { lat: c.lat, lon: c.lon }).toFixed(1) : undefined;
-        const why = townVerdict(s, c.tier, km);
+        const far = c.tier === "land" && km !== undefined && km > LAND_MAX_KM ? `a környék tája túl messze: ${km.toFixed(1)} km` : c.tier === "region" && km !== undefined && km > REGION_MAX_KM ? `a régió képe túl messze: ${km.toFixed(1)} km` : null;
+        const why = far ?? townVerdict(s, c.tier, km);
         if (why) {
           net.reject(why);
           continue;
@@ -889,7 +919,7 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     }
     if (own) continue;
     const asLand: Cand = { ...a.c, tier: "land" };
-    const why = townVerdict(a.s, "land", a.km);
+    const why = a.km !== undefined && a.km > LAND_MAX_KM ? "messze" : townVerdict(a.s, "land", a.km);
     if (why) {
       net.reject("másik település képe");
       accepted.splice(i, 1);
@@ -994,6 +1024,9 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
   // v6 THE FINAL JUDGE (media/townJudge.ts, coordinator 2026-11-25): CLIP pre-filters, a subscription `claude -p`
   // image verdict decides — tier by tier (the town, then the landscape around, then the region), the CLIP top 6 of
   // a tier in ONE call. Only „jó” may open a page; no „jó” in any tier → no hero → the lead gets no letter.
+  // Crop rules: the place's character (coast / mountains / city / countryside) goes into the judge's criteria — it is known
+  // before the judge now (Overpass / Wikidata, the same rule as before).
+  const style = await styleOf(net, t, wd?.it, accepted);
   const judged = new Set<TownTier>();
   // v7: the town's relief, asked once when a hero pool is first judged (townIsFlat).
   let flat: boolean | null | undefined;
@@ -1016,7 +1049,23 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     if (!pool.length || judged.has(tier)) return pool.filter((a) => a.verdict?.verdict === "jó");
     judged.add(tier);
     const note = tier === "town" ? "A képek a település saját képei." : tier === "land" ? "A képek a település KÖRNYÉKÉNEK tájképei (a lapon „a környék tája” felirattal jelennek meg)." : "A képek a település RÉGIÓJÁNAK tájképei.";
-    const r = await judgeTownCandidates(t.city, t.country, note, pool.map((a, i) => ({ id: `k${i + 1}`, buf: a.buf, title: a.c.title })));
+    // CROP RULES — THE CROP THE GUEST SEES (heroCrop.ts): each candidate at its best focus point, as the wide desktop band and
+    // the phone screen, from the 960 px file (the 330 px thumbnail is too small for a phone crop); the judge rules on
+    // these two crops. A file that does not download keeps the whole thumbnail (judged as before, default focus).
+    const items: { id: string; buf: Buffer; title: string; crops?: { wide: Buffer; phone: Buffer } }[] = [];
+    for (let i = 0; i < pool.length; i++) {
+      const a = pool[i]!;
+      const big = await net.buf(a.c.thumb330.replace(/\/330px-/, "/960px-"));
+      const f = big ? await heroFocus(big, a.c.tier).catch(() => null) : null;
+      if (big && f) {
+        a.focus = { fx: f.fx, fy: f.fy };
+        const crops = await heroCrops(big, f.fx, f.fy).catch(() => null);
+        items.push({ id: `k${i + 1}`, buf: a.buf, title: a.c.title, ...(crops ? { crops } : {}) });
+      } else {
+        items.push({ id: `k${i + 1}`, buf: a.buf, title: a.c.title });
+      }
+    }
+    const r = await judgeTownCandidates(t.city, t.country, note, items, style);
     net.stats.judgeCostUsd = +((net.stats.judgeCostUsd ?? 0) + r.costUsd).toFixed(4);
     net.stats.judgeCalls = (net.stats.judgeCalls ?? 0) + 1;
     if (r.error) net.stats.judgeError = r.error;
@@ -1053,6 +1102,7 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     ...(a.dhash ? { dhash: a.dhash } : {}),
     heroOk: hero && a.verdict?.verdict === "jó",
     ...(a.verdict ? { judge: { verdict: a.verdict.verdict, reason: a.verdict.reason.slice(0, 200) } } : {}),
+    ...(a.focus ? { focusX: a.focus.fx, focusY: a.focus.fy } : {}),
   });
 
   // v7: a picture whose main subject is a person (the people detector, photoKind.peopleMass) never stands for the
@@ -1124,7 +1174,6 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     if (!added) break;
   }
 
-  const style = await styleOf(net, t, wd?.it, accepted);
   net.stats.seconds = Math.round((Date.now() - t0) / 1000);
   return {
     tier: heroes[0]?.c.tier ?? "none",

@@ -14,6 +14,7 @@ import { mkdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
+import type { TownStyle } from "./townPick.js";
 
 export type JudgeVerdict = "jó" | "gyenge" | "rossz";
 
@@ -59,6 +60,32 @@ Minden képről dönts: „jó”, „gyenge” vagy „rossz”.
 
 Ha bizonytalan vagy a „jó” és a „gyenge” között, a válasz „gyenge”.`;
 
+/**
+ * v7 (2026-11-29, brief hr-telepuleskep-minoseg): the judge rules on the HERO CROP — what a guest sees on the page — not on
+ * the whole file (Makarska: a good harbour picture whose page crop was the Biokovo rock face). General, never a town.
+ */
+const CROP_RULE = `A nyitókép a lapon VÁGVA jelenik meg. Minden jelöltnél két vágatot kapsz: „asztali” (széles sáv) és „mobil” (álló képernyő).
+Az ítélet a VÁGATOKRA szól, nem az eredeti fájlra: mindkettőben látszania kell a helynek.
+- Ha bármelyik vágatban a hely nem ismerhető fel — szinte csak sziklafal, hegyoldal, ég, víztükör, erdő, növényzet vagy előtér, a település csak egy keskeny csík vagy hiányzik —, az „gyenge”.
+- A vágat alsó harmadára a lap címe és sötét átmenet kerül: ami a helyet mutatja, az a vágat felső kétharmadában is látsszon.
+- Kép széle, keret, paszpartu vagy belelógó tárgy (vitorla, ág, ujj) a vágatban: „rossz”.`;
+
+/**
+ * v7: what is CHARACTERISTIC of a place of this kind (the town's style, picked from its own data: an OSM coastline or a sea
+ * on Wikidata → coast; ≥ 600 m → mountains; ≥ 20 000 people → city; else countryside). Country-agnostic: the kind of place
+ * decides, not its country.
+ */
+export const STYLE_CHARACTER: Readonly<Record<TownStyle, string>> = {
+  mediterranean:
+    "TENGERPARTI település. Jellemző kép: a tenger, a part, a strand, a kikötő vagy a sétány a településsel együtt, az óváros, a település a tenger felől. Ha a vágatban csak a hegy, a sziklafal vagy a puszta part látszik a település nélkül, az „gyenge”; a település nélküli tengerpart, öböl vagy szikla csak a KÖRNYÉK tájaként lehet „jó”.",
+  alpine:
+    "HEGYVIDÉKI település. Jellemző kép: a település a hegyek között, a völgy, a hegyi panoráma a településsel, a jellegzetes hegyi táj. Csupasz sziklafal, erdő vagy ég a település nélkül „gyenge”.",
+  urban:
+    "VÁROS. Jellemző kép: a belváros, a főtér, a jellegzetes utca vagy épületegyüttes a környezetével, a folyópart vagy a városkép. Panelházak, forgalmas út, külvárosi látkép „gyenge”.",
+  rural:
+    "Vidéki település. Jellemző kép: a falu vagy kisváros látképe, a templom a környezetével, a főutca, a tó vagy folyó partja a településsel, a jellegzetes vidéki táj (szőlőhegy, dombok a faluval). Jellegtelen erdő, rét, szántó vagy ég a település nélkül „gyenge”.",
+};
+
 const SCHEMA = JSON.stringify({
   type: "object",
   additionalProperties: false,
@@ -85,26 +112,31 @@ export function townJudgeAvailable(): boolean {
   return process.env.TOWN_JUDGE_OFF !== "1";
 }
 
-async function imageBlock(buf: Buffer): Promise<{ type: "image"; source: { type: "base64"; media_type: "image/jpeg"; data: string } }> {
-  const jpg = await sharp(buf).rotate().resize({ width: THUMB_SIDE, height: THUMB_SIDE, fit: "inside" }).jpeg({ quality: 85 }).toBuffer();
+async function imageBlock(buf: Buffer, side = THUMB_SIDE): Promise<{ type: "image"; source: { type: "base64"; media_type: "image/jpeg"; data: string } }> {
+  const jpg = await sharp(buf).rotate().resize({ width: side, height: side, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
   return { type: "image", source: { type: "base64", media_type: "image/jpeg", data: jpg.toString("base64") } };
 }
 
 /**
  * Judge up to 6 candidate pictures of `town` in one subscription call. `candidates[].buf` is the picture (any size);
- * the ids come back in the verdicts. Never throws: a failure is an `error` with no items.
+ * `crops` (v7) are its two hero crops — when given, the judge sees THEM instead of the whole picture. `style` (v7) adds
+ * what is characteristic of such a place. The ids come back in the verdicts. Never throws: a failure is an `error`.
  */
 export async function judgeTownCandidates(
   town: string,
   country: string,
   tierNote: string,
-  candidates: readonly { id: string; buf: Buffer; title: string }[],
+  candidates: readonly { id: string; buf: Buffer; title: string; crops?: { wide: Buffer; phone: Buffer } }[],
+  style?: TownStyle,
 ): Promise<JudgeResult> {
   const t0 = Date.now();
   if (!candidates.length) return { items: [], costUsd: 0, seconds: 0 };
   if (!townJudgeAvailable()) return { items: [], costUsd: 0, seconds: 0, error: "a képes bíró ki van kapcsolva" };
+  const cropped = candidates.some((c) => c.crops);
   const parts: unknown[] = [
     { type: "text", text: CRITERIA },
+    ...(cropped ? [{ type: "text", text: CROP_RULE }] : []),
+    ...(style ? [{ type: "text", text: `A hely jellege: ${STYLE_CHARACTER[style]}` }] : []),
     {
       type: "text",
       text:
@@ -116,7 +148,12 @@ export async function judgeTownCandidates(
   for (const c of candidates) {
     parts.push({ type: "text", text: `<adat kep="${c.id}">Fájlcím: ${c.title.replace(/[<>]/g, " ").slice(0, 160)}</adat>` });
     try {
-      parts.push(await imageBlock(c.buf));
+      if (c.crops) {
+        parts.push({ type: "text", text: `${c.id} — asztali vágat:` }, await imageBlock(c.crops.wide, 768));
+        parts.push({ type: "text", text: `${c.id} — mobil vágat:` }, await imageBlock(c.crops.phone, 512));
+      } else {
+        parts.push(await imageBlock(c.buf));
+      }
     } catch {
       parts.push({ type: "text", text: `(a ${c.id} kép nem olvasható)` });
     }

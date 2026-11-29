@@ -71,6 +71,7 @@ import {
   type ArtTemplate,
   galleryPhotos,
   fitsSlot,
+  heroFocusVars,
 } from "../templateKit.js";
 
 const ARROW = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>`;
@@ -271,7 +272,7 @@ p{margin:0 0 1em}
 /* ── hero: full screen, the gate opens on load ── */
 .ko-hero{position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:flex-end;min-height:100svh;overflow:hidden}
 .ko-hero-bg{position:absolute;inset:0;z-index:-2;background:var(--cit-surface)}
-.ko-hero-bg img{width:100%;height:100%;object-fit:cover;object-position:var(--cit-hero-fx,50%) 35%}
+.ko-hero-bg img{width:100%;height:100%;object-fit:cover;object-position:var(--cit-hero-fx,50%) var(--cit-hero-fy,35%)}
 .ko-gate{display:none}
 .ko-leaf{position:relative;width:50.15%;height:100%;overflow:hidden;background:var(--cit-bg)}
 .ko-leaf img{position:absolute;top:0;width:200%;height:100%;max-width:none;object-fit:cover}
@@ -593,7 +594,7 @@ function renderGate(recipe: Recipe, data: SiteData, phase: RenderPhase): string 
   const heroBlock = `<section class="ko-hero" id="top">
     <div class="ko-hero-bg">${
       hero
-        ? `<img${depthHeroAttr(data, hero.url, { delayMs: GATE_SETTLE_MS })} src="${esc(hero.url)}" alt="${esc(hero.alt || data.name)}" fetchpriority="high" loading="eager">`
+        ? `<img${depthHeroAttr(data, hero.url, { delayMs: GATE_SETTLE_MS })}${heroFocusVars(hero) ? ` style="${heroFocusVars(hero).slice(1)}"` : ""} src="${esc(hero.url)}" alt="${esc(hero.alt || data.name)}" fetchpriority="high" loading="eager">`
         : photoFill(data.name)
     }</div>
     ${gateHtml}

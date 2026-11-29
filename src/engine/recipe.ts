@@ -131,6 +131,8 @@ export interface Photo {
   readonly lounge?: boolean;
   /** Portrait-crop focus (0–100, background-position x %), the hero only (photoKind.photoFocusX). */
   readonly focusX?: number;
+  /** Vertical crop focus (0–100, object-position y %), the hero only — a town hero's (media/heroCrop.ts). Absent = 35 %. */
+  readonly focusY?: number;
   /** The local classifier's best label (photoCurate): feature rows match it to their text. */
   readonly kindLabel?: string;
   /**
@@ -174,6 +176,9 @@ export interface TownPhoto {
     readonly score?: number;
     readonly km?: number;
   };
+  /** The hero crop's focus point the picker's judge saw (object-position x / y, 0–100; media/heroCrop.ts, pick v7). */
+  readonly focusX?: number;
+  readonly focusY?: number;
 }
 
 /** One amenity ON a unit: the owner's stored label plus the catalogue's icon markup. */

@@ -695,6 +695,16 @@ export function heroPhoto(d: SiteData): Photo | undefined {
 }
 
 /**
+ * The hero's focus point as CSS custom properties (leading `;`, or ""): `--cit-hero-fx` (photoKind.photoFocusX, the phone
+ * crop) and `--cit-hero-fy` (a town hero's vertical crop, media/heroCrop.ts — the crop the picker's judge saw). The hero
+ * rules read them as `object-position: var(--cit-hero-fx,50%) var(--cit-hero-fy,35%)`.
+ */
+export function heroFocusVars(p: Pick<Photo, "focusX" | "focusY"> | undefined): string {
+  const ok = (v: unknown): v is number => typeof v === "number" && v >= 0 && v <= 100;
+  return `${ok(p?.focusX) ? `;--cit-hero-fx:${Math.round(p.focusX)}%` : ""}${ok(p?.focusY) ? `;--cit-hero-fy:${Math.round(p.focusY)}%` : ""}`;
+}
+
+/**
  * The gallery's photo ORDER (owner ruling 2026-09-29, contract:
  * assets/design-refs/tenant-site/gallery-cap/): „a még nem látott képekkel induljon a
  * galéria” — the photos the page does NOT already show elsewhere come first, in the

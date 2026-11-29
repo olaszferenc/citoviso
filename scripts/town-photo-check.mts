@@ -161,10 +161,47 @@ check("render-kapu: a település-hero a választó szabályával újraítélve"
 check("render: minden mintakép „MINTA” jelölést kap", /data-cit-sample="1"/.test(src("src/engine/render.ts")) && /T\(data, "MINTA"\)/.test(src("src/engine/render.ts")));
 check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/media/townPhotoSet.ts")) && /hasEmail/.test(src("src/generator/townHero.ts")));
 
-// ── ⑤ the chain step reads what the chain passes (coordinator 2026-11-29: „0 település” every run) ──
+// ── ⑤ the hero crop (brief hr-telepuleskep-minoseg, 2026-11-29: Makarska's crop was the Biokovo rock face) ──
 {
-  const g = src("scripts/town-photo-gather.mts");
+  const { heroCropRect, HERO_VIEWS, framedPicture, windowScore, DEFAULT_FOCUS_Y } = await import("../src/media/heroCrop.js");
+  const { heroFocusVars } = await import("../src/engine/templateKit.js");
+  const sharp = (await import("sharp")).default;
+  const [wide, phone] = HERO_VIEWS;
+  // a 3:2 picture in the wide desktop band: the full width, ~0.52 of the height (the 118 % box, 9 % above the frame)
+  const w0 = heroCropRect(960, 640, wide!, 50, DEFAULT_FOCUS_Y);
+  check("vágat: széles sáv = teljes szélesség, a magasság töredéke", w0.width === 960 && w0.height < 400 && w0.top > 0);
+  const wBottom = heroCropRect(960, 640, wide!, 50, 100);
+  check("vágat: fy=100 a kép aljáig ér (a város a hegy alatt)", wBottom.top + wBottom.height >= 600 && wBottom.top > w0.top);
+  const p0 = heroCropRect(960, 640, phone!, 50, 35);
+  const pRight = heroCropRect(960, 640, phone!, 100, 35);
+  check("vágat: mobil = teljes magasság, keskeny oszlop, fx szerint mozog", p0.height === 640 && p0.width < 320 && pRight.left + pRight.width === 960);
+  check("fókusz: a lap CSS-változói (fx és fy)", heroFocusVars({ focusX: 80, focusY: 100 }) === ";--cit-hero-fx:80%;--cit-hero-fy:100%" && heroFocusVars({}) === "" && heroFocusVars({ focusY: 140 }) === "");
+  for (const t of ["src/engine/templates/wordmarkGrow.ts", "src/engine/templates/gateOpening.ts", "src/engine/templates/parallax.ts"]) {
+    check(`fókusz: ${t.split("/").pop()} a függőleges fókuszt is olvassa`, src(t).includes("var(--cit-hero-fy,35%)") && src(t).includes("heroFocusVars("));
+  }
+  check("fókusz: a mélység-hero ugyanott vág (--cit-hero-fy)", src("src/engine/depthHero.ts").includes("--cit-hero-fy"));
+  check("fókusz: a település-hero a vágatot viszi a lapra", /focusY: t\.focusY/.test(src("src/engine/render.ts")) && /focusY: p\.focusY/.test(src("src/media/townPhotoSet.ts")));
+  // window score: the place beats a frame of rock / sky
+  const town = S({ town: 0.8, land: 0.1, bad: 0.02 }, { skyfill: 0.9, view: 0.9 });
+  const rock = S({ town: 0.1, land: 0.8, bad: 0.02 }, { skyfill: 0.9, view: 0.8 });
+  check("vágat-pont: a település a sziklafal előtt (település-kép)", windowScore(town, "town") > windowScore(rock, "town"));
+  // a passe-partout: a white margin around a picture
+  const inner = await sharp({ create: { width: 360, height: 240, channels: 3, background: { r: 40, g: 110, b: 170 } } }).png().toBuffer();
+  const noisy = await sharp(inner).composite([{ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240"><rect x="40" y="40" width="120" height="90" fill="#c84"/><rect x="200" y="120" width="100" height="80" fill="#2a2"/></svg>`) }]).png().toBuffer();
+  const framed = await sharp({ create: { width: 400, height: 280, channels: 3, background: "#fff" } }).composite([{ input: noisy, left: 20, top: 20 }]).jpeg().toBuffer();
+  check("keret: paszpartus kép → keretezett", await framedPicture(framed));
+  check("keret: keret nélküli kép → nem keretezett", !(await framedPicture(await sharp(noisy).jpeg().toBuffer())));
   const pick = src("src/media/townPick.ts");
+  check("választó: keretezett kép ki", /framedPicture\(b\)/.test(pick) && /keretezett kép/.test(pick));
+  check("választó: a környék ≤ 15 km, a régió ≤ 60 km", /LAND_MAX_KM = 15/.test(pick) && /REGION_MAX_KM = 60/.test(pick) && /km > LAND_MAX_KM/.test(pick) && /km > REGION_MAX_KM/.test(pick));
+  check("választó: a bíró a vágatokat kapja + a hely jellegét", /heroCrops\(big, f\.fx, f\.fy\)/.test(pick) && /judgeTownCandidates\(t\.city, t\.country, note, items, style\)/.test(pick));
+  const judge = src("src/media/townJudge.ts");
+  check("bíró: vágat-szabály + jelleg minden stílusra", /CROP_RULE/.test(judge) && /asztali vágat/.test(judge) && /mobil vágat/.test(judge) && /mediterranean:/.test(judge) && /alpine:/.test(judge) && /urban:/.test(judge) && /rural:/.test(judge));
+  check("választó: a verzió marad (a kapu nem állítja meg a várakozó lapokat), a szabály a készletben", /TOWN_PICK_VERSION = 6;/.test(pick) && /rules: TOWN_PICK_RULES/.test(pick));
+  const mr = src("src/generator/mockRefresh.ts");
+  check("frissítés: a felújított település tervei újraválasztanak, a rossz hero lekerül", /townRepickDue/.test(mr) && /else if \(due\)/.test(mr) && /townRepickDue: undefined/.test(mr) && /alt\.townRepickDue/.test(mr));
+  const g = src("scripts/town-photo-gather.mts");
+  check("lánc: --upgrade a várakozó tervek településeit választja újra és jelöli", /--upgrade/.test(g) && /stats->>'rules'/.test(g) && /townRepickDue/.test(g));
   check("lánc: a gyűjtő a MÉRT képszámot nézi (mint a kapu és a fo-cand), a néma kimaradás riaszt", /usablePhotos'->'n'/.test(g) && /usablePhotos'->>'n'/.test(src("src/outreach/mockPhotoGate.ts")) && /RIASZTÁS: a lánc/.test(g));
   check("forrás-kiesés ≠ „nincs jó kép”: nem mentődik, nem tesz félre", /sourceError/.test(pick) && /r\.stats\.sourceError/.test(g) && /r\.stats\.sourceError\) return null/.test(src("src/media/townPhotoSet.ts")) && /if \(cc\) countryMemo\.set/.test(pick));
 }

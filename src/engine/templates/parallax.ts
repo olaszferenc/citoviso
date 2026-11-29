@@ -15,7 +15,7 @@ import type { Recipe, RenderPhase, SiteData } from "../recipe.js";
 import { headingKey } from "../../text/headingKey.js";
 import { renderSeoHead, seoTitle } from "../seo.js";
 import { renderSkinFontLinks, renderSkinVars, SKINS } from "../skins.js";
-import { accented, allotPhotos, bookingSlot, copyHook, copyOf, ctaLabel, esc, firstSentence, hasBookingSurface, HERO_FIT_CSS, heroFit, highlightHook, honestStarCount, hookPick, mastheadCss, mastheadHtml, MOBCTA_CSS, mobCtaStat, T, type ArtTemplate, type MastheadLink } from "../templateKit.js";
+import { accented, heroFocusVars, allotPhotos, bookingSlot, copyHook, copyOf, ctaLabel, esc, firstSentence, hasBookingSurface, HERO_FIT_CSS, heroFit, highlightHook, honestStarCount, hookPick, mastheadCss, mastheadHtml, MOBCTA_CSS, mobCtaStat, T, type ArtTemplate, type MastheadLink } from "../templateKit.js";
 
 const PARALLAX_CSS = `
   *{margin:0;padding:0;box-sizing:border-box}
@@ -78,7 +78,7 @@ const PARALLAX_CSS = `
   body.cit-tpl-parallax .cit-mast-links{max-width:720px}
 
   /* HERO — masthead contract: copy sits low so the top of the photo belongs to the name */
-  .t-par--hero{align-items:flex-end;background-position:var(--cit-hero-fx,50%) 35%}
+  .t-par--hero{align-items:flex-end;background-position:var(--cit-hero-fx,50%) var(--cit-hero-fy,35%)}
   /* lower band strengthened for legible accent headline on a BRIGHT photo
      (contract: design-refs/engine/hero-contrast, guard: hero-contrast-check) */
   /* lighter upper half (11-26, quality colleague: the chosen wow photo was „erősen sötétítve”) — the copy
@@ -417,8 +417,7 @@ function renderParallax(recipe: Recipe, data: SiteData, phase: RenderPhase): str
   // -- hero panel (photo → fixed bg; none → token gradient) -------------------
   // The portrait crop sits on the photo's focus point (photoKind.photoFocusX, set at curation; 11-26:
   // a centred phone crop cut the chosen wow photo to a shed wall).
-  const fx = data.photos.find((p) => p.url === heroPhoto)?.focusX;
-  const heroFx = typeof fx === "number" && fx >= 0 && fx <= 100 ? `;--cit-hero-fx:${Math.round(fx)}%` : "";
+  const heroFx = heroFocusVars(data.photos.find((p) => p.url === heroPhoto));
   const heroPanelOpen = heroPhoto
     ? `<header class="t-par t-par--hero" id="top"${depthHeroAttr(data, heroPhoto)} style="background-image:url('${esc(heroPhoto)}')${heroFx}">`
     : `<header class="t-par t-par--hero t-par--flat" id="top">`;

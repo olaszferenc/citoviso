@@ -973,7 +973,8 @@ function withTownHero(data: SiteData): SiteData {
   // generator stored a town photo only for a lead with no own photo, so an older mock is unchanged.)
   return {
     ...data,
-    photos: [{ url: t.url, alt: townLabel(data, t), provenance: "generated", subject: "exterior", bedroom: false }, ...data.photos],
+    // the crop the picker's judge ruled on (pick v7, media/heroCrop.ts) — the page covers from the same point
+    photos: [{ url: t.url, alt: townLabel(data, t), provenance: "generated", subject: "exterior", bedroom: false, ...(typeof t.focusX === "number" ? { focusX: t.focusX } : {}), ...(typeof t.focusY === "number" ? { focusY: t.focusY } : {}) }, ...data.photos],
   };
 }
 

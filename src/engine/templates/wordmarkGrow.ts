@@ -34,7 +34,7 @@ import { depthHeroAttr, depthHeroJs } from "../depthHero.js";
 import { renderSeoHead, seoTitle } from "../seo.js";
 import { renderSkinFontLinks, renderSkinVars, SKINS } from "../skins.js";
 import { isStockPhoto } from "../stock.js";
-import { accented, copyHook, highlightHook, hookPick, bookingCardCss, bookingSlot, copyOf, esc, firstSentence, heroPhoto, honestStarCount, photoFill, roomDetails, roomHint, roomsFor, roomShell, T, galleryOrder, galleryPager, hasBookingSurface, type ArtTemplate, galleryPhotos, fitsSlot, heroWordFit } from "../templateKit.js";
+import { accented, heroFocusVars, copyHook, highlightHook, hookPick, bookingCardCss, bookingSlot, copyOf, esc, firstSentence, heroPhoto, honestStarCount, photoFill, roomDetails, roomHint, roomsFor, roomShell, T, galleryOrder, galleryPager, hasBookingSurface, type ArtTemplate, galleryPhotos, fitsSlot, heroWordFit } from "../templateKit.js";
 
 /** A drawn four-point star — the reference's section mark. Inline SVG (§B.4). */
 const SPARK = `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2c.5 5 2.5 7.5 8 8-5.5.5-7.5 3-8 8-.5-5-2.5-7.5-8-8 5.5-.5 7.5-3 8-8Z"/></svg>`;
@@ -120,7 +120,7 @@ section{padding:clamp(70px,10vh,124px) 0}
 
 /* hero */
 .w-hero{position:relative;height:66vh;min-height:420px;overflow:hidden}
-.w-hero img{width:100%;height:118%;object-fit:cover;object-position:var(--cit-hero-fx,50%) 35%;position:absolute;inset:-9% 0}
+.w-hero img{width:100%;height:118%;object-fit:cover;object-position:var(--cit-hero-fx,50%) var(--cit-hero-fy,35%);position:absolute;inset:-9% 0}
 /* Bottom-weighted veil only — the top of the photo stays open (the reference
    keeps its hero bright); the copy gets its floor from the lower gradient. */
 .w-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,
@@ -315,7 +315,7 @@ function renderWordmark(recipe: Recipe, data: SiteData, phase: RenderPhase): str
   </header>`
     : `${nav}
   <header class="w-hero">
-    ${hero ? `<img ${parallax(0.7)} data-cit-hero-img${depthHeroAttr(data, hero.url)} src="${esc(hero.url)}" alt="${esc(hero.alt)}">` : photoFill(data.name)}
+    ${hero ? `<img ${parallax(0.7)} data-cit-hero-img${depthHeroAttr(data, hero.url)}${heroFocusVars(hero) ? ` style="${heroFocusVars(hero).slice(1)}"` : ""} src="${esc(hero.url)}" alt="${esc(hero.alt)}">` : photoFill(data.name)}
     <div class="w-hero-copy cit-words" data-cit-hero-copy ${mo("in", 100)}>
       ${place ? `<div class="w-kick">${esc(place)}</div>` : ""}
       <h1${heroWordFit(data.name)}>${esc(data.name)}</h1>

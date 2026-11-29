@@ -206,6 +206,8 @@ export function townPhotoOf(p: TownPick, set: Pick<TownPhotoSetRow, "city" | "ve
       score: p.score,
       ...(p.km !== undefined ? { km: p.km } : {}),
     },
+    ...(typeof p.focusX === "number" ? { focusX: p.focusX } : {}),
+    ...(typeof p.focusY === "number" ? { focusY: p.focusY } : {}),
   };
 }
 

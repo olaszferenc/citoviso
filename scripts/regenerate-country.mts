@@ -8,7 +8,7 @@
 // town's CURRENT set (townHero.townPhotosForMock), and puts the row back to the quality colleague (QA_WAIT_NOTE) → machine
 // gate → owner's page. So this script:
 //   ① picks AGAIN, on this box (CLIP + the subscription judge, $0), the set of every town of the chosen rows that was
-//     picked before --since (default: f44297d1, the v7 rules) — the owner's page rows' towns first. A source that did not
+//     picked before --since (default: f44297d1, the v7 rules) or under older rules than TOWN_PICK_RULES (the crop rules, 7) — the owner's page rows' towns first. A source that did not
 //     answer, or a judge error, keeps the old set (retried next run).
 //   ② right after EACH town (and once before the first), marks the plans of the rows whose towns now all have a fresh set: townPhoto.pick.version → „stale” and townRepickAt
 //     removed (the refresh takes them at its next firing); the lead's SECOND plan also loses its current-generator stamp
@@ -33,7 +33,7 @@ import { mkdirSync, openSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { langForCountry } from "../src/i18n/lang.js";
-import { pickTownPhotos } from "../src/media/townPick.js";
+import { pickTownPhotos, TOWN_PICK_RULES } from "../src/media/townPick.js";
 import { townKey, townSetUpsertSql, townSetValues } from "../src/media/townPhotoSet.js";
 import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_HOLD_PREFIX, QA_HOLD_PREFIX } from "../src/outreach/mockQaReview.js";
 
@@ -125,7 +125,7 @@ const rows = JSON.parse(
 interface TownSet { k: string; city: string; lat: number; lon: number; fresh: boolean; heroes: number }
 const readSets = (): Map<string, TownSet> =>
   new Map(
-    (JSON.parse(psql(`select coalesce(json_agg(json_build_object('k', city_key, 'city', city, 'lat', lat, 'lon', lon, 'fresh', picked_at >= ${dq(since.toISOString())}::timestamptz, 'heroes', jsonb_array_length(heroes))), '[]') from town_photo_set where country = ${dq(country)};`).trim() || "[]") as TownSet[]).map((x) => [x.k, x] as const),
+    (JSON.parse(psql(`select coalesce(json_agg(json_build_object('k', city_key, 'city', city, 'lat', lat, 'lon', lon, 'fresh', picked_at >= ${dq(since.toISOString())}::timestamptz and coalesce((stats->>'rules')::int, 0) >= ${TOWN_PICK_RULES}, 'heroes', jsonb_array_length(heroes))), '[]') from town_photo_set where country = ${dq(country)};`).trim() || "[]") as TownSet[]).map((x) => [x.k, x] as const),
   );
 let sets = readSets();
 const setOf = (city: string | null): TownSet | null => (city ? (sets.get(townKey(city)) ?? null) : null);

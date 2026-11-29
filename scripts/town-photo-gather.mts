@@ -24,13 +24,19 @@
 //     under its real town; otherwise reason „érvénytelen településnév”.
 //   One line per lead: id · country · town · reason · pick version · date. Lines of an older pick version are dropped
 //   (a rule change retries them); the chain's waiting list (telepkep/varo.py) leaves the listed leads out.
+// UPGRADE (brief hr-telepuleskep-minoseg, 2026-11-29): --upgrade <n> re-picks, after the just-in-time towns and inside the
+//   same time budget, up to n towns whose stored set was judged before the crop rules (stats.rules < TOWN_PICK_RULES) and
+//   that have WAITING plans (a queued / held dispatch whose plan shows the town's hero) — countries interleaved, most
+//   waiting plans first. The new set is written, and the town's plans get inputs.townRepickDue, so the refresh
+//   (mockRefresh) takes the hero anew from it — or drops it when the crop judge found none. The set's version stays (the
+//   send gate keeps the waiting pages), so nothing is held meanwhile.
 // --check lists what it would pick and writes nothing. Exit 0 always on a finished run (a town that failed is
 // logged and retried next run); exit 2 when the DB is unreachable or CIT_DB is not prod|dev.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { langForCountry } from "../src/i18n/lang.js";
-import { pickTownPhotos, settlementAtPoint, settlementNamed, TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION } from "../src/media/townPick.js";
+import { pickTownPhotos, settlementAtPoint, settlementNamed, TOWN_PICK_RULES, TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION } from "../src/media/townPick.js";
 import { townKey, townName, townSetUpsertSql, townSetValues } from "../src/media/townPhotoSet.js";
 import { CLOSED_NAME_SQL_PATTERN } from "../src/scraper/closedPlace.js";
 import { DEFAULT_MIN_OWN_PHOTOS } from "../src/outreach/mockPhotoGate.js";
@@ -50,6 +56,7 @@ const check = args.includes("--check");
 const leadsFile = val("--leads");
 const skipFile = val("--skip-file");
 const budgetMs = val("--budget-min") ? Number(val("--budget-min")) * 60000 : Infinity;
+const upgradeMax = Math.max(0, Number(val("--upgrade") ?? "0") || 0);
 const t0 = Date.now();
 
 const SSH = ["-i", `${process.env.HOME}/.ssh/citoviso_hetzner`, "-o", "BatchMode=yes", "root@77.216.131.165"];
@@ -183,14 +190,50 @@ const todo = (ids.length ? fairOrder(waiting) : waiting.sort((a, b) => b.leads -
   .slice(0, limit)
   .map((t) => ({ city: t.city, country: t.country, lat: median(t.lats), lon: median(t.lons), leads: t.leads, ids: t.ids }));
 
+// THE UPGRADE LIST: towns whose set predates the crop rules and whose plans wait (see the header).
+interface UpgradeRow {
+  country: string;
+  k: string;
+  city: string;
+  lat: number;
+  lon: number;
+  plans: number;
+}
+let upgrades: UpgradeRow[] = [];
+if (upgradeMax > 0) {
+  try {
+    const rows = JSON.parse(
+      psql(`select coalesce(json_agg(x), '[]') from (
+        select tps.country, tps.city_key as k, tps.city, tps.lat, tps.lon, count(distinct a.id) as plans
+          from town_photo_set tps
+          join mock_artifact a on a.inputs->'siteData'->'townPhoto'->>'city' = tps.city and a.status <> 'rejected'
+          join lead l on l.id = a.lead_id
+          join country cy on (cy.iso2 = ${LEAD_CC} or cy.aliases ? ${LEAD_CC})
+         where cy.iso2 = tps.country
+           and tps.version = ${TOWN_PICK_VERSION} and tps.threshold = ${dq(TOWN_PICK_THRESHOLD)}
+           and coalesce((tps.stats->>'rules')::int, 0) < ${TOWN_PICK_RULES}
+           and tps.lat is not null and tps.lon is not null
+           and exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and d.status in ('queued', 'held'))
+         group by 1, 2, 3, 4, 5
+      ) x;`).trim() || "[]",
+    ) as UpgradeRow[];
+    // most waiting plans first, the countries interleaved (a small market is not crowded out by the home market)
+    const ranked = rows.sort((a, b) => b.plans - a.plans || a.city.localeCompare(b.city)).map((r, i) => ({ ...r, first: i }));
+    upgrades = fairOrder(ranked).slice(0, upgradeMax);
+  } catch (e) {
+    console.warn(`a frissítendő települések nem olvashatók: ${(e as Error).message.slice(0, 160)}`); // i18n-exempt: operator log
+  }
+}
+
 // A SILENT MISS IS AN ALARM (coordinator 2026-11-29): the chain passed waiting leads, and none of them is one this script
 // would gather for — the two selections have drifted apart (or the leads changed since); say so loudly, every run.
 if (ids.length && !leads.length) {
   console.log(`🚨 RIASZTÁS: a lánc ${ids.length} településképre váró leadet adott, a gyűjtő egyiket sem ismeri fel (e-mail / kevés kép / ország) — a várólista és a gyűjtő feltétele elcsúszott`); // i18n-exempt: operator log
 }
-console.log(`[${DB}] ${leads.length} e-mailes, kevés képes lead · ${towns.size} település vár válogatásra · most: ${todo.length}${check ? " (--check: nincs írás)" : ""}`); // i18n-exempt: operator log
+console.log(`[${DB}] ${leads.length} e-mailes, kevés képes lead · ${towns.size} település vár válogatásra · most: ${todo.length}${upgradeMax ? ` · vágat-szabály frissítés: ${upgrades.length}` : ""}${check ? " (--check: nincs írás)" : ""}`); // i18n-exempt: operator log
 if (check) {
   for (const t of todo) console.log(`  ${t.leads}\t${t.city} (${t.country})`); // i18n-exempt: operator log
+  for (const u of upgrades) console.log(`  ↻ ${u.plans} terv\t${u.city} (${u.country})`); // i18n-exempt: operator log
   process.exit(0);
 }
 
@@ -253,7 +296,39 @@ for (const t of todo) {
     console.log(`✗ ${t.city} (${t.country}): ${(e as Error).message.slice(0, 160)} — a következő körben újra`); // i18n-exempt: operator log
   }
 }
+// THE UPGRADE: a new pick under the crop rules, then the town's plans are marked for the re-pick (mockRefresh).
+let upgraded = 0;
+for (const u of upgrades) {
+  if (Date.now() - t0 >= budgetMs) {
+    sum.left++;
+    continue;
+  }
+  try {
+    const r = await pickTownPhotos({ city: u.city, country: u.country, lat: u.lat, lon: u.lon, lang: langForCountry(u.country) ?? "en" });
+    if (r.stats.judgeError || (!r.heroes.length && r.stats.sourceError)) {
+      // no verdict (the subscription's limit, a broken answer): the old set stays — a later run tries again
+      console.log(`✗ ↻ ${u.city} (${u.country}): ${r.stats.judgeError ?? r.stats.sourceError} — a régi készlet marad`); // i18n-exempt: operator log
+      sum.failed++;
+      continue;
+    }
+    psql(
+      townSetUpsertSql(townSetValues({ city: u.city, country: u.country, lat: u.lat, lon: u.lon }, r, "chain")) +
+        `\nupdate mock_artifact a set inputs = a.inputs || '{"townRepickDue": true}'::jsonb
+           from lead l join country cy on (cy.iso2 = ${LEAD_CC} or cy.aliases ? ${LEAD_CC})
+          where l.id = a.lead_id and cy.iso2 = ${dq(u.country)} and a.status <> 'rejected'
+            and a.inputs->'siteData'->'townPhoto'->>'city' = ${dq(u.city)};`,
+    );
+    upgraded++;
+    sum.judgeCalls += r.stats.judgeCalls ?? 0;
+    sum.judgeCostUsd += r.stats.judgeCostUsd ?? 0;
+    sum.seconds += r.stats.seconds;
+    console.log(`↻ ${u.city} (${u.country}, ${u.plans} terv): vágat-szabállyal újraválasztva — ${r.tier} · ${r.heroes.length} „jó” hero · a tervek újraválasztásra jelölve`); // i18n-exempt: operator log
+  } catch (e) {
+    sum.failed++;
+    console.log(`✗ ↻ ${u.city} (${u.country}): ${(e as Error).message.slice(0, 160)} — a következő körben újra`); // i18n-exempt: operator log
+  }
+}
 if (skipFile) writeFileSync(skipFile, [...skipLines.values()].map((x) => x + "\n").join(""));
 const perTxt = [...per].map(([c, v]) => `${c} ${v.good}/${v.good + v.none}`).join(" ");
-console.log(`településkép [${DB}]: ${sum.towns} település${perTxt ? ` (${perTxt} jó)` : ""}${sum.left ? ` · időkeret: ${sum.left} a következő körre` : ""} · jó hero ${sum.good} · nincs jó ${sum.none}${sum.badName ? ` · rossz városnév ${sum.badName} (javítva ${sum.fixed} lead)` : ""}${skipFile ? ` · félretéve összesen ${skipLines.size} lead (${[...skipLines.values()].filter((x) => x.endsWith(new Date().toISOString().slice(0, 10))).length} ma)` : ""} · hiba ${sum.failed} · bíró ${sum.judgeCalls}× $${sum.judgeCostUsd.toFixed(3)} API-egyenérték · ${sum.seconds} s`); // i18n-exempt: operator log
+console.log(`településkép [${DB}]: ${sum.towns} település${perTxt ? ` (${perTxt} jó)` : ""}${upgradeMax ? ` · vágat-szabállyal frissítve ${upgraded}/${upgrades.length}` : ""}${sum.left ? ` · időkeret: ${sum.left} a következő körre` : ""} · jó hero ${sum.good} · nincs jó ${sum.none}${sum.badName ? ` · rossz városnév ${sum.badName} (javítva ${sum.fixed} lead)` : ""}${skipFile ? ` · félretéve összesen ${skipLines.size} lead (${[...skipLines.values()].filter((x) => x.endsWith(new Date().toISOString().slice(0, 10))).length} ma)` : ""} · hiba ${sum.failed} · bíró ${sum.judgeCalls}× $${sum.judgeCostUsd.toFixed(3)} API-egyenérték · ${sum.seconds} s`); // i18n-exempt: operator log
 process.exit(0);

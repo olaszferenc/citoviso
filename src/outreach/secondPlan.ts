@@ -19,6 +19,8 @@ export interface SecondPlan {
   readonly id: string;
   readonly path: string | null;
   readonly current: boolean;
+  /** Its town set was upgraded (crop rules — scripts/town-photo-gather.mts --upgrade): the town hero is re-picked. */
+  readonly townRepickDue?: boolean;
 }
 
 /**
@@ -30,7 +32,7 @@ export async function secondPlanOf(leadId: string, mainId: string): Promise<Seco
   const main = await db.selectFrom("mock_artifact").select(sql<string>`inputs->'recipe'->>'template'`.as("t")).where("id", "=", mainId).executeTakeFirst();
   const r = await db
     .selectFrom("mock_artifact as a")
-    .select(["a.id as id", "a.path as path", sql<boolean>`${MOCK_CURRENT_GENERATOR_SQL}`.as("current")])
+    .select(["a.id as id", "a.path as path", sql<boolean>`${MOCK_CURRENT_GENERATOR_SQL}`.as("current"), sql<boolean>`coalesce(a.inputs->>'townRepickDue', '') = 'true'`.as("due")])
     .where("a.lead_id", "=", leadId)
     .where("a.id", "!=", mainId)
     .where("a.status", "!=", "rejected")
@@ -39,7 +41,7 @@ export async function secondPlanOf(leadId: string, mainId: string): Promise<Seco
     .where(sql<string>`a.inputs->'recipe'->>'template'`, "!=", main?.t ?? "")
     .orderBy("a.generated_at", "desc")
     .executeTakeFirst();
-  return r ? { id: r.id, path: r.path, current: Boolean(r.current) } : null;
+  return r ? { id: r.id, path: r.path, current: Boolean(r.current), townRepickDue: Boolean(r.due) } : null;
 }
 
 async function mtimeOf(relPath: string | null): Promise<number | null> {

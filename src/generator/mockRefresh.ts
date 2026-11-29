@@ -90,9 +90,13 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
   }
   // A stale town picture (no / an old picker stamp): the town's CURRENT judged set, the generator's own reader (townHero.ts).
   // None yet → the old one stays and the next try is a day later (TOWN_PICK_STALE_SQL reads townRepickAt).
+  // TOWN SET UPGRADED (crop rules, TOWN_PICK_RULES — scripts/town-photo-gather.mts --upgrade marks the town's waiting plans
+  // with inputs.townRepickDue): the hero is taken anew from the upgraded set; when that set has no hero any more, the old
+  // one LEAVES the page (a picture the crop judge refused is never shown — brief hr-telepuleskep-minoseg 2026-11-29).
   let townRepickAt: string | undefined;
+  const due = inputs.townRepickDue === true;
   const tp = (siteData as { townPhoto?: { pick?: { version?: number } } }).townPhoto;
-  if (tp && String(tp.pick?.version ?? "") !== String(TOWN_PICK_VERSION)) {
+  if (tp && (due || String(tp.pick?.version ?? "") !== String(TOWN_PICK_VERSION))) {
     townRepickAt = new Date().toISOString();
     const lead = (await loadLead(String(row.lead_id)).catch(() => null))?.lead;
     if (lead) {
@@ -104,6 +108,9 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
       if (town && (town.hero || town.gallery.length)) {
         const { townPhoto: _t, townGallery: _g, ...rest } = siteData as SiteData & { townPhoto?: unknown; townGallery?: unknown };
         siteData = { ...rest, photos: own, ...(town.hero ? { townPhoto: { ...town.hero, ...(fb ? { fallback: fb } : {}) } } : {}), ...(town.gallery.length ? { townGallery: town.gallery } : {}), ...(town.style ? { townStyle: town.style } : {}) } as SiteData;
+      } else if (due) {
+        const { townPhoto: _t, townGallery: _g, ...rest } = siteData as SiteData & { townPhoto?: unknown; townGallery?: unknown };
+        siteData = { ...rest, photos: own } as SiteData;
       }
     }
   }
@@ -143,7 +150,7 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
   await writeFile(row.path, secured.html, "utf8");
   await db
     .updateTable("mock_artifact")
-    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}) }) } as never)
+    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}) }) } as never)
     .where("id", "=", row.id)
     .execute();
   await persistMockLanguage(String(row.id), language);
@@ -222,8 +229,14 @@ export const REFRESH_BATCH = 30;
  * Alias `a` = mock_artifact.
  */
 export const TOWN_PICK_STALE_SQL = sql<boolean>`(a.inputs->'siteData'->'townPhoto' is not null
-  and coalesce(a.inputs->'siteData'->'townPhoto'->'pick'->>'version', '') <> ${String(TOWN_PICK_VERSION)}
-  and coalesce((a.inputs->>'townRepickAt')::timestamptz, 'epoch'::timestamptz) < now() - interval '24 hours')`;
+  and (a.inputs->>'townRepickDue' = 'true'
+    or (coalesce(a.inputs->'siteData'->'townPhoto'->'pick'->>'version', '') <> ${String(TOWN_PICK_VERSION)}
+      and coalesce((a.inputs->>'townRepickAt')::timestamptz, 'epoch'::timestamptz) < now() - interval '24 hours')))`;
+
+
+/** The lead's other live plan carries the upgrade mark (inputs.townRepickDue): the pair refresh takes it. Alias `a`. */
+const PAIR_REPICK_DUE_SQL = sql<boolean>`exists (select 1 from mock_artifact b
+  where b.lead_id = a.lead_id and b.id <> a.id and b.status <> 'rejected' and b.inputs->>'townRepickDue' = 'true')`;
 
 export async function refreshStaleQueue(
   budgetMs: number,
@@ -256,12 +269,14 @@ export async function refreshStaleQueue(
     // row's own_town branch is open, and a stamp bump otherwise strands them (not current, never refreshed).
     .where(sql<boolean>`(${LEAD_OWN_PHOTOS_SQL} >= ${LEAD_MIN_OWN_PHOTOS_SQL} or a.inputs->'siteData'->'townPhoto' is not null)`)
     .where(sql<boolean>`a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz`)
-    .where(sql<boolean>`(not ${MOCK_CURRENT_GENERATOR_SQL} or ${TOWN_PICK_STALE_SQL})`)
+    // …or its PAIR's town set was upgraded (the second plan alone may carry the town hero — the owner's Makarska page
+    // was a 2. terv): the pair is re-rendered together below (ADR-XXXX).
+    .where(sql<boolean>`(not ${MOCK_CURRENT_GENERATOR_SQL} or ${TOWN_PICK_STALE_SQL} or ${PAIR_REPICK_DUE_SQL})`)
     .$if(page, (q) => q.where(sql<boolean>`(${TOWN_PICK_STALE_SQL} or ${OFFER_PROGRESS_SQL} >= 1)`))
     // The page's offers first, a town re-pick with them (coordinator 11-29), then the half-done, then the rest — the
     // countries taking turns inside each tier (PAGE_FIRST_ORDER; HR approval chain 2026-11-27: by queue age alone a new
     // market waits behind the home market's whole backlog — the 74 HR rows sat behind ~2 300 older HU rows).
-    .orderBy(PAGE_FIRST_ORDER(sql`(case when ${TOWN_PICK_STALE_SQL} then 2 else ${OFFER_PROGRESS_SQL} end)`))
+    .orderBy(PAGE_FIRST_ORDER(sql`(case when ${TOWN_PICK_STALE_SQL} or ${PAIR_REPICK_DUE_SQL} then 2 else ${OFFER_PROGRESS_SQL} end)`))
     .limit(limit)
     .execute();
   const started = Date.now();
@@ -279,7 +294,7 @@ export async function refreshStaleQueue(
       // owner's page had one plan re-rendered and judged, the other still on the old stamp): the second plan of the same
       // offer is re-rendered in the same pass, so the two come back to the gate — and to the page — together.
       const alt = await secondPlanOf(String(r.lead_id), String(r.id)).catch(() => null);
-      if (alt && !alt.current && Date.now() - started <= budgetMs) {
+      if (alt && (!alt.current || alt.townRepickDue) && Date.now() - started <= budgetMs) {
         const ar = await db.selectFrom("mock_artifact").select(["id", "lead_id", "path", "inputs", "generated_at"]).where("id", "=", alt.id).executeTakeFirst();
         if (ar) {
           await refreshMock(ar, { backupDir });
