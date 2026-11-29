@@ -95,7 +95,7 @@ check("síkvidéki településen hegyi CLIP-kép → nem nyitókép", townHillRe
   const pick = src("src/media/townPick.ts");
   check("választó: személy-szabály + ember-detektor + galéria-szabály (bekötve)", /personRefusal\(a\.c\.title, a\.c\.cats, t\.city\)/.test(pick) && /const heroPool = await withoutPeople\(good\)/.test(pick) && /const rest = await withoutPeople\(/.test(pick));
   const gate = src("src/outreach/mockRenderGate.ts");
-  check("render-kapu: galéria-kép szabálya és ember-detektor (bekötve)", /a helyi kép nem magát a települést mutatja/.test(gate) && /townPictureShowsPerson\(b\)/.test(gate) && /townPictureShowsPerson\(heroBytes\)/.test(gate));
+  check("render-kapu: galéria-kép szabálya és ember-detektor (bekötve)", /a helyi kép nem magát a települést mutatja/.test(gate) && /townPictureShowsPerson\(u, b\)/.test(gate) && /townPictureShowsPerson\(heroUrl, heroBytes\)/.test(gate));
 }
 
 // ── ①e v7b: the town's own Commons category without a coordinate; another settlement's landscape (blind run 11-29) ──

@@ -181,8 +181,8 @@ export interface TownUrls {
 export const TOWN_RULE_STAMP = 2;
 
 /** A town picture whose main subject is a person (the people detector, photoKind.peopleMass — coordinator 11-29). */
-async function townPictureShowsPerson(b: Buffer): Promise<boolean> {
-  const v = await classifyPhotoBuffer(b).catch(() => null);
+async function townPictureShowsPerson(url: string, b: Buffer): Promise<boolean> {
+  const v = await judgePhoto(url, b).catch(() => null);
   return v != null && peopleMass(v) >= PEOPLE_OFF_PAGE;
 }
 
@@ -832,7 +832,7 @@ export async function auditMockFile(
       if (marks.length) findings.push({ code: "subject", detail: `feliratos település-nyitókép (${marks.slice(0, 2).join(" ")}): ${fileOf(heroUrl)}`, url: heroUrl });
       else if (!tv) findings.push({ code: "render", detail: "a településkép-szabály nem futtatható — ellenőrizetlen nyitókép nem mehet ki" });
       else if (!tv.ok) findings.push({ code: "subject", detail: `a település-nyitókép elbukik a szabályon (${tv.reason}): ${fileOf(heroUrl)}`, url: heroUrl });
-      else if (await townPictureShowsPerson(heroBytes)) findings.push({ code: "subject", detail: `a település-nyitókép fő tárgya ember: ${fileOf(heroUrl)}`, url: heroUrl });
+      else if (await townPictureShowsPerson(heroUrl, heroBytes)) findings.push({ code: "subject", detail: `a település-nyitókép fő tárgya ember: ${fileOf(heroUrl)}`, url: heroUrl });
     } else if (heroUrl && stockUrl(heroUrl)) {
       findings.push({ code: "stock", detail: `mintakép a nyitóképen: ${fileOf(heroUrl)}`, url: heroUrl });
     } else if (heroUrl && heroBytes) {
@@ -965,7 +965,7 @@ export async function auditMockFile(
         const marks = await photoOverlayLabels(u, b).catch(() => [] as string[]);
         if (marks.length) findings.push({ code: "subject", detail: `feliratos helyi kép (${marks.slice(0, 2).join(" ")}): ${fileOf(u)}`, url: u });
         else if (tv && !tv.ok) findings.push({ code: "subject", detail: `a helyi kép elbukik a településkép-szabályon (${tv.reason}): ${fileOf(u)}`, url: u });
-        else if (await townPictureShowsPerson(b)) findings.push({ code: "subject", detail: `a helyi kép fő tárgya ember: ${fileOf(u)}`, url: u });
+        else if (await townPictureShowsPerson(u, b)) findings.push({ code: "subject", detail: `a helyi kép fő tárgya ember: ${fileOf(u)}`, url: u });
         continue;
       }
       const v = await judgePhoto(u, b);
