@@ -203,6 +203,17 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   const unit = read("../deploy/systemd/citoviso-chain-supply.service");
   check("saját egység, a kiküldőnél alacsonyabb CPU-súllyal", /chain-supply\.mts tick/.test(unit) && /CPUWeight=10/.test(unit) && /Nice=15/.test(unit));
   check("az időzítő élesre megy (targets.json prod)", /"citoviso-chain-supply\.timer": \{ "target": "prod" \}/.test(read("../deploy/systemd/targets.json")));
+  // the lead's own website into its photo set (11-29): the tick reads it, through the operator-link reader, once per lead
+  const os = read("../src/scraper/ownSitePhotoStep.ts");
+  check("saját honlap képei: az időzítő olvassa (ownSitePhotoStep), a meglévő olvasón át (attachPhotoLinks), leadenként egyszer, a tartott ajánlatot újragenerálja",
+    /ownSitePhotoStep\(OWN_SITE_BUDGET_MS, \(id\) => regenerateRow\(id\)\)/.test(tick) && /await attachPhotoLinks\(c\.id, c\.website\)/.test(os)
+      && /l\.raw->'ownSiteRead' is null/.test(os) && /'\{ownSiteRead\}'/.test(os) && /c\.dispatchStatus === "held"/.test(os) && /coalesce\(d\.status, '-'\) in \('-', 'held'\)/.test(os));
+}
+{
+  // the candidate query runs (dev DB, read only)
+  const { ownSiteCandidates } = await import("../src/scraper/ownSitePhotoStep.js");
+  const rows = await ownSiteCandidates(3).then((r) => r, () => null);
+  check("saját honlap képei: a jelölt-lekérdezés fut (elavult honlap, e-mail, kevés kép, még nem olvasott)", Array.isArray(rows));
 }
 
 console.log(failed ? `\n✗ chain-supply-check: ${failed} hiba` : "\n✓ chain-supply-check: minden szabály zöld");

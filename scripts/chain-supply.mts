@@ -18,6 +18,8 @@ const RETRY_BUDGET_MS = 150_000;
 const REGEN_BUDGET_MS = 300_000;
 /** …while offers that were on the owner's page wait for their new verdict (mockRefresh.pageRejudgePending): one lead. */
 const REGEN_YIELD_BUDGET_MS = 90_000;
+/** The lead's own website read into its photo set (src/scraper/ownSitePhotoStep.ts): a dozen sites at most. */
+const OWN_SITE_BUDGET_MS = 90_000;
 /** The correction letters' plans (src/outreach/fixLetter.ts) — a handful of leads, before the old stock. */
 const FIX_BUDGET_MS = 120_000;
 
@@ -40,6 +42,11 @@ async function main(): Promise<void> {
       if (px.restored || px.failed) console.log(`Parallax-pótlás: ${JSON.stringify(px)}`);
       const r = await retryFailedQueue(RETRY_BUDGET_MS);
       if (r.tried || r.held) console.log(`render-kapu újrapróba: ${JSON.stringify(r)}`);
+      // the lead's OWN website into its photo set (11-29, owner: „HORVÁT leaden nem találunk képet?”) — one read per lead,
+      // never blocking the main plan; a held offer that gained photos is regenerated with them
+      const { ownSitePhotoStep } = await import("../src/scraper/ownSitePhotoStep.js");
+      const os = await ownSitePhotoStep(OWN_SITE_BUDGET_MS, (id) => regenerateRow(id));
+      if (os.read) console.log(`saját honlap képei: ${JSON.stringify(os)}`);
       // the correction letter (ADR-0508): select by the rule, make both plans, retry a held one, send the approved —
       // before the gate-backlog pause below (a handful of leads; the owner's „Mehet” must not wait for the old stock)
       const { fixLetterStep } = await import("../src/outreach/fixLetter.js");
