@@ -137,6 +137,14 @@ check("render-kapu: a település-hero a választó szabályával újraítélve"
 check("render: minden mintakép „MINTA” jelölést kap", /data-cit-sample="1"/.test(src("src/engine/render.ts")) && /T\(data, "MINTA"\)/.test(src("src/engine/render.ts")));
 check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/media/townPhotoSet.ts")) && /hasEmail/.test(src("src/generator/townHero.ts")));
 
+// ── ⑤ the chain step reads what the chain passes (coordinator 2026-11-29: „0 település” every run) ──
+{
+  const g = src("scripts/town-photo-gather.mts");
+  const pick = src("src/media/townPick.ts");
+  check("lánc: a gyűjtő a MÉRT képszámot nézi (mint a kapu és a fo-cand), a néma kimaradás riaszt", /usablePhotos'->'n'/.test(g) && /usablePhotos'->>'n'/.test(src("src/outreach/mockPhotoGate.ts")) && /RIASZTÁS: a lánc/.test(g));
+  check("forrás-kiesés ≠ „nincs jó kép”: nem mentődik, nem tesz félre", /sourceError/.test(pick) && /r\.stats\.sourceError/.test(g) && /r\.stats\.sourceError\) return null/.test(src("src/media/townPhotoSet.ts")) && /if \(cc\) countryMemo\.set/.test(pick));
+}
+
 await db.destroy();
 if (failed) {
   console.error(`\n❌ town-photo-check: ${failed} ellenőrzés elbukott`);

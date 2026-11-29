@@ -97,6 +97,9 @@ export interface TownPickStats {
   judgeCalls?: number;
   judgeCostUsd?: number;
   judgeError?: string;
+  /** A SOURCE did not answer (Wikimedia / Wikidata error or outage, Nominatim refusal): the pick is „not known”, not „no
+   *  good picture” — the caller must not store an empty result or set the leads aside (cit660f125d review, 2026-11-29). */
+  sourceError?: string;
   rejected: Record<string, number>;
 }
 
@@ -376,14 +379,24 @@ class Net {
         if (r.ok) {
           const t = await r.text();
           this.stats.bytes += t.length;
-          return JSON.parse(t);
+          const j = JSON.parse(t);
+          // MediaWiki answers a bad parameter (a wrong language code…) with 200 and an error object: not „no result”
+          if (j && typeof j === "object" && "error" in j) {
+            this.stats.sourceError ??= `${new URL(url).host}: ${String((j as { error?: { code?: string } }).error?.code ?? "error")}`;
+            return null;
+          }
+          return j;
         }
         if (r.status === 429 || r.status >= 500) await sleep(4000 * (i + 1));
-        else return null;
+        else {
+          this.stats.sourceError ??= `${new URL(url).host}: HTTP ${r.status}`;
+          return null;
+        }
       } catch {
         await sleep(1500 * (i + 1));
       }
     }
+    this.stats.sourceError ??= `${new URL(url).host}: nem válaszolt`;
     return null;
   }
 
@@ -555,7 +568,8 @@ export async function countryAtPoint(lat: number, lon: number): Promise<string |
   if (wait > 0) await sleep(wait);
   lastGeocode = Date.now();
   const cc = (await reverseGeocode(lat, lon).catch(() => ({ country: undefined }))).country ?? null;
-  countryMemo.set(key, cc);
+  // an unanswered lookup is not remembered (a Nominatim 403 / 429 must not stick as „another country”)
+  if (cc) countryMemo.set(key, cc);
   return cc;
 }
 
@@ -677,7 +691,10 @@ async function styleOf(net: Net, t: TownPickInput, wd: any, accepted: readonly {
   if (elevation === undefined) {
     // No elevation on Wikidata (Mátraszentimre, ~700 m): the free OpenTopoData SRTM answer for the point.
     net.stats.apiCalls++;
+    // the elevation is only a style hint: its outage is no „source failed” for the pick
+    const srcErr = net.stats.sourceError;
     const j = await net.json(`https://api.opentopodata.org/v1/srtm90m?locations=${t.lat},${t.lon}`).catch(() => null);
+    net.stats.sourceError = srcErr;
     const e = Number(j?.results?.[0]?.elevation);
     if (Number.isFinite(e)) elevation = e;
   }
@@ -865,7 +882,9 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     const a = accepted[i]!;
     const cc = await countryAtPoint(a.c.lat!, a.c.lon!);
     if (cc !== t.country.toUpperCase()) {
-      net.reject("tartalék: másik ország");
+      // no answer = unknown: the picture is not taken, and the pick is marked „source failed” (not „no good picture”)
+      if (cc === null) net.stats.sourceError ??= "nominatim: az ország nem állapítható meg";
+      net.reject(cc === null ? "tartalék: az ország nem ismert" : "tartalék: másik ország");
       accepted.splice(i, 1);
     }
   }
@@ -900,8 +919,10 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     for (let i = accepted.length - 1; i >= before3; i--) {
       const a = accepted[i]!;
       if (a.c.lat === undefined || a.c.lon === undefined) continue; // the region item itself vouches for it
-      if ((await countryAtPoint(a.c.lat, a.c.lon)) !== t.country.toUpperCase()) {
-        net.reject("tartalék: másik ország");
+      const cc = await countryAtPoint(a.c.lat, a.c.lon);
+      if (cc !== t.country.toUpperCase()) {
+        if (cc === null) net.stats.sourceError ??= "nominatim: az ország nem állapítható meg";
+        net.reject(cc === null ? "tartalék: az ország nem ismert" : "tartalék: másik ország");
         accepted.splice(i, 1);
       }
     }

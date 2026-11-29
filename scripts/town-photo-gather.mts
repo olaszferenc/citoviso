@@ -67,10 +67,19 @@ const dq = (x: string): string => {
   while (x.includes(`$${tag}$`)) tag += "x";
   return `$${tag}$${x}$${tag}$`;
 };
-// The photos the generator can put on the page — the same sum as mockPhotoGate.LEAD_OWN_PHOTOS_SQL (no
-// material.websiteImages: the site assessment's image count, never a photo the generator receives).
-const OWN_PHOTOS = `(case when jsonb_typeof(l.raw->'material'->'placesPhotos') = 'number' then (l.raw->'material'->>'placesPhotos')::int else 0 end
+// The photos the generator can put on the page — the SAME expression as mockPhotoGate.LEAD_OWN_PHOTOS_SQL and the chain's
+// fo-cand.sql: the generator's MEASURED count (material.usablePhotos.n) while it was measured on today's stored count, else
+// the stored count (Places + listings; no material.websiteImages). ⛔ 2026-11-29 (coordinator cit9b4690e3): this script still
+// summed the STORED count only, so the 4 leads the chain's waiting list passed (measured 3–4 usable, 6 stored) were
+// filtered out here — „0 település” every run since the 11-27 photo-count change, while the leads waited forever.
+const STORED_PHOTOS = `(case when jsonb_typeof(l.raw->'material'->'placesPhotos') = 'number' then (l.raw->'material'->>'placesPhotos')::int else 0 end
   + case when jsonb_typeof(l.raw->'material'->'portalPhotos') = 'number' then (l.raw->'material'->>'portalPhotos')::int else 0 end)`;
+const OWN_PHOTOS = `(case
+  when jsonb_typeof(l.raw->'material'->'usablePhotos'->'n') = 'number'
+   and jsonb_typeof(l.raw->'material'->'usablePhotos'->'stored') = 'number'
+   and (l.raw->'material'->'usablePhotos'->>'stored')::int = ${STORED_PHOTOS}
+  then (l.raw->'material'->'usablePhotos'->>'n')::int
+  else ${STORED_PHOTOS} end)`;
 
 // countryOf in SQL (src/country.ts): raw.country, else the scrape area's country
 const LEAD_CC = `coalesce(nullif(upper(trim(l.raw->>'country')), ''), (select upper(sd.country) from scrape_run sr join scraper_definition sd on sd.id = sr.scraper_definition_id where sr.id = l.scrape_run_id))`;
@@ -174,6 +183,11 @@ const todo = (ids.length ? fairOrder(waiting) : waiting.sort((a, b) => b.leads -
   .slice(0, limit)
   .map((t) => ({ city: t.city, country: t.country, lat: median(t.lats), lon: median(t.lons), leads: t.leads, ids: t.ids }));
 
+// A SILENT MISS IS AN ALARM (coordinator 2026-11-29): the chain passed waiting leads, and none of them is one this script
+// would gather for — the two selections have drifted apart (or the leads changed since); say so loudly, every run.
+if (ids.length && !leads.length) {
+  console.log(`🚨 RIASZTÁS: a lánc ${ids.length} településképre váró leadet adott, a gyűjtő egyiket sem ismeri fel (e-mail / kevés kép / ország) — a várólista és a gyűjtő feltétele elcsúszott`); // i18n-exempt: operator log
+}
 console.log(`[${DB}] ${leads.length} e-mailes, kevés képes lead · ${towns.size} település vár válogatásra · most: ${todo.length}${check ? " (--check: nincs írás)" : ""}`); // i18n-exempt: operator log
 if (check) {
   for (const t of todo) console.log(`  ${t.leads}\t${t.city} (${t.country})`); // i18n-exempt: operator log
@@ -213,6 +227,12 @@ for (const t of todo) {
   try {
     if (!(await nameOk(t))) continue;
     const r = await pickTownPhotos({ city: t.city, country: t.country, lat: t.lat, lon: t.lon, lang });
+    // a source that did not answer (Wikimedia / Nominatim) is „not known”: no empty set is stored, no lead set aside
+    if (!r.heroes.length && r.stats.sourceError) {
+      sum.failed++;
+      console.log(`🚨 RIASZTÁS ${t.city} (${t.country}): forrás nem válaszolt (${r.stats.sourceError}) — nem mentve, a következő körben újra`); // i18n-exempt: operator log
+      continue;
+    }
     psql(townSetUpsertSql(townSetValues({ city: t.city, country: t.country, lat: t.lat, lon: t.lon }, r, "chain")));
     sum.towns++;
     if (r.heroes.length) sum.good++;
@@ -235,5 +255,5 @@ for (const t of todo) {
 }
 if (skipFile) writeFileSync(skipFile, [...skipLines.values()].map((x) => x + "\n").join(""));
 const perTxt = [...per].map(([c, v]) => `${c} ${v.good}/${v.good + v.none}`).join(" ");
-console.log(`településkép [${DB}]: ${sum.towns} település${perTxt ? ` (${perTxt} jó)` : ""}${sum.left ? ` · időkeret: ${sum.left} a következő körre` : ""} · jó hero ${sum.good} · nincs jó ${sum.none}${sum.badName ? ` · rossz városnév ${sum.badName} (javítva ${sum.fixed} lead)` : ""}${skipFile ? ` · félretéve ${skipLines.size} lead` : ""} · hiba ${sum.failed} · bíró ${sum.judgeCalls}× $${sum.judgeCostUsd.toFixed(3)} API-egyenérték · ${sum.seconds} s`); // i18n-exempt: operator log
+console.log(`településkép [${DB}]: ${sum.towns} település${perTxt ? ` (${perTxt} jó)` : ""}${sum.left ? ` · időkeret: ${sum.left} a következő körre` : ""} · jó hero ${sum.good} · nincs jó ${sum.none}${sum.badName ? ` · rossz városnév ${sum.badName} (javítva ${sum.fixed} lead)` : ""}${skipFile ? ` · félretéve összesen ${skipLines.size} lead (${[...skipLines.values()].filter((x) => x.endsWith(new Date().toISOString().slice(0, 10))).length} ma)` : ""} · hiba ${sum.failed} · bíró ${sum.judgeCalls}× $${sum.judgeCostUsd.toFixed(3)} API-egyenérték · ${sum.seconds} s`); // i18n-exempt: operator log
 process.exit(0);

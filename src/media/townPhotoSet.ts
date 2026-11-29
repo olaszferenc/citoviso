@@ -161,6 +161,8 @@ export async function ensureTownPhotoSet(t: EnsureInput, trigger: TownSetTrigger
   const job = (async (): Promise<TownPhotoSetRow | null> => {
     const lang = langForCountry(country) ?? "en";
     const r = await pickTownPhotos({ city: name, country, lat: t.lat, lon: t.lon, lang });
+    // a source that did not answer is „not known”, never stored as „no good picture” (the next call tries again)
+    if (!r.heroes.length && r.stats.sourceError) return null;
     const values = townSetValues({ ...t, city: name, country }, r, trigger);
     await db
       .insertInto("town_photo_set")
