@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-hr-tolcser-a-lanc-nem-akad-el.md) — HR tölcsér: a lánc nem akad el (a jegyzet követi az ítéletet, a kimerült újrapróbának van következő útja, időkorlát a kontakt-tömegesen, a feladott tétel visszajön, a honlap-kapu Brave nélkül is halad)
 - [ADR-0513](decisions/0513-minden-hosszu-munka-a-dolgozoba-a-konzol-es-a.md) — Minden hosszú munka a dolgozóba: a konzol és a public szerver csak rövid kérést szolgál ki
 - [ADR-0512](decisions/0512-sajat-oldal-igazolas-a-helynev-nem-marka.md) — Saját-oldal igazolás: a helynév nem márka; turisztikai portál csak kemény azonosítóval
 - [ADR-0511](decisions/0511-photo-links-idegen-oldal-adatlapkent-kemeny.md) — photo-links: idegen oldal adatlapként, kemény azonosítóval; gépi döntés a közepes sávon

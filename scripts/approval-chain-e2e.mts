@@ -133,6 +133,26 @@ const shows = await lead("Mutatós Vila", cc2, { placesPhotos: 0, portalPhotos: 
 const showsMain = await plan(shows, { template: "parallax", photos: 6 });
 check("csak websiteImages miatti „≥5 saját kép”: a lead <5-ös, a kép nélküli mockja nem megy át a fotószabályon", !(await photosOk(phantomMain)));
 check("a mock 6 saját képet mutat, településkép nélkül → átmegy, bármit mond a lead tárolt száma (3)", await photosOk(showsMain));
+{
+  // HR tölcsér (11-29): the retry's town-hero way — the own photos stay, the town's judged picture opens the page
+  const { TOWN_HERO_FALLBACK } = await import("../src/outreach/mockPhotoGate.js");
+  const { TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION } = await import("../src/media/townPick.js");
+  const fbLead = await lead("Városképes Nyitás", cc2, { placesPhotos: 0, portalPhotos: 12 });
+  const fbMain = await plan(fbLead, { template: "parallax", photos: 8 });
+  const setTown = (t: Record<string, unknown>) => db.updateTable("mock_artifact").set({ inputs: sql`jsonb_set(inputs, '{siteData,townPhoto}', ${JSON.stringify(t)}::jsonb)` as never }).where("id", "=", fbMain).execute();
+  const pick = { version: TOWN_PICK_VERSION, threshold: TOWN_PICK_THRESHOLD, tier: "town" };
+  await setTown({ url: "https://example.invalid/town.jpg", pick });
+  check("≥5 saját kép + településkép-nyitókép jelölés NÉLKÜL → nem megy át (a Zsejka-szabály marad)", !(await photosOk(fbMain)));
+  await setTown({ url: "https://example.invalid/town.jpg", pick, fallback: TOWN_HERO_FALLBACK });
+  check("≥5 saját kép + az újrapróba településképes nyitóképe (fallback, mai választó-bélyeg) → átmegy", await photosOk(fbMain));
+  await setTown({ url: "https://example.invalid/town.jpg", pick: { ...pick, version: -1 }, fallback: TOWN_HERO_FALLBACK });
+  check("…de régi választó-bélyeggel nem (a frissítés újraválaszt)", !(await photosOk(fbMain)));
+  await db.updateTable("country").set({ dispatch_photo_mode: "own" } as never).where("iso2", "=", cc2).execute();
+  await setTown({ url: "https://example.invalid/town.jpg", pick, fallback: TOWN_HERO_FALLBACK });
+  check("…és nem, ha az ország kapcsolója zárva (dispatch_photo_mode = own)", !(await photosOk(fbMain)));
+  await db.updateTable("country").set({ dispatch_photo_mode: "own_town" } as never).where("iso2", "=", cc2).execute();
+  await db.updateTable("mock_artifact").set({ status: "rejected" } as never).where("id", "=", fbMain).execute();
+}
 
 // ── ② re-plan ─────────────────────────────────────────────────────────────────────────────
 console.log("② újratervezés");
@@ -217,9 +237,19 @@ if (!photoKindAvailable()) {
   await plan(staleF, { template: "gate-opening", photos: 8, verdict: "pass" });
   await row(staleF, staleMain, QA_WAIT_NOTE);
   // judged under budget 0 for renders: only the note rules run on current verdicts (limit 0 = no render)
+  const waitPass = await lead("Kapura Váró Kész", cc2, { placesPhotos: 8 });
+  const wpMain = await plan(waitPass, { template: "parallax", photos: 8, verdict: "pass" });
+  await plan(waitPass, { template: "gate-opening", photos: 8, verdict: "pass" });
+  await row(waitPass, wpMain, QA_WAIT_NOTE);
   const g = await regateStaleQueue(120_000, 0);
+  check("„gépi kapura vár” sor, mindkét terve átment a jelenlegi fájlon → a jegyzet JÓVÁHAGYÁSRA VÁR (11-29: 32 HR sor a lapon volt, de „kapura várt”)",
+    (await noteOf(waitPass)) === APPROVAL_PENDING_NOTE && g.relabeled >= 1, `${await noteOf(waitPass)} ${JSON.stringify(g)}`);
+  check("egy RÉGEBBI fájl ítéletével váró sor jegyzete marad (nincs a lapon)", (await noteOf(staleF)) === QA_WAIT_NOTE, await noteOf(staleF));
   check("bukott fő terv (a jelenlegi fájlon) → a sor félretéve a kapu okával", (await noteOf(failing)).startsWith(`${GATE_HOLD_PREFIX} fő terv: ugyanaz a kép kétszer`), await noteOf(failing));
-  check("mindkét terv átment egy félretett soron → vissza a tulaj lapja felé (QA_WAIT_NOTE)", (await noteOf(back)) === QA_WAIT_NOTE, await noteOf(back));
+  // HR tölcsér (11-29): the note follows the verdict — the whole chain passed (approved main, both plans passed on their
+  // current files) → the row says it is on the owner's page
+  check("mindkét terv átment egy félretett soron → a tulaj lapjára (APPROVAL_PENDING_NOTE, a jegyzet követi az ítéletet)", (await noteOf(back)) === APPROVAL_PENDING_NOTE, await noteOf(back));
+  check("a lépés visszaadja a félretételből visszatértek számát", g.released >= 1, JSON.stringify(g));
   const page = (await listPendingApprovals()).map((i) => i.leadId);
   check("…és a jóváhagyó lapon van", page.includes(back), page.join(","));
   check("a bukott sor nincs a lapon", !page.includes(failing));

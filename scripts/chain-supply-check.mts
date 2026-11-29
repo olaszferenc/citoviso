@@ -38,6 +38,30 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   check("településkép-nyitókép bukása is képlelet (subject + URL) → képcsere: a galéria következő képe nyit", retryPlanFor(fail(f("subject", "https://upload.wikimedia.org/x.jpg")), fresh).step === "photos" && /sd\.townPhoto = next/.test(read("../src/generator/chainSupply.ts")));
   check("képlelet URL nélkül → nem képcsere (nincs mit kivenni), a másik sablon", retryPlanFor(fail(f("broken")), fresh).step === "template");
   check("átment terv → semmi", retryPlanFor({ verdict: "pass", findings: [] }, fresh).step === "hold");
+  // HR tölcsér (11-29): the ladder past the photo tries — mixed findings in one render, the town hero as the last way
+  const faint: RenderFinding = { code: "contrast", detail: "a nyitókép címének kiemelt sora halvány", fix: "hero-accent-dark" };
+  const heroBad = f("subject", "https://x.hu/hero.jpg");
+  const mixed = retryPlanFor(fail(faint, heroBad), { ...fresh, parallax: true, heroFailed: true });
+  check("halvány kiemelés + nyitókép-lelet együtt → EGY próbában: a kép ki ÉS a kiemelés átváltva (11-29: 5 HR sor egyszer sem próbált)",
+    mixed.step === "photos" && mixed.exclude.length === 1 && mixed.accent === "hero-accent-dark");
+  const accentOnly = retryPlanFor(fail(faint), { ...fresh, planPhoto: GATE_RETRY_PHOTO_MAX, parallax: true });
+  check("csak a halvány kiemelés, a képes próbák elfogytak → a kiemelés-váltás akkor is fut (egyszeri)", accentOnly.step === "photos" && accentOnly.accent === "hero-accent-dark");
+  check("…de egyszer: átváltott kiemelés után nem ismétlődik", retryPlanFor(fail(faint), { ...fresh, planPhoto: GATE_RETRY_PHOTO_MAX, parallax: true, accentTried: true }).step === "hold");
+  const spent = { ...fresh, planPhoto: GATE_RETRY_PHOTO_MAX, parallax: true, heroFailed: true };
+  check("Parallax, a képes próbák elfogytak, a NYITÓKÉP bukik, a településnek van jóváhagyott képe → településkép a nyitóképen (nem félreáll)",
+    retryPlanFor(fail(heroBad), { ...spent, townLeft: true }).step === "town");
+  check("…településkép nélkül → tartva az okkal, mint eddig", retryPlanFor(fail(heroBad), spent).step === "hold");
+  check("…a leadenkénti próbakorlát után is (az utolsó út egyszer jár)", retryPlanFor(fail(heroBad), { ...spent, lead: GATE_RETRY_LEAD_MAX, townLeft: true }).step === "town");
+  check("nem a nyitókép bukik (sávkép) → nincs településképes út", retryPlanFor(fail(f("subject", "https://x.hu/band.jpg")), { ...spent, heroFailed: false, townLeft: true }).step === "hold");
+  check("2. terv: előbb a másik sablon, a településkép csak utána", retryPlanFor(fail(heroBad), { ...spent, parallax: false, townLeft: true }).step === "template"
+    && retryPlanFor(fail(heroBad), { ...spent, parallax: false, templateLeft: false, townLeft: true }).step === "town");
+  const cs = read("../src/generator/chainSupply.ts");
+  check("a településképes út megjelöli a településképet (TOWN_HERO_FALLBACK), a saját képek a lapon maradnak, kevés kép → mért szám",
+    /fallback: TOWN_HERO_FALLBACK/.test(cs) && /recordUsablePhotos\(plan\.lead_id, keep\)/.test(cs) && /step: "town"/.test(cs));
+  check("a már kimerült sor is visszakerül a létrára, de csak új úttal mozdul (különben érintetlen, nem pörög)",
+    /d\.note like \$\{`\$\{GATE_EXHAUSTED_PREFIX\}%`\}/.test(cs) && /if \(opts\.exhausted\) return "tartva: nincs új út"/.test(cs));
+  check("a frissítés újraválasztáskor megtartja a jelölést és nem a bukott saját képet teszi vissza nyitóképnek",
+    /ownPhotos: fb \? \[\] : own/.test(read("../src/generator/mockRefresh.ts")));
 }
 // the render gate names the picture of every photo finding (the retry leaves it out)
 {
@@ -169,7 +193,7 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   const g = read("../src/outreach/mockRenderGate.ts");
   const grey = (v: number) => Buffer.alloc(400, v);
   check("a kiemelt sor a mögötte lévő képhez mérve (betűk átlátszók, árnyék nélkül, a háttér világosabb negyede): világos kiemelés világos háttéren bukik, sötéten átmegy", (groundContrast([185, 193, 137], grey(150), "x")?.ratio ?? 9) < 3 && (groundContrast([185, 193, 137], grey(40), "x")?.ratio ?? 0) >= 3);
-  check("a kapu a fehér és a sötét tartalék közül a jobban olvashatót írja elő, az újrapróba azzal renderel (kép- és sablonváltás nélkül)", /tone: white >= dark \? "light" : "dark"/.test(g) && /fix: heroAccent\.tone === "dark" \? "hero-accent-dark" : "hero-accent-light"/.test(g) && /inputs\.siteData\.heroAccentTone = /.test(read("../src/generator/chainSupply.ts")) && /\.t-hero h1\.t-em-light em\{color:#fff\}/.test(read("../src/engine/templates/parallax.ts")));
+  check("a kapu a fehér és a sötét tartalék közül a jobban olvashatót írja elő, az újrapróba azzal renderel (kép- és sablonváltás nélkül)", /tone: white >= dark \? "light" : "dark"/.test(g) && /fix: heroAccent\.tone === "dark" \? "hero-accent-dark" : "hero-accent-light"/.test(g) && /\.heroAccentTone = plan5\.accent === "hero-accent-dark"/.test(read("../src/generator/chainSupply.ts")) && /\.t-hero h1\.t-em-light em\{color:#fff\}/.test(read("../src/engine/templates/parallax.ts")));
   check("a color-mix()-ből számolt szín („color(srgb …)”) is olvasható a kapunak", JSON.stringify(cssRgb("color(srgb 0.5 1 0)")?.map(Math.round)) === "[128,255,0]" && JSON.stringify(cssRgb("rgb(1, 2, 3)")) === "[1,2,3]");
 }
 // wiring

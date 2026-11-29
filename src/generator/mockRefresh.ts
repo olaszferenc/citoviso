@@ -25,8 +25,8 @@ import { gatePhotoOf } from "../engine/templates/gateOpening.js";
 import { photoKindAvailable } from "../media/photoKind.js";
 import { DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
-import { CHAIN_WAIT_NOTES, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, REPLAN_NOTE, mockFileMtime } from "../outreach/mockQaReview.js";
-import { secondPlanOf } from "../outreach/secondPlan.js";
+import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, mockFileMtime, qaReviewState } from "../outreach/mockQaReview.js";
+import { planChainPassed, secondPlanOf } from "../outreach/secondPlan.js";
 import { cachedRenderGate, RENDER_GATE_VERSION, renderGateFor, stockOkFor, type RenderGateResult } from "../outreach/mockRenderGate.js";
 import { acquireRenderSlot } from "../outreach/heroShot.js";
 import { DEPTH_TEMPLATES, withDepthArm } from "./depthArm.js";
@@ -84,10 +84,13 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
     const lead = (await loadLead(String(row.lead_id)).catch(() => null))?.lead;
     if (lead) {
       const own = ((siteData.photos ?? []) as Photo[]).filter((p) => p.url !== (tp as { url?: string }).url);
-      const town = await townPhotosForMock({ leadId: String(row.lead_id), city: lead.city, country: await countryOfLead(String(row.lead_id)), lat: lead.lat, lon: lead.lon, email: lead.email, ownPhotos: own }).catch(() => null);
+      // the retry's town-hero way (TOWN_HERO_FALLBACK, 11-29) keeps a town hero and its mark: the own photos are not
+      // offered as the hero again (they failed it)
+      const fb = (tp as { fallback?: string }).fallback;
+      const town = await townPhotosForMock({ leadId: String(row.lead_id), city: lead.city, country: await countryOfLead(String(row.lead_id)), lat: lead.lat, lon: lead.lon, email: lead.email, ownPhotos: fb ? [] : own }).catch(() => null);
       if (town && (town.hero || town.gallery.length)) {
         const { townPhoto: _t, townGallery: _g, ...rest } = siteData as SiteData & { townPhoto?: unknown; townGallery?: unknown };
-        siteData = { ...rest, photos: own, ...(town.hero ? { townPhoto: town.hero } : {}), ...(town.gallery.length ? { townGallery: town.gallery } : {}), ...(town.style ? { townStyle: town.style } : {}) } as SiteData;
+        siteData = { ...rest, photos: own, ...(town.hero ? { townPhoto: { ...town.hero, ...(fb ? { fallback: fb } : {}) } } : {}), ...(town.gallery.length ? { townGallery: town.gallery } : {}), ...(town.style ? { townStyle: town.style } : {}) } as SiteData;
       }
     }
   }
@@ -369,14 +372,14 @@ export async function regateStaleQueue(
   budgetMs: number,
   limit = 40,
   opts: { readonly concurrency?: number } = {},
-): Promise<{ judged: number; held: number; released: number; left: number; concurrency: number; ms: number; cut?: boolean }> {
+): Promise<{ judged: number; held: number; released: number; relabeled: number; left: number; concurrency: number; ms: number; cut?: boolean }> {
   const t0 = Date.now();
-  if (!photoKindAvailable() || budgetMs <= 0) return { judged: 0, held: 0, released: 0, left: -1, concurrency: 0, ms: 0 };
+  if (!photoKindAvailable() || budgetMs <= 0) return { judged: 0, held: 0, released: 0, relabeled: 0, left: -1, concurrency: 0, ms: 0 };
   const rows = await db
     .selectFrom("outreach_dispatch as d")
     .innerJoin("mock_artifact as a", "a.id", "d.artifact_id")
     .innerJoin("lead as l", "l.id", "d.lead_id")
-    .select(["d.id as dispatchId", "d.status as status", "d.note as note", "d.lead_id as leadId", "d.artifact_id as mainId"])
+    .select(["d.id as dispatchId", "d.status as status", "d.note as note", "d.lead_id as leadId", "d.artifact_id as mainId", "a.status as mainStatus"])
     .where("d.status", "in", ["queued", "held"])
     .where(CHAIN_ROWS)
     .where(LEAD_HAS_EMAIL_SQL)
@@ -392,6 +395,7 @@ export async function regateStaleQueue(
   let judged = 0;
   let held = 0;
   let released = 0;
+  let relabeled = 0;
   let left = 0;
   let next = 0;
   // 11-27 (ADR-0500 ④): `concurrency` rows at once in ONE shared browser (each audit in its own context) — the
@@ -437,9 +441,19 @@ export async function regateStaleQueue(
         const u = await db.updateTable("outreach_dispatch").set({ note }).where("id", "=", r.dispatchId).where("status", "=", "held").where("note", "=", r.note).executeTakeFirst();
         held += Number(u.numUpdatedRows ?? 0);
       }
-    } else if (r.note?.startsWith(GATE_HOLD_PREFIX) && alt && verdicts.every((v) => v?.verdict === "pass")) {
-      const u = await db.updateTable("outreach_dispatch").set({ note: QA_WAIT_NOTE }).where("id", "=", r.dispatchId).where("status", "=", "held").where("note", "=", r.note).executeTakeFirst();
-      released += Number(u.numUpdatedRows ?? 0);
+    } else if (alt && verdicts.every((v) => v?.verdict === "pass")) {
+      // THE NOTE FOLLOWS THE VERDICT (HR tölcsér, 11-29). Measured on prod: 32 of the 33 HR rows the coordinator counted
+      // as „gépi kapura vár” (35 h on average) were ON the owner's page — both plans passed on their current files, the
+      // main plan approved — but the note still said they waited for the machine gate. A row that went the whole chain
+      // (the very test of the owner's page: approvalQueue.listPendingApprovals) says so: APPROVAL_PENDING_NOTE.
+      const onPage = r.mainStatus === "approved" && !["fail", "nofile"].includes((await qaReviewState(r.mainId)).state) && (await planChainPassed(alt));
+      const want = onPage ? APPROVAL_PENDING_NOTE : r.note?.startsWith(GATE_HOLD_PREFIX) ? QA_WAIT_NOTE : null;
+      const from = r.note === QA_WAIT_NOTE || r.note === QA_WAIT_NOTE_LEGACY || r.note?.startsWith(GATE_HOLD_PREFIX);
+      if (want && from && want !== r.note && !cut) {
+        const u = await db.updateTable("outreach_dispatch").set({ note: want }).where("id", "=", r.dispatchId).where("status", "=", "held").where("note", "=", r.note).executeTakeFirst();
+        if (r.note?.startsWith(GATE_HOLD_PREFIX)) released += Number(u.numUpdatedRows ?? 0);
+        else relabeled += Number(u.numUpdatedRows ?? 0);
+      }
     }
   };
   // THE HARD DEADLINE (coordinator 11-27, after the 13:05 deploy: every other dispatcher firing was still killed at
@@ -476,7 +490,7 @@ export async function regateStaleQueue(
     (release as (() => void) | null)?.();
   }
   left += Math.max(0, rows.length - next);
-  return { judged, held, released, left, concurrency, ms: Date.now() - t0, ...(cut ? { cut: true } : {}) };
+  return { judged, held, released, relabeled, left, concurrency, ms: Date.now() - t0, ...(cut ? { cut: true } : {}) };
 }
 
 /**

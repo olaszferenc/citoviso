@@ -64,12 +64,26 @@ export async function recordUsablePhotos(leadId: string, n: number): Promise<voi
     .execute();
 }
 
+/**
+ * THE TOWN HERO AS THE LAST WAY (HR tölcsér, coordinator cit9b4690e3, 2026-11-29): the render gate's retry
+ * (chainSupply.retryFailedPlan, step „town”) opens a page with the town's judged picture when none of the lodging's
+ * own photos passes as a hero (measured: 9 HR Parallax plans failed „nem való nyitóképnek” after two re-allotments on
+ * leads with 8–21 own photos). The lodging's own photos stay on the page — only the opening picture is the town's,
+ * marked on the town photo (`townPhoto.fallback`). Not the Zsejka case (11-24: a page WITHOUT the lodging's photos).
+ */
+export const TOWN_HERO_FALLBACK = "own-hero";
+
 /** The mock itself holds at least the country's minimum of the lodging's photos and no town
- *  photo hero. Table aliases `a` = mock_artifact, `l` = its lead. */
+ *  photo hero — or the town hero of the retry's last way (TOWN_HERO_FALLBACK, current picker stamp, the country's
+ *  town switch open). Table aliases `a` = mock_artifact, `l` = its lead. */
 export const MOCK_OWN_PHOTOS_OK_SQL = sql<boolean>`(
   jsonb_typeof(a.inputs->'siteData'->'photos') = 'array'
   and jsonb_array_length(a.inputs->'siteData'->'photos') >= ${LEAD_MIN_OWN_PHOTOS_SQL}
-  and a.inputs->'siteData'->'townPhoto' is null)`;
+  and (a.inputs->'siteData'->'townPhoto' is null
+       or (a.inputs->'siteData'->'townPhoto'->>'fallback' = ${TOWN_HERO_FALLBACK}
+           and a.inputs->'siteData'->'townPhoto'->'pick'->>'version' = ${String(TOWN_PICK_VERSION)}
+           and a.inputs->'siteData'->'townPhoto'->'pick'->>'threshold' = ${TOWN_PICK_THRESHOLD}
+           and ${LEAD_TOWN_MODE_SQL})))`;
 
 /** 2026-11-24 (owner: the Zsejka mock was „full plain”, every module thrown in, nothing of the mock
  *  type used): every queued mock was rendered 11-06…11-17, before the generator fix went live

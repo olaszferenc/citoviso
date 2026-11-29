@@ -34,7 +34,7 @@ import { curateArtifact } from "../console/data.js";
 import { OWNER_ALLOWED_TEMPLATES } from "../engine/templates.js";
 import { sizelessPhotoKey } from "../engine/samePicture.js";
 import { enqueueDispatch } from "../outreach/autoDispatch.js";
-import { DEFAULT_MIN_OWN_PHOTOS, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, MOCK_CURRENT_GENERATOR_SQL, MOCK_MIN_GENERATED_AT } from "../outreach/mockPhotoGate.js";
+import { DEFAULT_MIN_OWN_PHOTOS, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, MOCK_CURRENT_GENERATOR_SQL, MOCK_MIN_GENERATED_AT, recordUsablePhotos, TOWN_HERO_FALLBACK } from "../outreach/mockPhotoGate.js";
 import { CHAIN_WAIT_NOTES, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, QA_HOLD_PREFIX, QA_WAIT_NOTE } from "../outreach/mockQaReview.js";
 import { cachedRenderGate, RENDER_GATE_VERSION, type RenderGateResult, type RenderFindingCode } from "../outreach/mockRenderGate.js";
 import { copyHashOf, recordReview, reviewOf, reviewStateOf } from "../outreach/mockVerdictGate.js";
@@ -42,8 +42,8 @@ import { secondPlanOf } from "../outreach/secondPlan.js";
 import { generateEngineMock } from "./generateEngine.js";
 import { FAIR_ORDER, memoryHasRoom, refreshMock } from "./mockRefresh.js";
 import { loadLead } from "./persist.js";
-import { townPhotosForMock } from "./townHero.js";
-import { countryOfLead } from "../country.js";
+import { townPhotosForMock, type TownPhotosForMock } from "./townHero.js";
+import { countryConfigSync, countryOfLead } from "../country.js";
 
 /** Who the regenerated plans are signed by (curatorCopy.by → the copy's provenance). */
 export const CHAIN_SUPPLY_BY = "Lánc-utánpótlás (a terv saját szövege)";
@@ -74,7 +74,7 @@ const WAITING_SQL = sql<boolean>`(d.status in ('queued', 'held') and (d.status =
 
 interface GateRetry {
   readonly n: number;
-  readonly step: "photos" | "template";
+  readonly step: "photos" | "template" | "town";
   readonly at: string;
   readonly codes: readonly string[];
   readonly excluded?: readonly string[];
@@ -294,21 +294,57 @@ export async function enqueueReadyWithoutRow(limit = 200): Promise<{ queued: num
   return { queued, refused };
 }
 
-/** ⑤ What to try for a failed plan, from its findings and its counted tries. Pure — the rule the step and the check share. */
+/**
+ * ⑤ What to try for a failed plan, from its findings and its counted tries. Pure — the rule the step and the check share.
+ *
+ * HR tölcsér (coordinator cit9b4690e3, 2026-11-29: „ha a render-kapu újrapróbája kimerül, a lead ne ragadjon”). Measured
+ * on prod: 22 HR rows held „az automata újrapróba kimerült”, 18 of them on the Parallax's HERO — 9 „nem való
+ * nyitóképnek” after two photo re-allotments on leads with 8–21 own photos, 5 „kevés saját kép marad” (the failed
+ * pictures out, fewer than the minimum left), 5 „a nyitókép címének kiemelt sora halvány” that were never tried at all
+ * (the accent switch ran only when EVERY finding was fixable, and a faint accent always comes with a hero subject
+ * finding). The ladder now:
+ *   · photo findings and a fixable accent go TOGETHER: the named pictures out and the accent switched in one re-render
+ *     (`accent`), counted as one photo try;
+ *   · photos used up (or the second plan's template too) and the HERO failed → the town's judged picture opens the page
+ *     (`town`, once a plan): the lodging's own photos stay on the page, its hero is the town's — the photo rule takes
+ *     such a page (mockPhotoGate TOWN_HERO_FALLBACK); `townLeft` = the town has a current judged hero not tried yet;
+ *   · the lead's try limit no longer blocks this last way (it is one render, once);
+ *   · nothing left → held with the reason, as before.
+ */
 export function retryPlanFor(
   gate: Pick<RenderGateResult, "verdict" | "findings">,
-  tries: { readonly planPhoto: number; readonly lead: number; readonly templateLeft: boolean; readonly parallax?: boolean },
-): { readonly step: "photos"; readonly exclude: readonly string[] } | { readonly step: "template" } | { readonly step: "hold"; readonly reason: string } {
+  tries: {
+    readonly planPhoto: number;
+    readonly lead: number;
+    readonly templateLeft: boolean;
+    readonly parallax?: boolean;
+    /** The town has a current judged hero this plan has not opened with yet (and the country lets town pictures go). */
+    readonly townLeft?: boolean;
+    /** A finding is about the page's opening picture (its URL is the hero, or the hero title's contrast). */
+    readonly heroFailed?: boolean;
+    /** The accent switch was already rendered on this plan (siteData.heroAccentTone). */
+    readonly accentTried?: boolean;
+  },
+):
+  | { readonly step: "photos"; readonly exclude: readonly string[]; readonly accent?: "hero-accent-dark" | "hero-accent-light" }
+  | { readonly step: "template" }
+  | { readonly step: "town" }
+  | { readonly step: "hold"; readonly reason: string } {
   if (gate.verdict !== "fail") return { step: "hold", reason: "nem bukott" };
   const reason = gate.findings.slice(0, 3).map((f) => f.detail).join(" · ");
   if (gate.findings.some((f) => f.code === "render")) return { step: "hold", reason: `renderelési hiba (a kapu újramér): ${reason}` };
-  if (tries.lead >= GATE_RETRY_LEAD_MAX) return { step: "hold", reason };
-  const photoOnly = gate.findings.every((f) => PHOTO_CODES.has(f.code));
+  const town = tries.townLeft && tries.heroFailed ? ({ step: "town" } as const) : null;
+  if (tries.lead >= GATE_RETRY_LEAD_MAX) return town ?? { step: "hold", reason };
+  const accentFix = tries.accentTried ? undefined : gate.findings.find((f) => f.fix)?.fix;
+  // a finding the re-allotment answers: a picture finding, or the faint accent the switch answers (not yet switched)
+  const photoOnly = gate.findings.every((f) => PHOTO_CODES.has(f.code) || (f.fix && accentFix));
   const exclude = [...new Set(gate.findings.map((f) => f.url).filter((u): u is string => typeof u === "string" && /^https?:/i.test(u)))];
-  if (photoOnly && exclude.length && tries.planPhoto < GATE_RETRY_PHOTO_MAX) return { step: "photos", exclude };
-  // ⑰ the Parallax keeps its template: photos only, then the lead is held with the reason (never a pair without it)
+  // the accent switch alone is one render that cannot repeat (accentTried): it does not wait on the photo tries
+  if (photoOnly && !exclude.length && accentFix) return { step: "photos", exclude, accent: accentFix };
+  if (photoOnly && (exclude.length || accentFix) && tries.planPhoto < GATE_RETRY_PHOTO_MAX) return { step: "photos", exclude, ...(accentFix ? { accent: accentFix } : {}) };
+  // ⑰ the Parallax keeps its template: photos only, then the town hero, then the lead is held (never a pair without it)
   if (tries.templateLeft && !tries.parallax) return { step: "template" };
-  return { step: "hold", reason };
+  return town ?? { step: "hold", reason };
 }
 
 async function mtimeOf(rel: string | null): Promise<number | null> {
@@ -325,7 +361,7 @@ async function mtimeOf(rel: string | null): Promise<number | null> {
  * ⑤ One failed plan of a waiting row: re-allot its photos without the named pictures, or re-make it in the lead's unused
  * allowed template with the same words, or hold the row with the reason. Returns what was done.
  */
-export async function retryFailedPlan(dispatchId: string, planId: string): Promise<string> {
+export async function retryFailedPlan(dispatchId: string, planId: string, opts: { readonly exhausted?: boolean } = {}): Promise<string> {
   const d = await db.selectFrom("outreach_dispatch").select(["lead_id", "artifact_id"]).where("id", "=", dispatchId).executeTakeFirst();
   const plan = await db.selectFrom("mock_artifact").select(["id", "lead_id", "path", "inputs", "generated_at", "status"]).where("id", "=", planId).executeTakeFirst();
   if (!d || !plan) return "nincs";
@@ -342,26 +378,34 @@ export async function retryFailedPlan(dispatchId: string, planId: string): Promi
   const isParallax = templateOf(plan.inputs) === "parallax";
   // ⑰ only the second plan changes template, between the Kapunyitás and the Névből növő
   const freeTemplate = isParallax ? null : ([...SECOND_PLAN_TEMPLATES].find((t) => !used.has(t) && !triedTemplates.has(t)) ?? null);
-  const plan5 = retryPlanFor(gate, { planPhoto: own?.step === "photos" ? own.n : 0, lead: leadTries, templateLeft: freeTemplate != null, parallax: isParallax });
+  type Pic = { url: string };
+  const sdNow = (plan.inputs as { siteData?: { photos?: Pic[]; townPhoto?: Pic & { fallback?: string }; heroAccentTone?: string } } | null)?.siteData;
+  const nowPhotos = sdNow?.photos ?? [];
+  // the page's opening picture: the town's when it carries one, else the first own photo (the generator's hero pick)
+  const heroKey = sdNow?.townPhoto ? sizelessPhotoKey(sdNow.townPhoto.url) : nowPhotos[0] ? sizelessPhotoKey(nowPhotos[0].url) : null;
+  const heroFailed = gate.findings.some((f) => f.code === "contrast" || (f.url && heroKey && sizelessPhotoKey(f.url) === heroKey) || /nyitókép/.test(f.detail));
+  // HR tölcsér (11-29): the town hero as the last way — once a plan, never on a page that already opens with the town
+  const townTried = plans.some((p) => p.id === plan.id && gateRetryOf(p.inputs)?.step === "town") || Boolean(sdNow?.townPhoto);
+  const town = !townTried && heroFailed ? await townHeroFor(plan.lead_id) : null;
+  const plan5 = retryPlanFor(gate, {
+    planPhoto: own?.step === "photos" ? own.n : 0,
+    lead: leadTries,
+    templateLeft: freeTemplate != null,
+    parallax: isParallax,
+    townLeft: town != null,
+    heroFailed,
+    accentTried: Boolean(sdNow?.heroAccentTone),
+  });
   const codes = [...new Set(gate.findings.map((f) => f.code))];
-  // A fixable finding only (the hero accent line too faint): the same plan re-rendered with the switch — no other picture,
-  // no other template, counted like a photo try.
-  const accentFix = gate.findings.find((f) => f.fix)?.fix;
-  if (accentFix && gate.findings.every((f) => f.fix) && !((plan.inputs as { siteData?: { heroAccentTone?: string } } | null)?.siteData?.heroAccentTone)) {
-    const inputs = structuredClone((plan.inputs ?? {}) as Record<string, unknown>) as Record<string, unknown> & { siteData?: Record<string, unknown> };
-    if (inputs.siteData) inputs.siteData.heroAccentTone = accentFix === "hero-accent-dark" ? "dark" : "light";
-    inputs.gateRetry = { n: (own?.step === "photos" ? own.n : 0) + 1, step: "photos", at: new Date().toISOString(), codes: ["contrast"] } satisfies GateRetry;
-    await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup") });
-    await db.updateTable("outreach_dispatch").set({ status: "held", note: QA_WAIT_NOTE }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
-    return `kiemelt sor ${accentFix === "hero-accent-dark" ? "sötétre" : "fehérre"} váltva`;
-  }
   let step = plan5;
   if (step.step === "photos") {
     // A lead with its own photos must keep the country's minimum on the page, else the photo rule holds it forever.
     const now = ((plan.inputs as { siteData?: { photos?: { url: string }[] } } | null)?.siteData?.photos ?? []);
     const drop = new Set(step.exclude.map((u) => sizelessPhotoKey(u)));
     const keep = now.filter((p) => !drop.has(sizelessPhotoKey(p.url))).length;
-    if (now.length >= DEFAULT_MIN_OWN_PHOTOS && keep < DEFAULT_MIN_OWN_PHOTOS) step = freeTemplate ? { step: "template" } : { step: "hold", reason: "a hibás képek nélkül kevés saját kép marad" };
+    // (11-29) no template left → the town way: the lead's usable count is what is left, the town picture opens the page
+    if (now.length >= DEFAULT_MIN_OWN_PHOTOS && keep < DEFAULT_MIN_OWN_PHOTOS)
+      step = freeTemplate ? { step: "template" } : town ? { step: "town" } : { step: "hold", reason: "a hibás képek nélkül kevés saját kép marad" };
     // a town page whose town hero is out and no other judged town picture is left cannot be re-allotted
     const sdIn = (plan.inputs as { siteData?: { townPhoto?: { url: string }; townGallery?: { url: string }[] } } | null)?.siteData;
     if (step.step === "photos" && sdIn?.townPhoto && drop.has(sizelessPhotoKey(sdIn.townPhoto.url)) && !(sdIn.townGallery ?? []).some((g) => !drop.has(sizelessPhotoKey(g.url)))) {
@@ -373,7 +417,6 @@ export async function retryFailedPlan(dispatchId: string, planId: string): Promi
   }
   if (step.step === "photos") {
     const plan5 = step;
-    type Pic = { url: string };
     const inputs = structuredClone((plan.inputs ?? {}) as Record<string, unknown>) as Record<string, unknown> & {
       siteData?: { photos?: Pic[]; townPhoto?: Pic; townGallery?: Pic[] };
     };
@@ -398,11 +441,36 @@ export async function retryFailedPlan(dispatchId: string, planId: string): Promi
         } else delete sd.townPhoto;
       }
     }
+    // the faint hero accent is switched in the same render (11-29: it always came with a hero subject finding, and the
+    // switch ran only when every finding was fixable — 5 HR rows were never tried)
+    if (plan5.accent && sd) (sd as Record<string, unknown>).heroAccentTone = plan5.accent === "hero-accent-dark" ? "dark" : "light";
     const excluded = [...new Set([...(own?.excluded ?? []), ...plan5.exclude])];
     inputs.gateRetry = { n: (own?.step === "photos" ? own.n : 0) + 1, step: "photos", at: new Date().toISOString(), codes, excluded } satisfies GateRetry;
     await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup") });
     await db.updateTable("outreach_dispatch").set({ status: "held", note: QA_WAIT_NOTE }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
-    return `képek újraosztva (${plan5.exclude.length} kép ki)`;
+    const what = [plan5.exclude.length ? `képek újraosztva (${plan5.exclude.length} kép ki)` : "", plan5.accent ? `kiemelt sor ${plan5.accent === "hero-accent-dark" ? "sötétre" : "fehérre"} váltva` : ""];
+    return what.filter(Boolean).join(" · ");
+  }
+  if (step.step === "town" && town) {
+    // THE TOWN HERO (HR tölcsér, 11-29): the failed pictures leave the page, the town's judged picture opens it, the
+    // lodging's own photos stay in their slots. Fewer than the minimum left → that is the lead's usable count from now
+    // on (recordUsablePhotos), and the page is the town-picture page of the <N branch (the town's gallery joins).
+    const inputs = structuredClone((plan.inputs ?? {}) as Record<string, unknown>) as Record<string, unknown> & {
+      siteData?: { photos?: Pic[]; townPhoto?: unknown; townGallery?: unknown; townStyle?: unknown };
+    };
+    const drop = new Set(gate.findings.map((f) => f.url).filter((u): u is string => typeof u === "string").map((u) => sizelessPhotoKey(u)));
+    const sd = inputs.siteData;
+    if (!sd) return hold(dispatchId, "a tervnek nincs oldaladata");
+    sd.photos = (sd.photos ?? []).filter((p) => !drop.has(sizelessPhotoKey(p.url)));
+    const keep = sd.photos.length;
+    sd.townPhoto = { ...town.hero, fallback: TOWN_HERO_FALLBACK };
+    if (keep < DEFAULT_MIN_OWN_PHOTOS && town.gallery.length) sd.townGallery = town.gallery;
+    if (town.style) sd.townStyle = town.style;
+    inputs.gateRetry = { n: 1, step: "town", at: new Date().toISOString(), codes, excluded: [...drop] } satisfies GateRetry;
+    if (keep < DEFAULT_MIN_OWN_PHOTOS) await recordUsablePhotos(plan.lead_id, keep);
+    await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup") });
+    await db.updateTable("outreach_dispatch").set({ status: "held", note: QA_WAIT_NOTE }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
+    return `településkép a nyitóképen (${keep} saját kép marad)`;
   }
   if (step.step === "template" && freeTemplate) {
     const fields = curatedFieldsOf(plan.inputs) ?? curatedFieldsOf(live.find((p) => curatedFieldsOf(p.inputs))?.inputs);
@@ -429,7 +497,22 @@ export async function retryFailedPlan(dispatchId: string, planId: string): Promi
     await retire(plan.id, made.id);
     return `másik sablon: ${made.template}`;
   }
+  // a row already held as exhausted keeps its note when the ladder finds no new way (no rewrite, no loop)
+  if (opts.exhausted) return "tartva: nincs új út";
   return hold(dispatchId, step.step === "hold" ? step.reason : "nincs több próba");
+}
+
+/**
+ * The town's current judged hero for a lead, when its country lets town pictures go (dispatch_photo_mode 'own_town') —
+ * the town-hero way of the retry (11-29). The lead's own photos are passed as none, so the town's hero is offered even
+ * where an own outside photo would normally keep the hero (townHero.townPhotosForMock).
+ */
+async function townHeroFor(leadId: string): Promise<{ hero: NonNullable<TownPhotosForMock["hero"]>; gallery: TownPhotosForMock["gallery"]; style: TownPhotosForMock["style"] } | null> {
+  const cc = await countryOfLead(leadId);
+  if (countryConfigSync(cc)?.dispatch.photoMode !== "own_town") return null;
+  const lead = (await loadLead(leadId)).lead;
+  const t = await townPhotosForMock({ leadId, city: lead.city, country: cc, lat: lead.lat, lon: lead.lon, email: lead.email, ownPhotos: [] }).catch(() => null);
+  return t?.hero ? { hero: t.hero, gallery: t.gallery, style: t.style } : null;
 }
 
 async function hold(dispatchId: string, reason: string): Promise<string> {
@@ -440,12 +523,14 @@ async function hold(dispatchId: string, reason: string): Promise<string> {
 /** ⑤ The timer's step: every waiting row's plan whose current verdict is a fail — a half-done offer first. */
 export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ tried: number; held: number }> {
   const started = Date.now();
+  // HR tölcsér (11-29): a row held as exhausted comes back to the ladder too — it moves only when the ladder now has a
+  // way for it (the accent switch with the photos, the town hero), else it stays as it is (retryFailedPlan `exhausted`)
   const rows = await db
     .selectFrom("outreach_dispatch as d")
     .innerJoin("mock_artifact as a", "a.id", "d.artifact_id")
     .innerJoin("lead as l", "l.id", "d.lead_id")
-    .select(["d.id as dispatchId", "d.lead_id as leadId", "d.artifact_id as mainId", "a.inputs as inputs"])
-    .where(WAITING_SQL)
+    .select(["d.id as dispatchId", "d.lead_id as leadId", "d.artifact_id as mainId", "a.inputs as inputs", "d.note as note"])
+    .where(sql<boolean>`(${WAITING_SQL} or (d.status = 'held' and d.note like ${`${GATE_EXHAUSTED_PREFIX}%`}))`)
     .where(LEAD_HAS_EMAIL_SQL)
     .where(MOCK_CURRENT_GENERATOR_SQL)
     .orderBy(FAIR_ORDER)
@@ -454,23 +539,26 @@ export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ 
     const g = (inputs as { renderGate?: RenderGateResult } | null)?.renderGate;
     return g?.version === RENDER_GATE_VERSION && g.verdict === "fail" && !g.findings.some((f) => f.code === "render");
   };
-  const work: { dispatchId: string; planId: string; half: boolean }[] = [];
+  const work: { dispatchId: string; planId: string; half: boolean; exhausted: boolean }[] = [];
   for (const r of rows) {
+    const exhausted = (r.note ?? "").startsWith(GATE_EXHAUSTED_PREFIX);
     const alt = await secondPlanOf(r.leadId, r.mainId).catch(() => null);
     const altIn = alt ? (await db.selectFrom("mock_artifact").select("inputs").where("id", "=", alt.id).executeTakeFirst())?.inputs : null;
     const mainFail = failedNow(r.inputs);
     const altFail = alt ? failedNow(altIn) : false;
     const pass = (i: unknown) => (i as { renderGate?: RenderGateResult } | null)?.renderGate?.verdict === "pass";
-    if (mainFail) work.push({ dispatchId: r.dispatchId, planId: r.mainId, half: pass(altIn) });
-    else if (alt && altFail) work.push({ dispatchId: r.dispatchId, planId: alt.id, half: pass(r.inputs) });
+    if (mainFail) work.push({ dispatchId: r.dispatchId, planId: r.mainId, half: pass(altIn), exhausted });
+    else if (alt && altFail) work.push({ dispatchId: r.dispatchId, planId: alt.id, half: pass(r.inputs), exhausted });
   }
-  work.sort((a, b) => Number(b.half) - Number(a.half));
+  // the waiting rows first, the exhausted ones after them; a half-done offer first within each
+  work.sort((a, b) => Number(a.exhausted) - Number(b.exhausted) || Number(b.half) - Number(a.half));
   let tried = 0;
   let held = 0;
   for (const w of work.slice(0, limit)) {
     if (Date.now() - started > budgetMs || !boxHasRoom()) break;
     try {
-      const what = await retryFailedPlan(w.dispatchId, w.planId);
+      const what = await retryFailedPlan(w.dispatchId, w.planId, { exhausted: w.exhausted });
+      if (what === "tartva: nincs új út") continue;   // an exhausted row with no new way: untouched, not counted, not logged
       if (what.startsWith("tartva")) held++;
       else tried++;
       console.log(`  ⟲ ${w.planId.slice(0, 8)} ${what}`); // i18n-exempt: operator log
