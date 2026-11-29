@@ -265,7 +265,7 @@ function renderWordmark(recipe: Recipe, data: SiteData, phase: RenderPhase): str
   const localPics = (data.stock?.gallery ?? []).filter((p) => !isStockPhoto(p));
   // Not a photo a room card already wears (Pirkadat fixture, 11-26: numbered cards took photos[1] too).
   const cardUrls = new Set((rooms ?? []).map((r) => r.photo?.url).filter(Boolean));
-  const aboutPic = photos.slice(1).find((p) => !cardUrls.has(p.url)) ?? photos[1] ?? localPics[0] ?? (photos.length && !data.townPhoto ? hero : undefined);
+  const aboutPic = photos.slice(1).find((p) => !cardUrls.has(p.url)) ?? photos[1] ?? localPics[0] ?? (photos.length && !data.townPhoto && !hero?.baseHero ? hero : undefined);
   const card = (p: { url: string; alt: string } | undefined, alt: string, delay = 0) =>
     `<div class="w-card" ${mo("rise", delay)}>${
       p ? `<img src="${esc(p.url)}" alt="${esc(p.alt || alt)}" loading="lazy">` : photoFill(alt)

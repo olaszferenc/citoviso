@@ -29,6 +29,9 @@ import { fetchPhoto } from "../console/photoProxy.js";
 import { depthMapUrl, ensureDepthMap, type DepthSkip } from "../media/depthMap.js";
 import type { SiteData } from "../engine/recipe.js";
 import { renderedHeroUrl } from "../engine/render.js";
+import { STOCK_PREFIX, stockUrl } from "../engine/stock.js";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { seedOf } from "../outreach/experiment.js";
 import { leadPhotoRotations, photoSourceHash, rotatedPhoto } from "./photoTransport.js";
 
@@ -67,6 +70,8 @@ export async function withDepthArm(
     const rotations = await leadPhotoRotations(o.leadId);
     const mapOf = (url: string, turnOf: string) =>
       ensureDepthMap(url, async () => {
+        // the base hero (stock.stockBaseHero, ADR-XXXX): the library's own file on disk
+        if (stockUrl(url)) return readFile(path.resolve(process.cwd(), "public", url.slice(url.indexOf(STOCK_PREFIX) + 1))).catch(() => null);
         const got = await fetchPhoto(url);
         if (!got.ok || !got.body) return null;
         const turn = rotations.get(turnOf);
@@ -88,7 +93,8 @@ export async function withDepthArm(
     if (!result) return { siteData, arm: "skip:no-model" };
     if (!result.ok) return { siteData, arm: `skip:${result.skip}` };
     return {
-      siteData: { ...siteData, heroDepth: { source: hero, img: mockTextureUrl(o.artifactId, hero), depth: depthMapUrl(result.map.file) } },
+      // the base hero's texture is the library file itself (same origin as the page, like a tenant upload)
+      siteData: { ...siteData, heroDepth: { source: hero, img: stockUrl(hero) ? hero : mockTextureUrl(o.artifactId, hero), depth: depthMapUrl(result.map.file) } },
       arm: "depth",
     };
   } catch (e) {

@@ -164,7 +164,16 @@ export const MOCK_TOWN_PICK_OK_SQL = sql<boolean>`(
     or (a.inputs->'siteData'->'townPhoto' is null
       and jsonb_typeof(a.inputs->'siteData'->'photos') = 'array' and jsonb_array_length(a.inputs->'siteData'->'photos') >= 1
       and a.inputs->'siteData'->'townGallery'->0->'pick'->>'version' = ${String(TOWN_PICK_VERSION)}
-      and a.inputs->'siteData'->'townGallery'->0->'pick'->>'threshold' = ${TOWN_PICK_THRESHOLD})))`;
+      and a.inputs->'siteData'->'townGallery'->0->'pick'->>'threshold' = ${TOWN_PICK_THRESHOLD})
+    -- THE BASE HERO (owner 2026-11-29 „ha nincs jó település kép legyen valami alap hero”, ADR-XXXX): no own photo, no town
+    -- picture — a „MINTA”-marked, moving library landscape opens the page (render.withBaseHero; the render gate checks both);
+    -- the town's local pictures may fill its gallery (such towns have some but no hero: all 25 towns of the 11-29 sample)
+    -- — only a plan that walked the whole ladder (inputs.baseHero: the town was tried; generateEngine / refreshMock)
+    or (a.inputs->>'baseHero' = 'true' and a.inputs->'siteData'->'townPhoto' is null
+      and coalesce(jsonb_array_length(case when jsonb_typeof(a.inputs->'siteData'->'photos') = 'array' then a.inputs->'siteData'->'photos' end), 0) = 0
+      and (a.inputs->'siteData'->'townGallery' is null
+        or (a.inputs->'siteData'->'townGallery'->0->'pick'->>'version' = ${String(TOWN_PICK_VERSION)}
+          and a.inputs->'siteData'->'townGallery'->0->'pick'->>'threshold' = ${TOWN_PICK_THRESHOLD})))))`;
 
 /**
  * THE photo rule of a cold letter, lead + mock together (aliases `l` = lead, `a` = mock_artifact):

@@ -53,7 +53,7 @@ const { db } = await import("../src/db/client.js");
 const { sql } = await import("kysely");
 const { refreshCountries } = await import("../src/country.js");
 const { RENDER_GATE_VERSION } = await import("../src/outreach/mockRenderGate.js");
-const { MOCK_HEROFIX_STAMP, DISPATCH_PHOTOS_OK_SQL } = await import("../src/outreach/mockPhotoGate.js");
+const { MOCK_HEROFIX_STAMP, DISPATCH_PHOTOS_OK_SQL, LEAD_OWN_PHOTOS_SQL } = await import("../src/outreach/mockPhotoGate.js");
 const { APPROVAL_PENDING_NOTE, GATE_HOLD_PREFIX, PHOTO_SETASIDE_PREFIX, QA_WAIT_NOTE, REPLAN_NOTE } = await import("../src/outreach/mockQaReview.js");
 const { replanUnfitQueue, regateStaleQueue, FAIR_ORDER, PAGE_FIRST_ORDER, OFFER_PROGRESS_SQL, gateBacklogOver, pageRejudgePending } = await import("../src/generator/mockRefresh.js");
 const { listPendingApprovals } = await import("../src/console/approvalQueue.js");
@@ -131,7 +131,11 @@ const phantomMain = await plan(phantom, { template: "wordmark-grow", photos: 0 }
 await row(phantom, phantomMain);
 const shows = await lead("Mutatós Vila", cc2, { placesPhotos: 0, portalPhotos: 3, websiteImages: 10 });
 const showsMain = await plan(shows, { template: "parallax", photos: 6 });
-check("csak websiteImages miatti „≥5 saját kép”: a lead <5-ös, a kép nélküli mockja nem megy át a fotószabályon", !(await photosOk(phantomMain)));
+// Since the BASE HERO (ADR-XXXX, 11-29) a photo-less, town-less plan passes the photo rule ONLY with inputs.baseHero — the
+// mark of a plan that walked the whole ladder; this one never tried the town route (the lead was counted „≥5” at plan time).
+const ownCount = async (leadId: string) =>
+  Number((await db.selectFrom("lead as l").select(sql<number>`${LEAD_OWN_PHOTOS_SQL}`.as("n")).where("l.id", "=", leadId).executeTakeFirst())?.n ?? -1);
+check("csak websiteImages miatti „≥5 saját kép”: a lead <5-ös (a honlap képszáma nem számít), a kép nélküli, alap hős jel nélküli mockja nem megy át a fotószabályon", (await ownCount(phantom)) === 0 && !(await photosOk(phantomMain)));
 check("a mock 6 saját képet mutat, településkép nélkül → átmegy, bármit mond a lead tárolt száma (3)", await photosOk(showsMain));
 {
   // HR tölcsér (11-29): the retry's town-hero way — the own photos stay, the town's judged picture opens the page

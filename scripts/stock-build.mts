@@ -1,7 +1,7 @@
 // Builds the local stock-photo library the MOCK uses to fill missing image slots
 // (owner ruling 2026-11-07: „ha már hero kép van, stock fotókkal töltsük fel a hiányzókat”).
 //
-//   npx tsx scripts/stock-build.mts [--authors <file.json>] [--only <category>]
+//   npx tsx scripts/stock-build.mts [--authors <file.json>] [--only <category>] [--commons-only]
 //
 // Source: Pexels (Pexels License — free for commercial use, no attribution required), fetched
 // straight from the images.pexels.com CDN, NO API key. Every file is:
@@ -48,6 +48,38 @@ const SELECTION: Record<string, readonly number[]> = {
   "landscape-village": [20597613, 33943997],
 };
 
+/**
+ * Reviewed Wikimedia Commons files per category — CC0 / public domain only (no attribution owed; the manifest still keeps
+ * author and page). Owner 2026-11-29 („Meg több ilyen általános stock kép”, ADR-XXXX): the base hero's landscapes per
+ * kind — sea coast and mountains (Croatia), Balaton, hills, plain, countryside — several each, so leads are spread.
+ * Picked 2026-11-29: CC0 / PD search per kind, the local classifier's filter (no person, vehicle, lettering, dark
+ * picture), then by eye on a contact sheet (a view of the land, no building close-up, no season extremes).
+ */
+const COMMONS: Record<string, readonly string[]> = {
+  "landscape-coast": [
+    "Antipaxos island from sea 20210603.jpg",
+    "Muschelzucht in Ston.JPG",
+    "Lighthouse Tajer.jpg",
+    "20250921 110031 HDR.jpg",
+    "Mala Proversa sur l'île de Dugi otok.jpg",
+    "Brela BW 2024-10-02 17-52-04.jpg",
+  ],
+  "landscape-mountain": [
+    "Komić and Borovnik in Velebit 20250915 HDR.jpg",
+    "20250915 093011 HDR.jpg",
+    "20250915 093018 HDR.jpg",
+    "Vaganski vrh 20250915 160701 HDR.jpg",
+    "Premuziceva staza.jpg",
+    "Upper Kolpa Valley, view from Borovska gora's cliff 01.jpg",
+    "Upper Kolpa Valley, view from Borovska gora's cliff 02.jpg",
+    "Sveta Gora (Male Gospe), view from Osilnica.jpg",
+  ],
+  "landscape-balaton": ["Balaton (200922297).jpeg", "Mountain in the Badacsony mountain range.jpg"],
+  "landscape-hills": ["Háromhuta, Óhuta látképe.JPG", "Háromhuta, Pálos-forrás 01.JPG"],
+  "landscape-plain": ["Hungary In Tisza (170600219).jpeg"],
+  "landscape-village": ["SZENTENDRE-SKANZEN001.JPG", "SZENTENDRE-SKANZEN004.JPG", "Vineyard in Hrvatsko Zagorje 2013.jpg"],
+};
+
 export interface StockManifestEntry {
   readonly file: string;
   readonly category: string;
@@ -72,6 +104,7 @@ type AuthorRow = { photographer?: string | null; username?: string | null; pageU
 const authorsFile = arg("--authors");
 const authors: Record<string, AuthorRow> = authorsFile ? JSON.parse(readFileSync(authorsFile, "utf8")) : {};
 const only = arg("--only");
+const commonsOnly = process.argv.includes("--commons-only");
 
 const previous: StockManifestEntry[] = existsSync(MANIFEST)
   ? (JSON.parse(readFileSync(MANIFEST, "utf8")).images as StockManifestEntry[])
@@ -88,7 +121,11 @@ async function encode(img: sharp.Sharp): Promise<Buffer> {
 }
 
 const entries: StockManifestEntry[] = [];
-for (const [category, ids] of Object.entries(SELECTION)) {
+const categories = [...new Set([...Object.keys(SELECTION), ...Object.keys(COMMONS)])];
+for (const category of categories) {
+  // --commons-only: the Pexels files of the category stay as built (no re-download), only the Commons list is (re)built
+  const ids = commonsOnly ? [] : SELECTION[category] ?? [];
+  if (commonsOnly && (!only || only === category)) entries.push(...previous.filter((e) => e.category === category && !e.pageUrl.includes("commons.wikimedia.org")));
   if (only && only !== category) {
     entries.push(...previous.filter((e) => e.category === category));
     continue;
@@ -126,6 +163,49 @@ for (const [category, ids] of Object.entries(SELECTION)) {
     });
     console.log(`${file}  ${(out.length / 1024).toFixed(0)} KB  ${author ?? "—"}`);
   }
+  for (const title of COMMONS[category] ?? []) {
+    const api =
+      `https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=2400` +
+      `&titles=${encodeURIComponent(`File:${title}`)}`;
+    const info = (await (await fetch(api, { headers: { "User-Agent": "citoviso-stock-build/1.0" } })).json()) as {
+      query?: { pages?: Record<string, { imageinfo?: { thumburl?: string; url?: string; descriptionurl?: string; extmetadata?: Record<string, { value?: string }> }[] }> };
+    };
+    const ii = Object.values(info.query?.pages ?? {})[0]?.imageinfo?.[0];
+    if (!ii?.thumburl) throw new Error(`Commons: nincs ilyen fájl: ${title}`);
+    const licence = ii.extmetadata?.LicenseShortName?.value ?? "";
+    // ⛔ CC0 / public domain only: a library picture prints no credit line
+    if (!/^(CC0|Public domain)/i.test(licence)) throw new Error(`Commons: nem CC0 / közkincs (${licence}): ${title}`);
+    // Wikimedia answers 429 to a burst: back off and try again (polite, one file at a time)
+    let res = await fetch(ii.thumburl, { headers: { "User-Agent": "citoviso-stock-build/1.0" } });
+    for (let n = 1; res.status === 429 && n <= 6; n++) {
+      await new Promise((r) => setTimeout(r, 15_000 * n));
+      res = await fetch(ii.thumburl, { headers: { "User-Agent": "citoviso-stock-build/1.0" } });
+    }
+    if (!res.ok) throw new Error(`${title}: ${res.status} ${ii.thumburl}`);
+    await new Promise((r) => setTimeout(r, 3000));
+    const src = Buffer.from(await res.arrayBuffer());
+    const framed = await sharp(src).rotate().resize(WIDTH, HEIGHT, { fit: "cover", position: sharp.strategy.attention }).toBuffer();
+    const out = await encode(sharp(framed));
+    const slug = createHash("sha1").update(title).digest("hex").slice(0, 10);
+    const file = `${category}/${category}-c${slug}.jpg`;
+    writeFileSync(path.join(ROOT, file), out);
+    const author = (ii.extmetadata?.Artist?.value ?? "").replace(/<[^>]+>/g, "").trim() || null;
+    entries.push({
+      file,
+      category,
+      sourceUrl: ii.url ?? ii.thumburl,
+      pageUrl: ii.descriptionurl ?? `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(title)}`,
+      author,
+      authorUrl: null,
+      license: licence,
+      licenseUrl: ii.extmetadata?.LicenseUrl?.value ?? "https://creativecommons.org/publicdomain/zero/1.0/",
+      md5: createHash("md5").update(out).digest("hex"),
+      dhash: await dHashFromBuffer(out),
+      sourceDhash: await dHashFromBuffer(framed),
+      bytes: out.length,
+    });
+    console.log(`${file}  ${(out.length / 1024).toFixed(0)} KB  ${author ?? "—"}  (${licence})`);
+  }
 }
 
 // Replaced files keep their fingerprints on the uploader's blocklist (src/engine/stock.ts).
@@ -143,7 +223,8 @@ writeFileSync(
   JSON.stringify(
     {
       note:
-        "Mock-only illustration photos (clean; the mock prints one sample note under the gallery). NEVER a hero, " +
+        "Mock-only illustration photos (clean; the mock prints one sample note under the gallery). A hero ONLY as the " +
+        "base hero's landscape (ADR-XXXX: „MINTA”-marked, moving, no own photo and no town picture). " +
         "NEVER on a live/tenant site (src/engine/stock.ts gates). `retired`: fingerprints of replaced files, still " +
         "refused by the tenant uploader. Built by scripts/stock-build.mts.",
       builtAt: new Date().toISOString().slice(0, 10),

@@ -270,10 +270,61 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
     /const dead = new Set\(await deadPhotoUrls\(input\.map/.test(cur) && /input\.filter\(\(p\) => !dead\.has\(p\.url\)\)/.test(cur) && /deadTown\.has\(g\.url\)/.test(ref));
   check("halott kép: a várakozó terv képeit naponta megnézzük, a halottas terv nem aktuális, a frissítő nélküle rendereli újra (a jel lekerül)",
     /not \(coalesce\(a\.inputs, '\{\}'::jsonb\) \? 'deadPhotos'\)/.test(pg) && /await markDeadPhotoPlans\(/.test(od) && /\.\.\.withoutDeadMark\(inputs\)/.test(ref) && /ALIVE_RECHECK_HOURS = 24/.test(ref));
+  // 11-29 night (coordinator, f03c1ba1 Villány — the lodging's site took 5 of 6 photos down): the owner's page first, the
+  // shrunken plan is taken by the refresh whatever its photo count, and its re-render walks own → town → base hero
+  check("halott kép: a tulaj lapjának ajánlatai elöl, tickenként 60 terv, 6 kép egyszerre",
+    /orderBy\(sql`\$\{OFFER_PROGRESS_SQL\} desc`\)/.test(ref) && /ALIVE_BATCH = 60/.test(ref) && /ALIVE_CONCURRENCY = 6/.test(read("../src/generator/photoAlive.ts")));
+  check("halott kép: a frissítő a halottas és az alap hősös tervet is elviszi (képszámtól függetlenül), a létra: élő saját → település → alap hős",
+    /REFRESHABLE_PHOTO_SQL = sql<boolean>`[\s\S]{0,200}\? 'deadPhotos'/.test(ref) && (ref.match(/\.where\(REFRESHABLE_PHOTO_SQL\)/g) ?? []).length === 2
+      && /Array\.isArray\(inputs\.deadPhotos\)[\s\S]{0,400}recordUsablePhotos\([\s\S]{0,800}townPhotosForMock\(/.test(ref));
   // the plan query runs (dev DB): budget 1 ms, no photo fetched
   const { markDeadPhotoPlans } = await import("../src/generator/mockRefresh.js");
   const q = await markDeadPhotoPlans(1, 1).then((r) => r, (e: Error) => e);
   check(`halott kép: a terv-lekérdezés fut (${q instanceof Error ? q.message.slice(0, 80) : "ok"})`, !(q instanceof Error));
+}
+
+{
+  // THE BASE HERO (owner 2026-11-29 „ha nincs jó település kép legyen valami alap hero” · „Meg több ilyen általános stock kép”)
+  const { renderSite, renderedHeroUrl } = await import("../src/engine/render.js");
+  const { landscapeCategory, stockLibrary } = await import("../src/engine/stock.js");
+  const base = (o: Record<string, unknown>) => ({ name: "Teszt Vendégház", tagline: "", intro: "Csendes szállás.", photos: [], highlights: [], contact: {}, place: { city: "Kisfalu", country: "HU" }, stockSeed: "lead-0", ...o }) as never;
+  const rec = (t: string) => ({ template: t, skin: "warm", archetype: "stacked", sections: [{ kind: "hero" }, { kind: "gallery" }] }) as never;
+  let okAll = true;
+  const why: string[] = [];
+  for (const t of ["parallax", "wordmark-grow", "gate-opening"]) {
+    const sd = base({});
+    const hero = renderedHeroUrl(sd) ?? "";
+    const html = renderSite(rec(t), sd, { phase: "mock" });
+    const marked = new RegExp(`data-cit-sample="1"[^>]*(?:src="|background-image:url\\(')${hero.replace(/[.]/g, "\\.")}`).test(html);
+    const elsewhere = /\/assets\/stock\/landscape-/.test(/data-cit-module="gallery"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "");
+    if (!/^\/assets\/stock\/landscape-/.test(hero) || !marked || elsewhere) { okAll = false; why.push(`${t}: ${hero} jelölt=${marked} galériában=${elsewhere}`); }
+  }
+  check(`alap hős: saját kép és településkép nélkül mindhárom sablon a táj könyvtári képével nyit, MINTA-jelöléssel, más képhelyen nem${why.length ? ` (${why.join("; ")})` : ""}`, okAll);
+  check("alap hős: a táj a lead fajtája szerint (tenger / hegy / Balaton / domb / alföld / vidék)",
+    landscapeCategory(base({ townStyle: "mediterranean", place: { city: "Brela", country: "HR" } })) === "landscape-coast"
+      && landscapeCategory(base({ townStyle: "alpine", place: { city: "Fužine", country: "HR" } })) === "landscape-mountain"
+      && landscapeCategory(base({ place: { city: "Makarska", country: "HR" }, geo: { lat: 43.3, lon: 17.0 } })) === "landscape-coast"
+      && landscapeCategory(base({ place: { city: "Siófok", country: "HU" } })) === "landscape-balaton"
+      && landscapeCategory(base({ place: { city: "Tiszafüred", country: "HU" } })) === "landscape-plain");
+  // spread: many leads of one kind get several different pictures (as far as the pool reaches)
+  for (const [cat, o] of [["landscape-coast", { townStyle: "mediterranean", place: { city: "Brela", country: "HR" } }], ["landscape-plain", { place: { city: "Tiszafüred", country: "HU" } }]] as const) {
+    const pool = stockLibrary().filter((e) => e.category === cat).length;
+    const got = new Set(Array.from({ length: 40 }, (_, i) => renderedHeroUrl(base({ ...o, stockSeed: `lead-${i}` }))));
+    check(`alap hős szórása (${cat}): 40 lead → ${got.size} különböző kép (a tárban ${pool}); legalább 4, ha van`, pool >= 4 ? got.size >= 4 : got.size === pool && pool > 0);
+  }
+  const gen = read("../src/generator/generateEngine.ts");
+  const gate = read("../src/outreach/mockRenderGate.ts");
+  const pg = read("../src/outreach/mockPhotoGate.ts");
+  const arm = read("../src/generator/depthArm.ts");
+  const th = read("../src/generator/townHero.ts");
+  check("alap hős bekötés: a generátor bármely sablont enged (két terv), a kapu a jelöletlen stock-nyitóképet buktatja, a mozdulatlant a mozgás-szabály, a kiküldés engedi, a térhatás a tár fájljából dolgozik, a település stílusa kép nélkül is jön",
+    /const baseHero = !opts\.archetype && photos\.length === 0 && !townPhoto && hasBaseHeroLibrary\(\)/.test(gen) && /noPhotoHero = [^;]*!baseHero/.test(gen)
+      && /if \(!heroSlot\?\.sample\) findings\.push\(\{ code: "stock", detail: `jelöletlen mintakép a nyitóképen/.test(gate)
+      && /THE BASE HERO[\s\S]{0,1100}a\.inputs->>'baseHero' = 'true' and a\.inputs->'siteData'->'townPhoto' is null[\s\S]{0,300}townGallery' is null\s+or \(a\.inputs->'siteData'->'townGallery'->0->'pick'->>'version'/.test(pg)
+      && /\.\.\.\(baseHero \? \{ baseHero: true \} : \{\}\)/.test(gen) && /baseHero: baseHeroMark/.test(read("../src/generator/mockRefresh.ts"))
+      && /function coverUrlOf\([\s\S]{0,300}s\.cover && stockUrl\(s\.u\)/.test(gate) && /sameStockFile\(u, heroUrl\)/.test(gate)
+      && /if \(stockUrl\(url\)\) return readFile/.test(arm) && /img: stockUrl\(hero\) \? hero :/.test(arm)
+      && /return \{ hero: null, gallery: \[\], style: set\.style \}/.test(th));
 }
 
 console.log(failed ? `\n✗ chain-supply-check: ${failed} hiba` : "\n✓ chain-supply-check: minden szabály zöld");

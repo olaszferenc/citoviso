@@ -49,7 +49,7 @@ import { PORTAL_USER_AGENT } from "../scraper/sources/portals/politeness.js";
 import { acquireRenderSlot } from "./heroShot.js";
 import { classifyPhotoBuffer, peopleMass, PEOPLE_OFF_PAGE, fitsBand, fitsContact, fitsHero, fitsOpening, isOffPagePhoto, isRoomHero, photoKindAvailable, photoOverlayLabels, photoTextOff, photoTextWhy, withLetters, type PhotoKind } from "../media/photoKind.js";
 import { createPhotoCache } from "./photoCache.js";
-import { stockUrl } from "../engine/stock.js";
+import { STOCK_PREFIX, stockUrl } from "../engine/stock.js";
 import { judgeTownPicture } from "../media/townPick.js";
 import { townHeroRefusal, type TownHeroLike } from "../media/townCurated.js";
 import { townName } from "../media/townPhotoSet.js";
@@ -241,6 +241,8 @@ interface Slot {
   readonly u: string;
   /** The <img> carries the „MINTA” mark (render.ts withSampleMarks). */
   readonly sample?: boolean;
+  /** The page's own cover element (data-cit-hero-img) — how a base hero is found where the cover sits below a top bar. */
+  readonly cover?: boolean;
   readonly y: number;
   readonly x: number;
   readonly w: number;
@@ -297,7 +299,7 @@ const MEASURE_JS = `(() => {
   const push = (el, u) => {
     const r = el.getBoundingClientRect();
     if (r.width < MIN || r.height < MIN || !shown(el)) return;
-    slots.push({ u, y: Math.round(r.top + scrollY), x: Math.round(r.left), w: Math.round(r.width), h: Math.round(r.height), mod: modOf(el), sample: el.tagName === "IMG" && el.hasAttribute("data-cit-sample") });
+    slots.push({ u, y: Math.round(r.top + scrollY), x: Math.round(r.left), w: Math.round(r.width), h: Math.round(r.height), mod: modOf(el), sample: el.hasAttribute("data-cit-sample"), cover: el.hasAttribute("data-cit-hero-img") });
   };
   for (const img of Array.from(document.images)) {
     const u = img.currentSrc || img.src;
@@ -476,6 +478,21 @@ async function townJudgeBytes(url: string, pageBytes: Buffer): Promise<Buffer> {
  * Render one mock HTML file like a phone and judge it. Pure of the DB except for reading the
  * cached vision verdicts (no paid call). Throws only on a launch failure.
  */
+/**
+ * The cover picture: the top slot (header#top or the page's first 10 px) — or, only for a library picture (the base hero,
+ * ADR-XXXX), the element marked as the cover (data-cit-hero-img): wordmark-grow's cover sits below its top bar (y ≈ 47,
+ * module „page”), and the blind run 11-29 failed every wordmark base-hero page as a sample „in the opening”.
+ */
+function coverUrlOf(slots: readonly { readonly u: string; readonly y: number; readonly mod: string; readonly cover?: boolean }[]): string | undefined {
+  return slots.find((s) => s.mod === "header#top" || s.y < 10)?.u ?? slots.find((s) => s.cover && stockUrl(s.u))?.u;
+}
+
+/** One library file whatever its address form (the page's raw "/assets/stock/…", the browser's resolved file:// or https URL). */
+function sameStockFile(a: string, b: string): boolean {
+  const key = (u: string): string => (u.includes(STOCK_PREFIX) ? u.slice(u.indexOf(STOCK_PREFIX)).replace(/[?#].*$/, "") : u);
+  return key(a) === key(b);
+}
+
 export async function auditMockFile(
   mockAbs: string,
   town: TownUrls = { gallery: [] },
@@ -816,7 +833,7 @@ export async function auditMockFile(
   if (!photoKindAvailable()) {
     findings.push({ code: "render", detail: "a képfelismerő modell hiányzik ezen a gépen — ellenőrizetlen lap nem mehet ki" });
   } else {
-    const heroUrl = slots.find((s) => s.mod === "header#top" || s.y < 10)?.u;
+    const heroUrl = coverUrlOf(slots);
     // THE HERO SHOWS THE LODGING AT ITS BEST (11-24: a bathroom mirror, a stove, a Booking award
     // banner opened 9 of 18 letters) — never a bathroom, toilet, kitchen or a non-lodging picture.
     const heroBytes = heroUrl ? bodies.get(heroUrl) : undefined;
@@ -834,7 +851,10 @@ export async function auditMockFile(
       else if (!tv.ok) findings.push({ code: "subject", detail: `a település-nyitókép elbukik a szabályon (${tv.reason}): ${fileOf(heroUrl)}`, url: heroUrl });
       else if (await townPictureShowsPerson(heroUrl, heroBytes)) findings.push({ code: "subject", detail: `a település-nyitókép fő tárgya ember: ${fileOf(heroUrl)}`, url: heroUrl });
     } else if (heroUrl && stockUrl(heroUrl)) {
-      findings.push({ code: "stock", detail: `mintakép a nyitóképen: ${fileOf(heroUrl)}`, url: heroUrl });
+      // THE BASE HERO (owner 2026-11-29, ADR-XXXX): a library landscape may open a page with no own photo and no town
+      // picture — „MINTA”-marked on the cover and moving (the still-hero rule above). Unmarked → never.
+      const heroSlot = slots.find((sl) => sl.u === heroUrl && (sl.mod === "header#top" || sl.y < 10 || sl.cover));
+      if (!heroSlot?.sample) findings.push({ code: "stock", detail: `jelöletlen mintakép a nyitóképen („MINTA” nélkül): ${fileOf(heroUrl)}`, url: heroUrl });
     } else if (heroUrl && heroBytes) {
       const hv = await judgePhoto(heroUrl, heroBytes);
       // The HARD no-gos only (kitchen, bathroom, non-lodging, person, vehicle, dark): which of the fit photos is the
@@ -906,6 +926,9 @@ export async function auditMockFile(
     const heroHash = heroBytes ? await dHashFromBuffer(heroBytes).catch(() => undefined) : undefined;
     for (const u of opening) {
       if (stockUrl(u)) {
+        // the page's own cover (the base hero — judged above; wordmark-grow's intro shows the hero itself when it has no
+        // intro photos: motion.introJs SHOTS = [hero]) is not a second opening picture
+        if (heroUrl && sameStockFile(u, heroUrl) && !bands.has(u) && !contacts.has(u)) continue;
         findings.push({ code: "stock", detail: `mintakép a nyitásban / sávban / kapcsolat-képen: ${fileOf(u)}`, url: u });
         continue;
       }
@@ -983,9 +1006,9 @@ export async function auditMockFile(
   }
 
   // A sample picture only in a MARKED gallery / room-card slot (plan kepnelkuli-hero ⑩).
-  const heroSlotUrl = slots.find((s) => s.mod === "header#top" || s.y < 10)?.u;
+  const heroSlotUrl = coverUrlOf(slots);
   for (const sl of slots.filter((x) => stockUrl(x.u))) {
-    if (sl.u === heroSlotUrl) continue; // reported above
+    if (heroSlotUrl && sameStockFile(sl.u, heroSlotUrl)) continue; // reported above (the base hero also fills wordmark-grow's intro frame)
     if (!SAMPLE_MODULES.has(sl.mod)) findings.push({ code: "stock", detail: `mintakép nem galéria- / szobahelyen (${sl.mod}): ${fileOf(sl.u)}`, url: sl.u });
     else if (!sl.sample) findings.push({ code: "stock", detail: `jelöletlen mintakép („MINTA” nélkül): ${fileOf(sl.u)}`, url: sl.u });
     else if (opts.stockOk === false) findings.push({ code: "stock", detail: `mintakép az ország szabálya szerint nem mehet (galéria- / szobahely): ${fileOf(sl.u)}`, url: sl.u });

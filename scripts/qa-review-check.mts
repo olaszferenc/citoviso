@@ -467,7 +467,9 @@ check("a kiemelt sor képe a szövegéhez illik (ROW_LABELS), nem illőnél ninc
       && !["Apartments Nona", "Villa Aquamarine", "12", "Rogoznica 2019", "MPV"].some((t) => CAMERA_MARK.test(t)));
   const townSrc = src("src/generator/townHero.ts");
   check("bekötés: a településkép is a felirat-olvasón megy át — a generátor a kiosztás előtt kiszűri, a kapu a nyitó-, sáv- és galériaképen méri",
-    /lettered\(h\.url\)/.test(townSrc) && /lettered\(g\.url\)/.test(townSrc) && /set = \{ \.\.\.set, heroes, gallery: galleryPicks \}/.test(townSrc)
+    // (11-30: one off-page predicate for the town's pictures — the lettering AND the person rule, townHero offPage)
+    /offPage = async \(u: string\): Promise<boolean> => \(await lettered\(u\)\) \|\| \(await person\(u\)\)/.test(townSrc)
+      && /offPage\(h\.url\)/.test(townSrc) && /offPage\(g\.url\)/.test(townSrc) && /set = \{ \.\.\.set, heroes, gallery: galleryPicks \}/.test(townSrc)
       && (gateSrc3.match(/feliratos (?:település-nyitókép|helyi kép)/g) ?? []).length === 3);
 }
 

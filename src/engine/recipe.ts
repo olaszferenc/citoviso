@@ -117,6 +117,8 @@ export interface Photo {
    * upload on a live site, a snapshot from before 11-27): then the legacy negative marks below decide.
    */
   readonly okOpening?: boolean;
+  /** The BASE HERO (stock.stockBaseHero, ADR-XXXX): a library landscape opening a page with no own photo and no town picture. */
+  readonly baseHero?: boolean;
   readonly okBand?: boolean;
   readonly okContact?: boolean;
   /** LEGACY (before 11-27, read only when okOpening is absent): a kitchen, bathroom, dining or toilet shot. */

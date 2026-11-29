@@ -10,7 +10,8 @@
 // prints one sample note under its gallery (render.ts withMockNotes) instead of a burned-in stamp.
 //
 // ⛔ THE HARD RULES (each enforced in code, guarded by scripts/stock-fill-check.mts):
-//   ① Stock goes ONLY into the gallery and onto room cards. Never the hero, never the about /
+//   ① Stock goes ONLY into the gallery and onto room cards — and, since 2026-11-29 (owner, ADR-XXXX), the BASE HERO of a
+//      lead with no own photo and no good town picture (stockBaseHero: a landscape, „MINTA”-marked, moving). Never the about /
 //      band / contact pictures: it is NOT added to `photos` (which every one of those slots reads)
 //      but rides beside it in `stock` — render-time, mock phase only. A lead with no own photo gets
 //      its TOWN's photo as the hero (SiteData.townPhoto, ADR-0436); without one, the TYPOGRAPHIC
@@ -44,7 +45,9 @@ export type StockCategory =
   | "landscape-balaton"
   | "landscape-hills"
   | "landscape-plain"
-  | "landscape-village";
+  | "landscape-village"
+  | "landscape-coast"
+  | "landscape-mountain";
 
 export interface StockEntry {
   readonly file: string;
@@ -319,7 +322,9 @@ export const STOCK_GALLERY_TOWN_TARGET = 12;
 
 export function stockGallery(d: SiteData, needBedroom: boolean, alt: string, localCount = 0, townPage = localCount > 0): Photo[] {
   const own = d.photos.filter((p) => !isStockPhoto(p)).length;
-  if (own === 0) return [];
+  // No own photo: no fill (the typographic cover) — EXCEPT under the base hero (ADR-XXXX): that page fills like a town
+  // page („tölts, ne hagyj el”; the 11-29 blind run: 5 pictures on a base-hero page, the gate's town-page floor is 12)
+  if (own === 0 && !d.photos.some((p) => p.baseHero)) return [];
   const target = townPage ? STOCK_GALLERY_TOWN_TARGET : STOCK_GALLERY_MIN;
   if (own + localCount >= target) return [];
   const seed = stockSeedOf(d);
@@ -375,13 +380,55 @@ const HILLS =
 const PLAIN =
   /^(?:hortobagy|kecskemet|szeged|debrecen|hajduszoboszlo|bugac|kiskunfelegyhaza|gyula|bekescsaba|morahalom|tiszafured|poroszlo|abadszalok|kiskoros|hajos|bocsa|kiskunhalas|kunszentmiklos|izsak|soltvadkert|cserkeszolo|kunszentmarton|szarvas|oroshaza|mako|csongrad|szentes|berekfurdo|tiszaigar|tiszaors|kenderes|karcag|nadudvar|balmazujvaros|egyek|tiszacsege|lakitelek|tiszakecske|jaszbereny|jaszapati|cegled|nagykoros|kalocsa|baja|tompa)$/;
 
-/** Balaton / hills / plain by the town, else the general countryside (village). */
+/**
+ * The lead's landscape: the town's own style first (town_photo_set.style — the sea coast, the mountains: townPick.townStyleOf,
+ * Wikidata coast / elevation), then the Hungarian town lists (Balaton / hills / plain), then the country's coast by the
+ * map (a Croatian lead with no style yet), else the general countryside (village).
+ */
 export function landscapeCategory(d: SiteData): StockCategory {
   const city = fold(d.place?.city).replace(/[^a-z]/g, "");
   if (BALATON.test(city)) return "landscape-balaton";
+  if (d.townStyle === "mediterranean") return "landscape-coast";
+  if (d.townStyle === "alpine") return HU_COUNTRY.test(countryOf(d)) ? "landscape-hills" : "landscape-mountain";
   if (HILLS.test(city)) return "landscape-hills";
   if (PLAIN.test(city)) return "landscape-plain";
+  if (countryOf(d) === "HR" && d.geo && adriaticSide(d.geo.lat, d.geo.lon)) return "landscape-coast";
   return "landscape-village";
+}
+
+const HU_COUNTRY = /^HU$/;
+function countryOf(d: SiteData): string {
+  return String(d.place?.country ?? d.country ?? "").trim().toUpperCase();
+}
+/** Croatia's Adriatic side by the map: Istria, Kvarner, Dalmatia (south of 44.9° N, or west of 15.1° E below 45.6° N). */
+function adriaticSide(lat: number, lon: number): boolean {
+  return lat < 44.9 || (lon < 15.1 && lat < 45.6);
+}
+
+/** The base hero's landscape pool: the lead's own category first, then the general countryside (never empty if any exist). */
+function baseHeroPool(d: SiteData): StockEntry[] {
+  const seed = stockSeedOf(d);
+  const cat = landscapeCategory(d);
+  const fallback: StockCategory[] = cat === "landscape-coast" || cat === "landscape-mountain" ? [] : ["landscape-village", "landscape-plain", "landscape-hills"];
+  const pool = [...ordered(seed, cat), ...fallback.filter((c) => c !== cat).flatMap((c) => ordered(seed, c))];
+  return pool.length ? pool : ordered(seed, "landscape-village");
+}
+
+/**
+ * THE BASE HERO (owner 2026-11-29: „akkor ha nincs jó település kép legyen valami alap hero” · „Meg több ilyen általános
+ * stock kép”, ADR-XXXX): a lead with no own photo and no good town picture opens on a landscape of its kind (sea coast,
+ * mountains, Balaton, hills, plain, countryside) from the library — several per kind, spread per lead (the lead's own
+ * deterministic order, like the town set's sharing: two leads in one place get different pictures as far as the pool
+ * reaches). MOCK ONLY, „MINTA”-marked, moving (the depth arm maps it), never stored, never a slot but the hero.
+ */
+/** Does the library hold any landscape for the base hero (a stripped checkout: no)? */
+export function hasBaseHeroLibrary(): boolean {
+  return stockLibrary().some((e) => e.category.startsWith("landscape-"));
+}
+
+export function stockBaseHero(d: SiteData, alt: string): Photo | undefined {
+  const e = baseHeroPool(d)[0];
+  return e ? { ...toPhoto(e, alt), okOpening: false, okBand: false, okContact: false, baseHero: true } : undefined;
 }
 
 /** The faded regional landscape behind the no-photo typographic hero. */

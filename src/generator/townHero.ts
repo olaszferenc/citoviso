@@ -10,7 +10,7 @@
 // generator reads the finished set (coordinator 2026-11-26).
 
 import type { TownPhoto } from "../engine/recipe.js";
-import { classifyPhotoUrl, outsideScore, photoOverlayLabels } from "../media/photoKind.js";
+import { classifyPhotoUrl, outsideScore, peopleMass, PEOPLE_OFF_PAGE, photoOverlayLabels } from "../media/photoKind.js";
 import { isCurrentPick, leadSlotInTown, readTownPhotoSet, shareTownSet } from "../media/townPhotoSet.js";
 import type { TownStyle } from "../media/townPick.js";
 
@@ -55,17 +55,27 @@ export async function townPhotosForMock(input: {
     console.warn(`  ↳ a település képtára nem olvasható (${city}): ${(e as Error).message}`); // i18n-exempt: operator log
     return null;
   }
-  if (!set || !isCurrentPick(set) || (!set.heroes.length && !set.gallery.length)) return null;
+  if (!set || !isCurrentPick(set)) return null;
+  // No good picture of the town, but its STYLE is known (sea coast, mountains…): the base hero's landscape reads it
+  // (stock.landscapeCategory, owner 2026-11-29 „ha nincs jó település kép legyen valami alap hero”, ADR-XXXX).
+  if (!set.heroes.length && !set.gallery.length) return { hero: null, gallery: [], style: set.style };
   // THE LETTERING RULE ON THE TOWN'S PICTURES TOO (11-29, Villa Naranca: „Samsung 64 MP Camera · Marko Galić” on two
   // Wikimedia pictures, the gallery's first large photo): a picture with a camera watermark or painted labels
   // (photoKind.photoOverlayLabels — the reader the lodging's own photos pass) leaves the set before it is shared.
+  // …and a PERSON as the main subject (the render gate's own rule, photoKind.peopleMass ≥ PEOPLE_OFF_PAGE — blind run 11-29,
+  // base hero: 3 of 60 plans failed the gate on a local gallery picture of people; the generator now leaves it out first).
   const lettered = async (u: string): Promise<boolean> => (await photoOverlayLabels(u).catch(() => [] as string[])).length > 0;
+  const person = async (u: string): Promise<boolean> => {
+    const v = await classifyPhotoUrl(u).catch(() => null);
+    return v != null && peopleMass(v) >= PEOPLE_OFF_PAGE;
+  };
+  const offPage = async (u: string): Promise<boolean> => (await lettered(u)) || (await person(u));
   const heroes = [];
-  for (const h of set.heroes) if (!(await lettered(h.url))) heroes.push(h);
+  for (const h of set.heroes) if (!(await offPage(h.url))) heroes.push(h);
   const galleryPicks = [];
-  for (const g of set.gallery) if (!(await lettered(g.url))) galleryPicks.push(g);
+  for (const g of set.gallery) if (!(await offPage(g.url))) galleryPicks.push(g);
   set = { ...set, heroes, gallery: galleryPicks };
-  if (!set.heroes.length && !set.gallery.length) return null;
+  if (!set.heroes.length && !set.gallery.length) return { hero: null, gallery: [], style: set.style };
   const slot = await leadSlotInTown(input.leadId, country, city);
   const shared = shareTownSet(set, slot);
 

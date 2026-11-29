@@ -49,6 +49,7 @@ import { curateMockPhotos } from "./photoCurate.js";
 import { getHeroPin } from "./heroOverride.js";
 import { GATE_OPENING, gatePhotoOf } from "../engine/templates/gateOpening.js";
 import { townPhotosForMock } from "./townHero.js";
+import { hasBaseHeroLibrary } from "../engine/stock.js";
 import { DEFAULT_MIN_OWN_PHOTOS, MOCK_HEROFIX_STAMP, recordUsablePhotos } from "../outreach/mockPhotoGate.js";
 import { WORDMARK_GROW } from "../engine/templates/wordmarkGrow.js";
 import { isGoogleRatingUrl, reviewsUrlFor } from "../reviews/placeRating.js";
@@ -776,9 +777,13 @@ async function generateEngineMockInner(
   // watermarked regional landscape) needs no photo. Every other template's hero IS a photo.
   // With a town photo (ADR-0436) the lead is no longer photo-less for the template: its hero is
   // the town, so the curator's pick stands.
-  const noPhotoHero = !opts.archetype && photos.length === 0 && !townPhoto;
+  // THE BASE HERO (owner 2026-11-29 „ha nincs jó település kép legyen valami alap hero”, ADR-XXXX): no own photo and no town
+  // picture → a landscape of the lead's kind from the stock library opens the page (render.withBaseHero), so every
+  // template can carry it and the offer gets its two plans; the typographic Névből növő only without any landscape.
+  const baseHero = !opts.archetype && photos.length === 0 && !townPhoto && hasBaseHeroLibrary();
+  const noPhotoHero = !opts.archetype && photos.length === 0 && !townPhoto && !baseHero;
   const templateId = noPhotoHero ? WORDMARK_GROW.id : (opts.template ?? DEFAULT_TEMPLATE);
-  const useTemplate = !opts.archetype && (photos.length > 0 || noPhotoHero || Boolean(townPhoto)) && Boolean(TEMPLATES[templateId]);
+  const useTemplate = !opts.archetype && (photos.length > 0 || noPhotoHero || baseHero || Boolean(townPhoto)) && Boolean(TEMPLATES[templateId]);
   let recipe: Recipe;
   let source: "template" | "ai" | "fallback";
   if (useTemplate) {
@@ -916,6 +921,10 @@ async function generateEngineMockInner(
       // bump alone marks every older mock for the refresh (mockPhotoGate MOCK_CURRENT_GENERATOR_SQL) — no
       // deploy-time constant needed.
       terhatasAt: MOCK_HEROFIX_STAMP,
+      // THE BASE HERO (ADR-XXXX): the plan went down the whole ladder (no own photo, the town tried, no town picture) — the
+      // photo rule's base-hero branch reads this mark (mockPhotoGate.MOCK_TOWN_PICK_OK_SQL), so a photo-less plan that
+      // never tried the town route (a lead counted ≥5 at plan time) is re-planned, not sent with a library landscape.
+      ...(baseHero ? { baseHero: true } : {}),
       // `inputs` is not an archive — `rerender-mock.mts` RE-RENDERS from it (ADR-0143 ①).
       // Persisting the key under the `region` NAME field would resurrect the scrape key on
       // the next re-render, which is the exact loop that ADR closed. `regionId` keeps the

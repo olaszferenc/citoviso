@@ -19,12 +19,15 @@ export function isDeadPhotoVerdict(v: { readonly ok: boolean; readonly failure?:
   return !v.ok && (v.failure === "notfound" || v.failure === "nonimage");
 }
 
-/** The dead ones of these photo URLs (three at a time; a keyed Places call or a non-http address is never fetched). */
+/** How many photos are fetched at once (3 until 11-29 night: the waiting stock's daily look did not keep up). */
+const ALIVE_CONCURRENCY = 6;
+
+/** The dead ones of these photo URLs (ALIVE_CONCURRENCY at a time; a keyed Places call or a non-http address is never fetched). */
 export async function deadPhotoUrls(urls: readonly string[]): Promise<string[]> {
   const look = [...new Set(urls)].filter((u) => /^https?:\/\//i.test(u) && !isPlacesApiMedia(u));
   const dead: string[] = [];
-  for (let i = 0; i < look.length; i += 3) {
-    const part = look.slice(i, i + 3);
+  for (let i = 0; i < look.length; i += ALIVE_CONCURRENCY) {
+    const part = look.slice(i, i + ALIVE_CONCURRENCY);
     const got = await Promise.all(part.map((u) => fetchPhoto(u).catch(() => null)));
     got.forEach((g, k) => {
       if (g && isDeadPhotoVerdict(g)) dead.push(part[k]!);

@@ -23,7 +23,7 @@ import { db } from "../db/client.js";
 import type { Photo, Recipe, SiteData } from "../engine/recipe.js";
 import { gatePhotoOf } from "../engine/templates/gateOpening.js";
 import { photoKindAvailable } from "../media/photoKind.js";
-import { DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT } from "../outreach/mockPhotoGate.js";
+import { DEFAULT_MIN_OWN_PHOTOS, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, mockFileMtime, qaReviewState } from "../outreach/mockQaReview.js";
 import { planChainPassed, secondPlanOf } from "../outreach/secondPlan.js";
@@ -37,7 +37,7 @@ import { deadPhotoUrls } from "./photoAlive.js";
 import { getHeroPin } from "./heroOverride.js";
 import { townPhotosForMock } from "./townHero.js";
 import { loadLead } from "./persist.js";
-import { countryOfLead } from "../country.js";
+import { countryConfigSync, countryOfLead } from "../country.js";
 import { TOWN_PICK_VERSION } from "../media/townPick.js";
 import { accentFromPhotoUrls } from "../media/photoAccent.js";
 
@@ -127,6 +127,28 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
     heroMoved = c.heroMoved;
     siteData = { ...siteData, photos: c.photos };
   }
+  // THE LADDER WHEN PHOTOS DIED (coordinator 11-29 night, f03c1ba1: 5 of 6 own photos gone from the lodging's site): the
+  // curation above dropped them and the hero is the next live own photo; fewer than the country's minimum left and no town
+  // picture yet → the town's pictures, as at generation (generateEngine); none either and no own photo → the base hero
+  // (render.withBaseHero, moving, „MINTA”). The measured own-photo count goes to the lead, so the photo rule
+  // (DISPATCH_PHOTOS_OK_SQL) takes the town-picture branch for the shrunken plan.
+  if (Array.isArray(inputs.deadPhotos) && inputs.deadPhotos.length) {
+    const own = (siteData.photos ?? []) as Photo[];
+    await recordUsablePhotos(String(row.lead_id), own.length).catch(() => undefined);
+    const sdt = siteData as SiteData & { townPhoto?: unknown; townGallery?: unknown };
+    const country = await countryOfLead(String(row.lead_id)).catch(() => null);
+    if (own.length < (countryConfigSync(country)?.dispatch.minOwnPhotos ?? DEFAULT_MIN_OWN_PHOTOS) && !sdt.townPhoto && !sdt.townGallery) {
+      const lead = (await loadLead(String(row.lead_id)).catch(() => null))?.lead;
+      const town = lead
+        ? await townPhotosForMock({ leadId: String(row.lead_id), city: lead.city, country, lat: lead.lat, lon: lead.lon, email: lead.email, ownPhotos: own }).catch(() => null)
+        : null;
+      if (town && (town.hero || town.gallery.length)) {
+        siteData = { ...siteData, ...(town.hero ? { townPhoto: town.hero } : {}), ...(town.gallery.length ? { townGallery: town.gallery } : {}), ...(town.style ? { townStyle: town.style } : {}) } as SiteData;
+      } else if (town?.style) {
+        siteData = { ...siteData, townStyle: town.style } as SiteData;
+      }
+    }
+  }
   let gateChanged = false;
   if (recipe.template === "gate-opening") {
     // Always recomputed: the hero fix can make the old gate photo the new hero (an opening onto itself).
@@ -143,6 +165,10 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
     const accent = await accentFromPhotoUrls((siteData.photos ?? []).map((p) => p.url)).catch(() => null);
     if (accent) siteData = { ...siteData, palette: { accent } };
   }
+  // The base-hero mark (ADR-XXXX, generateEngine inputs.baseHero): kept while the plan still has neither an own photo nor a
+  // town picture and it carried the mark or walked the dead-photo ladder here (the town was tried above); else it drops.
+  const sdNow = siteData as SiteData & { townPhoto?: unknown };
+  const baseHeroMark = (siteData.photos?.length ?? 0) === 0 && !sdNow.townPhoto && (inputs.baseHero === true || (Array.isArray(inputs.deadPhotos) && inputs.deadPhotos.length > 0)) ? true : undefined;
   const depth = await withDepthArm(siteData, { leadId: String(row.lead_id), artifactId: String(row.id), template: recipe.template });
   siteData = depth.siteData;
   const { html, language } = await renderMockMeasured(recipe, siteData, { phase: "mock" });
@@ -150,7 +176,7 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
   await writeFile(row.path, secured.html, "utf8");
   await db
     .updateTable("mock_artifact")
-    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}) }) } as never)
+    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark }) } as never)
     .where("id", "=", row.id)
     .execute();
   await persistMockLanguage(String(row.id), language);
@@ -165,8 +191,8 @@ function withoutDeadMark(inputs: Record<string, unknown>): Record<string, unknow
 
 /** How often a waiting plan's photos are looked at again (a portal takes photos down any day). */
 export const ALIVE_RECHECK_HOURS = 24;
-/** How many plans one dispatcher firing looks at most. */
-export const ALIVE_BATCH = 20;
+/** How many plans one dispatcher firing looks at most (20 until 11-29 night: ~8 600 waiting plans took days — f03c1ba1). */
+export const ALIVE_BATCH = 60;
 
 /**
  * THE WAITING STOCK LOSES ITS DEAD PHOTOS (11-29, Bodzavirág: a plan that passed the gate while its photos lived kept
@@ -187,6 +213,10 @@ export async function markDeadPhotoPlans(budgetMs: number, limit = ALIVE_BATCH):
     .where(sql<boolean>`a.status <> 'rejected'`)
     .where(MOCK_CURRENT_GENERATOR_SQL)
     .where(sql<boolean>`coalesce((a.inputs->>'aliveCheckedAt')::timestamptz, 'epoch'::timestamptz) < now() - make_interval(hours => ${ALIVE_RECHECK_HOURS})`)
+    // THE OWNER'S PAGE FIRST (coordinator 11-29 night, f03c1ba1 Villány: an offer on the approval page showed 5 empty frames —
+    // the lodging's own site had taken its gallery down; at 20 plans a firing, oldest look first, the page's plans waited
+    // behind ~8 600 others): the offers that were on the page (OFFER_PROGRESS 2), the half-done (1), then the rest.
+    .orderBy(sql`${OFFER_PROGRESS_SQL} desc`)
     .orderBy(sql`coalesce((a.inputs->>'aliveCheckedAt')::timestamptz, 'epoch'::timestamptz)`)
     .limit(limit)
     .execute();
@@ -238,6 +268,17 @@ export const TOWN_PICK_STALE_SQL = sql<boolean>`(a.inputs->'siteData'->'townPhot
 const PAIR_REPICK_DUE_SQL = sql<boolean>`exists (select 1 from mock_artifact b
   where b.lead_id = a.lead_id and b.id <> a.id and b.status <> 'rejected' and b.inputs->>'townRepickDue' = 'true')`;
 
+/**
+ * Which waiting plans the refresh may take, by their photos (alias `a` = mock_artifact, `l` = its lead): enough own photos,
+ * or a town picture (qafix7) — and since 11-29 night also a plan with a DEAD photo (inputs.deadPhotos: its re-render
+ * walks the ladder — the next live own photo, the town's pictures, the base hero; before, a few-photo plan whose
+ * photos died was never taken) and a BASE-HERO plan (inputs.baseHero, ADR-XXXX: a stamp bump must not strand it).
+ */
+export const REFRESHABLE_PHOTO_SQL = sql<boolean>`(${LEAD_OWN_PHOTOS_SQL} >= ${LEAD_MIN_OWN_PHOTOS_SQL}
+  or a.inputs->'siteData'->'townPhoto' is not null
+  or coalesce(a.inputs, '{}'::jsonb) ? 'deadPhotos'
+  or a.inputs->>'baseHero' = 'true')`;
+
 export async function refreshStaleQueue(
   budgetMs: number,
   limit = REFRESH_BATCH,
@@ -267,7 +308,7 @@ export async function refreshStaleQueue(
     .where(sql<string>`a.inputs->'recipe'->>'template'`, "in", [...DEPTH_TEMPLATES])
     // Since qafix7 (11-26 night) the TOWN-PAGE mocks (<5 own photos, town picture) are refreshed too: the HU
     // row's own_town branch is open, and a stamp bump otherwise strands them (not current, never refreshed).
-    .where(sql<boolean>`(${LEAD_OWN_PHOTOS_SQL} >= ${LEAD_MIN_OWN_PHOTOS_SQL} or a.inputs->'siteData'->'townPhoto' is not null)`)
+    .where(REFRESHABLE_PHOTO_SQL)
     .where(sql<boolean>`a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz`)
     // …or its PAIR's town set was upgraded (the second plan alone may carry the town hero — the owner's Makarska page
     // was a 2. terv): the pair is re-rendered together below (ADR-0517).
@@ -346,7 +387,7 @@ export async function refreshStaleQueue(
     .where(CHAIN_ROWS)
     .where(LEAD_HAS_EMAIL_SQL)
     .where(sql<string>`a.inputs->'recipe'->>'template'`, "in", [...DEPTH_TEMPLATES])
-    .where(sql<boolean>`(${LEAD_OWN_PHOTOS_SQL} >= ${LEAD_MIN_OWN_PHOTOS_SQL} or a.inputs->'siteData'->'townPhoto' is not null)`)
+    .where(REFRESHABLE_PHOTO_SQL)
     .where(sql<boolean>`a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz`)
     .where(sql<boolean>`not ${MOCK_CURRENT_GENERATOR_SQL}`)
     .executeTakeFirst();

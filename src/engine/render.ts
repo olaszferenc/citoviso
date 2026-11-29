@@ -18,7 +18,7 @@ import { TEMPLATES } from "./templates.js";
 import { amenityIconSvg } from "./amenityIcon.js";
 import { MODULE_SLOTS, moduleSectionGroups, wholeBandBlock } from "./moduleSections.js";
 import { copyOf, esc, firstSentence, galleryPhotos, hasOwnBedroomPhoto, heroPhoto, roomsForMock, roomTypeName, sampleRooms, T } from "./templateKit.js";
-import { isStockPhoto, stockGallery, stockHeroBackdrop, stockUrl, styledStockLibrary } from "./stock.js";
+import { isStockPhoto, stockBaseHero, stockGallery, stockHeroBackdrop, stockUrl, styledStockLibrary } from "./stock.js";
 import { addressWithCity, addressWithoutOwnCountry } from "./displayAddress.js";
 import { withoutFilenameAlts } from "./photoCaption.js";
 import { onePhoneIn } from "../text/phoneCountry.js";
@@ -852,7 +852,7 @@ function withStockFill(data: SiteData): SiteData {
   const local = localTownPhotos(data);
   // A town page is one whose hero or gallery is the town's (plan kepnelkuli-hero): it fills up to ~15 pictures
   // even when the town gave no picture besides its hero (blind run 2026-11-25: 3 pages of 7 pictures).
-  const townPage = Boolean(data.townPhoto) || local.length > 0;
+  const townPage = Boolean(data.townPhoto) || local.length > 0 || data.photos.some((p) => p.baseHero);
   const gallery = [...local, ...stockGallery(data, !hasOwnBedroomPhoto(data), alt, local.length, townPage)];
   const backdrop = data.photos.length === 0 ? stockHeroBackdrop(data, alt) : undefined;
   return { ...data, stock: { gallery, cards: true, ...(backdrop ? { backdrop } : {}) } };
@@ -962,7 +962,18 @@ function withNeutralGalleryHeading(recipe: Recipe, data: SiteData): Recipe {
  */
 export function renderedHeroUrl(data: SiteData): string | undefined {
   const photos = data.photos.filter((p) => !isStockPhoto(p));
-  return heroPhoto(withTownHero({ ...data, photos }))?.url;
+  return heroPhoto(withBaseHero(withTownHero({ ...data, photos })))?.url;
+}
+
+/**
+ * THE BASE HERO (owner 2026-11-29, ADR-XXXX): no own photo and no town picture on the page → a landscape of the lead's
+ * kind from the stock library opens it (stock.stockBaseHero: „MINTA”-marked, moving, no other slot). Mock phase only;
+ * the typographic hero over the faded backdrop stays for a page whose library has no landscape at all.
+ */
+function withBaseHero(data: SiteData): SiteData {
+  if (data.photos.length) return data;
+  const hero = stockBaseHero(data, T(data, "Illusztráció"));
+  return hero ? { ...data, photos: [hero] } : data;
 }
 
 function withTownHero(data: SiteData): SiteData {
@@ -1077,14 +1088,28 @@ function withSampleMarks(html: string, data: SiteData): string {
     marked++;
     return `<img${pre} data-cit-sample="1" src="${src}"`;
   });
+  // A CSS-background cover with a library picture (the base hero on the Parallax, ADR-XXXX) carries the mark itself.
+  const outBg = out.replace(/<(header|section|div)\b([^>]*?)\sstyle="background-image:url\('([^']+)'\)/g, (m, tag: string, pre: string, u: string) => {
+    if (/data-cit-sample/.test(pre) || !stockUrl(u.replace(/&amp;/g, "&")) || (backdrop != null && u.endsWith(backdrop))) return m;
+    marked++;
+    return `<${tag}${pre} data-cit-sample="1" style="background-image:url('${u}')`;
+  });
+  return withSampleBadges(outBg, data, marked);
+}
+
+function withSampleBadges(out: string, data: SiteData, marked: number): string {
   if (!marked || !out.includes("</body>")) return out;
   const label = jsonForScript(T(data, "MINTA"));
   const script =
     `<style data-cit-sample-css>.cit-sample-badge{position:absolute;top:8px;left:8px;z-index:2;padding:2px 7px;border-radius:4px;` +
-    `background:color-mix(in srgb,var(--cit-ink,currentColor) 72%,transparent);color:var(--cit-bg,Canvas);font:600 11px/1.4 system-ui,sans-serif;letter-spacing:.06em;pointer-events:none;overflow:hidden;white-space:nowrap}</style>` +
-    `<script>(function(){var L=${label};function mark(){document.querySelectorAll('img[data-cit-sample]').forEach(function(i){if(i.closest('[data-cit-module=rooms]'))return;var p=i.parentElement;` +
+    `background:color-mix(in srgb,var(--cit-ink,currentColor) 72%,transparent);color:var(--cit-bg,Canvas);font:600 11px/1.4 system-ui,sans-serif;letter-spacing:.06em;pointer-events:none;overflow:hidden;white-space:nowrap}` +
+    `.cit-sample-badge--cover{top:auto;bottom:14px;left:14px;z-index:41}</style>` +
+    `<script>(function(){var L=${label};function mark(){document.querySelectorAll('[data-cit-sample]:not(img)').forEach(function(h){` +
+    `if(h.querySelector(':scope>.cit-sample-badge'))return;if(getComputedStyle(h).position==='static')h.style.position='relative';` +
+    `var b=document.createElement('span');b.className='cit-sample-badge cit-sample-badge--cover';b.textContent=L;h.appendChild(b);});` +
+    `document.querySelectorAll('img[data-cit-sample]').forEach(function(i){if(i.closest('[data-cit-module=rooms]'))return;var p=i.parentElement;` +
     `if(!p||p.querySelector(':scope>.cit-sample-badge'))return;if(getComputedStyle(p).position==='static')p.style.position='relative';` +
-    `var b=document.createElement('span');b.className='cit-sample-badge';b.textContent=L;p.appendChild(b);});}` +
+    `var b=document.createElement('span');b.className=i.hasAttribute('data-cit-hero-img')?'cit-sample-badge cit-sample-badge--cover':'cit-sample-badge';b.textContent=L;p.appendChild(b);});}` +
     `if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mark);else mark();})();</script>`;
   return out.replace("</body>", `${script}</body>`);
 }
@@ -1242,7 +1267,7 @@ export function renderSite(
   // Owner 2026-11-07 (plan assets/design-refs/tenant-site/stock-fill/): on the MOCK the missing
   // image slots are filled with watermarked stock illustrations — gallery + room cards only.
   // Owner 2026-11-16: the same fill on the live page — what the mock promised is what the trial shows.
-  data = withStockFill(withTownHero(data));
+  data = withStockFill(phase === "mock" ? withBaseHero(withTownHero(data)) : withTownHero(data));
   // A gallery that opens with the TOWN's picture or a sample (no own photo of the lodging at all) must not carry
   // the writer's heading about the lodging's photos („Fotók az apartmanról” over the Balatonfüred fountain —
   // quality colleague 2026-11-26, plan kepnelkuli-hero: a neutral heading and the sample sentence). One place,
