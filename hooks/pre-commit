@@ -2468,7 +2468,7 @@ if [ -f scripts/documents-paging-check.mts ] && \
   echo "[pre-commit] documents-paging-check (lapozás ≠ csonkolt pénz)…"
   npx tsx scripts/documents-paging-check.mts
 fi
-# ADR-XXXX: a 7 napos modul-kipróbálás — ingyen, egyszer, a számlán nem szerepel, lejáratkor
+# Modulok és díjak „B” (tulaj 2026-11-29, design-refs/tenant-admin/modulok-dijak): a 7 napos modul-kipróbálás — ingyen, egyszer, a számlán nem szerepel, lejáratkor
 # terhelés nélkül kikapcsol. Saját eldobható DB-t épít.
 if [ -f scripts/module-try-check.mts ] && \
    changed_files | grep -qE '^src/tenant/(moduleTry|modules|moduleChange|moduleUpsell|paidEntitlements)\.ts$|^src/payment/billing\.ts$|^migrations/0165|^scripts/module-try-check'; then
