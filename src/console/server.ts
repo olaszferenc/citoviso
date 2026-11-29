@@ -4267,7 +4267,7 @@ async function handle(
   // served over our https origin (ADR-0341, photoTransport.ts path (b)). ⛔ Not an open
   // proxy: the hash must name one of THIS artifact's stored photo sources, and a paid host
   // (the keyed Places API call, isPlacesApiMedia) is never fetched here — a Places CDN photo is, for the depth hero's
-  // same-origin texture (owner 2026-11-29, ADR-XXXX).
+  // same-origin texture (owner 2026-11-29, ADR-0516).
   const cfgPhotoMatch = /^\/configure\/([0-9a-f-]{36})\/photo\/([0-9a-f]{24})$/i.exec(path);
   if (method === "GET" && cfgPhotoMatch) {
     const row = await db

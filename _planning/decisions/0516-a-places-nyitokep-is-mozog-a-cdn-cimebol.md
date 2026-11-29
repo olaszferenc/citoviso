@@ -1,4 +1,4 @@
-## ADR-XXXX — A Places-nyitókép is mozog: a CDN-címéből mélységtérkép készül, a kulcsos API-hívás továbbra sem
+## ADR-0516 — A Places-nyitókép is mozog: a CDN-címéből mélységtérkép készül, a kulcsos API-hívás továbbra sem
 
 - **Dátum:** 2026-11-29
 - **Státusz:** elfogadva — tulaj, 2026-11-29 15:0x, a koordinátoron át (`cit96bd8170`): „csináljunk abból is”

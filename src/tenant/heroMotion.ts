@@ -60,7 +60,7 @@ export function wantedMotion(i: Pick<HeroMotionInput, "setting" | "mockDepth">):
 
 const isUpload = (url: string): boolean => url.startsWith("/uploads/");
 
-/** The same-origin texture URL for a cover, or null when it may not be used (the keyed Places API call; ADR-XXXX). */
+/** The same-origin texture URL for a cover, or null when it may not be used (the keyed Places API call; ADR-0516). */
 export function textureUrlFor(cover: string, sourceArtifactId: string): string | null {
   if (isUpload(cover)) return cover;
   if (!/^https?:\/\//i.test(cover) || isPlacesApiMedia(cover)) return null;

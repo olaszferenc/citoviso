@@ -12,7 +12,7 @@
  *      1600×690 fail
  *   ③ switch "off" (config.depthHero) → arm null and the SAME siteData object back
  *   ④ "experiment": a control-coin lead → 'control', untouched; a depth-coin lead on a non-outreach
- *      template → 'skip:template'; a KEYED Places API cover → 'skip:paid' WITHOUT any fetch (§ cost); a Places CDN cover moves (ADR-XXXX)
+ *      template → 'skip:template'; a KEYED Places API cover → 'skip:paid' WITHOUT any fetch (§ cost); a Places CDN cover moves (ADR-0516)
  *   ④b "all" (the default since 2026-11-24, „mindenki kapja meg”): the SAME control-coin lead is
  *      NOT 'control' — it goes on to the cover checks (a Places cover → 'skip:paid'); and with no
  *      DEPTH_HERO / DEPTH_HERO_EXPERIMENT in the env the mode is "all"
@@ -82,7 +82,7 @@ const paid = await ensureDepthMap("https://places.googleapis.com/v1/x/media?key=
   return null;
 });
 ok(paid?.ok === false && !paid.ok && paid.skip === "paid" && !fetched, "④ kulcsos Places API-hívás → 'paid', letöltés nélkül");
-// ④d THE PLACES CDN PHOTO MOVES (owner 2026-11-29 „csináljunk abból is”, ADR-XXXX): lh3.googleusercontent.com is no keyed
+// ④d THE PLACES CDN PHOTO MOVES (owner 2026-11-29 „csináljunk abból is”, ADR-0516): lh3.googleusercontent.com is no keyed
 // call — the arm fetches it like any cover (here the fetcher hands back nothing → 'fetch', NOT 'paid').
 const CDN_KEY = "https://lh3.googleusercontent.com/depth-map-check/places-cdn=w1200";
 let cdnFetched = false;

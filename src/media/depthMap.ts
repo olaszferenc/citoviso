@@ -14,7 +14,7 @@
 //                screen; a 511 px wide photo (Vénusz Apartman, 2026-11-23) is already soft there,
 //                and moving it only makes that more visible.
 //   · 'paid'   — the KEYED Places API call (places.googleapis.com …?key=): never fetched for this. Since 2026-11-29
-//                (owner: „csináljunk abból is”, ADR-XXXX) a Places photo's CDN address (lh3.googleusercontent.com) is
+//                (owner: „csináljunk abból is”, ADR-0516) a Places photo's CDN address (lh3.googleusercontent.com) is
 //                a cover like any other: fetched without a key, mapped, stored — the earlier „never stored as a
 //                derivative” rule is lifted by the owner.
 //   · 'fetch'  / 'compute' — the bytes could not be had / the worker failed.
