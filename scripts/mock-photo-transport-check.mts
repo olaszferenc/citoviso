@@ -270,8 +270,8 @@ const redSrc = 'const html = render(x);\nawait writeFile(path, html, "utf8");';
 check(rawWrite(redSrc).length === 1, "PIROS IKER: a nyers render írása felismerve");
 const server = readFileSync("src/console/server.ts", "utf8");
 const route = server.slice(server.indexOf("const cfgPhotoMatch"), server.indexOf("const cfgPhotoMatch") + 1400);
-check(/resolveProxiedSource\(/.test(route) && /\^https\?:/.test(route) && /isPaidPhotoHost\(source\)/.test(route), "a route tárolt forrást old fel, http(s)-t szolgál ki, fizetős hosztot soha");
-check(!/proxiedPhotoUrl|verifyPhotoSignature/.test(route) && !/places/i.test(route), "a route nem a konzol aláírt proxyja, és nem hív Places-t");
+check(/resolveProxiedSource\(/.test(route) && /\^https\?:/.test(route) && /isPlacesApiMedia\(source\)/.test(route), "a route tárolt forrást old fel, http(s)-t szolgál ki, kulcsos (fizetős) Places-hívást soha — a Places CDN-képét igen (ADR-XXXX)");
+check(!/proxiedPhotoUrl|verifyPhotoSignature/.test(route) && !/places/i.test(route.replace(/\/\/[^\n]*/g, "").replace(/isPlacesApiMedia/g, "")), "a route nem a konzol aláírt proxyja, és nem hív Places-t");
 check(/leadPhotoRotations\(row\.lead_id\)/.test(route) && /rotatedPhoto\(/.test(route), "a route a lead kézi forgatását alkalmazza (kérésidőben)");
 
 console.log(bad ? `\n⛔ ${bad} állítás bukott` : "\n✅ minden állítás teljesült");

@@ -13,7 +13,10 @@
 //   · 'small'  — shorter edge < 700 px or longer edge < 1000 px: the page shows the cover full
 //                screen; a 511 px wide photo (Vénusz Apartman, 2026-11-23) is already soft there,
 //                and moving it only makes that more visible.
-//   · 'paid'   — Places media: never fetched for this, never stored as a derivative.
+//   · 'paid'   — the KEYED Places API call (places.googleapis.com …?key=): never fetched for this. Since 2026-11-29
+//                (owner: „csináljunk abból is”, ADR-XXXX) a Places photo's CDN address (lh3.googleusercontent.com) is
+//                a cover like any other: fetched without a key, mapped, stored — the earlier „never stored as a
+//                derivative” rule is lifted by the owner.
 //   · 'fetch'  / 'compute' — the bytes could not be had / the worker failed.
 //   ⚠️ NOT a skip rule: "flat picture". The map's spread is stored for later analysis, but it does
 //   not separate flat from deep reliably — a synthetic striped wall measured 0.21 against 0.24–0.29
@@ -33,7 +36,7 @@ import sharp from "sharp";
 import { config } from "../config.js";
 import { photoKey } from "../console/photoProxy.js";
 import { db } from "../db/client.js";
-import { isPaidPhotoHost } from "../generator/photoTransport.js";
+import { isPlacesApiMedia } from "../generator/photoTransport.js";
 
 /** Bump when the model or the map maths change: old rows are then recomputed. */
 export const DEPTH_MODEL_ID = "da2-small-int8/v1";
@@ -184,7 +187,7 @@ export async function ensureDepthMap(
   source: string,
   bytes: () => Promise<Buffer | null>,
 ): Promise<DepthResult | null> {
-  if (isPaidPhotoHost(source)) return { ok: false, skip: "paid" };
+  if (isPlacesApiMedia(source)) return { ok: false, skip: "paid" };
   const hit = await cachedDepthMap(source);
   if (hit) return hit;
   if (!(await depthModelReady())) return null;

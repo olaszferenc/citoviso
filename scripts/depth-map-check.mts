@@ -12,7 +12,7 @@
  *      1600×690 fail
  *   ③ switch "off" (config.depthHero) → arm null and the SAME siteData object back
  *   ④ "experiment": a control-coin lead → 'control', untouched; a depth-coin lead on a non-outreach
- *      template → 'skip:template'; a Places cover → 'skip:paid' WITHOUT any fetch (§ cost)
+ *      template → 'skip:template'; a KEYED Places API cover → 'skip:paid' WITHOUT any fetch (§ cost); a Places CDN cover moves (ADR-XXXX)
  *   ④b "all" (the default since 2026-11-24, „mindenki kapja meg”): the SAME control-coin lead is
  *      NOT 'control' — it goes on to the cover checks (a Places cover → 'skip:paid'); and with no
  *      DEPTH_HERO / DEPTH_HERO_EXPERIMENT in the env the mode is "all"
@@ -35,7 +35,8 @@ import { db } from "../src/db/client.js";
 import type { SiteData } from "../src/engine/recipe.js";
 import { depthCoin, withDepthArm } from "../src/generator/depthArm.js";
 import { renderedHeroUrl } from "../src/engine/render.js";
-import { allowedPhotoSources } from "../src/generator/photoTransport.js";
+import { allowedPhotoSources, isPlacesApiMedia } from "../src/generator/photoTransport.js";
+import { textureUrlFor } from "../src/tenant/heroMotion.js";
 import { STILL_HERO_ARMS } from "../src/outreach/mockPhotoGate.js";
 import { bigEnough, DEPTH_DIR, DEPTH_ROUTE, depthFileOf, depthModelReady, ensureDepthMap } from "../src/media/depthMap.js";
 
@@ -80,7 +81,21 @@ const paid = await ensureDepthMap("https://places.googleapis.com/v1/x/media?key=
   fetched = true;
   return null;
 });
-ok(paid?.ok === false && !paid.ok && paid.skip === "paid" && !fetched, "④ Places-fotó → 'paid', letöltés nélkül");
+ok(paid?.ok === false && !paid.ok && paid.skip === "paid" && !fetched, "④ kulcsos Places API-hívás → 'paid', letöltés nélkül");
+// ④d THE PLACES CDN PHOTO MOVES (owner 2026-11-29 „csináljunk abból is”, ADR-XXXX): lh3.googleusercontent.com is no keyed
+// call — the arm fetches it like any cover (here the fetcher hands back nothing → 'fetch', NOT 'paid').
+const CDN_KEY = "https://lh3.googleusercontent.com/depth-map-check/places-cdn=w1200";
+let cdnFetched = false;
+const cdn = await ensureDepthMap(CDN_KEY, async () => {
+  cdnFetched = true;
+  return null;
+});
+await db.deleteFrom("photo_depth_map").where("url_key", "=", CDN_KEY).execute();
+ok(cdnFetched && cdn?.ok === false && !cdn.ok && cdn.skip === "fetch", `④d a Places CDN-képe (lh3.googleusercontent.com) letöltődik és mozoghat — nem 'paid' (kapott: ${cdn && !cdn.ok ? cdn.skip : "ok"})`);
+ok(!isPlacesApiMedia(CDN_KEY) && isPlacesApiMedia("https://places.googleapis.com/v1/x/media?key=1") && textureUrlFor(CDN_KEY, ids[0]!) !== null,
+  "④d a mock fotó-útja és a bérlői textúra a CDN-képet kiszolgálja, a kulcsos API-hívást nem");
+const serverSrc = readFileSync(new URL("../src/console/server.ts", import.meta.url), "utf8");
+ok(/\|\| isPlacesApiMedia\(source\)\) return send\(res, 404/.test(serverSrc) && !/isPaidPhotoHost\(source\)/.test(serverSrc), "④d bekötés: a /configure/…/photo/ út csak a kulcsos Places-hívást tiltja");
 mutable.depthHero = "all";
 const PLACES_SD = { name: "Teszt", photos: [{ url: "https://places.googleapis.com/v1/x/media?key=1", alt: "" }] } as unknown as SiteData;
 const all = await withDepthArm(PLACES_SD, { leadId: controlId, artifactId: ids[0]!, template: "parallax" });

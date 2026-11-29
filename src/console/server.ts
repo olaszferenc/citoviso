@@ -49,7 +49,7 @@ import { isCopyFrozen, saveManualCopy } from "../generator/copyManual.js";
 import { isCopyKey, type CopyKey, type CopyValue } from "../engine/copyFields.js";
 import { renderSite } from "../engine/render.js";
 import { injectRuntime } from "../generator/runtime.js";
-import { isPaidPhotoHost, leadPhotoRotations, resolveProxiedSource, rotatedPhoto } from "../generator/photoTransport.js";
+import { isPlacesApiMedia, leadPhotoRotations, resolveProxiedSource, rotatedPhoto } from "../generator/photoTransport.js";
 import { copyEditorOverlay } from "./copyEditViews.js";
 import { resolveGatedPhotos } from "../generator/generate.js";
 import { clearHeroPin, getHeroPin, repointHero, setHeroPin } from "../generator/heroOverride.js";
@@ -4266,7 +4266,8 @@ async function handle(
   // photo (the latter shrunk to SERVE_MAX_EDGE by fetchPhoto),
   // served over our https origin (ADR-0341, photoTransport.ts path (b)). ⛔ Not an open
   // proxy: the hash must name one of THIS artifact's stored photo sources, and a paid host
-  // (Places media, isPaidPhotoHost) is never fetched here.
+  // (the keyed Places API call, isPlacesApiMedia) is never fetched here — a Places CDN photo is, for the depth hero's
+  // same-origin texture (owner 2026-11-29, ADR-XXXX).
   const cfgPhotoMatch = /^\/configure\/([0-9a-f-]{36})\/photo\/([0-9a-f]{24})$/i.exec(path);
   if (method === "GET" && cfgPhotoMatch) {
     const row = await db
@@ -4275,7 +4276,7 @@ async function handle(
       .where("id", "=", cfgPhotoMatch[1]!)
       .executeTakeFirst();
     const source = row ? resolveProxiedSource(row.inputs, cfgPhotoMatch[2]!) : null;
-    if (!row || !source || !/^https?:\/\//i.test(source) || isPaidPhotoHost(source)) return send(res, 404, "not found", "text/plain");
+    if (!row || !source || !/^https?:\/\//i.test(source) || isPlacesApiMedia(source)) return send(res, 404, "not found", "text/plain");
     const got = await fetchPhoto(source);
     if (!got.ok || !got.body) return send(res, 404, "not found", "text/plain");
     // The curators' manual turn (lead raw photos[].rotate), read now: the bytes the page gets.

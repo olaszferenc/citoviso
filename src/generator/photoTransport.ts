@@ -82,6 +82,20 @@ export function isPaidPhotoHost(url: string): boolean {
   }
 }
 
+/**
+ * THE KEYED PLACES API CALL (places.googleapis.com/…/media?key=…): each fetch is billed. The CDN address a Places photo
+ * resolves to (lh3.googleusercontent.com/…=w1200) is NOT: no key, no billing — the mock page's browser loads it directly.
+ * Owner 2026-11-29 („csináljunk abból is”, ADR-XXXX): a Places CDN hero gets its depth map and moving cover like any
+ * other; only the keyed API call stays out of the depth path and the photo route.
+ */
+export function isPlacesApiMedia(url: string): boolean {
+  try {
+    return /(?:^|\.)googleapis\.com$/i.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
 /** Does the photo load when OUR page asks for it (Referer = the mock's origin)? */
 export type HotlinkProbe = (url: string) => Promise<boolean>;
 

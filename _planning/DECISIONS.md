@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-places-nyitokep-is-mozog.md) — A Places-nyitókép is mozog: a CDN-címéből mélységtérkép készül, a kulcsos API-hívás továbbra sem
 - [ADR-0515](decisions/0515-modulok-es-dijak-csomag-lepcso-egy-szam-fent-7.md) — Modulok és díjak: csomag-lépcső, egy szám fent, 7 napos ingyenes modul-kipróbálás
 - [ADR-0514](decisions/0514-hr-tolcser-a-lanc-nem-akad-el-a-jegyzet-koveti.md) — HR tölcsér: a lánc nem akad el (a jegyzet követi az ítéletet, a kimerült újrapróbának van következő útja, időkorlát a kontakt-tömegesen, a feladott tétel visszajön, a honlap-kapu Brave nélkül is halad)
 - [ADR-0513](decisions/0513-minden-hosszu-munka-a-dolgozoba-a-konzol-es-a.md) — Minden hosszú munka a dolgozóba: a konzol és a public szerver csak rövid kérést szolgál ki

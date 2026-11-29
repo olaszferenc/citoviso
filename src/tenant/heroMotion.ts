@@ -26,7 +26,7 @@ import path from "node:path";
 import { fetchPhoto } from "../console/photoProxy.js";
 import type { SiteData } from "../engine/recipe.js";
 import { DEPTH_TEMPLATES, mockTextureUrl } from "../generator/depthArm.js";
-import { isPaidPhotoHost } from "../generator/photoTransport.js";
+import { isPlacesApiMedia } from "../generator/photoTransport.js";
 import { cachedDepthMap, depthMapUrl, depthModelReady, ensureDepthMap, type DepthSkip } from "../media/depthMap.js";
 
 export type HeroMotionSetting = "on" | "off";
@@ -60,10 +60,10 @@ export function wantedMotion(i: Pick<HeroMotionInput, "setting" | "mockDepth">):
 
 const isUpload = (url: string): boolean => url.startsWith("/uploads/");
 
-/** The same-origin texture URL for a cover, or null when it may not be used (Places). */
+/** The same-origin texture URL for a cover, or null when it may not be used (the keyed Places API call; ADR-XXXX). */
 export function textureUrlFor(cover: string, sourceArtifactId: string): string | null {
   if (isUpload(cover)) return cover;
-  if (!/^https?:\/\//i.test(cover) || isPaidPhotoHost(cover)) return null;
+  if (!/^https?:\/\//i.test(cover) || isPlacesApiMedia(cover)) return null;
   return mockTextureUrl(sourceArtifactId, cover);
 }
 
