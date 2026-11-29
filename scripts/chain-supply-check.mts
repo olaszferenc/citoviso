@@ -87,7 +87,7 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   check("CHAIN_SUPPLY=off leállítja", !chainSupplyEnabled({ CHAIN_SUPPLY: "off" }) && chainSupplyEnabled({}));
   check("a párhuzamosság kevés szabad memórián 1", regateConcurrency({}, { freeMb: 100, availMb: REGATE_MIN_FREE_MB - 1 }) === 1);
   check("a párhuzamosság a szabad memóriához igazodik (egy mérés ~350 MB)", regateConcurrency({ RENDER_GATE_CONCURRENCY: "8" }, { freeMb: 0, availMb: REGATE_MIN_FREE_MB + 400 }) === 2);
-  check("a párhuzamosság szabad gépen a magok fele (legalább 2), a beállítás felülírja", REGATE_CONCURRENCY_DEFAULT === Math.max(2, Math.min(8, Math.floor(os.cpus().length / 2))) && regateConcurrency({}, { freeMb: 40000, availMb: 40000 }) === REGATE_CONCURRENCY_DEFAULT && regateConcurrency({ RENDER_GATE_CONCURRENCY: "3" }, { freeMb: 4000, availMb: 4000 }) === 3);
+  check("a párhuzamosság szabad gépen magok − 2 (2–8; az OCR-készlettel, 11-29), a beállítás felülírja", REGATE_CONCURRENCY_DEFAULT === Math.max(2, Math.min(8, os.cpus().length - 2)) && regateConcurrency({}, { freeMb: 40000, availMb: 40000 }) === REGATE_CONCURRENCY_DEFAULT && regateConcurrency({ RENDER_GATE_CONCURRENCY: "3" }, { freeMb: 4000, availMb: 4000 }) === 3);
   check("a nehéz lépés (generálás) kevés memórián kimarad", !memoryHasRoom({ freeMb: 0, availMb: REGATE_MIN_FREE_MB - 1 }) && memoryHasRoom({ freeMb: 0, availMb: REGATE_MIN_FREE_MB }));
   const mr = read("../src/generator/mockRefresh.ts");
   check("⑧ félkész ajánlat elöl, az országok felváltásán belül (FAIR_ORDER: országon belül a lapon volt / félkész (bármely kapu-verzió), a mai passz, aztán a kor)", /partition by \$\{LEAD_COUNTRY_SQL\} order by \$\{OFFER_PROGRESS_SQL\} desc, \$\{sql`\(select \$\{HALF_DONE_SQL\}\)`\} desc, d\.queued_at/.test(mr) && /renderGate'->>'verdict' = 'pass' and \(hm\.inputs->'renderGate'->>'version'\)::int = \$\{RENDER_GATE_VERSION\}/.test(mr));
@@ -197,6 +197,11 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   check("a color-mix()-ből számolt szín („color(srgb …)”) is olvasható a kapunak", JSON.stringify(cssRgb("color(srgb 0.5 1 0)")?.map(Math.round)) === "[128,255,0]" && JSON.stringify(cssRgb("rgb(1, 2, 3)")) === "[1,2,3]");
 }
 // wiring
+{
+  const pt = read("../src/media/photoText.ts");
+  check("OCR-worker-készlet: a felirat-olvasás a legkevésbé foglalt workeren fut (nem egy közös szálon), méret magok − 2 (1–6)",
+    /export const OCR_WORKERS = Math\.max\(1, Math\.min\(6, [^\n]*os\.cpus\(\)\.length - 2\)\)/.test(pt) && !/getWorker\(/.test(pt) && (pt.match(/withWorker\(/g) ?? []).length >= 3);
+}
 {
   const tick = read("./chain-supply.mts");
   check("az időzítő futtatja mindhármat (③ sorba · ⑤ újrapróba · ① újragenerálás)", /enqueueReadyWithoutRow\(\)/.test(tick) && /retryFailedQueue\(/.test(tick) && /regenerateOldQueue\(/.test(tick));

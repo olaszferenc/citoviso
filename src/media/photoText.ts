@@ -11,6 +11,7 @@
 // at the edge (Schwarzkopf) Tesseract does NOT read reliably on a photo — those stay the colleague's
 // eye (as do the CLIP „text” prompts, tried the same day: a plain lake scored above the overlay).
 import { existsSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
 import { createWorker, PSM, type Worker } from "tesseract.js";
@@ -55,22 +56,42 @@ export function photoTextAvailable(): boolean {
   return existsSync(path.join(langDir(), "eng.traineddata"));
 }
 
-let worker: Promise<Worker> | null = null;
-function getWorker(): Promise<Worker> {
-  worker ??= (async () => {
+// A POOL OF OCR WORKERS (coordinator 11-29: the gate re-judged ~9 plans a firing at concurrency 4 — ~170 s a plan — while
+// the 8-core box idled at load 2–6). One Tesseract worker is ONE thread: every audit's lettering reads (three 2000 px
+// passes a hero-fit photo) queued behind each other on a single core. Now each read takes the least busy worker of a
+// pool sized to the box (OCR_WORKERS, default cores − 2, 1–6); a worker is started only when all are busy.
+export const OCR_WORKERS = Math.max(1, Math.min(6, Number.parseInt(process.env.OCR_WORKERS ?? "", 10) || os.cpus().length - 2));
+const pool: { w: Promise<Worker>; inflight: number }[] = [];
+function newWorker(): Promise<Worker> {
+  return (async () => {
     const w = await createWorker("eng", 1, { langPath: langDir(), cacheMethod: "none", gzip: false, logger: () => undefined });
     await w.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT, user_defined_dpi: "300" });
     return w;
   })();
-  return worker;
+}
+/** Run `fn` on the least busy OCR worker (a new one while the pool is below OCR_WORKERS and all are busy). */
+async function withWorker<T>(fn: (w: Worker) => Promise<T>): Promise<T> {
+  let slot = pool.find((x) => x.inflight === 0);
+  if (!slot && pool.length < OCR_WORKERS) {
+    slot = { w: newWorker(), inflight: 0 };
+    pool.push(slot);
+  }
+  slot ??= pool.reduce((a, b) => (b.inflight < a.inflight ? b : a));
+  slot.inflight++;
+  try {
+    return await fn(await slot.w);
+  } finally {
+    slot.inflight--;
+  }
 }
 
-/** Release the OCR worker (a script that read photos calls this before it exits). */
+/** Release the OCR workers (a script that read photos calls this before it exits). */
 export async function closePhotoText(): Promise<void> {
-  if (!worker) return;
-  const w = await worker.catch(() => null);
-  worker = null;
-  await w?.terminate().catch(() => undefined);
+  const all = pool.splice(0, pool.length);
+  for (const x of all) {
+    const w = await x.w.catch(() => null);
+    await w?.terminate().catch(() => undefined);
+  }
 }
 
 // The OCR worker is a thread: left running it keeps a finished script alive. It stops itself after a
@@ -110,7 +131,7 @@ async function readPhotoTextNow(buf: Buffer): Promise<PhotoText | null> {
   } catch {
     return null;
   }
-  const res = await (await getWorker()).recognize(png, {}, { blocks: true });
+  const res = await withWorker((w) => w.recognize(png, {}, { blocks: true }));
   const words: { text: string; area: number }[] = [];
   for (const b of res.data.blocks ?? []) {
     for (const p of b.paragraphs) {
@@ -158,27 +179,28 @@ async function readCornerStamp(buf: Buffer): Promise<string | null> {
     [W - cw, 0],
     [0, 0],
   ] as const;
-  const worker = await getWorker();
-  for (const [x0, y0] of corners) {
-    const out = Buffer.alloc(cw * ch);
-    for (let y = 0; y < ch; y++) {
-      for (let x = 0; x < cw; x++) {
-        const i = ((y0 + y) * W + (x0 + x)) * C;
-        const yellow = Math.min(img.data[i]!, img.data[i + 1]!) - img.data[i + 2]!;
-        // stretched: a stamp's ~150–230 becomes white, foliage's ~0–80 black; inverted below
-        out[y * cw + x] = 255 - Math.max(0, Math.min(255, (yellow - 90) * 2));
+  return withWorker(async (worker) => {
+    for (const [x0, y0] of corners) {
+      const out = Buffer.alloc(cw * ch);
+      for (let y = 0; y < ch; y++) {
+        for (let x = 0; x < cw; x++) {
+          const i = ((y0 + y) * W + (x0 + x)) * C;
+          const yellow = Math.min(img.data[i]!, img.data[i + 1]!) - img.data[i + 2]!;
+          // stretched: a stamp's ~150–230 becomes white, foliage's ~0–80 black; inverted below
+          out[y * cw + x] = 255 - Math.max(0, Math.min(255, (yellow - 90) * 2));
+        }
       }
+      const png = await sharp(out, { raw: { width: cw, height: ch, channels: 1 } })
+        .resize({ width: Math.round(cw * CORNER_SCALE) })
+        .png()
+        .toBuffer();
+      const r = await worker.recognize(png);
+      const text = (r.data.text ?? "").replace(/\s+/g, " ");
+      const hit = DATE_RE.exec(text)?.[0] ?? PARTIAL_DATE_RE.exec(text)?.[1] ?? null;
+      if (hit) return hit.trim();
     }
-    const png = await sharp(out, { raw: { width: cw, height: ch, channels: 1 } })
-      .resize({ width: Math.round(cw * CORNER_SCALE) })
-      .png()
-      .toBuffer();
-    const r = await worker.recognize(png);
-    const text = (r.data.text ?? "").replace(/\s+/g, " ");
-    const hit = DATE_RE.exec(text)?.[0] ?? PARTIAL_DATE_RE.exec(text)?.[1] ?? null;
-    if (hit) return hit.trim();
-  }
-  return null;
+    return null;
+  });
 }
 
 /**
@@ -192,27 +214,28 @@ export async function readOverlayLabels(buf: Buffer, deep = true): Promise<strin
   if (!photoTextAvailable()) return null;
   busy++;
   try {
-    const worker = await getWorker();
-    const mark = await readCameraMark(buf, worker);
-    if (mark) return [mark];
-    // the rotated label passes (three 2000 px reads, 10–70 s on a loaded box) only where unit tags are painted: deep
-    if (!deep) return [];
-    const hits: string[] = [];
-    for (const deg of [0, 28, -28]) {
-      let png: Buffer;
-      try {
-        png = await sharp(buf).rotate().resize({ width: 2000 }).rotate(deg, { background: "#808080" }).greyscale().png().toBuffer();
-      } catch {
-        return null;
+    return await withWorker(async (worker) => {
+      const mark = await readCameraMark(buf, worker);
+      if (mark) return [mark];
+      // the rotated label passes (three 2000 px reads, 10–70 s on a loaded box) only where unit tags are painted: deep
+      if (!deep) return [];
+      const hits: string[] = [];
+      for (const deg of [0, 28, -28]) {
+        let png: Buffer;
+        try {
+          png = await sharp(buf).rotate().resize({ width: 2000 }).rotate(deg, { background: "#808080" }).greyscale().png().toBuffer();
+        } catch {
+          return null;
+        }
+        const res = await worker.recognize(png, {}, { blocks: true });
+        for (const b of res.data.blocks ?? []) for (const p of b.paragraphs) for (const l of p.lines) for (const x of l.words) {
+          const t = x.text.trim();
+          if (x.confidence >= 60 && LABEL_TOKEN.test(t)) hits.push(t);
+        }
+        if (hits.length) break;
       }
-      const res = await worker.recognize(png, {}, { blocks: true });
-      for (const b of res.data.blocks ?? []) for (const p of b.paragraphs) for (const l of p.lines) for (const x of l.words) {
-        const t = x.text.trim();
-        if (x.confidence >= 60 && LABEL_TOKEN.test(t)) hits.push(t);
-      }
-      if (hits.length) break;
-    }
-    return hits;
+      return hits;
+    });
   } finally {
     busy--;
     armIdle();
