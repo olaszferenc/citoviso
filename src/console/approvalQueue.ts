@@ -46,6 +46,8 @@ export type PendingApproval = {
   readonly name: string;
   readonly city: string;
   readonly qualification: string;
+  /** The lead's own website as found (raw.website), "" when none. */
+  readonly website: string;
   readonly phone: string;
   readonly email: string;
   readonly mainId: string;
@@ -77,6 +79,7 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
     name: string;
     city: string | null;
     qualification: string;
+    website: string | null;
     phone: string | null;
     email: string | null;
     main_id: string;
@@ -91,6 +94,7 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
            (select sd.country from scrape_run sr join scraper_definition sd on sd.id = sr.scraper_definition_id
              where sr.id = l.scrape_run_id) as area_country,
            l.raw->>'phone' as phone, l.raw->>'email' as email,
+           l.raw->>'website' as website,
            d.artifact_id as main_id,
            null::uuid as alt_id,
            (select m.inputs->'review'->>'note' from mock_artifact m where m.id = d.artifact_id) as reason,
@@ -162,6 +166,7 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
       name: r.name,
       city: r.city ?? "",
       qualification: r.qualification,
+      website: (r.website ?? "").trim(),
       phone: r.phone ?? "",
       email: r.email ?? "",
       mainId: r.main_id,
@@ -370,6 +375,14 @@ body:has(.aq-page) .con-main__in{max-width:none}
 .aq-ladder small{display:block;font-size:.78rem;color:var(--citui-muted);margin-top:6px;line-height:1.45}
 .aq-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
 .aq-act form{margin:0}
+/* Owner 2026-11-29: the „Mehet” row stays in view while the site below is scrolled. */
+.aq-bar{position:sticky;top:0;z-index:5;margin:0 0 10px;background:var(--citui-white);border:1px solid var(--citui-line);border-radius:var(--citui-radius-sm);padding:8px 14px;box-shadow:0 4px 12px -8px color-mix(in srgb,var(--citui-ink) 45%,transparent)}
+.aq-site{display:inline-flex;gap:5px;align-items:center;font-size:.82rem;font-weight:700;padding:5px 12px;border-radius:var(--citui-radius-pill);border:1px solid var(--citui-line-strong);white-space:nowrap;text-decoration:none;color:var(--citui-ink);background:var(--citui-white)}
+.aq-site.modern{color:var(--citui-ok-ink);border-color:color-mix(in srgb,var(--citui-ok-ink) 40%,var(--citui-white));background:color-mix(in srgb,var(--citui-ok-ink) 7%,var(--citui-white))}
+.aq-site.old{color:var(--citui-warn-ink);border-color:color-mix(in srgb,var(--citui-warn) 55%,var(--citui-white));background:color-mix(in srgb,var(--citui-warn) 14%,var(--citui-white))}
+.aq-site.none{color:var(--citui-muted);background:var(--citui-surface-2)}
+a.aq-site:hover{box-shadow:inset 0 0 0 1px currentColor}
+.aq-site-host{font-weight:500;max-width:240px;overflow:hidden;text-overflow:ellipsis}
 .aq .aq-btn{font:inherit;font-weight:700;font-size:.95rem;border:0;border-radius:var(--citui-radius-sm);padding:9px 22px;cursor:pointer}
 .aq .aq-btn.aq-yes{background:var(--citui-ok-ink);color:var(--citui-white);border:1px solid var(--citui-ok-ink)}
 .aq .aq-btn.aq-no{background:var(--citui-surface-2);color:var(--citui-ink);border:1px solid var(--citui-line-strong)}
@@ -443,6 +456,10 @@ const SCRIPT = `<script>
     });
   }
   var page=document.querySelector('.aq-page');
+  // The sticky „Mehet” row sits just below the console's sticky top menu, measured live (it wraps taller on phones).
+  var topBar=document.querySelector('.con-top'), aqBar=document.querySelector('.aq-bar');
+  function barTop(){ if(topBar && aqBar) aqBar.style.top=topBar.offsetHeight+'px'; }
+  barTop(); window.addEventListener('resize',barTop);
   function going(){ if(page) page.classList.add('aq-going'); }
   document.querySelectorAll('.aq-act form').forEach(function(f){
     f.addEventListener('submit',function(){
@@ -676,6 +693,17 @@ function contactDataBadges(i: PendingApproval, lang: string): string {
   return b.length ? `<div class="aq-badges aq-badges--data">${b.join("")}</div>` : "";
 }
 
+/** The lead's website state as one badge (owner 2026-11-29): has one / none / outdated; a found site opens in one click. */
+function siteBadge(i: PendingApproval, lang: string): string {
+  const kind = i.qualification === "modern" ? "modern" : i.qualification === "outdated" ? "old" : i.qualification === "no_site" ? "none" : "";
+  if (!kind) return "";
+  const label = kind === "modern" ? T(lang, "Van honlap") : kind === "old" ? T(lang, "Elavult honlap") : T(lang, "Nincs honlap");
+  const href = kind === "none" || !i.website ? "" : /^https?:\/\//i.test(i.website) ? i.website : `https://${i.website}`;
+  if (!href) return `<span class="aq-site ${kind}">${esc(label)}</span>`;
+  const host = href.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
+  return `<a class="aq-site ${kind}" href="${esc(href)}" target="_blank" rel="noopener noreferrer" title="${esc(href)}">${esc(label)} <span class="aq-site-host">${esc(host)}</span>${ic("external", 12)}</a>`;
+}
+
 /** What the lead has, as badges (owner 2026-11-08: „badgeként látszódjon, mije van”). */
 function contactBadges(i: PendingApproval, lang: string): string {
   const b: string[] = [];
@@ -759,8 +787,10 @@ export function approvalPage(
     ` <a class="aq-search" href="https://www.google.com/search?q=${encodeURIComponent([cur.name, cur.city, cur.email].filter(Boolean).join(" "))}" target="_blank" rel="noopener">${ic("search", 13)}${esc(T(lang, "Keresés"))}</a>` +
     ` <small class="aq-sub"><a href="/lead/${esc(cur.leadId)}" target="_blank" rel="noopener">${esc(T(lang, "lead lapja"))}</a></small></h2>` +
     contactDataBadges(cur, lang) +
+    `</div>` +
     // Owner 2026-11-25: „A messengeres rész kuka” — no channel ladder; the letter goes by e-mail.
-    `<div class="aq-act">${form(true)}${form(false)}</div></div>`;
+    // Owner 2026-11-29: the decision row is sticky and carries the website badge.
+    `<div class="aq-act aq-bar">${form(true)}${form(false)}${siteBadge(cur, lang)}</div>`;
   // The lead „Mehet” / „Nem mehet ki” opens next (the route's own pick: the one after it in the list).
   const shown = filteredApprovals(items, filt);
   const nextItem = shown[shown.findIndex((i) => i.leadId === cur.leadId) + 1] ?? null;
