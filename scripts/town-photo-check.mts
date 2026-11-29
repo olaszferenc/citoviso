@@ -12,10 +12,10 @@
 import { readFileSync } from "node:fs";
 import { sql } from "kysely";
 import { db } from "../src/db/client.js";
-import { hilltopRefusal, HILLTOP_RISE_M, namesTownInFile, townHillRefusal, townVerdict, TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION, type TownPick, type TownScores } from "../src/media/townPick.js";
+import { hilltopRefusal, HILLTOP_RISE_M, namesTownInFile, personRefusal, townHillRefusal, townVerdict, TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION, type TownPick, type TownScores } from "../src/media/townPick.js";
 import { shareTownSet, townKey, townName, type TownPhotoSetRow } from "../src/media/townPhotoSet.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_TOWN_PICK_OK_SQL } from "../src/outreach/mockPhotoGate.js";
-import { townHeroesOnly, townHeroRefusal, TOWN_HERO_LAND_MAX_KM } from "../src/media/townCurated.js";
+import { personNamedTitle, titleNamesTownAsPlace, townHeroesOnly, townHeroRefusal, TOWN_HERO_LAND_MAX_KM } from "../src/media/townCurated.js";
 import { townHeroRefusalsOf } from "../src/outreach/mockRenderGate.js";
 
 let failed = 0;
@@ -59,10 +59,10 @@ check("gyenge minőség (<0,40) → ki", townVerdict(S({ q: 0.3 }), "town") !== 
   const set = { heroes: [{ url: B, tier: "region" }, { url: "https://x/far.jpg", tier: "land", km: 12 }, { url: "https://x/own.jpg", tier: "town" }], gallery: [{ url: "https://x/g.jpg", tier: "town" }] } as unknown as { heroes: TownPick[]; gallery: TownPick[] };
   const only = townHeroesOnly(set, "Tiszaújváros");
   check("tár olvasása: csak a települést mutató nyitókép marad", only.heroes.length === 1 && only.heroes[0]!.url === "https://x/own.jpg");
-  check("tár olvasása: a távoli tájkép a galériába megy, a megyekép kiesik", only.gallery.some((p) => p.url === "https://x/far.jpg") && !only.gallery.some((p) => p.url === B));
+  check("tár olvasása: a távoli tájkép és a megyekép a galériából is kiesik", !only.gallery.some((p) => p.url === "https://x/far.jpg") && !only.gallery.some((p) => p.url === B) && only.gallery.some((p) => p.url === "https://x/g.jpg"));
   check("render-kapu: a lap bemenetéből a hibás nyitókép jelölve", townHeroRefusalsOf({ siteData: { city: "Tiszaújváros", townPhoto: { url: B, pick: { tier: "region" } } } })[B] !== undefined);
   const gate = src("src/outreach/mockRenderGate.ts");
-  check("render-kapu: a régi „pass” elévül, ha a nyitókép nem a település (bekötve)", /!g\.townHeroRule && heroUrl && townHeroRefusalsOf\(inputs\)\[heroUrl\]/.test(gate) && /notTown: townHeroRefusalsOf\(a\.inputs\)/.test(gate));
+  check("render-kapu: a régi „pass” elévül, ha a nyitókép nem a település (bekötve)", /\(g\.townHeroRule \?\? 0\) < TOWN_RULE_STAMP && Object\.keys\(townHeroRefusalsOf\(inputs\)\)\.length/.test(gate) && /notTown: townHeroRefusalsOf\(a\.inputs\)/.test(gate));
   check("választó: a bíró elé csak a települést mutató kép kerül (bekötve)", /heroSized\(a\)[^\n]*!townHeroRefusal\(/.test(src("src/media/townPick.ts")));
   check("lánc: újraosztáskor csak a települést mutató kép léphet nyitóképnek (bekötve)", /const next = pickFrom\(fresh\) \?\? pickFrom\(sd\.townGallery\)/.test(src("src/generator/chainSupply.ts")));
   check("tár olvasása bekötve (townHeroesOnly)", /townHeroesOnly\(stored, stored\.city\)/.test(src("src/media/townPhotoSet.ts")));
@@ -80,6 +80,22 @@ check("síkvidéki településen hegyi CLIP-kép → nem nyitókép", townHillRe
   const pick = src("src/media/townPick.ts");
   check("választó: a település-szintű kép országa a leadé (bekötve)", /cc && cc !== t\.country\.toUpperCase\(\)/.test(pick));
   check("választó: hegyi kép és hegyről készült kép a bíró elé sem kerül (bekötve)", /!townHillRefusal\(a\.s, flat \?\? null\)/.test(pick) && /hilltopRefusal\(hs\[0\]/.test(pick));
+}
+
+// ── ①d v7: a person is no town picture; the gallery shows the town too (coordinator 11-29: Gyula) ──
+{
+  check("„GyulaTrebitschRapsfeld” → a cím személynév, nem a település", personNamedTitle("GyulaTrebitschRapsfeld", "Gyula") && townHeroRefusal({ url: "https://x/GyulaTrebitschRapsfeld.jpg", tier: "town" }, "Gyula") !== null);
+  check("„Várkastély 2011, Gyula, Óváros” → a település", !personNamedTitle("Várkastély 2011, Gyula, Óváros", "Gyula") && townHeroRefusal({ url: "https://x/a.jpg", title: "Várkastély 2011, Gyula, Óváros", tier: "town" }, "Gyula") === null);
+  check("„SzabolcsKiss portré” → személynév; „Szabolcs, templom” → a település", personNamedTitle("SzabolcsKiss portré", "Szabolcs") && !personNamedTitle("Szabolcs, templom", "Szabolcs"));
+  check("Kálmánháza ékezetesen is (KálmánházaNagy → személynév)", personNamedTitle("KálmánházaNagy", "Kálmánháza") && titleNamesTownAsPlace("Kálmánháza látképe", "Kálmánháza"));
+  check("személy-kategória („1985 portrait photographs of men”) → nem településkép", personRefusal("File:x.jpg", "1985 portrait photographs of men | Gyula Trebitsch", "Gyula") !== null && personRefusal("File:Gyula vár.jpg", "Castles in Gyula", "Gyula") === null);
+  const g = townHeroesOnly({ heroes: [], gallery: [{ url: "https://x/Doboz_nyugatr%C3%B3l.jpg", title: "Doboz nyugatról nézve 300 m magasból - panoramio.jpg", tier: "land", km: 12.5 }, { url: "https://x/GyulaTrebitschRapsfeld.jpg", title: "GyulaTrebitschRapsfeld.jpg", tier: "town" }, { url: "https://x/Burg.jpg", title: "Burg, See, 2022 Gyula.jpg", tier: "town", km: 0 }] } as unknown as { heroes: TownPick[]; gallery: TownPick[] }, "Gyula");
+  check("Gyula galériája: Doboz (12,5 km) és a portré kiesik, a vár marad", g.gallery.length === 1 && g.gallery[0]!.url === "https://x/Burg.jpg");
+  check("CLIP személy-tömeg ≥ küszöb (portré a repcemezőn) → ki", townVerdict({ ...good, people: 0.033 }, "town") !== null && townVerdict({ ...good, people: 0.004 }, "town") === null);
+  const pick = src("src/media/townPick.ts");
+  check("választó: személy-szabály + ember-detektor + galéria-szabály (bekötve)", /personRefusal\(a\.c\.title, a\.c\.cats, t\.city\)/.test(pick) && /const heroPool = await withoutPeople\(good\)/.test(pick) && /const rest = await withoutPeople\(/.test(pick));
+  const gate = src("src/outreach/mockRenderGate.ts");
+  check("render-kapu: galéria-kép szabálya és ember-detektor (bekötve)", /a helyi kép nem magát a települést mutatja/.test(gate) && /townPictureShowsPerson\(b\)/.test(gate) && /townPictureShowsPerson\(heroBytes\)/.test(gate));
 }
 
 // ── ② sharing out ──

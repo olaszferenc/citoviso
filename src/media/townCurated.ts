@@ -109,10 +109,31 @@ function isCuratedPicture(url: string): boolean {
   return curatedFiles.has(fileKey(url));
 }
 
-/** The file's own words (its title, else the file name of its page / url) — for the „names the town” test. */
-function titleOf(p: TownHeroLike): string {
-  const raw = p.title ?? (p.pageUrl ? fileKey(p.pageUrl) : fileKey(p.url));
+/** The file's own words, original case (its title, else the file name of its page / url). */
+function rawTitleOf(p: TownHeroLike): string {
+  const last = (u: string) => decodeURIComponent((u.split("?")[0] ?? "").split("/").pop() ?? "").replace(/^\d+px-/, "").replace(/^(?:File|Fájl):/i, "");
+  const raw = p.title ?? (p.pageUrl ? last(p.pageUrl) : last(p.url));
   return raw.replace(/\.[a-z0-9]{3,4}$/i, "").replace(/[_]+/g, " ");
+}
+
+const unaccent = (x: string): string => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const escRe = (x: string): string => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** The town's name glued to a following capital („GyulaTrebitsch”, „SzabolcsKiss”) — a person's name. */
+function gluedName(city: string): RegExp {
+  // a photographer's tag glued on is no name („NagymarosFotoThalerTamas5”, „GyulaIMG_0042”)
+  return new RegExp(`${escRe(unaccent(city))}(?=[A-Z])(?!Fot[oó]|Photo|Kep|Img|IMG|DSC|Pano|View|Latkep|Kilatas|Panorama)`, "g");
+}
+
+/** Does the title carry the town's name only as part of a person's name (glued to another capitalised word)? */
+export function personNamedTitle(title: string, city: string): boolean {
+  const t = unaccent(title);
+  if (!gluedName(city).test(t)) return false;
+  return !namesTown(t.replace(gluedName(city), " "), city);
+}
+
+/** Does the title name the town AS A PLACE (an occurrence glued into a person's name does not count)? */
+export function titleNamesTownAsPlace(title: string, city: string): boolean {
+  return namesTown(unaccent(title).replace(gluedName(city), " "), city);
 }
 
 /**
@@ -122,9 +143,12 @@ function titleOf(p: TownHeroLike): string {
 export function townHeroRefusal(p: TownHeroLike, city: string): string | null {
   const tier = p.pick?.tier ?? p.tier ?? "town";
   const km = p.pick?.km ?? p.km;
-  if (tier === "town") return null;
   if (isCuratedPicture(p.url)) return null;
-  if (city && namesTown(titleOf(p), city)) return null;
+  // v7 (coordinator 11-29, Gyula: „GyulaTrebitschRapsfeld.jpg”, a film producer's portrait): the town's name glued to
+  // another capitalised word is a person's name, not the place — on any tier.
+  if (city && personNamedTitle(rawTitleOf(p), city)) return "a fájlcímben a település neve személynév része";
+  if (tier === "town") return null;
+  if (city && titleNamesTownAsPlace(rawTitleOf(p), city)) return null;
   if (tier === "land") {
     if (km === undefined) return "a környék képe hely-adat nélkül";
     return km <= TOWN_HERO_LAND_MAX_KM ? null : `a környék képe ${km.toFixed(1)} km-re készült`;
@@ -132,17 +156,15 @@ export function townHeroRefusal(p: TownHeroLike, city: string): string | null {
   return "régió- vagy megyekép, nem a település";
 }
 
-/**
- * The set as a page may use it: heroes that show the town only. A refused „landscape around” picture stays in the
- * gallery (labelled „a környék tája” there); a refused region picture leaves the set.
- */
+/** The set as a page may use it: only pictures that show the town (townHeroRefusal), heroes and gallery alike. */
 export function townHeroesOnly<T extends TownPick>(set: { heroes: readonly T[]; gallery: readonly T[] }, city: string): { heroes: T[]; gallery: T[] } {
+  // v7 (coordinator 11-29, Gyula: Doboz, the next village 12.5 km off, in the gallery): the gallery obeys the same
+  // rule — a picture that does not show the town leaves the set, hero or gallery.
   const heroes = set.heroes.filter((p) => !townHeroRefusal(p, city));
-  const moved = set.heroes.filter((p) => townHeroRefusal(p, city) && p.tier === "land");
   const seen = new Set(heroes.map((p) => p.url));
   const gallery: T[] = [];
-  for (const p of [...set.gallery, ...moved]) {
-    if (seen.has(p.url) || p.tier === "region") continue;
+  for (const p of set.gallery) {
+    if (seen.has(p.url) || p.tier === "region" || townHeroRefusal(p, city)) continue;
     seen.add(p.url);
     gallery.push(p);
   }

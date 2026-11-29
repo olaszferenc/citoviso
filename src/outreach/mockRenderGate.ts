@@ -47,7 +47,7 @@ import { dHashFromBuffer } from "../generator/photoHash.js";
 import { readCachedScores, photoUrlKey } from "../generator/heroPick.js";
 import { PORTAL_USER_AGENT } from "../scraper/sources/portals/politeness.js";
 import { acquireRenderSlot } from "./heroShot.js";
-import { classifyPhotoBuffer, fitsBand, fitsContact, fitsHero, fitsOpening, isOffPagePhoto, isRoomHero, photoKindAvailable, photoOverlayLabels, photoTextOff, photoTextWhy, withLetters, type PhotoKind } from "../media/photoKind.js";
+import { classifyPhotoBuffer, peopleMass, PEOPLE_OFF_PAGE, fitsBand, fitsContact, fitsHero, fitsOpening, isOffPagePhoto, isRoomHero, photoKindAvailable, photoOverlayLabels, photoTextOff, photoTextWhy, withLetters, type PhotoKind } from "../media/photoKind.js";
 import { createPhotoCache } from "./photoCache.js";
 import { stockUrl } from "../engine/stock.js";
 import { judgeTownPicture } from "../media/townPick.js";
@@ -177,6 +177,15 @@ export interface TownUrls {
   readonly notTown?: Readonly<Record<string, string>>;
 }
 
+/** The town-picture rule a verdict was judged by: 1 = the hero shows the town (11-29), 2 = the gallery too + people. */
+export const TOWN_RULE_STAMP = 2;
+
+/** A town picture whose main subject is a person (the people detector, photoKind.peopleMass — coordinator 11-29). */
+async function townPictureShowsPerson(b: Buffer): Promise<boolean> {
+  const v = await classifyPhotoBuffer(b).catch(() => null);
+  return v != null && peopleMass(v) >= PEOPLE_OFF_PAGE;
+}
+
 /** The page's town pictures that may not open it (townCurated.townHeroRefusal) — from the plan's inputs. */
 export function townHeroRefusalsOf(inputs: unknown): Record<string, string> {
   const sd = (inputs as { siteData?: { city?: string; townPhoto?: TownHeroLike; townGallery?: TownHeroLike[] } } | null)?.siteData;
@@ -224,7 +233,7 @@ export interface RenderGateResult {
   readonly slots: number;
   /** 0155: the country rule the verdict was judged by (dispatch_stock_ok); absent = true (older verdicts). */
   readonly stockOk?: boolean;
-  /** 1 = judged with the „town hero shows the town” rule (11-29); an older pass of a refused town hero is stale. */
+  /** The town-picture rule the verdict was judged by (TOWN_RULE_STAMP); an older pass of a refused picture is stale. */
   readonly townHeroRule?: number;
 }
 
@@ -823,6 +832,7 @@ export async function auditMockFile(
       if (marks.length) findings.push({ code: "subject", detail: `feliratos település-nyitókép (${marks.slice(0, 2).join(" ")}): ${fileOf(heroUrl)}`, url: heroUrl });
       else if (!tv) findings.push({ code: "render", detail: "a településkép-szabály nem futtatható — ellenőrizetlen nyitókép nem mehet ki" });
       else if (!tv.ok) findings.push({ code: "subject", detail: `a település-nyitókép elbukik a szabályon (${tv.reason}): ${fileOf(heroUrl)}`, url: heroUrl });
+      else if (await townPictureShowsPerson(heroBytes)) findings.push({ code: "subject", detail: `a település-nyitókép fő tárgya ember: ${fileOf(heroUrl)}`, url: heroUrl });
     } else if (heroUrl && stockUrl(heroUrl)) {
       findings.push({ code: "stock", detail: `mintakép a nyitóképen: ${fileOf(heroUrl)}`, url: heroUrl });
     } else if (heroUrl && heroBytes) {
@@ -945,10 +955,17 @@ export async function auditMockFile(
       if (isTown(u)) {
         // A local picture of the town (gallery) is a sight by design: the town rule judges it.
         if (u === heroUrl) continue;
+        // v7 (coordinator 11-29, Gyula): the gallery shows the town itself — not the next village, not a person.
+        const notTown = town.notTown?.[u] ?? town.notTown?.[Object.keys(town.notTown ?? {}).find((k) => sizelessPhotoKey(k) === sizelessPhotoKey(u)) ?? ""];
+        if (notTown) {
+          findings.push({ code: "subject", detail: `a helyi kép nem magát a települést mutatja (${notTown}): ${fileOf(u)}`, url: u });
+          continue;
+        }
         const tv = await judgeTownPicture(await townJudgeBytes(u, b));
         const marks = await photoOverlayLabels(u, b).catch(() => [] as string[]);
         if (marks.length) findings.push({ code: "subject", detail: `feliratos helyi kép (${marks.slice(0, 2).join(" ")}): ${fileOf(u)}`, url: u });
         else if (tv && !tv.ok) findings.push({ code: "subject", detail: `a helyi kép elbukik a településkép-szabályon (${tv.reason}): ${fileOf(u)}`, url: u });
+        else if (await townPictureShowsPerson(b)) findings.push({ code: "subject", detail: `a helyi kép fő tárgya ember: ${fileOf(u)}`, url: u });
         continue;
       }
       const v = await judgePhoto(u, b);
@@ -1019,8 +1036,9 @@ export function cachedRenderGate(inputs: unknown, mtime: number, stockOk = true)
   if (!g || g.mtime !== mtime || (g.stockOk ?? true) !== stockOk) return null;
   // A pass of a page whose town hero does not show the town (the rule came 11-29, after the verdict) is no pass:
   // judged again, the gate's own finding sends it to the chain's retry.
-  const heroUrl = (inputs as { siteData?: { townPhoto?: { url?: string } } } | null)?.siteData?.townPhoto?.url;
-  if (g.verdict === "pass" && !g.townHeroRule && heroUrl && townHeroRefusalsOf(inputs)[heroUrl]) return null;
+  // A pass judged before the town-picture rule (TOWN_RULE_STAMP: the hero 11-29, then the gallery and the person's
+  // name) is stale only when the page carries a picture the rule now refuses — no mass re-render of good pages.
+  if (g.verdict === "pass" && (g.townHeroRule ?? 0) < TOWN_RULE_STAMP && Object.keys(townHeroRefusalsOf(inputs)).length) return null;
   if (g.version === RENDER_GATE_VERSION) return g;
   return g.verdict === "pass" && g.version >= MIN_ACCEPTED_PASS_VERSION ? g : null;
 }
@@ -1064,7 +1082,7 @@ export async function renderGateFor(artifactId: string, opts: { readonly browser
     };
     const depthTemplate = config.depthHero === "all" && DEPTH_TEMPLATES.has(planTemplateOf(a.inputs) ?? "");
     const r = await auditMockFile(mockAbs, town, { stockOk, proper, depthTemplate, ...(opts.browser ? { browser: opts.browser } : {}) });
-    result = { version: RENDER_GATE_VERSION, mtime, at: now, ...r, ...(stockOk ? {} : { stockOk }), townHeroRule: 1 };
+    result = { version: RENDER_GATE_VERSION, mtime, at: now, ...r, ...(stockOk ? {} : { stockOk }), townHeroRule: TOWN_RULE_STAMP };
   } catch (e) {
     // Not stored: a crashed browser is our gap, the next send attempt renders again.
     return {

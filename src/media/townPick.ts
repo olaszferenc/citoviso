@@ -26,10 +26,10 @@ import { dHashFromBuffer } from "../generator/photoHash.js";
 import { hashDistance, NEAR_DUP_BITS } from "../engine/samePicture.js";
 import { reverseGeocode } from "../scraper/enrichGeo.js";
 import { namesTown } from "../generator/townPhoto.js";
-import { clipImageEmbedding, photoKindAvailable } from "./photoKind.js";
+import { classifyPhotoBuffer, clipImageEmbedding, peopleMass, PEOPLE_OFF_PAGE, photoKindAvailable } from "./photoKind.js";
 import LABELS from "./townPickLabels.json" with { type: "json" };
 import { judgeTownCandidates, type JudgeItem, type JudgeVerdict } from "./townJudge.js";
-import { townHeroRefusal } from "./townCurated.js";
+import { personNamedTitle, townHeroRefusal } from "./townCurated.js";
 
 /** Bump when the labels, the rules or the thresholds change: the send gate refuses an older pick. */
 export const TOWN_PICK_VERSION = 6;
@@ -127,6 +127,8 @@ export interface TownScores {
   readonly x: Readonly<Record<string, number>>;
   /** v7: the probability mass of the hill and mountain labels (HILL_LABELS). */
   readonly hill?: number;
+  /** v7: the probability mass of the person labels (PEOPLE_TOWN_LABELS). */
+  readonly people?: number;
 }
 
 interface Label {
@@ -200,6 +202,7 @@ export function scoreTownEmbedding(emb: Float32Array): TownScores {
     bucket: BUCKET_OF[topGood.l.label] ?? "landscape",
     x,
     hill: +subj.reduce((a, q) => a + (HILL_LABELS.has(q.l.label) ? prob.get(q.i)! : 0), 0).toFixed(3),
+    people: +subj.reduce((a, q) => a + (PEOPLE_TOWN_LABELS.has(q.l.label) ? prob.get(q.i)! : 0), 0).toFixed(3),
   };
 }
 
@@ -216,6 +219,25 @@ export function namesTownInFile(title: string, cats: string, city: string): bool
     .map((c) => fold(c).replace(/\s*\(.*\)\s*$/, "").replace(/,.*$/, "").trim())
     .some((c) => c === want);
 }
+
+/** Commons categories of a person's picture (a portrait, people, a named man / woman) — never a town picture. */
+const PERSON_CATS = /\bportraits?\b|portrait photographs|\bpeople\b|\bpersons?\b|\b(?:men|women)\b|\bselfies?\b|porträt|personen|portré|emberek|ljudi|osobe|portret/i;
+
+/**
+ * v7 A PERSON IS NO TOWN PICTURE (coordinator 11-29, Gyula: the film producer Gyula Trebitsch before a rape field).
+ * By the file alone: a person category, or the town's name glued into a person's name in the title. The picker
+ * adds the people detector (photoKind.peopleMass) on the pictures it keeps.
+ */
+export function personRefusal(title: string, cats: string, city: string): string | null {
+  if (cats.split(" | ").some((c) => PERSON_CATS.test(c))) return "személy-kategória";
+  if (personNamedTitle(title.replace(/^File:/, ""), city)) return "a cím személynév";
+  return null;
+}
+
+/** v7 person mass from which a town picture is a person's picture (11-29: the Trebitsch portrait 0.033; 40 town heroes ≤ 0.004). */
+export const TOWN_PEOPLE_MAX = 0.02;
+/** The town labels of a person as the subject (their mass is TownScores.people). */
+const PEOPLE_TOWN_LABELS = new Set(["a portrait of a person", "a group of people"]);
 
 /** The CLIP labels of hill and mountain country (their probability mass is TownScores.hill). */
 const HILL_LABELS = new Set(["a mountain landscape", "rolling hills countryside", "a forest landscape", "a castle on a hill", "vineyards on a hillside", "a sea coast with mountains"]);
@@ -306,6 +328,8 @@ export function hilltopRefusal(townM: number | null, cameraM: number | null): st
  */
 export function townVerdict(s: TownScores, tier: TownTier, km?: number): string | null {
   if (s.topKind === "bad") return `CLIP: ${s.top}`;
+  // v7 (coordinator 11-29, Gyula: a portrait before a rape field passed as „meadows”): a person as the subject.
+  if ((s.people ?? 0) >= TOWN_PEOPLE_MAX) return `ember a fő tárgy (${(s.people ?? 0).toFixed(3)})`;
   if (s.topBadP >= BAD_MAX) return `CLIP tiltott téma: ${s.topBad} (${s.topBadP.toFixed(2)})`;
   if (tier !== "town" && (s.land <= s.town || s.town >= 0.3)) return "tartalékban csak táj mehet";
   if (tier === "town" && km !== undefined && km > TOWN_MAX_KM) return `máshol készült: ${km.toFixed(1)} km-re`;
@@ -829,6 +853,11 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
   // categories name the town. Else it may only stand as a LANDSCAPE of the area (the fallback rule, „környéke”).
   for (let i = accepted.length - 1; i >= 0; i--) {
     const a = accepted[i]!;
+    if (personRefusal(a.c.title, a.c.cats, t.city)) {
+      net.reject("személy képe");
+      accepted.splice(i, 1);
+      continue;
+    }
     if (a.c.tier !== "town") continue;
     let own: boolean;
     if (a.c.lat !== undefined && a.c.lon !== undefined) {
@@ -1012,8 +1041,24 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     ...(a.verdict ? { judge: { verdict: a.verdict.verdict, reason: a.verdict.reason.slice(0, 200) } } : {}),
   });
 
+  // v7: a picture whose main subject is a person (the people detector, photoKind.peopleMass) never stands for the
+  // town, hero or gallery (coordinator 11-29, Gyula); asked only for the pictures that may be kept.
+  const personMemo = new Map<object, boolean>();
+  const showsPerson = async (a: (typeof accepted)[number]): Promise<boolean> => {
+    if (!personMemo.has(a)) {
+      const v = await classifyPhotoBuffer(a.buf).catch(() => null);
+      personMemo.set(a, v != null && peopleMass(v) >= PEOPLE_OFF_PAGE);
+      if (personMemo.get(a)) net.reject("ember a fő tárgy");
+    }
+    return personMemo.get(a)!;
+  };
+  const withoutPeople = async (list: (typeof accepted)[number][]): Promise<(typeof accepted)[number][]> => {
+    const out: (typeof accepted)[number][] = [];
+    for (const a of list) if (!(await showsPerson(a))) out.push(a);
+    return out;
+  };
   // Heroes: ONLY the judge's „jó” pictures, in rank order (one tier — the first that had a good one).
-  const heroPool = good;
+  const heroPool = await withoutPeople(good);
   const heroes: typeof accepted = [];
   // At most 3 of one kind (5 harbour views of Makarska would make its leads' pages look alike).
   for (const a of heroPool) {
@@ -1024,7 +1069,10 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
   }
   // Gallery: the rest of the town and its landscape (never the region), round-robin over the buckets.
   // A picture the judge called „rossz” (it would pass for the lodging, a sign, a station…) stays off the gallery too.
-  const rest = distinct.filter((a) => !heroes.includes(a) && a.c.tier !== "region" && a.verdict?.verdict !== "rossz");
+  // v7: the gallery obeys the town rule too (townHeroRefusal: the next village's picture is not this town's).
+  const rest = await withoutPeople(
+    distinct.filter((a) => !heroes.includes(a) && a.c.tier !== "region" && a.verdict?.verdict !== "rossz" && !townHeroRefusal({ url: a.c.pageUrl, title: a.c.title.replace(/^File:/, ""), tier: a.c.tier, ...(a.km !== undefined ? { km: a.km } : {}) }, t.city)),
+  );
   const order: GalleryBucket[] = ["strand", "square", "sight", "landscape"];
   const byBucket = new Map(order.map((b) => [b, rest.filter((a) => a.s.bucket === b)]));
   const gallery: typeof accepted = [];
