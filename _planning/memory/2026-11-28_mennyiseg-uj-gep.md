@@ -68,3 +68,27 @@ Vak mérés 24 új településen (10 HR, 14 HU), a választó az új szabállyal
 Nyitott:
 - Kamensko: a település-szintű kép országát is ellenőrizni kell.
 - Rakamaz: síkvidéki település hegyi tájképet kap.
+
+## Településkép v7: ország, magasság, személy, galéria (koordinátor, 11-29)
+Commitok: f44297d1 (élesítésre kész) és 9621f8d1 + v7b (a következő csomag).
+
+(a) A település-szintű kép országa a leadé, ha van koordinátája. Koordináta nélkül csak a település saját Commons-kategóriája (Wikidata P373, „… in <település>”, „<település> in 2011”) igazol; ha ilyen kategória nincs, a kép nem számít a település képének. Kamensko a „Dormition … Kamensko Church” (Ohrid) kategórián át kapta az ohridi képet.
+
+(b) A kamera ≥150 m-rel a település fölött: hegyről készült kép, nyitóképnek és galériába sem jó (SRTM, OpenTopoData). Síkvidéki településen a CLIP hegyi tájkép (≥0,5) sem jó. Rakamaz: 394 m.
+
+(1) Személy nem lehet településkép:
+- személy-kategória;
+- a település neve egy személynévhez ragadva a címben (a „Foto/IMG/DSC” fotós-tag kivétel);
+- CLIP portré-tömeg ≥0,02 (a Trebitsch-portré 0,033, 40 valódi településkép ≤0,004);
+- ember-detektor (peopleMass). Ez a portrét önmagában nem látta (0,06, „virágágyás”).
+
+(2) A 0c4982e7-es szabály a galériára is vonatkozik. Kiesik a galériából az a környékkép is, amelyik egy másik településen készült, és a címe azt a települést nevezi meg (Doboz, Mindszentkálla, Tokaj).
+
+Hatás az éles tárra (olvasás): 1573 galériaképből 373 esik ki (334 túl messze, 35 hely-adat nélkül, 1 személynév).
+
+Vak mérések:
+- 24 település (a,b): 7 kapott képet, ebből 4 jó, 1 gyenge, 2 rossz. A 2 rosszat javítja a v7/v7b.
+- 20 új település (v7b): 8 jó, 6 gyenge, 2 rossz, 4-nek nincs képe. A 2 rossz galériakép:
+  - Harka: „Bagage el harka”;
+  - Nagyrécse: „Zalasárszeg02”, a kamera Nagyrécsén áll.
+- Ellenőrző esetek: Gyula, Kamensko, Rakamaz, Gyulakeszi rendben.

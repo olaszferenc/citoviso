@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import { sql } from "kysely";
 import { db } from "../src/db/client.js";
-import { hilltopRefusal, HILLTOP_RISE_M, namesTownInFile, personRefusal, townHillRefusal, townVerdict, TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION, type TownPick, type TownScores } from "../src/media/townPick.js";
+import { hilltopRefusal, HILLTOP_RISE_M, inTownCategory, namesTownInFile, personRefusal, townHillRefusal, townVerdict, TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION, type TownPick, type TownScores } from "../src/media/townPick.js";
 import { shareTownSet, townKey, townName, type TownPhotoSetRow } from "../src/media/townPhotoSet.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_TOWN_PICK_OK_SQL } from "../src/outreach/mockPhotoGate.js";
 import { personNamedTitle, titleNamesTownAsPlace, townHeroesOnly, townHeroRefusal, TOWN_HERO_LAND_MAX_KM } from "../src/media/townCurated.js";
@@ -96,6 +96,14 @@ check("síkvidéki településen hegyi CLIP-kép → nem nyitókép", townHillRe
   check("választó: személy-szabály + ember-detektor + galéria-szabály (bekötve)", /personRefusal\(a\.c\.title, a\.c\.cats, t\.city\)/.test(pick) && /const heroPool = await withoutPeople\(good\)/.test(pick) && /const rest = await withoutPeople\(/.test(pick));
   const gate = src("src/outreach/mockRenderGate.ts");
   check("render-kapu: galéria-kép szabálya és ember-detektor (bekötve)", /a helyi kép nem magát a települést mutatja/.test(gate) && /townPictureShowsPerson\(b\)/.test(gate) && /townPictureShowsPerson\(heroBytes\)/.test(gate));
+}
+
+// ── ①e v7b: the town's own Commons category without a coordinate; another settlement's landscape (blind run 11-29) ──
+check("koordináta nélkül: a település saját Commons-kategóriája dönt (Ohrid-templom ≠ Kamensko)", !inTownCategory("Dormition of the Theotokos Kamensko Church | Urban squares in Ohrid", ["Kamensko"]));
+check("a település kategóriája / „… in <település>” / „<település> in 2011” → igen", inTownCategory("Gyula", ["Gyula"]) && inTownCategory("Churches in Gyula", ["Gyula"]) && inTownCategory("Gyula in 2011", ["Gyula"]) && !inTownCategory("Gyula Trebitsch", ["Gyula"]));
+{
+  const pick = src("src/media/townPick.ts");
+  check("választó: P373-kategória és másik település nevét viselő / hegyről készült galériakép (bekötve)", /inTownCategory\(a\.c\.cats, townCats\)/.test(pick) && /másik település nevét viseli/.test(pick) && /!\(await namesOtherSettlement\(a\)\)/.test(pick));
 }
 
 // ── ② sharing out ──

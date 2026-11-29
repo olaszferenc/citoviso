@@ -220,6 +220,15 @@ export function namesTownInFile(title: string, cats: string, city: string): bool
     .some((c) => c === want);
 }
 
+/** Is the file in the town's own Commons category, or in a „… in <it>” / „… of <it>” one? */
+export function inTownCategory(cats: string, townCats: readonly string[]): boolean {
+  const want = townCats.map((c) => fold(c).trim());
+  return cats.split(" | ").some((c) => {
+    const f = fold(c).trim();
+    return want.some((w) => f === w || f.endsWith(` in ${w}`) || f.endsWith(` of ${w}`) || new RegExp(`^${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} in \\d{4}$`).test(f));
+  });
+}
+
 /** Commons categories of a person's picture (a portrait, people, a named man / woman) — never a town picture. */
 const PERSON_CATS = /\bportraits?\b|portrait photographs|\bpeople\b|\bpersons?\b|\b(?:men|women)\b|\bselfies?\b|porträt|personen|portré|emberek|ljudi|osobe|portret/i;
 
@@ -851,6 +860,7 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
   // the 15 km GPS bar): a town-tier picture stays „the town” only when its coordinate falls in the lead's own
   // settlement (Nominatim, the OSM boundary — country-agnostic), or — without a coordinate — its title or
   // categories name the town. Else it may only stand as a LANDSCAPE of the area (the fallback rule, „környéke”).
+  const townCats = claim(wd?.it, "P373").filter((x): x is string => typeof x === "string");
   for (let i = accepted.length - 1; i >= 0; i--) {
     const a = accepted[i]!;
     if (personRefusal(a.c.title, a.c.cats, t.city)) {
@@ -871,7 +881,11 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
       const at = await settlementAtPoint(a.c.lat, a.c.lon);
       own = at === null ? namesTownInFile(a.c.title, a.c.cats, t.city) : fold(at) === fold(t.city) || namesTown(at, t.city);
     } else {
-      own = namesTownInFile(a.c.title, a.c.cats, t.city);
+      // v7b (blind run 11-29: „Sv.Bogorodica-Kamensko-Ohrid.jpg” still opened Kamensko): without a coordinate the
+      // town's OWN Commons category (Wikidata P373) decides when the town has one — the file in it or in a
+      // „… in / of <it>” category; the title alone does not (a namesake church across a border names it too).
+      // no own category to check against → only a category that IS the town vouches (the title alone never)
+      own = townCats.length ? inTownCategory(a.c.cats, townCats) : namesTownInFile("", a.c.cats, t.city);
     }
     if (own) continue;
     const asLand: Cand = { ...a.c, tier: "land" };
@@ -1052,9 +1066,31 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     }
     return personMemo.get(a)!;
   };
+  // v7b (coordinator 11-29: Doboz in Gyula's gallery; blind run: „Mindszentkálla07” at Gyulakeszi, „View from Kopasz
+  // Hill, Tokaj” at Rakamaz): a landscape taken in ANOTHER settlement whose title names that settlement is that
+  // settlement's picture — never the town's, hero or gallery.
+  const otherMemo = new Map<object, boolean>();
+  let townHeight: number | null | undefined;
+  const namesOtherSettlement = async (a: (typeof accepted)[number]): Promise<boolean> => {
+    if (a.c.tier === "town" || a.c.lat === undefined || a.c.lon === undefined) return false;
+    if (!otherMemo.has(a)) {
+      const at = await settlementAtPoint(a.c.lat, a.c.lon).catch(() => null);
+      let other = at != null && fold(at) !== fold(t.city) && !namesTown(at, t.city) && namesTown(a.c.title.replace(/^File:/, ""), at);
+      if (other) net.reject("másik település nevét viseli");
+      else {
+        // the view from a hill high above the town (hilltopRefusal) leaves the gallery too
+        if (townHeight === undefined) townHeight = (await heightsAt([{ lat: t.lat, lon: t.lon }]))[0] ?? null;
+        const cam = townHeight === null ? null : ((await heightsAt([{ lat: a.c.lat, lon: a.c.lon }]))[0] ?? null);
+        other = hilltopRefusal(townHeight, cam) !== null;
+        if (other) net.reject("hegyről készült kép");
+      }
+      otherMemo.set(a, other);
+    }
+    return otherMemo.get(a)!;
+  };
   const withoutPeople = async (list: (typeof accepted)[number][]): Promise<(typeof accepted)[number][]> => {
     const out: (typeof accepted)[number][] = [];
-    for (const a of list) if (!(await showsPerson(a))) out.push(a);
+    for (const a of list) if (!(await showsPerson(a)) && !(await namesOtherSettlement(a))) out.push(a);
     return out;
   };
   // Heroes: ONLY the judge's „jó” pictures, in rank order (one tier — the first that had a good one).
