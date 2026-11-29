@@ -73,3 +73,32 @@ Brave nélkül a böngészős réteg csak VAN-t dönthet. A NINCS-döntő v2/v3 
   - a fotószabály kiegészítése egy `or` ág (jelölés nélkül a régi szabály);
   - a kimerült sorok bevonása egy feltétel.
 - Migráció nincs.
+
+### ⑥ Bővítés — a kontaktkereső kiválasztása (koordinátor `cit9b4690e3`, 11-29; mérte `cit8da8c4f6` élesen)
+**Mért helyzet:**
+- 1831 HU lead áll kész, jóváhagyott mockkal „TARTVA: e-mail-cím nélkül nem küldünk” sorban. 1820-nak van mobilja, a kontaktkereső kiválasztása pedig az MMS-korszakból maradt `and not mobileSql(…)` miatt kihagyta őket.
+- A done-jel örök volt (28 964 id). Az 1831-ből 1101 rajta van, és a 11-29-én idegen postafiók-címtől megtisztított 207 lead soha nem kerülne újra sorra.
+
+**Döntés** (`kontakt/valaszt.mjs`, a `tomeges.sh` és a `futtato.sh` közös kiválasztása):
+- A feltétel az, hogy nincs e-mail: `raw.email` és `raw.otherEmails` (a lap predikátuma). A mobil nem zár ki.
+- A sorrend:
+  1. az e-mail nélkül TARTVA-n álló, kész mockos leadek;
+  2. a felderítő új leadjei;
+  3. no_site;
+  4. outdated (ez most az első körbe kerül).
+- A done-jel lejár. A lead újra sorra kerül, ha nincs e-mailje és:
+  - a done óta adatszerkesztés történt rajta (`lead_activity` data.edit, done-at + 3 óra után);
+  - az országának új kontaktforrása jött (a lexikon `chainKontaktDirectories`, `…PortalAdapters`, `…SearchEngines`, `…ContactPaths` kulcsainak lenyomata, első észlelése: `out/forras-stamp.tsv`);
+  - vagy 30 napnál régebbi a jel.
+- A done-at a `out/done-at.tsv` fájlban él. A korábbi jeleket a `go` egyszer visszatölti a futás-mappák `<id8>.json` fájljaiból: 24 535 id, a maradék alapdátumot kap.
+
+**Mérve:**
+- Próba élő adatokon: 22 541 jelölt (TARTVA-mockos 1813 · no_site 19 181 · outdated 1547). Az első sor: 3652 új lead (eddig a mobil miatt kimaradt) és 160 szerkesztés miatt visszakerült.
+- Egy új HR-forrás lenyomata a HR done-leadeket újra sorba teszi.
+
+**Vak mérés** (40 véletlen TARTVA-mockos lead, mind HU — a TARTVA-sor csak HU —, 36 no_site + 4 outdated, 26 a done-listán; száraz futás, írás nélkül):
+- **2 megbízható e-mail (5 %), 0 téves**: a saját honlapról, a név egyezik.
+- 9 kétes = nincs e-mail, nem íródik. Közülük legalább 4 nyilvánvalóan rossz lett volna: portál- és aggregátor-cím (bluepillow, freecancellations) vagy önkormányzati lap.
+- 29 esetben nincs találat.
+
+Az 1831 sorra vetítve várhatóan ~90 lead kap e-mailt. A minta kicsi, a tartomány széles.
