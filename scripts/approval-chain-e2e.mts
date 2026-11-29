@@ -55,7 +55,7 @@ const { refreshCountries } = await import("../src/country.js");
 const { RENDER_GATE_VERSION } = await import("../src/outreach/mockRenderGate.js");
 const { MOCK_HEROFIX_STAMP, DISPATCH_PHOTOS_OK_SQL } = await import("../src/outreach/mockPhotoGate.js");
 const { APPROVAL_PENDING_NOTE, GATE_HOLD_PREFIX, PHOTO_SETASIDE_PREFIX, QA_WAIT_NOTE, REPLAN_NOTE } = await import("../src/outreach/mockQaReview.js");
-const { replanUnfitQueue, regateStaleQueue, FAIR_ORDER, pageRejudgePending } = await import("../src/generator/mockRefresh.js");
+const { replanUnfitQueue, regateStaleQueue, FAIR_ORDER, PAGE_FIRST_ORDER, OFFER_PROGRESS_SQL, gateBacklogOver, pageRejudgePending } = await import("../src/generator/mockRefresh.js");
 const { listPendingApprovals } = await import("../src/console/approvalQueue.js");
 const { photoKindAvailable } = await import("../src/media/photoKind.js");
 const { createFixtureParent } = await import("./lib/fixture-parent.mts");
@@ -299,6 +299,35 @@ if (!photoKindAvailable()) {
       .execute();
     check("bélyeg- / verzió-emelés után a lapon volt sor (régi passz mindkét terven) az országa ELSŐ sora, a régebbi, soha át nem ment sorok előtt",
       order2.filter((o) => o.id !== hr)[0]?.id === wasOnPage, order2.map((o) => o.id.slice(0, 6)).join(","));
+
+    // THE PAGE FIRST, THEN THE COUNTRIES' TURNS (coordinator 11-29): the gate's order — the row that was on the page, then
+    // the half-done pairs (main passed, the second plan waits), the countries taking turns inside each tier, then the rest
+    const halfHu = await lead("Félkész HU", "HU", { placesPhotos: 8 });
+    const hhm = await plan(halfHu, { template: "parallax", photos: 8, verdict: "pass" });
+    await plan(halfHu, { template: "gate-opening", photos: 8 });
+    await row(halfHu, hhm, QA_WAIT_NOTE, new Date(Date.UTC(2026, 9, 1)));
+    const halfHr = await lead("Félkész HR", "HR", { placesPhotos: 8 });
+    const hrm = await plan(halfHr, { template: "parallax", photos: 8, verdict: "pass" });
+    await plan(halfHr, { template: "gate-opening", photos: 8 });
+    await row(halfHr, hrm, QA_WAIT_NOTE, new Date());
+    const order3 = (
+      await db
+        .selectFrom("outreach_dispatch as d")
+        .innerJoin("lead as l", "l.id", "d.lead_id")
+        .select("d.lead_id as id")
+        .where("d.lead_id", "in", [...hu, hr, wasOnPage, halfHu, halfHr])
+        .orderBy(PAGE_FIRST_ORDER(OFFER_PROGRESS_SQL))
+        .execute()
+    ).map((o) => o.id);
+    const at = (id: string) => order3.indexOf(id);
+    check("kapu-sorrend: elöl a lapon volt sor, utána a két félkész pár (fő terv átment), csak aztán az új sorok",
+      at(wasOnPage) === 0 && [1, 2].includes(at(halfHu)) && [1, 2].includes(at(halfHr)), order3.map((o) => o.slice(0, 6)).join(","));
+    check("kapu-sorrend: a szinten belül az országok felváltva — a 3 régi HU sor mellett az új HR sor a következő kettő között",
+      [3, 4].includes(at(hr)), order3.map((o) => o.slice(0, 6)).join(","));
+    // the gate's own queue (the refresh brake): the waiting plans without a verdict on their current file
+    const q = await gateBacklogOver(1_000_000);
+    check("a kapu sora a verdikt nélküli terveket számolja (a félkész párok 2. terve is benne), és a fék-teszt a küszöb fölött megáll",
+      q >= 2 && (await gateBacklogOver(1)) === 2, `sor ${q}`);
   }
 }
 

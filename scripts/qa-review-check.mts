@@ -164,7 +164,7 @@ check("az e-mail a kapcsolat-sorban nem nagybetűs, a @ előtt törhet", /a\.t-m
 
 // ── ④ the pipeline refreshes its own mocks (owner 2026-11-25: „Ha te manuálisan javítasz valamit … semmi értelme”) ──
 const tick = src("scripts/outreach-dispatch.mts");
-check("a kiküldő időzítője minden futásban frissíti a léc alatti várakozó mockokat", /refreshStaleQueue\(budget\)/.test(tick));
+check("a kiküldő időzítője minden futásban frissíti a léc alatti várakozó mockokat", /refreshStaleQueue\(budget[,)]/.test(tick));
 const refresh = src("src/generator/mockRefresh.ts");
 check("a frissítés a léc alattiakat veszi (not MOCK_CURRENT_GENERATOR_SQL) és a kollégához küldi vissza",
   /not \$\{MOCK_CURRENT_GENERATOR_SQL\}/.test(refresh) && /note: QA_WAIT_NOTE/.test(refresh));

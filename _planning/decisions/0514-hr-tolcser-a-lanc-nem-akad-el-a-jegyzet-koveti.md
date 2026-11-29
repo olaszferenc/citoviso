@@ -102,3 +102,30 @@ Brave nélkül a böngészős réteg csak VAN-t dönthet. A NINCS-döntő v2/v3 
 - 29 esetben nincs találat.
 
 Az 1831 sorra vetítve várhatóan ~90 lead kap e-mailt. A minta kicsi, a tartomány széles.
+
+### ⑦ Bővítés — a render-kapu kapacitása (koordinátor `cit9b4690e3`, 11-29 17:4x)
+**Mért helyzet** (élesen, csak olvasva, 11-29 11:55–17:55):
+- A kapu 81,5 tervet ítél óránként. A 44 futásból 33 „cut”-tal ér véget, a kapu sora ~490 terven áll.
+- Óránként 1,8 HR-ajánlat jut a lapra. 35 HR-pár vár >6 órája a gépi kapura: a fő terv átment, a 2. tervnek nincs ítélete.
+- Az ok az 51e99895 (`textoff1` bélyeg): a mock-frissítés futásonként 18–31 tervet renderel újra, a kapu közben 8–14-et ítél. A régi mock újragenerálása a fékre (`gateWorkBacklog` > 30) már szünetel, a bélyeg-frissítés viszont nem.
+- A szűk keresztmetszet egy csak olvasó éles profilban (az audit ugyanaz, mint a `renderGateFor`-ban, ítélet tárolása nélkül, 17 terv):
+  - egyesével 32 mp/terv, 6 párhuzamosan 12 mp/terv, 8 párhuzamosan szintén 12 mp/terv → a gép 6 auditnál telítődik (8 mag, 18 GB szabad, load 13);
+  - a Node fő szála a profil 75%-ában tétlen (130/173 mp), a munka a natív szálakon és a Chromiumban fut;
+  - élesen a kapu 4 párhuzamossal fut (a telepített kód `magok/2`; a `magok − 2` = 6 a 85cf8a35-ben a mainen van, élesítésre vár), és ~31 mp/terv-et ér el;
+  - a fix 60 mp-es „hely” mellett a futás végén indított audit (terhelt gépen 60–130 mp) a határidőn eldobódik, a CPU-ja elveszik.
+
+**Döntés:**
+1. **Frissítés-fék** (`outreach-dispatch` → `gateBacklogOver`, `refreshStaleQueue({ pageOnly })`). Ha a kapu SAJÁT sora (a kapu-lépés sorainak terve — fő + 2. terv — a jelenlegi fájlra adott ítélet nélkül) > 30, a frissítés csak a lap ajánlatait viszi: a régi passzos sorokat (`OFFER_PROGRESS` ≥ 1) és a település-újraválasztással jelölteket (`TOWN_PICK_STALE`, `regenerate-country`).
+   - Nem a `gateWorkBacklog` a mérce, mert az a frissítés munkáját is számolja: az arra fékező frissítés sosem ürítené ki.
+   - Napló: `mock-frissítés: szünetel — …`.
+2. **Sorrend** (`PAGE_FIRST_ORDER`, a kapu és a frissítés használja): előbb a szint (2 = lapon volt, 1 = félkész, 0 = többi; a frissítésben a jelölt sor 2-es), azon belül az országok felváltva, majd a jelenlegi verziós passz, végül a sor-kor.
+   - A `FAIR_ORDER` (előbb az ország, azon belül a szint) a többi lépésben marad.
+3. **Keret:**
+   - az új audit helye a futás mért átlag-auditja (60–150 mp), nem fix 60 mp;
+   - a kapu a futás végéig kap keretet (`REGATE_TAIL_MS` 60 → 30 mp; a kemény határidő keret + 15 mp, a futás ~105 mp-cel a `TimeoutStartSec=600` előtt ér véget);
+   - a lépés kiírja az átlag-auditot (`auditS`);
+   - a párhuzamosság a 85cf8a35 `magok − 2`-je (6): a mérés szerint a 8 már nem gyorsít.
+
+**Külön jelezve** (nem ennek a csomagnak a dolga): 3 óra alatt 88 bukás egyetlen leletből jön, „a helyi kép elbukik a településkép-szabályon (egyetlen (feliratos) épület homlokzata)”. Ez a 11-29-i településkép-szabály, a profil 17 második terve mind ezen bukott. Ezeket a lánc újrapróbája viszi.
+
+**Mérő:** `tolcser/meres-tolcser.py` ⑤ kapu-ürítés/óra (élő napló), lapra jutott HR/óra. Előtte: 81,5 terv/óra, HR 1,8/óra.

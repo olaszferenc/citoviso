@@ -18,7 +18,7 @@ import { config } from "../config.js";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
-import { sql } from "kysely";
+import { sql, type RawBuilder } from "kysely";
 import { db } from "../db/client.js";
 import type { Photo, Recipe, SiteData } from "../engine/recipe.js";
 import { gatePhotoOf } from "../engine/templates/gateOpening.js";
@@ -225,8 +225,23 @@ export const TOWN_PICK_STALE_SQL = sql<boolean>`(a.inputs->'siteData'->'townPhot
   and coalesce(a.inputs->'siteData'->'townPhoto'->'pick'->>'version', '') <> ${String(TOWN_PICK_VERSION)}
   and coalesce((a.inputs->>'townRepickAt')::timestamptz, 'epoch'::timestamptz) < now() - interval '24 hours')`;
 
-export async function refreshStaleQueue(budgetMs: number, limit = REFRESH_BATCH): Promise<{ refreshed: number; failed: number; left: number }> {
+export async function refreshStaleQueue(
+  budgetMs: number,
+  limit = REFRESH_BATCH,
+  opts: {
+    /**
+     * THE REFRESH BRAKE (coordinator 11-29, 17:4x): with more than REFRESH_MAX_GATE_BACKLOG plans waiting for a gate verdict
+     * (gateBacklogOver) only the offers the owner's page waits for are refreshed — the rows whose plans passed before
+     * (OFFER_PROGRESS ≥ 1: on the page, or half-done) and the rows a town re-pick marked (TOWN_PICK_STALE_SQL,
+     * scripts/regenerate-country) — the rest waits until the gate has caught up. Measured 11-29 on prod: after the
+     * textoff1 stamp the refresh re-rendered 18–31 plans a firing while the gate judged 8–14, the gate's queue stood at
+     * ~490 for hours and the 33 HR pairs whose main plan had passed waited behind it.
+     */
+    readonly pageOnly?: boolean;
+  } = {},
+): Promise<{ refreshed: number; failed: number; left: number; pageOnly?: true }> {
   if (!photoKindAvailable() || budgetMs <= 0) return { refreshed: 0, failed: 0, left: -1 };
+  const page = opts.pageOnly === true;
   const stale = await db
     .selectFrom("outreach_dispatch as d")
     .innerJoin("mock_artifact as a", "a.id", "d.artifact_id")
@@ -242,10 +257,11 @@ export async function refreshStaleQueue(budgetMs: number, limit = REFRESH_BATCH)
     .where(sql<boolean>`(${LEAD_OWN_PHOTOS_SQL} >= ${LEAD_MIN_OWN_PHOTOS_SQL} or a.inputs->'siteData'->'townPhoto' is not null)`)
     .where(sql<boolean>`a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz`)
     .where(sql<boolean>`(not ${MOCK_CURRENT_GENERATOR_SQL} or ${TOWN_PICK_STALE_SQL})`)
-    // A half-done offer first (owner 2026-11-26/27) — inside the countries' turns (FAIR_ORDER, HALF_DONE_SQL).
-    // Countries take turns (HR approval chain 2026-11-27): by queue age alone a new market waits behind the
-    // home market's whole backlog — the 74 HR rows sat behind ~2 300 older HU rows.
-    .orderBy(FAIR_ORDER)
+    .$if(page, (q) => q.where(sql<boolean>`(${TOWN_PICK_STALE_SQL} or ${OFFER_PROGRESS_SQL} >= 1)`))
+    // The page's offers first, a town re-pick with them (coordinator 11-29), then the half-done, then the rest — the
+    // countries taking turns inside each tier (PAGE_FIRST_ORDER; HR approval chain 2026-11-27: by queue age alone a new
+    // market waits behind the home market's whole backlog — the 74 HR rows sat behind ~2 300 older HU rows).
+    .orderBy(PAGE_FIRST_ORDER(sql`(case when ${TOWN_PICK_STALE_SQL} then 2 else ${OFFER_PROGRESS_SQL} end)`))
     .limit(limit)
     .execute();
   const started = Date.now();
@@ -288,7 +304,8 @@ export async function refreshStaleQueue(budgetMs: number, limit = REFRESH_BATCH)
     .where(LEAD_HAS_EMAIL_SQL)
       .where(sql<boolean>`${LEAD_OWN_PHOTOS_SQL} >= ${LEAD_MIN_OWN_PHOTOS_SQL}`)
       .where(MOCK_CURRENT_GENERATOR_SQL)
-      .orderBy(FAIR_ORDER)
+      .$if(page, (q) => q.where(sql<boolean>`${OFFER_PROGRESS_SQL} >= 1`))
+      .orderBy(PAGE_FIRST_ORDER(OFFER_PROGRESS_SQL))
       .execute();
     for (const w of waiting) {
       if (Date.now() - started > budgetMs) break;
@@ -318,7 +335,7 @@ export async function refreshStaleQueue(budgetMs: number, limit = REFRESH_BATCH)
     .where(sql<boolean>`a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz`)
     .where(sql<boolean>`not ${MOCK_CURRENT_GENERATOR_SQL}`)
     .executeTakeFirst();
-  return { refreshed, failed, left: Number(leftRow?.n ?? 0) };
+  return { refreshed, failed, left: Number(leftRow?.n ?? 0), ...(page ? { pageOnly: true as const } : {}) };
 }
 
 /**
@@ -348,6 +365,17 @@ export const OFFER_PROGRESS_SQL = sql<number>`(select least(count(*), 2) from mo
  * oldest. Aliases `d` = outreach_dispatch, `l` = its lead.
  */
 export const FAIR_ORDER = sql`row_number() over (partition by ${LEAD_COUNTRY_SQL} order by ${OFFER_PROGRESS_SQL} desc, ${sql`(select ${HALF_DONE_SQL})`} desc, d.queued_at), d.queued_at`;
+
+/**
+ * THE PAGE FIRST, THEN THE COUNTRIES' TURNS (coordinator 11-29, 17:4x: „elöl a lap sorai és a lapra váró párok …, ezen belül
+ * az ország-fair sorrend”). FAIR_ORDER puts the countries' turns first: the n-th row of every country before the (n+1)-th
+ * of any, so after a stamp bump HU's 577 page rows and HR's 36 alternated with each country's NEW rows, and the 33 HR pairs
+ * whose main plan had passed waited behind HU's page rows and HR's own stock alike. Here the tier comes first — `tier` is
+ * 2 for an offer that was on the owner's page, 1 for a half-done one (OFFER_PROGRESS_SQL) — and inside a tier the
+ * countries take turns, a pass of the current rule version first, then the oldest. Aliases `d` = outreach_dispatch, `l` = its lead.
+ */
+export const PAGE_FIRST_ORDER = (tier: RawBuilder<unknown>) =>
+  sql`${tier} desc, row_number() over (partition by ${LEAD_COUNTRY_SQL}, ${tier} order by ${sql`(select ${HALF_DONE_SQL})`} desc, d.queued_at), d.queued_at`;
 
 /**
  * OFFERS THAT WERE ON THE OWNER'S PAGE AND WAIT FOR THEIR NEW VERDICT (coordinator 11-27, 16:10): waiting rows whose two
@@ -399,6 +427,28 @@ export async function gateWorkBacklog(): Promise<number> {
 /** Above this backlog the old-stock regeneration does not run at all (it would take the gate's CPU). */
 export const REGEN_MAX_GATE_BACKLOG = 30;
 
+/** Above this many plans waiting for a gate verdict the refresh takes only the page's offers (refreshStaleQueue pageOnly). */
+export const REFRESH_MAX_GATE_BACKLOG = 30;
+
+/**
+ * THE GATE'S OWN QUEUE (coordinator 11-29): the plans of the rows the re-judging step works on (regateRows — main + second
+ * plan) without a verdict on their current file — exactly what regateStaleQueue would render. Not gateWorkBacklog: that one
+ * counts the refresh's work too, so a refresh paused on it would never empty it. Counts up to `cap + 1` and stops — it is
+ * a brake test, not a report (a few queries a plan; the whole walk only while the gate is nearly empty).
+ */
+export async function gateBacklogOver(cap: number): Promise<number> {
+  let n = 0;
+  for (const r of await regateRows()) {
+    if (!r.mainId) continue;
+    const alt = await secondPlanOf(r.leadId, r.mainId).catch(() => null);
+    for (const id of [r.mainId, ...(alt ? [alt.id] : [])]) {
+      if (!(await currentVerdict(id))) n++;
+      if (n > cap) return n;
+    }
+  }
+  return n;
+}
+
 /** The waiting rows the refresh / re-gate / re-plan steps work on (alias `d`). */
 const CHAIN_ROWS = (eb: any) =>
   eb.or([
@@ -409,6 +459,26 @@ const CHAIN_ROWS = (eb: any) =>
   ]);
 
 /** The cached verdict of a plan's CURRENT file (rule version, mtime and stock rule), null when there is none. */
+/**
+ * The rows the re-judging step works on, in its order: the page's offers first, then the half-done, then the rest, the
+ * countries taking turns inside each tier (PAGE_FIRST_ORDER, coordinator 11-29).
+ */
+function regateRows() {
+  return db
+    .selectFrom("outreach_dispatch as d")
+    .innerJoin("mock_artifact as a", "a.id", "d.artifact_id")
+    .innerJoin("lead as l", "l.id", "d.lead_id")
+    .select(["d.id as dispatchId", "d.status as status", "d.note as note", "d.lead_id as leadId", "d.artifact_id as mainId", "a.status as mainStatus"])
+    .where("d.status", "in", ["queued", "held"])
+    .where(CHAIN_ROWS)
+    .where(LEAD_HAS_EMAIL_SQL)
+    .where(sql<string>`a.inputs->'recipe'->>'template'`, "in", [...DEPTH_TEMPLATES])
+    .where(MOCK_CURRENT_GENERATOR_SQL)
+    .where(DISPATCH_PHOTOS_OK_SQL)
+    .orderBy(PAGE_FIRST_ORDER(OFFER_PROGRESS_SQL))
+    .execute();
+}
+
 async function currentVerdict(artifactId: string): Promise<RenderGateResult | null> {
   const a = await db.selectFrom("mock_artifact").select("inputs").where("id", "=", artifactId).executeTakeFirst();
   const mtime = await mockFileMtime(artifactId);
@@ -428,7 +498,7 @@ function gateHoldNote(failed: readonly { k: number; v: RenderGateResult }[]): st
  * THE MACHINE RENDER GATE ON THE WAITING ROWS (11-26 rule change; 11-27 HR approval chain). The owner's page
  * shows only a row whose two plans hold a pass on their CURRENT file. Here every waiting row's plans (main +
  * second) without one are judged — a missing, older-rule OR older-file verdict alike (the file changes on every
- * refresh) — a batch per firing within `budgetMs`, countries taking turns (FAIR_ORDER), the rows with a
+ * refresh) — a batch per firing within `budgetMs`, the page's offers first, the countries taking turns in each tier (PAGE_FIRST_ORDER), the rows with a
  * colleague's pass first. Then the row's note follows the verdicts:
  *   · a plan FAILED → the row is set aside with the gate's reason (GATE_HOLD_PREFIX) instead of waiting
  *     silently; a generator change re-renders it (refreshStaleQueue) and it is judged again;
@@ -441,22 +511,10 @@ export async function regateStaleQueue(
   budgetMs: number,
   limit = 40,
   opts: { readonly concurrency?: number } = {},
-): Promise<{ judged: number; held: number; released: number; relabeled: number; left: number; concurrency: number; ms: number; cut?: boolean }> {
+): Promise<{ judged: number; held: number; released: number; relabeled: number; left: number; concurrency: number; ms: number; auditS?: number; cut?: boolean }> {
   const t0 = Date.now();
   if (!photoKindAvailable() || budgetMs <= 0) return { judged: 0, held: 0, released: 0, relabeled: 0, left: -1, concurrency: 0, ms: 0 };
-  const rows = await db
-    .selectFrom("outreach_dispatch as d")
-    .innerJoin("mock_artifact as a", "a.id", "d.artifact_id")
-    .innerJoin("lead as l", "l.id", "d.lead_id")
-    .select(["d.id as dispatchId", "d.status as status", "d.note as note", "d.lead_id as leadId", "d.artifact_id as mainId", "a.status as mainStatus"])
-    .where("d.status", "in", ["queued", "held"])
-    .where(CHAIN_ROWS)
-    .where(LEAD_HAS_EMAIL_SQL)
-    .where(sql<string>`a.inputs->'recipe'->>'template'`, "in", [...DEPTH_TEMPLATES])
-    .where(MOCK_CURRENT_GENERATOR_SQL)
-    .where(DISPATCH_PHOTOS_OK_SQL)
-    .orderBy(FAIR_ORDER)
-    .execute();
+  const rows = await regateRows();
   // The budget counts from the step's START, the rows' query included (coordinator 11-27: the 10:38 UTC firing after the
   // deploy was killed by systemd at TimeoutStartSec=600 — the budget had started after the query, and a worker could still
   // begin a two-plan row at its end; the verdicts in flight were lost and the step's log line never came).
@@ -484,6 +542,13 @@ export async function regateStaleQueue(
   };
   // Past the hard deadline nothing is written any more (a straggling audit's result is not a verdict of this firing).
   let cut = false;
+  // THE ROOM FOLLOWS THE MEASURED AUDIT (11-29, coordinator: „hol a kapu szűk keresztmetszete”): every firing ended
+  // „cut” — with the fixed 60 s room an audit started near the end took 60–130 s on the loaded box and was thrown away
+  // at the deadline (its CPU lost to the audits still running). The room is the mean audit of THIS firing, at least
+  // REGATE_RENDER_ROOM_MS, at most REGATE_ROOM_MAX_MS.
+  let audits = 0;
+  let auditMs = 0;
+  const room = () => Math.min(REGATE_ROOM_MAX_MS, Math.max(REGATE_RENDER_ROOM_MS, audits ? auditMs / audits : 0));
   const one = async (r: (typeof rows)[number]): Promise<void> => {
     if (!r.mainId || cut) return;
     const alt = await secondPlanOf(r.leadId, r.mainId).catch(() => null);
@@ -492,9 +557,14 @@ export async function regateStaleQueue(
     for (const id of plans) {
       let v = await currentVerdict(id);
       // A render starts only when a whole one still fits in the budget (REGATE_RENDER_ROOM_MS).
-      if (!v && Date.now() - started + REGATE_RENDER_ROOM_MS <= budgetMs && judged < limit) {
+      if (!v && Date.now() - started + room() <= budgetMs && judged < limit) {
         judged++;
+        const t = Date.now();
         await renderGateFor(id, { browser: await sharedBrowser() }).catch(() => undefined);
+        if (!cut) {
+          audits++;
+          auditMs += Date.now() - t;
+        }
         // A crashed render is not stored (renderGateFor) — unknown, judged again next firing.
         v = await currentVerdict(id);
       }
@@ -542,7 +612,7 @@ export async function regateStaleQueue(
         Array.from({ length: concurrency }, async () => {
           for (;;) {
             // Out of time: the rows not reached yet wait for the next firing (the note rules too).
-            if (cut || Date.now() - started + REGATE_RENDER_ROOM_MS > budgetMs) return;
+            if (cut || Date.now() - started + room() > budgetMs) return;
             const i = next++;
             const r = rows[i];
             if (!r) return;
@@ -559,7 +629,7 @@ export async function regateStaleQueue(
     (release as (() => void) | null)?.();
   }
   left += Math.max(0, rows.length - next);
-  return { judged, held, released, relabeled, left, concurrency, ms: Date.now() - t0, ...(cut ? { cut: true } : {}) };
+  return { judged, held, released, relabeled, left, concurrency, ms: Date.now() - t0, ...(audits ? { auditS: Math.round(auditMs / audits / 1000) } : {}), ...(cut ? { cut: true } : {}) };
 }
 
 /**
@@ -569,6 +639,8 @@ export async function regateStaleQueue(
  */
 /** One plan's render-gate audit at most (measured 11-27: ~30 s, ~60 s under load) — no render starts without this much left. */
 export const REGATE_RENDER_ROOM_MS = 60_000;
+/** …and the measured room never more than this (one slow outlier must not stop the step's start of new audits). */
+export const REGATE_ROOM_MAX_MS = 150_000;
 /** After the budget the step waits at most this long for the audits in flight, then closes the browser and returns. */
 export const REGATE_GRACE_MS = 15_000;
 /**

@@ -26,7 +26,7 @@
 
 import { readFile } from "node:fs/promises";
 import { db } from "../src/db/client.js";
-import { markDeadPhotoPlans, refreshStaleQueue, regateStaleQueue, replanUnfitQueue, syncNoEmailHolds } from "../src/generator/mockRefresh.js";
+import { gateBacklogOver, markDeadPhotoPlans, REFRESH_MAX_GATE_BACKLOG, refreshStaleQueue, regateStaleQueue, replanUnfitQueue, syncNoEmailHolds } from "../src/generator/mockRefresh.js";
 import {
   cancelDispatch,
   DISPATCH_HOME_COUNTRY,
@@ -62,7 +62,9 @@ const ALIVE_BUDGET_MS = 60_000;
  *  2026-11-27 (HR approval chain: 4 105 of 4 137 waiting plans had no current verdict, ~5 judged a firing) whatever
  *  the unit has left, minus room for the one render still running when the budget ends. */
 const REGATE_BUDGET_MS = 150_000;
-const REGATE_TAIL_MS = 60_000;
+/** 11-29 (coordinator: „emeld a keretet, ahol a gép bírja”): 60 → 30 s. The step's hard deadline is budget + 15 s
+ *  (REGATE_GRACE_MS), so the firing still ends ~45 s before UNIT_BUDGET_MS and ~105 s before TimeoutStartSec=600. */
+const REGATE_TAIL_MS = 30_000;
 const UNIT_BUDGET_MS = 9 * 60_000;
 
 function needBy(): string {
@@ -124,8 +126,12 @@ async function main(): Promise<void> {
         }
         const budget = Math.min(REFRESH_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted));
         if (!opt("now") && budget > 0) {
-          const r = await refreshStaleQueue(budget);
-          if (r.refreshed || r.failed) console.log(`mock-frissítés: ${JSON.stringify(r)}`);
+          // THE REFRESH BRAKE (coordinator 11-29): the gate's own queue over the bar → only the page's offers are refreshed.
+          const gateQueue = await gateBacklogOver(REFRESH_MAX_GATE_BACKLOG);
+          const pageOnly = gateQueue > REFRESH_MAX_GATE_BACKLOG;
+          const r = await refreshStaleQueue(budget, undefined, { pageOnly });
+          if (pageOnly) console.log(`mock-frissítés: szünetel — a kapu sora > ${REFRESH_MAX_GATE_BACKLOG}, csak a lap és a félkész ajánlatok sorai: ${JSON.stringify(r)}`);
+          else if (r.refreshed || r.failed) console.log(`mock-frissítés: ${JSON.stringify(r)}`);
         }
         // …and re-judges the waiting plans whose render-gate verdict is from an older rule version (11-26).
         const left = UNIT_BUDGET_MS - (Date.now() - tickStarted);

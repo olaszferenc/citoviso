@@ -181,6 +181,19 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   const g = read("../src/outreach/mockRenderGate.ts");
   check("mennyiség: a mérő-böngésző nem tölti a Google-térképet (mobil + asztali), a térkép-dobozt az iframe megléte dönti el", (g.match(/maps\\\.google\\\.com\|www\\\.google\\\.com\\\/maps/g) ?? []).length >= 2 && /mapBlank = !\(await page\.\$\("\.cit-map-box iframe\[src\]"\)\)/.test(g));
 }
+// GATE CAPACITY (coordinator 11-29, 17:4x): the refresh yields to the gate, the gate takes the page first, the room is measured
+{
+  const mr = read("../src/generator/mockRefresh.ts");
+  const od = read("./outreach-dispatch.mts");
+  check("kapu-kapacitás: a mock-frissítés a kapu SAJÁT során fékez (gateBacklogOver, nem a frissítést is számoló gateWorkBacklog), > 30 tervnél csak a lap és a félkész sorai",
+    /const gateQueue = await gateBacklogOver\(REFRESH_MAX_GATE_BACKLOG\);\s*const pageOnly = gateQueue > REFRESH_MAX_GATE_BACKLOG;\s*const r = await refreshStaleQueue\(budget, undefined, \{ pageOnly \}\);/.test(od) &&
+      /export const REFRESH_MAX_GATE_BACKLOG = 30;/.test(mr) && /\$if\(page, \(q\) => q\.where\(sql<boolean>`\(\$\{TOWN_PICK_STALE_SQL\} or \$\{OFFER_PROGRESS_SQL\} >= 1\)`\)\)/.test(mr));
+  check("kapu-kapacitás: a kapu és a frissítés sorrendje: előbb a szint (lapon volt → félkész → többi), azon belül az országok felváltva",
+    /export const PAGE_FIRST_ORDER = \(tier: RawBuilder<unknown>\) =>\s*sql`\$\{tier\} desc, row_number\(\) over \(partition by \$\{LEAD_COUNTRY_SQL\}, \$\{tier\}/.test(mr) && /\.orderBy\(PAGE_FIRST_ORDER\(OFFER_PROGRESS_SQL\)\)\s*\.execute\(\);\s*\}/.test(mr));
+  check("kapu-kapacitás: az új audit indításának helye a futás MÉRT átlag-auditja (60–150 s), nem fix 60 s; a lépés kiírja (auditS)",
+    /const room = \(\) => Math\.min\(REGATE_ROOM_MAX_MS, Math\.max\(REGATE_RENDER_ROOM_MS, audits \? auditMs \/ audits : 0\)\);/.test(mr) && !/REGATE_RENDER_ROOM_MS > budgetMs/.test(mr) && /auditS:/.test(mr));
+  check("kapu-kapacitás: a kapu a futás végéig kap keretet (REGATE_TAIL_MS 30 s)", /const REGATE_TAIL_MS = 30_000;/.test(od));
+}
 // QUANTITY 11-28 (new box): the brake counts the real work; a stale town pick is taken again from the current set
 {
   const mr = read("../src/generator/mockRefresh.ts");
