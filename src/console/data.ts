@@ -313,7 +313,10 @@ export async function listLeadPage(q: LeadQuery = {}): Promise<LeadListResult> {
       "lead.match_confidence as matchConfidence",
       "lead.lifecycle_status as lifecycle",
       "scraper_definition.region as region",
-      "lead.created_at as surveyedAt",
+      // The survey stamp comes as the ISO text toIso() would print (UTC, milliseconds truncated —
+      // checked equal on all 44 989 leads of a production copy, 2026-11-29): building a JS Date
+      // for every lead and printing it back was ~0.6 s of the console's one thread per list load.
+      sql<string>`to_char(lead.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`.as("surveyedAt"),
       // Elek IT P-1 (2026-10-14): the list read the WHOLE scrape payload of ~9000 leads to use
       // seven fields of it. Only those travel now — same keys, absent where absent (strip_nulls),
       // so the mapping below is unchanged.
@@ -330,9 +333,11 @@ export async function listLeadPage(q: LeadQuery = {}): Promise<LeadListResult> {
     .orderBy("lead.created_at", "desc")
     .execute();
 
+  // generated_at orders the rows but is not read: selecting it made pg build a Date for every
+  // mock of the stock (~25 000) on each list load (owner 2026-11-29 „rohadt lassú”).
   const artifacts = await db
     .selectFrom("mock_artifact")
-    .select(["id", "lead_id", "status", "generated_at"])
+    .select(["id", "lead_id", "status"])
     .orderBy("generated_at", "desc")
     .execute();
   // Grouped newest-first (the query order), then summarised per lead: the shown mock is

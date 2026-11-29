@@ -360,6 +360,8 @@ export function summariseMocks<A extends { status: string }>(
   return { shown, byStatus };
 }
 
+const NUMBER_FORMATS = new Map<string, Intl.NumberFormat | null>();
+
 /**
  * A szám a felület NYELVÉN.
  *
@@ -375,11 +377,19 @@ export function decimalText(
 ): string {
   const n = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(n)) return String(value);
-  try {
-    return new Intl.NumberFormat(lang, opts).format(n);
-  } catch {
-    return String(n);
+  // The formatter is cached per language + options (owner 2026-11-29 „rohadt lassú”): the lead
+  // list called this for every row, and each call built a new Intl.NumberFormat. Same output.
+  const key = `${lang}|${JSON.stringify(opts)}`;
+  let f = NUMBER_FORMATS.get(key);
+  if (f === undefined) {
+    try {
+      f = new Intl.NumberFormat(lang, opts);
+    } catch {
+      f = null;
+    }
+    NUMBER_FORMATS.set(key, f);
   }
+  return f ? f.format(n) : String(n);
 }
 
 /**
@@ -618,9 +628,15 @@ export function sortCell(r: LeadListRow, key: string): number | string {
  * `Vonyarcvashegy`. An operator scanning alphabetically would conclude those leads
  * are not in the list.
  */
+// ONE collator, built once (owner 2026-11-29 „rohadt lassú”): `localeCompare(…, "hu", opts)`
+// builds a fresh collator on EVERY call — sorting the ~45 000-row list by name took 16 s on a copy
+// of the production data. Intl.Collator#compare with the same locale and options is the same
+// ordering by definition (ECMA-402: localeCompare = a new Collator(locales, options).compare).
+const HU_SORT = new Intl.Collator("hu", { sensitivity: "base", numeric: true });
+
 export function compareSortKeys(a: number | string, b: number | string): number {
   if (typeof a === "number" || typeof b === "number") {
     return Number(a) < Number(b) ? -1 : Number(a) > Number(b) ? 1 : 0;
   }
-  return String(a).localeCompare(String(b), "hu", { sensitivity: "base", numeric: true });
+  return HU_SORT.compare(String(a), String(b));
 }
