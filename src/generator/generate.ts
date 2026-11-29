@@ -473,9 +473,9 @@ export async function resolveGatedPhotos(
       if (live.length < stored.match.photoUrls.length) staleReason = "dead_links";
     }
     let answer: CachedPlaces | null = stored && !staleReason ? stored : null;
-    // A Maps-card answer (the scout read the card, $0) is no PAID answer: the curator's
-    // explicit button may still buy one, which then replaces it.
-    if (answer?.via === "maps_card" && policy === "curator") answer = null;
+    // A Maps-card or Maps-gallery answer (the scout read the card, $0) is no PAID answer: the
+    // curator's explicit button may still buy one, which then replaces it.
+    if ((answer?.via === "maps_card" || answer?.via === "maps_gallery") && policy === "curator") answer = null;
     if (answer) {
       places = {
         state: "stored",

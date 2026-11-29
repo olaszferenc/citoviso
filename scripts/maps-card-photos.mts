@@ -21,10 +21,17 @@
  *     képekből adódik, ADR-0504) — a generátor mért száma a tárolt szám változásával érvényét veszti,
  *     és a következő terv újramér.
  *
+ * GALÉRIA (tulaj 2026-11-30, „Mindenképp kell. Növeli az elköteleződést.”): `--via maps_gallery` = ugyanez az út a
+ * BEJELENTKEZETT böngésző galéria-olvasójával (lánc `felderito/galeria.mjs`): leadenként legfeljebb 40 kép, a tulaj
+ * fiókjáé elöl. Elsőbbség: fizetett > galéria > kártya — a galéria-válasz a kártyaválasz helyére léphet, a kártya
+ * a galériáéra soha (a kevesebb kép nem írja felül a többet). `material.placesPhotosAt` = az írás ideje: az
+ * újratervező (mockRefresh.replanUnfitQueue) ebből látja, hogy a képek a terv UTÁN jöttek.
+ *
  * Futtatás:
  *   npx tsx scripts/maps-card-photos.mts --file kartya.tsv          # DRY-RUN: mit írna
  *   npx tsx scripts/maps-card-photos.mts --file kartya.tsv --go     # ír (élesen csak a lánc --go-jával)
  *   … --file -                                                      # a TSV a stdin-en
+ *   … --via maps_gallery                                            # a galéria-olvasó válasza (alap: maps_card)
  */
 import { readFileSync } from "node:fs";
 
@@ -37,10 +44,16 @@ import { placesIdentityOf, readPlacesCache, writePlacesCache, type CachedPlaces 
 const GO = process.argv.includes("--go");
 const fileArg = process.argv.indexOf("--file");
 const FILE = fileArg > 0 ? process.argv[fileArg + 1] : undefined;
-if (!FILE) {
-  console.error("usage: npx tsx scripts/maps-card-photos.mts --file <tsv|-> [--go]"); // i18n-exempt: operator CLI
+const viaArg = process.argv.indexOf("--via");
+const VIA = viaArg > 0 ? process.argv[viaArg + 1] : "maps_card";
+if (!FILE || (VIA !== "maps_card" && VIA !== "maps_gallery")) {
+  console.error("usage: npx tsx scripts/maps-card-photos.mts --file <tsv|-> [--via maps_card|maps_gallery] [--go]"); // i18n-exempt: operator CLI
   process.exit(2);
 }
+/** At most this many photos per lead (the gallery may hold hundreds; the generator curates from these). */
+const MAX_PHOTOS = 40;
+/** Which stored answers this run may replace: never a paid one; the card never replaces the gallery. */
+const REPLACEABLE: readonly string[] = VIA === "maps_gallery" ? ["maps_card", "maps_gallery"] : ["maps_card"];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Google's image server: a contributed Maps photo, never the partner proxy (Booking.com, watermarked). */
@@ -63,11 +76,11 @@ for (const line of text.split("\n")) {
   }
   const url = mapsPhotoUrl1200(rawUrl.trim());
   const list = byLead.get(id) ?? [];
-  if (!list.some((p) => p.url === url)) list.push({ url, kind: who === "owner" ? "places" : "guest" });
+  if (!list.some((p) => p.url === url) && list.length < MAX_PHOTOS) list.push({ url, kind: who === "owner" ? "places" : "guest" });
   byLead.set(id, list);
 }
 
-const tally = { written: 0, paid: 0, noLead: 0, noCoords: 0, same: 0 };
+const tally = { written: 0, paid: 0, gallery: 0, noLead: 0, noCoords: 0, same: 0 };
 for (const [id, photos] of byLead) {
   const loaded = await loadLead(id).catch(() => null);
   if (!loaded || loaded.id !== id) {
@@ -80,8 +93,9 @@ for (const [id, photos] of byLead) {
     continue;
   }
   const stored = await readPlacesCache(id).catch(() => null);
-  if (stored && stored.via !== "maps_card") {
-    tally.paid++;
+  if (stored && !REPLACEABLE.includes(stored.via)) {
+    if (stored.via === "maps_gallery") tally.gallery++;
+    else tally.paid++;
     continue;
   }
   const urls = photos.map((p) => p.url);
@@ -92,14 +106,18 @@ for (const [id, photos] of byLead) {
   const entry: CachedPlaces = {
     v: 1,
     identity,
-    via: "maps_card",
+    via: VIA,
     match: {
       placeName: loaded.lead.name,
       distanceMeters: 0,
       nameSimilarity: 1,
       score: 1,
       band: "high",
-      reasons: ["a felderítő a hely saját Térkép-kártyáját nyitotta meg"], // i18n-exempt: operator audit trail
+      reasons: [
+        VIA === "maps_gallery"
+          ? "a felderítő a hely saját Térkép-kártyájának galériáját olvasta" // i18n-exempt: operator audit trail
+          : "a felderítő a hely saját Térkép-kártyáját nyitotta meg", // i18n-exempt: operator audit trail
+      ],
       photoUrls: urls,
       photoProvenance: Object.fromEntries(photos.map((p) => [p.url, p.kind])),
     },
@@ -110,7 +128,7 @@ for (const [id, photos] of byLead) {
       .updateTable("lead")
       .set({
         raw: sql`jsonb_set(raw, '{material}', coalesce(case when jsonb_typeof(raw->'material') = 'object' then raw->'material' end, '{}'::jsonb)
-          || jsonb_build_object('placesPhotos', ${urls.length}::int))` as never,
+          || jsonb_build_object('placesPhotos', ${urls.length}::int, 'placesPhotosAt', now()::text))` as never,
       })
       .where("id", "=", id)
       .execute();
@@ -119,7 +137,7 @@ for (const [id, photos] of byLead) {
   console.log(`${GO ? "írva" : "írná"}  ${id}  ${urls.length} kép (${photos.map((p) => p.kind).join(",")})  ${loaded.lead.name}`); // i18n-exempt: operator log
 }
 console.log(
-  `${GO ? "KÉSZ" : "DRY-RUN"} — lead: ${byLead.size}, ${GO ? "írva" : "írná"}: ${tally.written}, fizetett válasz marad: ${tally.paid}, ` + // i18n-exempt: operator log
+  `${GO ? "KÉSZ" : "DRY-RUN"} — lead: ${byLead.size}, ${GO ? "írva" : "írná"}: ${tally.written}, fizetett válasz marad: ${tally.paid}, galéria-válasz marad: ${tally.gallery}, ` + // i18n-exempt: operator log
     `változatlan: ${tally.same}, nincs lead: ${tally.noLead}, koordináta nélkül: ${tally.noCoords}, rossz sor: ${bad}`,
 );
 await db.destroy();

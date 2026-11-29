@@ -732,9 +732,12 @@ export async function replanUnfitQueue(limit = REPLAN_BATCH): Promise<{ replanne
       sql<number>`${LEAD_STORED_PHOTOS_SQL}`.as("stored"),
       sql<boolean>`(jsonb_typeof(l.raw->'material'->'usablePhotos'->'stored') = 'number'
         and (l.raw->'material'->'usablePhotos'->>'stored')::int = ${LEAD_STORED_PHOTOS_SQL})`.as("measured"),
-      // the listing's photos were read AFTER this plan was made: the plan says nothing about what they can show
-      sql<boolean>`exists (select 1 from jsonb_array_elements(coalesce(l.raw->'portalProfiles', '[]'::jsonb)) pp
-        where (pp->>'fetchedAt') is not null and (pp->>'fetchedAt')::timestamptz > a.generated_at)`.as("late"),
+      // the listing's photos — or the Maps gallery's (scripts/maps-card-photos.mts stamps material.placesPhotosAt,
+      // owner 2026-11-30) — were read AFTER this plan was made: the plan says nothing about what they can show
+      sql<boolean>`(exists (select 1 from jsonb_array_elements(coalesce(l.raw->'portalProfiles', '[]'::jsonb)) pp
+        where (pp->>'fetchedAt') is not null and (pp->>'fetchedAt')::timestamptz > a.generated_at)
+        or (jsonb_typeof(l.raw->'material'->'placesPhotosAt') = 'string'
+          and (l.raw->'material'->>'placesPhotosAt')::timestamptz > a.generated_at))`.as("late"),
       sql<number>`${LEAD_MIN_OWN_PHOTOS_SQL}`.as("min"),
       sql<boolean>`a.inputs->'siteData'->'townPhoto' is not null`.as("town"),
       sql<boolean>`(a.inputs->'siteData'->'townPhoto' is not null or a.inputs->'siteData'->'townGallery' is not null)`.as("townPick"),
