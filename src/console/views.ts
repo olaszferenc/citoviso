@@ -75,7 +75,9 @@ import path from "node:path";
 
 /** Cache-busting asset version: stamped at module load, so every deploy+restart
  *  serves fresh CSS/JS through the CDN without needing a cache purge. */
-const ASSET_V = String(Date.now());
+// One value per console PROCESS, shared with its worker threads (leadListWorker.ts): a worker gets a
+// copy of process.env when it starts, so a page it builds carries the same cache-buster as the rest.
+const ASSET_V = (process.env.CIT_CONSOLE_ASSET_V ??= String(Date.now()));
 
 /** HUF formatter (thin-space grouping) for the operator views. */
 // ADR-0450: our money (orders, payments) is a minor-unit integer of ITS currency (ADR-0443);

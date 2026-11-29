@@ -125,7 +125,6 @@ import {
   getTenantAdminByToken,
   defaultLeadQuery,
   listLeads,
-  listLeadPage,
   markProspectSent,
   setProspectArchived,
   getProspectChannelState,
@@ -400,10 +399,11 @@ function parseCountrySub(v: string | null): CountrySub {
   return (COUNTRY_SUBS as readonly string[]).includes(v ?? "") ? (v as CountrySub) : "identity";
 }
 import { db } from "../db/client.js";
-import { curatePage, layout, leadPage, leadsPage, tenantAdminPage, scrapePage, type GenerateState } from "./views.js";
+import { curatePage, layout, leadPage, tenantAdminPage, scrapePage, type GenerateState } from "./views.js";
 import type { PhotoGateView } from "./views.js";
 import { dashboardPage, modulePage, operatorLoginPage, operatorLoginHelpPage, settingsPage, type HubData, type ReplyNotice } from "./views.js";
 import { getTreeFreshness } from "./treeFreshness.js";
+import { renderLeadsPage, warmLeadListWorker } from "./leadListPool.js";
 import { pricingBody, pricingPage, mapPage, regionsPage } from "./views.js";
 import type { PricingEmbed } from "./pricingPage.js";
 import { duplicatesPage, helpPage } from "./views.js";
@@ -2941,7 +2941,9 @@ async function handle(
     if (!anyLeadFilter(q) && !q.all && q.disqualified !== "1" && !q.stock) {
       Object.assign(q, defaultLeadQuery());
     }
-    return send(res, 200, leadsPage(await listLeadPage(q), q));
+    // Built on the lead-list worker thread (leadListPool.ts): the same page, but the 5 s it takes
+    // no longer holds up every other click on the console (owner 2026-11-29 „igen kérem!”).
+    return send(res, 200, await renderLeadsPage(q));
   }
   // GET /partners — partner registry list (PARTNER-UI-SPEC.md: the financial/CRM
   // face of a counterparty; separate surface from the lead list by owner decree).
@@ -6423,6 +6425,8 @@ server.listen(PORT, () => {
   // The approval list's snapshot is built once at boot (read only), so the first page after a
   // deploy does not wait the 4,5–6,4 s it takes (approvalQueue.ts, measured 2026-11-28).
   void cachedPendingApprovals().catch(() => undefined);
+  // The lead list's worker thread loads its modules now, not on the first /leads (leadListPool.ts).
+  warmLeadListWorker();
 });
 
 // ADR-0036 boot-time sync: a deploy+restart applies Bábel's committed packs (the deployed
