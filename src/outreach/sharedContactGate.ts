@@ -169,29 +169,46 @@ export async function foreignHoldersOf(
 /**
  * The approval page's view of the e-mail gate above, for MANY leads in one pass (owner
  * 2026-11-29: a lead whose letter would go to a portal's address stood on the owner's page).
- * For each asked lead: the reason sharedContactBlocks would hold its PRIMARY address, or nothing.
- * One query instead of foreignHoldersOf's whole-table read per lead (the page lists ~500). It
- * reads the primaries and the extra addresses of the active leads, and the same_owner /
- * duplicate rulings; the send-time gate stays the final word (it also reads the ledger and
- * prospects), this only keeps the page from offering what that gate would hold.
+ * For each asked lead: the reason it is NOT offered, or nothing. One query instead of
+ * foreignHoldersOf's whole-table read per lead (the page lists ~500).
+ *   · a mailbox that is not the lodging's (foreignMailbox.ts) → never offered;
+ *   · an address on INTERMEDIARY_MIN or more active leads → an agency's → none of them offered
+ *     (info@prominens.hr on 9);
+ *   · a smaller group on one address is ONE owner's several lodgings → ONE outreach (coordinator
+ *     2026-10-09, re-stated 2026-11-29 after this filter hid both halves of Apartmani Zora,
+ *     Villa Lozica, Škarpa): exactly one member stays — the one already going (a queued or sent
+ *     dispatch row), else the first of the page by queue time, then id; the rest wait as twins.
+ * A `duplicate` loser is disqualified, so it is no longer an active holder here.
  */
 export async function emailHoldsFor(
-  leads: readonly { readonly leadId: string; readonly email: string | null; readonly name?: string | null }[],
+  leads: readonly {
+    readonly leadId: string;
+    readonly email: string | null;
+    readonly name?: string | null;
+    readonly queuedAt?: Date | string | null;
+  }[],
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const asked = new Map<string, string>(); // leadId → key
+  const order = new Map<string, string>(); // leadId → sort key (queue time, then id)
   for (const l of leads) {
     const k = keyOf("email", l.email ?? "");
     // Fixtures on reserved test domains share one address on purpose (approval-chain-e2e …).
     if (!k || k === normalizeEmail(ELEK_EMAIL) || isTestLeadName(l.name ?? "") || isReservedTestMailbox(k)) continue;
     const foreign = foreignMailboxReason(k);
-    if (foreign) out.set(l.leadId, foreign);
-    else asked.set(l.leadId, k);
+    if (foreign) {
+      out.set(l.leadId, foreign);
+      continue;
+    }
+    asked.set(l.leadId, k);
+    const t = l.queuedAt ? new Date(l.queuedAt).toISOString() : "9999";
+    order.set(l.leadId, `${t}|${l.leadId}`);
   }
   if (!asked.size) return out;
   const keys = [...new Set(asked.values())];
-  const holders = await sql<{ key: string; id: string }>`
-    select distinct lower(btrim(e.v)) as key, l.id::text as id
+  const holders = await sql<{ key: string; id: string; going: boolean }>`
+    select distinct lower(btrim(e.v)) as key, l.id::text as id,
+           exists (select 1 from outreach_dispatch d where d.lead_id = l.id and d.status in ('queued', 'sent')) as going
       from lead l
       cross join lateral (
         select l.raw->>'email' as v
@@ -201,25 +218,40 @@ export async function emailHoldsFor(
       ) e
      where l.lifecycle_status not in (${sql.join([...INACTIVE])})
        and lower(btrim(e.v)) in (${sql.join(keys)})`.execute(db);
-  const byKey = new Map<string, Set<string>>();
-  for (const h of holders.rows) (byKey.get(h.key) ?? byKey.set(h.key, new Set()).get(h.key)!).add(h.id);
-  const askedIds = [...asked.keys()];
-  const links = await db
-    .selectFrom("lead_link")
-    .select(["lead_a", "lead_b"])
-    .where("verdict", "in", ["same_owner", "duplicate"])
-    .where((eb) => eb.or([eb("lead_a", "in", askedIds), eb("lead_b", "in", askedIds)]))
-    .execute();
-  const released = new Set(links.flatMap((l) => [`${l.lead_a}|${l.lead_b}`, `${l.lead_b}|${l.lead_a}`]));
-  for (const [leadId, k] of asked) {
-    const others = [...(byKey.get(k) ?? [])].filter((id) => id !== leadId && !released.has(`${leadId}|${id}`));
-    if (others.length) {
-      out.set(
-        leadId,
-        others.length + 1 >= INTERMEDIARY_MIN
-          ? `ez az e-mail-cím (${k}) további ${others.length} szálláson is szerepel — közvetítő vagy iroda címe`
-          : `ez az e-mail-cím (${k}) egy másik szálláshoz is tartozik`,
-      );
+  const byKey = new Map<string, Map<string, boolean>>();
+  for (const h of holders.rows) {
+    const m = byKey.get(h.key) ?? byKey.set(h.key, new Map()).get(h.key)!;
+    m.set(h.id, m.get(h.id) === true || h.going === true);
+  }
+  for (const [id, why] of decideSharedEmailHolds(asked, order, byKey)) out.set(id, why);
+  return out;
+}
+
+/**
+ * The grouping decision of emailHoldsFor, pure (the guard and the prod measurement run it on
+ * real rows). `asked`: page lead → its address key; `order`: page lead → sort key; `byKey`:
+ * address key → every active holder → whether it is already going (queued / sent dispatch).
+ */
+export function decideSharedEmailHolds(
+  asked: ReadonlyMap<string, string>,
+  order: ReadonlyMap<string, string>,
+  byKey: ReadonlyMap<string, ReadonlyMap<string, boolean>>,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [k, members] of byKey) {
+    if (members.size < 2) continue;
+    const onPage = [...asked].filter(([, kk]) => kk === k).map(([id]) => id);
+    if (!onPage.length) continue;
+    if (members.size >= INTERMEDIARY_MIN) {
+      for (const id of onPage) {
+        out.set(id, `ez az e-mail-cím (${k}) további ${members.size - 1} szálláson is szerepel — közvetítő vagy iroda címe`);
+      }
+      continue;
+    }
+    const going = [...members].find(([, g]) => g)?.[0];
+    const keep = going ?? [...onPage].sort((a, b) => (order.get(a) ?? a).localeCompare(order.get(b) ?? b))[0];
+    for (const id of onPage) {
+      if (id !== keep) out.set(id, `TARTVA iker: ez az e-mail-cím (${k}) egy gazda több szállásáé — egy megkeresés megy`);
     }
   }
   return out;

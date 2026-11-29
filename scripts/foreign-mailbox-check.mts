@@ -22,12 +22,14 @@
 //   · isPortalMailDomain also matching bare-word entries → kuckoszallashely.hu control red;
 //   · ROLE_EMAIL_RE dropped → complaint@/abuse@/dpo- fixtures red;
 //   · the emailHoldsFor filter removed from approvalQueue.ts → wiring red;
-//   · the portal check removed from isCorroboratedEmail → corroboration red.
+//   · the portal check removed from isCorroboratedEmail → corroboration red;
+//   · decideSharedEmailHolds holding every twin (the first version's bug) → twin case red.
 
 import { readFileSync } from "node:fs";
 import { foreignMailboxReason } from "../src/scraper/foreignMailbox.js";
 import { checkLeadContact } from "../src/console/leadContactRules.js";
 import { isCorroboratedEmail } from "../src/scraper/enrichWebSearch.js";
+import { decideSharedEmailHolds } from "../src/outreach/sharedContactGate.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
@@ -80,6 +82,24 @@ if (isCorroboratedEmail("info@bedsandhotels.com", { name: "Pelso Wellness Hotel"
 }
 if (!isCorroboratedEmail("info@pelsowellness.hu", { name: "Pelso Wellness Hotel", website: "https://pelsowellness.hu/" }, "HU")) {
   fails.push("saját domainű cím nem igazolódott (isCorroboratedEmail kontroll)");
+}
+
+// 6. ONE OWNER, ONE OUTREACH (coordinator 2026-11-29: the first version hid BOTH halves of
+//    Apartmani Zora / Villa Lozica / Škarpa): a twin pair on the page keeps exactly one (the first
+//    by queue time), a pair whose other half is already going keeps none, an agency's address
+//    (≥ 7 holders, info@prominens.hr on 9) keeps none.
+{
+  const asked = new Map([["zora-a", "z@x.hr"], ["zora-b", "z@x.hr"], ["lozica-a", "l@x.hr"], ["agency-1", "info@prominens.hr"], ["agency-2", "info@prominens.hr"]]);
+  const order = new Map([["zora-a", "2026-11-28|zora-a"], ["zora-b", "2026-11-27|zora-b"], ["lozica-a", "x|lozica-a"], ["agency-1", "a"], ["agency-2", "b"]]);
+  const byKey = new Map<string, Map<string, boolean>>([
+    ["z@x.hr", new Map([["zora-a", false], ["zora-b", false]])],
+    ["l@x.hr", new Map([["lozica-a", false], ["lozica-sent", true]])],
+    ["info@prominens.hr", new Map(Array.from({ length: 9 }, (_, i) => [`agency-${i + 1}`, false] as [string, boolean]))],
+  ]);
+  const h = decideSharedEmailHolds(asked, order, byKey);
+  if (h.has("zora-b") || !h.has("zora-a")) fails.push("ikerpár: nem pontosan az első (sorba-állítás szerint) maradt a lapon");
+  if (!h.has("lozica-a")) fails.push("ikerpár: a már kiment társ mellett a másik is a lapon maradt");
+  if (!h.has("agency-1") || !h.has("agency-2")) fails.push("ügynökség-cím (9 lead): a lapon maradt");
 }
 
 const gate = readFileSync(`${ROOT}src/outreach/sharedContactGate.ts`, "utf8");

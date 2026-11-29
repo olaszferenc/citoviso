@@ -108,7 +108,7 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
   // Owner 2026-11-29 („szemre láthatóan nem jó e-mail cím van egy kiküldendő mockhoz beállítva”,
   // Négyfenyő panzió ← info@bedsandhotels.com): a lead whose letter the send gate would hold — a
   // portal's or role desk's mailbox, or one another unreleased lead also carries — is not offered.
-  const mailHolds = await emailHoldsFor(rows.rows.map((r) => ({ leadId: r.lead_id, email: r.email, name: r.name })));
+  const mailHolds = await emailHoldsFor(rows.rows.map((r) => ({ leadId: r.lead_id, email: r.email, name: r.name, queuedAt: r.queued_at })));
   if (mailHolds.size) rows.rows.splice(0, rows.rows.length, ...rows.rows.filter((r) => !mailHolds.has(r.lead_id)));
   // ORSZÁG-RÉTEG 3/5: a mobile of the lead's OWN country, and only where the country's row lets
   // the mobile pair go (the local modem; a foreign mobile-only lead is held, not offered).
