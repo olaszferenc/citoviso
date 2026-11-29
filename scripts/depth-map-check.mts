@@ -24,6 +24,7 @@
  *
  * --self-test: the coin is replaced by "always depth" — ① must go red.
  */
+import { readFileSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 
@@ -33,6 +34,9 @@ import { config } from "../src/config.js";
 import { db } from "../src/db/client.js";
 import type { SiteData } from "../src/engine/recipe.js";
 import { depthCoin, withDepthArm } from "../src/generator/depthArm.js";
+import { renderedHeroUrl } from "../src/engine/render.js";
+import { allowedPhotoSources } from "../src/generator/photoTransport.js";
+import { STILL_HERO_ARMS } from "../src/outreach/mockPhotoGate.js";
 import { bigEnough, DEPTH_DIR, DEPTH_ROUTE, depthFileOf, depthModelReady, ensureDepthMap } from "../src/media/depthMap.js";
 
 const SELF_TEST = process.argv.includes("--self-test");
@@ -81,6 +85,21 @@ mutable.depthHero = "all";
 const PLACES_SD = { name: "Teszt", photos: [{ url: "https://places.googleapis.com/v1/x/media?key=1", alt: "" }] } as unknown as SiteData;
 const all = await withDepthArm(PLACES_SD, { leadId: controlId, artifactId: ids[0]!, template: "parallax" });
 ok(all.arm === "skip:paid", `④b „mindenki kapja” → a kontroll-érmés lead sem 'control' (kapott: ${all.arm})`);
+// ④c THE PICTURE THE PAGE OPENS ON (11-29: 257 town-picture plans opened still — the arm read photos[0], 'skip:no-photo').
+// A Places URL as the town picture makes the arm's choice visible without a download: 'skip:paid' = it read the town hero.
+const TOWN = { url: "https://places.googleapis.com/v1/town/media?key=1", author: "a", license: "CC BY-SA 4.0", pageUrl: "https://commons.wikimedia.org/x" };
+const townOnly = await withDepthArm({ name: "Teszt", photos: [], townPhoto: TOWN } as unknown as SiteData, { leadId: controlId, artifactId: ids[0]!, template: "parallax" });
+ok(townOnly.arm === "skip:paid", `④c saját kép nélküli, településképes lap → a térhatás a településképből dolgozik, nem 'skip:no-photo' (kapott: ${townOnly.arm})`);
+const townFirst = { name: "Teszt", photos: [{ url: "https://example.invalid/depth-map-check/own.jpg", alt: "" }], townPhoto: TOWN } as unknown as SiteData;
+ok(renderedHeroUrl(townFirst) === TOWN.url && renderedHeroUrl(SD) === "https://example.invalid/depth-map-check/hero.jpg",
+  "④c a térhatás-ág nyitóképe = a lap nyitóképe (render.renderedHeroUrl: településkép elöl, különben a saját első kép)");
+ok(allowedPhotoSources({ siteData: { photos: [], townPhoto: TOWN } }).includes(TOWN.url), "④c a településkép a mock saját fotó-útján is kiszolgálható (a WebGL-textúra azonos eredetű)");
+const gateSrc = readFileSync(new URL("../src/outreach/mockRenderGate.ts", import.meta.url), "utf8");
+ok(/opts\.depthTemplate && heroUrl && !\/\\bdata-cit-depth="\/\.test\(html\)/.test(gateSrc) && /DEPTH_TEMPLATES\.has\(planTemplateOf\(a\.inputs\)/.test(gateSrc),
+  "④c a render-kapu megbuktatja a mozdulatlan nyitóképet mozgó nyitóképes sablonon (URL-lel: az újrapróba a következő képet teszi elöl)");
+const photoGateSrc = readFileSync(new URL("../src/outreach/mockPhotoGate.ts", import.meta.url), "utf8");
+ok(/heroDepthArm', ''\) not in \(\$\{sql\.join\(\[\.\.\.STILL_HERO_ARMS\]\)\}\)/.test(photoGateSrc) && STILL_HERO_ARMS.includes("skip:no-photo") && !STILL_HERO_ARMS.includes("skip:template"),
+  "④c a kapun átment, de mozdulatlan nyitóképű terv nem „aktuális”: a meglévő frissítő újrarendereli (nem kézzel)");
 mutable.depthHero = prev;
 if (!process.env.DEPTH_HERO && !process.env.DEPTH_HERO_EXPERIMENT)
   ok(prev === "all", `④b kapcsoló nélkül az alapállás „all” (kapott: ${prev})`);

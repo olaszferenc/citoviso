@@ -14,7 +14,8 @@
 //   'skip:<why>' — the coin said yes but the cover cannot carry it ('small', 'paid', 'fetch',
 //                  'compute', 'no-model', 'template', 'no-photo'). Rendered as before and
 //                  EXCLUDED from the comparison: counting it as control would bias the control arm
-//                  towards small / Places covers.
+//                  towards small / Places covers. Since 11-29 the render gate FAILS a still hero on a
+//                  DEPTH_TEMPLATES plan (mockRenderGate depthTemplate): the retry puts the next picture first.
 //   (absent)     — the switch (config.depthHero) is "off".
 //
 // THE TEXTURE URL. `img` is the mock's own photo route, RELATIVE (`/configure/<artifact>/photo/<h>`):
@@ -27,6 +28,7 @@ import { config } from "../config.js";
 import { fetchPhoto } from "../console/photoProxy.js";
 import { depthMapUrl, ensureDepthMap, type DepthSkip } from "../media/depthMap.js";
 import type { SiteData } from "../engine/recipe.js";
+import { renderedHeroUrl } from "../engine/render.js";
 import { seedOf } from "../outreach/experiment.js";
 import { leadPhotoRotations, photoSourceHash, rotatedPhoto } from "./photoTransport.js";
 
@@ -57,7 +59,9 @@ export async function withDepthArm(
   if (config.depthHero === "off") return { siteData, arm: null };
   if (config.depthHero === "experiment" && !depthCoin(o.leadId)) return { siteData, arm: "control" };
   if (!o.template || !DEPTH_TEMPLATES.has(o.template)) return { siteData, arm: "skip:template" };
-  const hero = siteData.photos[0]?.url;
+  // The picture the page ACTUALLY opens on (engine/render.renderedHeroUrl — the town's picture on a town page, the own
+  // hero otherwise), never photos[0] alone: 11-29 the approval page had 257 town-picture plans opening still („no-photo”).
+  const hero = renderedHeroUrl(siteData);
   if (!hero) return { siteData, arm: "skip:no-photo" };
   try {
     const turn = (await leadPhotoRotations(o.leadId)).get(hero);

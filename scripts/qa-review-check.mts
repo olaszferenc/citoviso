@@ -10,9 +10,10 @@
 import { readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { bandScore, fitsBand, fitsContact, fitsHero, fitsOpening, focusXOfBuffer, signWords, heroSized, isNightShot, isBandWorthy, isHeroCandidate, isHeroWorthy, isOffPagePhoto, isShowcase, PHOTO_OK_MIN, type PhotoKind } from "../src/media/photoKind.js";
+import { bandScore, fitsBand, fitsContact, fitsHero, fitsOpening, focusXOfBuffer, signWords, heroSized, isNightShot, isBandWorthy, isHeroCandidate, isHeroWorthy, isOffPagePhoto, isShowcase, PHOTO_OK_MIN, photoTextOff, TEXT_GRAPHIC_LABEL, TEXT_GRAPHIC_OFF_PAGE, withOverlay, type PhotoKind } from "../src/media/photoKind.js";
 import LABELS_JSON from "../src/media/photoKindLabels.json" with { type: "json" };
 import { slotMarks } from "../src/generator/photoCurate.js";
+import { CAMERA_MARK } from "../src/media/photoText.js";
 import { townJudgeInput, TOWN_JUDGE_WIDTH } from "../src/media/townPick.js";
 import { gatePhotoOf } from "../src/engine/templates/gateOpening.js";
 import sharpLib from "sharp";
@@ -421,6 +422,52 @@ check("a kiemelt sor képe a szövegéhez illik (ROW_LABELS), nem illőnél ninc
     return /\.backstage\b|\.notBand\b|\.okOpening\b|\.okBand\b|\.okContact\b/.test(body);
   });
   check(`bekötés: sablon a slot-jelzőt csak fitsSlot-on át olvassa${stray.length ? ` (közvetlen olvasás: ${stray.join(", ")})` : ""}`, stray.length === 0);
+
+  // ── ⑥ LETTERING: ONE PREDICATE FOR EVERY SLOT (2026-11-29) ──
+  // Quality colleague 11-29: the painted-label ban stepped only the HERO aside; the band picker put the same photo back
+  // (Villa Aquamarine's „Balatonboglár” name graphic, Nona's „APARTMENTS NONA”). photoKind.photoTextOff is inside
+  // isOffPagePhoto, so the hero pick, the gallery cut, every slot mark and the gate's every slot share it.
+  const lettered = (v: PhotoKind, how: "overlay" | "graphic"): PhotoKind =>
+    how === "overlay" ? withOverlay(v, ["A2(2+2)"])! : { ...v, probs: { ...v.probs, [TEXT_GRAPHIC_LABEL]: TEXT_GRAPHIC_OFF_PAGE + rnd() * 0.2 } };
+  let letterLeak = 0;
+  let letterFitBefore = 0;
+  for (const v of sample) {
+    const before = fitsHero(v) || fitsOpening(v) || fitsBand(v) || fitsContact(v);
+    if (before) letterFitBefore++;
+    for (const how of ["overlay", "graphic"] as const) {
+      const w = lettered(v, how);
+      const m = slotMarks(w, null);
+      if (fitsHero(w) || fitsOpening(w) || fitsBand(w) || fitsContact(w) || isHeroWorthy(w) || m.okOpening || m.okBand || m.okContact) letterLeak++;
+      if (!isOffPagePhoto(w, true) || !isOffPagePhoto(w, false) || !photoTextOff(w)) letterLeak++;
+    }
+  }
+  check(`felirat: ${letterFitBefore} slot-alkalmas véletlen kép feliratosan (festett címke / névgrafika) egyik slotra sem jut — nyitókép, nyitás, sáv, kapcsolat, galéria`, letterLeak === 0 && letterFitBefore > 100);
+  check("felirat: a névgrafika-küszöb alatt nincs hatás (nem tilt minden képet)",
+    sample.filter((v) => (v.probs[TEXT_GRAPHIC_LABEL] ?? 0) < TEXT_GRAPHIC_OFF_PAGE).every((v) => !photoTextOff(v)) && !photoTextOff(withOverlay(sample[0]!, [])));
+  const lp = [1, 2, 3, 4, 5].map((n) => {
+    const base: PhotoKind = { kind: "ok", label: "the outside of a house", score: 0.6, sight: 0.05, never: 0.01, ok: 0.9, probs: { "the outside of a house": 0.6, "a garden with a terrace": 0.3 }, quality: { long: 1600, short: 1067, luma: 130, lap: 300, top: 140 } };
+    const v = n === 1 ? lettered(base, "graphic") : n === 2 ? lettered(base, "overlay") : base;
+    return { url: `https://e.test/${n}.jpg`, alt: "e", provenance: "portal", subject: "exterior", ...slotMarks(v, null) } as unknown as PH;
+  });
+  const la = allotPhotos({ name: "L", photos: lp, highlights: [] } as unknown as SD, { minGallery: 3, maxGallery: 6, maxRows: 0 });
+  const lUrls = [la.bandA, la.bandB, la.contact, gatePhotoOf(lp)].filter(Boolean).map((p) => (p as PH).url);
+  check("felirat: a feliratos kép a valódi sáv-, kapcsolat- és kapu-választón is kimarad", lUrls.length > 0 && !lUrls.some((u) => /\/[12]\.jpg$/.test(u)));
+  const curSrc3 = src("src/generator/photoCurate.ts");
+  const gateSrc3 = src("src/outreach/mockRenderGate.ts");
+  const kindSrc3 = src("src/media/photoKind.ts");
+  check("bekötés: a felirat-szabály az isOffPagePhoto-ban; a generátor MINDEN képre olvassa a festett címkét; a kapu minden képhelyet ugyanúgy ítél",
+    /if \(photoTextOff\(v\)\) return true;/.test(kindSrc3)
+      && /withLetters\(v, dd\.photos\[i\]!\.url\)/.test(curSrc3) && !/photoOverlayLabels\(hero\.url\)/.test(curSrc3) && /return withLetters\(await classifyPhotoBuffer\(bytes\), url, bytes\)/.test(gateSrc3)
+      && (gateSrc3.match(/await judgePhoto\(/g) ?? []).length >= 4 && (gateSrc3.match(/classifyPhotoBuffer\(/g) ?? []).length === 1);
+  // The camera watermark (11-29, Villa Naranca: „Samsung 64 MP Camera · Marko Galić” on two Wikimedia town pictures):
+  // the corner reader's pattern, and the town pictures pass the same lettering read (townHero filter, gate town branches).
+  check("felirat: kamera-vízjel minta („Samsung 64 MP Camera”, „Shot on Redmi”, „AI QUAD CAMERA”) igen; szállásnév, házszám nem",
+    ["Samsung 6 64 MP Camera Ma", "lo] Samsung 64 MP Camera .o", "SHOT ON REDMI NOTE 9", "AI QUAD CAMERA", "48MP"].every((t) => CAMERA_MARK.test(t))
+      && !["Apartments Nona", "Villa Aquamarine", "12", "Rogoznica 2019", "MPV"].some((t) => CAMERA_MARK.test(t)));
+  const townSrc = src("src/generator/townHero.ts");
+  check("bekötés: a településkép is a felirat-olvasón megy át — a generátor a kiosztás előtt kiszűri, a kapu a nyitó-, sáv- és galériaképen méri",
+    /lettered\(h\.url\)/.test(townSrc) && /lettered\(g\.url\)/.test(townSrc) && /set = \{ \.\.\.set, heroes, gallery: galleryPicks \}/.test(townSrc)
+      && (gateSrc3.match(/feliratos (?:település-nyitókép|helyi kép)/g) ?? []).length === 3);
 }
 
 if (failed) {

@@ -210,7 +210,7 @@ export function parseProxiedMockPhoto(url: string): { artifactId: string; hash: 
  */
 export function allowedPhotoSources(inputs: unknown): string[] {
   const i = (inputs ?? {}) as {
-    siteData?: { photos?: ReadonlyArray<{ url?: unknown } | string> };
+    siteData?: { photos?: ReadonlyArray<{ url?: unknown } | string>; townPhoto?: { url?: unknown } };
     photoTransport?: ReadonlyArray<{ source?: unknown }>;
   };
   const out = new Set<string>();
@@ -218,6 +218,8 @@ export function allowedPhotoSources(inputs: unknown): string[] {
     const u = typeof p === "string" ? p : p?.url;
     if (typeof u === "string") out.add(u);
   }
+  // The town's picture is the hero of a town page (render.withTownHero): the depth hero's texture rides this route (11-29).
+  if (typeof i.siteData?.townPhoto?.url === "string") out.add(i.siteData.townPhoto.url);
   for (const r of i.photoTransport ?? []) if (typeof r?.source === "string") out.add(r.source);
   return [...out];
 }

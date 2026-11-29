@@ -61,6 +61,8 @@ export interface PhotoKind {
   readonly why?: string;
   /** Probability per label (photoKindLabels.json order-independent, keyed by label). */
   readonly probs: Readonly<Record<string, number>>;
+  /** Labels painted onto the photo (photoText.readOverlayLabels, „A2(2+2)”), attached by withOverlay — not cached here. */
+  readonly overlay?: readonly string[];
 }
 
 /** A class at or above this mass takes the photo off the page. */
@@ -320,6 +322,9 @@ export async function classifyPhotoUrl(url: string, bytes?: Buffer): Promise<Pho
 export function isOffPagePhoto(v: PhotoKind | null, isHero: boolean): boolean {
   if (!v) return false;
   if (v.kind === "never" || v.kind === "junk" || (v.kind === "sight" && !isHero)) return true;
+  // LETTERING ON THE PICTURE, ONE RULE FOR EVERY SLOT (11-29): painted labels or a name graphic is off the page —
+  // hero, band, opening, contact, gallery and the letter's picture alike (photoTextOff).
+  if (photoTextOff(v)) return true;
   // A bathroom or a toilet is never on the page, gallery included (quality colleague, 11-25: Lili's WC
   // with the washing machine, Zalabéri's shower curtain and sink — failed every time).
   const p = v.probs ?? {};
@@ -335,6 +340,48 @@ export function isOffPagePhoto(v: PhotoKind | null, isHero: boolean): boolean {
   // quality colleague, Vandus) — and a palm beach is no Central-European lodging's own view: off the page.
   if ((p["a photo wallpaper mural on a wall"] ?? 0) + (p["palm trees on a tropical beach"] ?? 0) >= MURAL_OFF_PAGE) return true;
   return peopleMass(v) >= PEOPLE_OFF_PAGE;
+}
+/** The CLIP label of a name / ad graphic over a photo. */
+export const TEXT_GRAPHIC_LABEL = "an advertisement graphic with text";
+/**
+ * A name graphic over a photo („Villa Aquamarine Balatonboglár” across the house, quality colleague 11-29): Tesseract
+ * reads none of its decorative lettering, CLIP sees it — the ad-graphic label's share. Measured 11-29 on the 16 photos
+ * of the two reported mocks + a seeded 594-photo live sample (532 kind „ok”), looked at by eye from 0.04 up: name graphics
+ * and big lettering 0.095–0.33 (the Aquamarine name graphic 0.14, „APARTMENTS NONA” 0.20, a „WELCOME” hedge 0.12,
+ * „SPOTLIGHT APARTMANOK” 0.095, a sign board 0.095); plain photos up to 0.061 (a rainbow landscape — the one false alarm
+ * at 0.06), a laundry 0.054. Between them small lettering (a facade name 0.064, a door plate 0.056) stays below:
+ * 0.065 — no plain photo in the sample is cut.
+ */
+export const TEXT_GRAPHIC_OFF_PAGE = 0.065;
+/**
+ * THE LETTERING PREDICATE (11-29): a photo with text on it — a name graphic (TEXT_GRAPHIC_OFF_PAGE) or painted unit
+ * labels (overlay, „A2(2+2)”). Until 11-29 the labels stepped only the HERO aside; the band picker put the same photo back
+ * (Villa Aquamarine's band, Nona's „APARTMENTS NONA”). Now it is part of isOffPagePhoto, so every slot predicate
+ * (fitsHero / fitsOpening / fitsBand / fitsContact), the gallery cut and the render gate share it.
+ */
+export function photoTextOff(v: PhotoKind | null): boolean {
+  if (!v) return false;
+  return (v.overlay?.length ?? 0) > 0 || (v.probs?.[TEXT_GRAPHIC_LABEL] ?? 0) >= TEXT_GRAPHIC_OFF_PAGE;
+}
+/** The operator-facing reason of photoTextOff, or null. */
+export function photoTextWhy(v: PhotoKind | null): string | null {
+  if (!v || !photoTextOff(v)) return null;
+  return v.overlay?.length ? `feliratos kép (${v.overlay.slice(0, 3).join(" ")})` : `feliratos kép (névgrafika, ${Math.round((v.probs?.[TEXT_GRAPHIC_LABEL] ?? 0) * 100)}%)`;
+}
+/**
+ * THE ONE LETTERING READ for a photo, generator and gate alike (11-29): the camera-watermark corners on every photo; the
+ * rotated unit-label passes (Reljic's „A2(2+2)” over a facade) only on a photo that could open the page or fill a band
+ * (fitsHero / bandScore > 0 — the facades and views the tags are painted on). Returns the verdict with the hits attached.
+ */
+export async function withLetters(v: PhotoKind | null, url: string, bytes?: Buffer): Promise<PhotoKind | null> {
+  if (!v || isOffPagePhoto(v, true)) return v;
+  const deep = fitsHero(v) || bandScore(v) > 0;
+  return withOverlay(v, await photoOverlayLabels(url, bytes, deep).catch(() => [] as string[]));
+}
+/** The verdict with the painted labels attached (photoOverlayLabels) — the predicates then see them. */
+export function withOverlay(v: PhotoKind | null, labels: readonly string[]): PhotoKind | null {
+  if (!v || !labels.length) return v;
+  return { ...v, overlay: labels };
 }
 /** Snow, night, Christmas: the page shows the place as a guest books it, not one evening / one winter
  *  (quality colleague, 11-25 and 11-26: Kőmosó's band snowy, a gallery photo at night). */
@@ -629,9 +676,11 @@ export async function photoFocusX(url: string): Promise<number | null> {
   return x;
 }
 
-/** ㉒ The painted labels of a photo (photoText.readOverlayLabels), cached on disk per URL — the hero pick asks it. */
-export async function photoOverlayLabels(url: string, bytes?: Buffer): Promise<string[]> {
-  const key = createHash("sha1").update(`labels-v1|${url}`).digest("hex");
+/** ㉒ The painted labels of a photo (photoText.readOverlayLabels), cached on disk per URL — every photo's verdict carries them (withOverlay). */
+export async function photoOverlayLabels(url: string, bytes?: Buffer, deep = true): Promise<string[]> {
+  // v2 (11-29): the camera-watermark corner pass joined the painted labels (photoText.readCameraMark); a shallow read
+  // (camera mark only) has its own key — a deep read later still runs the rotated passes.
+  const key = createHash("sha1").update(`labels-v2${deep ? "" : "-mark"}|${url}`).digest("hex");
   const file = path.join(CACHE_DIR, `${key}.json`);
   try {
     return (JSON.parse(await readFile(file, "utf8")) as { l: string[] }).l;
@@ -648,7 +697,7 @@ export async function photoOverlayLabels(url: string, bytes?: Buffer): Promise<s
       return [];
     }
   }
-  const l = await readOverlayLabels(buf).catch(() => null);
+  const l = await readOverlayLabels(buf, deep).catch(() => null);
   if (l == null) return []; // no OCR model: nothing known, nothing cached
   await mkdir(CACHE_DIR, { recursive: true });
   await writeFile(file, JSON.stringify({ l })).catch(() => undefined);

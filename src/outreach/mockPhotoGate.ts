@@ -122,12 +122,19 @@ export const MOCK_HEROFIX_LIVE_AT = "2026-11-26T22:18:00Z"; // set after the dep
 // 11-27 evening (ADR-0505 ⑱ ⑳ ㉑ ㉒, supply3): rooms block always filled (stock bedrooms), the title box never narrower than
 // its longest word, the neutral gallery title below 3 own
 // photos, a hero with painted labels steps aside — the waiting stock is re-rendered with them.
-export const MOCK_HEROFIX_STAMP = "2026-11-27-supply3";
+// 11-29 (2026-11-29-textoff1): lettering on a photo — painted labels or a name graphic — is off EVERY slot (photoKind.photoTextOff),
+// not only the hero: the not-yet-passed waiting stock is re-rendered with it (a passed plan stays, see below).
+export const MOCK_HEROFIX_STAMP = "2026-11-29-textoff1";
 // …or (owner 2026-11-27 evening, „minket csak egy dolog zavar, az a vevő”) a plan that already PASSED the render gate
 // (version ≥ 15, mockRenderGate.MIN_ACCEPTED_PASS_VERSION): a later stamp no longer re-renders a ready offer.
+// …EXCEPT a plan whose hero stands still on a moving-hero template (11-29, owner: the approval page's covers did not move —
+// the depth arm read photos[0], 257 town-picture plans got 'skip:no-photo'): the owner's rule (11-26) is a moving cover,
+// so a skipped depth arm is no ready offer — it is refreshed with the fixed arm (depthArm.renderedHeroUrl) and re-gated.
+export const STILL_HERO_ARMS: readonly string[] = ["skip:no-photo", "skip:paid", "skip:small", "skip:fetch", "skip:compute", "skip:no-model"];
 export const MOCK_CURRENT_GENERATOR_SQL = sql<boolean>`(a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz
   and (coalesce(a.inputs->>'terhatasAt', '') >= ${MOCK_HEROFIX_STAMP}
-       or (a.inputs->'renderGate'->>'verdict' = 'pass' and coalesce((a.inputs->'renderGate'->>'version')::int, 0) >= 15)))`;
+       or (a.inputs->'renderGate'->>'verdict' = 'pass' and coalesce((a.inputs->'renderGate'->>'version')::int, 0) >= 15
+           and coalesce(a.inputs->>'heroDepthArm', '') not in (${sql.join([...STILL_HERO_ARMS])}))))`;
 
 /**
  * THE OWNER'S SWITCH for the <N-photo branch (owner rule 2026-11-25 via cit5980e14c: „amíg a képtár nincs

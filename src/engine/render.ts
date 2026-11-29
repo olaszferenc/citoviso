@@ -17,7 +17,7 @@ import { localizeFonts } from "./fontScripts.js";
 import { TEMPLATES } from "./templates.js";
 import { amenityIconSvg } from "./amenityIcon.js";
 import { MODULE_SLOTS, moduleSectionGroups, wholeBandBlock } from "./moduleSections.js";
-import { copyOf, esc, firstSentence, galleryPhotos, hasOwnBedroomPhoto, roomsForMock, roomTypeName, sampleRooms, T } from "./templateKit.js";
+import { copyOf, esc, firstSentence, galleryPhotos, hasOwnBedroomPhoto, heroPhoto, roomsForMock, roomTypeName, sampleRooms, T } from "./templateKit.js";
 import { isStockPhoto, stockGallery, stockHeroBackdrop, stockUrl, styledStockLibrary } from "./stock.js";
 import { addressWithCity, addressWithoutOwnCountry } from "./displayAddress.js";
 import { withoutFilenameAlts } from "./photoCaption.js";
@@ -953,6 +953,16 @@ function withNeutralGalleryHeading(recipe: Recipe, data: SiteData): Recipe {
     return { ...s, copy: { ...rest, title: neutral } };
   });
   return changed ? { ...recipe, sections } : recipe;
+}
+
+/**
+ * THE PICTURE THE PAGE OPENS ON (11-29): the hero the templates render (templateKit.heroPhoto) after renderSite's own
+ * photo steps — stock out of `photos`, the town's picture first (withTownHero). The depth arm (generator/depthArm.ts)
+ * builds the moving cover from exactly this photo; until 11-29 it read photos[0] and every town-picture page opened still.
+ */
+export function renderedHeroUrl(data: SiteData): string | undefined {
+  const photos = data.photos.filter((p) => !isStockPhoto(p));
+  return heroPhoto(withTownHero({ ...data, photos }))?.url;
 }
 
 function withTownHero(data: SiteData): SiteData {

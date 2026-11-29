@@ -10,7 +10,7 @@
 //      render gate's own predicates (photoKind fitsOpening / fitsBand / fitsContact), so a slot the
 //      generator fills is a slot the gate passes
 
-import { bandScore, classifyPhotoUrl, fitsBand, fitsContact, fitsHero, fitsOpening, NOT_CARD_MASS, notCardMass, photoFocusX, isOffPagePhoto, isShowcase, withBestHeroFirst, withShowcaseFirst, type PhotoKind, photoOverlayLabels } from "../media/photoKind.js";
+import { bandScore, classifyPhotoUrl, fitsBand, fitsContact, fitsHero, fitsOpening, NOT_CARD_MASS, notCardMass, photoFocusX, isOffPagePhoto, isShowcase, withBestHeroFirst, withLetters, withShowcaseFirst, photoTextWhy, type PhotoKind } from "../media/photoKind.js";
 import { fingerprintAndDedupe } from "./photoHash.js";
 import { detectPhotoObjects, type DetectedObject, showsBathroomFixture, showsBed, showsPerson, showsSittingArea, showsVehicleOrAnimal } from "../media/photoObjects.js";
 import { applyHeroPin } from "./heroOverride.js";
@@ -43,16 +43,18 @@ export function slotMarks(v: PhotoKind | null, objs: readonly DetectedObject[] |
 
 const fileOf = (u: string): string => u.split(/[?#]/)[0]!.split("/").pop() ?? u;
 
-/** How many hero candidates the painted-label look (㉒) checks at most — each is three OCR runs the first time. */
-export const HERO_LABEL_TRIES = 3;
-
 export async function curateMockPhotos<T extends { url: string }>(
   input: readonly T[],
   /** The quality colleague's hero choice (lead_hero_override, owner 2026-11-25: „wow-hatás”) — it wins. */
   opts: { readonly pinnedUrl?: string | null } = {},
 ): Promise<CuratedPhotos<T & { dhash?: string }>> {
   const dd = await fingerprintAndDedupe(input);
-  const kinds = await Promise.all(dd.photos.map((p) => classifyPhotoUrl(p.url)));
+  const judged = await Promise.all(dd.photos.map((p) => classifyPhotoUrl(p.url)));
+  // ㉒ LETTERING ON EVERY PHOTO (11-29, until then the hero only — the band picker put the labelled photo back): the camera
+  // watermark and painted labels (photoKind.withLetters, the gate's own read) attached to the verdict, so isOffPagePhoto
+  // — every slot predicate and the gallery cut — sees them. One at a time (one OCR worker), cached per URL.
+  const kinds: (PhotoKind | null)[] = [];
+  for (const [i, v] of judged.entries()) kinds.push(await withLetters(v, dd.photos[i]!.url));
   // The object detector sees the DETAILS the whole-image classifier misses (11-26): a WC, a washbasin, a person.
   const objects = await Promise.all(dd.photos.map((p) => detectPhotoObjects(p.url).catch(() => null)));
   const mass = (i: number, labels: readonly string[]): number => labels.reduce((a, l) => a + (kinds[i]?.probs?.[l] ?? 0), 0);
@@ -71,17 +73,8 @@ export async function curateMockPhotos<T extends { url: string }>(
   // The colleague's pick wins — only when it passes the gate's hero rule (fitsHero: sized for the moving cover
   // 11-26 Badacsony, no person / vehicle, not dark, not a kitchen / bathroom); else the machine's hero stands.
   const pinnedAt = opts.pinnedUrl ? dd.photos.findIndex((p) => p.url === opts.pinnedUrl) : -1;
-  let heroFirst = pinnedAt >= 0 && fitsHero(heroKinds[pinnedAt] ?? null) ? applyHeroPin(machine, opts.pinnedUrl!) : machine;
+  const heroFirst = pinnedAt >= 0 && fitsHero(heroKinds[pinnedAt] ?? null) ? applyHeroPin(machine, opts.pinnedUrl!) : machine;
   const idxOf = new Map(dd.photos.map((p, i) => [p, i] as const));
-  // ㉒ LABELS PAINTED ON THE HERO (Reljic feb441b0: „A2(2+2)” tags over the facade): the next hero-fit candidate opens the
-  // page instead — up to HERO_LABEL_TRIES looks (each cached per URL); the labelled photo stays in the gallery.
-  for (let t = 0; t < HERO_LABEL_TRIES && heroFirst.length > 1; t++) {
-    const hero = heroFirst[0]!;
-    if (!(await photoOverlayLabels(hero.url).catch(() => [] as string[])).length) break;
-    const next = heroFirst.slice(1).find((p) => fitsHero(heroKinds[idxOf.get(p)!] ?? null));
-    if (!next) break;
-    heroFirst = [next, ...heroFirst.filter((p) => p !== next)];
-  }
   const kept = heroFirst.filter((p, at) => {
     const i = idxOf.get(p)!;
     return !isOffPagePhoto(kinds[i] ?? null, at === 0) && !detailOff(i);
@@ -125,7 +118,7 @@ export async function curateMockPhotos<T extends { url: string }>(
   return {
     photos: curated,
     duplicates: dd.dropped.map((p) => fileOf(p.url)),
-    offPage: dd.photos.filter((_, i) => !keep.includes(i)).map((p) => `${fileOf(p.url)} (${detailOff(dd.photos.indexOf(p)) ? "tárgy: ember/WC/mosdó" : (kinds[dd.photos.indexOf(p)]?.label ?? "?")})`),
+    offPage: dd.photos.filter((_, i) => !keep.includes(i)).map((p) => `${fileOf(p.url)} (${detailOff(dd.photos.indexOf(p)) ? "tárgy: ember/WC/mosdó" : (photoTextWhy(kinds[dd.photos.indexOf(p)] ?? null) ?? kinds[dd.photos.indexOf(p)]?.label ?? "?")})`),
     heroMoved: curated[0]?.url !== dd.photos.find((_, i) => !isOffPagePhoto(kinds[i] ?? null, false) && !detailOff(i))?.url,
   };
 }

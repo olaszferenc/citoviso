@@ -10,7 +10,7 @@
 // generator reads the finished set (coordinator 2026-11-26).
 
 import type { TownPhoto } from "../engine/recipe.js";
-import { classifyPhotoUrl, outsideScore } from "../media/photoKind.js";
+import { classifyPhotoUrl, outsideScore, photoOverlayLabels } from "../media/photoKind.js";
 import { isCurrentPick, leadSlotInTown, readTownPhotoSet, shareTownSet } from "../media/townPhotoSet.js";
 import type { TownStyle } from "../media/townPick.js";
 
@@ -56,6 +56,16 @@ export async function townPhotosForMock(input: {
     return null;
   }
   if (!set || !isCurrentPick(set) || (!set.heroes.length && !set.gallery.length)) return null;
+  // THE LETTERING RULE ON THE TOWN'S PICTURES TOO (11-29, Villa Naranca: „Samsung 64 MP Camera · Marko Galić” on two
+  // Wikimedia pictures, the gallery's first large photo): a picture with a camera watermark or painted labels
+  // (photoKind.photoOverlayLabels — the reader the lodging's own photos pass) leaves the set before it is shared.
+  const lettered = async (u: string): Promise<boolean> => (await photoOverlayLabels(u).catch(() => [] as string[])).length > 0;
+  const heroes = [];
+  for (const h of set.heroes) if (!(await lettered(h.url))) heroes.push(h);
+  const galleryPicks = [];
+  for (const g of set.gallery) if (!(await lettered(g.url))) galleryPicks.push(g);
+  set = { ...set, heroes, gallery: galleryPicks };
+  if (!set.heroes.length && !set.gallery.length) return null;
   const slot = await leadSlotInTown(input.leadId, country, city);
   const shared = shareTownSet(set, slot);
 

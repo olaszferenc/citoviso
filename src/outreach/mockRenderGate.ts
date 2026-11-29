@@ -38,6 +38,7 @@ import { sql } from "kysely";
 import { chromium, type Browser, type BrowserContext } from "playwright-core";
 import sharp from "sharp";
 import { config } from "../config.js";
+import { DEPTH_TEMPLATES } from "../generator/depthArm.js";
 import { db } from "../db/client.js";
 import { countryConfigSync, countryOfLead } from "../country.js";
 import { isSamePicture, sizelessPhotoKey } from "../engine/samePicture.js";
@@ -46,7 +47,7 @@ import { dHashFromBuffer } from "../generator/photoHash.js";
 import { readCachedScores, photoUrlKey } from "../generator/heroPick.js";
 import { PORTAL_USER_AGENT } from "../scraper/sources/portals/politeness.js";
 import { acquireRenderSlot } from "./heroShot.js";
-import { classifyPhotoBuffer, fitsBand, fitsContact, fitsHero, fitsOpening, isOffPagePhoto, isRoomHero, photoKindAvailable, photoOverlayLabels } from "../media/photoKind.js";
+import { classifyPhotoBuffer, fitsBand, fitsContact, fitsHero, fitsOpening, isOffPagePhoto, isRoomHero, photoKindAvailable, photoOverlayLabels, photoTextOff, photoTextWhy, withLetters, type PhotoKind } from "../media/photoKind.js";
 import { createPhotoCache } from "./photoCache.js";
 import { stockUrl } from "../engine/stock.js";
 import { judgeTownPicture } from "../media/townPick.js";
@@ -61,7 +62,9 @@ import { headingKey } from "../text/headingKey.js";
 // 18 (11-27, ADR-0503 „Feltöltés elhagyás helyett”): the dim phone first screen, a room hero with an outside alternative,
 // the hero title on its picture, the empty map box, a band caption that is no sentence.
 // 19 (11-27, ADR-0505 ㉒): a hero with painted labels („A2(2+2)”).
-export const RENDER_GATE_VERSION = 19;
+// 20 (11-29): the lettering rule on EVERY photo slot (photoKind.photoTextOff: painted labels, a name graphic); a still
+//    hero on a moving-hero template (depthArm.DEPTH_TEMPLATES).
+export const RENDER_GATE_VERSION = 20;
 /**
  * The tallest ink-free vertical run a phone page may have (CSS px at 390). Above it a whole band rendered empty
  * (a background that never painted, a section whose content is missing — the §B no-JS empty-band case). The
@@ -478,6 +481,8 @@ export async function auditMockFile(
      * behind the process-wide render slot, as before.
      */
     readonly browser?: Browser;
+    /** The plan's template carries the moving hero (depthArm.DEPTH_TEMPLATES, depth switch on): a still hero fails. */
+    readonly depthTemplate?: boolean;
   } = {},
 ): Promise<Omit<RenderGateResult, "mtime" | "at" | "version">> {
   const isTown = (u: string): boolean => (town.hero != null && sizelessPhotoKey(u) === sizelessPhotoKey(town.hero)) || town.gallery.some((g) => sizelessPhotoKey(g) === sizelessPhotoKey(u));
@@ -814,29 +819,30 @@ export async function auditMockFile(
       // The TOWN's picture opens the page (plan kepnelkuli-hero, ADR-0479): re-judged with the very rule
       // that picked it (media/townPick.ts) — a vehicle, an interior, a road, a dusk field never opens.
       const tv = await judgeTownPicture(await townJudgeBytes(heroUrl, heroBytes), town.heroTier ?? "town", true);
-      if (!tv) findings.push({ code: "render", detail: "a településkép-szabály nem futtatható — ellenőrizetlen nyitókép nem mehet ki" });
+      const marks = await photoOverlayLabels(heroUrl, heroBytes).catch(() => [] as string[]);
+      if (marks.length) findings.push({ code: "subject", detail: `feliratos település-nyitókép (${marks.slice(0, 2).join(" ")}): ${fileOf(heroUrl)}`, url: heroUrl });
+      else if (!tv) findings.push({ code: "render", detail: "a településkép-szabály nem futtatható — ellenőrizetlen nyitókép nem mehet ki" });
       else if (!tv.ok) findings.push({ code: "subject", detail: `a település-nyitókép elbukik a szabályon (${tv.reason}): ${fileOf(heroUrl)}`, url: heroUrl });
     } else if (heroUrl && stockUrl(heroUrl)) {
       findings.push({ code: "stock", detail: `mintakép a nyitóképen: ${fileOf(heroUrl)}`, url: heroUrl });
     } else if (heroUrl && heroBytes) {
-      const hv = await classifyPhotoBuffer(heroBytes);
+      const hv = await judgePhoto(heroUrl, heroBytes);
       // The HARD no-gos only (kitchen, bathroom, non-lodging, person, vehicle, dark): which of the fit photos is the
       // wow is the quality colleague's pick (qa-review heroes, isHeroCandidate) — the gate must not overrule it
       // with the machine pick's score floor (11-26, BaBo: the chosen geranium terrace was blocked as „not a hero”).
       // 11-27: photoKind.fitsHero — the very predicate the generator's hero pick and the colleague's pin pass.
-      const labels = fitsHero(hv) ? await photoOverlayLabels(heroUrl, heroBytes).catch(() => [] as string[]) : [];
-      if (!fitsHero(hv)) {
+      // 11-29: the lettering rule (photoKind.photoTextOff — painted labels, a name graphic) is inside fitsHero; named first.
+      if (photoTextOff(hv)) {
+        findings.push({ code: "subject", detail: `feliratos nyitókép (${photoTextWhy(hv)}): ${fileOf(heroUrl)}`, url: heroUrl });
+      } else if (!fitsHero(hv)) {
         findings.push({ code: "subject", detail: `a nyitókép nem való nyitóképnek (${hv?.label ?? "nincs ítélet"}): ${fileOf(heroUrl)}`, url: heroUrl });
-      } else if (labels.length) {
-        // ㉒ painted labels on the hero („A2(2+2)”) — named, the retry puts the next candidate first
-        findings.push({ code: "subject", detail: `feliratos nyitókép (${labels.slice(0, 3).join(" ")}): ${fileOf(heroUrl)}`, url: heroUrl });
       } else if (isRoomHero(hv)) {
         // ADR-0503 ⑫: a room opens the page while the page itself shows an outside / view picture the hero rule accepts
         // — named, so the retry puts that one first (photoKind.withBestHeroFirst makes the same choice at generation).
         const others = [...new Set(slots.map((sl) => sl.u))].filter((u) => u !== heroUrl && !isTown(u) && !stockUrl(u));
         for (const u of others.slice(0, 12)) {
           const b = bodies.get(u);
-          const v = b ? await classifyPhotoBuffer(b).catch(() => null) : null;
+          const v = b ? await judgePhoto(u, b).catch(() => null) : null;
           if (fitsHero(v) && !isRoomHero(v)) {
             findings.push({ code: "subject", detail: `beltéri kép a nyitóképen, pedig van kültéri / kilátásos (${fileOf(u)}): ${fileOf(heroUrl)}`, url: heroUrl });
             break;
@@ -853,6 +859,13 @@ export async function auditMockFile(
     // bathtub there opens the page just as a bathtub hero would (Pirkadat, Mia). Read from the page
     // itself (the intro's SHOTS list, the leaf <img>), judged with the same local classifier.
     const html = await readFile(mockAbs, "utf8").catch(() => "");
+    // A STILL HERO ON A MOVING-HERO TEMPLATE (owner rule 11-26: the moving cover is a must; 11-29 the approval page:
+    // 259 of 623 plans opened still — the depth arm read photos[0], not the town picture the page shows). The page's
+    // hero photo carries no depth layer → named with its URL: the retry puts the next picture first (a Places / small
+    // cover cannot move, an own photo or the town's next picture can); without one the plan never reaches the owner.
+    if (opts.depthTemplate && heroUrl && !/\bdata-cit-depth="/.test(html)) {
+      findings.push({ code: "subject", detail: `mozdulatlan nyitókép mozgó nyitóképes sablonon: ${fileOf(heroUrl)}`, url: heroUrl });
+    }
     // Each picture with the SLOT it fills (11-27): every slot is judged with its own photoKind predicate — the very
     // function the generator filled it with (photoCurate okOpening / okBand / okContact → templateKit.fitsSlot).
     const opening = new Set<string>();
@@ -904,12 +917,17 @@ export async function auditMockFile(
       if (isTown(u)) {
         // A town page's band shows the town's LOCAL picture (templateKit.allotPhotos): the town rule judges it.
         const tv = await judgeTownPicture(await townJudgeBytes(u, b));
-        if (tv && !tv.ok) findings.push({ code: "subject", detail: `a sávban lévő helyi kép elbukik a településkép-szabályon (${tv.reason}): ${fileOf(u)}`, url: u });
+        const marks = await photoOverlayLabels(u, b).catch(() => [] as string[]);
+        if (marks.length) findings.push({ code: "subject", detail: `feliratos helyi kép a sávban (${marks.slice(0, 2).join(" ")}): ${fileOf(u)}`, url: u });
+        else if (tv && !tv.ok) findings.push({ code: "subject", detail: `a sávban lévő helyi kép elbukik a településkép-szabályon (${tv.reason}): ${fileOf(u)}`, url: u });
         continue;
       }
-      const v = await classifyPhotoBuffer(b);
+      const v = await judgePhoto(u, b);
       const label = v?.label ?? "nincs ítélet";
-      if (!fitsOpening(v)) {
+      if (photoTextOff(v)) {
+        // the lettering rule, the same predicate on every slot (photoKind.photoTextOff, 11-29)
+        findings.push({ code: "subject", detail: `${photoTextWhy(v)} a nyitásban / sávban / kapcsolat-képen: ${fileOf(u)}`, url: u });
+      } else if (!fitsOpening(v)) {
         findings.push({ code: "subject", detail: `a nyitásban / sávban / kapcsolat-képen nem odavaló kép (${label}): ${fileOf(u)}`, url: u });
       } else if (bands.has(u) && !fitsBand(v)) {
         // A band is a screen of its own: a close-up, a dark shot or a thing instead of a place fails (11-25).
@@ -925,14 +943,18 @@ export async function auditMockFile(
         // A local picture of the town (gallery) is a sight by design: the town rule judges it.
         if (u === heroUrl) continue;
         const tv = await judgeTownPicture(await townJudgeBytes(u, b));
-        if (tv && !tv.ok) findings.push({ code: "subject", detail: `a helyi kép elbukik a településkép-szabályon (${tv.reason}): ${fileOf(u)}`, url: u });
+        const marks = await photoOverlayLabels(u, b).catch(() => [] as string[]);
+        if (marks.length) findings.push({ code: "subject", detail: `feliratos helyi kép (${marks.slice(0, 2).join(" ")}): ${fileOf(u)}`, url: u });
+        else if (tv && !tv.ok) findings.push({ code: "subject", detail: `a helyi kép elbukik a településkép-szabályon (${tv.reason}): ${fileOf(u)}`, url: u });
         continue;
       }
-      const v = await classifyPhotoBuffer(b);
+      const v = await judgePhoto(u, b);
       if (isOffPagePhoto(v, u === heroUrl)) {
         findings.push({
           code: "subject",
-          detail: v!.why
+          detail: photoTextWhy(v)
+            ? `${photoTextWhy(v)}: ${fileOf(u)}`
+            : v!.why
             ? `${v!.why}: ${fileOf(u)}`
             : `nem szállás-kép (${v!.label}, ${Math.round(Math.max(v!.never, v!.sight) * 100)}%): ${fileOf(u)}`,
         });
@@ -969,6 +991,14 @@ export async function auditMockFile(
   for (const u of broken) findings.push({ code: "broken", detail: `nem töltődik be: ${fileOf(u)}`, url: u });
 
   return { verdict: findings.length ? "fail" : "pass", findings, slots: slots.length };
+}
+
+/**
+ * A page photo's verdict as the generator sees it (photoCurate): the classifier's, with the painted labels attached
+ * (photoKind.withOverlay) — so the lettering rule judges every slot here exactly as it filled them (11-29).
+ */
+async function judgePhoto(url: string, bytes: Buffer): Promise<PhotoKind | null> {
+  return withLetters(await classifyPhotoBuffer(bytes), url, bytes);
 }
 
 /** The cached verdict if it belongs to the current file and rule version. */
@@ -1029,7 +1059,8 @@ export async function renderGateFor(artifactId: string, opts: { readonly browser
       gallery: (sd?.townGallery ?? []).map((t) => t.url).filter((u): u is string => typeof u === "string"),
       notTown: townHeroRefusalsOf(a.inputs),
     };
-    const r = await auditMockFile(mockAbs, town, { stockOk, proper, ...(opts.browser ? { browser: opts.browser } : {}) });
+    const depthTemplate = config.depthHero === "all" && DEPTH_TEMPLATES.has(planTemplateOf(a.inputs) ?? "");
+    const r = await auditMockFile(mockAbs, town, { stockOk, proper, depthTemplate, ...(opts.browser ? { browser: opts.browser } : {}) });
     result = { version: RENDER_GATE_VERSION, mtime, at: now, ...r, ...(stockOk ? {} : { stockOk }), townHeroRule: 1 };
   } catch (e) {
     // Not stored: a crashed browser is our gap, the next send attempt renders again.
@@ -1048,6 +1079,13 @@ export async function renderGateFor(artifactId: string, opts: { readonly browser
     .where("id", "=", artifactId)
     .execute();
   return result;
+}
+
+/** The template a stored plan was rendered with (inputs.recipe.template, older rows inputs.template). */
+export function planTemplateOf(inputs: unknown): string | null {
+  const i = (inputs ?? {}) as { recipe?: { template?: unknown }; template?: unknown };
+  const t = i.recipe?.template ?? i.template;
+  return typeof t === "string" ? t : null;
 }
 
 /** One-line Hungarian reason for the send log / dispatch note. */

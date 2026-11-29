@@ -185,14 +185,18 @@ async function readCornerStamp(buf: Buffer): Promise<string | null> {
  * LABELS PAINTED ONTO A PHOTO (ADR-0505 ㉒, Reljic feb441b0: rotated tags „A2(2+2)”, „A5(2+1)” over the facade). They are
  * tilted, so the horizontal pass reads nothing; read again turned ±28° at 2000 px. A label is a unit / bed-configuration
  * token: digit + digit („2+2”) or a capital with digits before a bracket („A2(”), read with ≥ 60 confidence.
- * Measured 11-27: Reljic caught at +28°, 60 live heroes 0 false alarms. Used for the HERO only (three OCR runs).
+ * Measured 11-27: Reljic caught at +28°, 60 live heroes 0 false alarms. Since 11-29 read for every photo (photoKind.withOverlay → isOffPagePhoto: off every slot), cached per URL.
  */
 const LABEL_TOKEN = /\d\s?\+\s?\d|^[A-Z]\d{1,2}\(/;
-export async function readOverlayLabels(buf: Buffer): Promise<string[] | null> {
+export async function readOverlayLabels(buf: Buffer, deep = true): Promise<string[] | null> {
   if (!photoTextAvailable()) return null;
   busy++;
   try {
     const worker = await getWorker();
+    const mark = await readCameraMark(buf, worker);
+    if (mark) return [mark];
+    // the rotated label passes (three 2000 px reads, 10–70 s on a loaded box) only where unit tags are painted: deep
+    if (!deep) return [];
     const hits: string[] = [];
     for (const deg of [0, 28, -28]) {
       let png: Buffer;
@@ -213,4 +217,50 @@ export async function readOverlayLabels(buf: Buffer): Promise<string[] | null> {
     busy--;
     armIdle();
   }
+}
+
+/**
+ * A PHONE'S CAMERA WATERMARK (coordinator 11-29, Villa Naranca: „Samsung 64 MP Camera · Marko Galić” in the bottom-left
+ * corner of two Wikimedia town pictures, the gallery's first large photo). Small, white, low-contrast over a scene: the
+ * whole-picture pass reads nothing. Each bottom corner (half the width × a quarter of the height) is masked to its
+ * near-white, unsaturated pixels (the watermark's ink), enlarged 3× and read. Measured 11-29: both Naranca marks read
+ * („Samsung 64 MP Camera”), the 9 plain photos of the same look-through (sea, pool, rooms, a hedge) gave no match.
+ */
+export const CAMERA_MARK = /\b\d{2,3}\s?MP\b|\bC[ao]m[eo]ra\b|\bshot\s?on\b|\b(?:quad|triple|dual)\s?cam|\bleica\b|\bhasselblad\b|\bzeiss\b/i;
+/** The share of a corner the watermark pass reads, and the ink threshold (max RGB) / saturation ceiling. */
+const MARK_W = 0.5;
+const MARK_H = 0.25;
+const MARK_INK = 200;
+const MARK_SAT = 40;
+async function readCameraMark(buf: Buffer, worker: Worker): Promise<string | null> {
+  let img: { data: Buffer; info: { width: number; height: number; channels: number } };
+  try {
+    img = await sharp(buf).rotate().resize({ width: READ_WIDTH }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  } catch {
+    return null;
+  }
+  const { width: W, height: H, channels: C } = img.info;
+  const cw = Math.round(W * MARK_W);
+  const ch = Math.round(H * MARK_H);
+  for (const x0 of [0, W - cw]) {
+    const y0 = H - ch;
+    const out = Buffer.alloc(cw * ch);
+    for (let y = 0; y < ch; y++) {
+      for (let x = 0; x < cw; x++) {
+        const i = ((y0 + y) * W + (x0 + x)) * C;
+        const r = img.data[i]!, g = img.data[i + 1]!, b = img.data[i + 2]!;
+        const mx = Math.max(r, g, b);
+        out[y * cw + x] = mx >= MARK_INK && mx - Math.min(r, g, b) < MARK_SAT ? 0 : 255;
+      }
+    }
+    const png = await sharp(out, { raw: { width: cw, height: ch, channels: 1 } }).resize({ width: cw * 3 }).png().toBuffer();
+    const text = ((await worker.recognize(png)).data.text ?? "").replace(/\s+/g, " ");
+    const hit = CAMERA_MARK.exec(text);
+    if (hit) {
+      // the words around the hit, for the operator log („Samsung 64 MP Camera”)
+      const at = hit.index;
+      return text.slice(Math.max(0, at - 12), at + hit[0].length + 10).trim();
+    }
+  }
+  return null;
 }
