@@ -167,7 +167,11 @@ van kapcsolva (az a saját számlázási adatainkat írná ide); a biztos védel
 - az **ország** mezőbe kétbetűs kód kell (például HU); a „Magyarország” és a „Hungary” alakot a
   rendszer magától HU-ra alakítja;
 - az **e-mail-címek** mindegyike érvényes cím legyen, és ugyanaz a postafiók csak egyszer
-  szerepelhet (a kis- és nagybetű, valamint a `+` utáni címke nem számít).
+  szerepelhet (a kis- és nagybetű, valamint a `+` utáni címke nem számít). Nem menthető olyan cím,
+  amely nem a szállás saját postafiókja: foglaló- vagy hirdetési portál címe, tourinform, no-reply,
+  panaszkezelő, adatvédelmi, visszaélés-bejelentő vagy minta-cím — ilyenkor a piros sávban
+  „Nem menthető: …” áll. Keresd meg a szállás saját címét, vagy hagyd üresen a mezőt, mert a levél
+  a portálhoz menne, nem a szállásadóhoz.
 
 Ha bármelyik mező hibás, **semmi nem mentődik** — a többi mezőbe írt változtatás sem (például a
 tulaj-bemutatkozás) —, és a lap tetején piros sáv jelenik meg, „Nem mentettem:” kezdettel, utána

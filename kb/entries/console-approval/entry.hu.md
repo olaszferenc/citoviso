@@ -4,14 +4,14 @@ title: Jóváhagyás — mehet-e ki a megkeresés, és hol
 audience: operator
 category: lead-path
 anchors: console.approval
-updated: 2026-11-27
+updated: 2026-11-29
 ---
 
 A **„Jóváhagyás”** lapon döntöd el, hogy egy megkeresés kimehet-e a leadnek. A listán csak az a lead
 jelenik meg, amelyiknek **mindkét terve** végigment a teljes láncon: a mostani generátorral készült
 (a folyamat a régebbieket magától újragenerálja), legalább 5 saját fotója van, és a gépi ellenőrzésen
 (a render-kapun) átment, és van e-mail-címe. E-mail-cím nélküli lead nem kerül ide, mert levelet nem
-kaphat; ha később kerül hozzá e-mail-cím, magától visszalép. A minőségi kolléga jóváhagyása nem feltétel; ha viszont ő egy változatot
+kaphat; ha később kerül hozzá e-mail-cím, magától visszalép. Akkor sem kerül ide, ha az e-mail-címe nem a szállásé: egy foglaló- vagy hirdetési portál címe, tourinform, no-reply, panaszkezelő, adatvédelmi vagy minta-cím; és akkor sem, ha ugyanez a cím egy másik leadnél is szerepel, és a kettőt a **Duplikátumok** lapon nem jelölted azonos tulajdonosúnak. Ilyen címre a levél a portálhoz vagy a szomszéd szálláshoz menne. Javítsd a címet a lead **Adatok** fülén, a **Begyűjtött adatok** panelen, vagy jelöld a két leadet azonos tulajdonosúnak; a lead ezután magától visszakerül ide. A minőségi kolléga jóváhagyása nem feltétel; ha viszont ő egy változatot
 rossznak ítélt, az addig nem kerül ide, amíg újra nem készül. Második terv nélkül
 megkeresés nem megy ki. Ami ezek közül bármelyiken elakadt, az nem kerül ide, és a menüben látható
 szám sem számolja. Megkeresés csak a te jóváhagyásod után megy ki. Hogy egy országban a te

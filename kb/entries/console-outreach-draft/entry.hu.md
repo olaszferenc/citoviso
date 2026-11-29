@@ -4,7 +4,7 @@ title: Megkeresés-piszkozat — a jogszerűségi kapu, a küldés és a mérés
 audience: operator
 category: lead-path
 anchors: console.outreach_draft
-updated: 2026-10-14
+updated: 2026-11-29
 ---
 
 A **„Megkeresés-piszkozat”** képernyőn dől el, hogy egy megkeresés kimehet-e, és innen megy is ki —
@@ -37,7 +37,8 @@ A lap legfelső sora **azt** mondja meg, amit tudni akarsz. **Három** válasza 
    A sor megnevezi a másik szállást. Ha a kettőnek tényleg ugyanaz a tulajdonosa, jelöld
    így a **Duplikátumok** lapon, és a küldés feloldódik; ha nem, javítsd a lead
    elérhetőségét. Ha a cím sok szálláson szerepel, az egy közvetítő vagy iroda címe —
-   azt a lead saját elérhetőségére kell cserélni.
+   azt a lead saját elérhetőségére kell cserélni. Akkor is megáll, ha a cím nem a szállásé
+   (foglaló- vagy hirdetési portál, tourinform, panaszkezelő, adatvédelmi vagy minta-cím).
 
 Ez a sor ugyanazt futtatja le, amit a küldés-gomb — tehát amit itt olvasol, azt fogja a
 gomb is tenni.
