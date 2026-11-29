@@ -47,7 +47,7 @@ export interface TenantModule {
    */
   readonly hidden?: boolean;
   /**
-   * ADR-XXXX (7 napos modul-kipróbálás): on BY A TRY through this day ('YYYY-MM-DD', Budapest —
+   * ADR-0515 (7 napos modul-kipróbálás): on BY A TRY through this day ('YYYY-MM-DD', Budapest —
    * the try ends at that day's last instant) — not bought,
    * never on an invoice (isBilledModule), switched off by the hourly tick unless kept.
    * Optional for hand-made fixtures; absent = not a try.
@@ -82,12 +82,12 @@ export interface TenantModuleView {
    */
   readonly syncPortals?: readonly string[];
   /**
-   * ADR-XXXX: every module this tenant has EVER tried (module_try) — a module is tried once.
+   * ADR-0515: every module this tenant has EVER tried (module_try) — a module is tried once.
    * Optional for hand-made fixtures; absent = none tried.
    */
   readonly triedIds?: readonly string[];
   /**
-   * ADR-XXXX (Modulok és díjak „B” §1/§3): the three packages as the tenant's region prices them —
+   * ADR-0515 (Modulok és díjak „B” §1/§3): the three packages as the tenant's region prices them —
    * lowest first. Optional for hand-made fixtures; absent = no package ladder, no package name.
    */
   readonly packages?: readonly PackageTierView[];
@@ -301,7 +301,7 @@ export async function getTenantModules(
     .select(["module", "active", "cancel_at_period_end", "awaiting_first_charge", "trial_grant", "hidden_at", "try_until"])
     .where("tenant_id", "=", tenantId)
     .execute();
-  // ADR-XXXX: modules on by a 7-day try — keyed to their last day (Budapest).
+  // ADR-0515: modules on by a 7-day try — keyed to their last day (Budapest).
   const tryUntilOf = new Map(
     rows
       .filter((r) => r.active && r.try_until)

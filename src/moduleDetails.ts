@@ -1,4 +1,4 @@
-// ADR-XXXX (Modulok és díjak „B”, approved plan assets/design-refs/tenant-admin/modulok-dijak §4):
+// ADR-0515 (Modulok és díjak „B”, approved plan assets/design-refs/tenant-admin/modulok-dijak §4):
 // the inline „Részletek” of a buyable module — WHAT the owner gets, WHAT they must set up, and
 // roughly how long that takes. The owner (2026-11-29): „Nincs leírás konkrétan … semmi.”
 //

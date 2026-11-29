@@ -1151,11 +1151,11 @@ export interface ModuleAppliedFlash {
    * than pointing at nothing.
    */
   readonly payFailedUrl?: string | null;
-  /** ADR-XXXX: a 7-day module try just started — these modules are on (with their requirements). */
+  /** ADR-0515: a 7-day module try just started — these modules are on (with their requirements). */
   readonly tryStarted?: string[];
-  /** ADR-XXXX: „Kikapcsolom most” — these tried modules went off, nothing charged. */
+  /** ADR-0515: „Kikapcsolom most” — these tried modules went off, nothing charged. */
   readonly tryStopped?: string[];
-  /** ADR-XXXX: the try was refused, and why (closed list — see moduleTry.ts). */
+  /** ADR-0515: the try was refused, and why (closed list — see moduleTry.ts). */
   readonly tryRefused?: { readonly reason: string; readonly module: string | null };
 }
 
@@ -1439,7 +1439,7 @@ function visibilityNotice(
   );
 }
 
-  // ADR-XXXX: the period switch (§2), the ladder tabs and „Erre váltok” (§3), and the texts that
+  // ADR-0515: the period switch (§2), the ladder tabs and „Erre váltok” (§3), and the texts that
   // follow a module checkbox from another row (owned extras, the detail's buy button).
   // ⛔ „Erre váltok” only TICKS the cart's boxes and fires their change event — the cart, its
   // dependency rules and its confirmation decide (§8); nothing is bought or cancelled here.
@@ -1483,7 +1483,7 @@ function overviewScript(currency: string, lang: string, withCart = true): string
 }
 
 /**
- * ADR-XXXX §7 (approved plan modulok-dijak, „Próba alatt”): the same page as the subscriber's —
+ * ADR-0515 §7 (approved plan modulok-dijak, „Próba alatt”): the same page as the subscriber's —
  * what it will cost AFTER the trial. Until now this tab printed no price at all, and the only
  * way on was the external configurator. Now: the package ladder with „Ezt választom”, a tick for
  * each module on top of it, and a bottom bar „A próba után: … · <összeg>” whose „Megrendelem”
@@ -1693,7 +1693,7 @@ function trialModulesTab(
         `</li>`,
     )
     .join("");
-  // ADR-XXXX §7: the cost after the trial and the package choice come first.
+  // ADR-0515 §7: the cost after the trial and the package choice come first.
   const plan = trialPlanBlock(mv, t, lang);
   return (
     plan +
@@ -2061,7 +2061,7 @@ function renewalNote(
   );
 }
 
-// ── ADR-XXXX · approved plan assets/design-refs/tenant-admin/modulok-dijak („B · Csomag-lépcső”) ──
+// ── ADR-0515 · approved plan assets/design-refs/tenant-admin/modulok-dijak („B · Csomag-lépcső”) ──
 //
 // The owner after testing the Croatian line (2026-11-29): for the tenant it was „teljesen
 // átláthatatlan, hogy mi van megvéve, mi nincs megvéve, mi mennyibe kerül”. Measured: the paid
@@ -2784,7 +2784,7 @@ export function modulesSection(
       `</div>`;
   }
 
-  // ── ADR-XXXX §6: the 7-day try — what just happened, said where the owner looks ──
+  // ── ADR-0515 §6: the 7-day try — what just happened, said where the owner looks ──
   if (applied?.tryStarted?.length) {
     const ids = applied.tryStarted;
     const until = mv.modules.find((m) => m.id === ids[0])?.tryUntil ?? null;
@@ -2918,7 +2918,7 @@ export function modulesSection(
    */
   let plainActive = 0;
   const mineRows = mv.modules
-    // ADR-XXXX: a module on by a 7-day try is not owned — it lives in the extras list below.
+    // ADR-0515: a module on by a 7-day try is not owned — it lives in the extras list below.
     .filter((m) => m.active && !m.tryUntil)
     .map((m) => {
       const replacedBy = m.supersededBy
@@ -3229,7 +3229,7 @@ export function modulesSection(
     (sub ? sumBar : "") +
     `</section>`;
 
-  // ② ADR-XXXX §4 — „A csomagon kívül megvásárolható modulok” (approved plan
+  // ② ADR-0515 §4 — „A csomagon kívül megvásárolható modulok” (approved plan
   // assets/design-refs/tenant-admin/modulok-dijak). Until now the shop was a wall of thumbnail
   // cards with a switch and a price chip — the owner: „nem tudja kipróbálni, megnézni, hogy mit
   // vásárol meg. Nincs leírás konkrétan, nincs tesztelési lehetőség, semmi.” Now one row per
@@ -3470,7 +3470,7 @@ export function modulesSection(
   // azt alább"), and after an ALL-IN purchase it disappeared without a trace
   // (Elek FK-002 H1). No stock left → honest empty state.
   const shopCard =
-    // ADR-XXXX §4: the title word for word; ONLY the header is highlighted (owner round 3:
+    // ADR-0515 §4: the title word for word; ONLY the header is highlighted (owner round 3:
     // „csak a fejlécet akartam kiemelni”) — rows, frame and background stay neutral.
     `<section class="adm-card adm-extcard" id="adm-extras">` +
     `<div class="adm-ext__head"><h2>${T(lang, "A csomagon kívül megvásárolható modulok")}</h2>${helpLink("admin.modules", lang)}` +
@@ -3520,7 +3520,7 @@ export function modulesSection(
         `</div>`
       : "";
 
-  // ADR-XXXX: the extras follow the package ladder directly (approved plan); the owned-module
+  // ADR-0515: the extras follow the package ladder directly (approved plan); the owned-module
   // work surface (settings, visibility, cancel) comes after them.
   const blocks = shopCard + mineCard + mandateDialog;
 
@@ -3605,7 +3605,7 @@ export function modulesSection(
   const previewOverlay =
     `<div class="adm-pv" id="adm-pv" hidden>` +
     `<div class="adm-pv__bar">` +
-    // ADR-XXXX §5: the bar says WHICH module, at WHAT price, and carries the two decisions —
+    // ADR-0515 §5: the bar says WHICH module, at WHAT price, and carries the two decisions —
     // „Megrendelem — most X” (into the cart, confirmed there) and „Kipróbálom 7 napig ingyen”.
     `<button type="button" class="adm-pv__back" data-pvx="1">${ic("back", 14)}<span>${T(lang, "Vissza a modulokhoz")}</span></button>` +
     `<span class="adm-pv__ttl" id="adm-pv-ttl"></span>` +
@@ -3932,7 +3932,7 @@ export function modulesSection(
     `var OWNED=${jsonForScript(Object.fromEntries(mv.modules.map((m) => [m.id, m.active])))};` +
     `var LABEL=${jsonForScript(Object.fromEntries(mv.modules.map((m) => [m.id, T(lang, m.label)])))};` +
     `var PRICE=${jsonForScript(Object.fromEntries(mv.modules.map((m) => [m.id, m.spine ? 0 : m.priceMonthly])))};` +
-    // ADR-XXXX §5/§6: owned = bought (a try is not), the first charge per module (the detail's
+    // ADR-0515 §5/§6: owned = bought (a try is not), the first charge per module (the detail's
     // figure), who may start a try, and the running tries' „Kipróbálja — …-ig”.
     `OWNED=${jsonForScript(Object.fromEntries(mv.modules.map((m) => [m.id, m.active && !m.tryUntil && !m.trialGrant])))};` +
     `var FIRST=${jsonForScript(pvFirst)};var TRYOK=${jsonForScript(pvTryOk)};var TRYING=${jsonForScript(pvTrying)};` +
@@ -4057,7 +4057,7 @@ export function modulesSection(
   // The cancel/resume forms live OUTSIDE the module form (nested forms are invalid).
   const dangerForms =
     `<form id="adm-visform" method="POST" action="/admin/module-visibility"></form>` +
-    // ADR-XXXX §6: the 7-day try (start / „Kikapcsolom most”) — its buttons live inside the
+    // ADR-0515 §6: the 7-day try (start / „Kikapcsolom most”) — its buttons live inside the
     // module form and point here with form="adm-try", never nested.
     `<form id="adm-try" method="POST" action="/admin/modules/try"></form>` +
     `<form id="adm-sub-cancel" method="POST" action="/admin/subscription/cancel"></form>` +
@@ -4067,7 +4067,7 @@ export function modulesSection(
       : "");
 
   const overviewJs = overviewScript(viewCurrency(mv.currency ?? sub?.currency), lang);
-  // ADR-XXXX (approved plan modulok-dijak): the money answer FIRST — the period bar, the fee in
+  // ADR-0515 (approved plan modulok-dijak): the money answer FIRST — the period bar, the fee in
   // one number with the package name, the package ladder. Not under a freeze: that page is about
   // the debt (freeze-state-v2 ①), and the shop is shut anyway.
   const overview =

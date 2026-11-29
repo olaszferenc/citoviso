@@ -4858,7 +4858,7 @@ async function handle(
           freeDaysLeft: Math.max(0, trialDaysLeft(new Date(), new Date(ft.trial_until as unknown as string))),
           hadOffer: !!ft.offer_id,
           // K1 (Elek 10-11): the package the trial ran on is the preselection — not the largest.
-          // ADR-XXXX §7: unless the trialist chose one on the admin's Modulok tab (?pkg=), and the
+          // ADR-0515 §7: unless the trialist chose one on the admin's Modulok tab (?pkg=), and the
           // modules picked on top of it (?mods=) — both whitelisted, the address bar is editable.
           preset: isTier(url.searchParams.get("pkg")) ? url.searchParams.get("pkg") : (await tenantTrialPackage(trial.tenantId)).tier,
           extra: (url.searchParams.get("mods") ?? "")

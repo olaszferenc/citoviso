@@ -84,7 +84,7 @@ export async function storedCardLabel(tenantId: string): Promise<string | null> 
 }
 
 /**
- * ADR-XXXX: the letter one day before a module try ends (moduleTry.ts runModuleTryTick).
+ * ADR-0515: the letter one day before a module try ends (moduleTry.ts runModuleTryTick).
  * Returns the count sent; a failure is logged loudly and never blocks the switch-off.
  */
 export async function sendModuleTryReminder(tenantId: string, moduleIds: readonly string[], until: Date): Promise<number> {

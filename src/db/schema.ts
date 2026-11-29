@@ -604,12 +604,12 @@ export interface ModuleEntitlementTable {
   hidden_at: Timestamp | null;
   /** 0126: who hid it (tenant user id / operator), for the audit trail. */
   hidden_by: string | null;
-  /** 0165 (ADR-XXXX): on BY A 7-DAY TRY until this instant — not bought, never billed;
+  /** 0165 (ADR-0515): on BY A 7-DAY TRY until this instant — not bought, never billed;
    *  the hourly tick switches it off then. NULL = not a try (bought, trial grant, or off). */
   try_until: Timestamp | null;
 }
 
-/** 0165 (ADR-XXXX): one row per (tenant, module) EVER — the "once per module" try rule,
+/** 0165 (ADR-0515): one row per (tenant, module) EVER — the "once per module" try rule,
  *  the reminder stamp and the outcome. */
 export interface ModuleTryTable {
   id: Generated<string>;

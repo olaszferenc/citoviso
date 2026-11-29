@@ -205,7 +205,7 @@ async function main(): Promise<void> {
       add(JSON.parse(`"${m[1]}"`));
     }
   }
-  // ADR-XXXX (Modulok és díjak „B”): the inline „Részletek” copy — arrays of plain sentences,
+  // ADR-0515 (Modulok és díjak „B”): the inline „Részletek” copy — arrays of plain sentences,
   // rendered through T(lang, …) on the Modulok tab. Every string literal of the file is copy.
   {
     const src = await readFile(path.join(ROOT, "src/moduleDetails.ts"), "utf8").catch(() => "");

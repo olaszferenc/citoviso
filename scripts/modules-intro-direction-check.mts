@@ -169,7 +169,7 @@ check(
 );
 
 // ── ① a tényleges sorrend ──────────────────────────────────────────────────
-// ADR-XXXX (Modulok és díjak „B”, 2026-11-29): a kirakat („A csomagon kívül megvásárolható
+// ADR-0515 (Modulok és díjak „B”, 2026-11-29): a kirakat („A csomagon kívül megvásárolható
 // modulok”) közvetlenül a csomag-lépcső után jön, a birtokolt modulok munkafelülete utána.
 console.log("\n① A RENDERELT sorrend: bevezető → kirakat → az én moduljaim:\n");
 const mineAt = liveHtml.indexOf("Az én moduljaim");

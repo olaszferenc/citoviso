@@ -125,7 +125,7 @@ export async function syncEntitlementsToPaid(tenantId: string): Promise<Entitlem
     .where("tenant_id", "=", tenantId)
     .where("trial_until", ">", new Date())
     .executeTakeFirst();
-  // ADR-XXXX: a running 7-day module try is promised to its end like the trial grant above —
+  // ADR-0515: a running 7-day module try is promised to its end like the trial grant above —
   // the hourly tick (moduleTry.ts) switches it off then, without a charge.
   const now = new Date();
   const runningTries = new Set(

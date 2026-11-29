@@ -4203,7 +4203,7 @@
   // or the card says „Ajánlott” while the total charges „Teljes” (measured on the first cut).
   if (contPreset) applyPreset(contPreset);
   else setActivePreset(PRESETS.length ? PRESETS[0].id : "teljes");
-  // ADR-XXXX §7 (Modulok és díjak „B”, próba alatt): the trialist picked the package AND the
+  // ADR-0515 §7 (Modulok és díjak „B”, próba alatt): the trialist picked the package AND the
   // modules on top of it in the admin — those arrive ticked too, with their hard requirements,
   // painted the way a hand toggle paints them (two phases: settle the selection, then the DOM).
   if (CONT && CONT.extra && CONT.extra.length) {

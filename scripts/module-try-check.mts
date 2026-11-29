@@ -1,4 +1,4 @@
-// ADR-XXXX — the 7-day free module try (approved plan assets/design-refs/tenant-admin/modulok-dijak §6).
+// ADR-0515 — the 7-day free module try (approved plan assets/design-refs/tenant-admin/modulok-dijak §6).
 // What this proves, each leg a way a „free” try could cost the owner money or trust:
 //   ① a paying tenant starts a try: the module is ON, its hard requirement comes with it
 //      (booking → pricing), the end is the last instant of the 7th day after today (Budapest);

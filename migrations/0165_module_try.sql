@@ -1,4 +1,4 @@
--- ADR-XXXX (Modulok és díjak „B” + 7 napos modul-kipróbálás, tulaj 2026-11-29): a paying tenant
+-- ADR-0515 (Modulok és díjak „B” + 7 napos modul-kipróbálás, tulaj 2026-11-29): a paying tenant
 -- may switch ONE not-owned module on for 7 days, once per module, free of charge.
 --
 -- module_entitlement.try_until — set while the row is on BY A TRY (not bought): the module renders,

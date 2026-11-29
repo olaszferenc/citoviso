@@ -1772,7 +1772,7 @@ summary.adm-kb-ghead:hover{color:var(--citui-ink)}
 .adm-hm__hint{margin-top:8px!important;font-size:12px!important}
 @media (min-width:760px){.adm-hm{grid-template-columns:300px 1fr;gap:22px}}
 
-/* ── ADR-XXXX · Modulok és díjak „B · Csomag-lépcső” (assets/design-refs/tenant-admin/modulok-dijak) ── */
+/* ── ADR-0515 · Modulok és díjak „B · Csomag-lépcső” (assets/design-refs/tenant-admin/modulok-dijak) ── */
 /* §2 the period bar: sticky, so „havi vagy éves?” is answered while scrolling. It never recolours. */
 .adm-per{position:sticky;top:56px;z-index:20;display:flex;align-items:center;gap:10px;flex-wrap:wrap;
   margin:0 0 14px;padding:9px 12px;background:var(--citui-panel);border:1px solid var(--citui-line);

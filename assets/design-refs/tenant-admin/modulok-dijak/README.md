@@ -5,7 +5,7 @@
 (4) sötétítő réteg ki, a „Megnézem az oldalamon” (ADR-0089) vissza, minta-adatokkal kitöltve.
 **Hatókör:** src/server/adminViews.ts · src/tenant/moduleTry.ts · src/server/public.ts · src/tenant/editor.ts · src/moduleDetails.ts · src/payment/accountMail.ts · src/email/billingEmail.ts
 **Kiváltó ok:** a tulaj a horvát vonal tesztjén: a bérlőnek „teljesen átláthatatlan, hogy mi van megvéve, mi nincs megvéve, mi mennyibe kerül”.
-**Kapcsolódó:** ADR-XXXX (ez a döntés), ADR-0089 (modul-előnézet), ADR-0360 (csomag × modul, `package_module`), ADR-0080/0113 (le- és feliratkozás, első díj a fordulónapig), ADR-0255 (kosár), ADR-0354/0398 (próba, „Megrendelem”), ADR-0443/0450 (régió, pénznem).
+**Kapcsolódó:** ADR-0515 (ez a döntés), ADR-0089 (modul-előnézet), ADR-0360 (csomag × modul, `package_module`), ADR-0080/0113 (le- és feliratkozás, első díj a fordulónapig), ADR-0255 (kosár), ADR-0354/0398 (próba, „Megrendelem”), ADR-0443/0450 (régió, pénznem).
 
 Az `approved.html` a megvalósítás **KONTRAKTUSA (elvárt viselkedés, nem stílus-javaslat)**. A fájl a három változatot is tartalmazza a mock-sávban; **csak a „B · Csomag-lépcső” a jóváhagyott**, az A és a C a döntés előzménye. Képek: `01-elofizeto-*`, `02-reszletek-*`, `03-megnezem-az-oldalamon-*`, `04-proba-alatt-*` (mobil + asztali).
 

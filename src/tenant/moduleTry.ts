@@ -1,4 +1,4 @@
-// ADR-XXXX (Modulok és díjak „B” + 7 napos modul-kipróbálás, tulaj 2026-11-29: „B. maradhat a 7 napos”).
+// ADR-0515 (Modulok és díjak „B” + 7 napos modul-kipróbálás, tulaj 2026-11-29: „B. maradhat a 7 napos”).
 //
 // A paying tenant may switch ONE not-owned module on for 7 days, free, ONCE per module:
 //   · it is live on the page at once — guests see it too (that is the point of trying);

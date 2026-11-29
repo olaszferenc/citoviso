@@ -61,7 +61,7 @@ try {
   console.error("offer-followup HIBA:", e);
   process.exitCode = 1;
 }
-// ADR-XXXX: 7-day module tries — switched off at their end (no charge), reminded a day before.
+// ADR-0515: 7-day module tries — switched off at their end (no charge), reminded a day before.
 try {
   const mt = await runModuleTryTick(now, {
     rerender: (tenantId) => rerenderTenantSnapshot(tenantId, { as: "live" }),

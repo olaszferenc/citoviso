@@ -55,7 +55,7 @@ const BACKUP_TABLES = [
   // JSON backup of every purged row") would be false for them:
   "site_visit",            // ADR-0108 (0054): cascades from tenant + site
   "prospect_optout_log",   // 0053: cascades from prospect
-  "module_try",            // ADR-XXXX (0165): cascades from tenant
+  "module_try",            // ADR-0515 (0165): cascades from tenant
 ];
 
 async function count(table: string): Promise<number> {

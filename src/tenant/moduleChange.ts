@@ -108,7 +108,7 @@ export async function applyModuleChange(
   for (const m of MODULE_CATALOG) {
     if (!toggleable(m.id)) continue;
     const s = state.get(m.id);
-    // ADR-XXXX: a module on by a 7-day TRY is not owned — its switch shows OFF, ticking it is a
+    // ADR-0515: a module on by a 7-day TRY is not owned — its switch shows OFF, ticking it is a
     // purchase (the paid upsell clears the try), and leaving it unticked changes nothing.
     const activeOn = !!s?.active && !s.cancel_at_period_end && !s.try_until; // what the switch shows
     const wantOn = want.has(m.id);

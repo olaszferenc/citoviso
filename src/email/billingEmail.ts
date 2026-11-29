@@ -380,7 +380,7 @@ export function buildPaymentReceivedEmail(input: {
 }
 
 /**
- * ADR-XXXX (7 napos modul-kipróbálás): the day before a module try ends. The module goes off
+ * ADR-0515 (7 napos modul-kipróbálás): the day before a module try ends. The module goes off
  * by itself, with no charge — the letter only asks whether to keep it, and links the Modulok
  * tab where „Megtartom” is the ordinary purchase.
  */

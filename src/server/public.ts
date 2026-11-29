@@ -2193,7 +2193,7 @@ async function serveAdmin(
         payFailedUrl: await openUpsellPayUrl(session.tenantId),
       };
     }
-    // ADR-XXXX: the 7-day module try — started / stopped / refused (ids whitelisted by ids(),
+    // ADR-0515: the 7-day module try — started / stopped / refused (ids whitelisted by ids(),
     // the reason by the closed list).
     const tryStart = ids("trystart");
     const tryStop = ids("trystop");
@@ -3172,7 +3172,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     }
     return redirect(res, `/admin?tab=modulok&applied=1${q ? `&${q}` : ""}`);
   }
-  // ADR-XXXX — the 7-day free module try (approved plan modulok-dijak §6): start / stop.
+  // ADR-0515 — the 7-day free module try (approved plan modulok-dijak §6): start / stop.
   // Both answer with a redirect back to the row (#mod-<id>) and a notice in the query.
   if (req.method === "POST" && (pathname === "/admin/modules/try" || pathname === "/admin/modules/try-stop")) {
     const session = await currentTenant(req);

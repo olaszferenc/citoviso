@@ -1,4 +1,4 @@
-## ADR-XXXX — Modulok és díjak: csomag-lépcső, egy szám fent, 7 napos ingyenes modul-kipróbálás
+## ADR-0515 — Modulok és díjak: csomag-lépcső, egy szám fent, 7 napos ingyenes modul-kipróbálás
 
 - **Dátum:** 2026-11-29
 - **Státusz:** elfogadva (a terv) — tulaj: „B. maradhat a 7 napos” (2026-11-29, brief `~/rc-briefs/modulok-20261129-094408.md`, session `cit712a6242`). A megvalósítás külön lépés.

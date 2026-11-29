@@ -241,7 +241,7 @@ export async function activateUpsell(orderIntentId: string): Promise<string[]> {
             awaiting_first_charge: false,
             cancel_at_period_end: false,
             cancelled_at: null,
-            // ADR-XXXX: a module bought during its 7-day try is now owned — no longer a try.
+            // ADR-0515: a module bought during its 7-day try is now owned — no longer a try.
             try_until: null,
           }),
         )
