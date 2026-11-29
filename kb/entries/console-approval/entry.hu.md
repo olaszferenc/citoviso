@@ -27,7 +27,8 @@ Bal oldalt a lista. Felül keresőmező (név vagy település), alatta szűrés
 listában több ország leadje vár, a honlap-szűrő fölött egy **„Ország”** szűrősor is megjelenik
 (országonként egy gomb), a lista tetején pedig országonként látod, hány lead vár — minden
 országnak saját küldési ablaka és napi kvótája van. A leadek sorában ilyenkor az ország kódja
-is ott áll a település előtt. Telefonon a
+is ott áll a település előtt. A jobb oldalon mindig a szűrt lista egyik leadje látszik: ha a
+kiválasztott lead kiesik a szűrőből, a szűrt lista első leadje nyílik meg. Telefonon a
 lista felül áll, alatta a kiválasztott lead.
 
 - **A kiválasztott lead fejlécében** a neve és a települése mellett a **„Keresés”** gomb új ablakban
@@ -42,7 +43,8 @@ lista felül áll, alatta a kiválasztott lead.
 - **„Mehet”** — a jóváhagyásod mindkét tervre, ebben a mostani állapotukban szól. A lead visszakerül a
   kiküldési sorba, és a hétköznapi küldési ablakban (reggel 8-tól) kimegy. Ha bármelyik terv a jóváhagyásod után
   megváltozik (például a folyamat újragenerálja), nem megy ki, hanem újra a jóváhagyásodra vár.
-  **„Nem mehet ki”** — a megkeresés törlődik. Mindkettő után a következő lead nyílik meg.
+  **„Nem mehet ki”** — a megkeresés törlődik. Mindkettő után a szűrt lista következő leadje nyílik meg, a
+  szűrő (ország, honlap, keresés) megmarad.
 - Alul a nézet: **„1. terv”** / **„2. terv”** a terv teljes oldala, **„Levél”** pedig pontosan az a
   levél, amit a lead megkap, képpel együtt. **„Asztali”** / **„Mobil”** a szélesség.
 - **„Megkereső link megnyitása (nem számít kattintásnak)”** — új lapon megnyitja azt az oldalt, amire

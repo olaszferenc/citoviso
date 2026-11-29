@@ -408,7 +408,7 @@ import { pricingBody, pricingPage, mapPage, regionsPage } from "./views.js";
 import type { PricingEmbed } from "./pricingPage.js";
 import { duplicatesPage, helpPage } from "./views.js";
 import { testLogIndexPage, testLogPage } from "./testLogViews.js";
-import { approvalPage, approvalShot, cachedPendingApprovals, decideApproval, notSeenPage, selectedApproval } from "./approvalQueue.js";
+import { approvalFilterOf, approvalFilterQuery, approvalPage, approvalShot, cachedPendingApprovals, decideApproval, filteredApprovals, notSeenPage, selectedApproval } from "./approvalQueue.js";
 import { approvalCopyPanel, approvalView, copyEditFromForm, saveApprovalCopy, warmApprovalViews } from "./approvalCopy.js";
 import { findScenario, listScenarios, stepCount } from "../elek/fkParse.js";
 import { latestSaves, loadSave, persistSave } from "../elek/testLogStore.js";
@@ -2083,7 +2083,9 @@ async function handle(
     if (url.searchParams.get("tab") === "nemnezte") {
       return send(res, 200, notSeenPage(notSeen, url.searchParams.get("id"), url.searchParams.get("ok") ?? "", { cfg, waiting: items.length }));
     }
-    const cur = selectedApproval(items, url.searchParams.get("lead"));
+    // The list filter rides in the URL (owner 2026-11-29): the lead on the right is one the filtered list shows.
+    const filter = approvalFilterOf(url.searchParams);
+    const cur = selectedApproval(items, url.searchParams.get("lead"), filter);
     // The owner is looking at this lead and its number is not checked yet: the phone checks it
     // before the backlog (owner 2026-11-08: „ha frissítem az adatokat … nem frissül a folyamat”).
     if (cur?.mobile && cur.channel.channel === "check") {
@@ -2093,10 +2095,11 @@ async function handle(
     // One draft build per lead, kept briefly; the next two leads are prepared meanwhile (owner 2026-11-28).
     const view = cur ? await approvalView(cur) : { panel: "", letter: null };
     if (cur) {
-      const at = items.findIndex((i) => i.leadId === cur.leadId);
-      warmApprovalViews(items.slice(at + 1, at + 3));
+      const shown = filteredApprovals(items, filter);
+      const at = shown.findIndex((i) => i.leadId === cur.leadId);
+      warmApprovalViews(shown.slice(at + 1, at + 3));
     }
-    return send(res, 200, approvalPage(items, cur?.leadId ?? null, url.searchParams.get("ok") ?? "", view.panel, { cfg, notSeen: notSeen.length, letter: view.letter, fix: fixCounts }));
+    return send(res, 200, approvalPage(items, cur?.leadId ?? null, url.searchParams.get("ok") ?? "", view.panel, { cfg, notSeen: notSeen.length, letter: view.letter, fix: fixCounts, filter }));
   }
   // POST /jovahagyas/javito/:id (d=mehet|nem) — the owner's decision on a correction letter, then the next waiting one.
   {
@@ -2214,9 +2217,13 @@ async function handle(
       const before = await cachedPendingApprovals();
       const idx = before.findIndex((i) => i.leadId === m[1]);
       const done = await decideApproval(m[1]!, approve, op.displayName || op.username);
-      const next = before.filter((i) => i.leadId !== m[1])[Math.max(0, idx)] ?? null;
+      // The page's filter came with the form (owner 2026-11-29): it stays, and the next lead is the filtered list's next.
+      const filter = approvalFilterOf(form);
+      const shown = filteredApprovals(before, filter);
+      const at = shown.findIndex((i) => i.leadId === m[1]);
+      const next = shown.filter((i) => i.leadId !== m[1])[Math.max(0, at)] ?? null;
       const flash = done ? `${before[idx]?.name ?? ""}: ${approve ? T(consoleLang(), "mehet") : T(consoleLang(), "nem megy ki")}` : "";
-      return redirect(res, `/jovahagyas?${next ? `lead=${next.leadId}&` : ""}ok=${encodeURIComponent(flash)}`);
+      return redirect(res, `/jovahagyas?${approvalFilterQuery(filter)}${next ? `lead=${next.leadId}&` : ""}ok=${encodeURIComponent(flash)}`);
     }
   }
   // ── Test-log (Elek-rend, approved contract: design-refs/console/elek-test-log) ──

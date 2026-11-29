@@ -468,7 +468,28 @@ const SCRIPT = `<script>
   }
   var list=document.querySelector('.aq-list'); if(!list) return;
   var rows=[].slice.call(list.querySelectorAll('a[data-f]'));
-  var q=list.querySelector('.aq-filt input'), sel={};
+  var q=list.querySelector('.aq-filt input'), sel={}, jumpT=0;
+  list.querySelectorAll('.aq-chips button.on').forEach(function(b){ var v=b.getAttribute('data-v'); if(v!=='*') sel[b.getAttribute('data-k')]=v; });
+  // The filter lives in the URL and in the decision forms (owner 2026-11-29): a decision keeps it, and the
+  // lead on the right is always one the filtered list shows — the first of it once the open one drops out.
+  function qs(){
+    var s='';
+    ['cc','site'].forEach(function(k){ if(sel[k]&&sel[k]!=='*') s+=k+'='+encodeURIComponent(sel[k])+'&'; });
+    var t=q?q.value.trim().toLowerCase():''; if(t) s+='q='+encodeURIComponent(t)+'&';
+    return s;
+  }
+  function sync(jump){
+    var s=qs(), on=list.querySelector('a[data-f].on');
+    rows.forEach(function(r){ var id=(r.getAttribute('href')||'').replace(/^.*[?&]lead=([^&]+).*$/,'$1'); r.setAttribute('href','/jovahagyas?'+s+'lead='+id); });
+    document.querySelectorAll('.aq-act form').forEach(function(f){
+      ['cc','site'].forEach(function(k){ var i=f.querySelector('input[name="'+k+'"]'); if(i) i.value=sel[k]||'*'; });
+      var qi=f.querySelector('input[name="q"]'); if(qi) qi.value=q?q.value.trim().toLowerCase():'';
+    });
+    try{ history.replaceState(null,'',('/jovahagyas?'+s+(on?on.getAttribute('href').replace(/^.*[?&](lead=[^&]+).*$/,'$1'):'')).replace(/[?&]$/,'')); }catch(e){}
+    if(!jump) return;
+    var first=rows.filter(function(r){ return !r.hidden; })[0];
+    if(first && (!on || on.hidden) && first!==on){ going(); location.assign(first.getAttribute('href')); }
+  }
   function val(r,k){ return (r.getAttribute('data-'+k)||'').split(' '); }
   function match(r,skip){
     if(q && q.value.trim()){ var t=q.value.trim().toLowerCase(); if((r.getAttribute('data-s')||'').indexOf(t)<0) return false; }
@@ -492,23 +513,63 @@ const SCRIPT = `<script>
     b.addEventListener('click',function(){
       var k=b.getAttribute('data-k');
       list.querySelectorAll('.aq-chips button[data-k="'+k+'"]').forEach(function(x){x.classList.remove('on');});
-      b.classList.add('on'); sel[k]=b.getAttribute('data-v'); upd();
+      b.classList.add('on'); sel[k]=b.getAttribute('data-v'); upd(); sync(true);
     });
   });
-  if(q) q.addEventListener('input',upd);
+  if(q) q.addEventListener('input',function(){ upd(); sync(false); clearTimeout(jumpT); jumpT=setTimeout(function(){ sync(true); },700); });
   var clr=list.querySelector('.aq-clear');
   if(clr) clr.addEventListener('click',function(){
     if(q) q.value=''; sel={};
     list.querySelectorAll('.aq-chips').forEach(function(c){ c.querySelectorAll('button').forEach(function(x,i){ x.classList.toggle('on', i===0); }); });
-    upd();
+    upd(); sync(true);
   });
-  upd();
+  upd(); sync(false);
 })();
 </script>`;
 
-/** The lead the page opens: the asked one, else the first waiting. */
-export function selectedApproval(items: readonly PendingApproval[], selected: string | null): PendingApproval | null {
-  return items.find((i) => i.leadId === selected) ?? items[0] ?? null;
+/** The list filter of the page (owner 2026-11-29): country, homepage, search — carried in the URL and in the decision
+ *  forms, so a decision keeps it and the lead that opens is one the filter shows. "*" / "" = no filter on that key. */
+export interface ApprovalFilter {
+  readonly cc: string;
+  readonly site: string;
+  readonly q: string;
+}
+export const NO_APPROVAL_FILTER: ApprovalFilter = { cc: "*", site: "*", q: "" };
+
+/** The filter from a query string or a decision form; anything unknown reads as „Mind”. */
+export function approvalFilterOf(p: URLSearchParams): ApprovalFilter {
+  const v = (k: string): string => (p.get(k) ?? "").trim();
+  const site = v("site");
+  return { cc: v("cc") || "*", site: site === "none" || site === "old" ? site : "*", q: v("q").toLowerCase() };
+}
+
+/** The filter as query parameters, each followed by „&” (empty when nothing is filtered). */
+export function approvalFilterQuery(f: ApprovalFilter): string {
+  return [["cc", f.cc], ["site", f.site], ["q", f.q]]
+    .filter(([, v]) => v && v !== "*")
+    .map(([k, v]) => `${k}=${encodeURIComponent(v!)}&`)
+    .join("");
+}
+
+/** Whether the page's list shows this lead under the filter — the page script's own match (data-cc / data-site /
+ *  data-s). The country chips exist only on a multi-country queue, so a one-country queue ignores „cc”. */
+export function inApprovalFilter(i: PendingApproval, f: ApprovalFilter, multiCountry: boolean): boolean {
+  if (multiCountry && f.cc !== "*" && (i.country || "-") !== f.cc) return false;
+  if (f.site !== "*" && (i.qualification === "no_site" ? "none" : "old") !== f.site) return false;
+  if (f.q && !`${i.name} ${i.city}`.toLowerCase().includes(f.q)) return false;
+  return true;
+}
+
+/** The leads the filter shows, in list order. */
+export function filteredApprovals(items: readonly PendingApproval[], f: ApprovalFilter): PendingApproval[] {
+  const multi = new Set(items.map((i) => i.country)).size > 1;
+  return items.filter((i) => inApprovalFilter(i, f, multi));
+}
+
+/** The lead the page opens: the asked one while the filter shows it, else the first the filter shows. */
+export function selectedApproval(items: readonly PendingApproval[], selected: string | null, f: ApprovalFilter = NO_APPROVAL_FILTER): PendingApproval | null {
+  const shown = filteredApprovals(items, f);
+  return shown.find((i) => i.leadId === selected) ?? shown[0] ?? null;
 }
 
 function groupOf(i: PendingApproval): ApprovalGroup {
@@ -543,9 +604,11 @@ function chipName(g: ApprovalGroup, lang: string): string {
 }
 
 /** One chip row of the list filter; the counts are filled in by the page script. */
-function chips(key: string, opts: readonly (readonly [string, string])[], lang: string): string {
-  return `<div class="aq-chips">${[["*", T(lang, "Mind")] as const, ...opts]
-    .map(([v, label], i) => `<button type="button" data-k="${esc(key)}" data-v="${esc(v)}"${i === 0 ? ' class="on"' : ""}>${esc(label)} <span class="c"></span></button>`)
+function chips(key: string, opts: readonly (readonly [string, string])[], lang: string, current = "*"): string {
+  const all = [["*", T(lang, "Mind")] as const, ...opts];
+  const on = all.some(([v]) => v === current) ? current : "*";
+  return `<div class="aq-chips">${all
+    .map(([v, label]) => `<button type="button" data-k="${esc(key)}" data-v="${esc(v)}"${v === on ? ' class="on"' : ""}>${esc(label)} <span class="c"></span></button>`)
     .join("")}</div>`;
 }
 
@@ -625,10 +688,12 @@ export function approvalPage(
   selected: string | null,
   flash: string,
   copyPanel = "",
-  ctx: { readonly cfg: MessengerConfig; readonly notSeen: number; readonly letter?: { readonly prospectId: string; readonly link: string } | null; readonly fix?: FixLetterCounts } = { cfg: { enabled: false, brake: null }, notSeen: 0 },
+  ctx: { readonly cfg: MessengerConfig; readonly notSeen: number; readonly letter?: { readonly prospectId: string; readonly link: string } | null; readonly fix?: FixLetterCounts; readonly filter?: ApprovalFilter } = { cfg: { enabled: false, brake: null }, notSeen: 0 },
 ): string {
   const lang = consoleLang();
-  const cur = selectedApproval(items, selected);
+  const filt = ctx.filter ?? NO_APPROVAL_FILTER;
+  const fq = approvalFilterQuery(filt);
+  const cur = selectedApproval(items, selected, filt);
   // ADR-0455: the country column + filter appear once the queue holds more than one country —
   // a one-country (Hungarian) queue looks exactly as before.
   const countries = [...new Set(items.map((i) => i.country))].sort();
@@ -640,7 +705,7 @@ export function approvalPage(
     return i.channel.channel === "viber" && i.channel.step === 1 ? `${where} · ${i.channel.reason.replace(/^.*utoljára aktív: /, T(lang, "aktív") + ": ")}` : `${where} · ${site}`;
   };
   const row = (i: PendingApproval): string =>
-    `<a href="/jovahagyas?lead=${esc(i.leadId)}"${cur && i.leadId === cur.leadId ? ' class="on"' : ""} data-f data-grp="${groupOf(i)}" data-ch="${groupOf(i)}" data-site="${i.qualification === "no_site" ? "none" : "old"}" data-chk="${i.channel.channel === "check" ? "wait" : "done"}" data-alt="${i.altId ? "yes" : "no"}"${multi ? ` data-cc="${esc(i.country || "-")}"` : ""} data-s="${esc(`${i.name} ${i.city}`.toLowerCase())}"><b>${esc(i.name)}</b><small>${esc(sub(i))}</small>${contactBadges(i, lang)}</a>`;
+    `<a href="/jovahagyas?${esc(fq)}lead=${esc(i.leadId)}"${cur && i.leadId === cur.leadId ? ' class="on"' : ""} data-f data-grp="${groupOf(i)}" data-ch="${groupOf(i)}" data-site="${i.qualification === "no_site" ? "none" : "old"}" data-chk="${i.channel.channel === "check" ? "wait" : "done"}" data-alt="${i.altId ? "yes" : "no"}"${multi ? ` data-cc="${esc(i.country || "-")}"` : ""} data-s="${esc(`${i.name} ${i.city}`.toLowerCase())}"><b>${esc(i.name)}</b><small>${esc(sub(i))}</small>${contactBadges(i, lang)}</a>`;
   void APPROVAL_GROUPS;
   const _groups = APPROVAL_GROUPS.map((g) => {
     const its = items.filter((i) => groupOf(i) === g);
@@ -648,9 +713,9 @@ export function approvalPage(
     return `<div class="aq-grp" data-grp="${g}"><span>${chIcon(g)}${esc(groupTitle(g, lang))} · <span class="c">${its.length}</span></span><small>${esc(groupHint(g, lang))}</small></div>${its.map(row).join("")}`;
   }).join("");
   const filters =
-    `<div class="aq-filt"><input type="search" placeholder="${esc(T(lang, "Keresés név vagy település szerint"))}" aria-label="${esc(T(lang, "Keresés név vagy település szerint"))}">` +
-    (multi ? `<h4>${esc(T(lang, "Ország"))}</h4>${chips("cc", countries.map((c) => [c || "-", ctryName(c)] as const), lang)}` : "") +
-    `<h4>${esc(T(lang, "Honlap"))}</h4>${chips("site", [["none", T(lang, "Nincs honlap")], ["old", T(lang, "Elavult honlap")]], lang)}` +
+    `<div class="aq-filt"><input type="search" value="${esc(filt.q)}" placeholder="${esc(T(lang, "Keresés név vagy település szerint"))}" aria-label="${esc(T(lang, "Keresés név vagy település szerint"))}">` +
+    (multi ? `<h4>${esc(T(lang, "Ország"))}</h4>${chips("cc", countries.map((c) => [c || "-", ctryName(c)] as const), lang, filt.cc)}` : "") +
+    `<h4>${esc(T(lang, "Honlap"))}</h4>${chips("site", [["none", T(lang, "Nincs honlap")], ["old", T(lang, "Elavult honlap")]], lang, filt.site)}` +
     // Owner 2026-11-25: „A messengeres rész kuka” — no channel / messenger-check chips; every listed
     // lead has its second plan (secondPlan.ts), so that chip row went too.
     `<button type="button" class="aq-clear">${esc(T(lang, "Szűrők törlése"))}</button></div>`;
@@ -667,7 +732,7 @@ export function approvalPage(
   if (!cur) {
     return layout(
       T(lang, "Jóváhagyás"),
-      `${CSS}<div class="aq-page">${top}${flashHtml}<div class="aq">${left}<div class="aq-main"><div class="aq-empty">${esc(T(lang, "Nincs jóváhagyásra váró megkeresés."))}</div></div></div></div>${SCRIPT}`,
+      `${CSS}<div class="aq-page">${top}${flashHtml}<div class="aq">${left}<div class="aq-main"><div class="aq-empty">${esc(items.length ? T(lang, "Nincs a szűrőnek megfelelő lead.") : T(lang, "Nincs jóváhagyásra váró megkeresés."))}</div></div></div></div>${SCRIPT}`,
       { active: "/jovahagyas" },
     );
   }
@@ -683,7 +748,9 @@ export function approvalPage(
     (ctx.letter ? `<a class="aq-golink" href="${esc(ownViewHref(ctx.letter.link))}" target="_blank" rel="noopener">${esc(T(lang, "Megkereső link megnyitása (nem számít kattintásnak)"))}</a>` : "") +
     `</div>`;
   const form = (approve: boolean) =>
-    `<form method="post" action="/jovahagyas/${esc(cur.leadId)}"><input type="hidden" name="d" value="${approve ? "mehet" : "nem"}"><button class="aq-btn ${approve ? "aq-yes" : "aq-no"}" data-busy="${esc(T(lang, "Mentés…"))}">${esc(approve ? T(lang, "Mehet") : T(lang, "Nem mehet ki"))}</button></form>`;
+    `<form method="post" action="/jovahagyas/${esc(cur.leadId)}"><input type="hidden" name="d" value="${approve ? "mehet" : "nem"}">` +
+    // the list filter rides along (kept in step by the page script), so the next lead is the filtered list's next
+    `<input type="hidden" name="cc" value="${esc(filt.cc)}"><input type="hidden" name="site" value="${esc(filt.site)}"><input type="hidden" name="q" value="${esc(filt.q)}"><button class="aq-btn ${approve ? "aq-yes" : "aq-no"}" data-busy="${esc(T(lang, "Mentés…"))}">${esc(approve ? T(lang, "Mehet") : T(lang, "Nem mehet ki"))}</button></form>`;
   // Owner 2026-11-08: no recipient line, no reviewer note — the contacts as badges WITH the data,
   // so they can be checked at a glance (e.g. the e-mail badge reads info@szallas.hu).
   const head =
@@ -695,7 +762,8 @@ export function approvalPage(
     // Owner 2026-11-25: „A messengeres rész kuka” — no channel ladder; the letter goes by e-mail.
     `<div class="aq-act">${form(true)}${form(false)}</div></div>`;
   // The lead „Mehet” / „Nem mehet ki” opens next (the route's own pick: the one after it in the list).
-  const nextItem = items[items.findIndex((i) => i.leadId === cur.leadId) + 1] ?? null;
+  const shown = filteredApprovals(items, filt);
+  const nextItem = shown[shown.findIndex((i) => i.leadId === cur.leadId) + 1] ?? null;
   const right =
     `<div class="aq-main"${nextItem ? ` data-next="${esc(nextItem.mainId)}"` : ""}>${head}${copyPanel}${tabs}<div class="aq-view"><iframe class="aq-frame" title="${esc(cur.name)}" data-main="${esc(cur.mainId)}" src="/mock/${esc(cur.mainId)}"></iframe></div></div>`;
   return layout(T(lang, "Jóváhagyás"), `${CSS}<div class="aq-page"><div class="aq-prog" aria-hidden="true"></div>${top}${flashHtml}<div class="aq">${left}${right}</div></div>${SCRIPT}`, {
