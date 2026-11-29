@@ -6,6 +6,7 @@
 // scrape region's country. City is filled the same way but never invented: a
 // coordinate outside any settlement stays city-less.
 
+import { liveNominatim, nativePlace, type NominatimFetch } from "./placeLanguage.js";
 import type { QualifiedLead } from "./types.js";
 
 const NOMINATIM_ENDPOINT = "https://nominatim.openstreetmap.org/reverse";
@@ -59,6 +60,7 @@ export async function enrichGeo(
   leads: QualifiedLead[],
   regionCountry?: string,
   log: (msg: string) => void = console.log,
+  nominatim: NominatimFetch = liveNominatim,
 ): Promise<QualifiedLead[]> {
   const targets = leads.filter(
     (l) => (!l.country || !l.city) && l.lat != null && l.lon != null,
@@ -77,11 +79,27 @@ export async function enrichGeo(
     }
     await sleep(THROTTLE_MS);
   }
-  return leads.map((l) => {
+  const withCountry = leads.map((l) => {
     const geo = resolved.get(l) ?? {};
     const country = l.country ?? geo.country ?? regionCountry;
     const city = l.city ?? geo.city;
     if (country === l.country && city === l.city) return l;
     return { ...l, country, city };
   });
+  // The town in the lead country's language (placeLanguage.ts, 2026-11-29): a place read in another country's
+  // language (cross-border, or its address names the country by a foreign word) gets its native town and address.
+  const out: QualifiedLead[] = [];
+  let fixed = 0;
+  for (const l of withCountry) {
+    if (!l.country) { out.push(l); continue; }
+    const fix = await nativePlace(
+      { country: l.country, regionCountry, city: l.city, address: l.address, lat: l.lat, lon: l.lon },
+      nominatim,
+    ).catch(() => null);
+    if (!fix) { out.push(l); continue; }
+    fixed++;
+    out.push({ ...l, ...(fix.city !== undefined ? { city: fix.city } : {}), ...(fix.address !== undefined ? { address: fix.address } : {}) });
+  }
+  if (fixed) log(`Településnév az ország nyelvén: ${fixed} lead (placeLanguage.ts)`); // i18n-exempt: operátori napló
+  return out;
 }

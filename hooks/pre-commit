@@ -3619,6 +3619,13 @@ if [ -f scripts/foreign-mailbox-check.mts ] && \
   echo "[pre-commit] foreign-mailbox-check (idegen postafiók nem megy ki)…"
   npx tsx scripts/foreign-mailbox-check.mts >"$GATE_LOG" || gate_failed
 fi
+# TELEPÜLÉSNÉV AZ ORSZÁG NYELVÉN (2026-11-29): a más ország nyelvén olvasott (határon túli) lead települése és címe
+# OSM-ből az ország nyelvén; a szabály egy példányban (placeLanguage.ts — enrichGeo + a lánc telepules.py). Offline csonk.
+if [ -f scripts/place-language-check.mts ] && \
+   changed_files | grep -qE '^src/scraper/(placeLanguage|enrichGeo)\.ts$|^scripts/place-language(-check)?\.mts$|^src/countryLexicon/'; then
+  echo "[pre-commit] place-language-check (településnév az ország nyelvén)…"
+  npx tsx scripts/place-language-check.mts >"$GATE_LOG" || gate_failed
+fi
 # MINTA ≠ TÉNY (Elek 3. kör, OP3-1, 2026-10-02): a tényhűség-kapu a lap saját MINTA-jelölt
 # blokkjait (szoba, szolgáltatás, érkezés, programok) forrástalan ténynek számolta, és a verdiktet
 # a modell mezője adta, nem a tétel-listája — az Erika Séta-mock „13 forrás nélküli” FLAG lett,
