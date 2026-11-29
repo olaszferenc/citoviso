@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-modulok-es-dijak-csomag-lepcso-7-napos-kiprobalas.md) — Modulok és díjak: csomag-lépcső, egy szám fent, 7 napos ingyenes modul-kipróbálás
 - [ADR-0514](decisions/0514-hr-tolcser-a-lanc-nem-akad-el-a-jegyzet-koveti.md) — HR tölcsér: a lánc nem akad el (a jegyzet követi az ítéletet, a kimerült újrapróbának van következő útja, időkorlát a kontakt-tömegesen, a feladott tétel visszajön, a honlap-kapu Brave nélkül is halad)
 - [ADR-0513](decisions/0513-minden-hosszu-munka-a-dolgozoba-a-konzol-es-a.md) — Minden hosszú munka a dolgozóba: a konzol és a public szerver csak rövid kérést szolgál ki
 - [ADR-0512](decisions/0512-sajat-oldal-igazolas-a-helynev-nem-marka.md) — Saját-oldal igazolás: a helynév nem márka; turisztikai portál csak kemény azonosítóval
