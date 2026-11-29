@@ -10,7 +10,7 @@
 //   ① picks AGAIN, on this box (CLIP + the subscription judge, $0), the set of every town of the chosen rows that was
 //     picked before --since (default: f44297d1, the v7 rules) — the owner's page rows' towns first. A source that did not
 //     answer, or a judge error, keeps the old set (retried next run).
-//   ② marks the plans of the rows whose town now has a fresh set: townPhoto.pick.version → „stale” and townRepickAt
+//   ② right after EACH town (and once before the first), marks the plans of the rows whose towns now all have a fresh set: townPhoto.pick.version → „stale” and townRepickAt
 //     removed (the refresh takes them at its next firing); the lead's SECOND plan also loses its current-generator stamp
 //     (terhatasAt / renderGate), so the refresh re-renders the pair together (secondPlanOf → !current).
 //   ②b A BAD PICTURE NEVER STAYS (coordinator 11-29): a row whose town has NO good hero under the new rules loses the
@@ -101,13 +101,13 @@ interface Row {
   status: string;
   chain: boolean;
   pending: boolean;
-  plans: { id: string; main: boolean; city: string | null; template: string | null }[];
+  plans: { id: string; main: boolean; done: boolean; city: string | null; template: string | null }[];
 }
 const rows = JSON.parse(
   psql(`select coalesce(json_agg(x order by x.pending desc, x.queued_at), '[]') from (
     select d.id as dispatch, d.lead_id as lead, l.name, d.note, d.status, d.queued_at,
            ${CHAIN} as chain, coalesce(d.note = ${dq(APPROVAL_PENDING_NOTE)}, false) as pending,
-           (select coalesce(json_agg(json_build_object('id', a.id, 'main', a.id = d.artifact_id, 'city', a.inputs->'siteData'->'townPhoto'->>'city', 'template', a.inputs->'recipe'->>'template')), '[]')
+           (select coalesce(json_agg(json_build_object('id', a.id, 'main', a.id = d.artifact_id, 'done', (coalesce(a.inputs->'siteData'->'townPhoto'->'pick'->>'version', '') = 'stale' or coalesce((a.inputs->>'townRepickAt')::timestamptz >= ${dq(since.toISOString())}::timestamptz, false)), 'city', a.inputs->'siteData'->'townPhoto'->>'city', 'template', a.inputs->'recipe'->>'template')), '[]')
               from mock_artifact a where a.lead_id = d.lead_id and a.status <> 'rejected' and a.path is not null
                and a.inputs->'siteData'->'townPhoto' is not null) as plans
       from outreach_dispatch d
@@ -142,6 +142,65 @@ for (const r of chosen) for (const p of r.plans) {
 }
 console.log(`① újraválasztandó település: ${needTowns.length}${needTowns.length ? ` (${needTowns.map((t) => t.city).join(", ")})` : ""}`); // i18n-exempt: operator log
 const tsum = { picked: 0, none: 0, failed: 0 };
+let mark = 0;
+let marked = 0;
+let already = 0;
+let noHero = 0;
+let noTown = 0;
+const handled = new Set<string>();
+const DROP_NOTE = `${GATE_HOLD_PREFIX} a település képe az új szabállyal nem nyitókép — a régi levéve, a lánc újratervezi (tartalék út)`;
+const ids = (xs: readonly string[]): string => xs.map(dq).join(", ");
+
+/**
+ * ② AT ONCE, TOWN BY TOWN (coordinator 11-29: the owner kept seeing the old Makarska for 1.5 h while the run picked the
+ * other 33 towns): every row whose towns are ALL fresh now is settled right away — marked for the live refresh, or its
+ * old picture dropped — the owner's page rows first (chosen is ordered pending-first). Dry run: only counts.
+ */
+function settle(): void {
+  for (const r of chosen) {
+    if (handled.has(r.dispatch)) continue;
+    if (!r.plans.length) {
+      handled.add(r.dispatch);
+      noTown++;
+      continue;
+    }
+    const st = r.plans.map((p) => setOf(p.city));
+    if (st.some((x) => !x || !x.fresh)) continue; // a town still to pick (or picking failed): a later pass / run
+    handled.add(r.dispatch);
+    if (st.some((x) => !x!.heroes)) {
+      noHero++;
+      console.log(`  ⚠ ${r.pending ? "LAP " : "lánc"} ${r.name.slice(0, 40)}: ${r.plans.map((p) => p.city).join(", ")} — az új szabállyal nincs jó kép → a régi lekerül, a kapu tartja, a lánc újratervezi (tartalék út)`); // i18n-exempt: operator log
+      if (go) {
+        psql(`begin;
+          update mock_artifact set inputs = jsonb_set(inputs, '{siteData}', (inputs->'siteData') - 'townPhoto' - 'townGallery')
+                   || jsonb_build_object('townPhotoDropped', jsonb_build_object('at', now()::text, 'townPhoto', inputs->'siteData'->'townPhoto', 'townGallery', inputs->'siteData'->'townGallery'))
+            where id in (${ids(r.plans.map((p) => p.id))}) and status <> 'rejected' and inputs->'siteData'->'townPhoto' is not null;
+          update outreach_dispatch set status = 'held', note = ${dq(DROP_NOTE)} where id = ${dq(r.dispatch)} and status in ('queued', 'held');
+          commit;`);
+      }
+      continue;
+    }
+    // a re-run: plans already marked or already refreshed after --since are not sent round the chain again
+    const todo = r.plans.filter((p) => !p.done);
+    if (!todo.length) {
+      already++;
+      continue;
+    }
+    mark++;
+    marked += todo.length;
+    console.log(`  ${r.pending ? "LAP " : "lánc"} ${r.lead.slice(0, 8)} ${r.name.slice(0, 40).padEnd(40)} ${todo.map((p) => `${p.template}@${p.city}`).join(", ")}${go ? " → jelölve" : ""}`); // i18n-exempt: operator log
+    if (go) {
+      // the live refresh's own trigger (TOWN_PICK_STALE_SQL): an old picker stamp, no retry wait
+      psql(`update mock_artifact set inputs = jsonb_set(inputs - 'townRepickAt', '{siteData,townPhoto,pick}', coalesce(inputs->'siteData'->'townPhoto'->'pick', '{}'::jsonb) || '{"version": "stale"}'::jsonb)
+               where id in (${ids(todo.map((p) => p.id))}) and status <> 'rejected' and inputs->'siteData'->'townPhoto' is not null;`);
+      // the second plan: not current any more → re-rendered with its pair (refreshStaleQueue → secondPlanOf → !current)
+      const alts = todo.filter((p) => !p.main).map((p) => p.id);
+      if (alts.length) psql(`update mock_artifact set inputs = inputs - 'terhatasAt' - 'renderGate' where id in (${ids(alts)}) and status <> 'rejected';`);
+    }
+  }
+}
+
+settle(); // the rows whose towns were already fresh — before the first pick
 if (go) {
   const lang = langForCountry(country) ?? "en";
   for (const t of needTowns) {
@@ -159,64 +218,20 @@ if (go) {
     } catch (e) {
       tsum.failed++;
       console.log(`  ✗ ${t.city}: ${(e as Error).message.slice(0, 160)} — a következő futás újra`); // i18n-exempt: operator log
+      continue;
     }
+    sets = readSets();
+    settle(); // this town's rows at once
   }
-  sets = readSets();
 }
-
-// ② the rows whose towns have a fresh set with a good hero
-let mark = 0;
-let oldTown = 0;
-let noHero = 0;
-let noTown = 0;
-const toMark: { id: string; main: boolean }[] = [];
-const toDrop: { dispatch: string; plans: string[] }[] = [];
-for (const r of chosen) {
-  if (!r.plans.length) {
-    noTown++;
-    continue;
-  }
-  const st = r.plans.map((p) => setOf(p.city));
-  if (st.some((s) => !s || !s.fresh)) {
-    oldTown++;
-    continue;
-  }
-  if (st.some((s) => !s!.heroes)) {
-    noHero++;
-    toDrop.push({ dispatch: r.dispatch, plans: r.plans.map((p) => p.id) });
-    console.log(`  ⚠ ${r.pending ? "LAP " : "lánc"} ${r.name.slice(0, 40)}: ${r.plans.map((p) => p.city).join(", ")} — az új szabállyal nincs jó kép → a régi lekerül, a kapu tartja, a lánc újratervezi (tartalék út)`); // i18n-exempt: operator log
-    continue;
-  }
-  mark++;
-  toMark.push(...r.plans.map((p) => ({ id: p.id, main: p.main })));
-  console.log(`  ${r.pending ? "LAP " : "lánc"} ${r.lead.slice(0, 8)} ${r.name.slice(0, 40).padEnd(40)} ${r.plans.map((p) => `${p.template}@${p.city}`).join(", ")}`); // i18n-exempt: operator log
-}
+const oldTown = chosen.filter((r) => !handled.has(r.dispatch)).length;
 for (const r of skipped.slice(0, 40)) console.log(`  · nem nyúlok hozzá (${r.status}): ${r.name.slice(0, 40)} — ${(r.note ?? "").slice(0, 80)}`); // i18n-exempt: operator log
-const summary = `ÖSSZESÍTŐ ${country} [${DB}]: település újraválasztva ${tsum.picked}${tsum.none ? `, jó kép nélkül ${tsum.none}` : ""}${tsum.failed ? `, hiba ${tsum.failed}` : ""} (kellett ${needTowns.length}) · jelölt sor ${mark} (${toMark.length} terv) · régi kép levéve, tartalék útra ${noHero} sor · kimaradt: régi készletű település ${oldTown} sor, településkép nélküli ${noTown} sor, más okkal tartva ${skipped.length} sor`;
+const summary = `ÖSSZESÍTŐ ${country} [${DB}]: település újraválasztva ${tsum.picked}${tsum.none ? `, jó kép nélkül ${tsum.none}` : ""}${tsum.failed ? `, hiba ${tsum.failed}` : ""} (kellett ${needTowns.length}) · jelölt sor ${mark} (${marked} terv)${already ? ` · már frissítve ${already} sor` : ""} · régi kép levéve, tartalék útra ${noHero} sor · kimaradt: régi készletű település ${oldTown} sor, településkép nélküli ${noTown} sor, más okkal tartva ${skipped.length} sor`;
 if (!go) {
   console.log(summary.replace("ÖSSZESÍTŐ", "SZÁRAZ")); // i18n-exempt: operator log
   console.log("(száraz futás — a --go választ újra és jelöl)"); // i18n-exempt: operator log
   process.exit(0);
 }
-if (toMark.length) {
-  const ids = (xs: { id: string }[]): string => xs.map((x) => dq(x.id)).join(", ");
-  // the live refresh's own trigger (TOWN_PICK_STALE_SQL): an old picker stamp, no retry wait
-  psql(`update mock_artifact set inputs = jsonb_set(inputs - 'townRepickAt', '{siteData,townPhoto,pick}', coalesce(inputs->'siteData'->'townPhoto'->'pick', '{}'::jsonb) || '{"version": "stale"}'::jsonb)
-         where id in (${ids(toMark)}) and status <> 'rejected' and inputs->'siteData'->'townPhoto' is not null;`);
-  const alts = toMark.filter((x) => !x.main);
-  // the second plan: not current any more → re-rendered with its pair (refreshStaleQueue → secondPlanOf → !current)
-  if (alts.length) psql(`update mock_artifact set inputs = inputs - 'terhatasAt' - 'renderGate' where id in (${ids(alts)}) and status <> 'rejected';`);
-}
-const DROP_NOTE = `${GATE_HOLD_PREFIX} a település képe az új szabállyal nem nyitókép — a régi levéve, a lánc újratervezi (tartalék út)`;
-for (const x of toDrop) {
-  psql(`begin;
-    update mock_artifact set inputs = jsonb_set(inputs, '{siteData}', (inputs->'siteData') - 'townPhoto' - 'townGallery')
-             || jsonb_build_object('townPhotoDropped', jsonb_build_object('at', now()::text, 'townPhoto', inputs->'siteData'->'townPhoto', 'townGallery', inputs->'siteData'->'townGallery'))
-      where id in (${x.plans.map(dq).join(", ")}) and status <> 'rejected' and inputs->'siteData'->'townPhoto' is not null;
-    update outreach_dispatch set status = 'held', note = ${dq(DROP_NOTE)} where id = ${dq(x.dispatch)} and status in ('queued', 'held');
-    commit;`);
-}
-if (toDrop.length) console.log(`✓ ${toDrop.length} sor: a régi településkép levéve, a gépi kapu tartja — a kiküldő időzítő újratervező lépése (élesen fut) a tartalék útra viszi`); // i18n-exempt: operator log
-console.log(`✓ ${toMark.length} terv jelölve — a kiküldő időzítő frissítő lépése (élesen fut) helyben újrarendereli őket, a sor a minőségi kollégán és a gépi kapun át megy vissza a lapra`); // i18n-exempt: operator log
+console.log("✓ a jelölt terveket a kiküldő időzítő frissítő lépése (élesen fut) helyben újrarendereli, a sor a minőségi kollégán és a gépi kapun át megy vissza a lapra; a levett képű sorokat az újratervező lépés a tartalék útra viszi"); // i18n-exempt: operator log
 console.log(summary); // i18n-exempt: operator log
 process.exit(0);
