@@ -404,8 +404,9 @@ export type TickOutcome =
 async function openCountries(
   now: Date,
   settings: AutoDispatchSettings,
-): Promise<{ open: Set<string>; homeWindow: string | null; homeCap: { sent: number; cap: number } | null }> {
+): Promise<{ open: Set<string>; fill: Map<string, number>; homeWindow: string | null; homeCap: { sent: number; cap: number } | null }> {
   const open = new Set<string>();
+  const fill = new Map<string, number>();
   let homeWindow: string | null = null;
   let homeCap: { sent: number; cap: number } | null = null;
   // The ramp governs the home market's cap (the row's static quota would stall the climb);
@@ -425,8 +426,32 @@ async function openCountries(
       continue;
     }
     open.add(cfg.iso2);
+    fill.set(cfg.iso2, sent / cap);
   }
-  return { open, homeWindow, homeCap };
+  return { open, fill, homeWindow, homeCap };
+}
+
+/**
+ * THE COUNTRIES TAKE TURNS (coordinator 11-30: 22 owner-approved Croatian rows waited since 11-26
+ * with Croatia's window open and 0 of its 50 sent, because the claim order was rank → queued_at
+ * across ALL countries and the ramp lets ~1 letter a firing — the older Hungarian rows always
+ * won). The candidates are re-ordered so the open country FURTHEST behind its own day
+ * (sent / cap, `fill`) goes first; within a country the given order (test lead → rank → queued_at)
+ * holds — the sort is stable. A test lead stays in front; a lead of an unknown country keeps its
+ * place among the furthest behind (it is claimed only to be held with the reason). The shared
+ * domain ramp still bounds the day's total, so the countries share it in proportion to their caps.
+ */
+export function rotateByCountry<T>(
+  rows: readonly T[],
+  countryOf: (row: T) => string | null,
+  isTest: (row: T) => boolean,
+  fill: ReadonlyMap<string, number>,
+): T[] {
+  const key = (r: T): number => (isTest(r) ? -1 : (fill.get(countryOf(r) ?? "") ?? 0));
+  return rows
+    .map((r, i) => ({ r, i, k: key(r) }))
+    .sort((a, b) => a.k - b.k || a.i - b.i)
+    .map((x) => x.r);
 }
 
 /** How many queued rows one claim looks through for a lead of an open country. */
@@ -469,7 +494,7 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
   }
   // ORSZÁG-RÉTEG 3/5: the window and the cap are the LEAD's country's (zone, working days, its
   // own counter). Nothing open anywhere → the home country's reason, as before.
-  const { open, homeWindow, homeCap } = await openCountries(now, settings);
+  const { open, fill, homeWindow, homeCap } = await openCountries(now, settings);
   if (!open.size && !closed) {
     if (homeWindow) closed = { kind: "window", reason: homeWindow };
     else if (homeCap) closed = { kind: "cap", ...homeCap };
@@ -511,7 +536,11 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
       .limit(CLAIM_SCAN)
       .execute();
     const cc = await countryOfLeads(rows.map((r) => r.lead_id));
-    for (const cand of rows) {
+    const isoOf = (r: (typeof rows)[number]): string | null => {
+      const iso = cc.get(r.lead_id) ?? null;
+      return iso ? (countryConfigSync(iso)?.iso2 ?? iso) : null;
+    };
+    for (const cand of rotateByCountry(rows, isoOf, (r) => isTestLeadName(r.lead_name), fill)) {
       const iso = cc.get(cand.lead_id) ?? null;
       const known = iso ? countryConfigSync(iso) : null;
       // ADR-0498: a test lead goes whatever its country's window / cap; with everything closed, only it.
