@@ -403,7 +403,8 @@ export async function getPartnerThread(partnerId: string): Promise<PartnerThread
     const sends = rids.length
       ? await db
           .selectFrom("outreach_reply_send")
-          .select(["id", "channel", "to_addr", "subject", "body", "status", "scheduled_for", "sent_by", "error", "created_at", "sent_at", "sms_outbox_id"])
+          // selectAll: source_text (0167) is read when the column exists — no failure before the migration.
+          .selectAll()
           .where("reply_id", "in", rids)
           .execute()
       : [];
@@ -417,8 +418,9 @@ export async function getPartnerThread(partnerId: string): Promise<PartnerThread
         source: "answer",
         address: s.to_addr,
         subject: s.subject,
-        body: s.body,
-        status: s.status,
+        // 0167: an answer Bábel is still translating waits like a scheduled one; its text is the operator's own.
+        body: s.body || (s.source_text ?? "") || "",
+        status: s.status === "translating" ? "scheduled" : s.status,
         scheduledFor: iso(s.scheduled_for),
         error: s.error,
         by: s.sent_by,
@@ -838,7 +840,8 @@ export async function blockLeadContact(leadId: string, reason: string, by: strin
       .updateTable("outreach_reply_send")
       .set({ status: "failed", error: "elutasító-jel — nem ment ki", updated_at: sql`now()` })
       .where("reply_id", "in", rids)
-      .where("status", "=", "scheduled")
+      // 0167: an answer Bábel is still translating would leave after his text lands — stop it too.
+      .where("status", "in", ["scheduled", "translating"])
       .execute();
     const pids = tx.selectFrom("partner").select("partner.id").innerJoin("tenant", "tenant.id", "partner.tenant_id").where("tenant.lead_id", "=", leadId);
     await tx

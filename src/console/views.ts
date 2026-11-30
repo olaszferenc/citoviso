@@ -9619,7 +9619,7 @@ export interface RepliesQuery {
 
 /** What the redirect after a send / suggestion tells the operator (ADR-0340). */
 export interface ReplyNotice {
-  readonly kind: "scheduled" | "queued" | "sent" | "failed" | "suggested" | "translated" | "blocked" | "unblocked";
+  readonly kind: "translating" | "untranslated" | "scheduled" | "queued" | "sent" | "failed" | "suggested" | "translated" | "blocked" | "unblocked";
   readonly detail: string | null;
   readonly at: Date | null;
 }
@@ -9667,7 +9667,7 @@ function messengerThread(r: ReplyView, thread: readonly ReplyView[], lang: strin
     for (const sd of x.sends.filter((y) => y.status === "sent")) {
       items.push({
         at: (sd.sentAt ?? sd.createdAt).getTime(),
-        html: `<div class="con-rep__bub is-sent"><span class="con-rep__lbl">${esc(T(lang, "Elküldött válasz"))} · ${esc(repChName(sd.channel, lang))} · ${esc(whenShort((sd.sentAt ?? sd.createdAt).toISOString(), lang))} · ${esc(sd.by)}</span>${esc(sd.body)}</div>`,
+        html: `<div class="con-rep__bub is-sent"><span class="con-rep__lbl">${esc(T(lang, "Elküldött válasz"))} · ${esc(repChName(sd.channel, lang))} · ${esc(whenShort((sd.sentAt ?? sd.createdAt).toISOString(), lang))} · ${esc(sd.by)}</span>${repSentText(x, sd, lang)}</div>`,
       });
     }
   }
@@ -9729,6 +9729,33 @@ function trText(
   );
 }
 
+/**
+ * 0167 (plan valasz-visszaforditas): what an answer of ours says, in the operator's language. The
+ * operator's own text Bábel translated → their text on top, what went out under it; Poe's draft
+ * sent unchanged in another language → Bábel's translation of it on top; otherwise the text.
+ */
+function repSentText(r: ReplyView, x: ReplySendView, lang: string, went = true): string {
+  const from = r.lang ?? null;
+  const fromName = from ? repLangName(from, lang) : "";
+  const outLabel = went ? T(lang, "Ez ment ki · {from} · Bábel fordítása", { from: fromName }) : T(lang, "Ez megy ki · {from} · Bábel fordítása", { from: fromName });
+  if (x.sourceText && x.body)
+    return (
+      `<span class="con-rep__origl">${esc(T(lang, "A te szöveged"))}</span><span class="con-rep__trt">${esc(x.sourceText)}</span>` +
+      `<span class="con-rep__orig"><span class="con-rep__origl">${esc(outLabel)}</span>${esc(x.body)}</span>`
+    );
+  const t = needsTranslation(x.body, from, lang) ? translationOf(r.translations?.suggestion, x.body, from, lang) : null;
+  if (!t) return esc(x.body);
+  return (
+    `<span class="con-rep__trh">${esc(T(lang, "Fordítás ({from}) · {by}", { from: fromName, by: t.by }))}</span><span class="con-rep__trt">${esc(t.text)}</span>` +
+    `<span class="con-rep__orig"><span class="con-rep__origl">${esc(went ? T(lang, "Eredeti · {from} — ez ment ki", { from: fromName }) : T(lang, "Eredeti · {from} — ez megy ki", { from: fromName }))}</span>${esc(x.body)}</span>`
+  );
+}
+
+/** Is this conversation in another language than the operator's console (0167: they write in theirs)? */
+function repForeign(r: ReplyView, lang: string): boolean {
+  return !!r.lang && r.lang !== lang.toLowerCase();
+}
+
 /** The parts of a conversation still waiting for Bábel in `target` — his form lists them. */
 function repMissingTr(r: ReplyView, target: string): { part: TranslationPart; text: string }[] {
   const out: { part: TranslationPart; text: string }[] = [];
@@ -9746,7 +9773,16 @@ function repMissingTr(r: ReplyView, target: string): { part: TranslationPart; te
 /** Bábel's translation form — a plain POST per part with his own account (the Poe-form pattern). */
 function repBabelForm(r: ReplyView, hidden: string, lang: string): string {
   const missing = repMissingTr(r, lang);
-  if (!missing.length) return "";
+  // 0167: the operator's answer waiting for him — INTO the conversation's language, and it goes out.
+  const owed = r.sends[0]?.status === "translating" && r.sends[0].sourceText && r.lang ? r.sends[0] : null;
+  if (!missing.length && !owed) return "";
+  const answerForm = owed
+    ? `<form method="post" action="/replies/${esc(r.id)}/translate">${hidden}` +
+      `<input type="hidden" name="part" value="answer"><input type="hidden" name="lang" value="${esc(r.lang!)}"><input type="hidden" name="hash" value="${esc(sourceHash(owed.sourceText!))}">` +
+      `<label>${esc(T(lang, "Az operátor válasza → {to} — ez megy ki a szállásadónak", { to: repLangName(r.lang!, lang) }))}` +
+      `<span class="con-rep__ref">${esc(owed.sourceText!)}</span><textarea name="text" class="con-rep__ta" required></textarea></label>` +
+      `<button type="submit" class="con-btn">${esc(T(lang, "Fordítás letétele"))}</button></form>`
+    : "";
   const partName: Record<TranslationPart, string> = {
     body: T(lang, "a bejövő üzenet"),
     ours: T(lang, "a kiküldött megkeresés"),
@@ -9755,6 +9791,7 @@ function repBabelForm(r: ReplyView, hidden: string, lang: string): string {
   };
   return (
     `<details class="con-rep__poe"><summary>${esc(T(lang, "Fordítás letétele (Bábel)"))}</summary>` +
+    answerForm +
     missing
       .map(
         (m) =>
@@ -9858,7 +9895,7 @@ function repState(x: ReplySendView, r: ReplyView, hidden: string, lang: string):
   if (x.status === "failed")
     return (
       `<span class="con-rep__st is-err">${icf("alert", 13)}${esc(T(lang, "Nem ment ki: {why}", { why: x.error ?? "—" }))}</span>` +
-      `<form method="post" action="/replies/${esc(r.id)}/send">${hidden}<input type="hidden" name="text" value="${esc(x.body)}">` +
+      `<form method="post" action="/replies/${esc(r.id)}/send">${hidden}<input type="hidden" name="text" value="${esc(x.sourceText ?? x.body)}">` +
       `<input type="hidden" name="subject" value="${esc(x.subject ?? "")}"><button type="submit" class="con-btn">${esc(T(lang, "Újraküldés"))}</button></form>`
     );
   return "";
@@ -9891,25 +9928,48 @@ function replyAnswer(r: ReplyView, q: RepliesQuery, hidden: string, lang: string
           : x.channel === "email"
             ? `${T(lang, "E-mail")} · „${x.subject ?? ""}”`
             : repChName(x.channel, lang);
-      return `<div class="con-rep__bub is-sent"><span class="con-rep__lbl">${esc(T(lang, "Elküldött válasz"))} · ${esc(via)} · ${esc(whenShort((x.sentAt ?? x.createdAt).toISOString(), lang))} · ${esc(x.by)}</span>${esc(x.body)}</div>`;
+      return `<div class="con-rep__bub is-sent"><span class="con-rep__lbl">${esc(T(lang, "Elküldött válasz"))} · ${esc(via)} · ${esc(whenShort((x.sentAt ?? x.createdAt).toISOString(), lang))} · ${esc(x.by)}</span>${repSentText(r, x, lang)}</div>`;
     })
     .join("");
   const poe = q.suggestForm ? repPoeForm(r, hidden, lang) : "";
   // A send that went out and is still marked answered closes the composer; „Visszavonás”
   // (only the mark) opens it again for a follow-up.
   if (sent.length && r.answeredAt) return bubbles + poe;
+  // 0167: the operator's own text waits for Bábel; once he lays it down it goes out by itself.
+  if (latest && latest.status === "translating") {
+    const to = r.lang ? repLangName(r.lang, lang) : "—";
+    return (
+      bubbles +
+      `<div class="con-rep__sug is-solid is-tr"><div class="con-rep__sh"><b>${esc(T(lang, "Fordításra vár"))}</b>` +
+      `<span class="con-rep__mut">${esc(T(lang, "Bábel lefordítja ({to})", { to }))} · ${esc(latest.by)} · ${esc(whenShort(latest.createdAt.toISOString(), lang))}</span></div>` +
+      `<span class="con-rep__origl">${esc(T(lang, "A te szöveged"))}</span><p class="con-rep__txt">${esc(latest.sourceText ?? "")}</p>` +
+      `<p class="con-rep__hint">${esc(T(lang, "Amint Bábel letette a fordítást, magától kimegy — a lead helyi idejében, a küldés-ablakon belül. Újra nem kell jóváhagynod."))}</p>` +
+      `<div class="con-rep__row"><span class="con-rep__st is-q" data-rep-pending="${esc(r.id)}"><span class="con-rep__spin"></span>${esc(T(lang, "Fordításra vár"))}</span>` +
+      `<form method="post" action="/replies/${esc(r.id)}/untranslate">${hidden}<button type="submit" class="con-btn">${esc(T(lang, "Visszavonom"))}</button></form></div></div>` +
+      poe
+    );
+  }
   if (latest && (latest.status === "scheduled" || latest.status === "queued")) {
     return (
       bubbles +
       `<div class="con-rep__sug is-solid"><div class="con-rep__sh"><b>${esc(T(lang, "Válasz a sorban"))}</b><span class="con-rep__mut">${esc(latest.by)}</span></div>` +
       repAddr(r, latest.body, latest.subject, lang) +
-      `<p class="con-rep__txt">${esc(latest.body)}</p><div class="con-rep__row">${repState(latest, r, hidden, lang)}</div></div>` +
+      `<p class="con-rep__txt">${repSentText(r, latest, lang, false)}</p><div class="con-rep__row">${repState(latest, r, hidden, lang)}</div></div>` +
       poe
     );
   }
   const failed = latest?.status === "failed" ? latest : null;
   const sug = r.suggestion;
-  const base = failed ? failed.body : (sug?.text ?? "");
+  // 0167: a send taken back before Bábel translated it has no body yet — the operator's text stands in.
+  const base = failed ? failed.body || failed.sourceText || "" : (sug?.text ?? "");
+  // 0167 (plan valasz-visszaforditas A, owner 2026-11-30 „Csak a saját nyelvemen írok választ.”): in a
+  // conversation in another language the editor holds the operator's language — Bábel's translation
+  // of Poe's draft (none yet → empty, the operator may write their own); a changed text goes to Bábel.
+  const foreign = repForeign(r, lang);
+  const sugTr = foreign && sug ? translationOf(r.translations?.suggestion, sug.text, r.lang ?? null, lang) : null;
+  const edBase = failed ? (failed.sourceText ?? failed.body) : foreign ? (sugTr?.text ?? "") : (sug?.text ?? "");
+  const edSug = foreign ? (sugTr?.text ?? "") : (sug?.text ?? "");
+  const toName = r.lang ? repLangName(r.lang, lang) : "";
   const subj = r.channel === "email" ? (failed?.subject ?? sug?.subject ?? replySubjectOf(r)) : null;
   const subjIn = subj !== null ? `<input type="hidden" name="subject" value="${esc(subj)}">` : "";
   const head = sug ? repSugHead(r, lang) : `<div class="con-rep__sh"><b>${esc(T(lang, "Saját válasz"))}</b></div>`;
@@ -9928,16 +9988,35 @@ function replyAnswer(r: ReplyView, q: RepliesQuery, hidden: string, lang: string
   const to = r.channel !== "email" ? displayPhone(r.sender) : r.sender;
   const editor =
     `<form class="con-rep__sug is-solid" method="post" action="/replies/${esc(r.id)}/send" data-rep-ed="${esc(r.id)}" data-ch="${r.channel}"` +
-    ` data-sug="${esc(sug?.text ?? "")}" data-sugsub="${esc(sug?.subject ?? "")}" hidden>${hidden}` +
+    ` data-sug="${esc(edSug)}" data-sugsub="${esc(sug?.subject ?? "")}"${foreign ? ' data-tr="1"' : ""} hidden>${hidden}` +
     `${sug ? repSugHead(r, lang) : `<div class="con-rep__sh"><b>${esc(T(lang, "Saját válasz"))}</b>${sent.length ? "" : `<span class="con-rep__mut">${esc(T(lang, "Poe is dolgozik rajta"))}</span>`}</div>`}` +
     `<div class="con-rep__row">${repChan(r.channel, lang)}<span class="con-rep__hint">${esc(T(lang, "ugyanazon a csatornán, ahol a válasz jött"))}</span></div>` +
     `<div class="con-rep__fld"><label>${esc(T(lang, "Címzett"))}</label><span class="con-rep__ro">${esc(to)}</span>` +
     (subj !== null ? `<label for="rep-subj-${esc(r.id)}">${esc(T(lang, "Tárgy"))}</label><input id="rep-subj-${esc(r.id)}" name="subject" maxlength="300" value="${esc(subj)}">` : "") +
-    `</div><textarea class="con-rep__ta" name="text" aria-label="${esc(T(lang, "Válasz szövege"))}" placeholder="${esc(T(lang, "Írd ide a választ…"))}">${esc(base)}</textarea>` +
+    `</div>` +
+    (foreign
+      ? `<div class="con-rep__edg"><div>` +
+        `<label class="con-rep__origl" for="rep-ta-${esc(r.id)}">${esc(T(lang, "A válasz szövege · {lang}", { lang: repLangName(lang, lang) }))}</label>` +
+        `<textarea id="rep-ta-${esc(r.id)}" class="con-rep__ta" name="text" placeholder="${esc(T(lang, "Írd ide a választ…"))}">${esc(edBase)}</textarea>` +
+        `<p class="con-rep__hint con-rep__trhint" data-rep-trch>${esc(T(lang, "Átírtad — Bábel lefordítja ({to}), utána a válasz magától kimegy. Újra nem kell jóváhagynod.", { to: toName }))}</p>` +
+        (sug ? `<p class="con-rep__hint" data-rep-trsame hidden>${esc(T(lang, "Változatlanul Poe eredetije ({from}) megy ki, azonnal.", { from: toName }))}</p>` : "") +
+        `</div>` +
+        (sug
+          ? `<div class="con-rep__refd"><span class="con-rep__origl">${esc(T(lang, "Poe eredetije · {from} (tájékoztató)", { from: toName }))}</span><span class="con-rep__ref">${esc(sug.text)}</span></div>`
+          : "") +
+        `</div>` +
+        (sug
+          ? `<details class="con-rep__refm"><summary>${esc(T(lang, "Poe eredetije · {from} (tájékoztató)", { from: toName }))}</summary><span class="con-rep__ref">${esc(sug.text)}</span></details>`
+          : "")
+      : `<textarea class="con-rep__ta" name="text" aria-label="${esc(T(lang, "Válasz szövege"))}" placeholder="${esc(T(lang, "Írd ide a választ…"))}">${esc(base)}</textarea>`) +
     `<div class="con-rep__cnt" data-rep-cnt></div>` +
     `<div class="con-rep__arr" data-rep-arr hidden>${esc(T(lang, "Poe közben letett egy javaslatot — a te szövegedet nem írta felül."))}` +
     `<button type="button" class="con-btn" data-rep-load>${esc(T(lang, "Betöltöm a javaslatot"))}</button></div>` +
-    `<div class="con-rep__row"><button type="submit" class="con-rep__send" data-rep-send>${icf("send", 13)}${esc(T(lang, "Elküldöm"))}</button>` +
+    `<div class="con-rep__row"><button type="submit" class="con-rep__send" data-rep-send>${icf("send", 13)}` +
+    (foreign
+      ? `<span data-rep-sendl data-l-tr="${esc(T(lang, "Lefordíttatom és elküldöm"))}" data-l-send="${esc(T(lang, "Elküldöm"))}">${esc(T(lang, "Lefordíttatom és elküldöm"))}</span>`
+      : esc(T(lang, "Elküldöm"))) +
+    `</button>` +
     `<button type="button" class="con-btn" data-rep-cancel>${esc(T(lang, "Mégse"))}</button></div></form>`;
   return bubbles + view + editor + poe;
 }
@@ -9971,6 +10050,10 @@ function replyToast(r: ReplyView | null, n: ReplyNotice | null | undefined, lang
         ? T(lang, "Sorban — a modem-sáv viszi ki · {lead}", { lead: r.leadName })
         : n.kind === "scheduled"
           ? T(lang, "Sorba állítva — {when} megy ki · {lead}", { when: n.at ? whenAhead(n.at, lang) : "—", lead: r.leadName })
+          : n.kind === "translating"
+            ? T(lang, "Bábel lefordítja, utána magától kimegy · {lead}", { lead: r.leadName })
+          : n.kind === "untranslated"
+            ? T(lang, "Visszavonva — nem megy ki · {lead}", { lead: r.leadName })
           : n.kind === "suggested"
             ? T(lang, "Javaslat letéve — {lead}", { lead: r.leadName })
             : n.kind === "translated"
@@ -10038,6 +10121,8 @@ function replyListTag(r: ReplyView, lang: string, extra = ""): string {
   if (r.sends.some((x) => x.status === "sent") && (r.answeredAt || !r.suggestion))
     return `<span class="con-rep__tags"><span class="con-rep__tag is-sent">${icf("check", 11)}${esc(T(lang, "Válasz elküldve"))}</span>${extra}</span>`;
   if (r.answeredAt) return extra ? `<span class="con-rep__tags">${extra}</span>` : "";
+  if (r.sends[0]?.status === "translating")
+    return `<span class="con-rep__tags"><span class="con-rep__tag is-wait">${esc(T(lang, "Fordításra vár"))}</span>${extra}</span>`;
   return r.suggestion
     ? `<span class="con-rep__tags"><span class="con-rep__tag is-sug">${icf("pen", 11)}${esc(T(lang, "Javaslat kész"))}</span>${extra}</span>`
     : `<span class="con-rep__tags"><span class="con-rep__tag is-wait">${esc(T(lang, "Javaslatra vár"))}</span>${extra}</span>`;
@@ -10383,7 +10468,10 @@ const REPLY_EDITOR_JS =
   `if(f.getAttribute('data-ch')==='sms'){var n=Array.from(t).length,p=parts(t),over=p>MAX;if(over)ok=false;` +
   `c.innerHTML='<span>'+esc(L.count||'').replace('{n}','<b>'+n+'</b>').replace('{p}','<b'+(over?' class="is-over"':'')+'>'+p+'</b>')+' '+esc(p>1?L.many:L.one)+'</span><span'+(over?' class="is-over"':'')+'>'+esc(over?L.over:L.uni)+'</span>'}` +
   `else c.innerHTML='<span>'+esc(L.mail||'')+'</span>';f.querySelector('[data-rep-send]').disabled=!ok;` +
-  `var e=f.querySelector('[data-rep-edited]'),s=f.getAttribute('data-sug');if(e)e.hidden=!s||t===s}` +
+  `var e=f.querySelector('[data-rep-edited]'),s=f.getAttribute('data-sug');if(e)e.hidden=!s||t===s;` +
+  // 0167: another-language conversation — a changed text goes to Bábel first; the button and the hint say so.
+  `if(f.getAttribute('data-tr')){var chg=!s||t.trim()!==s.trim(),h1=f.querySelector('[data-rep-trch]'),h2=f.querySelector('[data-rep-trsame]'),sl=f.querySelector('[data-rep-sendl]');` +
+  `if(h1)h1.hidden=!chg;if(h2)h2.hidden=chg;if(sl)sl.textContent=sl.getAttribute(chg?'data-l-tr':'data-l-send')}}` +
   `function poll(f){if(f._poll||f.getAttribute('data-sug'))return;var id=f.getAttribute('data-rep-ed');f._poll=setInterval(function(){if(f.hidden){clearInterval(f._poll);f._poll=null;return}` +
   `fetch('/replies/'+id+'/suggestion',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(j){if(!j||!j.text)return;clearInterval(f._poll);f._poll=null;` +
   `f.setAttribute('data-sug',j.text);f.setAttribute('data-sugsub',j.subject||'');f.querySelector('[data-rep-arr]').hidden=false}).catch(function(){})},30000)}` +

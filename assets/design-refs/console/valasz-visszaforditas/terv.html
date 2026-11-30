@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terv — Idegen nyelvű válasz: magyarul írod, Bábel visszafordítja</title>
+<style>
+:root{
+  --citui-navy-950:#0a1f36;--citui-navy-900:#0e2a47;--citui-navy-700:#203a59;
+  --citui-cyan-500:#1fb6d6;--citui-white:#ffffff;
+  --citui-ink:#10243a;--citui-muted:#5a6d82;--citui-surface:#f6fbfd;--citui-surface-2:#eef7fa;
+  --citui-line:rgba(14,42,71,.12);--citui-line-strong:rgba(14,42,71,.22);
+  --citui-ok-ink:#19733f;--citui-ok-soft:#e7f8ef;--citui-warn-ink:#7d5a12;--citui-warn-soft:#fbf1dc;
+  --citui-bad-ink:#b3262b;--citui-link-ink:#10697a;
+  --citui-radius-sm:14px;--citui-radius-pill:999px;
+  --citui-font-display:"Space Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --citui-font-text:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:var(--citui-font-text);color:var(--citui-ink);background:var(--citui-surface-2);font-size:14px}
+button,select,textarea,input{font:inherit;color:inherit}
+/* ── mock control bar (NOT part of the design) ── */
+.mk{position:sticky;top:0;z-index:50;background:var(--citui-navy-900);color:var(--citui-white);padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:12.5px}
+.mk b{font-weight:700;opacity:.8;margin-right:4px}
+.mk .seg{display:inline-flex;border:1px solid color-mix(in srgb,var(--citui-white) 30%,transparent);border-radius:var(--citui-radius-pill);overflow:hidden}
+.mk .seg button{background:none;border:0;color:var(--citui-white);padding:4px 10px;cursor:pointer}
+.mk .seg button[aria-pressed="true"]{background:var(--citui-cyan-500);color:var(--citui-navy-950);font-weight:700}
+.mk .rst{background:none;border:1px solid color-mix(in srgb,var(--citui-white) 30%,transparent);color:var(--citui-white);border-radius:var(--citui-radius-pill);padding:4px 10px;cursor:pointer}
+.note{max-width:1180px;margin:12px auto 0;padding:12px 16px;background:var(--citui-white);border:1px solid var(--citui-line);border-radius:var(--citui-radius-sm);font-size:13px;line-height:1.5}
+.note h3{margin:0 0 4px;font-family:var(--citui-font-display);font-size:15px}
+.note p{margin:4px 0}
+.note ol{margin:4px 0;padding-left:20px}
+/* ── stage ── */
+.stage-wrap{display:flex;justify-content:center;padding:14px 8px 40px}
+.stage{container-type:inline-size;width:100%;max-width:1280px;background:var(--citui-white);border:1px solid var(--citui-line);border-radius:12px;overflow:hidden}
+.stage.is-m{max-width:390px}
+.shell{display:grid;grid-template-columns:200px 1fr;min-height:680px}
+.side{background:var(--citui-surface);border-right:1px solid var(--citui-line);padding:14px 10px}
+.side .logo{font-family:var(--citui-font-display);font-weight:700;font-size:17px;margin:0 6px 16px}
+.side a{display:block;padding:8px 10px;border-radius:8px;font-weight:600}
+.side a.on{background:color-mix(in srgb,var(--citui-cyan-500) 14%,transparent)}
+.main{padding:18px 22px;min-width:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.crumb{color:var(--citui-muted);font-size:13px}
+.lang{border:1px solid var(--citui-line-strong);border-radius:8px;padding:4px 8px;font-weight:700;font-size:13px}
+h1{font-family:var(--citui-font-display);font-size:24px;margin:4px 0 10px}
+.box{border:1px solid var(--citui-line-strong);border-radius:8px}
+.box__h{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--citui-line);font-weight:700;font-size:15px}
+.badge{white-space:nowrap;background:var(--citui-bad-ink);color:var(--citui-white);border-radius:var(--citui-radius-pill);font-size:12px;padding:1px 8px}
+.two{display:grid;grid-template-columns:320px 1fr}
+.list{border-right:1px solid var(--citui-line)}
+.it{padding:10px 14px;border-bottom:1px solid var(--citui-line);cursor:pointer}
+.it.on{background:color-mix(in srgb,var(--citui-cyan-500) 12%,transparent)}
+.it__t{display:flex;align-items:center;gap:8px;font-weight:700}
+.it__t .when{margin-left:auto;font-weight:400;font-size:12px;color:var(--citui-muted)}
+.it__p{color:var(--citui-muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:3px 0}
+.tag{display:inline-block;font-size:12px;font-weight:700;border-radius:6px;padding:1px 6px;background:var(--citui-warn-soft);color:var(--citui-warn-ink)}
+.tag.ok{background:var(--citui-ok-soft);color:var(--citui-ok-ink)}
+.tag.tr{background:color-mix(in srgb,var(--citui-cyan-500) 14%,transparent);color:var(--citui-link-ink)}
+.iso{display:inline-block;font:700 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid var(--citui-line-strong);border-radius:5px;padding:3px 5px;color:var(--citui-navy-700);background:var(--citui-surface)}
+.det{padding:14px 16px;min-width:0}
+.back{display:none;color:var(--citui-link-ink);font-weight:600;margin-bottom:8px;cursor:pointer;background:none;border:0;padding:0}
+.det__h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.det__h b{font-family:var(--citui-font-display);font-size:18px}
+.det__h span{color:var(--citui-muted);font-size:13px}
+.bub{border-radius:12px;padding:10px 12px;margin:0 0 10px;line-height:1.5;white-space:pre-wrap}
+.bub.out{background:var(--citui-surface-2);margin-right:12%}
+.bub.in{border:1px solid var(--citui-line-strong);margin-left:6%}
+.lbl{display:block;font-size:12px;font-weight:700;color:var(--citui-muted);margin-bottom:4px;white-space:normal}
+.lbl.tr{color:var(--citui-link-ink)}
+.orig{border-top:1px dashed var(--citui-line-strong);margin-top:8px;padding-top:6px;color:var(--citui-muted);font-size:13px}
+/* answer card */
+.sug{border:1px solid var(--citui-line-strong);border-radius:10px;padding:12px;margin-top:6px;background:var(--citui-white)}
+.sug.wait{border-color:color-mix(in srgb,var(--citui-warn-ink) 40%,transparent);background:var(--citui-warn-soft)}
+.sug.sent{background:var(--citui-ok-soft);border-color:color-mix(in srgb,var(--citui-ok-ink) 35%,transparent)}
+.sug__h{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:6px}
+.sug__h b{font-size:14px}
+.mut{color:var(--citui-muted);font-size:12.5px}
+.txt{white-space:pre-wrap;line-height:1.5;margin:4px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.btn{border:1px solid var(--citui-line-strong);background:var(--citui-white);border-radius:8px;padding:7px 12px;font-weight:600;cursor:pointer}
+.btn.pri{background:var(--citui-navy-900);border-color:var(--citui-navy-900);color:var(--citui-white)}
+.btn.sim{border-style:dashed;color:var(--citui-muted);font-weight:400;font-size:12.5px}
+.ed{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ed label{display:block;font-size:12px;font-weight:700;color:var(--citui-muted);margin-bottom:4px}
+textarea{width:100%;min-height:190px;border:1px solid var(--citui-line-strong);border-radius:8px;padding:8px 10px;line-height:1.5;resize:vertical}
+.ref{background:var(--citui-surface);border:1px solid var(--citui-line);border-radius:8px;padding:8px 10px;color:var(--citui-muted);font-size:13px;white-space:pre-wrap;line-height:1.5;min-height:190px}
+.ref.stale{opacity:.55}
+.hint{font-size:12.5px;margin-top:6px;line-height:1.45}
+.hint.tr{color:var(--citui-link-ink);font-weight:600}
+.lsw{display:inline-flex;border:1px solid var(--citui-line-strong);border-radius:var(--citui-radius-pill);overflow:hidden;font-size:12.5px}
+.lsw button{background:none;border:0;padding:4px 10px;cursor:pointer}
+.lsw button[aria-pressed="true"]{background:var(--citui-navy-900);color:var(--citui-white);font-weight:700}
+details.refm{margin-top:8px}
+details.refm summary{cursor:pointer;font-size:12.5px;font-weight:700;color:var(--citui-muted)}
+.foot{font-size:12px;color:var(--citui-muted);margin-top:8px}
+.mobonly{display:none}
+/* ── mobile: its own layout, not a squeezed desktop ── */
+@container (max-width:700px){
+  .shell{grid-template-columns:1fr}
+  .side{display:none}
+  .main{padding:12px}
+  h1{font-size:20px}
+  .two{grid-template-columns:1fr}
+  .list{border-right:0}
+  .two.det-open .list{display:none}
+  .two:not(.det-open) .det{display:none}
+  .back{display:inline-block}
+  .ed{grid-template-columns:1fr}
+  .ed .deskonly{display:none}
+  .mobonly{display:block}
+  textarea{min-height:220px}
+  .bub.out{margin-right:0}.bub.in{margin-left:0}
+  .row .btn{flex:1 1 auto;text-align:center}
+}
+</style>
+</head>
+<body>
+<div class="mk" role="toolbar" aria-label="Mock vezérlő">
+  <span><b>Méret</b><span class="seg"><button data-size="m">Mobil 390px</button><button data-size="d">Asztali</button></span></span>
+  <span><b>Változat</b><span class="seg"><button data-var="A">A — mindig a konzol nyelvén írsz</button><button data-var="B">B — választhatsz: magyarul / a lead nyelvén</button></span></span>
+  <button class="rst" id="reset">Alaphelyzet</button>
+</div>
+
+<div class="note">
+  <h3>Idegen nyelvű válasz: magyarul írod, Bábel visszafordítja — bármely nyelven</h3>
+  <p>Három minta-beszélgetés: <b>horvát</b>, <b>német</b>, <b>szlovén</b> — ugyanaz a viselkedés minden nyelvre (a nyelv a lead országából jön). Próbáld végig:</p>
+  <ol>
+    <li><b>Elküldöm</b> változtatás nélkül → Poe eredetije (a lead nyelvén) <b>azonnal</b> kimegy, mint ma.</li>
+    <li><b>Szerkesztem</b> → a szerkesztőben a <b>magyar</b> szöveg van. Ha bármit átírsz, a gomb „Lefordíttatom és elküldöm” lesz.</li>
+    <li>Küldés után: <b>„Fordításra vár”</b> — Bábel lefordítja (~10–20 perc), és <b>magától kimegy</b>, újabb jóváhagyás nélkül. Amíg nincs kész, „Visszavonom” visszaadja a szerkesztést.</li>
+    <li>A „Bábel kész” gombok <b>csak a mockban</b> vannak (szimuláció); élesben Bábel a konzolon teszi le a fordítást. Ha az ablakon kívül végez, a válasz a lead helyi idejében, a következő nyitáskor megy.</li>
+  </ol>
+  <p><b>A:</b> mindig a konzol nyelvén (magyarul) írsz — egyszerű, nincs hibalehetőség. <b>B:</b> a szerkesztőben egy kapcsolóval a lead nyelvén is írhatsz (pl. ha tudsz németül) — akkor nincs fordítás, azonnal megy. A mintaszövegek a mockban kézzel írtak; élesben a kód semmit nem fordít (ADR-0412).</p>
+</div>
+
+<div class="stage-wrap"><div class="stage" id="stage">
+  <div class="shell">
+    <nav class="side"><div class="logo">citoviso</div><a class="on">Irányítópult</a><a>CRM</a><a>Pénzügy</a><a>Riport</a><a>Rendszer</a></nav>
+    <main class="main">
+      <div class="top"><span class="crumb">Irányítópult</span><span class="lang">HU</span></div>
+      <h1>Irányítópult</h1>
+      <section class="box">
+        <div class="box__h">Válaszok a megkeresésekre <span class="badge" id="cnt"></span></div>
+        <div class="two" id="two">
+          <div class="list" id="list"></div>
+          <div class="det" id="det"></div>
+        </div>
+      </section>
+      <div class="foot">Konzol-nyelv: magyar — a fordítás erre a nyelvre készül, a válaszod pedig vissza a lead nyelvére.</div>
+    </main>
+  </div>
+</div></div>
+
+<script>
+"use strict";
+const CONV = [
+  { id:"hr", lead:"Apartmani Marija", iso:"HR", place:"Horvátország · Makarska", ch:"E-mail", when:"10:42",
+    langName:"horvát", langTo:"horvátra", langAdv:"horvátul",
+    outreachO:"Poštovana gospođo Marija, pregledali smo javno dostupne podatke o Vašem smještaju i izradili prijedlog web stranice…",
+    inT:"Tisztelt Címzett!\n\nKöszönöm az ajánlatot, az oldal szépen néz ki. Érdekelne, mennyibe kerül, és a képeket és az árakat magam is módosíthatom-e?\n\nÜdvözlettel:\nMarija",
+    inO:"Poštovani,\n\nhvala na prijedlogu, stranica izgleda lijepo. Zanima me koliko košta i mogu li sama mijenjati slike i cijene?\n\nLijep pozdrav,\nMarija",
+    sugT:"Kedves Marija!\n\nKöszönjük, örülünk, hogy tetszik. Igen, a képeket és az árakat Ön módosítja a saját felületén, bármikor. Az árakat és a csomagokat a terv alján, a „Megrendelem” gomb mögött találja.\n\nÜdvözlettel:\nCitoviso",
+    sugO:"Poštovana Marija,\n\nhvala, drago nam je da Vam se sviđa. Da, slike i cijene mijenjate sami na svom sučelju, bilo kada. Cijene i pakete pronaći ćete na dnu prijedloga, iza gumba „Naruči”.\n\nLijep pozdrav,\nCitoviso",
+    editedO:"Poštovana Marija,\n\nhvala Vam! Da, slike i cijene mijenjate sami, bilo kada. Ako želite, rado Vam pokažemo kako — samo odgovorite na ovu poruku.\n\nLijep pozdrav,\nCitoviso" },
+  { id:"de", lead:"Haus Seeblick", iso:"AT", place:"Ausztria · St. Wolfgang", ch:"E-mail", when:"tegnap",
+    langName:"német", langTo:"németre", langAdv:"németül",
+    outreachO:"Sehr geehrte Familie Huber, wir haben die öffentlich verfügbaren Angaben zu Ihrer Unterkunft geprüft und einen Website-Entwurf erstellt…",
+    inT:"Jó napot!\n\nKérem, vegyenek ki a listájukról. Van már honlapunk.\n\nHuber",
+    inO:"Guten Tag,\n\nbitte nehmen Sie uns aus Ihrer Liste. Wir haben bereits eine Website.\n\nHuber",
+    sugT:"Tisztelt Huber család!\n\nKöszönjük a választ — kivettük Önöket a listáról, további üzenetet nem kapnak tőlünk.\n\nÜdvözlettel:\nCitoviso",
+    sugO:"Sehr geehrte Familie Huber,\n\nvielen Dank für Ihre Antwort — wir haben Sie aus unserer Liste entfernt, Sie erhalten keine weiteren Nachrichten von uns.\n\nFreundliche Grüße\nCitoviso",
+    editedO:"Sehr geehrte Familie Huber,\n\nvielen Dank für Ihre Rückmeldung. Wir haben Sie aus unserer Liste entfernt. Alles Gute für die Saison!\n\nFreundliche Grüße\nCitoviso" },
+  { id:"si", lead:"Apartma Bled Lake", iso:"SI", place:"Szlovénia · Bled", ch:"SMS", when:"09:15",
+    langName:"szlovén", langTo:"szlovénre", langAdv:"szlovénül",
+    outreachO:"Pozdravljeni! Za Apartma Bled Lake smo pripravili predlog spletne strani: …",
+    inT:"Üdv, ez ingyenes? Már van Booking-oldalunk.",
+    inO:"Pozdravljeni, ali je to brezplačno? Imamo že stran na Bookingu.",
+    sugT:"Üdv! Az első hónap ingyenes, utána havidíjas. A Booking mellett működik: a saját oldalon jutalék nélkül foglalhatnak Önnél.",
+    sugO:"Pozdravljeni! Prvi mesec je brezplačen, nato mesečna naročnina. Deluje poleg Bookinga: na lastni strani gostje rezervirajo pri vas brez provizije.",
+    editedO:"Pozdravljeni! Prvi mesec je brezplačen. Stran deluje poleg Bookinga — gostje pri vas rezervirajo brez provizije. Vprašajte nas karkoli." },
+];
+const S = { size: matchMedia("(max-width:700px)").matches ? "m" : "d", variant:"A", cur:"hr", open:false, st:{} };
+function fresh(){ const o={}; for (const c of CONV) o[c.id]={ mode:"view", draft:c.sugT, write:"hu", sentText:null, sentO:null, sentAt:null, queued:false }; return o; }
+S.st = fresh();
+const $ = (s)=>document.querySelector(s);
+const esc = (t)=>String(t).replace(/[&<>"]/g,(m)=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));
+const conv = (id)=>CONV.find((c)=>c.id===id);
+
+function tagOf(c){
+  const st=S.st[c.id];
+  if (st.mode==="wait") return `<span class="tag">Fordításra vár</span>`;
+  if (st.mode==="sent") return st.queued ? `<span class="tag">Sorban</span>` : `<span class="tag ok">Megválaszolva</span>`;
+  return `<span class="tag">Javaslatra vár</span> <span class="tag tr">fordítva: ${c.langName}</span>`;
+}
+function renderList(){
+  $("#list").innerHTML = CONV.map((c)=>`<div class="it${c.id===S.cur?" on":""}" data-open="${c.id}">
+    <div class="it__t"><span class="iso">${c.iso}</span>${esc(c.lead)}<span class="when">${c.ch} · ${c.when}</span></div>
+    <div class="it__p">${esc(c.inT.replace(/\n+/g," "))}</div>${tagOf(c)}</div>`).join("");
+  $("#cnt").textContent = CONV.filter((c)=>S.st[c.id].mode!=="sent").length + " megválaszolatlan";
+}
+function changed(c){ return S.st[c.id].draft.trim() !== c.sugT.trim(); }
+
+function answerCard(c){
+  const st=S.st[c.id];
+  if (st.mode==="view") return `<div class="sug">
+    <div class="sug__h"><b>Javasolt válasz</b><span class="mut">Poe · szövegkurátor · 10:51</span></div>
+    <span class="lbl tr">Fordítás (magyar) · Bábel</span><div class="txt">${esc(c.sugT)}</div>
+    <div class="orig"><span class="lbl">Eredeti · ${c.langName} — ez megy ki</span>${esc(c.sugO)}</div>
+    <div class="row"><button class="btn pri" data-act="sendasis">Elküldöm</button><button class="btn" data-act="edit">Szerkesztem</button></div></div>`;
+  if (st.mode==="edit"){
+    const foreign = S.variant==="B" && st.write==="xx";
+    const ch = foreign ? st.draft.trim()!==c.sugO.trim() : changed(c);
+    const sw = S.variant==="B" ? `<span class="lsw" role="group" aria-label="Milyen nyelven írod?"><button data-write="hu" aria-pressed="${!foreign}">Magyarul írom</button><button data-write="xx" aria-pressed="${foreign}">${c.langAdv[0].toUpperCase()+c.langAdv.slice(1)} írom</button></span>` : "";
+    const lab = foreign ? `A válasz szövege · ${c.langName} — így megy ki` : "A válasz szövege · magyar";
+    const refTitle = foreign ? "Poe javaslata magyarul (tájékoztató)" : `Poe eredetije · ${c.langName} (tájékoztató)`;
+    const refTxt = foreign ? c.sugT : c.sugO;
+    const stale = !foreign && ch;
+    const hint = foreign
+      ? `<div class="hint">A lead nyelvén írsz: nincs fordítás, a szöveged azonnal (a lead ablakában) kimegy, ahogy beírtad.</div>`
+      : ch
+        ? `<div class="hint tr">Átírtad — Bábel ${c.langTo} fordítja (~10–20 perc), utána a válasz magától kimegy. Újra nem kell jóváhagynod.</div>`
+        : `<div class="hint mut">Változatlanul Poe ${c.langName} eredetije megy ki, azonnal.</div>`;
+    const btn = foreign ? "Elküldöm" : ch ? "Lefordíttatom és elküldöm" : "Elküldöm";
+    return `<div class="sug">
+      <div class="sug__h"><b>Javasolt válasz</b><span class="mut">Poe · szövegkurátor</span>${ch?'<span class="tag">átírva</span>':""}${sw}</div>
+      <div class="mut" style="margin-bottom:8px">${c.ch} · ugyanazon a csatornán, ahol a válasz jött</div>
+      <div class="ed"><div><label for="ta">${lab}</label><textarea id="ta">${esc(st.draft)}</textarea>${hint}</div>
+        <div class="deskonly"><label>${refTitle}</label><div class="ref${stale?" stale":""}">${esc(refTxt)}</div>${stale?'<div class="hint mut">Ez a te átírásod előtti változat — nem ez megy ki.</div>':""}</div></div>
+      <details class="refm mobonly"><summary>${refTitle}</summary><div class="ref" style="min-height:0;margin-top:6px">${esc(refTxt)}</div></details>
+      <div class="row"><button class="btn pri" data-act="send">${btn}</button><button class="btn" data-act="cancel">Mégse</button></div></div>`;
+  }
+  if (st.mode==="wait") return `<div class="sug wait">
+    <div class="sug__h"><b>Fordításra vár</b><span class="mut">Bábel ${c.langTo} fordítja · elküldve 11:02 · te</span></div>
+    <span class="lbl">A te szöveged · magyar</span><div class="txt">${esc(st.sentText)}</div>
+    <div class="hint">Amint Bábel letette a fordítást, magától kimegy (${c.ch}, a lead helyi idejében, hétköznap az ablakon belül).</div>
+    <div class="row"><button class="btn" data-act="undo">Visszavonom</button>
+      <button class="btn sim" data-act="babel">▶ Bábel kész (szimuláció)</button><button class="btn sim" data-act="babelLate">▶ Bábel kész este 21:40-kor (szimuláció)</button></div></div>`;
+  // sent
+  const head = st.queued ? `<b>Válasz a sorban</b><span class="mut">kimegy holnap 8:00-kor (a lead helyi ideje) · te</span>` : `<b>Elküldött válasz</b><span class="mut">${c.ch} · ${st.sentAt} · te</span>`;
+  const body = st.sentO
+    ? (st.sentText
+        ? `<span class="lbl">A te szöveged · magyar</span><div class="txt">${esc(st.sentText)}</div><div class="orig"><span class="lbl">Ez ${st.queued?"megy":"ment"} ki · ${c.langName} · Bábel fordítása</span>${esc(st.sentO)}</div>`
+        : `<span class="lbl tr">Fordítás (magyar) · Bábel</span><div class="txt">${esc(c.sugT)}</div><div class="orig"><span class="lbl">Ez ${st.queued?"megy":"ment"} ki · ${c.langName} · Poe eredetije</span>${esc(st.sentO)}</div>`)
+    : `<span class="lbl">Ez ment ki · ${c.langName} · a te szövegeddel</span><div class="txt">${esc(st.foreignText)}</div>`;
+  return `<div class="sug sent"><div class="sug__h">${head}</div>${body}
+    ${st.sentText&&st.sentO?'<div class="hint mut">Mintaszöveg a mockban — élesben Bábel a te szövegedet fordítja.</div>':""}
+    <div class="row"><button class="btn">Lead lapja ›</button></div></div>`;
+}
+
+function renderDet(){
+  const c=conv(S.cur);
+  $("#det").innerHTML = `<button class="back" data-act="back">‹ Válaszok</button>
+    <div class="det__h"><b>${esc(c.lead)}</b><span class="iso">${c.iso}</span><span>${esc(c.place)}</span></div>
+    <div class="bub out"><span class="lbl">Kiküldött megkeresés · ${c.langName}</span>${esc(c.outreachO)}</div>
+    <div class="bub in"><span class="lbl">${c.ch} · ${c.when}</span><span class="lbl tr">Fordítás (magyar) · Bábel</span>${esc(c.inT)}<div class="orig"><span class="lbl">Eredeti · ${c.langName}</span>${esc(c.inO)}</div></div>
+    ${answerCard(c)}`;
+  const ta=$("#ta");
+  if (ta) ta.addEventListener("input",()=>{ S.st[c.id].draft=ta.value; const pos=ta.selectionStart; render(); const t=$("#ta"); t.focus(); t.setSelectionRange(pos,pos); });
+}
+function render(){
+  $("#stage").classList.toggle("is-m",S.size==="m");
+  $("#two").classList.toggle("det-open",S.open);
+  document.querySelectorAll("[data-size]").forEach((b)=>b.setAttribute("aria-pressed",String(b.dataset.size===S.size)));
+  document.querySelectorAll("[data-var]").forEach((b)=>b.setAttribute("aria-pressed",String(b.dataset.var===S.variant)));
+  renderList(); renderDet();
+}
+function now(){ const d=new Date(); return d.getHours()+":"+String(d.getMinutes()).padStart(2,"0"); }
+
+document.addEventListener("click",(e)=>{
+  const t=e.target.closest("button,[data-open]"); if(!t) return;
+  if (t.dataset.size){ S.size=t.dataset.size; return render(); }
+  if (t.dataset.var){ S.variant=t.dataset.var; for (const k in S.st) if (S.st[k].write==="xx"&&S.variant==="A"){ S.st[k].write="hu"; S.st[k].draft=conv(k).sugT; } return render(); }
+  if (t.id==="reset"){ S.st=fresh(); S.open=false; return render(); }
+  if (t.dataset.open){ S.cur=t.dataset.open; S.open=true; return render(); }
+  const c=conv(S.cur), st=S.st[c.id];
+  if (t.dataset.write){ if (t.dataset.write!==st.write){ st.write=t.dataset.write; st.draft = st.write==="xx" ? c.sugO : c.sugT; } return render(); }
+  switch(t.dataset.act){
+    case "back": S.open=false; break;
+    case "edit": st.mode="edit"; break;
+    case "cancel": st.mode="view"; st.draft = st.write==="xx" ? c.sugO : c.sugT; break;
+    case "sendasis": Object.assign(st,{mode:"sent",sentText:null,sentO:c.sugO,sentAt:now(),queued:false}); break;
+    case "send":
+      if (S.variant==="B" && st.write==="xx"){
+        if (st.draft.trim()===c.sugO.trim()) Object.assign(st,{mode:"sent",sentText:null,sentO:c.sugO,sentAt:now(),queued:false});
+        else Object.assign(st,{mode:"sent",sentText:null,sentO:null,foreignText:st.draft,sentAt:now(),queued:false});
+      } else if (!changed(c)) Object.assign(st,{mode:"sent",sentText:null,sentO:c.sugO,sentAt:now(),queued:false});
+      else Object.assign(st,{mode:"wait",sentText:st.draft});
+      break;
+    case "undo": st.mode="edit"; st.draft=st.sentText; break;
+    case "babel": Object.assign(st,{mode:"sent",sentO:c.editedO,sentAt:now(),queued:false}); break;
+    case "babelLate": Object.assign(st,{mode:"sent",sentO:c.editedO,sentAt:"",queued:true}); break;
+  }
+  render();
+});
+render();
+</script>
+</body>
+</html>

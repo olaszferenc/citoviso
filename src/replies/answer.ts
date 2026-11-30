@@ -22,6 +22,14 @@
 // ADR-0430: a Viber / WhatsApp reply is answered on that messenger. Its send is only marked
 // 'queued' here; the Debian box's messenger watcher (scripts/messenger-watch.mts) pulls it,
 // types it into the chat on the S10 and acks it (src/mms/messenger.ts → settleMessengerAnswer).
+//
+// 0167 (owner 2026-11-30, plan valasz-visszaforditas A: „Csak a saját nyelvemen írok választ.”):
+// in a conversation whose language differs from the operator's console language, the operator
+// writes in their own language. Poe's draft unchanged (its original, or Bábel's translation of it
+// into the console language) goes out as Poe wrote it, in the lead's language. Any other text is
+// stored 'translating' (body '' — nothing can leave from it): Bábel gets a ticket, lays the
+// lead-language text down (layAnswerTranslation), and the send moves on to the window like any
+// other — no second approval. The code translates nothing (ADR-0412).
 
 import { sql } from "kysely";
 import { db } from "../db/client.js";
@@ -30,6 +38,7 @@ import { getEmailSender } from "../email/sender.js";
 import { sendSms } from "../sms/sender.js";
 import { countryConfig, countryOfLead } from "../country.js";
 import { answerWindowOpenIn, nextAnswerWindowStartIn, type ClockRules } from "../crm/countryClock.js";
+import { loadTranslations, sourceHash, translationOf } from "./translation.js";
 
 export { SMS_MAX_PARTS, SMS_SIGNATURE, answerTextError, incomingMessageId, nextWindowStart, replySubject, smsParts } from "./answerRules.js";
 import { MAX_SUBJECT, MAX_TEXT, answerTextError, incomingMessageId, replySubject, smsParts } from "./answerRules.js";
@@ -71,7 +80,7 @@ export async function saveSuggestion(
 
 export interface SendOutcome {
   readonly ok: boolean;
-  readonly status: "scheduled" | "queued" | "sent" | "failed";
+  readonly status: "translating" | "scheduled" | "queued" | "sent" | "failed";
   readonly message: string;
   readonly scheduledFor?: Date;
 }
@@ -169,10 +178,12 @@ export async function sendAnswer(
   input: { readonly text: string; readonly subject?: string },
   by: string,
   now: Date = new Date(),
+  /** The operator's console language (0167): a conversation in another language is translated back. */
+  opLang: string | null = null,
 ): Promise<SendOutcome> {
   const r = await db
     .selectFrom("outreach_reply")
-    .select(["id", "channel", "sender", "subject", "ours_subject", "lead_id", "suggestion_text", "suggestion_subject", "suggestion_by", "suggestion_basis"])
+    .select(["id", "channel", "sender", "subject", "ours_subject", "lead_id", "lang", "suggestion_text", "suggestion_subject", "suggestion_by", "suggestion_basis"])
     .where("id", "=", replyId)
     .executeTakeFirst();
   if (!r) return { ok: false, status: "failed", message: "Nincs ilyen válasz." };
@@ -184,12 +195,39 @@ export async function sendAnswer(
     .selectFrom("outreach_reply_send")
     .select("id")
     .where("reply_id", "=", replyId)
-    .where("status", "in", ["scheduled", "queued"])
+    .where("status", "in", ["translating", "scheduled", "queued"])
     .executeTakeFirst();
   if (busy) return { ok: false, status: "failed", message: "Erre a válaszra már vár egy küldés a sorban." };
-  const text = clean(input.text, MAX_TEXT);
+  let text = clean(input.text, MAX_TEXT);
   const err = answerTextError(r.channel, text);
   if (err) return { ok: false, status: "failed", message: err };
+  // 0167: what the operator's text means in a conversation in another language.
+  const source = await answerSource(r, text, opLang);
+  if (source.kind === "translate") {
+    const subjectT = r.channel === "email" ? clean(input.subject, MAX_SUBJECT) || replySubject(r.subject ?? r.ours_subject) : null;
+    await db
+      .insertInto("outreach_reply_send")
+      .values({
+        reply_id: r.id,
+        channel: r.channel,
+        to_addr: r.sender,
+        subject: subjectT,
+        body: "",
+        status: "translating",
+        scheduled_for: null,
+        sent_by: by.slice(0, 200),
+        parts: null,
+        source_text: text,
+        source_lang: opLang,
+        suggestion_text: r.suggestion_text,
+        suggestion_subject: r.suggestion_subject,
+        suggestion_by: r.suggestion_by,
+        suggestion_basis: r.suggestion_basis ?? [],
+      })
+      .execute();
+    return { ok: true, status: "translating", message: "Bábel lefordítja — utána magától kimegy." };
+  }
+  text = source.text;
   const subject = r.channel === "email" ? clean(input.subject, MAX_SUBJECT) || replySubject(r.subject ?? r.ours_subject) : null;
   // ADR-0455: the window is the LEAD's — its zone, its weekdays, its public holidays. A lead
   // whose country has no row gets no answer scheduled (ADR-0437 ③: fail closed, no HU clock).
@@ -209,6 +247,8 @@ export async function sendAnswer(
       scheduled_for: when ?? now,
       sent_by: by.slice(0, 200),
       parts: r.channel === "sms" ? smsParts(text) : null,
+      // 0167: only when a translation is reused — a plain send writes the same row as before the migration.
+      ...(source.kind === "translated" ? { source_text: source.sourceText, source_lang: source.sourceLang } : {}),
       // 0162 (owner 2026-11-28): Poe's suggestion travels with the send — the reply's own copy is
       // retired once it goes out, and Poe learns from „what he proposed → what actually went out”.
       suggestion_text: r.suggestion_text,
@@ -220,6 +260,92 @@ export async function sendAnswer(
     .executeTakeFirstOrThrow();
   if (!open) return { ok: true, status: "scheduled", message: "Sorba állítva — a küldés-ablak nyitásakor megy ki.", scheduledFor: when! };
   return transmit(row.id);
+}
+
+/**
+ * 0167: what goes out for the operator's text. Same language / unknown language → the text itself.
+ * In another language: Poe's draft unchanged (the original or Bábel's translation of it into the
+ * console language) → Poe's original; the exact text of an earlier send Bábel already translated
+ * (a resend after a failure) → that translation; anything else → Bábel translates it first.
+ */
+type AnswerSource =
+  | { readonly kind: "as-is"; readonly text: string }
+  | { readonly kind: "translated"; readonly text: string; readonly sourceText: string; readonly sourceLang: string | null }
+  | { readonly kind: "translate" };
+
+async function answerSource(
+  r: { readonly id: string; readonly lang: string | null; readonly suggestion_text: string | null },
+  text: string,
+  opLang: string | null,
+): Promise<AnswerSource> {
+  const target = (opLang ?? "").toLowerCase();
+  if (!target || !r.lang || r.lang === target) return { kind: "as-is", text };
+  const same = (a: string | null | undefined) => !!a && a.trim() === text.trim();
+  if (r.suggestion_text) {
+    if (same(r.suggestion_text)) return { kind: "as-is", text: r.suggestion_text };
+    const tr = translationOf((await loadTranslations([r.id])).get(r.id)?.suggestion, r.suggestion_text, r.lang, target);
+    if (tr && same(tr.text)) return { kind: "as-is", text: r.suggestion_text };
+  }
+  const earlier = await db
+    .selectFrom("outreach_reply_send")
+    .select(["body", "source_text", "source_lang"])
+    .where("reply_id", "=", r.id)
+    .where("source_text", "is not", null)
+    .where("body", "!=", "")
+    .orderBy("created_at", "desc")
+    .execute();
+  const hit = earlier.find((e) => same(e.source_text) || same(e.body));
+  if (hit) return { kind: "translated", text: hit.body, sourceText: hit.source_text!, sourceLang: hit.source_lang };
+  return { kind: "translate" };
+}
+
+/**
+ * Bábel lays the lead-language text of a 'translating' answer down (0167). Refuses (the reason,
+ * in Hungarian — operator-facing toast) a wrong language, a stale fingerprint (the operator took
+ * the text back), an empty or too long text; a good one goes on like any send: inside the lead's
+ * window now, outside it at the next opening. No second approval (owner 2026-11-30).
+ */
+export async function layAnswerTranslation(
+  replyId: string,
+  input: { readonly lang: string; readonly hash: string; readonly text: string },
+  now: Date = new Date(),
+): Promise<string | null> {
+  const s = await db
+    .selectFrom("outreach_reply_send as s")
+    .innerJoin("outreach_reply as r", "r.id", "s.reply_id")
+    .select(["s.id", "s.channel", "s.source_text", "r.lang", "r.lead_id"])
+    .where("s.reply_id", "=", replyId)
+    .where("s.status", "=", "translating")
+    .executeTakeFirst();
+  if (!s || !s.source_text) return "erre a válaszra nem vár fordítás";
+  if (!s.lang || input.lang.trim().toLowerCase() !== s.lang) return "a válasz a beszélgetés nyelvére fordítandó";
+  if (input.hash.trim() !== sourceHash(s.source_text)) return "a forrás-szöveg közben megváltozott";
+  const text = clean(input.text, MAX_TEXT);
+  const err = answerTextError(s.channel, text);
+  if (err) return err;
+  const clock = await leadClock(s.lead_id);
+  if (!clock) return "A lead országa nincs az ország-rétegben — a válasz nem ütemezhető.";
+  const when = answerWindowOpenIn(now, clock) ? now : nextAnswerWindowStartIn(now, clock);
+  const u = await db
+    .updateTable("outreach_reply_send")
+    .set({ body: text, parts: s.channel === "sms" ? smsParts(text) : null, status: "scheduled", scheduled_for: when, updated_at: sql`now()` })
+    .where("id", "=", s.id)
+    .where("status", "=", "translating")
+    .executeTakeFirst();
+  if (Number(u.numUpdatedRows ?? 0) === 0) return "erre a válaszra nem vár fordítás";
+  await settleReplySends(now);
+  return null;
+}
+
+/** The operator takes a 'translating' answer back before Bábel is done (0167) — it stays as a failed send with its text. */
+export async function cancelAnswerTranslation(replyId: string): Promise<boolean> {
+  const u = await db
+    .updateTable("outreach_reply_send")
+    .set({ status: "failed", error: "visszavonva, fordítás előtt", updated_at: sql`now()` })
+    .where("reply_id", "=", replyId)
+    .where("status", "=", "translating")
+    .executeTakeFirst();
+  return Number(u.numUpdatedRows ?? 0) > 0;
 }
 
 let settling: Promise<void> | null = null;
@@ -330,7 +456,7 @@ export async function replyHasPendingSend(replyId: string): Promise<boolean> {
     .selectFrom("outreach_reply_send")
     .select("id")
     .where("reply_id", "=", replyId)
-    .where("status", "in", ["scheduled", "queued"])
+    .where("status", "in", ["translating", "scheduled", "queued"])
     .executeTakeFirst();
   return !!row;
 }

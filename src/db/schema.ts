@@ -2424,7 +2424,8 @@ export interface OutreachReplySendTable {
   to_addr: string;
   subject: string | null;
   body: string;
-  status: "scheduled" | "queued" | "sent" | "failed";
+  /** 0167: 'translating' = the operator wrote in their own language, Bábel owes the lead-language text (body ''). */
+  status: "translating" | "scheduled" | "queued" | "sent" | "failed";
   scheduled_for: Timestamp | null;
   sent_by: string;
   parts: number | null;
@@ -2439,6 +2440,9 @@ export interface OutreachReplySendTable {
   suggestion_subject: string | null;
   suggestion_by: string | null;
   suggestion_basis: Generated<string[]>;
+  /** 0167: the operator's own text in their console language when Bábel translated it (NULL = body is it). */
+  source_text: string | null;
+  source_lang: string | null;
 }
 
 /**

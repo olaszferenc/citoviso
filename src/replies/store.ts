@@ -23,7 +23,7 @@ import { loadPack } from "../i18n/packs.js";
 import { leadEmails } from "../email/leadEmails.js";
 import { settleReplySends } from "./answer.js";
 import { countryOfLeads } from "../country.js";
-import { loadTranslations, type StoredTranslation, type TranslationPart } from "./translation.js";
+import { loadTranslations, needsTranslation, translationOf, type StoredTranslation, type TranslationPart } from "./translation.js";
 
 export type ReplyChannel = "sms" | "email" | "viber" | "whatsapp";
 export const REPLY_CHANNELS: readonly ReplyChannel[] = ["sms", "email", "viber", "whatsapp"];
@@ -332,13 +332,17 @@ export interface ReplySendView {
   readonly to: string;
   readonly subject: string | null;
   readonly body: string;
-  readonly status: "scheduled" | "queued" | "sent" | "failed";
+  /** 0167: 'translating' = Bábel owes the lead-language text of the operator's own (sourceText). */
+  readonly status: "translating" | "scheduled" | "queued" | "sent" | "failed";
   readonly scheduledFor: Date | null;
   readonly by: string;
   readonly parts: number | null;
   readonly error: string | null;
   readonly createdAt: Date;
   readonly sentAt: Date | null;
+  /** 0167: the operator's own text in their console language when Bábel translated it into body. */
+  readonly sourceText: string | null;
+  readonly sourceLang: string | null;
 }
 
 export interface RepliesBlock {
@@ -488,6 +492,8 @@ export async function getRepliesBlock(limit = 200): Promise<RepliesBlock> {
         error: x.error,
         createdAt: new Date(x.created_at as unknown as Date),
         sentAt: x.sent_at ? new Date(x.sent_at) : null,
+        sourceText: x.source_text,
+        sourceLang: x.source_lang,
       })),
     outreach: (() => {
       if (r.channel !== "viber" && r.channel !== "whatsapp") return null;
@@ -652,14 +658,25 @@ export async function sentReplySamples(mark: string | null, limit = SENT_SAMPLES
   return { mark: now, items };
 }
 
-/** Poe's current suggestion on one reply (the editor's poll), or null while there is none. */
-export async function getReplySuggestion(id: string): Promise<{ readonly text: string; readonly subject: string | null } | null> {
+/**
+ * Poe's current suggestion on one reply (the editor's poll), or null while there is none. With the
+ * operator's console language (0167): in a conversation in another language the editor holds the
+ * operator's language, so it is offered as Bábel's translation — null until he laid it down.
+ */
+export async function getReplySuggestion(
+  id: string,
+  opLang: string | null = null,
+): Promise<{ readonly text: string; readonly subject: string | null } | null> {
   const r = await db
     .selectFrom("outreach_reply")
-    .select(["suggestion_text", "suggestion_subject"])
+    .select(["suggestion_text", "suggestion_subject", "lang"])
     .where("id", "=", id)
     .executeTakeFirst();
-  return r?.suggestion_text ? { text: r.suggestion_text, subject: r.suggestion_subject } : null;
+  if (!r?.suggestion_text) return null;
+  const target = (opLang ?? "").toLowerCase();
+  if (!target || !needsTranslation(r.suggestion_text, r.lang, target)) return { text: r.suggestion_text, subject: r.suggestion_subject };
+  const t = translationOf((await loadTranslations([id])).get(id)?.suggestion, r.suggestion_text, r.lang, target);
+  return t ? { text: t.text, subject: r.suggestion_subject } : null;
 }
 
 /** Open replies count — the sidebar / attention-row number. */

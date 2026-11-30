@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-idegen-nyelvu-valasz-sajat-nyelven-babel-visszaforditja.md) — Idegen nyelvű válasz: az operátor a saját nyelvén ír, Bábel visszafordítja, utána magától kimegy
 - [ADR-0526](decisions/0526-a-napi-kikuldesi-keret-legalabb-a-nyitott.md) — A napi kiküldési keret legalább a nyitott országok keretének összege; az újraküldések mennek elsőnek
 - [ADR-0525](decisions/0525-csak-a-kezbesult-megkereses-szamit-kikuldottnek.md) — Csak a kézbesült megkeresés számít kiküldöttnek (riport, tölcsér, irányítópult, keret, kísérlet)
 - [ADR-0524](decisions/0524-nyitokep-merce-sajat-kep-csak-kivulrol.md) — Nyitókép-mérce: saját kép csak kívülről, világosan, élesen nyit

@@ -193,7 +193,7 @@ import { isTier, packageAssignmentErrors, parsePackageAssignment } from "../pack
 import { getRegistrar } from "../domains/registrar/index.js";
 import { getRepliesBlock, getReplySuggestion, markAnswered, unmarkAnswered } from "../replies/store.js";
 import { BABEL_USERNAME, saveTranslation } from "../replies/translation.js";
-import { replyHasPendingSend, saveSuggestion, sendAnswer } from "../replies/answer.js";
+import { cancelAnswerTranslation, layAnswerTranslation, replyHasPendingSend, saveSuggestion, sendAnswer } from "../replies/answer.js";
 import { renderTemplatePreview, walkReadinessView } from "./tplPreview.js";
 import type { Recipe, SiteData } from "../engine/recipe.js";
 import {
@@ -1863,7 +1863,8 @@ async function handle(
       const form = await readBody(req);
       const id = m[1]!;
       if (m[2] === "send") {
-        const out = await sendAnswer(id, { text: form.get("text") ?? "", subject: form.get("subject") ?? "" }, op.displayName);
+        // 0167: the operator writes in their console language; another-language conversation → Bábel translates back.
+        const out = await sendAnswer(id, { text: form.get("text") ?? "", subject: form.get("subject") ?? "" }, op.displayName, new Date(), consoleLang());
         replyNotices.set(id, { kind: out.status, detail: out.ok ? null : out.message, at: out.scheduledFor ?? null });
       } else {
         const err = await saveSuggestion(
@@ -1874,6 +1875,21 @@ async function handle(
         replyNotices.set(id, err ? { kind: "failed", detail: err, at: null } : { kind: "suggested", detail: null, at: null });
       }
       resetNavCountsCache();
+      const all = form.get("f") === "all" ? "&replies=all" : "";
+      return redirect(res, `/?reply=${id}${all}#replies`);
+    }
+  }
+  // POST /replies/<id>/untranslate — the operator takes an answer back while Bábel has not
+  // translated it yet (0167, plan valasz-visszaforditas): it stays as a failed send with its text.
+  {
+    const m = method === "POST" ? path.match(/^\/replies\/([0-9a-f-]{36})\/untranslate$/) : null;
+    if (m) {
+      const op = await currentOperator(req);
+      if (!op) return redirect(res, "/login");
+      const form = await readBody(req);
+      const id = m[1]!;
+      const ok = await cancelAnswerTranslation(id);
+      replyNotices.set(id, ok ? { kind: "untranslated", detail: null, at: null } : { kind: "failed", detail: T(consoleLang(), "Már nem vonható vissza — Bábel közben lefordította."), at: null });
       const all = form.get("f") === "all" ? "&replies=all" : "";
       return redirect(res, `/?reply=${id}${all}#replies`);
     }
@@ -1891,7 +1907,10 @@ async function handle(
       const err =
         op.username !== BABEL_USERNAME
           ? T(consoleLang(), "Fordítást csak Bábel tehet le (a saját fiókjával).")
-          : await saveTranslation(id, { part: form.get("part") ?? "", lang: form.get("lang") ?? "", hash: form.get("hash") ?? "", text: form.get("text") ?? "" }, op.displayName);
+          : form.get("part") === "answer"
+            ? // 0167: the operator's answer in the conversation's language — it goes out from here.
+              await layAnswerTranslation(id, { lang: form.get("lang") ?? "", hash: form.get("hash") ?? "", text: form.get("text") ?? "" })
+            : await saveTranslation(id, { part: form.get("part") ?? "", lang: form.get("lang") ?? "", hash: form.get("hash") ?? "", text: form.get("text") ?? "" }, op.displayName);
       replyNotices.set(id, err ? { kind: "failed", detail: err, at: null } : { kind: "translated", detail: null, at: null });
       const all = form.get("f") === "all" ? "&replies=all" : "";
       return redirect(res, `/?reply=${id}${all}#replies`);
@@ -1902,7 +1921,7 @@ async function handle(
   {
     const m = method === "GET" ? path.match(/^\/replies\/([0-9a-f-]{36})\/suggestion$/) : null;
     if (m) {
-      const s = await getReplySuggestion(m[1]!);
+      const s = await getReplySuggestion(m[1]!, consoleLang());
       res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
       res.end(JSON.stringify(s ? { text: s.text, subject: s.subject } : null));
       return;

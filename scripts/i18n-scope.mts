@@ -106,6 +106,7 @@ const EXCEPTIONS: Readonly<Record<string, string>> = {
   "src/console/partnerMessages.ts": "operátor írta levél-szöveg; a magyar literálok operátori állapot-/hiba-üzenetek",
   "src/replies/store.ts": "csak a bejövő átadás miatt ér el a küldőig (partnerMessages); saját kimenő szöveg nincs",
   "src/replies/answerRules.ts": "operátori validációs üzenetek; a levélbe nem kerül komponált szöveg",
+  "src/replies/translation.ts": "csak az answer.ts importja miatt ér el a küldőig (0167); a magyar literálok Bábel letételének operátori hibaüzenetei, levélbe nem kerülnek",
   // ADR-0287: az eszkalációs emlékeztető (escalationFollowup.ts) innen veszi a küldési
   // ablak ÓRÁIT és a budapesti falióra-számítást. A fájl magyar literáljai operátori/relé
   // napló-okok (mmsPullBlocks) — levélbe egyik sem kerül.

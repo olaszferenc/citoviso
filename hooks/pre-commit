@@ -974,6 +974,14 @@ if [ -f scripts/reply-translation-check.mts ] && \
   echo "[pre-commit] reply-translation-check (válaszok országa és fordítása a konzol-nyelvre)…"
   npx tsx scripts/reply-translation-check.mts >"$GATE_LOG" || gate_failed
 fi
+# IDEGEN NYELVŰ VÁLASZ VISSZAFORDÍTÁSA (scripts/reply-backtranslation-check.mts — terv assets/design-refs/console/valasz-visszaforditas/,
+# 0167): az operátor a saját nyelvén ír; Poe változatlan javaslata azonnal megy, az átírt szöveg 'translating' → Bábel jegye →
+# a letett fordítás magától kimegy a lead ablakában; visszavonás, újraküldés, bármely nyelv, elutasító-jel.
+if [ -f scripts/reply-backtranslation-check.mts ] && \
+   changed_files | grep -qE '^src/replies/(answer|translation|store)\.ts$|^src/console/(views|server|partnerMessages)\.ts$|^scripts/(replies-collect|reply-backtranslation-check)\.mts$|^migrations/0167_'; then
+  echo "[pre-commit] reply-backtranslation-check (idegen nyelvű válasz: magyarul írod, Bábel visszafordítja)…"
+  npx tsx scripts/reply-backtranslation-check.mts >"$GATE_LOG" || gate_failed
+fi
 # A PRÓBA BELSEJE (scripts/trial-report-check.mts — terv assets/design-refs/console/proba-riport/):
 # minden admin-mentés útvonala fülhöz tartozik, a valódi admin HTTP-n naplóz (megnyitás egyszer, mentés füllel,
 # saját oldal), a próba-történetek (csend, elakadás, fizetett, nem mért) és a Riport „Próba” fül egy szabályból.

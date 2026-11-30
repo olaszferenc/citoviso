@@ -4308,6 +4308,20 @@ a.rp-cc.on { background: var(--citui-navy-900); border-color: var(--citui-navy-9
 .con-rep__orig { display: block; margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--citui-line-strong); color: var(--citui-muted); font-size: 13px; }
 .con-rep__origl { display: block; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; margin-bottom: 2px; }
 .con-rep__trw { display: block; font-size: 12px; font-weight: 600; color: var(--citui-warn-ink); background: color-mix(in srgb, var(--citui-warn) 12%, transparent); border-radius: 6px; padding: 4px 8px; margin: 2px 0 6px; }
+/* 0167 (plan valasz-visszaforditas A): another-language conversation — the operator writes in their
+   own language, Poe's original beside it for reference (desktop) / folded under it (mobile). */
+.con-rep__edg { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: 8px; }
+.con-rep__edg .con-rep__ta { margin-top: 4px; }
+.con-rep__ref { display: block; white-space: pre-wrap; background: var(--citui-surface); border: 1px solid var(--citui-line); border-radius: 10px; padding: 9px 11px; margin-top: 4px; color: var(--citui-muted); font-size: 13px; line-height: 1.5; }
+.con-rep__refm { display: none; margin-top: 8px; }
+.con-rep__refm summary { cursor: pointer; font-size: 12px; font-weight: 700; color: var(--citui-muted); }
+.con-rep__trhint { color: var(--citui-link-ink); font-weight: 600; }
+.con-rep__trhint[hidden], .con-rep__edg [hidden] { display: none; }
+@media (max-width: 760px) {
+  .con-rep__edg { grid-template-columns: minmax(0, 1fr); }
+  .con-rep__refd { display: none; }
+  .con-rep__refm { display: block; }
+}
 .con-rep__trtag { display: inline-flex; align-items: center; font-size: 11px; font-weight: 600; color: var(--citui-link-ink); white-space: nowrap; }
 
 /* ── Riport → Tölcsér: Konverziós mechanizmusfa (ADR-0510) ────────────────────────────────

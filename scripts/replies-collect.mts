@@ -94,7 +94,7 @@ interface NeedsTranslation {
   lang: string;
   receivedAt: string;
   url?: string | null;
-  items: { part: "body" | "ours" | "outreach" | "suggestion"; target: string; hash: string; text: string }[];
+  items: { part: "body" | "ours" | "outreach" | "suggestion" | "answer"; target: string; hash: string; text: string }[];
 }
 
 interface IngestReply {
@@ -270,6 +270,7 @@ const PART_NAME: Record<NeedsTranslation["items"][number]["part"], string> = {
   ours: "a kiküldött megkeresés",
   outreach: "a kiküldött megkeresés (messenger-kísérőszöveg)",
   suggestion: "Poe javasolt válasza",
+  answer: "AZ OPERÁTOR VÁLASZA — EZ MEGY KI a szállásadónak",
 };
 
 /**
@@ -290,6 +291,13 @@ function babelTicket(n: NeedsTranslation, consoleBase: string): { name: string; 
     n.items
       .map((i) => `## ${PART_NAME[i.part]} → ${i.target} (ujjlenyomat ${i.hash})\n\n` + i.text.split("\n").map((l) => `> ${l}`).join("\n"))
       .join("\n\n") +
+    // 0167 (plan valasz-visszaforditas): the operator wrote in their own language; this translation leaves.
+    (n.items.some((i) => i.part === "answer")
+      ? `\n\n---\n**Az operátor válasza ELSŐBBSÉGES:** a küldés rád vár, a fordításod a beszélgetés nyelvén (${n.lang}) MEGY KI a szállásadónak, ` +
+        `tulaj-jóváhagyás nélkül. Természetes, udvarias szöveg legyen (magázás, a megkeresés hangján); semmit ne tegyél hozzá, ne hagyj el (név, szám, ár, link marad). ` +
+        `Ha a szöveg már a célnyelven van, tedd le változatlanul. Űrlap: „Fordítás letétele (Bábel)” → „Az operátor válasza → …”. ` +
+        `Ha „a forrás-szöveg közben megváltozott” vagy „nem vár fordítás” hibát kapsz: az operátor visszavonta, nincs teendő.`
+      : "") +
     `\n`;
   return { name, body };
 }

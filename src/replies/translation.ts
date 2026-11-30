@@ -16,6 +16,14 @@ import { db } from "../db/client.js";
 export const TRANSLATION_PARTS = ["body", "ours", "outreach", "suggestion"] as const;
 export type TranslationPart = (typeof TRANSLATION_PARTS)[number];
 
+/**
+ * 0167 (plan valasz-visszaforditas): the operator's own answer, written in their console language
+ * in a conversation in another language — Bábel translates it INTO the conversation's language, and
+ * his text is what goes out. Not stored in outreach_reply_translation: it lands on the send row
+ * (src/replies/answer.ts layAnswerTranslation).
+ */
+export type TicketPart = TranslationPart | "answer";
+
 /** Bábel's console account — the only one that may lay a translation down (ADR-0412). */
 export const BABEL_USERNAME = "babel";
 
@@ -84,7 +92,7 @@ export async function translationTargets(): Promise<string[]> {
 
 /** One part Bábel still owes, with its source and the hash his translation must carry. */
 export interface TranslationItem {
-  readonly part: TranslationPart;
+  readonly part: TicketPart;
   readonly target: string;
   readonly hash: string;
   readonly text: string;
@@ -120,7 +128,6 @@ export async function repliesNeedingTranslation(limit = 20): Promise<ReplyNeedin
     .orderBy("r.received_at")
     .limit(200)
     .execute();
-  if (!rows.length) return [];
   // The messenger caption (Viber / WhatsApp outreach) — the newest sent one per prospect.
   const msgProspects = [...new Set(rows.filter((r) => r.channel === "viber" || r.channel === "whatsapp").map((r) => r.prospect_id).filter((x): x is string => !!x))];
   const captions = new Map<string, string>();
@@ -166,7 +173,44 @@ export async function repliesNeedingTranslation(limit = 20): Promise<ReplyNeedin
       });
     if (res.length >= limit) break;
   }
+  // 0167: the operators' answers waiting for Bábel — first in the ticket, they hold a send.
+  const answers = await db
+    .selectFrom("outreach_reply_send as s")
+    .innerJoin("outreach_reply as r", "r.id", "s.reply_id")
+    .innerJoin("lead as l", "l.id", "r.lead_id")
+    .select(["s.source_text", "r.id", "l.name as lead", "r.lead_id", "r.channel", "r.lang", "r.received_at"])
+    .where("s.status", "=", "translating")
+    .where("r.lang", "is not", null)
+    .orderBy("s.created_at")
+    .execute();
+  for (const a of answers) {
+    if (!a.source_text) continue;
+    const item: TranslationItem = { part: "answer", target: a.lang!, hash: sourceHash(a.source_text), text: a.source_text };
+    const i = res.findIndex((x) => x.id === a.id);
+    if (i >= 0) res[i] = { ...res[i]!, items: [item, ...res[i]!.items] };
+    else
+      res.unshift({
+        id: a.id,
+        lead: a.lead,
+        leadId: a.lead_id,
+        channel: a.channel,
+        lang: a.lang!,
+        receivedAt: new Date(a.received_at as unknown as Date).toISOString(),
+        items: [item],
+      });
+  }
   return res;
+}
+
+/** The operator's answer Bábel still owes on this reply (0167), or null. */
+export async function answerAwaitingTranslation(replyId: string): Promise<{ readonly hash: string; readonly text: string } | null> {
+  const s = await db
+    .selectFrom("outreach_reply_send")
+    .select("source_text")
+    .where("reply_id", "=", replyId)
+    .where("status", "=", "translating")
+    .executeTakeFirst();
+  return s?.source_text ? { hash: sourceHash(s.source_text), text: s.source_text } : null;
 }
 
 /**
