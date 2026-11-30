@@ -199,8 +199,9 @@ jelvényként; 0-nál eltűnik.
   partnerek és az AAM-limit kihasználtsága százalékban; ha idén már volt EU-s magánszemélynek
   eladás (vagy az ilyen eladások vissza vannak tartva), alatta az **„OSS-küszöb”** sor is, szintén
   százalékban.
-- **„Megkeresések”** — a kiküldött megkeresések száma, alatta a **„Válaszolt”** sor (hány válasz
-  érkezett összesen; koppintva a fenti blokk a **„Mind”** szűrővel), a megkezdett rendelések és a
+- **„Megkeresések”** — a kiküldött megkeresések száma, alatta a **„Válaszolt”** sor (hány lead
+  válaszolt a megkeresésre; a rendszerlevélre jött válaszok nem számítanak bele; koppintva a fenti
+  blokk a **„Mind”** szűrővel nyílik, ahol a **„rendszerlevélre”** címkés sorok is látszanak), a megkezdett rendelések és a
   tölcsér megnyitása. Ha a kiválasztott időszakban volt olyan levél, amelyről tudjuk, hogy NEM
   érkezett meg (visszapattant, vagy a levelezőszolgáltatónk szűrője spamnek minősítette és nem
   engedte ki), alatta a **„Nem kézbesült (nem számít bele)”** sor mutatja a számukat. Ezek a
