@@ -14,6 +14,7 @@ import { markOwnViewLinks } from "../src/console/prospectPath.js";
 import { OWN_COPY_MARKED_FROM, ownCopySuspect } from "../src/outreach/ownCopyViews.js";
 import { parseBounce } from "../src/replies/bounce.js";
 import { correctedAddress } from "../src/outreach/bounceResend.js";
+import { typoFixedAddress } from "../src/email/typoDomain.js";
 
 let failures = 0;
 const check = (label: string, pass: boolean, detail?: unknown): void => {
@@ -61,6 +62,13 @@ console.log("①b nem kézbesült levél → ugyanaz a megkeresés a javított c
   check("javított cím: a címke levágva", correctedAddress("e-mailaranyoroszlanpanzio@invitel.hu", { email: "e-mailaranyoroszlanpanzio@invitel.hu" }) === "aranyoroszlanpanzio@invitel.hu");
   check("javított cím: a lead másik címe", correctedAddress("rossz@freemail.hu", { email: "rossz@freemail.hu", otherEmails: ["jo@panzio.hu"] }) === "jo@panzio.hu");
   check("nincs másik cím → nincs találgatás", correctedAddress("rossz@freemail.hu", { email: "rossz@freemail.hu" }) === null);
+  check("szolgáltató-elírás visszapattanás után: gmail.hu → gmail.com", correctedAddress("ligetpanzio@gmail.hu", { email: "ligetpanzio@gmail.hu" }) === "ligetpanzio@gmail.com");
+  check("valódi magyar szolgáltató érintetlen (freemail.hu, citromail.hu)", typoFixedAddress("peronpanzio@freemail.hu") === null && typoFixedAddress("x@citromail.hu") === null && correctedAddress("peronpanzio@freemail.hu", { email: "peronpanzio@freemail.hu" }) === null);
+  check("hotmial.com → hotmail.com, gmial.com → gmail.com", typoFixedAddress("a@hotmial.com") === "a@hotmail.com" && typoFixedAddress("b@GMIAL.com") === "b@gmail.com");
+  {
+    const rep2 = readFileSync(new URL("../src/scraper/emailLabelRepair.ts", import.meta.url), "utf8");
+    check("bekötés: a tárolt elírás csak nem kézbesítő domainnél javul (typoFixIfUndeliverable)", (rep2.match(/await typoFixIfUndeliverable\(/g) ?? []).length === 2);
+  }
   check("a szintén visszapattant cím nem javítás", correctedAddress("a@x.hu", { email: "a@x.hu", otherEmails: ["b@x.hu"] }, new Set(["b@x.hu"])) === null);
   const rd = (u: string): string => readFileSync(new URL(u, import.meta.url), "utf8");
   const br = rd("../src/outreach/bounceResend.ts");

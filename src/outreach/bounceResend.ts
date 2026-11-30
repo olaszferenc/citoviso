@@ -13,6 +13,7 @@ import { db } from "../db/client.js";
 import { sql } from "kysely";
 import { recipientKey, recipientKeySql } from "../email/address.js";
 import { isValidEmail, leadEmails, stripEmailLabel } from "../email/leadEmails.js";
+import { typoFixedAddress } from "../email/typoDomain.js";
 import { RESEND_NOTE_PREFIX, requeueResend } from "./autoDispatch.js";
 import type { Bounce } from "../replies/bounce.js";
 
@@ -22,7 +23,9 @@ export { parseBounce, type Bounce } from "../replies/bounce.js";
 /** The lead's usable address other than the failed one: the label cut off, else another of its addresses. */
 export function correctedAddress(failed: string, raw: Parameters<typeof leadEmails>[0], alsoFailed: ReadonlySet<string> = new Set()): string | null {
   const bad = recipientKey(failed);
-  const candidates = [stripEmailLabel(failed), ...leadEmails(raw)];
+  // A permanent bounce is the „does not deliver” proof the provider-typo rule waits for (typoDomain.ts).
+  const label = stripEmailLabel(failed);
+  const candidates = [label, typoFixedAddress(label) ?? label, ...leadEmails(raw).flatMap((e) => [e, typoFixedAddress(e) ?? e])];
   for (const c of candidates) {
     const k = recipientKey(c);
     if (k && k !== bad && !alsoFailed.has(k) && isValidEmail(c)) return c;
