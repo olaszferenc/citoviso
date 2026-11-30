@@ -2637,6 +2637,7 @@
  "Bizonylatok": "Dokumenty",
  "Bizonylatok, partnerek, árazás — a pénz papír-oldala.": "Dokumenty, partnerzy, ceny — papierowa strona finansów.",
  "Bizonylatszám (ami a számlán áll)": "Numer dokumentu (widoczny na fakturze)",
+ "Bizonytalan, nem számít megnyitásnak: {n} lead mock-nézése a tulaj Gmail-másolatából jöhetett (2026-11-09 és 11-30 között a másolat linkje nem volt saját nézésnek jelölve; Android + Chrome a Gmail-appból). A régebbi számok a tulaj nézéseit is tartalmazhatják.": "Niepewne, nie liczy się jako otwarcie: {n} wyświetleń mocka leadów mogło pochodzić z kopii Gmail właściciela (między 2026-11-09 a 11-30 link kopii nie był oznaczony jako własne wyświetlenie; Android + Chrome z aplikacji Gmail). Starsze liczby mogą obejmować także wyświetlenia właściciela.",
  "Biztonsági okból a korábban megnyitott belépések megszűntek.": "Ze względów bezpieczeństwa wcześniej otwarte sesje logowania zostały zakończone.",
  "Biztonsági okból linket, e-mail-címet vagy telefonszámot nem fogadunk a kérdésben. Írja meg szavakkal, mire kíváncsi.": "Ze względów bezpieczeństwa nie przyjmujemy w pytaniu linków, adresów e-mail ani numerów telefonów. Napisz słowami, co Cię interesuje.",
  "Biztonsági tanúsítvány": "Certyfikat bezpieczeństwa",

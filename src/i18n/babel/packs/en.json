@@ -2618,6 +2618,7 @@
  "Bizonylatok": "Documents",
  "Bizonylatok, partnerek, árazás — a pénz papír-oldala.": "Documents, partners, pricing — the paperwork side of money.",
  "Bizonylatszám (ami a számlán áll)": "Document number (as shown on the invoice)",
+ "Bizonytalan, nem számít megnyitásnak: {n} lead mock-nézése a tulaj Gmail-másolatából jöhetett (2026-11-09 és 11-30 között a másolat linkje nem volt saját nézésnek jelölve; Android + Chrome a Gmail-appból). A régebbi számok a tulaj nézéseit is tartalmazhatják.": "Uncertain, not counted as an open: {n} lead mock views may have come from the owner's Gmail copy (between 2026-11-09 and 11-30 the copy's link was not marked as an own view; Android + Chrome from the Gmail app). Older figures may also include the owner's views.",
  "Biztonsági okból a korábban megnyitott belépések megszűntek.": "For security reasons, previously opened sessions have been ended.",
  "Biztonsági okból linket, e-mail-címet vagy telefonszámot nem fogadunk a kérdésben. Írja meg szavakkal, mire kíváncsi.": "For security reasons, we don't accept links, e-mail addresses or phone numbers in the question. Please describe in words what you'd like to know.",
  "Biztonsági tanúsítvány": "Security certificate",

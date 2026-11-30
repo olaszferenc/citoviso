@@ -2637,6 +2637,7 @@
  "Bizonylatok": "Belege",
  "Bizonylatok, partnerek, árazás — a pénz papír-oldala.": "Belege, Partner, Preisgestaltung — die Papierseite des Geldes.",
  "Bizonylatszám (ami a számlán áll)": "Belegnummer (wie auf der Rechnung)",
+ "Bizonytalan, nem számít megnyitásnak: {n} lead mock-nézése a tulaj Gmail-másolatából jöhetett (2026-11-09 és 11-30 között a másolat linkje nem volt saját nézésnek jelölve; Android + Chrome a Gmail-appból). A régebbi számok a tulaj nézéseit is tartalmazhatják.": "Unsicher, zählt nicht als Öffnung: {n} Mock-Aufrufe von Leads könnten aus der Gmail-Kopie des Inhabers stammen (zwischen 2026-11-09 und 11-30 war der Link der Kopie nicht als eigener Aufruf markiert; Android + Chrome aus der Gmail-App). Ältere Zahlen können auch Aufrufe des Inhabers enthalten.",
  "Biztonsági okból a korábban megnyitott belépések megszűntek.": "Aus Sicherheitsgründen wurden zuvor geöffnete Anmeldungen beendet.",
  "Biztonsági okból linket, e-mail-címet vagy telefonszámot nem fogadunk a kérdésben. Írja meg szavakkal, mire kíváncsi.": "Aus Sicherheitsgründen nehmen wir in der Frage keine Links, E-Mail-Adressen oder Telefonnummern an. Beschreiben Sie bitte in Worten, was Sie wissen möchten.",
  "Biztonsági tanúsítvány": "Sicherheitszertifikat",

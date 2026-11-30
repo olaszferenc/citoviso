@@ -2619,6 +2619,7 @@
  "Bizonylatok": "Dokumenti",
  "Bizonylatok, partnerek, árazás — a pénz papír-oldala.": "Dokumenti, partnerji, določanje cen — papirnata stran denarja.",
  "Bizonylatszám (ami a számlán áll)": "Številka dokumenta (navedena na računu)",
+ "Bizonytalan, nem számít megnyitásnak: {n} lead mock-nézése a tulaj Gmail-másolatából jöhetett (2026-11-09 és 11-30 között a másolat linkje nem volt saját nézésnek jelölve; Android + Chrome a Gmail-appból). A régebbi számok a tulaj nézéseit is tartalmazhatják.": "Negotovo, ne šteje kot odprtje: {n} ogledov mocka leadov je morda prišlo iz lastnikove kopije v Gmailu (med 2026-11-09 in 11-30 povezava kopije ni bila označena kot lastni ogled; Android + Chrome iz aplikacije Gmail). Starejše številke lahko vključujejo tudi lastnikove oglede.",
  "Biztonsági okból a korábban megnyitott belépések megszűntek.": "Iz varnostnih razlogov so bile prej odprte prijave prekinjene.",
  "Biztonsági okból linket, e-mail-címet vagy telefonszámot nem fogadunk a kérdésben. Írja meg szavakkal, mire kíváncsi.": "Iz varnostnih razlogov v vprašanju ne sprejemamo povezav, e-poštnih naslovov ali telefonskih številk. Z besedami napišite, kaj vas zanima.",
  "Biztonsági tanúsítvány": "Varnostno potrdilo",

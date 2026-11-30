@@ -2637,6 +2637,7 @@
  "Bizonylatok": "Documenti",
  "Bizonylatok, partnerek, árazás — a pénz papír-oldala.": "Documenti, partner, tariffe — il lato cartaceo del denaro.",
  "Bizonylatszám (ami a számlán áll)": "Numero documento (quello sulla fattura)",
+ "Bizonytalan, nem számít megnyitásnak: {n} lead mock-nézése a tulaj Gmail-másolatából jöhetett (2026-11-09 és 11-30 között a másolat linkje nem volt saját nézésnek jelölve; Android + Chrome a Gmail-appból). A régebbi számok a tulaj nézéseit is tartalmazhatják.": "Incerto, non conta come apertura: {n} visualizzazioni del mock dei lead potrebbero provenire dalla copia Gmail del titolare (tra il 2026-11-09 e l'11-30 il link della copia non era contrassegnato come visualizzazione propria; Android + Chrome dall'app Gmail). I numeri precedenti possono includere anche le visualizzazioni del titolare.",
  "Biztonsági okból a korábban megnyitott belépések megszűntek.": "Per motivi di sicurezza, le sessioni aperte in precedenza sono state chiuse.",
  "Biztonsági okból linket, e-mail-címet vagy telefonszámot nem fogadunk a kérdésben. Írja meg szavakkal, mire kíváncsi.": "Per motivi di sicurezza non accettiamo link, indirizzi e-mail o numeri di telefono nella domanda. Scriva a parole cosa vuole sapere.",
  "Biztonsági tanúsítvány": "Certificato di sicurezza",
