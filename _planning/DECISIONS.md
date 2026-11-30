@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-napi-keret-az-orszagkeretek-osszege-ujrakuldes-elore.md) — A napi kiküldési keret legalább a nyitott országok keretének összege; az újraküldések mennek elsőnek
+- [ADR-0526](decisions/0526-a-napi-kikuldesi-keret-legalabb-a-nyitott.md) — A napi kiküldési keret legalább a nyitott országok keretének összege; az újraküldések mennek elsőnek
 - [ADR-0525](decisions/0525-csak-a-kezbesult-megkereses-szamit-kikuldottnek.md) — Csak a kézbesült megkeresés számít kiküldöttnek (riport, tölcsér, irányítópult, keret, kísérlet)
 - [ADR-0524](decisions/0524-nyitokep-merce-sajat-kep-csak-kivulrol.md) — Nyitókép-mérce: saját kép csak kívülről, világosan, élesen nyit
 - [ADR-0523](decisions/0523-a-nem-kezbesult-level-ugyanaz-a-megkereses-a.md) — A nem kézbesült levél ugyanaz a megkeresés a javított címre (nem második megkeresés)

@@ -1,4 +1,4 @@
-## ADR-XXXX — A napi kiküldési keret legalább a nyitott országok keretének összege; az újraküldések mennek elsőnek
+## ADR-0526 — A napi kiküldési keret legalább a nyitott országok keretének összege; az újraküldések mennek elsőnek
 
 **Dátum:** 2026-11-30 · **Döntött:** a tulaj (15:30): „nem tudom, hogy hogy a faszomba számolódik a kiküldési keret, mert Horvátországra 50, Magyarországra meg 100 van. Az nekem 150. Nem tudom, miért állt meg 100-nál … És a visszapattantakkal kezdjük. Hogy azok menjenek el”
 
