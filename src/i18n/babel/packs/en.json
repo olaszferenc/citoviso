@@ -7270,6 +7270,7 @@
  "Saját oldala: {url} — a keresők külön is megtalálják.": "Your own site: {url} — search engines can find it separately too.",
  "Saját parkoló": "Private parking",
  "Saját parkoló a szállásnál": "Private parking at the property",
+ "saját postafiók még nincs ({address}) — a levél addig a közös hideg postafiókról megy, a ház riasztást kap": "no own mailbox yet ({address}) — until then the email goes out from the shared cold outreach mailbox, the team gets an alert",
  "Saját program hozzáadása": "Add custom program",
  "Saját program szerkesztése": "Edit custom program",
  "saját sorrend": "custom order",
