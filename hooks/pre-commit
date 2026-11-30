@@ -3220,7 +3220,7 @@ fi
 # sáv szolgáltatója minden levelet spamként visszadobott): feladó-tiltás ≠ cím-hiba, minden 5xx visszaveszi a levelet,
 # a tiltás leállítja a kiküldést; a gyűjtő csak az új szabályú szervernek küldi. Tiszta, DB nélkül, ~2 s.
 if [ -f scripts/bounce-not-delivered-check.mts ] && \
-   changed_files | grep -qE '^src/replies/bounce\.ts$|^src/outreach/(bounceResend|autoDispatch)\.ts$|^src/server/public\.ts$|^scripts/replies-collect\.mts$|^scripts/bounce-not-delivered-check'; then
+   changed_files | grep -qE '^src/replies/bounce\.ts$|^src/outreach/(bounceResend|autoDispatch|ownCopyDigest)\.ts$|^src/email/sender\.ts$|^src/server/public\.ts$|^scripts/(replies-collect|outreach-dispatch)\.mts$|^scripts/bounce-not-delivered-check'; then
   echo "[pre-commit] bounce-not-delivered-check (nem kézbesült = nem kiküldött; feladó-tiltás leállít)…"
   npx tsx scripts/bounce-not-delivered-check.mts >"$GATE_LOG" || gate_failed
 fi

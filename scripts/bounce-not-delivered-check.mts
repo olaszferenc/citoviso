@@ -75,6 +75,25 @@ console.log("④ a gyűjtő és a szerver együtt lép");
   check("a platform-postafiók feladó-tiltását nem küldi be (nem a hideg sáv jele)", /b\.senderBlock && !coldLane\)/.test(col) && /collectEmail\(cold, "citoviso-replies-email-cold\.json", true\)/.test(col));
 }
 
+console.log("⑤ a hideg sáv tulaj-másolata óránkénti összesítő");
+{
+  const { ownViewLinksOf, digestMessage, ownCopyLine, OWN_COPY_DIGEST_HEADER } = await import("../src/outreach/ownCopyDigest.js");
+  const TOK = "zk5fv80Z4mMGN6gbQCp45XgU";
+  const text = `Terv: https://citoviso.com/p/tulip/${TOK}?sajat=1 kép: https://citoviso.com/p/${TOK}/kep.jpg?sajat=1 újra: https://citoviso.com/p/tulip/${TOK}?sajat=1 le: https://citoviso.com/p/${TOK}/unsubscribe`;
+  check("a sor a saját nézés-linkeket viszi, kép és ismétlés nélkül", JSON.stringify(ownViewLinksOf(text)) === JSON.stringify([`https://citoviso.com/p/tulip/${TOK}?sajat=1`]), ownViewLinksOf(text));
+  const lead = { to: "info@hotel.hu", audience: "platform" as const, lane: "cold" as const, subject: "Ez az Ön szállása? (Tulip)", text: "x" };
+  const line = ownCopyLine({ ...lead, to: "tulaj@gmail.com", subject: "[Másolat → info@hotel.hu] x", text }, lead, new Date("2026-11-30T10:00:00Z"));
+  check("a sor: tárgy, lead-cím, másolat-cím, link", line.subject === lead.subject && line.leadTo === "info@hotel.hu" && line.copyTo === "tulaj@gmail.com" && line.links.length === 1, line);
+  const m = digestMessage("tulaj@gmail.com", [line, { ...line, at: "2026-11-30T10:40:00Z", leadTo: "b@x.hu" }]);
+  check("az összesítő: platform sáv (nincs lane), egy levél a másolat-címre, jelölő fejléc, mindkét sor benne",
+    m.lane === undefined && m.to === "tulaj@gmail.com" && m.headers?.[OWN_COPY_DIGEST_HEADER] === "1" && /2 hideg levél, 11:00–11:40/.test(m.subject) && m.text.includes("info@hotel.hu") && m.text.includes("b@x.hu") && m.text.includes("sajat=1"), m.subject);
+  const se = rd("../src/email/sender.ts");
+  const od = rd("./outreach-dispatch.mts");
+  check("bekötés: a hideg másolat sorba kerül (nem levél), az összesítőről nincs másolat, a tick és a maintain üríti",
+    /if \(copy && msg\.lane === "cold"\)[\s\S]{0,400}await queueOwnCopy\(ownCopyLine\(copy, msg\)\)/.test(se) && /isDigest \? null : pilotOwnViewCopy\(msg\)/.test(se)
+      && (od.match(/await flushOwnCopyDigest\(\)/g) ?? []).length === 2);
+}
+
 if (failures) {
   console.error(`\n⛔ bounce-not-delivered-check: ${failures} bukás.`);
   process.exit(1);

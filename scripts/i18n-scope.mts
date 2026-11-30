@@ -165,6 +165,7 @@ const EXCEPTIONS: Readonly<Record<string, string>> = {
   // 2026-09-29: a ház-riasztás (elhasalt időzítő / foglalási levél / fizetési webhook) —
   // ugyanaz a fajta belső üzemi levél, a címzett az app_setting.alert_email (a TULAJ),
   // vevőhöz vagy vendéghez ez a szöveg soha nem jut el.
+  "src/outreach/ownCopyDigest.ts": "a tulaj belső másolat-összesítője a hideg levelekről (2026-11-30) — a címzett a tulaj (EMAIL_BCC), nem vevő",
   "src/console/houseAlert.ts": "belső tulaj-riasztás (időzítő / foglalási levél / webhook hiba) — a címzett az operátor, nem vevő",
   "src/console/paymentAlert.ts": "belső tulaj-riasztás (sikeres fizetés, ADR-0414) — a címzett az operátor, nem vevő",
   "src/billing/invoiceMirror.ts": "belső bizonylat-tükör (invoice → accounting_document, ADR-0414) — megjegyzés-szövege a konzol könyvelési sora, nem vevő-szöveg",

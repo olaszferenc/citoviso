@@ -45,6 +45,7 @@ import {
 import { sql } from "kysely";
 import { parseColdRamp, tickAllowance } from "../src/outreach/coldRamp.js";
 import { repairLabelledEmails } from "../src/scraper/emailLabelRepair.js";
+import { flushOwnCopyDigest } from "../src/outreach/ownCopyDigest.js";
 import { budapestIsoDay } from "../src/text/budapestTime.js";
 
 const args = process.argv.slice(2);
@@ -87,6 +88,8 @@ async function main(): Promise<void> {
       const nowArg = opt("now");
       const now = nowArg ? new Date(nowArg) : new Date();
       if (Number.isNaN(now.getTime())) throw new Error("hibás --now");
+      // 11-30: the owner's copies of the cold letters go out as one digest an hour (ownCopyDigest.ts) — whatever the switch.
+      if (!nowArg) await flushOwnCopyDigest().catch((e) => console.error(`[own-copy-digest] hiba: ${(e as Error).message}`));
       // Owner 2026-10-27: an approved lead goes out as soon as it is queued, not one per timer
       // tick — the modem queue paces the SMS/MMS half by itself. The tick drains back-to-back
       // until cap/empty/window/off, but stops within DRAIN_BUDGET_MS so the oneshot unit stays
@@ -112,6 +115,8 @@ async function main(): Promise<void> {
     }
     case "maintain": {
       const tickStarted = Date.now();
+      // The copy digest has a second clock here: the send unit may stand (window, switch) for hours.
+      await flushOwnCopyDigest().catch((e) => console.error(`[own-copy-digest] hiba: ${(e as Error).message}`));
       // THE PIPELINE REFRESHES ITS OWN MOCKS (owner 2026-11-25): a waiting mock below the current
       // generator's bar is re-rendered here, a batch per firing, inside the unit's 600 s — then the
       // quality colleague looks at it again. Sends nothing.

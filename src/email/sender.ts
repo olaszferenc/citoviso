@@ -186,8 +186,19 @@ class PilotOwnViewCopy implements EmailSender {
 
   async send(msg: EmailMessage): Promise<SendResult> {
     const result = await this.inner.send(msg);
-    const copy = result.provider === "blocked" ? null : pilotOwnViewCopy(msg);
-    if (copy) {
+    // The digest itself (ownCopyDigest.ts) carries own-view links — it is never copied again.
+    const isDigest = Boolean(msg.headers?.["X-Citoviso-Own-Copy-Digest"]);
+    const copy = result.provider === "blocked" || isDigest ? null : pilotOwnViewCopy(msg);
+    if (copy && msg.lane === "cold") {
+      // 11-30 (coordinator): the cold lane's copy is a line of the hourly digest, not a second letter from the cold
+      // account (the provider's spam filter refused letter and copy alike, 10:56 on) — ownCopyDigest.ts.
+      try {
+        const { ownCopyLine, queueOwnCopy } = await import("../outreach/ownCopyDigest.js");
+        await queueOwnCopy(ownCopyLine(copy, msg));
+      } catch (err) {
+        console.error(`[pilot-copy] összesítő-sor hiba (${msg.to}):`, (err as Error).message);
+      }
+    } else if (copy) {
       try {
         await this.inner.send(copy);
       } catch (err) {
