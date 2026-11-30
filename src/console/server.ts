@@ -254,7 +254,7 @@ import {
   unsubscribeConfirmBody,
   deferConsentUntilEngagement,
 } from "./prospectNotice.js";
-import { markOwnViewLinks, normalizeProspectPath, OWN_VIEW_PARAM } from "./prospectPath.js";
+import { markOwnViewLinks, normalizeProspectPath, OWN_VIEW_PARAM, ownViewHref } from "./prospectPath.js";
 import { mailHeroPath, RE_MAIL_HERO, recordMailFetch } from "../outreach/emailOpen.js";
 import { getExperimentReport } from "./experimentReport.js";
 import { reportExperimentsPage } from "./experimentViews.js";
@@ -5717,6 +5717,14 @@ async function handle(
     const a = await getProspectActivity(actMatch[1]);
     if (!a) return send(res, 404, layout("404", "<p>Nincs ilyen prospect.</p>"));
     return send(res, 200, prospectActivityPage(a));
+  }
+  // GET /prospect/:id/megkereso — the very link the cold letter carries, marked as the owner's own
+  // view (owner 2026-11-30: „amit e-mailben küldünk … ami a számlálóba nem számít bele”).
+  const ownLinkMatch = /^\/prospect\/([0-9a-f-]{36})\/megkereso$/i.exec(path);
+  if (method === "GET" && ownLinkMatch) {
+    const d0 = await buildDraftForProspect(ownLinkMatch[1]);
+    if (!d0) return send(res, 404, layout("404", "<p>Nincs ilyen prospect.</p>"));
+    return redirect(res, ownViewHref(d0.draft.link));
   }
   // GET /prospect/:id/email-preview — the EXACT HTML mail the pipeline would
   // send (operator preview; renders in FLAG state too — viewing is not sending).

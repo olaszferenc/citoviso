@@ -488,7 +488,7 @@ function returnsPanel(d: ReportData, lang: string): string {
                   ` <span class="rp-pill rp-pill--xs rp-src" title="${esc(T(lang, "{n} látogatás ezen a linken: {c}", { n: s.visits, c: srcLab[s.source] }))}"><b class="rp-os-dot rp-os-${s.source}"></b>${esc(srcLab[s.source])}${s.visits > 1 && l.sources.length > 1 ? ` ×${s.visits}` : ""}</span>`,
               )
               .join("") +
-            `<span class="rp-ret__m">${esc(T(lang, "{n} látogatás", { n: l.visits }))}${l.lastVisitAt ? ` · ${esc(T(lang, "utoljára {t}", { t: whenLabel(l.lastVisitAt) }))}` : ""} · <a href="/lead/${esc(l.leadId)}">${esc(T(lang, "lead-lap"))}</a></span></li>`,
+            `<span class="rp-ret__m">${esc(T(lang, "{n} látogatás", { n: l.visits }))}${l.lastVisitAt ? ` · ${esc(T(lang, "utoljára {t}", { t: whenLabel(l.lastVisitAt) }))}` : ""} · <a href="/lead/${esc(l.leadId)}">${esc(T(lang, "lead-lap"))}</a> · <a href="/prospect/${esc(l.prospectId)}/megkereso" target="_blank" rel="noopener">${esc(T(lang, "Megkereső link megnyitása (nem számít kattintásnak)"))}</a></span></li>`,
         )
         .join("");
       return `<details class="rp-ret"><summary class="rp-frow" title="${title}">${row}</summary><ul class="rp-ret__list">${items}</ul></details>`;
@@ -636,7 +636,7 @@ function openSourcePanel(d: ReportData, lang: string): string {
           (l) =>
             `<li><a href="/prospect/${esc(l.prospectId)}/activity">${esc(l.leadName)}</a>` +
             `${l.sure ? ` <span class="rp-pill rp-pill--ok rp-pill--xs">${esc(T(lang, "biztos"))}</span>` : ""}` +
-            `<span class="rp-ret__m">${esc(T(lang, "{n} megnyitás", { n: l.visits }))} · ${esc(T(lang, "utoljára {t}", { t: whenLabel(l.lastVisitAt) }))} · <a href="/lead/${esc(l.leadId)}">${esc(T(lang, "lead-lap"))}</a></span></li>`,
+            `<span class="rp-ret__m">${esc(T(lang, "{n} megnyitás", { n: l.visits }))} · ${esc(T(lang, "utoljára {t}", { t: whenLabel(l.lastVisitAt) }))} · <a href="/lead/${esc(l.leadId)}">${esc(T(lang, "lead-lap"))}</a> · <a href="/prospect/${esc(l.prospectId)}/megkereso" target="_blank" rel="noopener">${esc(T(lang, "Megkereső link megnyitása (nem számít kattintásnak)"))}</a></span></li>`,
         )
         .join("");
       return `${tr}<tr class="rp-os-sub" data-os-sub="${r.source}" hidden><td colspan="6"><ul class="rp-ret__list">${items}</ul></td></tr>`;

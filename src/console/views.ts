@@ -9163,6 +9163,7 @@ export function prospectActivityPage(a: ProspectActivity): string {
         ${a.sentAt ? `<span class="pill approved">✓ ${T(lang, "e-mail kiküldve · {date}", { date: dmy(a.sentAt) })}</span>` : `<span class="pill">${T(lang, "e-mail még nem ment ki")}</span>`}
         <a class="small" href="/lead/${esc(a.leadId)}">◂ vissza a leadhez</a>
         <a class="small" href="${esc(ownViewHref(`/p/${a.token}`))}" target="_blank">${T(lang, "a látott oldal ▸")}</a>
+        <a class="small" href="/prospect/${esc(a.prospectId)}/megkereso" target="_blank" rel="noopener">${T(lang, "Megkereső link megnyitása (nem számít kattintásnak)")}</a>
       </div>
       <dl class="kv" style="margin-top:14px">${signals}</dl>
     </div>
