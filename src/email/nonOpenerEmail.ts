@@ -351,7 +351,7 @@ export function buildNonOpenerEmail(
     audience: "platform",
     // Second cold touch → the cold-outreach lane, like the first letter (src/outreach/coldLane.ts).
     lane: "cold",
-    // ADR-XXXX: the lead's country picks its own sending mailbox (countryMailbox.ts).
+    // ADR-0529: the lead's country picks its own sending mailbox (countryMailbox.ts).
     ...(opts.country !== undefined ? { country: opts.country } : {}),
     fromName: letter.fromName,
     subject: letter.subject,

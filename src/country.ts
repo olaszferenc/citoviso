@@ -71,7 +71,7 @@ export interface CountryConfig {
   // Feladó (0166, tulaj 2026-11-30): the personal letter's sender in this country — null = none of its own
   // (HU then signs with the configured default, every other country sends no personal letter). experimentCopy.ts reads it.
   readonly senderName: string | null;
-  // Postafiók (0169, ADR-XXXX): the country's own cold mailbox, as created by the provisioning (null = none),
+  // Postafiók (0169, ADR-0529): the country's own cold mailbox, as created by the provisioning (null = none),
   // and the mailboxes of its earlier names (still read for replies). countryMailbox.ts reads them.
   readonly senderMailbox: string | null;
   readonly senderMailboxOld: readonly string[];

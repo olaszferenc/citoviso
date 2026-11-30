@@ -61,7 +61,7 @@ export interface EmailMessage {
   readonly audience: EmailAudience;
   readonly lane?: EmailLane;
   /**
-   * ADR-XXXX (owner 2026-11-30): the lead's country of a COLD letter — it picks the country's own mailbox
+   * ADR-0529 (owner 2026-11-30): the lead's country of a COLD letter — it picks the country's own mailbox
    * (src/outreach/countryMailbox.ts). Set by the cold-letter builders; on the cold lane a foreign country
    * without its mailbox REFUSES the send (never the shared box, never the owner's).
    */
@@ -234,7 +234,7 @@ export function formatFrom(fromName: string | null | undefined, addr: string): s
   return fromName ? `"${fromName}" <${bareAddress(addr)}>` : addr;
 }
 
-// ── Which mailbox a message leaves from (ADR-XXXX, owner 2026-11-30) ───────────────────────────────
+// ── Which mailbox a message leaves from (ADR-0529, owner 2026-11-30) ───────────────────────────────
 
 const foldName = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
@@ -300,7 +300,7 @@ class MockEmailSender implements EmailSender {
     await mkdir(OUTBOX_DIR, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const id = `${stamp}-${safeSlug(msg.to)}`;
-    // ADR-XXXX: the SAME From rule the SMTP adapter sends with (resolveSendFrom).
+    // ADR-0529: the SAME From rule the SMTP adapter sends with (resolveSendFrom).
     const resolved = resolveSendFrom(msg, Boolean(config.coldOutreach.smtpUrl && config.coldOutreach.from));
     const fromAddr = resolved.address || "hello@citoviso.com";
     const from = msg.fromName ? formatFrom(msg.fromName, fromAddr) : resolved.via === "platform" && !msg.fromAddress ? platformFrom() : fromAddr;
@@ -353,7 +353,7 @@ class SmtpEmailSender implements EmailSender {
   private readonly from: string;
   /** The cold-outreach lane's own transport + From (config.coldOutreach); null = no lane. */
   private readonly cold: { transporter: Transporter; from: string; dkim?: object } | null;
-  /** ADR-XXXX: one transport per country mailbox (own login, the lane's host and DKIM key). */
+  /** ADR-0529: one transport per country mailbox (own login, the lane's host and DKIM key). */
   private readonly boxes = new Map<string, Transporter>();
 
   constructor() {
@@ -368,7 +368,7 @@ class SmtpEmailSender implements EmailSender {
       );
     }
     this.transporter = nodemailer.createTransport(config.smtpUrl);
-    // ADR-XXXX: never the owner's personal mailbox as the visible sender (platformFrom).
+    // ADR-0529: never the owner's personal mailbox as the visible sender (platformFrom).
     this.from = platformFrom();
     this.cold = SmtpEmailSender.coldTransport();
   }
@@ -413,7 +413,7 @@ class SmtpEmailSender implements EmailSender {
 
   async send(msg: EmailMessage): Promise<SendResult> {
     const bcc = pilotBcc(msg);
-    // ADR-XXXX: THE From rule (resolveSendFrom) — a country's own mailbox sends over its own login.
+    // ADR-0529: THE From rule (resolveSendFrom) — a country's own mailbox sends over its own login.
     const via = resolveSendFrom(msg, Boolean(this.cold));
     const lane =
       via.via === "country"

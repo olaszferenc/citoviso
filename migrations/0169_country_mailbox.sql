@@ -1,4 +1,4 @@
--- ORSZÁGONKÉNTI FELADÓ-POSTAFIÓK (tulaj 2026-11-30: „Ok” — a koordinátor briefje, ADR-XXXX; az ADR-0521 folytatása).
+-- ORSZÁGONKÉNTI FELADÓ-POSTAFIÓK (tulaj 2026-11-30: „Ok” — a koordinátor briefje, ADR-0529; az ADR-0521 folytatása).
 --
 -- Minden ország hideg levele a SAJÁT helyi nevű postafiókjáról megy (pl. ana.kovacic@<hideg domain>):
 -- a név az ország sorának `sender_name`-je (0166), ékezet és cirill betű nélkül, átírással.

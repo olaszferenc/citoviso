@@ -1,6 +1,6 @@
 # 2026-11-30 — Országonkénti feladó-postafiók + semleges válaszcím (cit893df207)
 
-Brief: `~/rc-briefs/orszagos-postafiok-20261130.md` (koordinátor cit9b4690e3; tulaj „Ok”). ADR-XXXX (az ADR-0521 folytatása).
+Brief: `~/rc-briefs/orszagos-postafiok-20261130.md` (koordinátor cit9b4690e3; tulaj „Ok”). ADR-0529 (az ADR-0521 folytatása).
 
 ## Elvégezve
 - `src/outreach/countryMailbox.ts`: átírás (ékezet, cirill, görög; bolgár „-ия” → „-ia”), várt cím, „kész” szabály,

@@ -104,7 +104,7 @@ async function markAnsweredBySend(replyId: string, by: string): Promise<void> {
 }
 
 /**
- * The mailbox an e-mail answer leaves from (ADR-XXXX): the reply's own mailbox when it is one of the cold
+ * The mailbox an e-mail answer leaves from (ADR-0529): the reply's own mailbox when it is one of the cold
  * domain's (the lane's box or a country's — current or of an earlier name); null = the platform mailbox.
  */
 export function answerMailbox(replyMailbox: string | null | undefined): string | null {
@@ -158,7 +158,7 @@ async function transmit(sendId: string): Promise<SendOutcome> {
   }
   const inReplyTo = incomingMessageId(s.source_key);
   try {
-    // ADR-XXXX (owner 2026-11-30): the answer leaves from the mailbox the reply came to — a cold-domain box
+    // ADR-0529 (owner 2026-11-30): the answer leaves from the mailbox the reply came to — a cold-domain box
     // (the country's own or the lane's) sends on the cold lane; anything else from the neutral platform box.
     const box = answerMailbox(s.mailbox);
     const r = await getEmailSender().send({

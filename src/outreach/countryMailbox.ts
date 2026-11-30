@@ -1,4 +1,4 @@
-// ORSZÁGONKÉNTI FELADÓ-POSTAFIÓK (owner 2026-11-30: „Ok” — ADR-XXXX, the continuation of ADR-0521).
+// ORSZÁGONKÉNTI FELADÓ-POSTAFIÓK (owner 2026-11-30: „Ok” — ADR-0529, the continuation of ADR-0521).
 //
 // Every country's cold letter leaves from a mailbox of ITS OWN sender's name on the cold domain:
 // `Ana Kovačić` → ana.kovacic@getcitoviso.com, `Мария Иванова` → maria.ivanova@… (no accents, no Cyrillic:

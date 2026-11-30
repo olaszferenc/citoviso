@@ -132,7 +132,7 @@ if (hu) {
       check("HU.senderName (feladó: üres = a beállított alapnév)", v === null || typeof v === "string", JSON.stringify(v));
       continue;
     }
-    // 0167 (ADR-XXXX): HU without an own name has no country mailbox (the cold lane's box sends) — null / [] are valid.
+    // 0167 (ADR-0529): HU without an own name has no country mailbox (the cold lane's box sends) — null / [] are valid.
     if (k === "senderMailbox" || k === "senderMailboxOld") {
       check(`HU.${k} (postafiók: üres = a hideg sáv fiókja)`, k === "senderMailbox" ? v === null || typeof v === "string" : Array.isArray(v), JSON.stringify(v));
       continue;

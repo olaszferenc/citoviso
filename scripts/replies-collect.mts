@@ -122,7 +122,7 @@ interface IngestReply {
   bounceRule?: number;
   /** 0168: the reply rule the server applies (absent = 1: outreach senders only, INBOX only). */
   replyRule?: number;
-  /** ADR-XXXX: every country mailbox (current + earlier names); absent = an older server. */
+  /** ADR-0529: every country mailbox (current + earlier names); absent = an older server. */
   mailboxes?: string[];
 }
 
@@ -169,7 +169,7 @@ async function postAll(items: Item[], checked: string[], answered: { key: string
     out.replyRule = r.replyRule;
     if (r.mailboxes) out.mailboxes = r.mailboxes;
   }
-  // ADR-XXXX: the server's list of country mailboxes, kept for the next mailbox round (and the next tick).
+  // ADR-0529: the server's list of country mailboxes, kept for the next mailbox round (and the next tick).
   if (out.mailboxes && !DRY) saveState(MAILBOX_LIST, { at: new Date().toISOString(), mailboxes: out.mailboxes });
   await writePoeTickets(out.needsSuggestion);
   writePoeSamples(out.sentSamples);
@@ -587,7 +587,7 @@ async function collectEmail(creds: ImapCreds, stateName: string, coldLane = fals
   }
 }
 
-// ── ADR-XXXX: the country mailboxes ─────────────────────────────────────────────────────────────
+// ── ADR-0529: the country mailboxes ─────────────────────────────────────────────────────────────
 
 const MAILBOX_LIST = path.join(STATE_DIR, "citoviso-replies-mailboxes.json");
 
@@ -616,7 +616,7 @@ try {
     // The cold lane's mailbox (ADR-0459): replies to getcitoviso.com letters land there.
     const cold = coldImapCreds();
     if (cold) await collectEmail(cold, "citoviso-replies-email-cold.json", true);
-    // ADR-XXXX (owner 2026-11-30): every country's own mailbox — the current ones and those of earlier names
+    // ADR-0529 (owner 2026-11-30): every country's own mailbox — the current ones and those of earlier names
     // (the server lists them in each ingest answer). One mailbox failing never stops the others.
     for (const box of countryMailboxesToRead(cold)) {
       try {

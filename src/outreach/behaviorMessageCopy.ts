@@ -145,7 +145,7 @@ export interface BehaviorMailInput extends BehaviorCopyInput {
   /** The local helper's name (helperPersona), or null → team signature. */
   readonly helperName: string | null;
   readonly fromName: string;
-  /** ADR-XXXX: the lead's country — the mail leaves from that country's own mailbox (countryMailbox.ts). */
+  /** ADR-0529: the lead's country — the mail leaves from that country's own mailbox (countryMailbox.ts). */
   readonly country?: string | null;
   /** config.outreachListUnsubscribe — add the List-Unsubscribe / One-Click headers. */
   readonly listUnsubscribe?: boolean;

@@ -122,7 +122,7 @@ export const config = {
     /** PEM file of the matching private key (mode 600, outside the repo). */
     dkimKeyFile: env("COLD_OUTREACH_DKIM_KEY_FILE"),
     /**
-     * ORSZÁGONKÉNTI POSTAFIÓK (owner 2026-11-30, ADR-XXXX; src/outreach/countryMailbox.ts): every country's
+     * ORSZÁGONKÉNTI POSTAFIÓK (owner 2026-11-30, ADR-0529; src/outreach/countryMailbox.ts): every country's
      * cold letter leaves from a mailbox of its own sender name (ana.kovacic@<cold domain>).
      * `mailboxProvider`: 'mock' (default — dev and the gates: the mailbox is only recorded, no API call)
      * | 'websupport' (prod: the hosting's mailbox API creates it). Like REGISTRAR_PROVIDER: a local run never

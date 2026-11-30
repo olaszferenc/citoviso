@@ -44,7 +44,7 @@ export function coldHost(): string {
  * at the main domain — else the configured outreach sender e-mail.
  */
 export function coldSenderEmail(country?: string | null): string {
-  // ADR-XXXX (owner 2026-11-30): a country with its own mailbox names THAT box — the letter's reply address
+  // ADR-0529 (owner 2026-11-30): a country with its own mailbox names THAT box — the letter's reply address
   // and its From are one (sender.ts resolveSendFrom).
   const own = country ? countryMailbox(country) : null;
   if (own) return own;

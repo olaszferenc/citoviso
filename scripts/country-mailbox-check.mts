@@ -1,5 +1,5 @@
 // gate-runner: land-blocking — tartalmi kapu (nem HU hideg levél csak az ország saját postafiókjáról mehet, tulaj 2026-11-30)
-// ORSZÁGONKÉNTI POSTAFIÓK ŐR (tulaj 2026-11-30: „Ok” — ADR-XXXX, az ADR-0521 folytatása; §2c: automata szabály).
+// ORSZÁGONKÉNTI POSTAFIÓK ŐR (tulaj 2026-11-30: „Ok” — ADR-0529, az ADR-0521 folytatása; §2c: automata szabály).
 //
 // MIT MÉR. Az ország-réteg MINDEN sorára (+ egy sor nélküli, név nélküli országra):
 //   · a várt postafiók: a saját feladónév átírva (ékezet, cirill nélkül) @ a hideg domain; HU saját név nélkül: nincs;

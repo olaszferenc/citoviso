@@ -791,7 +791,7 @@ export async function sendOutreachMail(
       heroShotPath,
       lang: d.lang,
       openVia: "e",
-      // ADR-XXXX: from the lead's country's own mailbox.
+      // ADR-0529: from the lead's country's own mailbox.
       country: d.input.country ?? null,
       ...(heroUrl ? { heroUrl } : {}),
       ...(variants.firstLine ? { firstLine: variants.firstLine } : {}),

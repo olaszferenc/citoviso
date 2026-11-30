@@ -1,4 +1,4 @@
-## ADR-XXXX — Országonkénti feladó-postafiók a hideg levélnek; semleges válasz- és platform-feladó
+## ADR-0529 — Országonkénti feladó-postafiók a hideg levélnek; semleges válasz- és platform-feladó
 
 **Dátum:** 2026-11-30 · **Döntött:** tulaj („Ok”, a koordinátor cit9b4690e3 briefje: `~/rc-briefs/orszagos-postafiok-20261130.md`) ·
 **Folytatja:** ADR-0521 (országonkénti feladónév az ország sorában) · kapcsolódik: ADR-0459 (hideg sáv)

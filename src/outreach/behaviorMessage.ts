@@ -548,7 +548,7 @@ export async function sendBehaviorMessage(c: BehaviorCandidate, deps: BehaviorDe
       identity: advertiserIdentity(d.lang),
       helperName: helperName(d.lang),
       fromName: helperFromName(d.lang),
-      // ADR-XXXX: from the lead's country's own mailbox.
+      // ADR-0529: from the lead's country's own mailbox.
       country: d.input.country ?? null,
       listUnsubscribe: config.outreachListUnsubscribe,
     }));

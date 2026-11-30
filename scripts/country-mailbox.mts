@@ -1,4 +1,4 @@
-// ORSZÁGONKÉNTI POSTAFIÓK — létrehozás / ellenőrzés (tulaj 2026-11-30, ADR-XXXX; src/outreach/countryMailbox.ts).
+// ORSZÁGONKÉNTI POSTAFIÓK — létrehozás / ellenőrzés (tulaj 2026-11-30, ADR-0529; src/outreach/countryMailbox.ts).
 //
 // Minden ország-sorra (vagy a megadottakra) kiírja, melyik postafiók illeti meg (a saját feladónevéből,
 // ékezet és cirill betű nélkül), megvan-e, és mit tenne. ALAPBÓL SZÁRAZ: semmit nem hoz létre, semmit nem ír.

@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-orszagonkenti-postafiok-semleges-valaszcim.md) — Országonkénti feladó-postafiók a hideg levélnek; semleges válasz- és platform-feladó
+- [ADR-0529](decisions/0529-orszagonkenti-felado-postafiok-a-hideg-levelnek.md) — Országonkénti feladó-postafiók a hideg levélnek; semleges válasz- és platform-feladó
 - [ADR-0528](decisions/0528-valasz-minden-postafiokbol-es-minden-levelunkre.md) — Válasz minden postafiókból és minden levelünkre: a platform-levélre jött válasz is az irányítópult válasz-listájába kerül
 - [ADR-0527](decisions/0527-idegen-nyelvu-valasz-az-operator-a-sajat.md) — Idegen nyelvű válasz: az operátor a saját nyelvén ír, Bábel visszafordítja, utána magától kimegy
 - [ADR-0526](decisions/0526-a-napi-kikuldesi-keret-legalabb-a-nyitott.md) — A napi kiküldési keret legalább a nyitott országok keretének összege; az újraküldések mennek elsőnek
