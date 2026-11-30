@@ -6804,6 +6804,8 @@
  "nincs saját feladónév (Megkeresés › Feladó neve) — levél nem mehet ki, a magyar név nem helyettesíti": "chýba vlastné meno odosielateľa (Oslovenie › Meno odosielateľa) — e-mail nemôže odísť, maďarské meno ho nenahrádza",
  "Nincs saját fotó: a mock a település fotóját vagy stockképet kap. Ide számít az is, akinek még nincs mockja.": "Bez vlastnej fotografie: mock dostane fotografiu obce alebo stock obrázok. Patria sem aj tí, ktorí ešte nemajú mock.",
  "Nincs saját oldala — hiányzik: {mi}": "Nemá vlastnú stránku — chýba: {mi}",
+ "Nincs saját postafiók ({address}) — a kiküldés nem kapcsolható be, amíg a gép létre nem hozza.": "Chýba vlastná schránka ({address}) — odosielanie nemožno zapnúť, kým ju systém nevytvorí.",
+ "nincs saját postafiók ({address}) — levél nem mehet ki, a közös vagy a magyar postafiók nem helyettesíti": "chýba vlastná schránka ({address}) — e-mail nemôže odísť, spoločná ani maďarská schránka ju nenahrádza",
  "Nincs szabály": "Bez pravidla",
  "nincs szám": "bez čísla",
  "nincs találat": "žiadny výsledok",

@@ -6804,6 +6804,8 @@
  "nincs saját feladónév (Megkeresés › Feladó neve) — levél nem mehet ki, a magyar név nem helyettesíti": "brak własnej nazwy nadawcy (Propozycja › Nazwa nadawcy) — żaden e-mail nie może wyjść, węgierskie imię go nie zastępuje",
  "Nincs saját fotó: a mock a település fotóját vagy stockképet kap. Ide számít az is, akinek még nincs mockja.": "Brak własnego zdjęcia: makieta dostaje zdjęcie miejscowości lub zdjęcie stockowe. Liczą się tu także leady bez makiety.",
  "Nincs saját oldala — hiányzik: {mi}": "Brak własnej strony — brakuje: {mi}",
+ "Nincs saját postafiók ({address}) — a kiküldés nem kapcsolható be, amíg a gép létre nem hozza.": "Brak własnej skrzynki ({address}) — wysyłki nie można włączyć, dopóki system jej nie utworzy.",
+ "nincs saját postafiók ({address}) — levél nem mehet ki, a közös vagy a magyar postafiók nem helyettesíti": "brak własnej skrzynki ({address}) — żaden e-mail nie może wyjść, wspólna ani węgierska skrzynka jej nie zastępuje",
  "Nincs szabály": "Brak zasady",
  "nincs szám": "brak numeru",
  "nincs találat": "brak wyników",

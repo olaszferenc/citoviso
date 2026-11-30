@@ -6764,6 +6764,8 @@
  "nincs saját feladónév (Megkeresés › Feladó neve) — levél nem mehet ki, a magyar név nem helyettesíti": "no own sender name (Enquiry › Sender name) — no email can go out, the Hungarian name does not replace it",
  "Nincs saját fotó: a mock a település fotóját vagy stockképet kap. Ide számít az is, akinek még nincs mockja.": "No own photo: the mock gets a photo of the town or a stock image. Leads without a mock yet are counted here too.",
  "Nincs saját oldala — hiányzik: {mi}": "No page of its own — missing: {mi}",
+ "Nincs saját postafiók ({address}) — a kiküldés nem kapcsolható be, amíg a gép létre nem hozza.": "No own mailbox ({address}) — sending cannot be switched on until the system creates it.",
+ "nincs saját postafiók ({address}) — levél nem mehet ki, a közös vagy a magyar postafiók nem helyettesíti": "no own mailbox ({address}) — no email can go out, the shared or the Hungarian mailbox does not replace it",
  "Nincs szabály": "No rule",
  "nincs szám": "no number",
  "nincs találat": "no results",

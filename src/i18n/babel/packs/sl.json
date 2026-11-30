@@ -6767,6 +6767,8 @@
  "nincs saját feladónév (Megkeresés › Feladó neve) — levél nem mehet ki, a magyar név nem helyettesíti": "ni lastnega imena pošiljatelja (Povpraševanje › Ime pošiljatelja) — e-sporočilo ne more oditi, madžarsko ime ga ne nadomesti",
  "Nincs saját fotó: a mock a település fotóját vagy stockképet kap. Ide számít az is, akinek még nincs mockja.": "Brez lastne fotografije: maketa dobi fotografijo kraja ali stock sliko. Sem štejejo tudi tisti, ki makete še nimajo.",
  "Nincs saját oldala — hiányzik: {mi}": "Nima lastne strani — manjka: {mi}",
+ "Nincs saját postafiók ({address}) — a kiküldés nem kapcsolható be, amíg a gép létre nem hozza.": "Ni lastnega poštnega predala ({address}) — pošiljanja ni mogoče vklopiti, dokler ga sistem ne ustvari.",
+ "nincs saját postafiók ({address}) — levél nem mehet ki, a közös vagy a magyar postafiók nem helyettesíti": "ni lastnega poštnega predala ({address}) — e-sporočilo ne more oditi, skupni ali madžarski poštni predal ga ne nadomesti",
  "Nincs szabály": "Brez pravila",
  "nincs szám": "ni številke",
  "nincs találat": "ni zadetkov",

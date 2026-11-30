@@ -6804,6 +6804,8 @@
  "nincs saját feladónév (Megkeresés › Feladó neve) — levél nem mehet ki, a magyar név nem helyettesíti": "nessun nome del mittente proprio (Proposta › Nome del mittente) — nessuna e-mail può partire, il nome ungherese non lo sostituisce",
  "Nincs saját fotó: a mock a település fotóját vagy stockképet kap. Ide számít az is, akinek még nincs mockja.": "Nessuna foto propria: il mock riceve una foto della località o un’immagine stock. Qui rientra anche chi non ha ancora un mock.",
  "Nincs saját oldala — hiányzik: {mi}": "Non ha una pagina propria — manca: {mi}",
+ "Nincs saját postafiók ({address}) — a kiküldés nem kapcsolható be, amíg a gép létre nem hozza.": "Nessuna casella propria ({address}) — l'invio non può essere attivato finché la macchina non la crea.",
+ "nincs saját postafiók ({address}) — levél nem mehet ki, a közös vagy a magyar postafiók nem helyettesíti": "nessuna casella propria ({address}) — nessuna e-mail può partire, la casella comune o quella ungherese non la sostituisce",
  "Nincs szabály": "Nessuna regola",
  "nincs szám": "nessun numero",
  "nincs találat": "nessun risultato",
