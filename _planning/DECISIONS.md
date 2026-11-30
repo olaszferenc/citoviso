@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-tulaj-masolat-nem-lead-nezes-cimke-elotag-levagasa.md) — A tulaj másolata nem a lead nézése; a cím elé ragadt címke lekerül
+- [ADR-0522](decisions/0522-a-tulaj-masolata-nem-a-lead-nezese-a-cim-ele.md) — A tulaj másolata nem a lead nézése; a cím elé ragadt címke lekerül
 - [ADR-0521](decisions/0521-orszagonkenti-feladonev-az-orszag-soraban.md) — Országonkénti feladónév az ország sorában; külföldi levél soha nem kapja a magyar nevet
 - [ADR-0520](decisions/0520-a-kuldo-sav-kulon-fut-a-karbantartastol-a-hideg.md) — A küldő sáv külön fut a karbantartástól; a hideg felfutás adagja a valós eltelt időből jön
 - [ADR-0519](decisions/0519-alap-hos-ha-nincs-sajat-kep-es-jo-telepuleskep.md) — Alap hős: ha nincs saját kép és jó településkép, a táj stock-képe nyit (MINTA, mozog)

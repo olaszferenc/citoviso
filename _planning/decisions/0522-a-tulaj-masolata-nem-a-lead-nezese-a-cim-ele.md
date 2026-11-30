@@ -1,4 +1,4 @@
-## ADR-XXXX — A tulaj másolata nem a lead nézése; a cím elé ragadt címke lekerül
+## ADR-0522 — A tulaj másolata nem a lead nézése; a cím elé ragadt címke lekerül
 
 **Dátum:** 2026-11-30 · **Kérte:** a koordinátor (tulaj 09:13: a riportban ma 4/8 „megnyitás”, 0 levél-megnyitás mellett)
 
