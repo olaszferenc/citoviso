@@ -18,7 +18,7 @@
    - „By owner” = a szállás saját fiókja → `places`;
    - „All” a fentiek nélkül = vendég → `guest` (§A.3, csak demóra);
    - a „Videos” és a „Street View & 360°” fül képei kiesnek: videó-állókép és gömbpanoráma nem oldal-fotó;
-   - a partner-proxy (`/grass-proxy/`, Booking.com-vízjel, ADR-0509) kiesik, és ki sem íródik.
+   - minden partner-proxy kiesik, és ki sem íródik: a Google `/<x>-proxy/` útvonala (`/grass-proxy/` = Booking.com-vízjel, ADR-0509; `/gps-proxy/` = Google Vacation Rentals partner-hirdetés, legfeljebb 678 px — az első bejelentkezett próbán egy HR-kártya mind a 13 képe ilyen volt, 2026-11-30). Ez nem a tulaj és nem a vendég feltöltése.
    Leadenként legfeljebb 40 kép kerül tárolásra, a tulajé elöl, 1200 px-en.
 3. **Egy írási út.** `scripts/maps-card-photos.mts --via maps_gallery`, ugyanaz a `lead_places_cache` sor.
    - Elsőbbség: fizetett > galéria > kártya. A kártya a galéria-választ soha nem írja felül.
@@ -43,7 +43,22 @@
 7. **Lánc-bekötés.** Csak új fájlok és egy saját cron-sor (`*/20`, saját zár, memória-őr, STOP-fájl). Az élő lánc egyetlen fájlja sem változik. `atallas-galeria.sh check|go|rollback`.
 
 ### Igazolás
-A vak mérés (≥ 40 új, eddig nem látott HR+HU lead: előtte/utána ≥ 5 saját kép aránya, átlagos képszám, partnerkép a kimenetben, tiltás/captcha, kártya/óra) a fiók belépése után fut. Az eredmény a zárójelentésbe és ide kerül.
+Vak mérés, 2026-11-30, bejelentkezett dedikált fiókkal, valós tempóban (fiókvédelem: óránként 30, egy fül). A minta 40 új, eddig nem látott lead, véletlen húzás a sorból: HR ftid 14, HU ftid 14, HU ftid nélkül (név + település keresés) 12. Az „előtte” a tárolt saját kép (portál + Places) az éles DB-ben, az „utána” ugyanez a galéria képeivel. Élesen nem íródott semmi.
+
+| | előtte | utána |
+|---|---|---|
+| ≥ 5 saját kép | 7 / 40 | 22 / 40 |
+| átlagos képszám | 3,1 | 11,1 |
+
+- A 322 kimenő kép megoszlása: tulaj 100, vendég 222. Mind a Google saját feltöltés-tárhelye (`/gps-cs-s/`), és 1200 px-ben is lejön.
+- Partnerkép: a galériákban 189 látszott, a kimenetbe 0 került. A kártyák egy része Google Vacation Rentals partner-hirdetés, amelynek minden képe `/gps-proxy/`; erről a leadről semmi nem íródik.
+- 9 kártyán nincs feltöltött kép, csak Street View. Ez helyes 0, nem hiba.
+- A 12 keresett kártyából 12 találat, 0 kétes, 0 téves.
+- Tiltás, captcha, kijelentkeztetés: 0. Tempó: 40 kártya 72 perc alatt, ≈ 33 kártya/óra, a fiók-plafon alatt.
+
+Az első bejelentkezett próba két olvasóhibát mutatott, mindkettő általános szabály lett:
+- A fülsáv borítóképei és a rejtett előtöltések csempének számítottak, így a Street View fül 1 képe 10-nek látszott, a tulaj fülébe pedig mások képe került volna. Ezek kiszűrve.
+- A „From visitors” fül is beolvasódik.
 
 ### Kiegészítés (2026-11-30, koordinátor): a tárolt ftid nélküli lead kártyája
 A koordinátor döntése: „nem tulaj-kérdés, csináld meg”. Ez a ftid nélküli HU no_site/outdated leadeket érinti: 13 259 leadet, ebből 4 929 e-mailes. Közülük 1 678-nak van tárolt Google place id-ja.

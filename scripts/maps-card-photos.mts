@@ -56,8 +56,9 @@ const MAX_PHOTOS = 40;
 const REPLACEABLE: readonly string[] = VIA === "maps_gallery" ? ["maps_card", "maps_gallery"] : ["maps_card"];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** Google's image server: a contributed Maps photo, never the partner proxy (Booking.com, watermarked). */
-const CONTRIB = /^https:\/\/lh\d\.googleusercontent\.com\/(?!grass-proxy\/)[^?#\s]+$/i;
+/** Google's image server: a contributed Maps photo, never a partner proxy — /grass-proxy/ (Booking.com, watermarked)
+ *  or /gps-proxy/ (Vacation Rentals partner listing, ≤ 678 px; measured 2026-11-30): any /<x>-proxy/ path is out. */
+const CONTRIB = /^https:\/\/lh\d\.googleusercontent\.com\/(?![a-z0-9-]*-proxy\/)[^?#\s]+$/i;
 
 /** The same picture at 1200 px on the long edge — the size the generator assumes for a Places photo. */
 function mapsPhotoUrl1200(url: string): string {
