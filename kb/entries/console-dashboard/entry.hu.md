@@ -81,7 +81,8 @@ sem, amit te írsz be, amikor a lead lapjáról a saját előnézetedben nézed 
   nyelvválasztó), a buborékban felül „Fordítás (horvát) · Bábel” felirattal a fordítás áll, alatta
   szaggatott vonal után halványan az „Eredeti · horvát” szöveg — mindig mindkettő. Ugyanígy
   fordul a kiküldött megkeresésünk és Poe javaslata is; a javaslatnál az eredeti mellett ott áll:
-  **„ez megy ki”** — az „Elküldöm” a lead nyelvén küldi, nem a fordítást. A listában a válasz eleje
+  **„ez megy ki”** — ha nem írod át, az „Elküldöm” a lead nyelvén küldi, nem a fordítást (átírt
+  válasznál lásd lent: „Válasz idegen nyelvű beszélgetésben”). A listában a válasz eleje
   is a fordításból látszik, alatta „fordítva: horvát”.
 - A fordítást Bábel, a fordító munkatárs készíti (a gép maga nem fordít). Amíg nincs kész, a buborékban
   „Bábel fordítja (magyar)… addig az eredeti (horvát)” áll, a listában **„fordítás készül”**;
@@ -119,7 +120,8 @@ buborék áll: ez még NEM ment ki.
   a felület felajánlja (**„Betöltöm a javaslatot”**), de a te szövegedet magától nem írja felül.
 - **Küldés-ablak:** a válasz csak a lead országának munkanapjain, 8 és 17 óra között megy ki, az
   ország idejében. Ablakon kívül az **„Elküldöm”** sorba állítja, és kiírja, mikor indul (például: holnap 8:00).
-  A sorban álló választ (**„Válasz a sorban”**) már nem lehet szerkeszteni vagy visszavonni, és
+  A sorban álló választ (**„Válasz a sorban”**) már nem lehet szerkeszteni vagy visszavonni (kivétel:
+  a Bábelre váró **„Fordításra vár”**, lent), és
   amíg ott áll, újabb válasz sem küldhető ugyanerre — ezért este, hétvégén küldés előtt olvasd át.
 - **Állapot:** SMS-nél először **„Sorban — a modem-sáv viszi ki”**, amíg a modem ki nem küldi;
   Viber- és WhatsApp-válasznál **„Válasz a sorban”**, mellette az app neve, amíg a telefon be nem
@@ -128,8 +130,26 @@ buborék áll: ez még NEM ment ki.
   száma, levélnél a tárgy —, idő, ki küldte), és a tétel MAGÁTÓL **„Megválaszolva”** lesz, a te neveddel — a **„Megválaszoltam”**-ot
   ilyenkor nem kell megnyomni. Ha nem ment ki: piros sor az okkal és **„Újraküldés”** gomb; a
   tétel megválaszolatlan marad.
-- **A listában** a megválaszolatlan soroknál **„Javaslat kész”** vagy **„Javaslatra vár”**,
-  az elküldötteknél **„Válasz elküldve”** címke áll.
+- **A listában** a megválaszolatlan soroknál **„Javaslat kész”**, **„Javaslatra vár”** vagy
+  **„Fordításra vár”**, az elküldötteknél **„Válasz elküldve”** címke áll.
+
+### Válasz idegen nyelvű beszélgetésben — a saját nyelveden írod
+
+Ha a lead nem a te konzol-nyelveden ír (pl. horvátul, németül), a választ akkor is a saját
+nyelveden írod; Bábel, a fordító munkatárs fordítja le a lead nyelvére.
+
+- **„Szerkesztem”** — a szövegmezőben Poe javaslata a TE nyelveden áll („A válasz szövege · magyar”).
+  Mellette (telefonon a szövegmező alatt, lenyitva) „Poe eredetije · horvát (tájékoztató)”: ez az,
+  amit Poe a lead nyelvén írt.
+- **Ha nem írod át**, a gomb **„Elküldöm”**, és Poe eredetije megy ki, azonnal (a küldés-ablakon belül).
+- **Ha átírod** (vagy a **„Megírom magam”**-mal magad írod), a gomb **„Lefordíttatom és elküldöm”**, alatta:
+  „Átírtad — Bábel lefordítja (horvát), utána a válasz magától kimegy. Újra nem kell jóváhagynod.”
+- Küldés után a buborék helyén **„Fordításra vár”** áll, benne **„A te szöveged”**. Amíg Bábel nem
+  végzett (általában néhány perc), a **„Visszavonom”** gombbal visszaveheted: nem megy ki, a szöveged
+  megmarad, és **„Újraküldés”**-sel újra elküldheted. Amint Bábel letette a fordítást, a válasz a lead
+  országának küldés-ablakában magától kimegy — ezután már nem vonható vissza.
+- **Kiment válasz:** az **„Elküldött válasz”** buborékban felül **„A te szöveged”**, alatta halványan
+  „Ez ment ki · horvát · Bábel fordítása” — ezt kapta meg a lead.
 
 A **„Visszavonás”** csak a megválaszolt-jelölést veszi vissza — a kiment üzenetet nem. Ilyenkor
 Poe javaslata már nem áll ott újra (az egyszer kiment); ha folytatnád a beszélgetést, a
