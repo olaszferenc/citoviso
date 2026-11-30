@@ -1,4 +1,4 @@
-## ADR-XXXX — Nyitókép-mérce: saját kép csak kívülről, világosan, élesen nyit
+## ADR-0524 — Nyitókép-mérce: saját kép csak kívülről, világosan, élesen nyit
 
 **Dátum:** 2026-11-30 · **Kérte:** a tulaj, a koordinátoron át. Példa: Galagonya Vendégház, Bogyoszló: sötét, csipkefüggönyös belső fotó nyitott, holott a település- vagy tájkép sokkal profibb lett volna.
 
