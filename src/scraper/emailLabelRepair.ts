@@ -2,11 +2,13 @@
 // „e-mailaranyoroszlanpanzio@invitel.hu”). The extractors cut the label since then
 // (leadEmails.ts stripEmailLabel); this step fixes what was stored before: the lead's addresses
 // (raw.email, raw.otherEmails) and the recipient of every prospect not yet mailed. A prospect
-// already mailed keeps its address — it is the record of what went out. SQL picks the
+// already MAILED to such an address never reached the lead: the same outreach goes again to the
+// address without the label (outreach/bounceResend.ts — not a second contact, coordinator 11-30). SQL picks the
 // candidates, the ONE TypeScript rule decides (the two patterns below must say the same thing).
 import { sql } from "kysely";
 import { db } from "../db/client.js";
 import { stripEmailLabel } from "../email/leadEmails.js";
+import { resendNotDelivered } from "../outreach/bounceResend.js";
 
 /** Postgres twin of leadEmails.ts EMAIL_LABEL_PREFIX (case-insensitive `~*`). */
 const LABEL_SQL = "^(e[-‐‑]?mail|e[-‐‑]?po[sš]ta|mailto)[:.[:space:]_-]*[a-z0-9]";
@@ -15,6 +17,8 @@ const LABEL_IN_LIST_SQL = '"(e[-‐‑]?mail|e[-‐‑]?po[sš]ta|mailto)[:.[:sp
 export interface LabelRepair {
   readonly leads: number;
   readonly prospects: number;
+  /** Mailed to a labelled address → re-queued to the repaired one. */
+  readonly resent: number;
 }
 
 export async function repairLabelledEmails(): Promise<LabelRepair> {
@@ -57,5 +61,15 @@ export async function repairLabelledEmails(): Promise<LabelRepair> {
     await db.updateTable("prospect").set({ contact_email: e }).where("id", "=", p.id).execute();
     fixedProspects++;
   }
-  return { leads: fixedLeads, prospects: fixedProspects };
+  const mailed = await db
+    .selectFrom("prospect")
+    .select(["id", "contact_email"])
+    .where("email_sent_at", "is not", null)
+    .where(sql<boolean>`contact_email ~* ${LABEL_SQL}`)
+    .execute();
+  let resent = 0;
+  for (const p of mailed) {
+    if (p.contact_email && (await resendNotDelivered(p.id, p.contact_email, "címke a cím elején")) === "resent") resent++;
+  }
+  return { leads: fixedLeads, prospects: fixedProspects, resent };
 }

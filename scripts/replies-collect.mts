@@ -35,6 +35,7 @@ import { config } from "../src/config.js";
 import { assembleInbox, oursBefore, readInbox, readSent } from "../src/replies/gammu.js";
 import { coldImapCreds, ImapReader, imapCreds, imapDate, imapQuote, notAReply, parseInternalDate, type ImapCreds } from "../src/replies/imap.js";
 import { parseMail, stripQuoted } from "../src/replies/mime.js";
+import { parseBounce } from "../src/replies/bounce.js";
 import { renderSampleFile, sampleMarkOf } from "../src/replies/sampleFile.js";
 import type { SentReplySample } from "../src/replies/store.js";
 
@@ -104,9 +105,11 @@ interface IngestReply {
   needsTranslation: NeedsTranslation[];
   /** Owner 2026-11-28: the answers that went out (Poe's samples); items null = nothing new since our mark. */
   sentSamples: { mark: string; items: SentReplySample[] | null } | null;
+  /** 11-30: what the server did with the posted bounces (resent / no other address / refused). */
+  bounces?: { resent: number; noAddress: number; refused: number } | null;
 }
 
-async function post(body: { items: Item[]; checked: string[]; answered?: { key: string; at: string }[]; samplesMark?: string | null }): Promise<IngestReply> {
+async function post(body: { items: Item[]; checked: string[]; answered?: { key: string; at: string }[]; samplesMark?: string | null; bounces?: { address: string; status: string; at: string }[] }): Promise<IngestReply> {
   if (DRY) {
     console.log(JSON.stringify(body, null, 2));
     return { accepted: body.items.map((i) => i.key), dropped: 0, answered: 0, needsSuggestion: [], needsTranslation: [], sentSamples: null };
@@ -125,6 +128,7 @@ async function post(body: { items: Item[]; checked: string[]; answered?: { key: 
     needsSuggestion: Array.isArray(r.needsSuggestion) ? r.needsSuggestion : [],
     needsTranslation: Array.isArray(r.needsTranslation) ? r.needsTranslation : [],
     sentSamples: r.sentSamples && typeof r.sentSamples.mark === "string" ? r.sentSamples : null,
+    bounces: r.bounces ?? null,
   };
 }
 
@@ -366,6 +370,8 @@ interface PendingReply {
 interface EmailState {
   uidValidity: number;
   lastUid: number;
+  /** 11-30: the last UID the bounce scan looked at (its own mark: 0 = look back 14 days once). */
+  bounceUid?: number;
   /** Accepted, not yet answered replies: watched in the Sent folder for 30 days. */
   pending: PendingReply[];
 }
@@ -459,7 +465,26 @@ async function collectEmail(creds: ImapCreds, stateName: string): Promise<void> 
     const accepted = new Set(r.accepted);
     const nextPending = pending.filter((p) => !done.has(p.key) && !accepted.has(p.key));
     for (const it of items) if (accepted.has(it.key) && !done.has(it.key)) nextPending.push({ key: it.key, address: it.from, receivedAt: it.receivedAt });
-    saveState(file, { uidValidity: validity, lastUid: maxUid, pending: nextPending });
+    // 11-30 (coordinator): a permanent bounce means the lead never got the letter — the server re-queues the
+    // same outreach to a corrected address (outreach/bounceResend.ts). Own scan and mark, INBOX again.
+    await imap.examine("INBOX");
+    const bounceUid = validity === state.uidValidity ? (state.bounceUid ?? 0) : 0;
+    const bUids = (await imap.uidSearch(bounceUid ? `UID ${bounceUid + 1}:*` : `SINCE ${imapDate(since)}`)).filter((u) => !bounceUid || u > bounceUid);
+    const bHeads = bUids.length ? await imap.uidFetch(bUids, "(UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM)])") : [];
+    const daemon = bHeads
+      .filter((h) => /^(mailer-daemon|postmaster)@/i.test(parseMail(Buffer.concat([h.literals[0] ?? Buffer.alloc(0), Buffer.from("\r\n")])).from.address ?? ""))
+      .map((h) => h.uid);
+    const bounces: { address: string; status: string; at: string }[] = [];
+    for (const f of daemon.length ? await imap.uidFetch(daemon, "(UID INTERNALDATE BODY.PEEK[])") : []) {
+      const at = parseInternalDate(f.internalDate) ?? new Date();
+      const b = parseBounce((f.literals[0] ?? Buffer.alloc(0)).toString("utf8"), at);
+      if (b) bounces.push({ address: b.address, status: b.status, at: b.at.toISOString() });
+    }
+    if (bounces.length) {
+      const br = DRY ? null : await post({ items: [], checked: [], bounces });
+      console.log(`[replies-email] ${stateName}: ${bounces.length} visszapattanás → ${JSON.stringify(br?.bounces ?? null)}`);
+    }
+    saveState(file, { uidValidity: validity, lastUid: maxUid, pending: nextPending, bounceUid: Math.max(bounceUid, ...bUids) });
     console.log(`[replies-email] ${uids.length} új levél, ${items.length} jelölt → ${r.accepted.length} válasz, ${r.dropped} nem lead; ${r.answered} automatikusan megválaszolva.`);
   } finally {
     await imap.close();

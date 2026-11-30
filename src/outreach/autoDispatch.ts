@@ -31,6 +31,7 @@ import { MOCK_OWNER_APPROVED_SQL, ownerApprovalBlock, qaBlockReason, qaReviewSta
 import { dailyCapFor, outreachWindowBlocksIn } from "./countryOutreach.js";
 import { planChainPassed, secondPlanBlock, secondPlanOf } from "./secondPlan.js";
 import { emailLabelSuspect, leadEmails, outreachPrefill } from "../email/leadEmails.js";
+import { ownCopySuspect } from "./ownCopyViews.js";
 import { sharedContactBlocks, twinAlreadyContacted } from "./sharedContactGate.js";
 import { isAllowlistedTestNumber } from "./sendOutreachSms.js";
 import { isTestLeadName, ownerTestPhoneExempt } from "./ownerTestPhone.js";
@@ -239,14 +240,16 @@ export async function requeueResend(
   if (p.status === "order_intent" || p.status === "converted") return { ok: false, reason: `a prospect állapota ${p.status}` };
   const replied = await db.selectFrom("outreach_reply").select("id").where("lead_id", "=", leadId).executeTakeFirst();
   if (replied) return { ok: false, reason: "válaszolt" };
-  const viewed = await db
+  const original = new Date(p.email_sent_at as Date | string);
+  // The owner opening his unmarked copy (ownCopyViews.ts, 11-09..11-30) is no proof the letter arrived.
+  const views = await db
     .selectFrom("mock_view")
-    .select("id")
+    .select(["id", "os", "browser", "referrer_host", "open_via", "started_at"])
     .where("prospect_id", "=", p.id)
     .where((eb) => eb.or([eb("device", "is", null), eb("device", "<>", "bot")]))
-    .executeTakeFirst();
+    .execute();
+  const viewed = views.some((v) => !ownCopySuspect({ ...v, started_at: new Date(v.started_at as unknown as Date | string) }, original));
   if (viewed) return { ok: false, reason: "megnézte a tervet — a levél célba ért" };
-  const original = new Date(p.email_sent_at as Date | string);
   // The lost letter was no touch: when it was the prospect's ONLY channel (no SMS/MMS stamp, no
   // messenger send), the shared first-touch stamp (`sent_at`, H1 funnel base, ADR-0082) is lifted
   // too, so the resend becomes the first touch — otherwise the funnel report dates the lead by a

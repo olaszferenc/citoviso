@@ -3205,7 +3205,7 @@ fi
 # csatorna-jeles linkje nem volt jelölve): címke-levágás minden kinyerőben + küldés előtti kapu; a másolat minden
 # linkje saját nézés, a régi tulaj-profilú nézés bizonytalan. Tiszta, DB nélkül, ~2 s.
 if [ -f scripts/email-label-check.mts ] && \
-   changed_files | grep -qE '^src/email/leadEmails\.ts$|^src/scraper/(website|enrichWebSearch|emailLabelRepair)\.ts$|^src/scraper/sources/portals/extract\.ts$|^src/console/(prospectPath|reportData)\.ts$|^src/outreach/(ownCopyViews|coldRamp|sendBatch|autoDispatch)\.ts$|^scripts/email-label-check'; then
+   changed_files | grep -qE '^src/email/leadEmails\.ts$|^src/scraper/(website|enrichWebSearch|emailLabelRepair)\.ts$|^src/scraper/sources/portals/extract\.ts$|^src/console/(prospectPath|reportData)\.ts$|^src/outreach/(ownCopyViews|coldRamp|sendBatch|autoDispatch|bounceResend)\.ts$|^src/replies/bounce\.ts$|^src/server/public\.ts$|^scripts/replies-collect\.mts$|^scripts/email-label-check'; then
   echo "[pre-commit] email-label-check (címke a cím elején; a tulaj másolata nem a lead nézése)…"
   npx tsx scripts/email-label-check.mts >"$GATE_LOG" || gate_failed
 fi

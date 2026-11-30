@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-nem-kezbesult-level-ujrakuldese-javitott-cimre.md) — A nem kézbesült levél ugyanaz a megkeresés a javított címre (nem második megkeresés)
 - [ADR-0522](decisions/0522-a-tulaj-masolata-nem-a-lead-nezese-a-cim-ele.md) — A tulaj másolata nem a lead nézése; a cím elé ragadt címke lekerül
 - [ADR-0521](decisions/0521-orszagonkenti-feladonev-az-orszag-soraban.md) — Országonkénti feladónév az ország sorában; külföldi levél soha nem kapja a magyar nevet
 - [ADR-0520](decisions/0520-a-kuldo-sav-kulon-fut-a-karbantartastol-a-hideg.md) — A küldő sáv külön fut a karbantartástól; a hideg felfutás adagja a valós eltelt időből jön

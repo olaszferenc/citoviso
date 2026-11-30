@@ -12,6 +12,8 @@ import { extractEmails } from "../src/scraper/website.js";
 import { domEmail } from "../src/scraper/sources/portals/extract.js";
 import { markOwnViewLinks } from "../src/console/prospectPath.js";
 import { OWN_COPY_MARKED_FROM, ownCopySuspect } from "../src/outreach/ownCopyViews.js";
+import { parseBounce } from "../src/replies/bounce.js";
+import { correctedAddress } from "../src/outreach/bounceResend.js";
 
 let failures = 0;
 const check = (label: string, pass: boolean, detail?: unknown): void => {
@@ -45,6 +47,31 @@ check("a kapu a még címkés címet gyanúsnak jelöli", emailLabelSuspect("e-m
   const od = readFileSync(new URL("./outreach-dispatch.mts", import.meta.url), "utf8");
   check("bekötés: a kiküldő tartja, a levélküldő kihagyja a gyanús címet, a karbantartás javítja a tároltat",
     /if \(emailLabelSuspect\(rcpt\.contactEmail\)\)/.test(ad) && /if \(emailLabelSuspect\(p\.contactEmail\)\)/.test(sb) && /await repairLabelledEmails\(\)/.test(od));
+}
+
+console.log("①b nem kézbesült levél → ugyanaz a megkeresés a javított címre");
+{
+  const dsn = (rcpt: string, action: string, status: string) =>
+    `Content-Type: message/delivery-status\r\n\r\nReporting-MTA: dns; mta.example.net\r\n\r\nFinal-Recipient: rfc822; ${rcpt}\r\nOriginal-Recipient: rfc822;${rcpt}\r\nAction: ${action}\r\nStatus: ${status}\r\n`;
+  const at = new Date("2026-11-30T07:46:14Z");
+  const b = parseBounce(dsn("e-mailaranyoroszlanpanzio@invitel.hu", "failed", "5.0.0"), at);
+  check("végleges visszapattanás (5.x.x, failed) → cím + státusz", b?.address === "e-mailaranyoroszlanpanzio@invitel.hu" && b.status === "5.0.0", b);
+  check("késleltetés (4.7.1, delayed) nem visszapattanás", parseBounce(dsn("x@y.hu", "delayed", "4.7.1"), at) === null);
+  check("nem DSN levél nem visszapattanás", parseBounce("Subject: hello\r\n\r\nszia", at) === null);
+  check("javított cím: a címke levágva", correctedAddress("e-mailaranyoroszlanpanzio@invitel.hu", { email: "e-mailaranyoroszlanpanzio@invitel.hu" }) === "aranyoroszlanpanzio@invitel.hu");
+  check("javított cím: a lead másik címe", correctedAddress("rossz@freemail.hu", { email: "rossz@freemail.hu", otherEmails: ["jo@panzio.hu"] }) === "jo@panzio.hu");
+  check("nincs másik cím → nincs találgatás", correctedAddress("rossz@freemail.hu", { email: "rossz@freemail.hu" }) === null);
+  check("a szintén visszapattant cím nem javítás", correctedAddress("a@x.hu", { email: "a@x.hu", otherEmails: ["b@x.hu"] }, new Set(["b@x.hu"])) === null);
+  const rd = (u: string): string => readFileSync(new URL(u, import.meta.url), "utf8");
+  const br = rd("../src/outreach/bounceResend.ts");
+  const pub = rd("../src/" + "server/public.ts");
+  const col = rd("./replies-collect.mts");
+  const rep = rd("../src/scraper/emailLabelRepair.ts");
+  const ad = rd("../src/outreach/autoDispatch.ts");
+  check("bekötés: a gyűjtő a hideg postafiók DSN-jeit beküldi, az ingest újraküldi, a címkés kiküldött is újramegy, a tulaj másolat-nézése nem „célba ért”",
+    /parseBounce\(/.test(col) && /bounces \}\)/.test(col) && /await applyBounces\(bounceIn\)/.test(pub) && /await requeueResend\(p\.leadId, "gép"/.test(br)
+      && /set\(\{ contact_email: to \}\)/.test(br) && /resendNotDelivered\(p\.id, p\.contact_email, "címke a cím elején"\)/.test(rep)
+      && /!ownCopySuspect\(\{ \.\.\.v, started_at/.test(ad));
 }
 
 console.log("② a tulaj másolata");

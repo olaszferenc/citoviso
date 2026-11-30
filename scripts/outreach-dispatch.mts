@@ -119,7 +119,7 @@ async function main(): Promise<void> {
       // An address a label got glued to („e-mailinfo@…”, 11-30) is repaired before anything reads it — SQL only.
       {
         const lr = await repairLabelledEmails();
-        if (lr.leads || lr.prospects) console.log(`címkés e-mail-címek javítva: ${JSON.stringify(lr)}`);
+        if (lr.leads || lr.prospects || lr.resent) console.log(`címkés e-mail-címek javítva: ${JSON.stringify(lr)}`);
       }
       {
         const ne = await syncNoEmailHolds();

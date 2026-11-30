@@ -4610,6 +4610,18 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     });
     const r = await ingestReplies(items, checked);
     const auto = await markAutoAnswered(answered);
+    // 11-30: the cold mailbox's permanent bounces — the letter never arrived; the same outreach goes to
+    // the lead's corrected address, or the sent row says there is none (outreach/bounceResend.ts).
+    const bounceIn = (Array.isArray(b.bounces) ? b.bounces : [])
+      .map((x) => {
+        const o = x as { address?: unknown; status?: unknown; at?: unknown };
+        const at = new Date(String(o.at ?? ""));
+        return { address: String(o.address ?? "").toLowerCase().slice(0, 320), status: String(o.status ?? "").slice(0, 16), at };
+      })
+      .filter((x) => x.address.includes("@") && /^5\.\d{1,3}\.\d{1,3}$/.test(x.status) && !Number.isNaN(x.at.getTime()))
+      .slice(0, 500);
+    const { applyBounces } = await import("../outreach/bounceResend.js");
+    const bounces = bounceIn.length ? await applyBounces(bounceIn) : null;
     // ADR-0340: the once-a-minute collector call is also the clock of the dashboard
     // answers — scheduled ones leave when the window opens, queued SMS settle — and it
     // carries back the replies Poe still owes a suggestion for (his tickets).
@@ -4628,7 +4640,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     // sample file. Only when something new went out since the collector's last `samplesMark`.
     const { sentReplySamples } = await import("../replies/store.js");
     const sentSamples = await sentReplySamples(typeof b.samplesMark === "string" ? b.samplesMark : null);
-    return sendJson(res, 200, { accepted: r.accepted, dropped: r.dropped, answered: auto, needsSuggestion, needsTranslation, sentSamples });
+    return sendJson(res, 200, { accepted: r.accepted, dropped: r.dropped, answered: auto, needsSuggestion, needsTranslation, sentSamples, bounces });
   }
 
   // ── ADR-0282 MMS-relay API: the same Debian-box modem, the same bearer secret. ──
