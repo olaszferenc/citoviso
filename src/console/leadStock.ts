@@ -258,7 +258,7 @@ export async function outreachInPeriod(period: ReportPeriod): Promise<{ sent: nu
     select (select count(*) from prospect p where p.sent_at >= ${from} and p.sent_at <= ${to} and ${touchDeliveredSql("p")}) as sent,
            (select count(*) from prospect p where p.email_sent_at >= ${from} and p.email_sent_at <= ${to} and ${emailUndeliveredSql("p")})
              + (select count(*) from outreach_dispatch d where d.sent_at >= ${from} and d.sent_at <= ${to} and d.status <> 'sent' and ${dispatchUndeliveredSql("d")}) as undelivered,
-           (select count(distinct lead_id) from outreach_reply where received_at >= ${from} and received_at <= ${to}) as replied,
+           (select count(distinct lead_id) from outreach_reply where context = 'outreach' and received_at >= ${from} and received_at <= ${to}) as replied,
            (select count(distinct prospect_id) from order_intent where created_at >= ${from} and created_at <= ${to}) as order_intent`.execute(db);
   const row = r.rows[0];
   return { sent: Number(row?.sent ?? 0), undelivered: Number(row?.undelivered ?? 0), replied: Number(row?.replied ?? 0), orderIntent: Number(row?.order_intent ?? 0) };

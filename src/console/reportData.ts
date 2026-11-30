@@ -1237,6 +1237,8 @@ async function loadReplied(
     .selectFrom("outreach_reply")
     .select(["prospect_id", "lead_id", "received_at"])
     .where("lead_id", "in", [...new Set(ps.map((p) => p.leadId))])
+    // 0167: an answer to a system mail (a trialist / tenant) is not an answer to the outreach.
+    .where("context", "=", "outreach")
     .execute();
   for (const r of rows) {
     const at = toDate(r.received_at)!;

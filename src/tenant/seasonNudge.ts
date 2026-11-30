@@ -17,6 +17,7 @@
 // recurring price simply holds next year too.
 
 import { config } from "../config.js";
+import { tenantContactBlocked } from "../trial/contactBlock.js";
 import { db } from "../db/client.js";
 import { getEmailSender } from "../email/sender.js";
 import { T, langForTenant, prepareMailLang } from "../i18n/mail.js";
@@ -168,6 +169,8 @@ async function askOwner(a: {
   endedOn: string;
   nextYear: number;
 }): Promise<boolean> {
+  // A lead marked „ne keressük” gets no optional notice (owner 2026-11-30).
+  if (await tenantContactBlocked(a.tenantId)) return false;
   const user = await db
     .selectFrom("tenant_user")
     .select(["contact_email"])

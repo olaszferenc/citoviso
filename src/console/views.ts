@@ -9809,6 +9809,8 @@ function repBabelForm(r: ReplyView, hidden: string, lang: string): string {
 function oursLabel(r: ReplyView, lang: string): string {
   const at = r.oursAt ? ` · ${whenShort(r.oursAt.toISOString(), lang)}` : "";
   if (r.channel === "email") {
+    // 0167: an answer to a system mail of ours (notice, invoice, trial, login) — not to an outreach.
+    if (r.context === "platform") return T(lang, "Kiküldött rendszerlevél (nem megkeresés)") + at + (r.oursSubject ? ` · „${r.oursSubject}”` : "");
     return T(lang, "Kiküldött levél") + at + (r.oursSubject ? ` · „${r.oursSubject}”` : "");
   }
   return (r.sentMms ? T(lang, "Kiküldött MMS + SMS") : T(lang, "Kiküldött SMS")) + at;
@@ -10086,7 +10088,7 @@ function replyPanel(r: ReplyView, q: RepliesQuery, selected: boolean, lang: stri
       : r.pageQuestion
         ? `<div class="con-rep__bub is-in"><span class="con-rep__lbl">${esc(T(lang, "Kérdés a terv lapjáról"))} · ${esc(T(lang, "válasz: {ch}", { ch: repChName(r.channel, lang) }))} · ${esc(whenShort(r.receivedAt.toISOString(), lang))}</span>${trText(r, "body", r.body, lang)}</div>`
         : `<div class="con-rep__bub is-out"><span class="con-rep__lbl">${esc(oursLabel(r, lang))}</span>${trText(r, "ours", r.oursText ?? "", lang, { cut: (x) => (x.length > OURS_MAX ? replyExcerpt(x, OURS_MAX) : x) })}</div>` +
-        `<div class="con-rep__bub is-in"><span class="con-rep__lbl">${esc(repChName(r.channel, lang))} · ${esc(whenShort(r.receivedAt.toISOString(), lang))}</span>${trText(r, "body", r.body, lang)}</div>`) +
+        `<div class="con-rep__bub is-in"><span class="con-rep__lbl">${esc(repChName(r.channel, lang))} · ${esc(whenShort(r.receivedAt.toISOString(), lang))}${r.mailbox ? ` · ${esc(T(lang, "postafiók: {box}", { box: r.mailbox }))}` : ""}</span>${trText(r, "body", r.body, lang)}</div>`) +
     (r.block ? "" : replyAnswer(r, q, hidden, lang)) +
     (q.translateForm ? repBabelForm(r, hidden, lang) : "") +
     `<div class="con-rep__acts">${acts}<a class="con-btn" href="/lead/${esc(r.leadId)}">${esc(T(lang, "Lead lapja"))}${icf("fwd", 13)}</a></div>` +
@@ -10161,12 +10163,14 @@ export function repliesBlockHtml(b: RepliesBlock, q: RepliesQuery, lang: string,
       const trTag = needsTranslation(r.body, r.lang ?? null, lang)
         ? `<span class="con-rep__trtag">${esc(tr ? T(lang, "fordítva: {from}", { from: repLangName(r.lang!, lang) }) : T(lang, "fordítás készül"))}</span>`
         : "";
+      // 0167: an answer to a system mail (not an outreach) says so on the row.
+      const platTag = r.context === "platform" ? `<span class="con-rep__trtag">${esc(T(lang, "rendszerlevélre"))}</span>` : "";
       return (
         `<a class="con-rep__it${r.answeredAt ? " is-done" : ""}" href="${esc(repliesHref({ filter: q.filter, reply: r.id, channel: ch }))}" data-rep-id="${esc(r.id)}" data-done="${r.answeredAt ? 1 : 0}" data-ch="${r.channel}"` +
         `${sel?.id === r.id ? ' aria-current="true"' : ""}${visible(r) ? "" : " hidden"}>` +
         `<span class="con-rep__d"></span><span class="con-rep__nm">${repIso(r, lang)}${esc(r.leadName)}</span>` +
         `<span class="con-rep__when"><span class="con-rep__ch">${ic(r.channel === "email" ? "mail" : "sms", 13)}${esc(repChName(r.channel, lang))}</span>${esc(whenShort(r.receivedAt.toISOString(), lang, now))}</span>` +
-        `<span class="con-rep__ex">${esc(first)}</span>${replyListTag(r, lang, trTag)}</a>`
+        `<span class="con-rep__ex">${esc(first)}</span>${replyListTag(r, lang, platTag + trTag)}</a>`
       );
     })
     .join("");

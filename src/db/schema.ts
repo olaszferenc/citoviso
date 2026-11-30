@@ -2383,6 +2383,10 @@ export interface OutreachReplyTable {
   suggestion_basis: Generated<string[]>;
   /** 0139: the conversation's language — the lead's country default_lang at ingest; null = no country row. */
   lang: string | null;
+  /** 0167: the mailbox of ours the reply arrived in (lower-cased address); null = SMS / messenger / older row. */
+  mailbox: string | null;
+  /** 0167: 'outreach' = an answer to our outreach; 'platform' = to a system mail we sent the tenant / trialist / buyer. */
+  context: Generated<"outreach" | "platform">;
   created_at: Generated<Timestamp>;
   updated_at: Generated<Timestamp>;
 }

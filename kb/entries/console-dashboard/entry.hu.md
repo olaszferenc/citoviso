@@ -47,11 +47,16 @@ A menü egy fa: **„Irányítópult”**, alatta a modulok — **CRM**, **„P�
 ## Az Irányítópult tartalma
 
 **„Válaszok a megkeresésekre”** — a lap tetején, a kártyák fölött: ide kerül minden SMS,
-e-mail, Viber- és WhatsApp-üzenet, amivel egy lead a megkeresésünkre válaszolt. A gép az SMS-eket
-percenként, a postafiókot két percenként nézi meg; a Viber- és WhatsApp-csevegéseket a telefon
+e-mail, Viber- és WhatsApp-üzenet, amivel egy lead a megkeresésünkre válaszolt. Ide kerül az a
+levél is, amellyel egy már próbázó vagy előfizető ügyfél a neki küldött **rendszerlevélre** (ár-hiány
+értesítő, számla, próba-levél, belépés) válaszolt. Ezt nem a megkeresésre írta, ezért a listában a
+során **„rendszerlevélre”** címke áll, a beszélgetésben pedig a mi buborékunk felirata **„Kiküldött
+rendszerlevél (nem megkeresés)”**. A gép az SMS-eket percenként, a postafiókjainkat két percenként
+nézi meg, a Spam és a szűrők mappáit is; a Viber- és WhatsApp-csevegéseket a telefon
 másfél percenként nézi végig (a friss megkeresést óránként, az egy napnál régebbit 6 óránként, egy hétig); a blokk alján lévő sor mutatja, mikor nézte utoljára (ha 10 percnél
-régebben, a sor borostyán — a gyűjtés akadt el, nem a válaszok maradtak el). Csak olyan feladó
-jelenik meg, akinek mi írtunk; más SMS vagy levél nem kerül ide.
+régebben, a sor borostyán — a gyűjtés akadt el, nem a válaszok maradtak el). Csak olyan levél
+jelenik meg, amely nekünk szól: olyan feladótól, akinek mi írtunk, vagy olyan válasz a mi levelünkre,
+amelyet a cég egy másik címéről (kolléga, továbbítás) küldtek. Más SMS vagy levél nem kerül ide.
 
 **Kérdés a terv lapjáról** — a kiküldött lapon a lead a „Kérdése van?” részen azonnal kész választ kap
 (ár, további költség, mi van benne, mi lesz a próba után, lemondás, kik vagyunk…). Ha olyat ír be a
@@ -74,7 +79,8 @@ sem, amit te írsz be, amikor a lead lapjáról a saját előnézetedben nézed 
 - **Asztali gépen** bal oldalt a lista, a legújabb felül: piros pötty = megválaszolatlan, zöld
   karika = megválaszolt, a lead neve, a csatorna (SMS, E-mail, Viber vagy WhatsApp), az időpont és a válasz eleje. Jobb oldalt
   a kiválasztott beszélgetés: felül a MI kiküldött üzenetünk (melyik csatornán, mikor, levélnél a
-  tárgy), alatta a válasz teljes szövege.
+  tárgy), alatta a válasz teljes szövege. Levélnél a válasz felirata azt is megmondja, melyik
+  postafiókunkba érkezett (a felirat végén: „postafiók:” és a fiók címe). Ebből látod, melyik fiókunkkal levelezik az illető.
 - **Melyik országból jött:** a lead neve előtt kis keretben az országa kétbetűs kódja (pl. **HR**,
   **SI**); a megnyitott beszélgetés fejlécében mellette az ország teljes neve is.
 - **Fordítás a saját nyelvedre:** ha az üzenet nem a te konzol-nyelveden íródott (a jobb felső

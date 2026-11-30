@@ -379,6 +379,11 @@ try {
   // Only the T−3/T−1 call is judged here; the ADR-0345 purge warning call is judged by free-trial-retention-check.
   const noticeCall = tick.split("\n").filter((l) => l.includes("runTrialNotices("));
   check("az óránkénti tick a bekötött küldőkkel fut (nem dryRun)", noticeCall.length === 1 && noticeCall[0]!.includes("runTrialNotices(now, trialNoticeDeps(now))") && !/dryRun/.test(noticeCall[0]!));
+  // 2026-11-30: the lapse runs HOURLY too (the daily 07:00 UTC billing tick left a 09:33 expiry 'active' ~22 h),
+  // in its own try, BEFORE the notices.
+  const lapseAt = tick.indexOf("await lapseExpiredTrials(now)");
+  check("az óránkénti tick le is zárja a lejárt próbát (saját try-ban, a figyelmeztetések előtt)",
+    lapseAt > 0 && tick.lastIndexOf("try {", lapseAt) > tick.indexOf("await runModuleTryTick(") && lapseAt < tick.indexOf("await runTrialNotices(now"));
   // footer: trial vs buyer; the trial login letter
   const credBase = { to: "x@example.invalid", username: "u", setPasswordUrl: "https://citoviso.test/j", loginUrl: "https://citoviso.test/login", siteName: "Napfény Vendégház", lang: "hu" };
   const buyerMail = buildCredentialsEmail(credBase).html ?? "";

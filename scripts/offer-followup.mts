@@ -27,10 +27,15 @@
 // ADR-0442 — and the NON-OPENER FOLLOW-UP letter (src/outreach/nonOpenerFollowup.ts): a lead who
 // never opened the link, 14 days after its last outreach on any channel, gets ONE letter that opens
 // with the plan image; ≤ 5 per tick, ≤ the daily cap, weekday 8–17 Budapest.
+// 2026-11-30 (owner: „Ha egy próba lejár, a gép magától zárja le”) — and the trial LAPSE itself
+// (src/trial/expiry.ts lapseExpiredTrials, the same code path as the daily billing tick): a trial
+// that ended at 09:33 UTC stayed 'active' with its site up until the next 07:00 UTC billing run,
+// up to ~22 h. Hourly here, ≤ 1 h late; the billing tick keeps its own call (idempotent: only
+// 'active' rows move).
 //   tsx scripts/offer-followup.mts [--now=2026-10-01T09:00:00+02:00]
 
 import { sendEscalationFollowups } from "../src/outreach/escalationFollowup.js";
-import { runTrialNotices } from "../src/trial/expiry.js";
+import { lapseExpiredTrials, runTrialNotices } from "../src/trial/expiry.js";
 import { purgeWarningDeps, trialNoticeDeps } from "../src/trial/notices.js";
 import { loginReminderDeps, runLoginReminders } from "../src/trial/loginReminders.js";
 import { escalationDeps, runTrialEscalation } from "../src/trial/escalation.js";
@@ -70,6 +75,14 @@ try {
   console.log(`module-try @ ${now.toISOString()}:`, JSON.stringify(mt));
 } catch (e) {
   console.error("module-try HIBA:", e);
+  process.exitCode = 1;
+}
+// Before the notices: a trial whose time is up is paused first, never warned again.
+try {
+  const t = await lapseExpiredTrials(now);
+  console.log(`trial-lapse @ ${now.toISOString()}:`, JSON.stringify(t));
+} catch (e) {
+  console.error("trial-lapse HIBA:", e);
   process.exitCode = 1;
 }
 try {

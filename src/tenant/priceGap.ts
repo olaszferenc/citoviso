@@ -5,6 +5,7 @@
 // three surfaces, one predicate (feedback_one_rule_two_copies).
 
 import { setupReminderLines } from "./setupReminder.js";
+import { tenantContactBlocked } from "../trial/contactBlock.js";
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { tenantTimeZone, todayForSite } from "./timeZone.js";
@@ -185,6 +186,8 @@ export async function maintainPriceGaps(
 }
 
 async function remindPriceGap(tenantId: string, gaps: readonly PriceGap[], days: number, siteId: string): Promise<void> {
+  // A lead marked „ne keressük” gets no optional notice (owner 2026-11-30).
+  if (await tenantContactBlocked(tenantId)) return;
   const user = await db
     .selectFrom("tenant_user")
     .select(["contact_email"])

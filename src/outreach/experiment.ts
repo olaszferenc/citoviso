@@ -394,9 +394,9 @@ export async function loadVariantStats(now = new Date(), onlyProspects?: readonl
                   and o.at between sv.sent_at and sv.sent_at + interval '24 hours') as mail24,
         exists (select 1 from email_open o where o.prospect_id = sv.prospect_id and o.kind = 'open' and not o.own) as mail_any,
         exists (select 1 from email_open o where o.prospect_id = sv.prospect_id and o.kind = 'proxy_prefetch') as prefetch,
-        exists (select 1 from outreach_reply r where r.prospect_id = sv.prospect_id and r.received_at >= sv.sent_at) as replied,
+        exists (select 1 from outreach_reply r where r.prospect_id = sv.prospect_id and r.received_at >= sv.sent_at and r.context = 'outreach') as replied,
         p.unsubscribed_at is not null as unsub,
-        exists (select 1 from outreach_reply r where r.prospect_id = sv.prospect_id and r.received_at >= sv.sent_at
+        exists (select 1 from outreach_reply r where r.prospect_id = sv.prospect_id and r.received_at >= sv.sent_at and r.context = 'outreach'
                   and r.body ~* ${COMPLAINT_PATTERN.source.replace("\\b", "")}) as complaint
     ) f
     -- As of the given now (the weekly line reads the stats as they stood at the week's end).

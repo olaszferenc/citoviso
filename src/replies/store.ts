@@ -9,6 +9,11 @@
 //      copies, DMARC reports and bounces; anything that does not match is DROPPED, not
 //      stored (contract: assets/design-refs/console/valaszok/README.md, Adat-elvárások).
 //   ⛔ a message older than our first touch is not a reply to it.
+//   Owner 2026-11-30 („Figyeljük-e az összes e-mailt, amiről kiment?”): an e-mail from an
+//      address we sent a PLATFORM mail to (tenant_message, the tenant's login, the trial form,
+//      the order's buyer / billing addresses) is a reply too — to that lead, marked
+//      context 'platform' with the mailbox it arrived in (0167). Until then a trialist's
+//      „töröljön a névsorából” answer to a price-gap notice was dropped as „not a lead”.
 //   ADR-0455 (ország-réteg 3/4): a number is read in the LEAD's country — a Czech lead's
 //      "777 123 456" and a reply from "+420777123456" are the same number; the HU row keeps
 //      the Hungarian plan, so a Hungarian match is exactly what it was.
@@ -44,21 +49,36 @@ export interface IncomingReply {
   readonly receivedAt: string;
   readonly subject?: string | null;
   readonly text: string;
-  readonly ours?: { readonly at?: string | null; readonly subject?: string | null; readonly text?: string | null } | null;
+  /** `to`: the recipients of OUR letter the reply answers (In-Reply-To in our Sent folder), when found. */
+  readonly ours?: { readonly at?: string | null; readonly subject?: string | null; readonly text?: string | null; readonly to?: readonly string[] | null } | null;
+  /** 0167: the address of OUR mailbox the reply arrived in (the collector's IMAP account); absent = unknown. */
+  readonly mailbox?: string | null;
+  /** 0167: true when that mailbox is the cold lane's (ADR-0459) — an answer there is an outreach answer. */
+  readonly coldLane?: boolean;
 }
 
 /** One sent-to contact: who we reached, from which lead, since when. */
 export interface SentContact {
   readonly leadId: string;
-  readonly prospectId: string;
+  /** null for a platform contact whose lead never got an outreach (0167). */
+  readonly prospectId: string | null;
   readonly firstSentAt: Date;
   readonly phone: string | null;
   readonly emails: readonly string[];
   /** The lead's phone rules (its country row); null = no row → only a "+CC" number can match. */
   readonly phoneRules?: PhoneRules | null;
+  /** 0167: set on a platform contact — the tenant we mailed (its system mails are „ours” for the reply). */
+  readonly tenantId?: string | null;
 }
 
 export const AUTO_ANSWERER = "postafiók";
+
+/**
+ * The reply rule the ingest applies (0167): 2 = platform contacts match and the mailbox / context are
+ * stored. The collector re-reads every folder 35 days back ONCE it sees a server at this rule — an older
+ * server would drop the platform replies and the marks would have moved past them.
+ */
+export const REPLY_RULE = 2;
 
 const MAX_BODY = 8000;
 const MAX_OURS = 2000;
@@ -141,6 +161,95 @@ export async function loadSentContacts(): Promise<SentContact[]> {
   });
 }
 
+/**
+ * Every address we sent a PLATFORM mail to (owner 2026-11-30), as e-mail-only contacts of the lead
+ * behind it: the tenant's system mails (tenant_message — notices, invoices, logins, trial letters),
+ * the tenant's login address, the trial form's address and the order's buyer / billing addresses.
+ * One contact per (lead, address), first touch = the earliest of those stamps. Guests are not here:
+ * a guest mail's Reply-To is the host, and a guest is never our correspondent.
+ */
+export async function loadPlatformContacts(): Promise<SentContact[]> {
+  const { rows } = await sql<{ lead_id: string; tenant_id: string | null; prospect_id: string | null; addr: string; first_at: Date }>`
+    with a as (
+      select t.lead_id, t.id as tenant_id, tm.recipient as raw, tm.sent_at as at
+        from tenant_message tm join tenant t on t.id = tm.tenant_id
+       where tm.channel = 'email' and t.lead_id is not null
+      union all
+      select t.lead_id, t.id, tu.contact_email, tu.created_at
+        from tenant_user tu join tenant t on t.id = tu.tenant_id
+       where t.lead_id is not null
+      union all
+      select ft.lead_id, ft.tenant_id, ft.contact_email, coalesce(ft.started_at, ft.created_at)
+        from free_trial ft
+       where ft.contact_email is not null
+      union all
+      select p.lead_id, oi.tenant_id, e, coalesce(oi.submitted_at, oi.created_at)
+        from order_intent oi join prospect p on p.id = oi.prospect_id
+        cross join lateral unnest(array_append(coalesce(oi.billing_emails, '{}'), oi.buyer_email)) as e
+       where e is not null
+    )
+    select a.lead_id, (array_agg(a.tenant_id order by a.at desc) filter (where a.tenant_id is not null))[1] as tenant_id,
+           (select p.id from prospect p where p.lead_id = a.lead_id order by p.created_at desc limit 1) as prospect_id,
+           lower(btrim(a.raw)) as addr, min(a.at) as first_at
+      from a
+     where a.raw is not null and btrim(a.raw) <> ''
+     group by a.lead_id, lower(btrim(a.raw))`.execute(db);
+  const out: SentContact[] = [];
+  for (const r of rows) {
+    const addr = emailKey(r.addr);
+    if (!addr) continue;
+    out.push({ leadId: r.lead_id, prospectId: r.prospect_id, firstSentAt: new Date(r.first_at), phone: null, emails: [addr], tenantId: r.tenant_id });
+  }
+  return out;
+}
+
+/**
+ * Which list a reply belongs to (pure; the guard walks it). The outreach match wins as before; a
+ * reply that arrived in a NON-cold mailbox from an address we also sent platform mail to — for the
+ * same lead — is an answer to that platform mail (a converted lead answering its invoice is not
+ * answering the cold letter of weeks ago). No outreach match → the platform match, if any.
+ */
+export function classifyReply(
+  r: Pick<IncomingReply, "channel" | "from" | "receivedAt" | "coldLane" | "ours">,
+  outreach: readonly SentContact[],
+  platform: readonly SentContact[],
+): { contact: SentContact; context: "outreach" | "platform" } | null {
+  const by = (from: string): { contact: SentContact; context: "outreach" | "platform" } | null => {
+    const q = { channel: r.channel, from, receivedAt: r.receivedAt };
+    const o = matchReply(q, outreach);
+    const p = r.channel === "email" && !r.coldLane ? matchReply(q, platform) : null;
+    if (o && p && p.leadId === o.leadId) return { contact: { ...o, tenantId: p.tenantId }, context: "platform" };
+    if (o) return { contact: o, context: "outreach" };
+    return p ? { contact: p, context: "platform" } : null;
+  };
+  // The sender first; then (e-mail only) the address OUR answered letter went to — the business
+  // answering from another of its addresses (measured 11-30: a „nem kérem” and a question, both
+  // „Re:” to our letter, from an address the lead did not carry, were dropped).
+  const own = by(r.from);
+  if (own || r.channel !== "email") return own;
+  for (const to of r.ours?.to ?? []) {
+    if (typeof to !== "string" || /@(get)?citoviso\.(com|hu)$/i.test(to.trim())) continue;
+    const hit = by(to);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** The latest system mail we sent this tenant at this address before the reply — „ours” when the collector found none. */
+async function lastPlatformMail(tenantId: string, addr: string, before: Date): Promise<{ at: Date; subject: string | null; text: string } | null> {
+  const m = await db
+    .selectFrom("tenant_message")
+    .select(["sent_at", "subject", "body_text"])
+    .where("tenant_id", "=", tenantId)
+    .where("channel", "=", "email")
+    .where(sql<boolean>`lower(btrim(recipient)) = ${addr}`)
+    .where(sql<boolean>`sent_at <= ${before}`)
+    .orderBy("sent_at", "desc")
+    .limit(1)
+    .executeTakeFirst();
+  return m ? { at: new Date(m.sent_at as unknown as Date), subject: m.subject, text: m.body_text } : null;
+}
+
 const clip = (s: unknown, n: number): string | null => {
   const t = typeof s === "string" ? s.trim() : "";
   return t ? t.slice(0, n) : null;
@@ -164,6 +273,8 @@ export interface IngestResult {
  */
 export async function ingestReplies(items: readonly IncomingReply[], checked?: readonly ReplyChannel[]): Promise<IngestResult> {
   const contacts = items.length ? await loadSentContacts() : [];
+  // Loaded once, and only when an e-mail is in the batch (SMS / messenger never match a platform address).
+  const platform = items.some((i) => i.channel === "email") ? await loadPlatformContacts() : [];
   const accepted: string[] = [];
   let dropped = 0;
   for (const r of items) {
@@ -174,7 +285,8 @@ export async function ingestReplies(items: readonly IncomingReply[], checked?: r
       dropped++;
       continue;
     }
-    const c = matchReply(r, contacts);
+    const hit = classifyReply(r, contacts, platform);
+    const c = hit?.contact ?? null;
     if (!c && (r.channel === "viber" || r.channel === "whatsapp")) {
       // A messenger chat is only ever read for a number we sent to — no partner thread here.
       dropped++;
@@ -192,6 +304,10 @@ export async function ingestReplies(items: readonly IncomingReply[], checked?: r
       continue;
     }
     const sender = isPhoneChannel(r.channel) ? c.phone! : emailKey(r.from);
+    // A platform reply the collector found no letter of ours for: the tenant's last system mail to that address.
+    const fallback =
+      hit?.context === "platform" && !r.ours?.subject && !r.ours?.text && c.tenantId ? await lastPlatformMail(c.tenantId, sender, receivedAt) : null;
+    const mailbox = typeof r.mailbox === "string" ? emailKey(r.mailbox) || null : null;
     const row = {
       channel: r.channel,
       lead_id: c.leadId,
@@ -201,10 +317,12 @@ export async function ingestReplies(items: readonly IncomingReply[], checked?: r
       received_at: receivedAt,
       subject: clip(r.subject, 500),
       body: text,
-      ours_at: isoOrNull(r.ours?.at),
-      ours_subject: clip(r.ours?.subject, 500),
-      ours_text: clip(r.ours?.text, MAX_OURS),
+      ours_at: isoOrNull(r.ours?.at) ?? fallback?.at ?? null,
+      ours_subject: clip(r.ours?.subject, 500) ?? clip(fallback?.subject, 500),
+      ours_text: clip(r.ours?.text, MAX_OURS) ?? clip(fallback?.text, MAX_OURS),
       lang: await replyLang(c.leadId),
+      mailbox,
+      context: hit!.context,
     };
     await db
       .insertInto("outreach_reply")
@@ -280,6 +398,10 @@ export interface ReplyView {
   readonly body: string;
   /** ADR-0440: an unmatched question typed on the lead page (source_key 'page:…') — no message of ours above it. */
   readonly pageQuestion?: boolean;
+  /** 0167: 'platform' = an answer to a system mail we sent the tenant / trialist / buyer (not to an outreach). */
+  readonly context?: "outreach" | "platform";
+  /** 0167: our mailbox it arrived in; null = unknown / SMS. */
+  readonly mailbox?: string | null;
   readonly oursAt: Date | null;
   readonly oursSubject: string | null;
   readonly oursText: string | null;
@@ -409,6 +531,8 @@ export async function getRepliesBlock(limit = 200): Promise<RepliesBlock> {
         "r.suggestion_at",
         "r.suggestion_basis",
         "r.lang",
+        "r.context",
+        "r.mailbox",
         "l.contact_block_at",
         "l.contact_block_reason",
         "l.contact_block_by",
@@ -459,9 +583,12 @@ export async function getRepliesBlock(limit = 200): Promise<RepliesBlock> {
     subject: r.subject,
     body: r.body,
     pageQuestion: isPageQuestion(r.source_key),
+    context: r.context,
+    mailbox: r.mailbox,
     // No message of ours was found in the sent folder → the prospect's own stamp for that channel.
     oursAt: (() => {
-      const d = r.ours_at ?? (r.channel === "sms" ? (r.mms_sent_at ?? r.sms_sent_at) : (r.email_sent_at ?? r.sent_at));
+      // A platform reply answers a system mail, never the outreach — the prospect's stamps are not its „ours”.
+      const d = r.ours_at ?? (r.context === "platform" ? null : r.channel === "sms" ? (r.mms_sent_at ?? r.sms_sent_at) : (r.email_sent_at ?? r.sent_at));
       return d ? new Date(d) : null;
     })(),
     oursSubject: r.ours_subject,

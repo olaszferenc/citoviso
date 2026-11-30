@@ -4601,7 +4601,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     if (!smsRelayAuthorized(req)) return send(res, 404, "Not found");
     // The collector batches 40 replies (≤ 8 KB text + ≤ 2 KB ours each): 64 KB is too tight.
     const b = await readJsonBody(req, 1_000_000);
-    const { ingestReplies, markAutoAnswered, repliesNeedingSuggestion } = await import("../replies/store.js");
+    const { ingestReplies, markAutoAnswered, repliesNeedingSuggestion, REPLY_RULE } = await import("../replies/store.js");
     const items = (Array.isArray(b.items) ? b.items : []) as Parameters<typeof ingestReplies>[0];
     const checked = (Array.isArray(b.checked) ? b.checked : []).filter((c): c is "sms" | "email" => c === "sms" || c === "email");
     const answered = (Array.isArray(b.answered) ? b.answered : []).map((a) => {
@@ -4644,8 +4644,9 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     // sample file. Only when something new went out since the collector's last `samplesMark`.
     const { sentReplySamples } = await import("../replies/store.js");
     const sentSamples = await sentReplySamples(typeof b.samplesMark === "string" ? b.samplesMark : null);
+    // replyRule (0167): 2 = platform contacts are matched and every mailbox folder is welcome — the collector's look-back waits for it.
     // bounceRule: the collector re-reads / posts the sender blocks only to a server that tells them apart (bounceResend.ts BOUNCE_RULE).
-    return sendJson(res, 200, { accepted: r.accepted, dropped: r.dropped, answered: auto, needsSuggestion, needsTranslation, sentSamples, bounces, bounceRule: BOUNCE_RULE });
+    return sendJson(res, 200, { accepted: r.accepted, dropped: r.dropped, answered: auto, needsSuggestion, needsTranslation, sentSamples, bounces, replyRule: REPLY_RULE, bounceRule: BOUNCE_RULE });
   }
 
   // ── ADR-0282 MMS-relay API: the same Debian-box modem, the same bearer secret. ──

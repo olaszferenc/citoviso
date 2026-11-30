@@ -52,6 +52,9 @@ export interface FetchItem {
 
 const quote = (s: string): string => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 
+/** UIDs per FETCH command. */
+const FETCH_SLICE = 100;
+
 export class ImapReader {
   private sock: tls.TLSSocket | null = null;
   private buf = Buffer.alloc(0);
@@ -169,14 +172,18 @@ export class ImapReader {
     if (/(?<!\.PEEK)\bBODY\[|\bRFC822(?!\.SIZE)\b/.test(items)) {
       throw new Error("IMAP FETCH csak BODY.PEEK-kel (olvasott jelzés nélkül)");
     }
-    const r = await this.cmd(`UID FETCH ${uids.join(",")} ${items}`, "FETCH");
+    // In slices: a look-back over thousands of UIDs in ONE command made Zoho drop the connection
+    // (measured 2026-11-30, 3 076 INBOX UIDs in 35 days); 100 per command is what the survey ran on.
     const out: FetchItem[] = [];
-    for (const l of r.lines) {
-      if (!/^\* \d+ FETCH /.test(l)) continue;
-      const uid = Number(/UID (\d+)/.exec(l)?.[1] ?? 0);
-      const internalDate = /INTERNALDATE "([^"]+)"/.exec(l)?.[1] ?? null;
-      const literals = [...l.matchAll(/\u0000(\d+)\u0000/g)].map((m) => r.literals[Number(m[1])]!);
-      out.push({ uid, internalDate, literals });
+    for (let i = 0; i < uids.length; i += FETCH_SLICE) {
+      const r = await this.cmd(`UID FETCH ${uids.slice(i, i + FETCH_SLICE).join(",")} ${items}`, "FETCH");
+      for (const l of r.lines) {
+        if (!/^\* \d+ FETCH /.test(l)) continue;
+        const uid = Number(/UID (\d+)/.exec(l)?.[1] ?? 0);
+        const internalDate = /INTERNALDATE "([^"]+)"/.exec(l)?.[1] ?? null;
+        const literals = [...l.matchAll(/\u0000(\d+)\u0000/g)].map((m) => r.literals[Number(m[1])]!);
+        out.push({ uid, internalDate, literals });
+      }
     }
     return out;
   }
@@ -218,8 +225,32 @@ export function notAReply(from: string, subject: string, autoSubmitted: boolean,
   return (
     autoSubmitted ||
     a.endsWith("@citoviso.com") ||
+    // 11-30: the cold lane's own domain too — our copies and our own mailboxes are never a reply.
+    a.endsWith("@getcitoviso.com") ||
+    // Robots: a no-reply sender is never a person answering us (DSNs are read apart, in the bounce scan).
+    /^(no-?reply|do-?not-?reply|notifications?|bounces?)[@+._-]/.test(a) ||
     a === creds.user.toLowerCase() ||
     /^(mailer-daemon|postmaster|noreply-dmarc|dmarc)/.test(a) ||
     /^\s*\[Másolat →/.test(subject)
   );
+}
+
+// Names a mailbox may use for its Sent folder when it does not flag it \\Sent (modified UTF-7 as LISTed).
+const SENT_FOLDER_NAMES = /^(INBOX[./])?(Sent|Sent Items|Sent Messages|Elk&APw-ld&APY-tt)$/i;
+
+/** Folders that never hold a mail someone sent us: drafts, templates (Zoho „Sablonok”), our own sent mail. */
+const NOT_INCOMING_NAMES = /^(INBOX[./])?(Drafts?|Piszkozat(ok)?|Templates?|Sablonok|Outbox|Postázandó)$/i;
+
+/**
+ * Every folder a reply may sit in (owner 2026-11-30: „Figyeljük-e az összes e-mailt?”). Not just INBOX:
+ * the platform mailbox's own filters file mail into „Notification” / „Newsletter”, the spam filter into
+ * the Junk folder, and a reply the owner read and binned is still a reply (measured 11-30: 104 mails in
+ * the Junk folder, 26 in the filter folders in 35 days, none of them ever looked at). INBOX first.
+ */
+export function replyFolders(all: readonly { name: string; flags: string }[], sent: string | null): string[] {
+  const ok = all.filter(
+    (f) => !/\\(Noselect|NonExistent|Sent|Drafts|Templates)\b/i.test(f.flags) && f.name !== sent && !NOT_INCOMING_NAMES.test(f.name) && !SENT_FOLDER_NAMES.test(f.name),
+  );
+  const names = ok.map((f) => f.name);
+  return [...names.filter((n) => n.toUpperCase() === "INBOX"), ...names.filter((n) => n.toUpperCase() !== "INBOX")];
 }

@@ -22,3 +22,19 @@ export async function trialContactBlocked(trialId: string): Promise<boolean> {
     .executeTakeFirst();
   return Boolean(r?.at);
 }
+
+/**
+ * The same mark seen from a TENANT (owner 2026-11-30): a trialist / tenant whose lead is marked
+ * „ne keressük” gets none of our optional notices either — the weekly programmes, the price-gap
+ * and season reminders, the monthly traffic report. The mark's own text promises „semmilyen üzenet”.
+ * Transactional mail (invoice, login, payment, a guest's booking) is not optional and is not gated here.
+ */
+export async function tenantContactBlocked(tenantId: string): Promise<boolean> {
+  const r = await db
+    .selectFrom("tenant")
+    .innerJoin("lead", "lead.id", "tenant.lead_id")
+    .select("lead.contact_block_at as at")
+    .where("tenant.id", "=", tenantId)
+    .executeTakeFirst();
+  return Boolean(r?.at);
+}

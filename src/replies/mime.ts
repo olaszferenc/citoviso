@@ -155,7 +155,12 @@ export function parseMail(raw: Buffer): ParsedMail {
     inReplyTo: ids(headers.get("in-reply-to") ?? "")[0] ?? "",
     references: ids(headers.get("references") ?? ""),
     date: date && Number.isFinite(date.getTime()) ? date : null,
-    autoSubmitted: /^auto-/i.test(headers.get("auto-submitted") ?? "") || !!headers.get("x-autoreply"),
+    // 11-30: Precedence: auto_reply and X-Autorespond mark an autoresponder as well (a robot, not a reply).
+    autoSubmitted:
+      /^auto-/i.test(headers.get("auto-submitted") ?? "") ||
+      !!headers.get("x-autoreply") ||
+      !!headers.get("x-autorespond") ||
+      /^\s*auto[_-]reply\b/i.test(headers.get("precedence") ?? ""),
     text,
   };
 }

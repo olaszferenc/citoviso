@@ -33,7 +33,7 @@ import os from "node:os";
 import path from "node:path";
 import { config } from "../src/config.js";
 import { assembleInbox, oursBefore, readInbox, readSent } from "../src/replies/gammu.js";
-import { coldImapCreds, ImapReader, imapCreds, imapDate, imapQuote, notAReply, parseInternalDate, type ImapCreds } from "../src/replies/imap.js";
+import { coldImapCreds, ImapReader, imapCreds, imapDate, imapQuote, notAReply, parseInternalDate, replyFolders, type ImapCreds } from "../src/replies/imap.js";
 import { parseMail, stripQuoted } from "../src/replies/mime.js";
 import { parseBounce } from "../src/replies/bounce.js";
 import { renderSampleFile, sampleMarkOf } from "../src/replies/sampleFile.js";
@@ -42,6 +42,13 @@ import type { SentReplySample } from "../src/replies/store.js";
 const args = process.argv.slice(2);
 const MODE = args.includes("--sms") ? "sms" : args.includes("--email") ? "email" : null;
 const DRY = args.includes("--dry");
+/**
+ * Owner 2026-11-30: a one-off look-back — every reply folder of every mailbox is re-read from this many
+ * days ago (the server is idempotent on the key, and never touches an operator's mark). Without it a
+ * folder seen for the first time reaches back REPLY_FIRST_DAYS.
+ */
+const SINCE_ARG = args.indexOf("--since-days");
+const SINCE_DAYS = SINCE_ARG >= 0 ? Math.max(1, Math.min(365, Number(args[SINCE_ARG + 1]) || 30)) : 0;
 const BASE = (process.env.SMS_RELAY_URL ?? "").replace(/\/$/, "");
 const SECRET = config.smsRelaySecret;
 const STATE_DIR = process.env.REPLIES_STATE_DIR || path.join(os.homedir(), ".claude");
@@ -65,7 +72,10 @@ interface Item {
   receivedAt: string;
   subject?: string | null;
   text: string;
-  ours?: { at?: string | null; subject?: string | null; text?: string | null } | null;
+  ours?: { at?: string | null; subject?: string | null; text?: string | null; to?: string[] } | null;
+  /** 0167: the mailbox (its IMAP account) the reply arrived in, and whether that is the cold lane's. */
+  mailbox?: string | null;
+  coldLane?: boolean;
 }
 
 interface NeedsSuggestion {
@@ -109,12 +119,14 @@ interface IngestReply {
   bounces?: { resent: number; noAddress: number; refused: number; senderBlock?: { requeued: number; refused: number; switchedOff: boolean } } | null;
   /** The bounce rule the server applies (absent = 1: it reads every permanent failure as the address's). */
   bounceRule?: number;
+  /** 0167: the reply rule the server applies (absent = 1: outreach senders only, INBOX only). */
+  replyRule?: number;
 }
 
 async function post(body: { items: Item[]; checked: string[]; answered?: { key: string; at: string }[]; samplesMark?: string | null; bounces?: { address: string; status: string; at: string; diagnostic: string | null }[] }): Promise<IngestReply> {
   if (DRY) {
     console.log(JSON.stringify(body, null, 2));
-    return { accepted: body.items.map((i) => i.key), dropped: 0, answered: 0, needsSuggestion: [], needsTranslation: [], sentSamples: null, bounceRule: BOUNCE_RULE };
+    return { accepted: body.items.map((i) => i.key), dropped: 0, answered: 0, needsSuggestion: [], needsTranslation: [], sentSamples: null, bounceRule: BOUNCE_RULE, replyRule: REPLY_RULE };
   }
   const resp = await fetch(`${BASE}/api/replies/ingest`, {
     method: "POST",
@@ -132,6 +144,7 @@ async function post(body: { items: Item[]; checked: string[]; answered?: { key: 
     sentSamples: r.sentSamples && typeof r.sentSamples.mark === "string" ? r.sentSamples : null,
     bounces: r.bounces ?? null,
     bounceRule: Number(r.bounceRule ?? 1),
+    replyRule: Number(r.replyRule ?? 1),
   };
 }
 
@@ -149,6 +162,7 @@ async function postAll(items: Item[], checked: string[], answered: { key: string
     out.needsTranslation = r.needsTranslation;
     out.sentSamples = r.sentSamples;
     out.bounceRule = r.bounceRule;
+    out.replyRule = r.replyRule;
   }
   await writePoeTickets(out.needsSuggestion);
   writePoeSamples(out.sentSamples);
@@ -379,9 +393,21 @@ interface PendingReply {
   receivedAt: string;
 }
 
-interface EmailState {
+interface FolderMark {
   uidValidity: number;
   lastUid: number;
+}
+
+interface EmailState {
+  /** INBOX's mark (kept at the top level: the state files written before 11-30 carry it here). */
+  uidValidity: number;
+  lastUid: number;
+  /** 0167: the server's reply rule as last seen (it answers every post); 2 = it takes platform replies. */
+  serverReplyRule?: number;
+  /** 0167: the rule the one-off look-back was made under (REPLY_RULE = done). */
+  replyRule?: number;
+  /** 11-30: the marks of the other reply folders (Junk, Zoho's Notification / Newsletter, Trash, …), by IMAP name. */
+  folders?: Record<string, FolderMark>;
   /** 11-30: the last UID the bounce scan looked at (its own mark: 0 = look back 14 days once). */
   bounceUid?: number;
   /** The bounce reading rule the mark was made under; a newer rule (BOUNCE_RULE) re-reads the 14 days once. */
@@ -390,6 +416,11 @@ interface EmailState {
   pending: PendingReply[];
 }
 
+const REPLY_FIRST_DAYS = 14;
+/** 0167: the reply rule this collector reads under — every folder, platform replies welcome. */
+const REPLY_RULE = 2;
+/** The one-off look-back once the server applies REPLY_RULE (owner 2026-11-30: „nézzük át … ami mégis megérkezett”). */
+const LOOKBACK_DAYS = 35;
 const SENT_FALLBACK = "Elk&APw-ld&APY-tt";
 /** The bounce reading rule (2 = 11-30: the Diagnostic-Code rides along, the server tells sender blocks apart). */
 const BOUNCE_RULE = 2;
@@ -408,6 +439,7 @@ async function sentFolder(imap: ImapReader): Promise<string | null> {
   return all.find((f) => /\\Sent\b/i.test(f.flags))?.name ?? all.find((f) => SENT_NAMES.test(f.name))?.name ?? null;
 }
 
+
 /** One mailbox, one state file: the platform mailbox and the cold lane's each keep their own UIDs. */
 async function collectEmail(creds: ImapCreds, stateName: string, coldLane = false): Promise<void> {
   const file = path.join(STATE_DIR, stateName);
@@ -415,29 +447,46 @@ async function collectEmail(creds: ImapCreds, stateName: string, coldLane = fals
   const imap = new ImapReader(creds);
   await imap.open();
   try {
-    const validity = await imap.examine("INBOX");
-    const fresh = validity !== state.uidValidity || !state.lastUid;
-    const since = new Date(Date.now() - 14 * DAY * 1000);
-    const uids = (await imap.uidSearch(fresh ? `SINCE ${imapDate(since)}` : `UID ${state.lastUid + 1}:*`)).filter((u) => fresh || u > state.lastUid);
-    const maxUid = Math.max(fresh ? 0 : state.lastUid, ...uids);
-
-    // Headers first: the inbox is mostly our own BCC copies — those bodies are not fetched.
-    const heads = await imap.uidFetch(uids, "(UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT AUTO-SUBMITTED X-AUTOREPLY)])");
-    const wanted = heads
-      .filter((h) => {
-        const p = parseMail(Buffer.concat([h.literals[0] ?? Buffer.alloc(0), Buffer.from("\r\n")]));
-        return p.from.address && !notAReply(p.from.address, p.subject, p.autoSubmitted, creds);
-      })
-      .map((h) => h.uid);
-    const full = await imap.uidFetch(wanted, "(UID INTERNALDATE BODY.PEEK[])");
-    const mails = full.map((f) => ({ uid: f.uid, at: parseInternalDate(f.internalDate), mail: parseMail(f.literals[0] ?? Buffer.alloc(0)) }));
-
-    // What each reply answers: its In-Reply-To in the Sent folder.
+    // What each reply answers: its In-Reply-To in the Sent folder (looked up after the reply folders are read).
     const sent = await sentFolder(imap);
+    // Until the SERVER applies the new rule (it says so in every answer) only INBOX is read, as before: an
+    // older server would drop a platform reply and the folder marks would move past it for good. The first
+    // round under a server at REPLY_RULE re-reads every folder LOOKBACK_DAYS back, once (idempotent there).
+    const serverReady = (state.serverReplyRule ?? 1) >= REPLY_RULE;
+    const lookback = SINCE_DAYS || (serverReady && (state.replyRule ?? 1) < REPLY_RULE ? LOOKBACK_DAYS : 0);
+    const folderList = serverReady || SINCE_DAYS ? replyFolders(await imap.list(), sent) : ["INBOX"];
+    const since = new Date(Date.now() - 14 * DAY * 1000);
+    const marks: Record<string, FolderMark> = { ...(state.folders ?? {}), INBOX: { uidValidity: state.uidValidity, lastUid: state.lastUid } };
+    const nextMarks: Record<string, FolderMark> = {};
+    const mails: { uid: number; folder: string; validity: number; at: Date | null; mail: ReturnType<typeof parseMail> }[] = [];
+    let newCount = 0;
+    let validity = state.uidValidity;
+    for (const folder of folderList) {
+      const fv = await imap.examine(folder);
+      if (folder.toUpperCase() === "INBOX") validity = fv;
+      const m = marks[folder.toUpperCase() === "INBOX" ? "INBOX" : folder];
+      const fresh = lookback > 0 || !m || fv !== m.uidValidity || !m.lastUid;
+      const from = new Date(Date.now() - (lookback || REPLY_FIRST_DAYS) * DAY * 1000);
+      const uids = (await imap.uidSearch(fresh ? `SINCE ${imapDate(from)}` : `UID ${m!.lastUid + 1}:*`)).filter((u) => fresh || u > m!.lastUid);
+      // A look-back re-read never moves a mark backwards; a new UIDVALIDITY starts the folder over.
+      nextMarks[folder.toUpperCase() === "INBOX" ? "INBOX" : folder] = { uidValidity: fv, lastUid: Math.max(m && fv === m.uidValidity ? m.lastUid : 0, ...uids) };
+      newCount += uids.length;
+      // Headers first: the inbox is mostly our own BCC copies — those bodies are not fetched.
+      const heads = await imap.uidFetch(uids, "(UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT AUTO-SUBMITTED X-AUTOREPLY X-AUTORESPOND PRECEDENCE)])");
+      const wanted = heads
+        .filter((h) => {
+          const p = parseMail(Buffer.concat([h.literals[0] ?? Buffer.alloc(0), Buffer.from("\r\n")]));
+          return p.from.address && !notAReply(p.from.address, p.subject, p.autoSubmitted, creds);
+        })
+        .map((h) => h.uid);
+      for (const f of await imap.uidFetch(wanted, "(UID INTERNALDATE BODY.PEEK[])"))
+        mails.push({ uid: f.uid, folder, validity: fv, at: parseInternalDate(f.internalDate), mail: parseMail(f.literals[0] ?? Buffer.alloc(0)) });
+    }
+    if (lookback) console.log(`[replies-email] ${stateName}: visszamenőleges olvasás ${lookback} napra, ${folderList.length} mappa (${folderList.join(", ")})`);
     if (sent) await imap.examine(sent);
     else console.log(`[replies-email] ${stateName}: nincs Elküldött mappa — a válaszok bejönnek, a „melyik levelünkre” párosítás kimarad.`);
     const items: Item[] = [];
-    for (const { uid, at, mail } of mails) {
+    for (const { uid, folder, validity: fv, at, mail } of mails) {
       const text = stripQuoted(mail.text);
       if (!text) continue;
       let ours: Item["ours"] = null;
@@ -448,20 +497,26 @@ async function collectEmail(creds: ImapCreds, stateName: string, coldLane = fals
           if (o) {
             const om = parseMail(o.literals[0] ?? Buffer.alloc(0));
             const oat = om.date ?? parseInternalDate(o.internalDate);
-            ours = { at: oat ? oat.toISOString() : null, subject: om.subject || null, text: om.text.replace(/\n{3,}/g, "\n\n").trim().slice(0, 1500) || null };
+            // `to`: whom OUR letter went to — a reply from another address of the same business
+            // (a forward, a colleague) still belongs to that lead (11-30: two such replies were dropped).
+            const to = [...new Set([...om.to.toLowerCase().matchAll(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g)].map((x) => x[0]))].slice(0, 10);
+            ours = { at: oat ? oat.toISOString() : null, subject: om.subject || null, text: om.text.replace(/\n{3,}/g, "\n\n").trim().slice(0, 1500) || null, to };
           }
         }
       }
       const receivedAt = (at ?? mail.date ?? new Date()).toISOString();
       items.push({
         channel: "email",
-        key: `email:${mail.messageId || `uid:${validity}:${uid}`}`,
+        // A mail with no Message-ID keeps its INBOX key as it was; another folder's UID is its own.
+        key: `email:${mail.messageId || (folder.toUpperCase() === "INBOX" ? `uid:${fv}:${uid}` : `uid:${folder}:${fv}:${uid}`)}`,
         from: mail.from.address,
         fromName: mail.from.name,
         receivedAt,
         subject: mail.subject || null,
         text,
         ours,
+        mailbox: creds.user.toLowerCase(),
+        coldLane,
       });
     }
 
@@ -481,7 +536,8 @@ async function collectEmail(creds: ImapCreds, stateName: string, coldLane = fals
     const done = new Set(answered.map((a) => a.key));
     const accepted = new Set(r.accepted);
     const nextPending = pending.filter((p) => !done.has(p.key) && !accepted.has(p.key));
-    for (const it of items) if (accepted.has(it.key) && !done.has(it.key)) nextPending.push({ key: it.key, address: it.from, receivedAt: it.receivedAt });
+    const watched = new Set(nextPending.map((p) => p.key));
+    for (const it of items) if (accepted.has(it.key) && !done.has(it.key) && !watched.has(it.key)) nextPending.push({ key: it.key, address: it.from, receivedAt: it.receivedAt });
     // 11-30 (coordinator): a permanent bounce means the lead never got the letter — the server re-queues the
     // same outreach to a corrected address (outreach/bounceResend.ts). Own scan and mark, INBOX again.
     await imap.examine("INBOX");
@@ -516,8 +572,9 @@ async function collectEmail(creds: ImapCreds, stateName: string, coldLane = fals
       const br = DRY ? null : await post({ items: [], checked: [], bounces: part });
       console.log(`[replies-email] ${stateName}: ${part.length} visszapattanás → ${JSON.stringify(br?.bounces ?? null)}`);
     }
-    saveState(file, { uidValidity: validity, lastUid: maxUid, pending: nextPending, bounceUid: Math.max(bounceUid, ...bUids), bounceRule: ruleNow });
-    console.log(`[replies-email] ${uids.length} új levél, ${items.length} jelölt → ${r.accepted.length} válasz, ${r.dropped} nem lead; ${r.answered} automatikusan megválaszolva.`);
+    const { INBOX: inboxMark, ...otherMarks } = nextMarks;
+    saveState(file, { uidValidity: inboxMark?.uidValidity ?? validity, lastUid: inboxMark?.lastUid ?? state.lastUid, folders: otherMarks, serverReplyRule: r.replyRule ?? 1, replyRule: lookback && serverReady ? REPLY_RULE : (state.replyRule ?? 1), pending: nextPending, bounceUid: Math.max(bounceUid, ...bUids), bounceRule: ruleNow });
+    console.log(`[replies-email] ${stateName}: ${folderList.length} mappa, ${newCount} új levél, ${items.length} jelölt → ${r.accepted.length} válasz, ${r.dropped} nem lead; ${r.answered} automatikusan megválaszolva.`);
   } finally {
     await imap.close();
   }

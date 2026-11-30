@@ -6,6 +6,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [2026-11-30_valaszfigyeles-minden-postafiok.md](2026-11-30_valaszfigyeles-minden-postafiok.md) — 2026-11-30 — Válaszfigyelés minden postafiókra és minden levelünkre (ADR-XXXX)
 - [2026-11-30_valasz-visszaforditas.md](2026-11-30_valasz-visszaforditas.md) — 2026-11-30 — Idegen nyelvű válasz: a saját nyelveden írod, Bábel visszafordítja
 - [2026-11-29_telepuleskep-vagat.md](2026-11-29_telepuleskep-vagat.md) — Településkép: a bíró a vágott nyitóképet ítéli (HR „sziklás Makarska”) — 2026-11-29
 - [2026-11-29_konzol-lassusag-uj-gepen.md](2026-11-29_konzol-lassusag-uj-gepen.md) — 2026-11-29 — Konzol-lassúság az új gépen: a fő szál fulladt le (riport, duplikátumok, lead-lista)

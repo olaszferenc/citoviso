@@ -20,6 +20,7 @@
 //      megkapja az első levelét (nem kell a következő hónapig várnia).
 
 import { sql } from "kysely";
+import { tenantContactBlocked } from "../trial/contactBlock.js";
 import { db } from "../db/client.js";
 import { APP_TZ, partsIn } from "../text/zoneTime.js";
 import { dateLocale } from "../i18n/lang.js";
@@ -102,6 +103,8 @@ export async function sendMonthlyTrafficMails(now = new Date()): Promise<Traffic
 
   for (const t of tenants) {
     try {
+      // A lead marked „ne keressük” gets no optional notice (owner 2026-11-30).
+      if (await tenantContactBlocked(t.tenantId)) continue;
       const liveSince = t.liveSince ? new Date(t.liveSince) : null;
       // 4. szabály: a fiatal oldalnak még nincs 30 napja, amiről beszámolhatnánk.
       if (!trafficMailEligible(liveSince, now)) {

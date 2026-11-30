@@ -10,6 +10,7 @@
 //      the rest.
 
 import { sql } from "kysely";
+import { tenantContactBlocked } from "../trial/contactBlock.js";
 import { db } from "../db/client.js";
 import { config } from "../config.js";
 import { getEmailSender } from "../email/sender.js";
@@ -41,6 +42,8 @@ export async function sendWeeklyProgramMails(opts: { dryRun?: boolean; now?: Dat
     try {
       // Owner, 2026-10-26: our own [TESZT] tenants get no weekly mail (it lands in the owner's box).
       if (isTestLeadName(s.name)) continue;
+      // A lead marked „ne keressük” gets no optional notice (owner 2026-11-30).
+      if (await tenantContactBlocked(s.tenantId)) continue;
       if (!(await tenantRendersModule(s.tenantId, "poi"))) continue;
       const already = await db
         .selectFrom("tenant_message")

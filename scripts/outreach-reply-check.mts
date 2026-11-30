@@ -32,6 +32,14 @@
 //      onto the send row (the reply's own copy is still retired); the sample file marks a
 //      rewritten answer, an unchanged one, and one without a suggestion; the fingerprint
 //      round-trips through the file, and an unchanged fingerprint returns no items.
+//   ⑩ every mailbox (owner 2026-11-30: a trialist's „töröljön a névsorából” answer to a price-gap
+//      notice was dropped as „not a lead”) — classifyReply takes a PLATFORM contact (an address we
+//      sent a system mail to) as the lead's reply, context 'platform'; an outreach match still wins
+//      for an address we only reached by outreach; the same lead's address answering in the platform
+//      mailbox is 'platform', in the cold lane's 'outreach'; a platform contact never matches an SMS
+//      or a message older than our first mail. replyFolders reads Junk / filter folders / Trash, never
+//      Sent / Drafts / templates; notAReply drops our cold domain and no-reply robots. A „Re:” to our
+//      letter from ANOTHER address of the business belongs to the lead our letter went to.
 //
 //   npx tsx scripts/outreach-reply-check.mts            (the checks)
 //   npx tsx scripts/outreach-reply-check.mts --self-test (each check must go RED on a broken input)
@@ -43,10 +51,10 @@
 
 import { randomUUID } from "node:crypto";
 
-import { matchReply, markAutoAnswered, AUTO_ANSWERER, type SentContact } from "../src/replies/store.js";
+import { classifyReply, matchReply, markAutoAnswered, AUTO_ANSWERER, type SentContact } from "../src/replies/store.js";
 import { assembleInbox, PART_WAIT_SEC, type InboxRow } from "../src/replies/gammu.js";
 import { stripQuoted } from "../src/replies/mime.js";
-import { ImapReader } from "../src/replies/imap.js";
+import { ImapReader, notAReply, replyFolders } from "../src/replies/imap.js";
 import { repliesBlockHtml } from "../src/console/views.js";
 import type { ReplyView, RepliesBlock } from "../src/replies/store.js";
 import { db } from "../src/db/client.js";
@@ -356,6 +364,57 @@ async function sampleFeedCases(feed: typeof sentReplySamples): Promise<boolean[]
   ];
 }
 
+// ---------- ⑩ every mailbox ----------
+function mailboxCases(classify: typeof classifyReply, folders: typeof replyFolders, robot: typeof notAReply): boolean[] {
+  const at = (iso: string) => new Date(iso);
+  const outreach: SentContact[] = [
+    { leadId: "L-cold", prospectId: "P-cold", firstSentAt: at("2026-11-01T08:00:00Z"), phone: null, emails: ["cold@example.com"] },
+    { leadId: "L-conv", prospectId: "P-conv", firstSentAt: at("2026-10-01T08:00:00Z"), phone: null, emails: ["conv@example.com"] },
+  ];
+  const platform: SentContact[] = [
+    { leadId: "L-trial", prospectId: "P-trial", firstSentAt: at("2026-11-16T09:33:00Z"), phone: null, emails: ["trialist@example.com"], tenantId: "T-trial" },
+    { leadId: "L-conv", prospectId: "P-conv", firstSentAt: at("2026-11-10T08:00:00Z"), phone: null, emails: ["conv@example.com"], tenantId: "T-conv" },
+  ];
+  const r = (from: string, when: string, extra: Partial<{ channel: "email" | "sms"; coldLane: boolean; to: string[] }> = {}) =>
+    classify({ channel: extra.channel ?? "email", from, receivedAt: when, coldLane: extra.coldLane, ours: extra.to ? { to: extra.to } : null }, outreach, platform);
+  const trial = r("Erika <Trialist@Example.com>", "2026-11-30T11:14:00Z");
+  const early = r("trialist@example.com", "2026-11-15T11:14:00Z");
+  const sms = r("trialist@example.com", "2026-11-30T11:14:00Z", { channel: "sms" });
+  const cold = r("cold@example.com", "2026-11-30T11:14:00Z");
+  const convPlat = r("conv@example.com", "2026-11-30T11:14:00Z");
+  const convCold = r("conv@example.com", "2026-11-30T11:14:00Z", { coldLane: true });
+  const stranger = r("someone@example.com", "2026-11-30T11:14:00Z");
+  // The business answering OUR letter from another address: the letter's recipient decides.
+  const forwarded = r("colleague@example.org", "2026-11-30T11:14:00Z", { to: ["box@citoviso.com", "cold@example.com"] });
+  const ownOnly = r("colleague@example.org", "2026-11-30T11:14:00Z", { to: ["box@citoviso.com"] });
+  const list = folders(
+    [
+      { name: "INBOX", flags: "\\HasNoChildren" },
+      { name: "Piszkozat", flags: "\\Noinferiors \\Drafts" },
+      { name: "Sablonok", flags: "\\Noinferiors" },
+      { name: "Elk&APw-ld&APY-tt", flags: "\\Noinferiors \\Sent" },
+      { name: "K&AOk-retlen lev&AOk-l", flags: "\\Noinferiors \\Junk" },
+      { name: "Kuka", flags: "\\HasNoChildren \\Trash" },
+      { name: "Notification", flags: "\\HasNoChildren" },
+      { name: "Newsletter", flags: "\\HasNoChildren" },
+      { name: "[Gmail]", flags: "\\Noselect" },
+    ],
+    "Elk&APw-ld&APY-tt",
+  );
+  const me = { user: "box@citoviso.com" };
+  return [
+    check("⑩ a próba címéről jött levél a lead válasza, „platform” jelöléssel", trial?.contact.leadId === "L-trial" && trial.context === "platform" && trial.contact.tenantId === "T-trial"),
+    check("⑩ az első rendszerlevelünk előtti levél nem válasz", early === null),
+    check("⑩ platform-címre SMS-t nem párosítunk", sms === null),
+    check("⑩ csak megkeresett cím: „outreach”, mint eddig", cold?.contact.leadId === "L-cold" && cold.context === "outreach"),
+    check("⑩ ugyanaz a lead: platform-postafiókban „platform”, a hideg sávéban „outreach”", convPlat?.context === "platform" && convPlat.contact.leadId === "L-conv" && convCold?.context === "outreach"),
+    check("⑩ ismeretlen feladó: nincs találat", stranger === null),
+    check("⑩ más címről jött „Re:” a levelünkre: a levelünk címzettje dönt (a saját címünk soha)", forwarded?.contact.leadId === "L-cold" && forwarded.context === "outreach" && ownOnly === null),
+    check("⑩ mappák: INBOX elöl, Kéretlen + Kuka + szűrő-mappák igen; Elküldött, Piszkozat, Sablonok, Noselect nem", JSON.stringify(list) === JSON.stringify(["INBOX", "K&AOk-retlen lev&AOk-l", "Kuka", "Notification", "Newsletter"]), JSON.stringify(list)),
+    check("⑩ robot és saját hideg domain nem válasz; egy ember igen", robot("noreply@booking.com", "x", false, me) && robot("ajanlat@getcitoviso.com", "x", false, me) && robot("do-not-reply@x.hu", "x", false, me) && !robot("gallyas@gmail.com", "Re: x", false, me)),
+  ];
+}
+
 // ---------- run ----------
 async function runAll(): Promise<void> {
   matcherCases(matchReply);
@@ -368,6 +427,7 @@ async function runAll(): Promise<void> {
   await sendCases(sendAnswer, settleReplySends);
   sampleCases(renderSampleFile);
   await sampleFeedCases(sentReplySamples);
+  mailboxCases(classifyReply, replyFolders, notAReply);
 }
 
 /** Every family must go RED on a deliberately broken implementation. */
@@ -395,6 +455,10 @@ async function selfTest(): Promise<void> {
     // A renderer that hides the rewrite (never shows Poe's text), and a feed that always resends.
     ["⑨ minta", () => sampleCases((m, items) => renderSampleFile(m, items.map((i) => ({ ...i, suggestion: null }))))],
     ["⑨ jel", () => sampleFeedCases(async (_m, n) => sentReplySamples(null, n))],
+    // The old matcher (outreach only, platform dropped), a folder list of INBOX alone, and the old robot rule.
+    ["⑩", () => mailboxCases((r, o) => { const c = matchReply(r, o); return c ? { contact: c, context: "outreach" } : null; }, () => ["INBOX"], (a, s, au, c) => au || a.toLowerCase().endsWith("@citoviso.com") || a.toLowerCase() === c.user)],
+    // Platform matching kept, but the sender alone decides (no recipient of our letter).
+    ["⑩ címzett", () => mailboxCases((r, o, p) => classifyReply({ ...r, ours: null }, o, p), replyFolders, notAReply)],
     ["⑥", () => blockCases((b, q, lang, now) => repliesBlockHtml({ ...b, replies: q.filter === "open" ? b.replies.filter((r) => !r.answeredAt) : b.replies }, q, lang, now))],
   ];
   for (const [fam, run] of reds) {
