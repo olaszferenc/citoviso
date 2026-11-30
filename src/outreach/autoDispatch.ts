@@ -219,6 +219,14 @@ export async function requeueResend(
   leadId: string,
   by: string,
   reason: string,
+  opts: {
+    /**
+     * Owner 2026-11-30 („ami nem kézbesült, az soha nem számít kiküldöttnek”): a letter that bounced with
+     * no other address to try is taken back the same way — e-mail stamp lifted, out of the day's count,
+     * the report and the brake — but the row goes to `held` with THIS note instead of the queue.
+     */
+    readonly holdNote?: string;
+  } = {},
 ): Promise<{ ok: true; prospectId: string; originalSentAt: Date } | { ok: false; reason: string }> {
   const row = await db
     .selectFrom("outreach_dispatch")
@@ -271,11 +279,15 @@ export async function requeueResend(
       .execute();
     await trx
       .updateTable("outreach_dispatch")
-      .set({
-        status: "queued",
-        attempts: 0,
-        note: `${RESEND_NOTE_PREFIX} (${reason}; eredeti e-mail ${original.toISOString().slice(0, 16)}; ${by})`.slice(0, 1000),
-      })
+      .set(
+        opts.holdNote
+          ? { status: "held", note: opts.holdNote.slice(0, 1000) }
+          : {
+              status: "queued",
+              attempts: 0,
+              note: `${RESEND_NOTE_PREFIX} (${reason}; eredeti e-mail ${original.toISOString().slice(0, 16)}; ${by})`.slice(0, 1000),
+            },
+      )
       .where("id", "=", row.id)
       .execute();
   });

@@ -86,7 +86,7 @@ console.log("①b nem kézbesült levél → ugyanaz a megkeresés a javított c
   const rep = rd("../src/scraper/emailLabelRepair.ts");
   const ad = rd("../src/outreach/autoDispatch.ts");
   check("bekötés: a gyűjtő a hideg postafiók DSN-jeit beküldi, az ingest újraküldi, a címkés kiküldött is újramegy, a tulaj másolat-nézése nem „célba ért”",
-    /parseBounce\(/.test(col) && /bounces \}\)/.test(col) && /await applyBounces\(bounceIn\)/.test(pub) && /await requeueResend\(p\.leadId, "gép"/.test(br)
+    /parseBounce\(/.test(col) && /bounces: part \}\)/.test(col) && /await applyBounces\(bounceIn\)/.test(pub) && /await requeueResend\(p\.leadId, "gép"/.test(br)
       && /set\(\{ contact_email: to \}\)/.test(br) && /resendNotDelivered\(p\.id, p\.contact_email, "címke a cím elején"\)/.test(rep)
       && /!ownCopySuspect\(\{ \.\.\.v, started_at/.test(ad));
 }

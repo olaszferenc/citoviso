@@ -105,14 +105,16 @@ interface IngestReply {
   needsTranslation: NeedsTranslation[];
   /** Owner 2026-11-28: the answers that went out (Poe's samples); items null = nothing new since our mark. */
   sentSamples: { mark: string; items: SentReplySample[] | null } | null;
-  /** 11-30: what the server did with the posted bounces (resent / no other address / refused). */
-  bounces?: { resent: number; noAddress: number; refused: number } | null;
+  /** 11-30: what the server did with the posted bounces (resent / no other address / refused; sender-side spam blocks). */
+  bounces?: { resent: number; noAddress: number; refused: number; senderBlock?: { requeued: number; refused: number; switchedOff: boolean } } | null;
+  /** The bounce rule the server applies (absent = 1: it reads every permanent failure as the address's). */
+  bounceRule?: number;
 }
 
-async function post(body: { items: Item[]; checked: string[]; answered?: { key: string; at: string }[]; samplesMark?: string | null; bounces?: { address: string; status: string; at: string }[] }): Promise<IngestReply> {
+async function post(body: { items: Item[]; checked: string[]; answered?: { key: string; at: string }[]; samplesMark?: string | null; bounces?: { address: string; status: string; at: string; diagnostic: string | null }[] }): Promise<IngestReply> {
   if (DRY) {
     console.log(JSON.stringify(body, null, 2));
-    return { accepted: body.items.map((i) => i.key), dropped: 0, answered: 0, needsSuggestion: [], needsTranslation: [], sentSamples: null };
+    return { accepted: body.items.map((i) => i.key), dropped: 0, answered: 0, needsSuggestion: [], needsTranslation: [], sentSamples: null, bounceRule: BOUNCE_RULE };
   }
   const resp = await fetch(`${BASE}/api/replies/ingest`, {
     method: "POST",
@@ -129,6 +131,7 @@ async function post(body: { items: Item[]; checked: string[]; answered?: { key: 
     needsTranslation: Array.isArray(r.needsTranslation) ? r.needsTranslation : [],
     sentSamples: r.sentSamples && typeof r.sentSamples.mark === "string" ? r.sentSamples : null,
     bounces: r.bounces ?? null,
+    bounceRule: Number(r.bounceRule ?? 1),
   };
 }
 
@@ -145,6 +148,7 @@ async function postAll(items: Item[], checked: string[], answered: { key: string
     out.needsSuggestion = r.needsSuggestion;
     out.needsTranslation = r.needsTranslation;
     out.sentSamples = r.sentSamples;
+    out.bounceRule = r.bounceRule;
   }
   await writePoeTickets(out.needsSuggestion);
   writePoeSamples(out.sentSamples);
@@ -372,11 +376,16 @@ interface EmailState {
   lastUid: number;
   /** 11-30: the last UID the bounce scan looked at (its own mark: 0 = look back 14 days once). */
   bounceUid?: number;
+  /** The bounce reading rule the mark was made under; a newer rule (BOUNCE_RULE) re-reads the 14 days once. */
+  bounceRule?: number;
   /** Accepted, not yet answered replies: watched in the Sent folder for 30 days. */
   pending: PendingReply[];
 }
 
 const SENT_FALLBACK = "Elk&APw-ld&APY-tt";
+/** The bounce reading rule (2 = 11-30: the Diagnostic-Code rides along, the server tells sender blocks apart). */
+const BOUNCE_RULE = 2;
+const BOUNCE_BATCH = 200;
 // Names a mailbox may use for its Sent folder when it does not flag it \Sent (modified UTF-7 as LISTed).
 const SENT_NAMES = /^(INBOX[./])?(Sent|Sent Items|Sent Messages|Elk&APw-ld&APY-tt)$/i;
 /**
@@ -392,7 +401,7 @@ async function sentFolder(imap: ImapReader): Promise<string | null> {
 }
 
 /** One mailbox, one state file: the platform mailbox and the cold lane's each keep their own UIDs. */
-async function collectEmail(creds: ImapCreds, stateName: string): Promise<void> {
+async function collectEmail(creds: ImapCreds, stateName: string, coldLane = false): Promise<void> {
   const file = path.join(STATE_DIR, stateName);
   const state = loadState<EmailState>(file, { uidValidity: 0, lastUid: 0, pending: [] });
   const imap = new ImapReader(creds);
@@ -468,23 +477,38 @@ async function collectEmail(creds: ImapCreds, stateName: string): Promise<void> 
     // 11-30 (coordinator): a permanent bounce means the lead never got the letter — the server re-queues the
     // same outreach to a corrected address (outreach/bounceResend.ts). Own scan and mark, INBOX again.
     await imap.examine("INBOX");
-    const bounceUid = validity === state.uidValidity ? (state.bounceUid ?? 0) : 0;
+    // A changed reading rule re-reads the 14 days once (11-30: the sender-side spam blocks the old rule
+    // read as address failures) — but only once the SERVER applies it (it says so in every reply): the
+    // collector here updates on land, the server on deploy, and an old server would take a sender block
+    // for the address's failure. Until then the sender blocks are held back, and the re-read after the
+    // deploy brings them. The server is idempotent on what it already handled.
+    const serverRule = r.bounceRule ?? 1;
+    const ruleNow = serverRule >= BOUNCE_RULE ? BOUNCE_RULE : (state.bounceRule ?? 1);
+    const reread = serverRule >= BOUNCE_RULE && (state.bounceRule ?? 1) < BOUNCE_RULE;
+    const bounceUid = validity === state.uidValidity && !reread ? (state.bounceUid ?? 0) : 0;
     const bUids = (await imap.uidSearch(bounceUid ? `UID ${bounceUid + 1}:*` : `SINCE ${imapDate(since)}`)).filter((u) => !bounceUid || u > bounceUid);
     const bHeads = bUids.length ? await imap.uidFetch(bUids, "(UID INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM)])") : [];
     const daemon = bHeads
       .filter((h) => /^(mailer-daemon|postmaster)@/i.test(parseMail(Buffer.concat([h.literals[0] ?? Buffer.alloc(0), Buffer.from("\r\n")])).from.address ?? ""))
       .map((h) => h.uid);
-    const bounces: { address: string; status: string; at: string }[] = [];
+    const bounces: { address: string; status: string; at: string; diagnostic: string | null }[] = [];
+    let heldBlocks = 0;
     for (const f of daemon.length ? await imap.uidFetch(daemon, "(UID INTERNALDATE BODY.PEEK[])") : []) {
       const at = parseInternalDate(f.internalDate) ?? new Date();
       const b = parseBounce((f.literals[0] ?? Buffer.alloc(0)).toString("utf8"), at);
-      if (b) bounces.push({ address: b.address, status: b.status, at: b.at.toISOString() });
+      // A sender block in the PLATFORM mailbox is neither the address's failure nor the cold lane's signal.
+      if (b && b.senderBlock && !coldLane) console.log(`[replies-email] ${stateName}: feladó-oldali elutasítás (${b.status}) ${b.address} — nem a cím hibája, nem küldjük be`);
+      else if (b && b.senderBlock && serverRule < BOUNCE_RULE) heldBlocks++;
+      else if (b) bounces.push({ address: b.address, status: b.status, at: b.at.toISOString(), diagnostic: b.diagnostic });
     }
-    if (bounces.length) {
-      const br = DRY ? null : await post({ items: [], checked: [], bounces });
-      console.log(`[replies-email] ${stateName}: ${bounces.length} visszapattanás → ${JSON.stringify(br?.bounces ?? null)}`);
+    if (heldBlocks) console.log(`[replies-email] ${stateName}: ${heldBlocks} feladó-oldali spam-elutasítás visszatartva — a szerver még nem ismeri a szabályt (deploy után újraolvassuk)`);
+    // In batches: the ingest reads at most 500 per call, and a re-read of 14 days must not lose the newest.
+    for (let i = 0; i < bounces.length; i += BOUNCE_BATCH) {
+      const part = bounces.slice(i, i + BOUNCE_BATCH);
+      const br = DRY ? null : await post({ items: [], checked: [], bounces: part });
+      console.log(`[replies-email] ${stateName}: ${part.length} visszapattanás → ${JSON.stringify(br?.bounces ?? null)}`);
     }
-    saveState(file, { uidValidity: validity, lastUid: maxUid, pending: nextPending, bounceUid: Math.max(bounceUid, ...bUids) });
+    saveState(file, { uidValidity: validity, lastUid: maxUid, pending: nextPending, bounceUid: Math.max(bounceUid, ...bUids), bounceRule: ruleNow });
     console.log(`[replies-email] ${uids.length} új levél, ${items.length} jelölt → ${r.accepted.length} válasz, ${r.dropped} nem lead; ${r.answered} automatikusan megválaszolva.`);
   } finally {
     await imap.close();
@@ -499,7 +523,7 @@ try {
     else await collectEmail(creds, "citoviso-replies-email.json");
     // The cold lane's mailbox (ADR-0459): replies to getcitoviso.com letters land there.
     const cold = coldImapCreds();
-    if (cold) await collectEmail(cold, "citoviso-replies-email-cold.json");
+    if (cold) await collectEmail(cold, "citoviso-replies-email-cold.json", true);
   }
 } catch (err) {
   // Network / mailbox trouble: one line, the next tick retries (the state did not move).
