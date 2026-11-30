@@ -9809,7 +9809,7 @@ function repBabelForm(r: ReplyView, hidden: string, lang: string): string {
 function oursLabel(r: ReplyView, lang: string): string {
   const at = r.oursAt ? ` · ${whenShort(r.oursAt.toISOString(), lang)}` : "";
   if (r.channel === "email") {
-    // 0167: an answer to a system mail of ours (notice, invoice, trial, login) — not to an outreach.
+    // 0168: an answer to a system mail of ours (notice, invoice, trial, login) — not to an outreach.
     if (r.context === "platform") return T(lang, "Kiküldött rendszerlevél (nem megkeresés)") + at + (r.oursSubject ? ` · „${r.oursSubject}”` : "");
     return T(lang, "Kiküldött levél") + at + (r.oursSubject ? ` · „${r.oursSubject}”` : "");
   }
@@ -10163,7 +10163,7 @@ export function repliesBlockHtml(b: RepliesBlock, q: RepliesQuery, lang: string,
       const trTag = needsTranslation(r.body, r.lang ?? null, lang)
         ? `<span class="con-rep__trtag">${esc(tr ? T(lang, "fordítva: {from}", { from: repLangName(r.lang!, lang) }) : T(lang, "fordítás készül"))}</span>`
         : "";
-      // 0167: an answer to a system mail (not an outreach) says so on the row.
+      // 0168: an answer to a system mail (not an outreach) says so on the row.
       const platTag = r.context === "platform" ? `<span class="con-rep__trtag">${esc(T(lang, "rendszerlevélre"))}</span>` : "";
       return (
         `<a class="con-rep__it${r.answeredAt ? " is-done" : ""}" href="${esc(repliesHref({ filter: q.filter, reply: r.id, channel: ch }))}" data-rep-id="${esc(r.id)}" data-done="${r.answeredAt ? 1 : 0}" data-ch="${r.channel}"` +

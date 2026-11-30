@@ -73,7 +73,7 @@ interface Item {
   subject?: string | null;
   text: string;
   ours?: { at?: string | null; subject?: string | null; text?: string | null; to?: string[] } | null;
-  /** 0167: the mailbox (its IMAP account) the reply arrived in, and whether that is the cold lane's. */
+  /** 0168: the mailbox (its IMAP account) the reply arrived in, and whether that is the cold lane's. */
   mailbox?: string | null;
   coldLane?: boolean;
 }
@@ -119,7 +119,7 @@ interface IngestReply {
   bounces?: { resent: number; noAddress: number; refused: number; senderBlock?: { requeued: number; refused: number; switchedOff: boolean } } | null;
   /** The bounce rule the server applies (absent = 1: it reads every permanent failure as the address's). */
   bounceRule?: number;
-  /** 0167: the reply rule the server applies (absent = 1: outreach senders only, INBOX only). */
+  /** 0168: the reply rule the server applies (absent = 1: outreach senders only, INBOX only). */
   replyRule?: number;
 }
 
@@ -402,9 +402,9 @@ interface EmailState {
   /** INBOX's mark (kept at the top level: the state files written before 11-30 carry it here). */
   uidValidity: number;
   lastUid: number;
-  /** 0167: the server's reply rule as last seen (it answers every post); 2 = it takes platform replies. */
+  /** 0168: the server's reply rule as last seen (it answers every post); 2 = it takes platform replies. */
   serverReplyRule?: number;
-  /** 0167: the rule the one-off look-back was made under (REPLY_RULE = done). */
+  /** 0168: the rule the one-off look-back was made under (REPLY_RULE = done). */
   replyRule?: number;
   /** 11-30: the marks of the other reply folders (Junk, Zoho's Notification / Newsletter, Trash, …), by IMAP name. */
   folders?: Record<string, FolderMark>;
@@ -417,7 +417,7 @@ interface EmailState {
 }
 
 const REPLY_FIRST_DAYS = 14;
-/** 0167: the reply rule this collector reads under — every folder, platform replies welcome. */
+/** 0168: the reply rule this collector reads under — every folder, platform replies welcome. */
 const REPLY_RULE = 2;
 /** The one-off look-back once the server applies REPLY_RULE (owner 2026-11-30: „nézzük át … ami mégis megérkezett”). */
 const LOOKBACK_DAYS = 35;

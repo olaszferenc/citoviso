@@ -12,7 +12,7 @@
 //   Owner 2026-11-30 („Figyeljük-e az összes e-mailt, amiről kiment?”): an e-mail from an
 //      address we sent a PLATFORM mail to (tenant_message, the tenant's login, the trial form,
 //      the order's buyer / billing addresses) is a reply too — to that lead, marked
-//      context 'platform' with the mailbox it arrived in (0167). Until then a trialist's
+//      context 'platform' with the mailbox it arrived in (0168). Until then a trialist's
 //      „töröljön a névsorából” answer to a price-gap notice was dropped as „not a lead”.
 //   ADR-0455 (ország-réteg 3/4): a number is read in the LEAD's country — a Czech lead's
 //      "777 123 456" and a reply from "+420777123456" are the same number; the HU row keeps
@@ -51,30 +51,30 @@ export interface IncomingReply {
   readonly text: string;
   /** `to`: the recipients of OUR letter the reply answers (In-Reply-To in our Sent folder), when found. */
   readonly ours?: { readonly at?: string | null; readonly subject?: string | null; readonly text?: string | null; readonly to?: readonly string[] | null } | null;
-  /** 0167: the address of OUR mailbox the reply arrived in (the collector's IMAP account); absent = unknown. */
+  /** 0168: the address of OUR mailbox the reply arrived in (the collector's IMAP account); absent = unknown. */
   readonly mailbox?: string | null;
-  /** 0167: true when that mailbox is the cold lane's (ADR-0459) — an answer there is an outreach answer. */
+  /** 0168: true when that mailbox is the cold lane's (ADR-0459) — an answer there is an outreach answer. */
   readonly coldLane?: boolean;
 }
 
 /** One sent-to contact: who we reached, from which lead, since when. */
 export interface SentContact {
   readonly leadId: string;
-  /** null for a platform contact whose lead never got an outreach (0167). */
+  /** null for a platform contact whose lead never got an outreach (0168). */
   readonly prospectId: string | null;
   readonly firstSentAt: Date;
   readonly phone: string | null;
   readonly emails: readonly string[];
   /** The lead's phone rules (its country row); null = no row → only a "+CC" number can match. */
   readonly phoneRules?: PhoneRules | null;
-  /** 0167: set on a platform contact — the tenant we mailed (its system mails are „ours” for the reply). */
+  /** 0168: set on a platform contact — the tenant we mailed (its system mails are „ours” for the reply). */
   readonly tenantId?: string | null;
 }
 
 export const AUTO_ANSWERER = "postafiók";
 
 /**
- * The reply rule the ingest applies (0167): 2 = platform contacts match and the mailbox / context are
+ * The reply rule the ingest applies (0168): 2 = platform contacts match and the mailbox / context are
  * stored. The collector re-reads every folder 35 days back ONCE it sees a server at this rule — an older
  * server would drop the platform replies and the marks would have moved past them.
  */
@@ -398,9 +398,9 @@ export interface ReplyView {
   readonly body: string;
   /** ADR-0440: an unmatched question typed on the lead page (source_key 'page:…') — no message of ours above it. */
   readonly pageQuestion?: boolean;
-  /** 0167: 'platform' = an answer to a system mail we sent the tenant / trialist / buyer (not to an outreach). */
+  /** 0168: 'platform' = an answer to a system mail we sent the tenant / trialist / buyer (not to an outreach). */
   readonly context?: "outreach" | "platform";
-  /** 0167: our mailbox it arrived in; null = unknown / SMS. */
+  /** 0168: our mailbox it arrived in; null = unknown / SMS. */
   readonly mailbox?: string | null;
   readonly oursAt: Date | null;
   readonly oursSubject: string | null;
