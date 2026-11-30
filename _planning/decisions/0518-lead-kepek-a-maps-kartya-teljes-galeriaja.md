@@ -9,7 +9,7 @@
 - Okt. 5. óta a leadek Places-fotója 0 (a fizetős Places-fotó kivezetve, ADR-0413). Bejelentkezés nélkül a böngésző a kártyáról csak a nyitóképet kapja (ADR-0509).
 - HR: 13 458 lead, ebből 1 795-nek van legalább 1 Maps-képe; 87/333-nak van legalább 5 használható képe. HU: 10-05 óta ~30 000 lead, Maps-kép 0.
 - Tárolt Maps-azonosító (ftid, `sourceRefs.magellan`) a no_site/outdated leadek közül: HR 9 633/9 633, HU 10 303/23 562 (az e-mailesek közül 2 871/7 826).
-- A galéria-sor élesen olvasva 19 404 lead (ftid van, nincs fizetett vagy galéria-válasz, még nem kerestük meg). Ebből a jóváhagyó lap előtt vár 1 111 (HR 199, HU 912), kész terve van 1 391-nek, terv nélküli e-mailes 582.
+- A galéria-sor élesen olvasva 19 404 lead (a kiegészítés után a ftid nélküliekkel 30 403) (ftid van, nincs fizetett vagy galéria-válasz, még nem kerestük meg). Ebből a jóváhagyó lap előtt vár 1 111 (HR 199, HU 912), kész terve van 1 391-nek, terv nélküli e-mailes 582.
 - Belépés erről a gépről: a Google belépőlapja Chrome for Testing + Xvfb mellett nem blokkol, az azonosító lépés lefut. A kijelentkezett profilt a „limited view” szöveg jelzi; ezt az olvasó felismeri és leáll.
 
 ### Döntés
@@ -45,6 +45,28 @@
 ### Igazolás
 A vak mérés (≥ 40 új, eddig nem látott HR+HU lead: előtte/utána ≥ 5 saját kép aránya, átlagos képszám, partnerkép a kimenetben, tiltás/captcha, kártya/óra) a fiók belépése után fut. Az eredmény a zárójelentésbe és ide kerül.
 
+### Kiegészítés (2026-11-30, koordinátor): a tárolt ftid nélküli lead kártyája
+A koordinátor döntése: „nem tulaj-kérdés, csináld meg”. Ez a ftid nélküli HU no_site/outdated leadeket érinti: 13 259 leadet, ebből 4 929 e-mailes. Közülük 1 678-nak van tárolt Google place id-ja.
+- **Megnyitás.** A tárolt place id-vel (`/maps/place/?q=place_id:…`), különben Maps-kereséssel „név település” a lead pinjénél. Ha a place id-s kártya nem nyílik meg, keresésre esik vissza. Találati listából a legjobb név- és távolság-jelöltet nyitja meg.
+- **Elfogadás** (`galeria.mjs judge`, általános szabály), ha az alábbiak egyike teljesül:
+  - egyezik a telefon (utolsó 9 számjegy);
+  - a név legalább 0,5-re egyezik, ÉS egyezik az utca + házszám;
+  - a név legalább 0,75-re egyezik, ÉS a pin legfeljebb 150 m-re van; ha a két telefonszám ellentmond egymásnak, legfeljebb 50 m-re.
+- **Kétes / téves:** a kártyáról nem íródik semmi, a galériáját meg sem nyitja.
+- **A két szigorítás a vak mintákból jön, általános szabályként:**
+  - 1. minta, „Helikon Terasz” ↔ „Helikon Beach Apartment”: egyetlen közös, helyben gyakori szó + 51 m nem bizonyíték;
+  - 2. minta, „Silver Apartman”: ellentmondó telefon + 142 m.
+
+**Vak mérés** (kijelentkezett, eldobható profillal; a fiókot nem érinti; minden kör új, eddig nem látott mintán):
+
+| kör | minta | elfogadva | kétes | téves (elutasítva) | elfogadva, de rossz kártya (kézi átnézés) | kártya/óra |
+|---|---|---|---|---|---|---|
+| 1 (régi szabály) | 50 (20 place id + 30 keresés, e-mailes) | 40 | 8 | 2 | 1 (Helikon) → szabály | 207 |
+| 2 (+ erős név a csak-pinhez, place id → keresés) | 50, ugyanígy | 47 | 2 | 1 | 1 (Silver) → szabály | 218 |
+| 3 (+ ellentmondó telefon) | 40 (12 + 28, e-mail nélküliek is) | 37 | 3 | 0 | 0 | 170 |
+
+A kártya/óra itt a 3–7 mp-es mérési tempó. Élesben a fiók tempója és plafonja érvényes (30/óra).
+
 ### Visszafordíthatóság
 🔄
 - A galéria-válasz egy `lead_places_cache` sor (`via = 'maps_gallery'`); a törlése után a lead a portálképeire esik vissza.
@@ -53,4 +75,3 @@ A vak mérés (≥ 40 új, eddig nem látott HR+HU lead: előtte/utána ≥ 5 sa
 ### Elvetett
 - **A Google belső fotó-végpontjának közvetlen hívása:** továbbra is elvetve (ADR-0509). Az olvasó csak azt olvassa, amit a megnyitott galéria mutat.
 - **Gépi fiók-létrehozás (a modem SIM-jével):** a fiók a tulajé. A SIM az outreach feladója, nem kötjük egy kaparó fiókhoz.
-- **Kereséses kártya-találat a ftid nélküli HU leadeknek (13 259 lead):** név + cím alapján a rossz kártyát is megnyithatja. Külön döntés, nyitott kérdés.
