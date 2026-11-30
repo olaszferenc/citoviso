@@ -1,4 +1,4 @@
-## ADR-XXXX — Válasz minden postafiókból és minden levelünkre: a platform-levélre jött válasz is az irányítópult válasz-listájába kerül
+## ADR-0528 — Válasz minden postafiókból és minden levelünkre: a platform-levélre jött válasz is az irányítópult válasz-listájába kerül
 
 **Dátum:** 2026-11-30 · **Döntött:** a tulaj (17:16): „derítsünk fényt, hogy az hogy fordulhat elő, hogy ezen lead megkeresés, válasz, kérés, reklamáció nincs benne az irányító pult levelezőlistájában. Figyeljük-e az összes e-mailt, amiről kiment, és válaszolhatnak rá? … Ennek fényében nézzük is át, hogy van-e megválaszolatlan tételünk”
 
