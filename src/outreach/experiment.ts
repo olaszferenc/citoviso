@@ -276,7 +276,7 @@ export function senderNameOf(key: string, country?: string | null): string | und
   if (key === "szemelyes") return personalSenderName(country) || null;
   const person = (config.outreachSender.name || "").trim();
   if (!person) return null;
-  // ADR-XXXX (owner 2026-11-30): OUTREACH_SENDER_NAME is one name for every country — if it holds a
+  // ADR-0521 (owner 2026-11-30): OUTREACH_SENDER_NAME is one name for every country — if it holds a
   // PERSON (not only the brand), it must not sign a foreign letter; there these variants do not apply.
   if (!isHomeSenderCountry(country) && brandFreeName(person)) return null;
   if (key === "person") return person;

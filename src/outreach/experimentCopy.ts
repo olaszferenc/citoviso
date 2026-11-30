@@ -41,7 +41,7 @@ export const CORNELL_BILLBOARD_URL = "https://ecommons.cornell.edu/entities/publ
 
 /**
  * The personal sender's name of a letter to `country`, or "" → the personal letters do not apply there.
- * ADR-XXXX (owner 2026-11-30): the country row's own name (Országok › Kiküldés); only the home market
+ * ADR-0521 (owner 2026-11-30): the country row's own name (Országok › Kiküldés); only the home market
  * falls back to the configured default — a foreign letter NEVER carries the Hungarian name
  * (countrySender.ts, the one rule).
  */

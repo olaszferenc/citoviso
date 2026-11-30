@@ -1,4 +1,4 @@
-// ORSZÁGONKÉNTI FELADÓNÉV (tulaj 2026-11-30, ADR-XXXX — az ADR-0442 kiegészítése): the PERSON a personal
+// ORSZÁGONKÉNTI FELADÓNÉV (tulaj 2026-11-30, ADR-0521 — az ADR-0442 kiegészítése): the PERSON a personal
 // letter is from, per country. Owner: „Minden országban az adott országhoz tartozó névvel legyen az
 // aláírás … egy magyar, teljesen ismeretlen [név] … teljesen bizalmatlanságot fog okozni.”
 //

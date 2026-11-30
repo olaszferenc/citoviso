@@ -301,7 +301,7 @@ export async function countryReadiness(country: string | null | undefined, opts:
   } else if (email && mobile.length) {
     cDetail = T(lang, "e-mail + {channels}", { channels: mobile.join(", ") });
   }
-  // ADR-XXXX (owner 2026-11-30): the personal letter is signed by a person of the country — without a name
+  // ADR-0521 (owner 2026-11-30): the personal letter is signed by a person of the country — without a name
   // of its own a foreign country is NOT ready (the Hungarian name never stands in; „a helyi névvel nincs kész”).
   const ownSender = resolveSenderName({ country: cc, rowName: cfg?.senderName ?? null, envName: envSenderName(cc), homeDefault: config.outreachFollowupSenderName });
   if (email && !home && !ownSender) {

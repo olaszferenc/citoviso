@@ -73,7 +73,7 @@ export interface CountryDraft {
   dailyQuota: string;
   publicHolidays: string[];
   legalPack: string;
-  /** 0166 (ADR-XXXX): the personal letter's sender in this country — REQUIRED outside HU. */
+  /** 0166 (ADR-0521): the personal letter's sender in this country — REQUIRED outside HU. */
   senderName: string;
 }
 
@@ -162,7 +162,7 @@ export function blankDraft(iso2: string): CountryDraft {
     dailyQuota: "40",
     publicHolidays: [],
     legalPack: cc.toLowerCase(),
-    // ADR-XXXX (owner 2026-11-30): pre-filled in the country's language — the operator may overwrite it.
+    // ADR-0521 (owner 2026-11-30): pre-filled in the country's language — the operator may overwrite it.
     senderName: suggestSenderName(cc, lang),
   };
 }
@@ -268,7 +268,7 @@ export function validateCountryDraft(
   if (!intIn(r.dailyQuota, 0, 100000)) e.dailyQuota = T(lang, "Nem negatív egész szám (0 = ma nem megy ki semmi).");
   const badDay = r.publicHolidays.find((d) => !validHoliday(d));
   if (badDay) e.publicHolidays = T(lang, "Hibás dátum: „{day}”.", { day: badDay });
-  // ADR-XXXX (owner 2026-11-30: „új ország felvételénél ez ne forduljon legközelebb elő”): a person of the
+  // ADR-0521 (owner 2026-11-30: „új ország felvételénél ez ne forduljon legközelebb elő”): a person of the
   // country signs the letter — required outside HU, a person (not the brand), never the Hungarian name.
   const sender = r.senderName.trim();
   const homeRow = r.iso2 === SENDER_HOME_COUNTRY;

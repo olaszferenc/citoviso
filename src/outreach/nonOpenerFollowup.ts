@@ -383,7 +383,7 @@ export async function sendNonOpenerFollowup(c: NonOpenerCandidate, deps: NonOpen
   if (c.excluded) return { kind: "skipped", reason: NONOPENER_EXCLUSION_LABEL[c.excluded] };
   if (!c.address || !c.addressKey) return { kind: "skipped", reason: NONOPENER_EXCLUSION_LABEL.no_address };
   const senderName = (deps.senderName ?? personalSenderName(c.country)).trim();
-  // ADR-XXXX (owner 2026-11-30): the COUNTRY's sender — a foreign letter never borrows the Hungarian name.
+  // ADR-0521 (owner 2026-11-30): the COUNTRY's sender — a foreign letter never borrows the Hungarian name.
   if (!senderName) return { kind: "skipped", reason: `${senderMissingReason(c.country)} — a levél csak személynévvel mehet ki (tulaj 2026-11-12)` }; // i18n-exempt: operátori kimenet
   if (await isEmailSuppressed(c.address)) return { kind: "skipped", reason: NONOPENER_EXCLUSION_LABEL.unsubscribed };
   const shared = await sharedContactBlocks(c.leadId, "email", c.address);

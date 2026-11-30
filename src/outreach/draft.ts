@@ -146,7 +146,7 @@ export interface OutreachParts {
  */
 export function senderParts(country?: string | null): { sigName: string; sigCo: string; sigMail: string } {
   const s = config.outreachSender;
-  // ADR-XXXX (owner 2026-11-30): OUTREACH_SENDER_NAME is ONE name for every country. If it holds a
+  // ADR-0521 (owner 2026-11-30): OUTREACH_SENDER_NAME is ONE name for every country. If it holds a
   // person (not only the brand), a foreign letter signs with the brand — never a Hungarian person.
   const foreignPerson = Boolean(s.name) && !isHomeSenderCountry(country) && brandFreeName(s.name) !== "";
   // On the cold lane the reply address and a host-only company line are the COLD domain's

@@ -580,7 +580,7 @@ export async function sendOutreachMail(
     vcheck = letter ? gated(letter) : null;
   }
   if (!letter) {
-    // ADR-XXXX (owner 2026-11-30): the owner's letter is signed by a person of the LEAD'S country; a
+    // ADR-0521 (owner 2026-11-30): the owner's letter is signed by a person of the LEAD'S country; a
     // foreign country without its own name never borrows the Hungarian one — the lead waits, and says why.
     return { ...base, outcome: { kind: "skipped", reason: `a tulaj levele nem állítható össze: ${senderMissingReason(d.market.country)} — a régi levél nem mehet ki` } };
   }

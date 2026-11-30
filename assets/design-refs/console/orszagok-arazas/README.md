@@ -40,7 +40,7 @@ Képek:
 
    Forrás: `payment/providers.ts`, a tárca a fiók saját tárcái közül.
 7. **Felvételkor a gép tölti ki** a nyilvános adatokat (nyelv, időzóna, hívószám, végződések, ünnepnapok) és kezdő ársort javasol. Az ország „Felvéve” státuszba kerül, az **„Indulás” külön gomb**.
-7b. **A feladónév KÖTELEZŐ lépés** (ADR-XXXX, tulaj 2026-11-30): az ország helyi személyneve (Megkeresés › Feladó neve) — ez írja alá a személyes levelet (From, aláírás, szöveg). A gép az ország nyelvén előre kitölti (`src/outreach/senderNameBank.ts`), az operátor átírhatja; név nélkül az ország nem menthető, és a kiküldés sem kapcsolható be. A magyar név külföldi levélbe soha nem kerül.
+7b. **A feladónév KÖTELEZŐ lépés** (ADR-0521, tulaj 2026-11-30): az ország helyi személyneve (Megkeresés › Feladó neve) — ez írja alá a személyes levelet (From, aláírás, szöveg). A gép az ország nyelvén előre kitölti (`src/outreach/senderNameBank.ts`), az operátor átírhatja; név nélkül az ország nem menthető, és a kiküldés sem kapcsolható be. A magyar név külföldi levélbe soha nem kerül.
 
 ### C. Egy ország — három fül
 8. **Ország fül:**

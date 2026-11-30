@@ -1,4 +1,4 @@
-## ADR-XXXX — Országonkénti feladónév az ország sorában; külföldi levél soha nem kapja a magyar nevet
+## ADR-0521 — Országonkénti feladónév az ország sorában; külföldi levél soha nem kapja a magyar nevet
 
 **Dátum:** 2026-11-30 · **Döntött:** tulaj (a koordinátor cit9b4690e3 briefje: `~/rc-briefs/orszagonkenti-felado-20261130.md`) ·
 **Kiegészíti:** ADR-0442 (2. pont: „látható feladó és aláírás = SZEMÉLYNÉV, `OUTREACH_FOLLOWUP_SENDER_NAME`”)

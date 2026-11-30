@@ -1,5 +1,5 @@
 // gate-runner: land-blocking — tartalmi kapu (a külföldi levélben nem lehet a magyar feladónév, tulaj 2026-11-30)
-// ORSZÁGONKÉNTI FELADÓNÉV ŐR (tulaj 2026-11-30, ADR-XXXX — az ADR-0442 kiegészítése; §2c: automata szabály).
+// ORSZÁGONKÉNTI FELADÓNÉV ŐR (tulaj 2026-11-30, ADR-0521 — az ADR-0442 kiegészítése; §2c: automata szabály).
 //
 // Tulaj: „Minden országban az adott országhoz tartozó névvel legyen az aláírás … egy magyar, teljesen
 // ismeretlen [név] … teljesen bizalmatlanságot fog okozni.” A 11-30-i SOS-javítás után egy név nélküli
@@ -96,7 +96,7 @@ async function lettersOf(cc: string, lang: string, sender: string): Promise<{ pa
   return out;
 }
 
-/** ADR-XXXX ② (owner 11-30: „új ország felvételénél ez ne forduljon legközelebb elő”): adding a country. */
+/** ADR-0521 ② (owner 11-30: „új ország felvételénél ez ne forduljon legközelebb elő”): adding a country. */
 async function newCountryRules(): Promise<void> {
   const { blankDraft, validateCountryDraft } = await import("../src/countryRules.js");
   const { countryReadiness } = await import("../src/countryReadiness.js");

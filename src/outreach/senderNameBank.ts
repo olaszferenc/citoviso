@@ -1,4 +1,4 @@
-// FELADÓNÉV-JAVASLAT ÚJ ORSZÁGHOZ (ADR-XXXX, tulaj 2026-11-30: „új ország felvételénél ez ne forduljon
+// FELADÓNÉV-JAVASLAT ÚJ ORSZÁGHOZ (ADR-0521, tulaj 2026-11-30: „új ország felvételénél ez ne forduljon
 // legközelebb elő”). A new country's editor opens with a sender name PRE-FILLED in the country's language:
 // a common given name + family name of that language, in its own script and gendered form (a female
 // persona, like the six names live since 11-30). It is a suggestion — the operator overwrites it; the
