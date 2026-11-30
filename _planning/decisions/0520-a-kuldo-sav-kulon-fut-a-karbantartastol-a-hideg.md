@@ -1,4 +1,4 @@
-## ADR-XXXX — A küldő sáv külön fut a karbantartástól; a hideg felfutás adagja a valós eltelt időből jön
+## ADR-0520 — A küldő sáv külön fut a karbantartástól; a hideg felfutás adagja a valós eltelt időből jön
 
 **Dátum:** 2026-11-30 · **Kérte:** a koordinátor (a tulaj 08:36-kor: „Tíz percenként megy ki egy levél. Mi a fasz van?”)
 
