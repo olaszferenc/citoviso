@@ -4,7 +4,7 @@
 - Kérdés: horvát válasznál a magyarul szerkesztett Poe-javaslat visszafordul-e? **Nem fordult**: a „Szerkesztem” az
   idegen eredetit nyitotta, magyarul átírva magyarul ment volna ki.
 - Tulaj: „bármilyen nyelvről legyen szó” · terv-kör (A/B) után: „Csak a saját nyelvemen írok választ.” → A.
-- Megvalósítva (ADR-XXXX): migráció 0167 (`outreach_reply_send.status` + `translating`, `source_text`, `source_lang`),
+- Megvalósítva (ADR-0527): migráció 0167 (`outreach_reply_send.status` + `translating`, `source_text`, `source_lang`),
   `src/replies/answer.ts` (sendAnswer konzol-nyelvvel, layAnswerTranslation, cancelAnswerTranslation),
   `src/replies/translation.ts` (Bábel-jegy `answer` tétel), `scripts/replies-collect.mts` (jegy-szöveg), konzol
   (`views.ts`, `server.ts` `/untranslate`, CSS), `partnerMessages.ts` (adatlap + elutasító-jel).

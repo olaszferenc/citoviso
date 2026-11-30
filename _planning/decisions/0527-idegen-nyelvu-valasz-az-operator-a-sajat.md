@@ -1,4 +1,4 @@
-## ADR-XXXX — Idegen nyelvű válasz: az operátor a saját nyelvén ír, Bábel visszafordítja, utána magától kimegy
+## ADR-0527 — Idegen nyelvű válasz: az operátor a saját nyelvén ír, Bábel visszafordítja, utána magától kimegy
 
 **Dátum:** 2026-11-30 · **Státusz:** elfogadva (lokál, nem élesítve) · Kiegészíti: ADR-0340 (válaszolás az irányítópultról),
 ADR-0412 (fordítás csak Bábel), ADR-0482 (bejövő üzenet fordítása) · Terv: `assets/design-refs/console/valasz-visszaforditas/` (A)
