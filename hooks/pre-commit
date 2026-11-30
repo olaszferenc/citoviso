@@ -4211,6 +4211,15 @@ if [ -f scripts/homepage-price-region-check.mts ] && \
   echo "[pre-commit] homepage-price-region-check (főoldal ára az országból, nyelve a böngészőből)…"
   npx tsx scripts/homepage-price-region-check.mts >"$GATE_LOG" || gate_failed
 fi
+# --- template-photos-check (2026-11-30, minőségi kolléga): a portál sablon-, slider- és bannerképe nem kerül a
+#     szállás fotói közé (src/scraper/templatePhotos.ts ① reklám-útvonal mindenhol, ② portálon slider/header +
+#     slider/banner osztályú <img>, extract.domImages). Tiszta függvény-teszt, adatbázis nélkül, ~2 mp.
+#     ⚠️ ÖN-TRIGGER: a minta az ŐR SAJÁT fájlját is tartalmazza (guard-wiring-check ②).
+if [ -f scripts/template-photos-check.mts ] && \
+   changed_files | grep -qE '^src/scraper/templatePhotos\.ts$|^src/scraper/sources/portals/extract\.ts$|^src/scraper/attachPhotoLinks\.ts$|^scripts/template-photos-check\.mts$'; then
+  echo "[pre-commit] template-photos-check (portál sablon-/slider-/bannerkép nem a szállásé)…"
+  npx tsx scripts/template-photos-check.mts >"$GATE_LOG" || gate_failed
+fi
 # Every gate above was only RECORDED in parallel mode — here they run (see the header).
 gate_flush
 echo "[pre-commit] ✅ minden kapu zöld"

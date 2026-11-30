@@ -50,6 +50,7 @@ import { fetchPortalPage } from "./sources/portals/politeness.js";
 import { hostOf, resolvePortal } from "./sources/portals/registry.js";
 import type { PortalPhoto, PortalProfile, QualifiedLead, Region } from "./types.js";
 import { largestFromSrcset } from "./srcset.js";
+import { isTemplateImage } from "./templatePhotos.js";
 import { isNonCaption } from "../engine/photoCaption.js";
 
 /** One request may carry this many links — Neo batches leads, not 50 links per lead. */
@@ -254,6 +255,9 @@ export function ownSiteImages(html: string, pageUrl: string): { url: string; cap
     const abs = withoutPhotonCdn(absoluteUrl(raw, pageUrl));
     if (abs && thumbs.has(abs.split("?")[0]!.toLowerCase())) return;
     if (!abs || !(IMAGE_EXT.test(abs) || GOOGLE_SITES_IMAGE.test(abs)) || NON_CONTENT_IMAGE.test(abs) || THEME_IMAGE.test(abs)) return;
+    // an offer / banner / promo picture is never the lodging's, not even on its own site (templatePhotos ①, 11-30);
+    // the own site's slider IS usually its own photos, so ② does not apply here
+    if (isTemplateImage(abs, true)) return;
     // Wix serves one media file under many transform paths („…~mv2.jpg/v1/fill/w_960,…/x.jpg”):
     // the media id is the picture, so the srcset's largest and the src's thumbnail are one.
     const key = abs.split("?")[0]!.toLowerCase().replace(/(wixstatic\.com\/media\/[^/]+)\/v1\/.*$/, "$1").replace(/=[swh]\d+[^/]*$/, "");
@@ -690,10 +694,22 @@ export async function attachPhotoLinks(leadId: string, rawLinks: string): Promis
     if (p.needsReview || !p.photos.length) continue;
     const { ids, leads } = await photosOnOtherLeads(leadId, p.photos.map((ph) => ph.url), twinBrands(before.name, before.city, leadIso), before, leadIso);
     const shared = sharedPhotoCount(p, ids);
-    if (!shared) continue;
+    if (!shared) {
+      // ③ (templatePhotos, 11-30): ONE picture a non-twin neighbour holds too is the portal's, not this lodging's
+      if (ids.size) portalProfiles[i] = { ...p, photos: p.photos.filter((ph) => !ids.has(portalPhotoIdentity(ph.url))) };
+      continue;
+    }
     portalProfiles[i] = heldForSharedPhotos(p, shared, leads);
     const o = outcomes.find((x) => x.url === p.url || x.readUrl === p.url);
     if (o) Object.assign(o, { photos: 0, skipped: `ugyanez a fotókészlet ${leads} másik leadnél is szerepel — gyűjtőoldal gyanú, kurátori jóváhagyásig a fotók nem kerülnek a leadhez` });
+  }
+
+  // ③ on the own site too: a picture a non-twin neighbour's page holds is a theme's / a portal's, not this lodging's
+  for (let i = 0; i < siteProfiles.length; i++) {
+    const p = siteProfiles[i]!;
+    if (!p.photos.length) continue;
+    const { ids } = await photosOnOtherLeads(leadId, p.photos.map((ph) => ph.url), twinBrands(before.name, before.city, leadIso), before, leadIso);
+    if (ids.size) siteProfiles[i] = { ...p, photos: p.photos.filter((ph) => !ids.has(portalPhotoIdentity(ph.url))) };
   }
 
   const beforeCount = portalPhotoCount(before);

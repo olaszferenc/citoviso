@@ -171,8 +171,30 @@ export interface RegenOutcome {
 export async function regenerateRow(dispatchId: string): Promise<RegenOutcome> {
   const d = await db.selectFrom("outreach_dispatch").select(["lead_id", "artifact_id", "status", "note"]).where("id", "=", dispatchId).executeTakeFirst();
   if (!d?.artifact_id) return { leadId: d?.lead_id ?? "", ok: false, note: "nincs sor / mock" };
-  const leadId = d.lead_id;
-  const main = await db.selectFrom("mock_artifact").select(["id", "inputs", "status"]).where("id", "=", d.artifact_id).executeTakeFirst();
+  return regeneratePlans(d.lead_id, d.artifact_id, dispatchId);
+}
+
+/**
+ * The same for a lead whose plans have NO dispatch row yet (made, not yet checked / filled): its newest live plan is the
+ * main plan (a Parallax first). Used when the lead's photo set changed under its plans (templatePhotoStep, 11-30).
+ */
+export async function regenerateLeadPlans(leadId: string): Promise<RegenOutcome> {
+  const d = await db.selectFrom("outreach_dispatch").select(["id"]).where("lead_id", "=", leadId).executeTakeFirst();
+  if (d) return regenerateRow(d.id);
+  const main = await db
+    .selectFrom("mock_artifact")
+    .select(["id"])
+    .where("lead_id", "=", leadId)
+    .where("status", "<>", "rejected")
+    .orderBy(sql`(inputs->'recipe'->>'template' = 'parallax')`, "desc")
+    .orderBy("generated_at", "desc")
+    .executeTakeFirst();
+  if (!main) return { leadId, ok: false, note: "nincs élő terv" };
+  return regeneratePlans(leadId, main.id, null);
+}
+
+async function regeneratePlans(leadId: string, mainId: string, dispatchId: string | null): Promise<RegenOutcome> {
+  const main = await db.selectFrom("mock_artifact").select(["id", "inputs", "status"]).where("id", "=", mainId).executeTakeFirst();
   if (!main) return { leadId, ok: false, note: "a fő terv hiányzik" };
   const alt = await secondPlanOf(leadId, main.id).catch(() => null);
   const altRow = alt ? await db.selectFrom("mock_artifact").select(["id", "inputs"]).where("id", "=", alt.id).executeTakeFirst() : null;
@@ -205,12 +227,14 @@ export async function regenerateRow(dispatchId: string): Promise<RegenOutcome> {
   await carryApproval(main.id, newMain.id);
   if (altRow) await carryApproval(altRow.id, newAlt.id);
   // The row follows its new main plan, back to the machine gate (the owner's old yes was on another file).
-  await db
-    .updateTable("outreach_dispatch")
-    .set({ artifact_id: newMain.id, status: "held", note: QA_WAIT_NOTE })
-    .where("id", "=", dispatchId)
-    .where("status", "in", ["queued", "held"])
-    .execute();
+  if (dispatchId) {
+    await db
+      .updateTable("outreach_dispatch")
+      .set({ artifact_id: newMain.id, status: "held", note: QA_WAIT_NOTE })
+      .where("id", "=", dispatchId)
+      .where("status", "in", ["queued", "held"])
+      .execute();
+  }
   await retire(main.id, newMain.id);
   if (altRow) await retire(altRow.id, newAlt.id);
   return { leadId, ok: true, note: `újragenerálva: ${newMain.template} + ${newAlt.template}`, mainId: newMain.id, altId: newAlt.id };

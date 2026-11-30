@@ -9,7 +9,7 @@
 // the send tick, the console and the scrapers come first, and the heavy steps skip a firing on a loaded box.
 import { sql } from "kysely";
 import { db } from "../src/db/client.js";
-import { chainSupplyEnabled, enqueueReadyWithoutRow, regenerateOldQueue, regenerateRow, restoreParallaxQueue, retryFailedPlan, retryFailedQueue } from "../src/generator/chainSupply.js";
+import { chainSupplyEnabled, enqueueReadyWithoutRow, regenerateLeadPlans, regenerateOldQueue, regenerateRow, restoreParallaxQueue, retryFailedPlan, retryFailedQueue } from "../src/generator/chainSupply.js";
 import { MOCK_MIN_GENERATED_AT } from "../src/outreach/mockPhotoGate.js";
 import { pageRejudgePending, syncNoEmailHolds, gateWorkBacklog, REGEN_MAX_GATE_BACKLOG } from "../src/generator/mockRefresh.js";
 
@@ -22,6 +22,8 @@ const REGEN_YIELD_BUDGET_MS = 90_000;
 const OWN_SITE_BUDGET_MS = 90_000;
 /** …and the site the own-site gate found, identity-checked and assessed (foundSiteStep). */
 const FOUND_SITE_BUDGET_MS = 90_000;
+/** A portal's template / slider / banner pictures off the stored leads (src/scraper/templatePhotoStep.ts): a few leads. */
+const TEMPLATE_SWEEP_BUDGET_MS = 120_000;
 /** The correction letters' plans (src/outreach/fixLetter.ts) — a handful of leads, before the old stock. */
 const FIX_BUDGET_MS = 120_000;
 
@@ -53,6 +55,11 @@ async function main(): Promise<void> {
       if (fs.read) console.log(`talált honlap: ${JSON.stringify(fs)}`);
       const os = await ownSitePhotoStep(OWN_SITE_BUDGET_MS, (id) => regenerateRow(id));
       if (os.read) console.log(`saját honlap képei: ${JSON.stringify(os)}`);
+      // a portal's offer slider / banner / header frame, or a picture repeated over several lodgings' pages, is not the
+      // lodging's (quality colleague 11-30): off the stored leads, and the plans that showed one are made again
+      const { templatePhotoStep } = await import("../src/scraper/templatePhotoStep.js");
+      const tp = await templatePhotoStep(TEMPLATE_SWEEP_BUDGET_MS, (id) => regenerateRow(id), (id) => regenerateLeadPlans(id));
+      if (tp.looked) console.log(`sablonképek: ${JSON.stringify(tp)}`);
       // the correction letter (ADR-0508): select by the rule, make both plans, retry a held one, send the approved —
       // before the gate-backlog pause below (a handful of leads; the owner's „Mehet” must not wait for the old stock)
       const { fixLetterStep } = await import("../src/outreach/fixLetter.js");

@@ -20,6 +20,7 @@ import { withoutStarRating } from "../../../text/starRating.js";
 import { mailtoAddress } from "../../../email/leadEmails.js";
 import { deaccent } from "../../enrichPresence.js";
 import { parseSrcset } from "../../srcset.js";
+import { isTemplateImage, isTemplateImgTag } from "../../templatePhotos.js";
 import { lexListAll } from "../../../countryLexicon.js";
 import { matcherWords } from "../../genericWords.js";
 import { phoneTextRegexIn } from "../../../text/phoneCountry.js";
@@ -459,7 +460,8 @@ function metaMap(html: string): Map<string, string> {
 export function fromOpenGraph(html: string, pageUrl: string): Partial<ExtractedListing> {
   const meta = metaMap(html);
   const image = meta.get("og:image");
-  const abs = image ? absolute(image, pageUrl) : null;
+  // a portal's share picture is often its offer slider (templatePhotos ①/②, 2026-11-30)
+  const abs = image && !isTemplateImage(image, false) ? absolute(image, pageUrl) : null;
   const lat = Number(meta.get("og:latitude") ?? meta.get("place:location:latitude") ?? "");
   const lon = Number(meta.get("og:longitude") ?? meta.get("place:location:longitude") ?? "");
   return {
@@ -524,6 +526,8 @@ export function domImages(html: string, pageUrl: string): ExtractedListing["imag
     if (!IMAGE_EXT.test(first)) return;
     if (NON_CONTENT_IMAGE.test(first)) return;
     const abs = absolute(first, pageUrl);
+    // the portal's offer slider / banner / header frame (templatePhotos ①/②, quality colleague 2026-11-30)
+    if (abs && isTemplateImage(abs, false)) return;
     if (!abs || seen.has(abs)) return;
     seen.add(abs);
     out.push({ url: abs, caption: clean(caption, 200) });
@@ -531,6 +535,7 @@ export function domImages(html: string, pageUrl: string): ExtractedListing["imag
 
   for (const m of html.matchAll(/<img\b[^>]*>/gi)) {
     const tag = m[0]!;
+    if (isTemplateImgTag(tag)) continue; // <img class="slider-item"> / id="banner" — the portal's frame (templatePhotos ②)
     const alt = tagAttr(tag, "alt");
     const src = tagAttr(tag, "data-src") || tagAttr(tag, "src");
     if (src) add(src, alt);
