@@ -291,7 +291,7 @@ Három állapot, három sáv: egy látogató **mindig pontosan egyet** lát.
 
 A kiküldött, követett link méréseit a Tevékenység-képernyő mutatja (a Megkeresés-panel
 gombjáról nyílik): látogatásonként az események, görgetés és olvasási idő; felül a státusz-pill
-és a **„vissza a leadhez”** / **„a látott oldal ▸”** linkek, alattuk a **„Megkereső link megnyitása
+és a **„vissza a leadhez”** / **„a látott oldal ▸”** linkek, mellettük (keskeny képernyőn alattuk) a **„Megkereső link megnyitása
 (nem számít kattintásnak)”**: ez pontosan azt a címet nyitja meg, amit a lead a levélben kapott (élesben
 a saját aldomainjét), így azt látod, amit ő a levélből kattintva. Amíg nincs megnyitás:
 **„Még nem nyitotta meg a linket — nincs mérési adat.”** — ez nem hiba, csak még nem történt semmi.
