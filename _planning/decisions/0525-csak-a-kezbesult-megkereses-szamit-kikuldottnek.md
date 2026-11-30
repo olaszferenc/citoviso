@@ -1,4 +1,4 @@
-## ADR-XXXX — Csak a kézbesült megkeresés számít kiküldöttnek (riport, tölcsér, irányítópult, keret, kísérlet)
+## ADR-0525 — Csak a kézbesült megkeresés számít kiküldöttnek (riport, tölcsér, irányítópult, keret, kísérlet)
 
 **Dátum:** 2026-11-30 · **Kérte:** a tulaj („csak az minősüljön valós megkeresésnek, ahol nem tudunk arról, hogy nem kapta meg … ha visszapattan … a Websupport levélszűrője spamnek minősít, akkor az ne kalkulálódjon bele”; korábban: „Ne vegyük már kiküldöttnek a kézbesítetlen feneket!”)
 
