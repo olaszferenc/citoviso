@@ -268,10 +268,10 @@ export function renderTemplate(
 }
 
 /** The From display name a sender variant asks for; undefined = the control (no override); null = not applicable. */
-export function senderNameOf(key: string): string | undefined | null {
+export function senderNameOf(key: string, country?: string | null): string | undefined | null {
   if (key === CONTROL_KEY) return undefined;
   // „szemelyes” (coordinator 2026-11-22): the personal sender of the follow-up letter — config, never hardcoded.
-  if (key === "szemelyes") return personalSenderName() || null;
+  if (key === "szemelyes") return personalSenderName(country) || null;
   const person = (config.outreachSender.name || "").trim();
   if (!person) return null;
   if (key === "person") return person;
@@ -578,14 +578,14 @@ export async function assignVariants(input: {
           if (v.isControl) return true;
           // Code-defined wording (experimentCopy.ts, T()) — the catalog row carries no template.
           if (dim === "subject" && v.key === "ez_az_on_szallasa") return Boolean(input.leadName.trim()) && inLang(() => subjectIsThisYours(input.lang, input.leadName, input.city)) !== null;
-          if (dim === "body_style" && v.key === "szemelyes") return Boolean(personalSenderName());
+          if (dim === "body_style" && v.key === "szemelyes") return Boolean(personalSenderName(input.country));
           // „mondat” is the base package's from-price: ONLY in the personal letter, never beside the
           // boxed letter's booking/commission promise (coordinator 2026-11-22). body_style is chosen first.
           if (dim === "price_line" && v.key === "mondat") {
             return bodyStyle === "personal" && Boolean((input.offerPrice ?? "").trim()) && inLang(() => priceSentence(input.lang, input.offerPrice ?? "", input.country)) !== null;
           }
           if (dim === "subject" || dim === "first_line") { const t = templateIn(v.template); return t ? renderTemplate(t, vars) !== null : false; }
-          if (dim === "sender") return Boolean(senderNameOf(v.key));
+          if (dim === "sender") return Boolean(senderNameOf(v.key, input.country));
           // price_line: "none" is structural; any other key needs its sentence template to render.
           if (dim === "price_line") { if (v.key === "none") return true; const t = templateIn(v.template); return t ? renderTemplate(t, vars) !== null : false; }
           return true;
@@ -599,7 +599,7 @@ export async function assignVariants(input: {
       if (dim === "subject" && key === "ez_az_on_szallasa") subject = subjectIsThisYours(input.lang, input.leadName, input.city);
       else if (dim === "subject" && row?.template) subject = renderTemplate(templateIn(row.template) ?? "{missing}", vars) ?? undefined;
       if (dim === "first_line" && row?.template) firstLine = renderTemplate(templateIn(row.template) ?? "{missing}", vars) ?? undefined;
-      if (dim === "sender") fromName = senderNameOf(key) ?? undefined;
+      if (dim === "sender") fromName = senderNameOf(key, input.country) ?? undefined;
       if (dim === "body_style" && key === "plain") bodyStyle = "plain";
       if (dim === "body_style" && key === "szemelyes") bodyStyle = "personal";
       if (dim === "image" && key === "none") image = false;

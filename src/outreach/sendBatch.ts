@@ -547,7 +547,7 @@ export async function sendOutreachMail(
       // in its place; today's price sentence keeps its discount footnote.
       // 3/10: a foreign letter's own texts join the fallback measure — a personal variant with any
       // untranslated sentence fails the §C gate below and the (translated) control letter goes out.
-      const { value: parts, fallbacks } = collectFallbacks(() => personalParts(d.input, out, v.priceLine, personalSenderName()));
+      const { value: parts, fallbacks } = collectFallbacks(() => personalParts(d.input, out, v.priceLine, personalSenderName(d.market.country)));
       const { value: body, fallbacks: bodyFallbacks } = collectFallbacks(() => composePersonalBody(parts, links, d.lang));
       // The price sentence was chosen in assignVariants (outside this measure) — re-measured here.
       const priceFallbacks = v.keys.price_line === "mondat"

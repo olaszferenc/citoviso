@@ -38,9 +38,15 @@ import type { OwnerLayout } from "../email/outreachEmail.js";
  */
 export const CORNELL_BILLBOARD_URL = "https://ecommons.cornell.edu/entities/publication/cc99c641-5795-4e66-b35b-9795385c6f52";
 
-/** The personal sender's name (config), or "" when unset → the personal variants do not apply. */
-export function personalSenderName(): string {
-  return (config.outreachFollowupSenderName || "").trim();
+/**
+ * The personal sender's name (config), or "" when unset → the personal variants do not apply.
+ * Owner, 2026-11-30 (HR launch): a foreign letter is signed by a name of ITS country, not the
+ * owner's — `OUTREACH_FOLLOWUP_SENDER_NAME_<CC>` (e.g. _HR) overrides the default for that country.
+ */
+export function personalSenderName(country?: string | null): string {
+  const cc = (country ?? "").trim().toUpperCase();
+  const own = /^[A-Z]{2}$/.test(cc) ? (process.env[`OUTREACH_FOLLOWUP_SENDER_NAME_${cc}`] ?? "").trim() : "";
+  return own || (config.outreachFollowupSenderName || "").trim();
 }
 
 export function subjectIsThisYours(lang: string, name: string, city: string | null | undefined): string {
@@ -158,7 +164,7 @@ export function ownerLetter(
   country: string | null | undefined,
   city: string | null | undefined,
 ): { draft: OutreachDraft; layout: OwnerLayout; fromName: string; untranslated: readonly string[] } | null {
-  const sender = personalSenderName();
+  const sender = personalSenderName(country);
   if (!sender) return null;
   const { value, fallbacks } = collectFallbacks(() => {
     const priceLine = priceSentence(lang, base.parts.priceOffer ?? "", country);

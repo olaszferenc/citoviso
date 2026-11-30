@@ -41,6 +41,7 @@ import { getEmailSender, type EmailSender } from "../email/sender.js";
 import { DEFAULT_LANG } from "../i18n/lang.js";
 import { collectFallbacks } from "../i18n/packs.js";
 import { mockOutreachWindowBlocks } from "../sms/sendWindow.js";
+import { personalSenderName } from "./experimentCopy.js";
 import { allCountriesSync, countryConfigSync, countryOfLeads } from "../country.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { leadCountryCfg, leadPhoneE164, mockWindowBlocksIn } from "./leadClock.js";
@@ -380,7 +381,7 @@ export function nonOpenerDailyCapOf(country: string | null): number {
 export async function sendNonOpenerFollowup(c: NonOpenerCandidate, deps: NonOpenerDeps = {}): Promise<NonOpenerOutcome> {
   if (c.excluded) return { kind: "skipped", reason: NONOPENER_EXCLUSION_LABEL[c.excluded] };
   if (!c.address || !c.addressKey) return { kind: "skipped", reason: NONOPENER_EXCLUSION_LABEL.no_address };
-  const senderName = (deps.senderName ?? config.outreachFollowupSenderName).trim();
+  const senderName = (deps.senderName ?? personalSenderName(c.country)).trim();
   if (!senderName) return { kind: "skipped", reason: "OUTREACH_FOLLOWUP_SENDER_NAME üres — a levél csak személynévvel mehet ki (tulaj 2026-11-12)" }; // i18n-exempt: operátori kimenet
   if (await isEmailSuppressed(c.address)) return { kind: "skipped", reason: NONOPENER_EXCLUSION_LABEL.unsubscribed };
   const shared = await sharedContactBlocks(c.leadId, "email", c.address);
