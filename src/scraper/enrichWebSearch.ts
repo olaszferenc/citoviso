@@ -7,7 +7,7 @@ import {
   verify,
 } from "./enrichPresence.js";
 import { leadCountryConfig, type CountryConfig } from "../country.js";
-import { mailtoAddress } from "../email/leadEmails.js";
+import { addressesIn, mailtoAddress } from "../email/leadEmails.js";
 import { lexList } from "../countryLexicon.js";
 import { phoneTextRegexIn, splitPhonesIn, type PhoneRules } from "../text/phoneCountry.js";
 import { FOREIGN_DOMAIN_REASON, freemailRe, mergeContacts } from "./contactLedger.js";
@@ -35,7 +35,6 @@ import type { ContactCandidate, PortalListing, QualifiedLead, Region } from "./t
 const CONCURRENCY = 3;
 /** Pages fetched per lead when snippets yield nothing usable. */
 const MAX_PAGES_PER_LEAD = 3;
-const EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi;
 // A phone stands on its own: no digit, slash or dot right before it, no digit right
 // after. Without these bounds the pattern matched INSIDE longer digit runs and
 // filed photo ids ("…/659069/659069814/…" → "069/6590698"), upload folders
@@ -100,8 +99,8 @@ export function isNeverLodgingMailbox(email: string): boolean {
 }
 
 function firstBusinessEmail(text: string): string | undefined {
-  for (const m of text.match(EMAIL_RE) ?? []) {
-    if (isBusinessEmail(m)) return m.toLowerCase();
+  for (const m of addressesIn(text)) {
+    if (isBusinessEmail(m)) return m;
   }
   return undefined;
 }
@@ -207,7 +206,7 @@ export function extractContacts(html: string, cfg: Pick<PhoneRules, "dialCode" |
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/gi, " ");
-  for (const m of text.matchAll(EMAIL_RE)) emails.push(m[0].toLowerCase());
+  for (const m of addressesIn(text)) emails.push(m);
 
   const phones: string[] = [];
   for (const m of html.matchAll(/tel:([+0-9\s()./-]{7,})/gi)) phones.push(m[1]!.trim());
@@ -317,7 +316,7 @@ export async function enrichWebSearch(
 
         // PASS 1 — snippets (free).
         const text = results.map((r) => `${r.title} ${r.snippet}`).join(" ");
-        for (const m of text.match(EMAIL_RE) ?? []) noteEmail(m.toLowerCase(), "web_snippet");
+        for (const m of addressesIn(text)) noteEmail(m, "web_snippet");
         const snippetPhone = text.match(phoneRe)?.[0];
         if (snippetPhone) notePhone(snippetPhone, "web_snippet");
         let email = corroboratedEmail(firstBusinessEmail(text), lead, iso);

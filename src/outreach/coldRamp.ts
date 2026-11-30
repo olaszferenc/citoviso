@@ -19,6 +19,7 @@ import { sql } from "kysely";
 import { db } from "../db/client.js";
 import { alertHouse } from "../console/houseAlert.js";
 import { MOCK_OUTREACH_WINDOW } from "../sms/sendWindow.js";
+import { ownCopySuspectSql } from "./ownCopyViews.js";
 import { budapestDayEnd, budapestIsoDay, budapestMidnight, budapestMinutes } from "../text/budapestTime.js";
 
 export interface ColdRamp {
@@ -154,6 +155,8 @@ export async function coldHealthOf(day: string): Promise<ColdHealth> {
         select 1 from mock_view v
         where v.prospect_id = p.id and coalesce(v.device, '') <> 'bot'
           and v.started_at between p.email_sent_at and p.email_sent_at + interval '24 hours'
+          -- the owner opening his unmarked copy (ownCopyViews.ts) is not the recipient's view
+          and not ${ownCopySuspectSql(sql`p.email_sent_at`)}
       ) as seen
     ) v
   `.execute(db);

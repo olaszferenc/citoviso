@@ -48,7 +48,7 @@ export const OWN_VIEW_PARAM = "sajat";
  * Recognized by shape: a bare platform-subdomain URL. A tenant's live-site link has the
  * same shape; marking it too is harmless (the tenant host ignores the parameter).
  */
-const PREVIEW_HOST_LINK = /(https?:\/\/(?!www\.|admin\.)[a-z0-9][a-z0-9-]*\.citoviso\.com)\/?(?![A-Za-z0-9_/?#.-])/g;
+const PREVIEW_HOST_LINK = /(https?:\/\/(?!www\.|admin\.)[a-z0-9][a-z0-9-]*\.citoviso\.com)(?:\/\?[esmwfb](?![A-Za-z0-9_=&%-])|\/?(?![A-Za-z0-9_/?#.-]))/g;
 
 /** `?sajat=1` appended to one tracked page link (no existing query expected). */
 export function ownViewHref(link: string): string {
@@ -56,14 +56,27 @@ export function ownViewHref(link: string): string {
 }
 
 /**
- * Mark every tracked PAGE link (/p/<token> or /p/<slug>/<token>) in a message body.
- * Sub-routes (/unsubscribe, /feedback, …) and links that already carry a query are
+ * The channel letter the transport appends to the sent link (openVia.ts: `?e` mail, `?s` SMS,
+ * `?m` messenger, `?w` WhatsApp, `?f` follow-up, `?b` behaviour message). An own-view link
+ * carries `?sajat=1` INSTEAD: the owner's open is no channel's open.
+ */
+const CHANNEL_TAG = "(?:\\?[esmwfb](?![A-Za-z0-9_=&%-]))?";
+
+/**
+ * Mark every tracked PAGE link (/p/<token> or /p/<slug>/<token>, the bare preview host) in a
+ * message body. Sub-routes (/unsubscribe, /feedback, …) and links that carry any other query are
  * left alone: the lookahead refuses a following path, query or token character.
+ *
+ * ⛔ The channel letter (ADR-0435, 2026-11-09) is REPLACED, not refused. Until 2026-11-30 a
+ * tagged link (`…?e`) failed the lookahead, so the owner's copy of every cold letter carried
+ * the lead's own link and his opens from Gmail counted as the lead's visits (coordinator 11-30:
+ * 4 of the day's 8 „opens”, every one Android + Chrome from the Gmail app within 20 minutes of
+ * the send) — only the letter's image was marked, so the letter-open count stayed 0.
  */
 export function markOwnViewLinks(body: string): string {
   return body
     .replace(
-      new RegExp(`(/p/(?:[a-z0-9][a-z0-9-]*/)?${TOKEN})(?![A-Za-z0-9_/?#-])`, "g"),
+      new RegExp(`(/p/(?:[a-z0-9][a-z0-9-]*/)?${TOKEN})${CHANNEL_TAG}(?![A-Za-z0-9_/?#-])`, "g"),
       `$1?${OWN_VIEW_PARAM}=1`,
     )
     .replace(PREVIEW_HOST_LINK, `$1/?${OWN_VIEW_PARAM}=1`)

@@ -26,6 +26,35 @@ export function isValidEmail(s: string): boolean {
   return WHATWG_EMAIL.test(s.trim());
 }
 
+// A LABEL GLUED TO THE FRONT (coordinator 11-30: a cold letter went to
+// „e-mailaranyoroszlanpanzio@invitel.hu”): a page's „E-mail: x@y” / „E-mail<a>x@y</a>” read as
+// text, without the separator, leaves the label in front of the address — and `-` is a legal
+// local-part character, so the address regex swallows it. Measured on prod the same day:
+// „e-mail…” 9 leads, „email…” 1, „mailto…” 1, six of them already mailed. A local part that
+// STARTS with one of these words is the label, never a mailbox name (no lodging calls its
+// mailbox „emailinfo”). The plain words „mail” / „kontakt” stay: „mail.kovacskati@gmail.com” and
+// „kontakt@vila.hr” are real mailboxes.
+const EMAIL_LABEL_PREFIX = /^(?:e[-‐‑]?mail|e[-‐‑]?po[sš]ta|mailto)(?:[:.\s_-]*)(?=[a-z0-9])/iu;
+
+/** The address with a glued label prefix cut off („e-mailinfo@x.hu” → „info@x.hu”); anything else unchanged. */
+export function stripEmailLabel(addr: string): string {
+  const t = addr.trim();
+  const cut = t.replace(EMAIL_LABEL_PREFIX, "");
+  return cut !== t && isValidEmail(cut) ? cut : t;
+}
+
+/** True when the address still starts with a label word — the send gate holds it. */
+export function emailLabelSuspect(addr: string | null | undefined): boolean {
+  return typeof addr === "string" && EMAIL_LABEL_PREFIX.test(addr.trim());
+}
+
+const ADDRESS_RUN = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/giu;
+
+/** Every address-shaped run in a text, lowercased, glued labels cut off — the scrapers' one reader. */
+export function addressesIn(text: string): string[] {
+  return [...text.matchAll(ADDRESS_RUN)].map((m) => stripEmailLabel(m[0].toLowerCase()));
+}
+
 /**
  * The address inside a raw `mailto:` target: percent-decoded (a malformed escape is
  * read as-is), then reduced to the first address-shaped run, so a label glued in
@@ -38,7 +67,8 @@ export function mailtoAddress(target: string): string | undefined {
   } catch {
     // keep the raw target
   }
-  return /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.exec(decoded)?.[0].toLowerCase();
+  const a = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.exec(decoded)?.[0].toLowerCase();
+  return a ? stripEmailLabel(a) : undefined;
 }
 
 /**
@@ -116,7 +146,8 @@ export function leadEmails(raw: EmailRaw | null | undefined): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   for (const v of [raw?.email, ...(raw?.otherEmails ?? [])]) {
-    const t = typeof v === "string" ? v.trim() : "";
+    // A stored address with a glued label (scraped before the rule) reads without it.
+    const t = typeof v === "string" ? stripEmailLabel(v) : "";
     const k = recipientKey(t);
     if (!t || seen.has(k)) continue;
     seen.add(k);

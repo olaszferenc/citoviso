@@ -118,6 +118,20 @@ try {
     ok(cold?.to === "tulaj@gmail.com", "hideg sáv: a másolat a Gmailre megy, a Zoho (citoviso.com) címre nem", String(cold?.to));
     ok(warm?.to === "masolat@citoviso.com, tulaj@gmail.com", "nem hideg sáv: mindkét címre", String(warm?.to));
   }
+  {
+    // 11-30 (coordinator): the SENT letter's links carry the channel letter (openVia.ts `?e`, the follow-up `?f`,
+    // the preview host `/?e`) — the copy must still mark every one of them, or the owner's open is the lead's visit.
+    const tagged = {
+      ...leadMail,
+      text: `Terv: https://citoviso.com/p/napfeny-villa/${TOK}?e. Előnézet: https://napfeny-villa.citoviso.com/?e — újra: https://citoviso.com/p/${TOK}?f`,
+      html: `<a href="https://citoviso.com/p/napfeny-villa/${TOK}?e">terv</a> <a href="https://napfeny-villa.citoviso.com/?e">előnézet</a> <img src="https://citoviso.com/p/${TOK}/kep.jpg"> <a href="https://citoviso.com/p/napfeny-villa/${TOK}/unsubscribe">le</a>`,
+    };
+    const c = pilotOwnViewCopy(tagged);
+    const both = `${c?.text ?? ""} ${c?.html ?? ""}`;
+    ok(!/\?[esmwfb](?![A-Za-z0-9_=&%-])/.test(both.replace(/\/unsubscribe/g, "")) && (both.match(/sajat=1/g) ?? []).length === 6,
+      "csatorna-jeles linkek (?e, ?f, a bare előnézet /?e) és a levél képe is jelölt a másolatban", both);
+    ok(Boolean(c?.html?.includes(`${TOK}/unsubscribe"`)), "csatorna-jeles levélben is érintetlen a leiratkozó link");
+  }
   ok(pilotOwnViewCopy({ ...leadMail, text: "számla", html: "<p>számla</p>" }) === null, "követett link nélkül nincs külön másolat (marad a Bcc)");
   await getEmailSender().send(leadMail);
   const emls = await readdir(path.join(work, "outbox")).catch(() => [] as string[]);

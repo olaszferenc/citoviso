@@ -510,6 +510,9 @@ function dimPanel(d: ReportData, lang: string): string {
     `<div class="tblwrap"><table class="rp-tbl"><thead><tr><th>${esc(DIM_LABEL(lang)[d.dim])}</th><th class="num">${esc(T(lang, "Kiküldve"))}</th><th class="num">${esc(T(lang, "Levelet megnyitotta"))}</th><th class="num">${esc(T(lang, "Megnyitva"))}</th><th class="num">${esc(T(lang, "Elmélyült"))}</th><th class="num">${esc(T(lang, "Próba"))}</th><th class="num">${esc(T(lang, "Rendelés"))}</th><th class="num">${esc(T(lang, "Fizetve"))}</th></tr></thead>` +
     `<tbody>${row(T(lang, "ÖSSZES"), d.counts, true)}${d.dims.map((r) => row(dimValueLabel(d.dim, r.key, lang), r.counts)).join("")}</tbody></table></div>` +
     `<p class="mut small rp-note">${esc(T(lang, "A tölcsér sosem lép vissza: a szám azt jelenti, hogy a lead LEGALÁBB eddig eljutott."))}</p>` +
+    (d.counts.openedUncertain
+      ? `<p class="mut small rp-note">${esc(T(lang, "Bizonytalan, nem számít megnyitásnak: {n} lead mock-nézése a tulaj Gmail-másolatából jöhetett (2026-11-09 és 11-30 között a másolat linkje nem volt saját nézésnek jelölve; Android + Chrome a Gmail-appból). A régebbi számok a tulaj nézéseit is tartalmazhatják.", { n: d.counts.openedUncertain }))}</p>`
+      : "") +
     `<p class="mut small rp-note">${esc(T(lang, "„Levelet megnyitotta”: a mért levelek közül hányat nyitott meg egy ember (a levél képe letöltődött), csak e-mailnél. A „Megnyitva” a mock megnyitása. Képblokkoló levelezőnél a levél-megnyitás nem látszik, ezért alulszámol."))}</p></div>`
   );
 }

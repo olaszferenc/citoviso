@@ -1,0 +1,72 @@
+// Two rules of 2026-11-30 (coordinator), proved without DB or network:
+//   ① a label glued in front of an address („e-mailaranyoroszlanpanzio@invitel.hu” went out live)
+//      is cut by every extractor and by the stored-address read; the send gate holds what still
+//      starts with one; real mailboxes („mail.x@”, „kontakt@”, „emma@”) stay;
+//   ② the owner's copy of a letter: every link — the channel-tagged ones too — is own-view marked,
+//      and a stored visit of the unmarked window with the owner's profile is uncertain, never an open.
+//
+//   npx tsx scripts/email-label-check.mts
+import { readFileSync } from "node:fs";
+import { addressesIn, emailLabelSuspect, leadEmails, mailtoAddress, stripEmailLabel } from "../src/email/leadEmails.js";
+import { extractEmails } from "../src/scraper/website.js";
+import { domEmail } from "../src/scraper/sources/portals/extract.js";
+import { markOwnViewLinks } from "../src/console/prospectPath.js";
+import { OWN_COPY_MARKED_FROM, ownCopySuspect } from "../src/outreach/ownCopyViews.js";
+
+let failures = 0;
+const check = (label: string, pass: boolean, detail?: unknown): void => {
+  if (!pass) failures++;
+  console.log(`  ${pass ? "✓" : "✗"} ${label}${pass || detail === undefined ? "" : ` — ${JSON.stringify(detail)}`}`);
+};
+
+console.log("① címke a cím elején");
+const glued = [
+  ["e-mailaranyoroszlanpanzio@invitel.hu", "aranyoroszlanpanzio@invitel.hu"],
+  ["E-mailinfo@szucspihenohaz.hu", "info@szucspihenohaz.hu"],
+  ["emailfoldesikriszta6@gmail.com", "foldesikriszta6@gmail.com"],
+  ["mailtoreichelhausen.vendeghaz@gmail.com", "reichelhausen.vendeghaz@gmail.com"],
+  ["e-postainfo@vila.hr", "info@vila.hr"],
+  ["e-poštainfo@vila.hr", "info@vila.hr"],
+  ["email:info@x.hu", "info@x.hu"],
+] as const;
+for (const [inp, want] of glued) check(`${inp} → ${want}`, stripEmailLabel(inp) === want, stripEmailLabel(inp));
+for (const real of ["mail.kovacskati@gmail.com", "mailbox.mihalik@gmail.com", "kontakt@vila.hr", "emma@panzio.hu", "info@x.hu", "email@x.hu"]) {
+  check(`valódi cím marad: ${real}`, stripEmailLabel(real) === real && !emailLabelSuspect(real), stripEmailLabel(real));
+}
+check("szövegből (portál-adatlap) a címke nélkül", JSON.stringify(addressesIn("Telefon: +36 30 1234567 E-mailaranyoroszlanpanzio@invitel.hu")) === JSON.stringify(["aranyoroszlanpanzio@invitel.hu"]), addressesIn("E-mailaranyoroszlanpanzio@invitel.hu"));
+check("honlap-kinyerő (extractEmails) a címke nélkül", extractEmails("<p>E-mailinfo@szucspihenohaz.hu</p>").includes("info@szucspihenohaz.hu") && !extractEmails("<p>E-mailinfo@szucspihenohaz.hu</p>").some((e) => e.startsWith("e-mail")));
+check("portál DOM-kinyerő (domEmail) a címke nélkül", domEmail("<div></div>", "E-mailaranyoroszlanpanzio@invitel.hu") === "aranyoroszlanpanzio@invitel.hu", domEmail("", "E-mailaranyoroszlanpanzio@invitel.hu"));
+check("mailto-cél a címke nélkül", mailtoAddress("e-mail%3Ainfo%40x.hu") === "info@x.hu", mailtoAddress("e-mail%3Ainfo%40x.hu"));
+check("tárolt cím olvasása (leadEmails) a címke nélkül", leadEmails({ email: "e-mailinfo@x.hu", otherEmails: ["emailb@y.hu"] }).join(",") === "info@x.hu,b@y.hu", leadEmails({ email: "e-mailinfo@x.hu" }));
+check("a kapu a még címkés címet gyanúsnak jelöli", emailLabelSuspect("e-mailaranyoroszlanpanzio@invitel.hu") && !emailLabelSuspect(null));
+{
+  const ad = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
+  const sb = readFileSync(new URL("../src/outreach/sendBatch.ts", import.meta.url), "utf8");
+  const od = readFileSync(new URL("./outreach-dispatch.mts", import.meta.url), "utf8");
+  check("bekötés: a kiküldő tartja, a levélküldő kihagyja a gyanús címet, a karbantartás javítja a tároltat",
+    /if \(emailLabelSuspect\(rcpt\.contactEmail\)\)/.test(ad) && /if \(emailLabelSuspect\(p\.contactEmail\)\)/.test(sb) && /await repairLabelledEmails\(\)/.test(od));
+}
+
+console.log("② a tulaj másolata");
+const TOK = "zk5fv80Z4mMGN6gbQCp45XgU";
+const body = `https://citoviso.com/p/napfeny/${TOK}?e https://napfeny.citoviso.com/?e https://citoviso.com/p/${TOK}?f https://citoviso.com/p/${TOK}/kep.jpg https://citoviso.com/p/${TOK}/unsubscribe`;
+const marked = markOwnViewLinks(body);
+check("minden csatorna-jeles oldal-link és a kép jelölt, a leiratkozó nem", (marked.match(/\?sajat=1/g) ?? []).length === 4 && !/\?[efsmwb](\s|$)/.test(marked) && marked.includes(`${TOK}/unsubscribe`), marked);
+const sent = new Date("2026-11-27T08:00:00Z");
+const owner = { os: "Android", browser: "Chrome", referrer_host: "com.google.android.gm", open_via: "email", started_at: new Date("2026-11-27T08:10:00Z") };
+check("a javítatlan ablak tulaj-profilú nézése bizonytalan", ownCopySuspect(owner, sent));
+check("más eszköz (iOS Safari) nem bizonytalan", !ownCopySuspect({ ...owner, os: "iOS", browser: "Safari", referrer_host: null }, sent));
+check("a javítás utáni levél nézése a leadé", !ownCopySuspect(owner, new Date(OWN_COPY_MARKED_FROM.getTime() + 60_000)));
+check("SMS-ről jött nézés nem bizonytalan", !ownCopySuspect({ ...owner, open_via: "sms" }, sent));
+{
+  const cr = readFileSync(new URL("../src/outreach/coldRamp.ts", import.meta.url), "utf8");
+  const rd = readFileSync(new URL("../src/console/reportData.ts", import.meta.url), "utf8");
+  check("bekötés: a fék nélküle ítél, a riport külön számolja (nem megnyitás)",
+    /and not \$\{ownCopySuspectSql\(sql`p\.email_sent_at`\)\}/.test(cr) && /if \(ownCopySuspect\(/.test(rd) && /else if \(\(p\.ownCopyViews \?\? 0\) > 0\) openedUncertain\+\+/.test(rd));
+}
+
+if (failures) {
+  console.error(`\n⛔ email-label-check: ${failures} bukás.`);
+  process.exit(1);
+}
+console.log("\n✅ email-label-check: a címke lekerül a címről, a gyanús cím nem megy ki; a tulaj másolata nem a lead nézése.");

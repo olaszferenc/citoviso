@@ -8,6 +8,7 @@
 // sending domain). Default cap + inter-send delay are deliberately conservative;
 // the operator raises them consciously per run, not by default.
 
+import { emailLabelSuspect } from "../email/leadEmails.js";
 import { isClosedPlaceName } from "../scraper/closedPlace.js";
 import { buildDraftForProspect, composeBody, draftOfferPercent, type OutreachDraft } from "./draft.js";
 import { loadCopyOverride, withMailOverride } from "./copyOverride.js";
@@ -420,6 +421,9 @@ export async function sendOutreachMail(
   }
   if (!p.contactEmail) {
     return { ...base, outcome: { kind: "skipped", reason: "nincs contact_email a prospecten" } };
+  }
+  if (emailLabelSuspect(p.contactEmail)) {
+    return { ...base, outcome: { kind: "skipped", reason: `gyanús e-mail-cím: címke a cím elején (${p.contactEmail})` } };
   }
 
   // ADDRESS-level one-shot: the promise is "one cold mail per address", not "per

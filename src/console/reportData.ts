@@ -66,6 +66,7 @@ import { swr } from "./swrCache.js";
 import { partsIn, APP_TZ, addIsoDays, isoDayDiff, isoDayIn, midnightIn, todayIn } from "../text/zoneTime.js";
 import { countryConfig, countryConfigSync, countryOf } from "../country.js";
 import { tooSoonAfterSend } from "../outreach/emailOpen.js";
+import { ownCopySuspect } from "../outreach/ownCopyViews.js";
 import { BLIND_TRANSITIONS, TASK_AFTER_MIN_PARENT, TASK_AFTER_WAIT_DAYS } from "./conversionTree.js";
 import {
   EXIT_REASONS,
@@ -227,6 +228,8 @@ export interface OpenSourceRow {
 
 export interface ProspectFacts {
   readonly id: string;
+  /** Visits left out as possibly the owner opening his unmarked copy (ownCopyViews.ts); absent = 0. */
+  readonly ownCopyViews?: number;
   readonly leadId: string;
   readonly leadName: string;
   readonly segment: string;
@@ -313,6 +316,8 @@ export interface StageCounts {
   /** Of `mailSent`: Apple prefetch / bot fetches (informational, never opens). */
   readonly mailPrefetch: number;
   readonly mailBot: number;
+  /** Not opened, but a visit was left out as possibly the owner's own copy open (ownCopyViews.ts). */
+  readonly openedUncertain: number;
 }
 
 export interface TimeStats {
@@ -786,7 +791,7 @@ export async function loadProspectFacts(round: ReportRound = "first"): Promise<P
 
   const views = await db
     .selectFrom("mock_view")
-    .select(["id", "prospect_id", "started_at", "user_agent", "device", "open_via", "referrer_host"])
+    .select(["id", "prospect_id", "started_at", "user_agent", "device", "open_via", "referrer_host", "os", "browser"])
     .where("prospect_id", "in", ids)
     .orderBy("started_at", "asc")
     .execute();
@@ -825,12 +830,18 @@ export async function loadProspectFacts(round: ReportRound = "first"): Promise<P
   }
   const rowById = new Map(rows.map((r) => [r.id, r]));
   const viewsByProspect = new Map<string, Visit[]>();
+  const ownCopyByProspect = new Map<string, number>();
   for (const v of views) {
     // A bot-classified view (headless test, link scanner that passed the human gate) is
     // kept in the table but never counted — ADR-0108's rule, applied to the mock side too.
     const device = deviceOf(v);
     if (device === "bot") continue;
     if (!before(leadOfProspect.get(v.prospect_id) ?? "", toDate(v.started_at))) continue;
+    // Possibly the owner opening his unmarked copy (ownCopyViews.ts, 11-09..11-30): counted apart, never an open.
+    if (ownCopySuspect({ ...v, started_at: toDate(v.started_at)! }, emailSentOf.get(v.prospect_id) ?? null)) {
+      ownCopyByProspect.set(v.prospect_id, (ownCopyByProspect.get(v.prospect_id) ?? 0) + 1);
+      continue;
+    }
     const evs = eventsByView.get(v.id) ?? [];
     const r = rowById.get(v.prospect_id);
     const src = r
@@ -912,6 +923,7 @@ export async function loadProspectFacts(round: ReportRound = "first"): Promise<P
       replied: replied.has(r.id),
       ...tree,
       ...mailFactsOf(r, mail),
+      ownCopyViews: ownCopyByProspect.get(r.id) ?? 0,
     };
   });
 }
@@ -1262,6 +1274,7 @@ function stageCounts(ps: readonly ProspectFacts[]): StageCounts {
   let mailClickedUnseen = 0;
   let mailPrefetch = 0;
   let mailBot = 0;
+  let openedUncertain = 0;
   for (const p of ps) {
     if (p.mailTracked) {
       mailSent++;
@@ -1273,6 +1286,7 @@ function stageCounts(ps: readonly ProspectFacts[]): StageCounts {
       if (p.mailBot) mailBot++;
     }
     if (p.openedAt) opened++;
+    else if ((p.ownCopyViews ?? 0) > 0) openedUncertain++;
     if (p.deepAt) deep++;
     if (p.trialedAt) trialed++;
     if (p.orderedAt) ordered++;
@@ -1280,7 +1294,7 @@ function stageCounts(ps: readonly ProspectFacts[]): StageCounts {
     if (p.visits.length > 1) returned++;
     if (p.unsubscribedAt) unsub++;
   }
-  return { sent: ps.length, opened, deep, trialed, ordered, paid, returned, unsubscribed: unsub, mailSent, mailOpened, mailClicked, mailClickedUnseen, mailPrefetch, mailBot };
+  return { sent: ps.length, opened, deep, trialed, ordered, paid, returned, unsubscribed: unsub, mailSent, mailOpened, mailClicked, mailClickedUnseen, mailPrefetch, mailBot, openedUncertain };
 }
 
 const hours = (a: Date | null, b: Date | null): number | null => (a && b ? (b.getTime() - a.getTime()) / HOUR : null);

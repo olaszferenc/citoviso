@@ -30,7 +30,7 @@ import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL } from "./mockPhotoG
 import { MOCK_OWNER_APPROVED_SQL, ownerApprovalBlock, qaBlockReason, qaReviewState } from "./mockQaReview.js";
 import { dailyCapFor, outreachWindowBlocksIn } from "./countryOutreach.js";
 import { planChainPassed, secondPlanBlock, secondPlanOf } from "./secondPlan.js";
-import { leadEmails, outreachPrefill } from "../email/leadEmails.js";
+import { emailLabelSuspect, leadEmails, outreachPrefill } from "../email/leadEmails.js";
 import { sharedContactBlocks, twinAlreadyContacted } from "./sharedContactGate.js";
 import { isAllowlistedTestNumber } from "./sendOutreachSms.js";
 import { isTestLeadName, ownerTestPhoneExempt } from "./ownerTestPhone.js";
@@ -668,6 +668,11 @@ async function dispatchOne(
   const rcpt = await dispatchRecipient(leadId, artifactId);
   if (rcpt.ambiguous) {
     return { status: "held", note: "több e-mail-cím — a lead lapján válaszd ki, kinek menjen, majd küldd kézzel vagy tedd újra sorba" };
+  }
+  // A label glued in front of the address (11-30, „e-mailaranyoroszlanpanzio@…”): the repair step
+  // (repairLabelledEmails) fixes what it can; whatever still reads like one is not mailed.
+  if (emailLabelSuspect(rcpt.contactEmail)) {
+    return { status: "held", note: `gyanús e-mail-cím: címke a cím elején (${rcpt.contactEmail})` };
   }
   // A phone that also belongs to ANOTHER lodging means the whole contact set is suspect, not only
   // the mobile pair (owner 2026-11-09, Benó Balatongyörök ↔ BeNo Kőröshegy: the pair was held on

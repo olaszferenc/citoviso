@@ -44,6 +44,7 @@ import {
 } from "../src/outreach/autoDispatch.js";
 import { sql } from "kysely";
 import { parseColdRamp, tickAllowance } from "../src/outreach/coldRamp.js";
+import { repairLabelledEmails } from "../src/scraper/emailLabelRepair.js";
 import { budapestIsoDay } from "../src/text/budapestTime.js";
 
 const args = process.argv.slice(2);
@@ -115,6 +116,11 @@ async function main(): Promise<void> {
       // A plan that cannot carry the lead's photos goes back to the chain's main plan (HR approval chain 11-27) —
       // SQL only, before the refresh, so the refresh and the gate do not spend time on it.
       // ⑭ a lead without an e-mail address leaves the chain (and comes back once it has one) — SQL only, first
+      // An address a label got glued to („e-mailinfo@…”, 11-30) is repaired before anything reads it — SQL only.
+      {
+        const lr = await repairLabelledEmails();
+        if (lr.leads || lr.prospects) console.log(`címkés e-mail-címek javítva: ${JSON.stringify(lr)}`);
+      }
       {
         const ne = await syncNoEmailHolds();
         if (ne.held || ne.released) console.log(`e-mail nélküli sorok: ${JSON.stringify(ne)}`);
