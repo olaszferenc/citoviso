@@ -24,7 +24,11 @@ LAND_LOCK_PID=""
 
 land_lock_release() {
   if [ -n "$LAND_LOCK_PID" ]; then
-    : >"$LAND_LOCK_FILE.holder" 2>/dev/null || true
+    # Only the land that HOLDS the lock may clear the holder record. A land killed while still
+    # waiting used to empty it here — the real holder's pre-push then found no holder, refused its
+    # push 3× („a mainre CSAK a gépszintű land-soron át”) and the land died as „main moved” (2026-11-30).
+    if [ "${LAND_LOCK_HELD:-0}" = 1 ]; then : >"$LAND_LOCK_FILE.holder" 2>/dev/null || true; fi
+    LAND_LOCK_HELD=0
     kill "$LAND_LOCK_PID" 2>/dev/null || true
     wait "$LAND_LOCK_PID" 2>/dev/null || true
     LAND_LOCK_PID=""
@@ -63,6 +67,7 @@ land_lock_acquire() {
     ticks=$((ticks + 1))
   done
   rm -f "$ready"
+  LAND_LOCK_HELD=1
   printf '%s · PID %s · %s óta\n' "$root" "$$" "$(date '+%F %T')" >"$LAND_LOCK_FILE.holder"
   echo "🔒 land-sor: zár megszerezve ($((ticks / 5)) s várakozás után) — $LAND_LOCK_FILE"
 }
