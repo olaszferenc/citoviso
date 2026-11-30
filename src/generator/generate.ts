@@ -411,6 +411,9 @@ export function attributedRating(m: {
   return { rating: m.rating, ...(m.userRatingCount != null ? { userRatingCount: m.userRatingCount } : {}) };
 }
 
+/** One deadline for the photo-liveness probe of a read-only caller (source pack, lead page). */
+const READONLY_PROBE_MS = 20_000;
+
 /**
  * The rating the Magellan scout read off the place's own Maps card (ADR-0336, Q2) —
  * the fallback when Places gave no attributable number. Only a sane reading counts.
@@ -572,7 +575,20 @@ export async function resolveGatedPhotos(
   // A sorrend is szándékos: ez a szűrés a FIZETŐS vision-pontozás ELŐTT fut, tehát nem
   // fizetünk azért, hogy egy nem létező képet osztályozzunk.
   if (opts.checkLiveness !== false) {
-    const live = await dropDeadPhotos(photos);
+    // A read-only caller (source pack, lead page: policy ≠ "auto") gets ONE deadline for the whole probe
+    // (2026-11-30: two HR leads whose photo hosts do not answer the live server — every photo 8 s + retry,
+    // one host at a time — never produced a source pack within the chain's 60 s). A probe that runs out is
+    // a transient answer, and a transient answer keeps the photo (the rule above); generation is unchanged.
+    const probe = dropDeadPhotos(photos);
+    const live =
+      policy === "auto"
+        ? await probe
+        : await Promise.race([
+            probe,
+            new Promise<Awaited<typeof probe>>((r) =>
+              setTimeout(() => r({ kept: photos, dropped: [] }), READONLY_PROBE_MS).unref(),
+            ),
+          ]);
     if (live.dropped.length) {
       for (const d of live.dropped) {
         console.log(`  ⛔ halott fotó, kihagyva a lapról: ${d.photo.url} — ${d.reason}`);
@@ -582,7 +598,9 @@ export async function resolveGatedPhotos(
     photos = live.kept;
   }
   // A régi (képminőség előtti) cache-sorok utólagos levonása — ingyen, AI nélkül.
-  await healthAdjustCachedScores(photos.map((p) => p.url)).catch(() => undefined);
+  // Generation only: it downloads every scored photo once more, one at a time (15 s each) — a read-only caller
+  // reads the stored verdicts as they are, and the next generation does the adjustment.
+  if (policy === "auto") await healthAdjustCachedScores(photos.map((p) => p.url)).catch(() => undefined);
   // Live (paid) scoring only for the generation (ADR-0413); every other caller — lead page,
   // source pack, Places button — reads the verdicts already bought.
   const heroScores = await (policy === "auto"

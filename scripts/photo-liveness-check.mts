@@ -153,7 +153,7 @@ check(
 );
 // piros iker ④-hez: a sorrend-állítás a visszarontott forráson bukjon
 const swapped = src.slice(0, gatePos) + src.slice(gatePos).replace(
-  /const live = await dropDeadPhotos\(photos\);[\s\S]*?photos = live\.kept;\n/,
+  /const (?:live = await|probe =) dropDeadPhotos\(photos\);[\s\S]*?photos = live\.kept;\n/,
   "",
 );
 check(
