@@ -33,11 +33,14 @@
    - Ilyenkor `STOP.json` íródik, és a lánc riasztója (`riaszt.py`) szól a koordinátornak.
    - Automatikus újrapróba: kihívás után 12 óra, és minden ismétlés duplázza (legfeljebb 1 hét). Kijelentkezés után 2 óra, és egy automatikus újrabelépés; ha az bukik, riasztás.
    - Megkerülés nincs.
-6. **Sorrend.**
+6. **Szűrő és sorrend.**
+   - **Csak e-mail-címes lead kerül sorra.** E-mail-cím a `raw.email` vagy bármelyik `raw.otherEmails`, ugyanaz, amiből a kiküldés dolgozik. Tulaj, 2026-11-30: „google képes keresés: csak ott ahol van email cím! egyébként felesleges”.
+     - E-mail nélküli lead akkor se kerül sorra, ha van terve vagy kiküldési sora.
+     - Aki később kap e-mailt, a következő újratervezéskor (6 óránként) sorra kerül.
+     - Mérve 11-30: a sor 30 403 helyett 6 123 lead.
    - (1) Akinek tartott kiküldési sora van: a gépi kapu vagy a jóváhagyás előtt áll.
    - (2) Akinek élő terve van.
    - (3) Terv nélküli e-mailes lead.
-   - (4) Az összes többi.
    - Szakaszon belül HR és HU (minden nyitott piac) váltakozva, no_site előbb, a legkevesebb saját képű elöl.
    - Egyszer olvasott kártya 90 napig nem nyílik újra; a hibás olvasást legfeljebb háromszor próbálja.
 7. **Lánc-bekötés.** Csak új fájlok és egy saját cron-sor (`*/20`, saját zár, memória-őr, STOP-fájl). Az élő lánc egyetlen fájlja sem változik. `atallas-galeria.sh check|go|rollback`.
