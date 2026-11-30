@@ -1,5 +1,5 @@
 {
-  "note": "Mock-only illustration photos (clean; the mock prints one sample note under the gallery). A hero ONLY as the base hero's landscape (ADR-XXXX: „MINTA”-marked, moving, no own photo and no town picture). NEVER on a live/tenant site (src/engine/stock.ts gates). `retired`: fingerprints of replaced files, still refused by the tenant uploader. Built by scripts/stock-build.mts.",
+  "note": "Mock-only illustration photos (clean; the mock prints one sample note under the gallery). A hero ONLY as the base hero's landscape (ADR-0519: „MINTA”-marked, moving, no own photo and no town picture). NEVER on a live/tenant site (src/engine/stock.ts gates). `retired`: fingerprints of replaced files, still refused by the tenant uploader. Built by scripts/stock-build.mts.",
   "builtAt": "2026-11-29",
   "images": [
     {

@@ -57,7 +57,7 @@ export async function townPhotosForMock(input: {
   }
   if (!set || !isCurrentPick(set)) return null;
   // No good picture of the town, but its STYLE is known (sea coast, mountains…): the base hero's landscape reads it
-  // (stock.landscapeCategory, owner 2026-11-29 „ha nincs jó település kép legyen valami alap hero”, ADR-XXXX).
+  // (stock.landscapeCategory, owner 2026-11-29 „ha nincs jó település kép legyen valami alap hero”, ADR-0519).
   if (!set.heroes.length && !set.gallery.length) return { hero: null, gallery: [], style: set.style };
   // THE LETTERING RULE ON THE TOWN'S PICTURES TOO (11-29, Villa Naranca: „Samsung 64 MP Camera · Marko Galić” on two
   // Wikimedia pictures, the gallery's first large photo): a picture with a camera watermark or painted labels

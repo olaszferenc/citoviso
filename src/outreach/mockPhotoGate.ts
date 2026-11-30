@@ -165,7 +165,7 @@ export const MOCK_TOWN_PICK_OK_SQL = sql<boolean>`(
       and jsonb_typeof(a.inputs->'siteData'->'photos') = 'array' and jsonb_array_length(a.inputs->'siteData'->'photos') >= 1
       and a.inputs->'siteData'->'townGallery'->0->'pick'->>'version' = ${String(TOWN_PICK_VERSION)}
       and a.inputs->'siteData'->'townGallery'->0->'pick'->>'threshold' = ${TOWN_PICK_THRESHOLD})
-    -- THE BASE HERO (owner 2026-11-29 „ha nincs jó település kép legyen valami alap hero”, ADR-XXXX): no own photo, no town
+    -- THE BASE HERO (owner 2026-11-29 „ha nincs jó település kép legyen valami alap hero”, ADR-0519): no own photo, no town
     -- picture — a „MINTA”-marked, moving library landscape opens the page (render.withBaseHero; the render gate checks both);
     -- the town's local pictures may fill its gallery (such towns have some but no hero: all 25 towns of the 11-29 sample)
     -- — only a plan that walked the whole ladder (inputs.baseHero: the town was tried; generateEngine / refreshMock)

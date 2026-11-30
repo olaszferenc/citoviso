@@ -124,7 +124,7 @@ const cats = new Set(lib.map((e) => e.category));
 for (const c of ["bedroom-rustic", "bedroom-modern", "bathroom", "kitchen", "living", "terrace", "breakfast", "landscape-balaton", "landscape-hills", "landscape-plain", "landscape-village", "landscape-coast", "landscape-mountain"])
   check(`kategória megvan: ${c}`, cats.has(c as never));
 const manifest = JSON.parse(readFileSync("public/assets/stock/manifest.json", "utf8")).images as { file: string; author: string | null; license: string; sourceUrl: string; bytes: number }[];
-// Pexels, or (ADR-XXXX, the base-hero landscapes) Wikimedia Commons — CC0 / public domain only, with the file page
+// Pexels, or (ADR-0519, the base-hero landscapes) Wikimedia Commons — CC0 / public domain only, with the file page
 check("minden képnek van szerzője, licence és forrás-URL-je (Pexels, vagy Commons csak CC0 / közkincs)", manifest.every((e) => e.author && e.license && (e.sourceUrl.startsWith("https://images.pexels.com/")
   || (e.sourceUrl.startsWith("https://upload.wikimedia.org/") && /^(CC0|Public domain)/i.test(e.license) && /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/.test((e as { pageUrl?: string }).pageUrl ?? "")))));
 check("minden kép ≤ 260 KB", manifest.every((e) => e.bytes <= 260_000), manifest.filter((e) => e.bytes > 260_000).map((e) => e.file));
@@ -185,7 +185,7 @@ console.log("⑤ own photos lead the gallery (galleryOrder templates)");
   check("wordmark-grow: a még nem látott saját kép a galéria elején, előbb mint az illusztráció", unseen >= 0 && firstStock > unseen, { unseen, firstStock });
 }
 
-console.log("⑥ no own photo, no town picture → the BASE HERO (owner 2026-11-29, ADR-XXXX): a landscape of the kind, „MINTA”, no empty about frame");
+console.log("⑥ no own photo, no town picture → the BASE HERO (owner 2026-11-29, ADR-0519): a landscape of the kind, „MINTA”, no empty about frame");
 {
   const html = renderSite(recipe("wordmark-grow"), lead(0), { phase: "mock" });
   check("alap hős: a nyitókép a táj könyvtári képe (Köveskál → dombvidék), MINTA-jelöléssel", /data-cit-hero-img data-cit-sample="1" src="\/assets\/stock\/landscape-hills\//.test(html));
@@ -193,7 +193,7 @@ console.log("⑥ no own photo, no town picture → the BASE HERO (owner 2026-11-
   check("a név a heróban", /<h1[^>]*>[\s\S]{0,200}Nyugalom Vendégház/.test(html));
   check("nincs „rólunk” kép: az alap hős csak nyitókép (nem kerül más képhelyre)", !/class="w-fig"[^>]*>[\s\S]{0,200}\/assets\/stock\/landscape-/.test(html));
   check("a szobakártya hálószoba-illusztrációt visel", /alt="Illusztráció — [^"]+"[^>]*>|src="\/assets\/stock\/bedroom-/.test(html));
-  // ADR-XXXX ⑦ (blind run 11-29: 5 pictures on such a page): it fills like a town page — MINTA gallery, the landscape not again
+  // ADR-0519 ⑦ (blind run 11-29: 5 pictures on such a page): it fills like a town page — MINTA gallery, the landscape not again
   const gal = /data-cit-module="gallery"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
   check("az alap hősös lap településlapként töltődik: MINTA-illusztrációk a galériában, a táj nincs köztük", /\/assets\/stock\//.test(gal) && !/\/assets\/stock\/landscape-/.test(gal));
   check("egyetlen üres ikonos képkeret sincs a lapon (cit-fill)", !html.includes('class="cit-fill"'), (html.match(/class="cit-fill" role="img" aria-label="[^"]*"/g) ?? []).slice(0, 3));

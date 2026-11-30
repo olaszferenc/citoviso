@@ -131,7 +131,7 @@ const phantomMain = await plan(phantom, { template: "wordmark-grow", photos: 0 }
 await row(phantom, phantomMain);
 const shows = await lead("Mutatós Vila", cc2, { placesPhotos: 0, portalPhotos: 3, websiteImages: 10 });
 const showsMain = await plan(shows, { template: "parallax", photos: 6 });
-// Since the BASE HERO (ADR-XXXX, 11-29) a photo-less, town-less plan passes the photo rule ONLY with inputs.baseHero — the
+// Since the BASE HERO (ADR-0519, 11-29) a photo-less, town-less plan passes the photo rule ONLY with inputs.baseHero — the
 // mark of a plan that walked the whole ladder; this one never tried the town route (the lead was counted „≥5” at plan time).
 const ownCount = async (leadId: string) =>
   Number((await db.selectFrom("lead as l").select(sql<number>`${LEAD_OWN_PHOTOS_SQL}`.as("n")).where("l.id", "=", leadId).executeTakeFirst())?.n ?? -1);

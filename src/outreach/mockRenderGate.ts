@@ -480,7 +480,7 @@ async function townJudgeBytes(url: string, pageBytes: Buffer): Promise<Buffer> {
  */
 /**
  * The cover picture: the top slot (header#top or the page's first 10 px) — or, only for a library picture (the base hero,
- * ADR-XXXX), the element marked as the cover (data-cit-hero-img): wordmark-grow's cover sits below its top bar (y ≈ 47,
+ * ADR-0519), the element marked as the cover (data-cit-hero-img): wordmark-grow's cover sits below its top bar (y ≈ 47,
  * module „page”), and the blind run 11-29 failed every wordmark base-hero page as a sample „in the opening”.
  */
 function coverUrlOf(slots: readonly { readonly u: string; readonly y: number; readonly mod: string; readonly cover?: boolean }[]): string | undefined {
@@ -851,7 +851,7 @@ export async function auditMockFile(
       else if (!tv.ok) findings.push({ code: "subject", detail: `a település-nyitókép elbukik a szabályon (${tv.reason}): ${fileOf(heroUrl)}`, url: heroUrl });
       else if (await townPictureShowsPerson(heroUrl, heroBytes)) findings.push({ code: "subject", detail: `a település-nyitókép fő tárgya ember: ${fileOf(heroUrl)}`, url: heroUrl });
     } else if (heroUrl && stockUrl(heroUrl)) {
-      // THE BASE HERO (owner 2026-11-29, ADR-XXXX): a library landscape may open a page with no own photo and no town
+      // THE BASE HERO (owner 2026-11-29, ADR-0519): a library landscape may open a page with no own photo and no town
       // picture — „MINTA”-marked on the cover and moving (the still-hero rule above). Unmarked → never.
       const heroSlot = slots.find((sl) => sl.u === heroUrl && (sl.mod === "header#top" || sl.y < 10 || sl.cover));
       if (!heroSlot?.sample) findings.push({ code: "stock", detail: `jelöletlen mintakép a nyitóképen („MINTA” nélkül): ${fileOf(heroUrl)}`, url: heroUrl });

@@ -70,7 +70,7 @@ export async function withDepthArm(
     const rotations = await leadPhotoRotations(o.leadId);
     const mapOf = (url: string, turnOf: string) =>
       ensureDepthMap(url, async () => {
-        // the base hero (stock.stockBaseHero, ADR-XXXX): the library's own file on disk
+        // the base hero (stock.stockBaseHero, ADR-0519): the library's own file on disk
         if (stockUrl(url)) return readFile(path.resolve(process.cwd(), "public", url.slice(url.indexOf(STOCK_PREFIX) + 1))).catch(() => null);
         const got = await fetchPhoto(url);
         if (!got.ok || !got.body) return null;

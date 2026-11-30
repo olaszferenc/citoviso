@@ -165,7 +165,7 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
     const accent = await accentFromPhotoUrls((siteData.photos ?? []).map((p) => p.url)).catch(() => null);
     if (accent) siteData = { ...siteData, palette: { accent } };
   }
-  // The base-hero mark (ADR-XXXX, generateEngine inputs.baseHero): kept while the plan still has neither an own photo nor a
+  // The base-hero mark (ADR-0519, generateEngine inputs.baseHero): kept while the plan still has neither an own photo nor a
   // town picture and it carried the mark or walked the dead-photo ladder here (the town was tried above); else it drops.
   const sdNow = siteData as SiteData & { townPhoto?: unknown };
   const baseHeroMark = (siteData.photos?.length ?? 0) === 0 && !sdNow.townPhoto && (inputs.baseHero === true || (Array.isArray(inputs.deadPhotos) && inputs.deadPhotos.length > 0)) ? true : undefined;
@@ -272,7 +272,7 @@ const PAIR_REPICK_DUE_SQL = sql<boolean>`exists (select 1 from mock_artifact b
  * Which waiting plans the refresh may take, by their photos (alias `a` = mock_artifact, `l` = its lead): enough own photos,
  * or a town picture (qafix7) — and since 11-29 night also a plan with a DEAD photo (inputs.deadPhotos: its re-render
  * walks the ladder — the next live own photo, the town's pictures, the base hero; before, a few-photo plan whose
- * photos died was never taken) and a BASE-HERO plan (inputs.baseHero, ADR-XXXX: a stamp bump must not strand it).
+ * photos died was never taken) and a BASE-HERO plan (inputs.baseHero, ADR-0519: a stamp bump must not strand it).
  */
 export const REFRESHABLE_PHOTO_SQL = sql<boolean>`(${LEAD_OWN_PHOTOS_SQL} >= ${LEAD_MIN_OWN_PHOTOS_SQL}
   or a.inputs->'siteData'->'townPhoto' is not null

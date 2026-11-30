@@ -966,7 +966,7 @@ export function renderedHeroUrl(data: SiteData): string | undefined {
 }
 
 /**
- * THE BASE HERO (owner 2026-11-29, ADR-XXXX): no own photo and no town picture on the page → a landscape of the lead's
+ * THE BASE HERO (owner 2026-11-29, ADR-0519): no own photo and no town picture on the page → a landscape of the lead's
  * kind from the stock library opens it (stock.stockBaseHero: „MINTA”-marked, moving, no other slot). Mock phase only;
  * the typographic hero over the faded backdrop stays for a page whose library has no landscape at all.
  */
@@ -1088,7 +1088,7 @@ function withSampleMarks(html: string, data: SiteData): string {
     marked++;
     return `<img${pre} data-cit-sample="1" src="${src}"`;
   });
-  // A CSS-background cover with a library picture (the base hero on the Parallax, ADR-XXXX) carries the mark itself.
+  // A CSS-background cover with a library picture (the base hero on the Parallax, ADR-0519) carries the mark itself.
   const outBg = out.replace(/<(header|section|div)\b([^>]*?)\sstyle="background-image:url\('([^']+)'\)/g, (m, tag: string, pre: string, u: string) => {
     if (/data-cit-sample/.test(pre) || !stockUrl(u.replace(/&amp;/g, "&")) || (backdrop != null && u.endsWith(backdrop))) return m;
     marked++;

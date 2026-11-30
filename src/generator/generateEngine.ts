@@ -777,7 +777,7 @@ async function generateEngineMockInner(
   // watermarked regional landscape) needs no photo. Every other template's hero IS a photo.
   // With a town photo (ADR-0436) the lead is no longer photo-less for the template: its hero is
   // the town, so the curator's pick stands.
-  // THE BASE HERO (owner 2026-11-29 „ha nincs jó település kép legyen valami alap hero”, ADR-XXXX): no own photo and no town
+  // THE BASE HERO (owner 2026-11-29 „ha nincs jó település kép legyen valami alap hero”, ADR-0519): no own photo and no town
   // picture → a landscape of the lead's kind from the stock library opens the page (render.withBaseHero), so every
   // template can carry it and the offer gets its two plans; the typographic Névből növő only without any landscape.
   const baseHero = !opts.archetype && photos.length === 0 && !townPhoto && hasBaseHeroLibrary();
@@ -921,7 +921,7 @@ async function generateEngineMockInner(
       // bump alone marks every older mock for the refresh (mockPhotoGate MOCK_CURRENT_GENERATOR_SQL) — no
       // deploy-time constant needed.
       terhatasAt: MOCK_HEROFIX_STAMP,
-      // THE BASE HERO (ADR-XXXX): the plan went down the whole ladder (no own photo, the town tried, no town picture) — the
+      // THE BASE HERO (ADR-0519): the plan went down the whole ladder (no own photo, the town tried, no town picture) — the
       // photo rule's base-hero branch reads this mark (mockPhotoGate.MOCK_TOWN_PICK_OK_SQL), so a photo-less plan that
       // never tried the town route (a lead counted ≥5 at plan time) is re-planned, not sent with a library landscape.
       ...(baseHero ? { baseHero: true } : {}),

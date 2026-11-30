@@ -1,4 +1,4 @@
-## ADR-XXXX — Alap hős: ha nincs saját kép és jó településkép, a táj stock-képe nyit (MINTA, mozog)
+## ADR-0519 — Alap hős: ha nincs saját kép és jó településkép, a táj stock-képe nyit (MINTA, mozog)
 
 - **Dátum:** 2026-11-29
 - **Státusz:** elfogadva — tulaj, 2026-11-29 ~18:00, a koordinátoron át (`cit96bd8170`): „akkor ha nincs jó település kép legyen

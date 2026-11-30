@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-alap-hos-ha-nincs-jo-telepuleskep.md) — Alap hős: ha nincs saját kép és jó településkép, a táj stock-képe nyit (MINTA, mozog)
+- [ADR-0519](decisions/0519-alap-hos-ha-nincs-sajat-kep-es-jo-telepuleskep.md) — Alap hős: ha nincs saját kép és jó településkép, a táj stock-képe nyit (MINTA, mozog)
 - [ADR-0518](decisions/0518-lead-kepek-a-maps-kartya-teljes-galeriaja.md) — Lead-képek: a Maps-kártya teljes galériája bejelentkezett, tartós böngészőprofillal (az ADR-0509 „Elvetett: bejelentkezett böngésző” pontja visszavonva)
 - [ADR-0517](decisions/0517-telepuleskep-a-biro-a-vagott-nyitokepet-iteli-a.md) — Településkép: a bíró a VÁGOTT nyitóképet ítéli, a lap ugyanonnan vág
 - [ADR-0516](decisions/0516-a-places-nyitokep-is-mozog-a-cdn-cimebol.md) — A Places-nyitókép is mozog: a CDN-címéből mélységtérkép készül, a kulcsos API-hívás továbbra sem

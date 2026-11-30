@@ -50,7 +50,7 @@ const SELECTION: Record<string, readonly number[]> = {
 
 /**
  * Reviewed Wikimedia Commons files per category — CC0 / public domain only (no attribution owed; the manifest still keeps
- * author and page). Owner 2026-11-29 („Meg több ilyen általános stock kép”, ADR-XXXX): the base hero's landscapes per
+ * author and page). Owner 2026-11-29 („Meg több ilyen általános stock kép”, ADR-0519): the base hero's landscapes per
  * kind — sea coast and mountains (Croatia), Balaton, hills, plain, countryside — several each, so leads are spread.
  * Picked 2026-11-29: CC0 / PD search per kind, the local classifier's filter (no person, vehicle, lettering, dark
  * picture), then by eye on a contact sheet (a view of the land, no building close-up, no season extremes).
@@ -224,7 +224,7 @@ writeFileSync(
     {
       note:
         "Mock-only illustration photos (clean; the mock prints one sample note under the gallery). A hero ONLY as the " +
-        "base hero's landscape (ADR-XXXX: „MINTA”-marked, moving, no own photo and no town picture). " +
+        "base hero's landscape (ADR-0519: „MINTA”-marked, moving, no own photo and no town picture). " +
         "NEVER on a live/tenant site (src/engine/stock.ts gates). `retired`: fingerprints of replaced files, still " +
         "refused by the tenant uploader. Built by scripts/stock-build.mts.",
       builtAt: new Date().toISOString().slice(0, 10),

@@ -320,7 +320,7 @@ function withStockCards(d: SiteData, rooms: Room[]): Room[] {
  */
 export function galleryPhotos(d: SiteData): readonly Photo[] {
   const extra = d.stock?.gallery ?? [];
-  // the base hero (ADR-XXXX) opens the page only — never a gallery picture
+  // the base hero (ADR-0519) opens the page only — never a gallery picture
   const own = d.photos.some((p) => p.baseHero) ? d.photos.filter((p) => !p.baseHero) : d.photos;
   return extra.length ? [...own, ...extra] : own;
 }
@@ -381,7 +381,7 @@ export function allotPhotos(
     if (distinct.some((q) => q.url === p.url || sameFile(q) || isSamePicture(q.dhash, p.dhash))) continue;
     distinct.push(p);
   }
-  // the base hero (ADR-XXXX) is the one library picture that may open the page — never another slot
+  // the base hero (ADR-0519) is the one library picture that may open the page — never another slot
   const hero = distinct[0] ?? (d.photos[0]?.baseHero ? d.photos[0] : undefined);
   // The cards the page will show: the real rooms (render.ts roomsForMock) or, without any, the
   // sample cards moduleSections renders from the same data (sampleRooms is deterministic).

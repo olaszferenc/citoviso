@@ -10,7 +10,7 @@
 // prints one sample note under its gallery (render.ts withMockNotes) instead of a burned-in stamp.
 //
 // ⛔ THE HARD RULES (each enforced in code, guarded by scripts/stock-fill-check.mts):
-//   ① Stock goes ONLY into the gallery and onto room cards — and, since 2026-11-29 (owner, ADR-XXXX), the BASE HERO of a
+//   ① Stock goes ONLY into the gallery and onto room cards — and, since 2026-11-29 (owner, ADR-0519), the BASE HERO of a
 //      lead with no own photo and no good town picture (stockBaseHero: a landscape, „MINTA”-marked, moving). Never the about /
 //      band / contact pictures: it is NOT added to `photos` (which every one of those slots reads)
 //      but rides beside it in `stock` — render-time, mock phase only. A lead with no own photo gets
@@ -322,7 +322,7 @@ export const STOCK_GALLERY_TOWN_TARGET = 12;
 
 export function stockGallery(d: SiteData, needBedroom: boolean, alt: string, localCount = 0, townPage = localCount > 0): Photo[] {
   const own = d.photos.filter((p) => !isStockPhoto(p)).length;
-  // No own photo: no fill (the typographic cover) — EXCEPT under the base hero (ADR-XXXX): that page fills like a town
+  // No own photo: no fill (the typographic cover) — EXCEPT under the base hero (ADR-0519): that page fills like a town
   // page („tölts, ne hagyj el”; the 11-29 blind run: 5 pictures on a base-hero page, the gate's town-page floor is 12)
   if (own === 0 && !d.photos.some((p) => p.baseHero)) return [];
   const target = townPage ? STOCK_GALLERY_TOWN_TARGET : STOCK_GALLERY_MIN;
@@ -416,7 +416,7 @@ function baseHeroPool(d: SiteData): StockEntry[] {
 
 /**
  * THE BASE HERO (owner 2026-11-29: „akkor ha nincs jó település kép legyen valami alap hero” · „Meg több ilyen általános
- * stock kép”, ADR-XXXX): a lead with no own photo and no good town picture opens on a landscape of its kind (sea coast,
+ * stock kép”, ADR-0519): a lead with no own photo and no good town picture opens on a landscape of its kind (sea coast,
  * mountains, Balaton, hills, plain, countryside) from the library — several per kind, spread per lead (the lead's own
  * deterministic order, like the town set's sharing: two leads in one place get different pictures as far as the pool
  * reaches). MOCK ONLY, „MINTA”-marked, moving (the depth arm maps it), never stored, never a slot but the hero.
