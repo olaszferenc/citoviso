@@ -206,7 +206,7 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   const targets = read("../deploy/systemd/targets.json");
   check("küldő sáv: a karbantartás saját éles időzítőn fut (citoviso-outreach-maintain), a küldő a valós eltelt időből számolja a részét",
     /outreach-dispatch\.mts maintain/.test(svc) && /"citoviso-outreach-maintain\.timer": \{ "target": "prod" \}/.test(targets)
-      && /tickAllowance\(now, settings\.ramp, await sentToday\(\), nowArg \? null : await lastSentTodayAt\(\)\)/.test(od));
+      && /tickAllowance\(now, settings\.ramp, await sentToday\(\), nowArg \? null : await lastSentTodayAt\(\), countryQuotaSum\(await openQuotaCountries\(\)\)\)/.test(od));
 }
 // QUANTITY 11-28 (new box): the brake counts the real work; a stale town pick is taken again from the current set
 {

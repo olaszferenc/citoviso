@@ -4,6 +4,7 @@
 //   npx tsx scripts/cold-ramp-selftest.mts
 import assert from "node:assert/strict";
 import {
+  countryQuotaSum,
   judgeColdHealth,
   parseColdRamp,
   previousWorkingDay,
@@ -32,6 +33,21 @@ assert.equal(rampCapOn(ramp, "2026-12-04"), 1792, "11 working days later: 100 ×
 assert.equal(rampCapOn(ramp, "2026-12-07"), 2330, "12 working days later: 100 × 1.3^12 — past 2 000 in the 13th working day");
 assert.equal(rampCapOn(ramp, "2026-12-09"), 3000, "the ceiling holds (100 × 1.3^14 = 3 937 → 3 000)");
 assert.equal(rampCapOn({ ...ramp, holdCap: 169 }, "2026-12-07"), 169, "a brake hold caps the climb");
+// Owner 2026-11-30 („Horvátországra 50, Magyarországra meg 100 van. Az nekem 150”): the day's total is
+// at least the open countries' quotas summed — a hold (100) does not narrow it under that sum.
+assert.equal(countryQuotaSum([{ dailyQuota: 100 }, { dailyQuota: 50 }]), 150, "HU 100 + HR 50");
+assert.equal(countryQuotaSum([{ dailyQuota: 100 }, { dailyQuota: 0 }, { dailyQuota: null }, { dailyQuota: 1.5 }]), 100, "no / malformed quota adds nothing");
+assert.equal(rampCapOn({ ...ramp, holdCap: 100 }, "2026-12-07", 150), 150, "11-30: the 100 hold lifts to the countries' 150");
+assert.equal(rampCapOn({ ...ramp, holdCap: 0 }, "2026-12-07", 150), 150, "even a zero hold does not go under the sum (only the STOP switch halts the lane)");
+assert.equal(rampCapOn(ramp, "2026-12-07", 150), 2330, "a ramp above the sum climbs on");
+assert.equal(rampCapOn(ramp, "2026-11-19", 0), 100, "no floor → the ramp as before");
+{
+  const at = new Date("2026-11-30T09:00:00Z");
+  const held: ColdRamp = { ...ramp, holdCap: 100 };
+  assert.equal(tickAllowance(at, held, 100, null), 0, "without the floor a 100 hold is full at 100");
+  assert.ok(tickAllowance(at, held, 100, null, 150) >= 1, "with the floor 150 the 101st letter still goes");
+  assert.equal(tickAllowance(at, held, 150, null, 150), 0, "…and the 151st does not");
+}
 
 // Allowance: 10:00 Budapest on a day with 2 000 to go, the previous send 2 minutes ago → the
 // remainder over the 2-minute slots left until the window closes (MOCK_OUTREACH_WINDOW.toHour —

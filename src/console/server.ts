@@ -2475,7 +2475,7 @@ async function handle(
       const { dispatchStatus } = await import("../outreach/autoDispatch.js");
       const ds = await dispatchStatus();
       const home = iso === "HU";
-      const dailyCap = home && ds.ramp ? Math.max(draft.dailyQuota, ds.ramp.capToday) : draft.dailyQuota;
+      const dailyCap = home && ds.ramp ? Math.max(draft.dailyQuota, ds.ramp.homeCap) : draft.dailyQuota;
       const summary = {
         errors,
         count,

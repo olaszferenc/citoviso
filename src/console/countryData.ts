@@ -281,7 +281,7 @@ export async function outreachInfo(iso: string, now: Date = new Date()): Promise
     count: await countEligible(cfg.iso2, draft),
     dispatchOn: ds.settings.enabled,
     autoApproveOn: ds.settings.autoApprove === true,
-    dailyCap: home && ds.ramp ? Math.max(draft.dailyQuota, ds.ramp.capToday) : draft.dailyQuota,
+    dailyCap: home && ds.ramp ? Math.max(draft.dailyQuota, ds.ramp.homeCap) : draft.dailyQuota,
     ramp: home && ds.ramp ? { capToday: ds.ramp.capToday } : null,
     sentToday: day?.sentToday ?? 0,
     windowOpenNow: outreachWindowOpenIn(now, cfg),

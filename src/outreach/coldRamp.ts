@@ -91,12 +91,28 @@ export function previousWorkingDay(today: string): string {
   return d;
 }
 
-/** Today's ceiling: start × growth^(working days), capped by maxCap and by a brake hold. */
-export function rampCapOn(ramp: ColdRamp, today: string): number {
+/**
+ * The sum of the countries' own daily quotas (their rows' daily_quota) — the FLOOR of the shared
+ * domain ramp (owner 2026-11-30: „Horvátországra 50, Magyarországra meg 100 van. Az nekem 150. Nem
+ * tudom, miért állt meg 100-nál”). A country with no quota (0 / malformed) adds nothing.
+ */
+export function countryQuotaSum(cfgs: readonly { readonly dailyQuota?: number | null }[]): number {
+  let sum = 0;
+  for (const c of cfgs) if (Number.isInteger(c.dailyQuota) && (c.dailyQuota as number) > 0) sum += c.dailyQuota as number;
+  return sum;
+}
+
+/**
+ * Today's ceiling: start × growth^(working days), capped by maxCap and by a brake hold — but
+ * NEVER below `countryFloor`, the sum of the countries' own quotas (countryQuotaSum; owner
+ * 2026-11-30: the day's total is the sum of the country caps). The hold no longer narrows the day
+ * under that sum; the brake still STOPS the lane (enabled = false), which no floor overrides.
+ */
+export function rampCapOn(ramp: ColdRamp, today: string, countryFloor = 0): number {
   const grown = Math.round(ramp.startCap * Math.pow(1 + ramp.growthPct / 100, workingDaysAfter(ramp.startDay, today)));
   let cap = Math.min(ramp.maxCap, grown);
   if (ramp.holdCap != null) cap = Math.min(cap, ramp.holdCap);
-  return cap;
+  return Math.max(cap, Number.isFinite(countryFloor) && countryFloor > 0 ? Math.floor(countryFloor) : 0);
 }
 
 /**
@@ -115,8 +131,8 @@ export function rampCapOn(ramp: ColdRamp, today: string): number {
  * minutes, no spreading — a day of 100 may leave by late morning; the cap, not the pacing, sets
  * the volume).
  */
-export function tickAllowance(now: Date, ramp: ColdRamp, sentToday: number, lastSentAt: Date | null = null): number {
-  const remaining = rampCapOn(ramp, budapestIsoDay(now)) - sentToday;
+export function tickAllowance(now: Date, ramp: ColdRamp, sentToday: number, lastSentAt: Date | null = null, countryFloor = 0): number {
+  const remaining = rampCapOn(ramp, budapestIsoDay(now), countryFloor) - sentToday;
   if (remaining <= 0) return 0;
   const nowMin = budapestMinutes(now);
   const minutesLeft = Math.max(1, MOCK_OUTREACH_WINDOW.toHour * 60 - nowMin);
@@ -193,13 +209,15 @@ const pct = (x: number): string => `${(x * 100).toFixed(1)}%`;
 
 /**
  * Once per Budapest day, before the first send: judge the previous working day and apply the
- * verdict to the settings through `save`. Returns the settings to continue with (the switch
+ * verdict to the settings through `save`. `countryFloor` (countryQuotaSum) only shapes the logged
+ * and alerted cap — a freeze holds the ramp, the day still gets at least the country quotas' sum. Returns the settings to continue with (the switch
  * may have gone off). Alerts are best-effort: a failed alert never blocks the verdict.
  */
 export async function applyColdBrake<S extends { readonly enabled: boolean; readonly ramp?: ColdRamp | null }>(
   now: Date,
   settings: S,
   save: (next: Partial<S>) => Promise<S>,
+  countryFloor = 0,
 ): Promise<S> {
   const ramp = settings.ramp;
   if (!ramp) return settings;
@@ -224,8 +242,8 @@ export async function applyColdBrake<S extends { readonly enabled: boolean; read
     case "freeze":
       next = { ramp: { ...ramp, holdCap: Math.min(ramp.holdCap ?? Infinity, todayCap), judgedDay: today } } as Partial<S>;
       alert = {
-        subject: `Hideg felfutás BEFAGYASZTVA ${todayCap}/nap — ${day} nézési arány ${pct(verdict.rate)}`,
-        text: `A ${day}-i e-mailek nézési aránya${where} a ${pct(RAMP_FREEZE_BELOW)} küszöb alatt van. A napi keret ${todayCap}-on marad, amíg az arány ${pct(RAMP_RELEASE_ABOVE)} fölé nem megy (akkor magától old), vagy: outreach-dispatch.mts ramp release.`,
+        subject: `Hideg felfutás BEFAGYASZTVA ${Math.max(todayCap, countryFloor)}/nap — ${day} nézési arány ${pct(verdict.rate)}`,
+        text: `A ${day}-i e-mailek nézési aránya${where} a ${pct(RAMP_FREEZE_BELOW)} küszöb alatt van. A napi keret ${Math.max(todayCap, countryFloor)}-on marad (legalább az országkeretek összege), amíg az arány ${pct(RAMP_RELEASE_ABOVE)} fölé nem megy (akkor magától old), vagy: outreach-dispatch.mts ramp release.`,
         sms: false,
       };
       break;
@@ -236,7 +254,7 @@ export async function applyColdBrake<S extends { readonly enabled: boolean; read
       next = { ramp: { ...ramp, judgedDay: today } } as Partial<S>;
   }
   const saved = await save(next);
-  console.log(`[cold-ramp] ${today}: ${day} → ${verdict.kind}${where}; mai keret ${rampCapOn(saved.ramp ?? ramp, today)}`);
+  console.log(`[cold-ramp] ${today}: ${day} → ${verdict.kind}${where}; mai keret ${rampCapOn(saved.ramp ?? ramp, today, countryFloor)}`);
   if (alert) {
     try {
       await alertHouse({ tag: "cold-ramp", ...alert });

@@ -6,11 +6,15 @@
 //   ② over a day bounded by the shared domain ramp (100) the countries share it in proportion to
 //      their own caps (HU 100, HR 50 → ~2:1), neither starves, neither exceeds its cap;
 //   ③ within a country the given order (rank → queued_at) holds; a test lead stays first;
-//   ④ runDispatchTick claims through rotateByCountry with the per-country fill (structural).
+//   ④ runDispatchTick claims through rotateByCountry with the per-country fill (structural);
+//   ⑤ owner 2026-11-30 („a visszapattantakkal kezdjük”): the ÚJRAKÜLDÉS rows lead the claim order, and
+//      rotateByCountry keeps them first within their own country; the day's floor is the open
+//      countries' quota sum (HU 100 + HR 50 = 150), the home market gets the rest after the others.
 //
 //   npx tsx scripts/dispatch-country-rotation-check.mts
 import { readFileSync } from "node:fs";
-import { rotateByCountry } from "../src/outreach/autoDispatch.js";
+import { homeRampCap, dayCapOf, RESEND_NOTE_PREFIX, rotateByCountry } from "../src/outreach/autoDispatch.js";
+import type { CountryConfig } from "../src/country.js";
 
 let failures = 0;
 const check = (label: string, pass: boolean, detail?: unknown): void => {
@@ -79,6 +83,42 @@ console.log("④ bekötés");
   const src = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
   check("a tick a rotateByCountry-n át claimel, az országok kitöltöttségével (fill = sent / cap)",
     /for \(const cand of rotateByCountry\(rows, isoOf, \(r\) => isTestLeadName\(r\.lead_name\), fill\)\)/.test(src) && /fill\.set\(cfg\.iso2, sent \/ cap\)/.test(src));
+}
+
+console.log("⑤ az újraküldések elöl (minden országban), a napi keret az országkeretek összege");
+{
+  // The SQL order puts the resend rows first (RESEND_FIRST); rotateByCountry then interleaves the countries.
+  const rows: (Row & { note?: string })[] = [
+    { id: "hu-re", c: "HU", note: `${RESEND_NOTE_PREFIX} (visszapattant)` },
+    { id: "hr-re", c: "HR", note: `${RESEND_NOTE_PREFIX} (visszapattant)` },
+    { id: "hu-a", c: "HU" },
+    { id: "hr-a", c: "HR" },
+  ];
+  const out = rotateByCountry(rows, (r) => r.c, () => false, new Map([["HU", 0.2], ["HR", 0.1]])).map((r) => r.id);
+  check("HR (lemaradt): előbb az újraküldés, aztán a többi; HU ugyanígy", JSON.stringify(out) === JSON.stringify(["hr-re", "hr-a", "hu-re", "hu-a"]), out);
+  const src = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
+  const claim = src.slice(src.indexOf("const claimed = await db.transaction()"));
+  check("a claim-SQL az ÚJRAKÜLDÉS-sorokat a rangsor (DISPATCH_PRIORITY) ELÉ teszi, a teszt-lead mögé",
+    /\.orderBy\(RESEND_FIRST\)\s*\.orderBy\(DISPATCH_PRIORITY\)/.test(claim) && claim.indexOf("[TESZT]") < claim.indexOf(".orderBy(RESEND_FIRST)"));
+  check("RESEND_FIRST = a jegyzet ÚJRAKÜLDÉS-sel kezdődik", /RESEND_FIRST = sql<boolean>`\(coalesce\(outreach_dispatch\.note, ''\) not like \$\{`\$\{RESEND_NOTE_PREFIX\}%`\}\)`/.test(src));
+  const open = [{ iso2: "HU", dailyQuota: 100 }, { iso2: "HR", dailyQuota: 50 }] as unknown as CountryConfig[];
+  const held = { startDay: "2026-11-19", startCap: 100, growthPct: 30, maxCap: 3000, holdCap: 100 };
+  const now = new Date("2026-11-30T10:00:00Z");
+  check("tartás 100 mellett a napi keret 150 (HU 100 + HR 50)", dayCapOf(held, now, open) === 150, dayCapOf(held, now, open));
+  check("a hazai keret a többi ország kvótája utáni maradék (150 − 50 = 100), nem eszi meg a HR részét", homeRampCap(held, now, open) === 100, homeRampCap(held, now, open));
+  // A day on the 150 floor with a long HR queue: HU 100, HR 50.
+  const big: Row[] = [...Array.from({ length: 300 }, (_, i) => ({ id: `hu${i}`, c: "HU" })), ...Array.from({ length: 300 }, (_, i) => ({ id: `hr${i}`, c: "HR" }))];
+  const s3: Record<string, number> = { HU: 0, HR: 0 };
+  const day = dayCapOf(held, now, open);
+  for (let tick = 0; tick < 400 && s3.HU! + s3.HR! < day; tick++) {
+    const fill = new Map<string, number>();
+    for (const c of Object.keys(caps)) if (s3[c]! < caps[c]!) fill.set(c, s3[c]! / caps[c]!);
+    const pick = rotateByCountry(big, (r) => r.c, () => false, fill).find((r) => r.c && fill.has(r.c));
+    if (!pick) break;
+    big.splice(big.indexOf(pick), 1);
+    s3[pick.c!]!++;
+  }
+  check("egy nap a 150-es kereten: HU 100, HR 50 — nem áll meg 100-nál", s3.HU === 100 && s3.HR === 50, s3);
 }
 
 if (failures) {

@@ -38,12 +38,13 @@ import {
   requeueDispatch,
   requeueResend,
   lastSentTodayAt,
+  openQuotaCountries,
   runDispatchTick,
   sentToday,
   setAutoDispatchSettings,
 } from "../src/outreach/autoDispatch.js";
 import { sql } from "kysely";
-import { parseColdRamp, tickAllowance } from "../src/outreach/coldRamp.js";
+import { countryQuotaSum, parseColdRamp, tickAllowance } from "../src/outreach/coldRamp.js";
 import { repairLabelledEmails } from "../src/scraper/emailLabelRepair.js";
 import { flushOwnCopyDigest } from "../src/outreach/ownCopyDigest.js";
 import { budapestIsoDay } from "../src/text/budapestTime.js";
@@ -98,7 +99,7 @@ async function main(): Promise<void> {
       // the day's remainder, a few seconds apart — the volume spreads over the whole window.
       const started = Date.now();
       const settings = await getAutoDispatchSettings();
-      const allowance = settings.ramp ? tickAllowance(now, settings.ramp, await sentToday(), nowArg ? null : await lastSentTodayAt()) : Number.POSITIVE_INFINITY;
+      const allowance = settings.ramp ? tickAllowance(now, settings.ramp, await sentToday(), nowArg ? null : await lastSentTodayAt(), countryQuotaSum(await openQuotaCountries())) : Number.POSITIVE_INFINITY;
       let done = 0;
       for (;;) {
         const at = nowArg ? now : new Date();

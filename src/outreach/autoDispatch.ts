@@ -40,8 +40,9 @@ import { isTestLeadName, ownerTestPhoneExempt } from "./ownerTestPhone.js";
 import { normalizePhoneIn } from "../text/phoneCountry.js";
 import { allCountriesSync, countryConfigSync, countryOf, countryOfLeads, type CountryConfig } from "../country.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
+import { listMarkets } from "../markets.js";
 import type { QualifiedLead } from "../scraper/types.js";
-import { applyColdBrake, parseColdRamp, rampCapOn, type ColdRamp } from "./coldRamp.js";
+import { applyColdBrake, countryQuotaSum, parseColdRamp, rampCapOn, type ColdRamp } from "./coldRamp.js";
 import { budapestIsoDay } from "../text/budapestTime.js";
 import { ensureDailyPlan } from "./experiment.js";
 import { retiredTemplateReason } from "./templateGate.js";
@@ -204,6 +205,8 @@ export async function requeueDispatch(leadId: string, by: string): Promise<boole
 
 /** The note prefix that marks a RESEND row (requeueResend); the tick reads it to lift the contacted gate. */
 export const RESEND_NOTE_PREFIX = "ÚJRAKÜLDÉS";
+/** Claim order key: a re-queued resend row (note ÚJRAKÜLDÉS…) sorts before every other row (false < true). */
+export const RESEND_FIRST = sql<boolean>`(coalesce(outreach_dispatch.note, '') not like ${`${RESEND_NOTE_PREFIX}%`})`;
 
 /**
  * ADR-0459 follow-up (owner 2026-11-18, „küldjük az elbukott gmaileseknek”): put an already-SENT
@@ -410,6 +413,33 @@ export async function lastSentTodayAt(): Promise<Date | null> {
   return at ? new Date(at) : null;
 }
 
+/**
+ * The countries whose quotas set the day's floor: the OPEN ones — their market is approved
+ * (listMarkets, the same gate the console calls „megy”) and the row is not paused.
+ */
+export async function openQuotaCountries(): Promise<readonly CountryConfig[]> {
+  const approved = new Set((await listMarkets()).filter((m) => m.approved).map((m) => m.country.toUpperCase()));
+  return allCountriesSync().filter((c) => approved.has(c.iso2) && !c.pausedAt);
+}
+
+/**
+ * The day's shared ceiling: the cold ramp, never below the sum of the OPEN countries' own quotas
+ * (owner 2026-11-30: „Horvátországra 50, Magyarországra meg 100 van. Az nekem 150”).
+ */
+export function dayCapOf(ramp: ColdRamp, now: Date, open: readonly CountryConfig[]): number {
+  return rampCapOn(ramp, budapestIsoDay(now), countryQuotaSum(open));
+}
+
+/**
+ * The home country's cap while the ramp runs: its own quota, lifted to what the ramp leaves after
+ * the OTHER open countries' quotas (ramp 150, HR 50 → HU 100; ramp 1 000 → HU 950) — the floor
+ * must not let the home market eat the others' share.
+ */
+export function homeRampCap(ramp: ColdRamp, now: Date, open: readonly CountryConfig[]): number {
+  const others = countryQuotaSum(open.filter((c) => c.iso2 !== DISPATCH_HOME_COUNTRY));
+  return Math.max(0, dayCapOf(ramp, now, open) - others);
+}
+
 export type TickOutcome =
   | { readonly kind: "off" }
   | { readonly kind: "window"; readonly reason: string }
@@ -425,6 +455,7 @@ export type TickOutcome =
 async function openCountries(
   now: Date,
   settings: AutoDispatchSettings,
+  quotaOpen: readonly CountryConfig[],
 ): Promise<{ open: Set<string>; fill: Map<string, number>; homeWindow: string | null; homeCap: { sent: number; cap: number } | null }> {
   const open = new Set<string>();
   const fill = new Map<string, number>();
@@ -432,7 +463,7 @@ async function openCountries(
   let homeCap: { sent: number; cap: number } | null = null;
   // The ramp governs the home market's cap (the row's static quota would stall the climb);
   // the day's total stays bounded by the ramp in runDispatchTick.
-  const rampCap = settings.ramp ? rampCapOn(settings.ramp, budapestIsoDay(now)) : null;
+  const rampCap = settings.ramp ? homeRampCap(settings.ramp, now, quotaOpen) : null;
   for (const cfg of allCountriesSync()) {
     const home = cfg.iso2 === DISPATCH_HOME_COUNTRY;
     const w = outreachWindowBlocksIn(now, cfg);
@@ -505,17 +536,19 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
     await autoApproveIfDue(now).catch((e) => console.error(`[auto-approve] hiba: ${(e as Error).message}`)); // i18n-exempt: operátori napló
   }
   if (!settings.enabled && !opts.force) return { kind: "off" };
+  // Owner 2026-11-30: the day's total is at least the open countries' quotas summed (HU 100 + HR 50 = 150).
+  const quotaOpen = settings.ramp ? await openQuotaCountries() : [];
   if (settings.ramp) {
     // The brake first (once a day, before the first send), then the day's total against the ramp.
-    settings = await applyColdBrake(now, settings, setAutoDispatchSettings);
+    settings = await applyColdBrake(now, settings, setAutoDispatchSettings, countryQuotaSum(quotaOpen));
     if (!settings.enabled && !opts.force) return { kind: "off" };
-    const cap = rampCapOn(settings.ramp!, budapestIsoDay(now));
+    const cap = dayCapOf(settings.ramp!, now, quotaOpen);
     const sent = await sentToday();
     if (sent >= cap) closed = { kind: "cap", sent, cap };
   }
   // ORSZÁG-RÉTEG 3/5: the window and the cap are the LEAD's country's (zone, working days, its
   // own counter). Nothing open anywhere → the home country's reason, as before.
-  const { open, fill, homeWindow, homeCap } = await openCountries(now, settings);
+  const { open, fill, homeWindow, homeCap } = await openCountries(now, settings, quotaOpen);
   if (!open.size && !closed) {
     if (homeWindow) closed = { kind: "window", reason: homeWindow };
     else if (homeCap) closed = { kind: "cap", ...homeCap };
@@ -525,7 +558,7 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
   // KÍSÉRLET-MOTOR (experiment.ts): the day's split of the cap among the enabled variants — the
   // guard runs and the split is computed on the first tick of the day; later ticks refresh the cap.
   // A failure never stops the send (the letter then goes out as the control).
-  await ensureDailyPlan(now, settings.ramp ? rampCapOn(settings.ramp, budapestIsoDay(now)) : dailyCapFor(countryConfigSync(DISPATCH_HOME_COUNTRY) ?? { iso2: DISPATCH_HOME_COUNTRY, dailyQuota: 0 }, DISPATCH_HOME_COUNTRY)).catch((e) =>
+  await ensureDailyPlan(now, settings.ramp ? dayCapOf(settings.ramp, now, quotaOpen) : dailyCapFor(countryConfigSync(DISPATCH_HOME_COUNTRY) ?? { iso2: DISPATCH_HOME_COUNTRY, dailyQuota: 0 }, DISPATCH_HOME_COUNTRY)).catch((e) =>
     console.error(`[experiment] napi osztás hiba: ${(e as Error).message}`),
   );
 
@@ -552,6 +585,9 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
       // ADR-0498: an approved test lead (the owner's own walk, to his own address) goes on the next tick, ahead of
       // the real queue — it takes no real lead's place in the day's cap, only one tick's turn.
       .orderBy(sql`(not exists (select 1 from lead tl where tl.id = outreach_dispatch.lead_id and ltrim(tl.name) like '[TESZT]%'))`)
+      // Owner 2026-11-30 („a visszapattantakkal kezdjük. Hogy azok menjenek el”): a re-queued bounced
+      // row (ÚJRAKÜLDÉS) goes first within its country — rotateByCountry keeps this order per country.
+      .orderBy(RESEND_FIRST)
       .orderBy(DISPATCH_PRIORITY)
       .orderBy("queued_at")
       .limit(CLAIM_SCAN)
@@ -792,7 +828,7 @@ export interface DispatchStatus {
   /** ORSZÁG-RÉTEG 3/5: per country — sent today (its own day) against its own cap. */
   readonly byCountry: ReadonlyArray<{ readonly country: string; readonly sentToday: number; readonly cap: number }>;
   /** The cold ramp's day (coldRamp.ts): today's ceiling, the day's total, a brake hold if any. */
-  readonly ramp?: { readonly capToday: number; readonly sentToday: number; readonly holdCap: number | null };
+  readonly ramp?: { readonly capToday: number; readonly homeCap: number; readonly sentToday: number; readonly holdCap: number | null };
 }
 
 export async function dispatchStatus(): Promise<DispatchStatus> {
@@ -811,12 +847,13 @@ export async function dispatchStatus(): Promise<DispatchStatus> {
     byCountry.push({ country: cfg.iso2, sentToday: await sentTodayIn(cfg), cap: dailyCapFor(cfg, DISPATCH_HOME_COUNTRY) });
   }
   const sent = await sentToday();
+  const quotaOpen = settings.ramp ? await openQuotaCountries() : [];
   return {
     settings,
     sentToday: sent,
     counts: Object.fromEntries(rows.map((r) => [r.status, Number(r.n)])),
     byCountry,
-    ...(settings.ramp ? { ramp: { capToday: rampCapOn(settings.ramp, budapestIsoDay(new Date())), sentToday: sent, holdCap: settings.ramp.holdCap ?? null } } : {}),
+    ...(settings.ramp ? { ramp: { capToday: dayCapOf(settings.ramp, new Date(), quotaOpen), homeCap: homeRampCap(settings.ramp, new Date(), quotaOpen), sentToday: sent, holdCap: settings.ramp.holdCap ?? null } } : {}),
   };
 }
 
