@@ -1,4 +1,4 @@
-## ADR-XXXX — A nem kézbesült levél ugyanaz a megkeresés a javított címre (nem második megkeresés)
+## ADR-0523 — A nem kézbesült levél ugyanaz a megkeresés a javított címre (nem második megkeresés)
 
 **Dátum:** 2026-11-30 · **Kérte:** a koordinátor (a 08:46-os levél az „e-mailaranyoroszlanpanzio@invitel.hu” címre ment, és visszapattant)
 
