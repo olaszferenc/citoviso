@@ -21,6 +21,7 @@
 // ⛔ Fail closed: a country without a lexicon, keywords or an open market is not walked, and the
 //    reason is printed (plan → `shut`). An area whose boundary Overpass cannot find gets NO row (never
 //    a guessed box).
+import { touchDeliveredSql } from "../outreach/delivered.js";
 import { sql } from "kysely";
 import { db } from "../db/client.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
@@ -318,7 +319,7 @@ export async function marketLaunchStatus(iso: string): Promise<LaunchStatus> {
     select count(*) as leads,
            count(*) filter (where coalesce(l.raw->>'email','') <> '') as contact,
            count(*) filter (where exists (select 1 from mock_artifact m where m.lead_id = l.id)) as mock,
-           count(*) filter (where exists (select 1 from prospect p where p.lead_id = l.id and p.sent_at is not null)) as sent
+           count(*) filter (where exists (select 1 from prospect p where p.lead_id = l.id and ${touchDeliveredSql("p")})) as sent
       from lead l where ${LEAD_CC} = ${iso2}`.execute(db);
   const n = c.rows[0] ?? { leads: "0", contact: "0", mock: "0", sent: "0" };
   const st = (done: number, total: number | null, started: boolean): LaunchStepState =>

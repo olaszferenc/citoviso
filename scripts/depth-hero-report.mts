@@ -22,6 +22,7 @@
  *   intent     share of sent at prospect.status order_intent / converted
  * With small samples the numbers are noise — the report prints the counts next to every share.
  */
+import { dispatchDeliveredSql } from "../src/outreach/delivered.js";
 import { sql } from "kysely";
 
 import { db } from "../src/db/client.js";
@@ -48,7 +49,7 @@ const rows = await sql<Row>`
     FROM outreach_dispatch d
     JOIN prospect p ON p.lead_id = d.lead_id
     JOIN mock_artifact a ON a.id = p.mock_artifact_id
-    WHERE d.status = 'sent' AND d.sent_at > now() - make_interval(days => ${DAYS})
+    WHERE ${dispatchDeliveredSql("d")} AND d.sent_at > now() - make_interval(days => ${DAYS})
       AND a.inputs ? 'heroDepthArm'
   ),
   views AS (

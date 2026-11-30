@@ -58,6 +58,7 @@
 // the „Mikor nyitják” grid are in the LEAD's local time — a Czech lodging opening at 9 is 9 in
 // Prague, not a Budapest hour. A prospect whose country has no layer row reads the app zone.
 
+import { emailBouncedSql, withoutUndeliveredEmail } from "../outreach/delivered.js";
 import { db } from "../db/client.js";
 import { isTestLeadName } from "../outreach/ownerTestPhone.js";
 import { ELEK_LEAD_NAME } from "../elek/park.js";
@@ -771,10 +772,18 @@ export async function loadProspectFacts(round: ReportRound = "first"): Promise<P
       // Only the two keys styleOf/templateOf read — the whole `inputs` (≈6 KB of JSON a mock) was
       // shipped and parsed for every sent prospect, twice per dashboard click (measured 2026-11-26).
       sql<Record<string, unknown> | null>`case when mock_artifact.id is null then null else jsonb_build_object('skin', mock_artifact.inputs->'skin', 'template', mock_artifact.inputs->'template') end`.as("inputs"),
+      emailBouncedSql("prospect").as("email_bounced"),
     ])
     .where("prospect.sent_at", "is not", null)
     .execute()
-    .then((all) => all.filter((r) => !isTestLeadName(r.lead_name) && r.lead_name !== ELEK_LEAD_NAME));
+    // Only a DELIVERED outreach counts (owner 2026-11-30, delivered.ts): a letter known not to have
+    // arrived is no e-mail, and a lead whose only touch it was is not in the report at all.
+    .then((all) =>
+      all
+        .filter((r) => !isTestLeadName(r.lead_name) && r.lead_name !== ELEK_LEAD_NAME)
+        .map(withoutUndeliveredEmail)
+        .filter((r): r is NonNullable<typeof r> => r !== null),
+    );
   // The follow-up round: only the prospects the letter went out for, timed by the letter.
   const reSent = round === "re" ? await loadFollowupSends(base.map((r) => r.id)) : null;
   const rows = reSent ? base.filter((r) => reSent.has(r.id)).map((r) => ({ ...r, sent_at: reSent.get(r.id)! as Date | string | null })) : base;

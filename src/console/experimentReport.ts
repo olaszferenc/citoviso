@@ -5,6 +5,7 @@
 // so the panel and the machine cannot say different things. Pure folds are exported for the
 // self-test (scripts/experiment-selftest.mts).
 
+import { variantSendDeliveredSql } from "../outreach/delivered.js";
 import { sql } from "kysely";
 import { db } from "../db/client.js";
 import {
@@ -127,6 +128,7 @@ async function letterCountries(): Promise<{ prospectId: string; country: string 
       join lead l on l.id = p.lead_id
       left join scrape_run sr on sr.id = l.scrape_run_id
       left join scraper_definition sd on sd.id = sr.scraper_definition_id
+     where ${variantSendDeliveredSql("sv", "p")}
   `.execute(db);
   await countryConfig(null); // refresh the layer snapshot once; the per-row lookups are sync
   return r.rows.map((x) => ({ prospectId: x.prospect_id, country: countryOf({ country: x.raw_country }, x.area_country) ?? "" }));

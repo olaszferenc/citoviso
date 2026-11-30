@@ -20,6 +20,7 @@ import { db } from "../db/client.js";
 import { alertHouse } from "../console/houseAlert.js";
 import { MOCK_OUTREACH_WINDOW } from "../sms/sendWindow.js";
 import { ownCopySuspectSql } from "./ownCopyViews.js";
+import { emailDeliveredSql } from "./delivered.js";
 import { budapestDayEnd, budapestIsoDay, budapestMidnight, budapestMinutes } from "../text/budapestTime.js";
 
 export interface ColdRamp {
@@ -149,6 +150,8 @@ export async function coldHealthOf(day: string): Promise<ColdHealth> {
              lower(split_part(p.contact_email, '@', 2)) in ('gmail.com', 'googlemail.com') as gmail
       from prospect p
       where p.email_sent_at >= ${from} and p.email_sent_at <= ${to} and p.contact_email is not null
+        -- a letter known not to have arrived (bounce, sender-side spam refusal) is no send (delivered.ts)
+        and ${emailDeliveredSql("p")}
     ) p
     cross join lateral (
       select exists (

@@ -29,6 +29,7 @@
 // foreign letter goes out wholly in its own language (ADR-0456) — it always gets the control and
 // is not recorded.
 
+import { variantSendDeliveredSql } from "./delivered.js";
 import { sql } from "kysely";
 import { db } from "../db/client.js";
 import { getSetting, setSetting } from "../console/appSettings.js";
@@ -400,6 +401,8 @@ export async function loadVariantStats(now = new Date(), onlyProspects?: readonl
     ) f
     -- As of the given now (the weekly line reads the stats as they stood at the week's end).
     where sv.sent_at <= ${now}
+      -- only a DELIVERED letter is an arm's send (owner 2026-11-30, delivered.ts)
+      and ${variantSendDeliveredSql("sv", "p")}
     ${onlyProspects ? sql`and sv.prospect_id = any(${[...onlyProspects]})` : sql``}
     group by sv.dimension, sv.variant_key
   `.execute(db);

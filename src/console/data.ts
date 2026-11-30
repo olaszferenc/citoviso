@@ -3,6 +3,7 @@
 // "latest artifact/decision per lead" is stitched in JS rather than with
 // window functions — clarity over cleverness.
 
+import { touchDeliveredSql } from "../outreach/delivered.js";
 import { leadStockIds } from "./leadStock.js";
 import { resolveCountryCode } from "../country.js";
 import { reverseGeocode } from "../scraper/enrichGeo.js";
@@ -2545,7 +2546,8 @@ export async function getFunnelReport(): Promise<FunnelReport> {
     .select([
       "prospect.segment as segment",
       "prospect.status as status",
-      "prospect.sent_at as sentAt",
+      // only a DELIVERED outreach is a send (owner 2026-11-30, outreach/delivered.ts)
+      sql<Date | string | null>`case when ${touchDeliveredSql("prospect")} then prospect.sent_at end`.as("sentAt"),
       "prospect.unsubscribed_at as unsubscribedAt",
       "v.views as views",
       "e.adds as adds",

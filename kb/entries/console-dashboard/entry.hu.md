@@ -4,7 +4,7 @@ title: Irányítópult — a konzol kezdőlapja és a bal oldali menü
 audience: operator
 category: system
 anchors: console.dashboard
-updated: 2026-11-16
+updated: 2026-11-30
 ---
 
 Az **„Irányítópult”** a konzol kezdőlapja. Bal oldalt az oldalsáv a teljes szerkezetet mutatja
@@ -175,7 +175,13 @@ jelvényként; 0-nál eltűnik.
   százalékban.
 - **„Megkeresések”** — a kiküldött megkeresések száma, alatta a **„Válaszolt”** sor (hány válasz
   érkezett összesen; koppintva a fenti blokk a **„Mind”** szűrővel), a megkezdett rendelések és a
-  tölcsér megnyitása.
+  tölcsér megnyitása. Ha a kiválasztott időszakban volt olyan levél, amelyről tudjuk, hogy NEM
+  érkezett meg (visszapattant, vagy a levelezőszolgáltatónk szűrője spamnek minősítette és nem
+  engedte ki), alatta a **„Nem kézbesült (nem számít bele)”** sor mutatja a számukat. Ezek a
+  levelek nem megkeresések: a nagy számban, a tölcsérben és a napi keretben sem szerepelnek, ezért
+  a kiküldöttek száma kisebb lehet annál, ahány levelet a gép elindított. Ha a leadnek van másik
+  e-mail-címe, a gép magától újraküldi a levelet, és a sikeres újraküldés már beleszámít. A sor
+  csak akkor látszik, ha legalább egy ilyen levél van, és nem kattintható.
 
 **„Figyelmet kér”** — a kártyák alatti lista azt sorolja, ami MA teendőt jelenthet; minden sor a
 megfelelő képernyőre visz, a sor jobb szélén a képernyő neve:

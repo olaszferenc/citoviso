@@ -16,6 +16,7 @@
 // Pacing: ONE lead per tick (the timer fires every few minutes), a daily cap from the
 // `outreach_auto` setting, and the master switch in the same setting (off by default).
 
+import { dispatchDeliveredSql, dispatchUndeliveredSql } from "./delivered.js";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { sql } from "kysely";
@@ -361,6 +362,8 @@ export async function sentTodayIn(cfg: Pick<CountryConfig, "iso2" | "timeZone">)
     .selectFrom("outreach_dispatch")
     .select((eb) => eb.fn.countAll<string>().as("n"))
     .where("status", "=", "sent")
+    // a letter known not to have arrived is no send (delivered.ts)
+    .where(dispatchDeliveredSql("outreach_dispatch"))
     .where("country", "=", cfg.iso2)
     .where(NOT_TEST_LEAD_SQL)
     .where("sent_at", ">=", sql<Date>`(date_trunc('day', now() AT TIME ZONE ${cfg.timeZone}) AT TIME ZONE ${cfg.timeZone})`)
@@ -378,6 +381,8 @@ export async function sentToday(): Promise<number> {
     .selectFrom("outreach_dispatch")
     .select((eb) => eb.fn.countAll<string>().as("n"))
     .where("status", "=", "sent")
+    // a letter known not to have arrived is no send (delivered.ts)
+    .where(dispatchDeliveredSql("outreach_dispatch"))
     .where(NOT_TEST_LEAD_SQL)
     .where(
       "sent_at",
@@ -793,8 +798,12 @@ export interface DispatchStatus {
 export async function dispatchStatus(): Promise<DispatchStatus> {
   const rows = await db
     .selectFrom("outreach_dispatch")
-    .select(["status", (eb) => eb.fn.countAll<string>().as("n")])
-    .groupBy("status")
+    // a 'sent' row known not to have arrived is its own bucket, never a send (delivered.ts)
+    .select([
+      sql<string>`case when status = 'sent' and ${dispatchUndeliveredSql("outreach_dispatch")} then 'undelivered' else status end`.as("status"),
+      (eb) => eb.fn.countAll<string>().as("n"),
+    ])
+    .groupBy(sql`1`)
     .execute();
   const settings = await getAutoDispatchSettings();
   const byCountry: { country: string; sentToday: number; cap: number }[] = [];

@@ -9367,7 +9367,7 @@ export interface HubData {
   readonly stockDays?: StockPreset;
   /** „Megnyitás csatornánként” (frozen plan design-refs/console/csatorna-megnyitas/, „B”): own Ma · 7 nap · Összes, not the chip. */
   readonly openChannels?: OpenChannelsData;
-  readonly outreachP?: { readonly sent: number; readonly replied: number; readonly orderIntent: number };
+  readonly outreachP?: { readonly sent: number; readonly undelivered?: number; readonly replied: number; readonly orderIntent: number };
 }
 
 interface AttentionRow {
@@ -9581,6 +9581,8 @@ function hubWidget(groupId: string, d: HubData, lang: string): string {
         const days = d.stockDays;
         return w("report", T(lang, "Megkeresések"), String(d.outreachP.sent), T(lang, "kiküldött megkeresés · {per}", { per: stockPeriodPhrase(days, lang) }), [
           [T(lang, "Válaszolt"), String(d.outreachP.replied), "/?replies=all#replies"],
+          // Owner 2026-11-30: a letter known not to have arrived is no outreach — shown apart, never in the total.
+          ...(d.outreachP.undelivered ? [[T(lang, "Nem kézbesült (nem számít bele)"), String(d.outreachP.undelivered)] as [string, string]] : []),
           [T(lang, "Megkezdett rendelés"), String(d.outreachP.orderIntent), `/report?days=${days}`],
           [T(lang, "Tölcsér"), T(lang, "megnyitás"), `/report?days=${days}`],
         ]);

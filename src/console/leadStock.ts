@@ -22,6 +22,7 @@
 // - waiting     = not sent and not sendable; mock first, then contact (one bucket per lead).
 // The period is a COHORT: leads first surveyed (`lead.created_at`) inside it, in their state now.
 
+import { dispatchUndeliveredSql, emailUndeliveredSql, touchDeliveredSql } from "../outreach/delivered.js";
 import { sql } from "kysely";
 
 import { db } from "../db/client.js";
@@ -146,7 +147,7 @@ async function classifyAll(): Promise<{ qualified: Classified[]; all: { at: numb
   for (const m of flags.rows) mocksByLead.set(m.lead_id, [{ status: m.status, pass: m.pass, flag: m.flag, town: m.town }]);
 
   const sent = new Set(
-    (await db.selectFrom("prospect").select("lead_id").where("sent_at", "is not", null).execute()).map((r) => r.lead_id),
+    (await db.selectFrom("prospect").select("lead_id").where(touchDeliveredSql("prospect")).execute()).map((r) => r.lead_id),
   );
   const refused = new Set(
     (await db.selectFrom("outreach_dispatch").select("lead_id").where("status", "in", ["cancelled", "skipped"]).execute()).map(
@@ -248,13 +249,17 @@ export async function leadStockIds(stock: string, days: string | null): Promise<
 }
 
 /** The Megkeresések card in the chosen period: links sent, leads that replied, orders started. */
-export async function outreachInPeriod(period: ReportPeriod): Promise<{ sent: number; replied: number; orderIntent: number }> {
+export async function outreachInPeriod(period: ReportPeriod): Promise<{ sent: number; undelivered: number; replied: number; orderIntent: number }> {
   const from = Number.isFinite(period.fromMs) ? new Date(period.fromMs) : new Date(0);
   const to = new Date(period.toMs);
-  const r = await sql<{ sent: string; replied: string; order_intent: string }>`
-    select (select count(*) from prospect where sent_at >= ${from} and sent_at <= ${to}) as sent,
+  // Only a DELIVERED outreach is a send (owner 2026-11-30, outreach/delivered.ts); the ones known not to
+  // have arrived are their own number, never in the total.
+  const r = await sql<{ sent: string; undelivered: string; replied: string; order_intent: string }>`
+    select (select count(*) from prospect p where p.sent_at >= ${from} and p.sent_at <= ${to} and ${touchDeliveredSql("p")}) as sent,
+           (select count(*) from prospect p where p.email_sent_at >= ${from} and p.email_sent_at <= ${to} and ${emailUndeliveredSql("p")})
+             + (select count(*) from outreach_dispatch d where d.sent_at >= ${from} and d.sent_at <= ${to} and d.status <> 'sent' and ${dispatchUndeliveredSql("d")}) as undelivered,
            (select count(distinct lead_id) from outreach_reply where received_at >= ${from} and received_at <= ${to}) as replied,
            (select count(distinct prospect_id) from order_intent where created_at >= ${from} and created_at <= ${to}) as order_intent`.execute(db);
   const row = r.rows[0];
-  return { sent: Number(row?.sent ?? 0), replied: Number(row?.replied ?? 0), orderIntent: Number(row?.order_intent ?? 0) };
+  return { sent: Number(row?.sent ?? 0), undelivered: Number(row?.undelivered ?? 0), replied: Number(row?.replied ?? 0), orderIntent: Number(row?.order_intent ?? 0) };
 }

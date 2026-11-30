@@ -4,7 +4,7 @@ title: Riport — a megkeresés-tölcsér és a viselkedés olvasása
 audience: operator
 category: measure
 anchors: console.report
-updated: 2026-11-27
+updated: 2026-11-30
 ---
 
 A Riport négy lapon felel a pilot kérdéseire: a **„Tölcsér”** azt mutatja, hol szivárog el a
@@ -267,3 +267,8 @@ nem számítanak. Kiküldésnek KÉT dolog számít, mindkettő egyformán: ① 
 küldés (a piszkozat-képernyő **„Küldés e-mailben —”** gombja, illetve a mobil páros) — ez magától
 bejelöli magát; ② a kézi küldés, amit utólag a lead-lapon a **„Megjelölöm kiküldöttként”**
 gombbal jelzel. Ami egyik úton sem került bejelölésre, az itt nem számít bele.
+Egy kivétel van: az a levél, amelyről tudjuk, hogy nem érkezett meg (visszapattant, vagy a küldő
+oldali szűrő spamnek minősítette), NEM számít kiküldésnek, akkor sem, ha a gép elküldte. Ha ez volt
+a lead egyetlen megkeresése, a lead a riportban egyáltalán nem szerepel. A számukat az Irányítópult
+**„Megkeresések”** csempéjén a **„Nem kézbesült (nem számít bele)”** sor mutatja; itt, a riportban
+külön nem látszanak.
