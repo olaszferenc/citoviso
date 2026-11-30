@@ -3940,6 +3940,22 @@ if [ -f scripts/nonopener-followup-check.mts ] && \
   echo "[pre-commit] nonopener-followup-check (nem-nyitó utánkövető levél: levél, célcsoport, egy lövés, ütem)…"
   EMAIL_PROVIDER=mock SMS_PROVIDER=mock npx tsx scripts/nonopener-followup-check.mts >"$GATE_LOG" || gate_failed
 fi
+# country-sender-name-check (ADR-XXXX, tulaj 2026-11-30 — az ADR-0442 kiegészítése): az ország-réteg MINDEN sorára
+#     (+ egy sor nélküli, név nélküli országra) legyártja a levél minden útját — tulaj levele, személyes változat,
+#     feladó-dimenzió, nem-nyitó levél, próbaidős kampány-levél, hideg levél aláírása — és bukik, ha egy nem HU
+#     levélben (From, aláírás, törzs) a HU feladó neve szerepel. Név nélküli külföldi ország: nincs személyes
+#     levél (a kiküldés megmondja, miért). A legrosszabb esetet futtatja (alapnév = OUTREACH_SENDER_NAME = személy,
+#     őrszem-névvel). DB-olvasás, írás nincs. ~15 mp.
+#     ⚠️ ÖN-TRIGGER: a minta az ŐR SAJÁT fájlját is tartalmazza (guard-wiring-check ②).
+if [ -f scripts/country-sender-name-check.mts ] && \
+   changed_files | grep -qE '^src/outreach/(countrySender|senderName|senderNameBank|experimentCopy|experiment|draft|sendBatch|nonOpenerFollowup|trialCampaign|escalationFollowup)\.ts$|^src/email/(signature|nonOpenerEmail|trialCampaignEmail|outreachEmail)\.ts$|^src/(country|countryDispatch|countryRules|countryReadiness)\.ts$|^src/console/(countryViews|countryHub)\.ts$|^src/config\.ts$|^migrations/0166_country_sender_name\.sql$|^scripts/country-sender-name-check\.mts$'; then
+  if changed_files | grep -qE '^scripts/country-sender-name-check\.mts$'; then
+    echo "[pre-commit] country-sender-name-check --self-test (a feladónév-őr pirosra tud-e menni)…"
+    EMAIL_PROVIDER=mock SMS_PROVIDER=mock npx tsx scripts/country-sender-name-check.mts --self-test >"$GATE_LOG" || gate_failed
+  fi
+  echo "[pre-commit] country-sender-name-check (külföldi levélben nincs magyar feladónév: From, aláírás, törzs)…"
+  EMAIL_PROVIDER=mock SMS_PROVIDER=mock npx tsx scripts/country-sender-name-check.mts >"$GATE_LOG" || gate_failed
+fi
 # retired-template-send-check (ADR-0423, tulaj 2026-11-26): kivezetett sablonú mock nem mehet ki újra és nem
 #     épülhet belőle próba-oldal — a döntés (csak parallax · gate-opening · wordmark-grow) és a bekötés
 #     (artifactBlocks, mobileOutreachGates, autoDispatch sor + enqueue, startTrial). Statikus, DB nélkül. ~1 mp.

@@ -473,6 +473,11 @@ export function outreachTab(row: CountryOverviewRow, o: OutreachInfo): string {
     <p class="cty-notice cty-notice--warn" id="out-nowarn"${d.nonOpener.on && d.nonOpener.dailyCap === 0 ? "" : " hidden"}>${esc(T(lang, "A nem-nyitó levél be van kapcsolva, de a napi kerete 0 — így egy sem megy ki."))}</p>
     <label class="hub-chk"><input type="checkbox" name="escalationFollowup" value="1"${chk(d.escalationFollowup)}> ${esc(T(lang, "Eszkalációs ajánlat e-mailben"))}</label>
     ${decides(lang, T(lang, "a kód (14 nap) és két globális beállítás (nem-nyitó napi keret, eszkalációs levél kapcsolója)"), true)}</div>
+  <div class="cty-panel hub-card" id="out-7"><h3>${esc(T(lang, "7. Feladó neve"))}</h3>
+    <p>${o.effectiveSender ? `<b>${esc(o.effectiveSender)}</b>` : `<span class="cty-tag cty-tag--bad">${esc(T(lang, "nincs"))}</span>`}</p>${err("senderName")}
+    <p class="cty-small cty-mut">${esc(T(lang, "A személyes levél feladója, aláírása és a szövegben szereplő név. Az ország adatainál írod át (Megkeresés › Feladó neve)."))} <a href="${esc(`/countries?iso=${encodeURIComponent(iso)}&step=outreach`)}">${esc(T(lang, "Ország adatai ›"))}</a></p>
+    ${!row.entry.home && !o.effectiveSender ? `<p class="cty-notice cty-notice--bad" id="out-sendwarn">${esc(T(lang, "Nincs saját feladónév — ebben az országban a kiküldés nem kapcsolható be, és levél sem megy ki. A magyar név külföldi levélbe soha nem kerül."))}</p>` : ""}
+    ${decides(lang, T(lang, "egy közös név minden országban (a horvát indulásig a magyar név ment ki)"), true)}</div>
   </div>
   <div class="hub-savebar" id="out-bar" hidden><span id="out-dirty"></span>
     <a class="cty-btn cty-btn--sm ghost" href="${esc(`/countries?iso=${encodeURIComponent(iso)}&tab=out`)}">${esc(T(lang, "Visszaállítás"))}</a>

@@ -127,6 +127,11 @@ if (hu) {
       check("HU.holidaySource (ünnepnap-forrás: kézi = null)", v === null || typeof v === "string", JSON.stringify(v));
       continue;
     }
+    // 0166 (ADR-XXXX): HU's sender is the configured default (the owner's name never in a row) — null or a name.
+    if (k === "senderName") {
+      check("HU.senderName (feladó: üres = a beállított alapnév)", v === null || typeof v === "string", JSON.stringify(v));
+      continue;
+    }
     if (k === "launchedAt" || k === "pausedAt" || k === "pausedBy") {
       check(`HU.${k} (életciklus)`, k === "launchedAt" ? v === null || v instanceof Date : v === null, JSON.stringify(v));
       continue;

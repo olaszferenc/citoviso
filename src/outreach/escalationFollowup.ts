@@ -219,7 +219,7 @@ export async function sendEscalationFollowups(
       priceList: listPrice,
       priceOffer: offerPrice,
       percent: String(f.percent),
-      ...senderParts(),
+      ...senderParts(base.market.country),
       fine: T(lang, "A kedvezmény az első havi vagy éves díjra érvényes, a hosszabbítás már listaáras."),
       // ADR-0322 ④/B: one optional line — the link opens a page with five buttons, and
       // only the POST there answers (ADR-0291), so a mail scanner says nothing for them.

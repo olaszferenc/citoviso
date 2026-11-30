@@ -100,12 +100,12 @@ async function addCountry(r: {
         search_keywords, portal_domains, own_site_tlds, search_lang, search_region, browser_locale, accept_language,
         dial_code, trunk_prefix, mobile_prefixes, phone_plan, phone_nsn_min, phone_nsn_max,
         outreach_channels, send_window_from, send_window_to, daily_quota, invoice_lang, legal_pack, payment_provider,
-        public_holidays)
+        public_holidays, sender_name)
       select ${r.iso}, ${r.name}, '[]'::jsonb, ${r.lang}, ${r.tz}, ${r.currency}, ${r.region}, area_bbox,
              search_keywords, '[]'::jsonb, '["com"]'::jsonb, ${r.lang}, ${r.iso}, browser_locale, accept_language,
              ${r.dial}, ${r.trunk}, ${JSON.stringify(r.mobiles)}::jsonb, 'generic', ${r.nsn[0]}, ${r.nsn[1]},
              ${JSON.stringify(r.channels)}::jsonb, send_window_from, send_window_to, ${r.quota}, ${r.lang}, legal_pack, 'barion',
-             ${JSON.stringify(r.holidays)}::jsonb
+             ${JSON.stringify(r.holidays)}::jsonb, 'Ana Proba'
       from country where iso2 = 'HU'`.compile(db),
   );
 }

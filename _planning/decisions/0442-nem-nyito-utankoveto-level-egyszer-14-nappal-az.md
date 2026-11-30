@@ -45,3 +45,9 @@ Terv: `assets/design-refs/console/ujrakereses-meres/` (A köt).
   ideje a levélé, csak a levél utáni események számítanak; a kártyákon „az első körben: X” összevetés.
 - Irányítópult „Megnyitás csatornánként”: 5. csempe „Újrakeresés · 2. kör”.
 - Őr: `scripts/nonopener-followup-check.mts` ⑤.
+
+### Kiegészítés 2026-11-30 — országonkénti feladónév (ADR-XXXX)
+
+A 2. pont személyneve ORSZÁGONKÉNT az ország során él (`country.sender_name`, 0166, konzol: Országok › Kiküldés ›
+Feladó neve); az `OUTREACH_FOLLOWUP_SENDER_NAME` már csak a HU alapnév. Saját név nélküli külföldi ország nem kap
+személyes levelet, a magyar névvel soha (tulaj 11-30). Részletek és kapu: ADR-XXXX.

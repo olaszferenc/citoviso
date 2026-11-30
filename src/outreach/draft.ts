@@ -18,6 +18,8 @@ import { db } from "../db/client.js";
 import { slugify } from "../domains.js";
 import { ensurePreviewLabel, peekPreviewLabel, previewLink } from "./previewLabel.js";
 import { coldLinkBase, coldSenderCompany, coldSenderEmail } from "./coldLane.js";
+import { isHomeSenderCountry } from "./countrySender.js";
+import { personalSenderName as brandFreeName } from "./senderName.js";
 import { listProspectPlans } from "./planSet.js";
 import { formatMinor, formatNumber } from "../text/money.js";
 import { smsEncoding, toGsm7 } from "../sms/encoding.js";
@@ -142,12 +144,15 @@ export interface OutreachParts {
  * never a silent brand fallback — the recipient of a cold letter has a right to know
  * who writes. Shared so the cold letter and the follow-up cannot drift apart.
  */
-export function senderParts(): { sigName: string; sigCo: string; sigMail: string } {
+export function senderParts(country?: string | null): { sigName: string; sigCo: string; sigMail: string } {
   const s = config.outreachSender;
+  // ADR-XXXX (owner 2026-11-30): OUTREACH_SENDER_NAME is ONE name for every country. If it holds a
+  // person (not only the brand), a foreign letter signs with the brand — never a Hungarian person.
+  const foreignPerson = Boolean(s.name) && !isHomeSenderCountry(country) && brandFreeName(s.name) !== "";
   // On the cold lane the reply address and a host-only company line are the COLD domain's
   // (coldLane.ts): the letter must not point back at the main domain anywhere.
   return {
-    sigName: s.name || "[KÜLDŐ NEVE — OUTREACH_SENDER_NAME]", // i18n-exempt: konfig-hiba jelölő, nem vevő-szöveg (a §C-kapu kidobja)
+    sigName: foreignPerson ? "Citoviso" : s.name || "[KÜLDŐ NEVE — OUTREACH_SENDER_NAME]", // i18n-exempt: konfig-hiba jelölő, nem vevő-szöveg (a §C-kapu kidobja)
     sigCo: coldSenderCompany() || "[CÉG — OUTREACH_SENDER_COMPANY]", // i18n-exempt: konfig-hiba jelölő, nem vevő-szöveg (a §C-kapu kidobja)
     sigMail: [coldSenderEmail() || "[E-MAIL — OUTREACH_SENDER_EMAIL]", s.phone].filter(Boolean).join(" · "), // i18n-exempt: konfig-hiba jelölő, nem vevő-szöveg (a §C-kapu kidobja)
   };
@@ -578,7 +583,7 @@ function renderDraftText(d: DraftInput): OutreachDraft {
     priceList,
     priceOffer,
     percent,
-    ...senderParts(),
+    ...senderParts(d.country ?? null),
     // ADR-0088 ① — the validity sentence did not disappear, it MOVED here (out of the
     // middle of the price sentence, into the grey footnote above the opt-out).
     fine: T(d.lang, "A kedvezmény az első díjra szól, a hosszabbítás már listaáras."),

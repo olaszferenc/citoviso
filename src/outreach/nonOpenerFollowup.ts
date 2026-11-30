@@ -42,6 +42,7 @@ import { DEFAULT_LANG } from "../i18n/lang.js";
 import { collectFallbacks } from "../i18n/packs.js";
 import { mockOutreachWindowBlocks } from "../sms/sendWindow.js";
 import { personalSenderName } from "./experimentCopy.js";
+import { senderMissingReason } from "./countrySender.js";
 import { allCountriesSync, countryConfigSync, countryOfLeads } from "../country.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { leadCountryCfg, leadPhoneE164, mockWindowBlocksIn } from "./leadClock.js";
@@ -304,7 +305,7 @@ export interface NonOpenerDeps {
   readonly heroShot?: string;
   /** Test seam: the send-time re-judgement reads only these leads. */
   readonly onlyLeads?: readonly string[];
-  /** Test seam: the sender name (product code reads OUTREACH_FOLLOWUP_SENDER_NAME). */
+  /** Test seam: the sender name (product code reads the country's sender — countrySender.ts). */
   readonly senderName?: string;
 }
 
@@ -382,7 +383,8 @@ export async function sendNonOpenerFollowup(c: NonOpenerCandidate, deps: NonOpen
   if (c.excluded) return { kind: "skipped", reason: NONOPENER_EXCLUSION_LABEL[c.excluded] };
   if (!c.address || !c.addressKey) return { kind: "skipped", reason: NONOPENER_EXCLUSION_LABEL.no_address };
   const senderName = (deps.senderName ?? personalSenderName(c.country)).trim();
-  if (!senderName) return { kind: "skipped", reason: "OUTREACH_FOLLOWUP_SENDER_NAME üres — a levél csak személynévvel mehet ki (tulaj 2026-11-12)" }; // i18n-exempt: operátori kimenet
+  // ADR-XXXX (owner 2026-11-30): the COUNTRY's sender — a foreign letter never borrows the Hungarian name.
+  if (!senderName) return { kind: "skipped", reason: `${senderMissingReason(c.country)} — a levél csak személynévvel mehet ki (tulaj 2026-11-12)` }; // i18n-exempt: operátori kimenet
   if (await isEmailSuppressed(c.address)) return { kind: "skipped", reason: NONOPENER_EXCLUSION_LABEL.unsubscribed };
   const shared = await sharedContactBlocks(c.leadId, "email", c.address);
   if (shared) return { kind: "skipped", reason: shared };

@@ -13,6 +13,9 @@ import { countryConfigSync, DISPATCH_DEFAULTS, type CountryConfig } from "./coun
 import { T } from "./i18n/mail.js";
 import { minorDigits } from "./text/money.js";
 import { catalogCountry, countryNameIn } from "./countryCatalog.js";
+import { homeSenderName, sameSenderName, SENDER_HOME_COUNTRY } from "./outreach/countrySender.js";
+import { personalSenderName as brandFreeName } from "./outreach/senderName.js";
+import { suggestSenderName } from "./outreach/senderNameBank.js";
 
 /** The channels a row may list (migration 0133). */
 export const COUNTRY_CHANNELS = ["email", "sms", "mms", "viber", "whatsapp"] as const;
@@ -70,6 +73,8 @@ export interface CountryDraft {
   dailyQuota: string;
   publicHolidays: string[];
   legalPack: string;
+  /** 0166 (ADR-XXXX): the personal letter's sender in this country — REQUIRED outside HU. */
+  senderName: string;
 }
 
 /** The field keys errors are reported under (one per form field / field group). */
@@ -78,7 +83,7 @@ export type CountryField =
   | "paymentProvider" | "touristTaxModel" | "invoiceLang" | "areaBbox" | "searchKeywords"
   | "portalDomains" | "ownSiteTlds" | "searchLang" | "searchRegion" | "browserLocale"
   | "acceptLanguage" | "dialCode" | "trunkPrefix" | "mobilePrefixes" | "phonePlan" | "phoneNsn"
-  | "outreachChannels" | "sendWindow" | "dailyQuota" | "publicHolidays";
+  | "outreachChannels" | "sendWindow" | "dailyQuota" | "publicHolidays" | "senderName";
 
 export type CountryErrors = Partial<Record<CountryField, string>>;
 
@@ -115,6 +120,7 @@ export function draftFromConfig(c: CountryConfig): CountryDraft {
     dailyQuota: String(c.dailyQuota),
     publicHolidays: [...c.publicHolidays],
     legalPack: c.legalPack,
+    senderName: c.senderName ?? "",
   };
 }
 
@@ -156,6 +162,8 @@ export function blankDraft(iso2: string): CountryDraft {
     dailyQuota: "40",
     publicHolidays: [],
     legalPack: cc.toLowerCase(),
+    // ADR-XXXX (owner 2026-11-30): pre-filled in the country's language — the operator may overwrite it.
+    senderName: suggestSenderName(cc, lang),
   };
 }
 
@@ -260,6 +268,16 @@ export function validateCountryDraft(
   if (!intIn(r.dailyQuota, 0, 100000)) e.dailyQuota = T(lang, "Nem negatív egész szám (0 = ma nem megy ki semmi).");
   const badDay = r.publicHolidays.find((d) => !validHoliday(d));
   if (badDay) e.publicHolidays = T(lang, "Hibás dátum: „{day}”.", { day: badDay });
+  // ADR-XXXX (owner 2026-11-30: „új ország felvételénél ez ne forduljon legközelebb elő”): a person of the
+  // country signs the letter — required outside HU, a person (not the brand), never the Hungarian name.
+  const sender = r.senderName.trim();
+  const homeRow = r.iso2 === SENDER_HOME_COUNTRY;
+  if (!sender && !homeRow) e.senderName = T(lang, "Kötelező: az ország helyi személyneve írja alá a levelet. Név nélkül nem megy ki levél.");
+  else if (sender.length > 80) e.senderName = T(lang, "Legfeljebb 80 karakter.");
+  else if (sender && !brandFreeName(sender)) e.senderName = T(lang, "Személynév kell (nem a márkanév) — a levél egyes szám első személyben szól.");
+  else if (sender && !homeRow && sameSenderName(sender, homeSenderName())) {
+    e.senderName = T(lang, "Ez a magyar feladó neve — külföldi levél nem mehet vele. Az ország saját nevét írd be.");
+  }
   return e;
 }
 
@@ -296,6 +314,7 @@ export function draftToColumns(r: CountryDraft): Record<string, unknown> {
     payment_provider: r.paymentProvider,
     tourist_tax_model: r.touristTaxModel,
     public_holidays: JSON.stringify(r.publicHolidays),
+    sender_name: r.senderName.trim() || null,
   };
 }
 
@@ -341,6 +360,7 @@ export function draftAsConfig(r: CountryDraft): CountryConfig {
     pausedAt: countryConfigSync(r.iso2)?.pausedAt ?? null,
     pausedBy: countryConfigSync(r.iso2)?.pausedBy ?? null,
     holidaySource: countryConfigSync(r.iso2)?.holidaySource ?? null,
+    senderName: r.senderName.trim() || null,
   };
 }
 
@@ -393,5 +413,6 @@ export function draftFromForm(form: URLSearchParams): CountryDraft {
     // The legal pack is read by the country code (src/legalPack.ts); this column only names it
     // (HU: "hu"), so a new row gets its code in lower case, an existing row keeps its value.
     legalPack: one("legalPack") || iso2.toLowerCase(),
+    senderName: (form.get("senderName") ?? "").normalize("NFC").replace(/\s+/gu, " ").trim(),
   };
 }

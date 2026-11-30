@@ -17,6 +17,7 @@ import { db } from "./db/client.js";
 import { LEAD_COUNTRY_SQL } from "./db/leadCountrySql.js";
 import { T } from "./i18n/mail.js";
 import { LEAD_OWN_PHOTOS_SQL } from "./outreach/mockPhotoGate.js";
+import { countrySenderName, SENDER_HOME_COUNTRY } from "./outreach/countrySender.js";
 
 /** What the tab edits: the dispatch rules plus the three existing row columns it owns (quota, window). */
 export interface DispatchDraft extends CountryDispatch {
@@ -25,7 +26,7 @@ export interface DispatchDraft extends CountryDispatch {
   readonly sendWindowTo: number;
 }
 
-export type DispatchErrors = Partial<Record<"minOwnPhotos" | "sites" | "channels" | "dailyQuota" | "window" | "weekdays" | "nonOpener" | "rules", string>>;
+export type DispatchErrors = Partial<Record<"minOwnPhotos" | "sites" | "channels" | "dailyQuota" | "window" | "weekdays" | "nonOpener" | "rules" | "senderName", string>>;
 
 export function draftOfConfig(c: CountryConfig): DispatchDraft {
   return { ...c.dispatch, dailyQuota: c.dailyQuota, sendWindowFrom: c.sendWindowFrom, sendWindowTo: c.sendWindowTo };
@@ -78,6 +79,11 @@ export function validateDispatch(d: DispatchDraft, cfg: CountryConfig, lang = "h
   if (!d.weekdays) e.weekdays = T(lang, "Legalább egy nap kell.");
   if (!Number.isInteger(d.nonOpener.days) || d.nonOpener.days < 1 || d.nonOpener.days > 90) e.nonOpener = T(lang, "A késleltetés 1 és 90 nap között.");
   else if (!Number.isInteger(d.nonOpener.dailyCap) || d.nonOpener.dailyCap < 0 || d.nonOpener.dailyCap > 5000) e.nonOpener = T(lang, "A napi keret 0 és 5000 között.");
+  // ADR-XXXX (owner 2026-11-30): without a sender of its own a foreign country's sending cannot be switched on —
+  // the name is entered on the country's data editor (Megkeresés step), never borrowed from HU.
+  if (cfg.iso2 !== SENDER_HOME_COUNTRY && !countrySenderName(cfg.iso2) && (d.dailyQuota > 0 || d.nonOpener.on)) {
+    e.senderName = T(lang, "Nincs saját feladónév — a kiküldés nem kapcsolható be. Add meg az ország adatainál (Megkeresés › Feladó neve).");
+  }
   if (!d.rules.noMailNoSend) e.rules = T(lang, "Az „e-mail cím nélkül nem küldünk” szabály nem kapcsolható ki: a kiküldőben nincs mobil-ág (tulaj 2026-11-20).");
   return e;
 }

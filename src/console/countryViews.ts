@@ -107,6 +107,7 @@ const FIELD_PLACE: Readonly<Record<CountryField, { step: CountryStep; sub?: Coun
   sendWindow: { step: "outreach" },
   dailyQuota: { step: "outreach" },
   publicHolidays: { step: "outreach" },
+  senderName: { step: "outreach" },
 };
 
 /** Where the first error of a failed save is (step + sub-tab). */
@@ -455,6 +456,10 @@ function outreachBody(ed: CountryEditor, e: CountryErrors): string {
       e.outreachChannels, live["help-outreachChannels"], true)}
     ${field("sendWindow", T(lang, "Küldési ablak (helyi idő)"), `<div class="cty-pair">${inp("sendWindowFrom", r.sendWindowFrom, `inputmode="numeric" class="cty-mono" aria-label="${esc(T(lang, "kezdés"))}"`)}<span>:00 –</span>${inp("sendWindowTo", r.sendWindowTo, `inputmode="numeric" class="cty-mono" aria-label="${esc(T(lang, "zárás"))}"`)}<span>:00</span></div>`,
       e.sendWindow, live["help-sendWindow"])}
+    ${field("senderName", T(lang, "Feladó neve"), inp("senderName", r.senderName, 'maxlength="80" autocomplete="off"'), e.senderName,
+      esc(ed.home
+        ? T(lang, "A személyes levél feladója, aláírása és a szövegben szereplő név. Üresen a beállított alapnév írja alá.")
+        : T(lang, "Kötelező. Az ország helyi személyneve: ez áll a levél feladójában, aláírásában és szövegében. A gép az ország nyelvén javasol egyet — átírhatod. A magyar név külföldi levélbe soha nem kerül.")))}
     ${field("dailyQuota", T(lang, "Napi kvóta"), inp("dailyQuota", r.dailyQuota, 'inputmode="numeric" class="cty-mono"'), e.dailyQuota,
       esc(ed.home
         ? T(lang, "Tájékoztató érték: a hazai napi plafont az automata kiküldés beállítása adja (ma 40).")

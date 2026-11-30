@@ -14,7 +14,8 @@
 //                                 booking). „.hu” is true on prod: the base package carries the domain
 //                                 (package_module alap = domain,enquiry,gallery,location; pricing_config
 //                                 hu domain_free_in_package). Outside HU the sentence says „saját címmel”.
-//   sender    szemelyes         — the From display name = OUTREACH_FOLLOWUP_SENDER_NAME (never hardcoded)
+//   sender    szemelyes         — the From display name = the country's sender (countrySender.ts: the row's
+//                                 sender_name; HU falls back to OUTREACH_FOLLOWUP_SENDER_NAME; never hardcoded)
 //
 // The personal letter is expressed as OutreachParts (greet · hook = intro · p1 = the billboard
 // paragraph · p2 = "" · p3 = price · p4 = „not mine”), so the §I guard (every part in the gated body)
@@ -22,11 +23,11 @@
 
 import { T } from "../i18n/mail.js";
 import { collectFallbacks } from "../i18n/packs.js";
-import { config } from "../config.js";
 import { pricingRegionForCountry } from "../country.js";
 import { carriesCurrencySign } from "../email/outreachEmail.js";
 import { getDomainFreeInPackage, getPackageAssignment, offeredTlds } from "../pricing.js";
 import { TIERS, domainTier } from "../packages.js";
+import { countrySenderName } from "./countrySender.js";
 import { composeBody, type DraftInput, type OutreachDraft, type OutreachParts } from "./draft.js";
 import type { OwnerLayout } from "../email/outreachEmail.js";
 
@@ -39,14 +40,13 @@ import type { OwnerLayout } from "../email/outreachEmail.js";
 export const CORNELL_BILLBOARD_URL = "https://ecommons.cornell.edu/entities/publication/cc99c641-5795-4e66-b35b-9795385c6f52";
 
 /**
- * The personal sender's name (config), or "" when unset → the personal variants do not apply.
- * Owner, 2026-11-30 (HR launch): a foreign letter is signed by a name of ITS country, not the
- * owner's — `OUTREACH_FOLLOWUP_SENDER_NAME_<CC>` (e.g. _HR) overrides the default for that country.
+ * The personal sender's name of a letter to `country`, or "" → the personal letters do not apply there.
+ * ADR-XXXX (owner 2026-11-30): the country row's own name (Országok › Kiküldés); only the home market
+ * falls back to the configured default — a foreign letter NEVER carries the Hungarian name
+ * (countrySender.ts, the one rule).
  */
 export function personalSenderName(country?: string | null): string {
-  const cc = (country ?? "").trim().toUpperCase();
-  const own = /^[A-Z]{2}$/.test(cc) ? (process.env[`OUTREACH_FOLLOWUP_SENDER_NAME_${cc}`] ?? "").trim() : "";
-  return own || (config.outreachFollowupSenderName || "").trim();
+  return countrySenderName(country);
 }
 
 export function subjectIsThisYours(lang: string, name: string, city: string | null | undefined): string {

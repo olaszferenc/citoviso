@@ -94,11 +94,11 @@ async function addCountry(iso: string, name: string, lang: string, tz: string, c
       insert into country (iso2, name, aliases, default_lang, time_zone, currency, pricing_region, area_bbox,
         search_keywords, portal_domains, own_site_tlds, search_lang, search_region, browser_locale, accept_language,
         dial_code, trunk_prefix, mobile_prefixes, phone_plan, phone_nsn_min, phone_nsn_max,
-        outreach_channels, send_window_from, send_window_to, daily_quota, invoice_lang, legal_pack, payment_provider)
+        outreach_channels, send_window_from, send_window_to, daily_quota, invoice_lang, legal_pack, payment_provider, sender_name)
       select ${iso}, ${name}, '[]'::jsonb, ${lang}, ${tz}, ${currency}, ${region}, area_bbox,
              search_keywords, ${JSON.stringify(portals)}::jsonb, own_site_tlds, ${lang}, ${iso}, browser_locale, accept_language,
              dial_code, trunk_prefix, mobile_prefixes, 'generic', phone_nsn_min, phone_nsn_max,
-             outreach_channels, send_window_from, send_window_to, daily_quota, ${lang}, legal_pack, 'barion'
+             outreach_channels, send_window_from, send_window_to, daily_quota, ${lang}, legal_pack, 'barion', 'Ana Proba'
       from country where iso2 = 'HU'
       -- 0150 seeds a real PT row (Europe/Lisbon): keep it, the walk only needs its zone.
       on conflict (iso2) do nothing`.compile(db),

@@ -120,14 +120,14 @@ if (SYNTHETIC) {
       search_keywords, portal_domains, own_site_tlds, search_lang, search_region, browser_locale,
       accept_language, dial_code, trunk_prefix, mobile_prefixes, phone_plan, phone_nsn_min,
       phone_nsn_max, outreach_channels, send_window_from, send_window_to, daily_quota,
-      invoice_lang, legal_pack
+      invoice_lang, legal_pack, sender_name
     ) VALUES (
       ${SYN_ISO}, 'Szintetikus e2e-ország', '["SYNTHLAND"]'::jsonb, ${SYN_LANG}, 'Europe/Zagreb', 'EUR', 'global',
       '[42.0, 13.0, 46.6, 19.5]'::jsonb,
       '{"accommodation": ["synthkw-a", "synthkw-b"]}'::jsonb, ${JSON.stringify([SYN_PORTAL])}::jsonb,
       '["example"]'::jsonb, ${SYN_LANG}, ${SYN_ISO}, 'hr-HR', 'hr,en;q=0.6',
       '385', '0', '["9"]'::jsonb, 'generic', 8, 9,
-      '["email"]'::jsonb, 9, 18, 5, ${SYN_LANG}, 'synthetic'
+      '["email"]'::jsonb, 9, 18, 5, ${SYN_LANG}, 'synthetic', 'Ana Proba'
     )`.execute(db);
   await refreshCountries();
   console.log(`szintetikus ország-sor: ${SYN_ISO} (made-up paraméterek) a scratch DB-ben`);

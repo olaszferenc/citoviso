@@ -233,6 +233,11 @@
 ## §C — Outreach (jog)
 8. Hideg megkeresés = célzott, személyre szabott, **leiratkozható** (nem tömeg-spam). GDPR/Grt.-tudatos.
 9. Külön küldő-domain + SPF/DKIM/DMARC (deliverability), a fő domain égetése tilos.
+9b. **Országonkénti feladónév (ADR-XXXX, tulaj 2026-11-30).** A személyes levelet (a tulaj levele, a személyes
+   változat, a nem-nyitó levél: From + aláírás + törzs) az ORSZÁG helyi személyneve írja alá (`country.sender_name`).
+   ⛔ Külföldi levélben a magyar feladó neve SOHA; ország saját név nélkül = nincs kész, levél nem megy ki (nem a magyar
+   név helyettesíti). Új ország felvételénél a feladónév KÖTELEZŐ mező (a gép az ország nyelvén előre kitölti).
+   Őr: `scripts/country-sender-name-check.mts`.
 
    **Enforce-olható kontraktus** (a jog/provenance-őr erre horgonyoz — FÁZIS-kötött):
    - **Minden kiküldött hideg megkeresés KÖTELEZŐ elemei:** (1) működő, egy-kattintásos **leiratkozó-link**; (2) azonosítható, valós **feladó-identitás** (ki ír, milyen jogalapon — Grt. jogos érdek + GDPR-tájékoztatás elérhető); (3) **személyre szabott** tartalom (a konkrét lead adatára/mockjára hivatkozik — NEM azonos tömeg-szöveg); (4) nem félrevezető tárgy/feladó (nem tettet létező kapcsolatot). A küldés külön domainről, SPF/DKIM/DMARC-kal.

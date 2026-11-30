@@ -68,6 +68,9 @@ export interface CountryConfig {
   readonly pausedBy: string | null;
   // Ünnepnap-forrás (0158): the automatic source the holidays came from (null = entered by hand / none).
   readonly holidaySource: string | null;
+  // Feladó (0166, tulaj 2026-11-30): the personal letter's sender in this country — null = none of its own
+  // (HU then signs with the configured default, every other country sends no personal letter). experimentCopy.ts reads it.
+  readonly senderName: string | null;
 }
 
 /** The dispatch rules of a country (0155). Defaults = the behaviour before the columns existed. */
@@ -199,6 +202,9 @@ function toConfig(r: Row): CountryConfig {
     pausedAt: dateOf((r as Record<string, unknown>).paused_at),
     pausedBy: typeof (r as Record<string, unknown>).paused_by === "string" ? ((r as Record<string, unknown>).paused_by as string) : null,
     holidaySource: typeof (r as Record<string, unknown>).holiday_source === "string" ? ((r as Record<string, unknown>).holiday_source as string) : null,
+    senderName: typeof (r as Record<string, unknown>).sender_name === "string" && ((r as Record<string, unknown>).sender_name as string).trim()
+      ? ((r as Record<string, unknown>).sender_name as string).trim()
+      : null,
   };
 }
 

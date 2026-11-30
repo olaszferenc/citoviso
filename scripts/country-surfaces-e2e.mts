@@ -93,11 +93,11 @@ await db.executeQuery(
     insert into country (iso2, name, aliases, default_lang, time_zone, currency, pricing_region, area_bbox,
       search_keywords, portal_domains, own_site_tlds, search_lang, search_region, browser_locale, accept_language,
       dial_code, trunk_prefix, mobile_prefixes, phone_plan, phone_nsn_min, phone_nsn_max,
-      outreach_channels, send_window_from, send_window_to, daily_quota, invoice_lang, legal_pack, payment_provider)
+      outreach_channels, send_window_from, send_window_to, daily_quota, invoice_lang, legal_pack, payment_provider, sender_name)
     select 'CZ', 'Csehország (szintetikus)', '[]'::jsonb, 'cs', 'Europe/Prague', 'CZK', 'cz', area_bbox,
            search_keywords, '[]'::jsonb, own_site_tlds, 'cs', 'CZ', browser_locale, accept_language,
            '420', '', '["6","7"]'::jsonb, 'generic', 9, 9,
-           outreach_channels, send_window_from, send_window_to, daily_quota, 'cs', legal_pack, 'barion'
+           outreach_channels, send_window_from, send_window_to, daily_quota, 'cs', legal_pack, 'barion', 'Ana Proba'
     from country where iso2 = 'HU'`.compile(db),
 );
 // A synthetic EURO country for the decimal room price (real ISO key; Slovak, +421).
@@ -106,11 +106,11 @@ await db.executeQuery(
     insert into country (iso2, name, aliases, default_lang, time_zone, currency, pricing_region, area_bbox,
       search_keywords, portal_domains, own_site_tlds, search_lang, search_region, browser_locale, accept_language,
       dial_code, trunk_prefix, mobile_prefixes, phone_plan, phone_nsn_min, phone_nsn_max,
-      outreach_channels, send_window_from, send_window_to, daily_quota, invoice_lang, legal_pack, payment_provider)
+      outreach_channels, send_window_from, send_window_to, daily_quota, invoice_lang, legal_pack, payment_provider, sender_name)
     select 'SK', 'Szlovákia (szintetikus)', '[]'::jsonb, 'sk', 'Europe/Bratislava', 'EUR', 'sk', area_bbox,
            search_keywords, '[]'::jsonb, own_site_tlds, 'sk', 'SK', browser_locale, accept_language,
            '421', '0', '["9"]'::jsonb, 'generic', 9, 9,
-           outreach_channels, send_window_from, send_window_to, daily_quota, 'sk', legal_pack, 'barion'
+           outreach_channels, send_window_from, send_window_to, daily_quota, 'sk', legal_pack, 'barion', 'Ana Proba'
     from country where iso2 = 'HU'`.compile(db),
 );
 await refreshCountries();

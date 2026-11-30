@@ -15,6 +15,7 @@ import { pickedHolidays } from "../holidaySource.js";
 import { DISPATCH_HOME_COUNTRY, dispatchStatus } from "../outreach/autoDispatch.js";
 import { countEligible, draftOfConfig, type DispatchCount, type DispatchDraft } from "../countryDispatch.js";
 import { outreachWindowOpenIn } from "../outreach/countryOutreach.js";
+import { countrySenderName } from "../outreach/countrySender.js";
 import { marketLaunchStatus, type LaunchStatus } from "../scout/discoveryAreas.js";
 import type { CountryEditor, CountryListEntry, CountryMarketInfo, CountryStep, CountrySub } from "./countryViews.js";
 
@@ -241,6 +242,8 @@ export interface OutreachInfo {
   readonly windowOpenNow: boolean;
   /** The first local day (YYYY-MM-DD) a send may start from now on. */
   readonly firstDay: string | null;
+  /** The name the personal letters of the country sign with now ("" = none — they do not go). */
+  readonly effectiveSender: string;
 }
 
 const WD_BIT: Readonly<Record<string, number>> = { Mon: 1, Tue: 2, Wed: 4, Thu: 8, Fri: 16, Sat: 32, Sun: 64 };
@@ -283,5 +286,6 @@ export async function outreachInfo(iso: string, now: Date = new Date()): Promise
     sentToday: day?.sentToday ?? 0,
     windowOpenNow: outreachWindowOpenIn(now, cfg),
     firstDay: firstSendDay(now, cfg, draft),
+    effectiveSender: countrySenderName(cfg.iso2),
   };
 }

@@ -1073,6 +1073,8 @@ export interface CountryTable {
   /** 0158: where the public holidays came from (e.g. Nager.Date) and when they were last fetched. */
   holiday_source: Generated<string | null>;
   holiday_fetched_at: Generated<Date | null>;
+  /** 0166: the personal letter's sender name in this country (NULL: HU → the configured default, elsewhere none). */
+  sender_name: Generated<string | null>;
   updated_at: Generated<Date>;
 }
 

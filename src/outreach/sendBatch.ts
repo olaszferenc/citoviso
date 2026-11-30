@@ -47,6 +47,7 @@ import { assignVariants, CONTROL_LETTER, controlOf, recordSendVariants, type Let
 import { fixLetterDraft } from "./fixLetterCopy.js";
 import { mailHeroUrl, remoteHeroActive, storeMailHero } from "./emailOpen.js";
 import { composePersonalBody, ownerLetter, personalParts, personalSenderName, priceSentence } from "./experimentCopy.js";
+import { senderMissingReason } from "./countrySender.js";
 import type { OwnerLayout } from "../email/outreachEmail.js";
 
 export interface SendableProspect {
@@ -579,7 +580,9 @@ export async function sendOutreachMail(
     vcheck = letter ? gated(letter) : null;
   }
   if (!letter) {
-    return { ...base, outcome: { kind: "skipped", reason: "a tulaj levele nem állítható össze (nincs beállítva a személyes feladónév: OUTREACH_FOLLOWUP_SENDER_NAME) — a régi levél nem mehet ki" } };
+    // ADR-XXXX (owner 2026-11-30): the owner's letter is signed by a person of the LEAD'S country; a
+    // foreign country without its own name never borrows the Hungarian one — the lead waits, and says why.
+    return { ...base, outcome: { kind: "skipped", reason: `a tulaj levele nem állítható össze: ${senderMissingReason(d.market.country)} — a régi levél nem mehet ki` } };
   }
   if (vcheck?.verdict === "FLAG") {
     return { ...base, outcome: { kind: "flagged", reasons: vcheck.reasons, gate: "legal", confirmable: false } };

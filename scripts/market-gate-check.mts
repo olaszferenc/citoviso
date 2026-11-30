@@ -82,12 +82,12 @@ await sql`
     search_keywords, portal_domains, own_site_tlds, search_lang, search_region, browser_locale, accept_language,
     dial_code, trunk_prefix, mobile_prefixes, phone_plan, phone_nsn_min, phone_nsn_max,
     outreach_channels, send_window_from, send_window_to, daily_quota, invoice_lang, legal_pack, payment_provider,
-    tourist_tax_model, public_holidays)
+    tourist_tax_model, public_holidays, sender_name)
   select ${XX}, ${"_mkt_check " + XX}, '[]'::jsonb, default_lang, time_zone, currency, pricing_region, area_bbox,
     search_keywords, '[]'::jsonb, own_site_tlds, search_lang, ${XX}, browser_locale, accept_language,
     dial_code, trunk_prefix, mobile_prefixes, phone_plan, phone_nsn_min, phone_nsn_max,
     outreach_channels, send_window_from, send_window_to, daily_quota, invoice_lang, ${XX}, payment_provider,
-    tourist_tax_model, '["01-01"]'::jsonb
+    tourist_tax_model, '["01-01"]'::jsonb, 'Ana Proba'
   from country where iso2 = 'HU'`.execute(db);
 await refreshCountries();
 // ORSZÁG-RÉTEG 3/8 (ADR-0460): the gate is approval + the country's READINESS (countryReadiness):

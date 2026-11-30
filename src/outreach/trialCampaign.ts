@@ -575,7 +575,7 @@ export async function buildTrialCampaignLetterFor(
     host,
     retentionDays: n.retentionDays,
     coupon: offer,
-    sender: senderParts(),
+    sender: senderParts(d.market.country),
     identity: advertiserIdentity(d.lang),
     // NEMZETKÖZI B: the lead's country picks the domain ending and the portals the letter names.
     country: d.market.country,

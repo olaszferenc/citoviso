@@ -38,6 +38,8 @@ import { buyerCatalog, missingBuyerPackStrings } from "./i18n/packs.js";
 import { consumerAdrValue, legalPackStatus, type LegalPackStatus } from "./legalPack.js";
 import { LEGAL_LOCAL } from "./legal.js";
 import { channelEnabled, modemPairBlocks } from "./outreach/countryOutreach.js";
+import { envSenderName, resolveSenderName } from "./outreach/countrySender.js";
+import { config } from "./config.js";
 import { marketOpenGaps, paymentProviderIds, walletGap } from "./payment/providers.js";
 import { loadPricing, pricingRegions, regionPriceGaps } from "./pricing.js";
 
@@ -298,6 +300,13 @@ export async function countryReadiness(country: string | null | undefined, opts:
     cDetail = T(lang, "e-mail — a csak mobilszámos lead TARTVA (nincs mobil-csatorna)");
   } else if (email && mobile.length) {
     cDetail = T(lang, "e-mail + {channels}", { channels: mobile.join(", ") });
+  }
+  // ADR-XXXX (owner 2026-11-30): the personal letter is signed by a person of the country — without a name
+  // of its own a foreign country is NOT ready (the Hungarian name never stands in; „a helyi névvel nincs kész”).
+  const ownSender = resolveSenderName({ country: cc, rowName: cfg?.senderName ?? null, envName: envSenderName(cc), homeDefault: config.outreachFollowupSenderName });
+  if (email && !home && !ownSender) {
+    cState = "bad";
+    cDetail = T(lang, "nincs saját feladónév (Megkeresés › Feladó neve) — levél nem mehet ki, a magyar név nem helyettesíti");
   }
   items.push({ key: "channel", gating: true, title: T(lang, "Kiküldési csatorna"), state: cState, detail: cDetail });
 
