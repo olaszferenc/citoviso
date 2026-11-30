@@ -32,6 +32,7 @@ import { dailyCapFor, outreachWindowBlocksIn } from "./countryOutreach.js";
 import { planChainPassed, secondPlanBlock, secondPlanOf } from "./secondPlan.js";
 import { emailLabelSuspect, leadEmails, outreachPrefill } from "../email/leadEmails.js";
 import { ownCopySuspect } from "./ownCopyViews.js";
+import { typoFixIfUndeliverable } from "../email/typoDomain.js";
 import { sharedContactBlocks, twinAlreadyContacted } from "./sharedContactGate.js";
 import { isAllowlistedTestNumber } from "./sendOutreachSms.js";
 import { isTestLeadName, ownerTestPhoneExempt } from "./ownerTestPhone.js";
@@ -668,12 +669,20 @@ async function dispatchOne(
     };
   }
 
-  const rcpt = await dispatchRecipient(leadId, artifactId);
+  let rcpt = await dispatchRecipient(leadId, artifactId);
   if (rcpt.ambiguous) {
     return { status: "held", note: "több e-mail-cím — a lead lapján válaszd ki, kinek menjen, majd küldd kézzel vagy tedd újra sorba" };
   }
   // A label glued in front of the address (11-30, „e-mailaranyoroszlanpanzio@…”): the repair step
   // (repairLabelledEmails) fixes what it can; whatever still reads like one is not mailed.
+  // A listed provider typo (typoDomain.ts: gmai.com, gnail.com … — squatters that accept mail) is fixed BEFORE the
+  // letter goes; the repair step stores it, this is the last moment (coordinator 11-30).
+  const typoFixed = await typoFixIfUndeliverable(rcpt.contactEmail);
+  if (typoFixed) {
+    await db.updateTable("lead").set({ raw: sql`coalesce(raw, '{}'::jsonb) || ${JSON.stringify({ email: typoFixed })}::jsonb` }).where("id", "=", leadId).where(sql<boolean>`lower(raw->>'email') = lower(${rcpt.contactEmail ?? ""})`).execute();
+    await db.updateTable("prospect").set({ contact_email: typoFixed }).where("lead_id", "=", leadId).where("email_sent_at", "is", null).where(sql<boolean>`lower(contact_email) = lower(${rcpt.contactEmail ?? ""})`).execute();
+    rcpt = { ...rcpt, contactEmail: typoFixed };
+  }
   if (emailLabelSuspect(rcpt.contactEmail)) {
     return { status: "held", note: `gyanús e-mail-cím: címke a cím elején (${rcpt.contactEmail})` };
   }
