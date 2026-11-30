@@ -121,6 +121,23 @@ export const config = {
     dkimSelector: env("COLD_OUTREACH_DKIM_SELECTOR"),
     /** PEM file of the matching private key (mode 600, outside the repo). */
     dkimKeyFile: env("COLD_OUTREACH_DKIM_KEY_FILE"),
+    /**
+     * ORSZÁGONKÉNTI POSTAFIÓK (owner 2026-11-30, ADR-XXXX; src/outreach/countryMailbox.ts): every country's
+     * cold letter leaves from a mailbox of its own sender name (ana.kovacic@<cold domain>).
+     * `mailboxProvider`: 'mock' (default — dev and the gates: the mailbox is only recorded, no API call)
+     * | 'websupport' (prod: the hosting's mailbox API creates it). Like REGISTRAR_PROVIDER: a local run never
+     * creates a real mailbox.
+     */
+    mailboxProvider: env("COLD_MAILBOX_PROVIDER", "mock"),
+    /**
+     * The secret every country mailbox's password is DERIVED from (HMAC per address — countryMailbox.ts).
+     * One env value on the prod box (SMTP) and on the dev box (the replies collector's IMAP); no
+     * per-mailbox password is stored anywhere. Rotating it = re-running the provisioning (it re-sets them).
+     */
+    mailboxKey: env("COLD_MAILBOX_KEY"),
+    /** The hosting service id and the cold domain's id under it (the mailbox API's path). */
+    mailboxHostingId: env("COLD_MAILBOX_HOSTING_ID"),
+    mailboxDomainId: env("COLD_MAILBOX_DOMAIN_ID"),
   },
   /**
    * From address for guest booking mail (approved plan 2026-09-06):

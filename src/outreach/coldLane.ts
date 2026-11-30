@@ -13,7 +13,8 @@
 // OUTREACH_FROM, PUBLIC_BASE_URL), so dev boxes and the test suites see no change.
 import { config } from "../config.js";
 import { PLATFORM_DOMAIN } from "../domains.js";
-import { bareAddress } from "../email/sender.js";
+import { bareAddress, carriesHomePersonName } from "../email/sender.js";
+import { countryMailbox } from "./countryMailbox.js";
 
 /** True when the lane has its own transport AND sender — the two things a send needs. */
 export function coldLaneActive(): boolean {
@@ -42,8 +43,15 @@ export function coldHost(): string {
  * mailbox when the lane is active — a letter from getcitoviso.com must not point the reply
  * at the main domain — else the configured outreach sender e-mail.
  */
-export function coldSenderEmail(): string {
-  return coldLaneActive() ? bareAddress(config.coldOutreach.from) : config.outreachSender.email;
+export function coldSenderEmail(country?: string | null): string {
+  // ADR-XXXX (owner 2026-11-30): a country with its own mailbox names THAT box — the letter's reply address
+  // and its From are one (sender.ts resolveSendFrom).
+  const own = country ? countryMailbox(country) : null;
+  if (own) return own;
+  if (coldLaneActive()) return bareAddress(config.coldOutreach.from);
+  // Never the owner's personal mailbox as the reply address (platformFrom's rule).
+  const e = config.outreachSender.email;
+  return e && carriesHomePersonName(e) ? config.supportEmail : e;
 }
 
 /**

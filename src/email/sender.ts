@@ -8,9 +8,11 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import nodemailer from "nodemailer";
 import type { Transporter } from "nodemailer";
+import type SMTPTransport from "nodemailer/lib/smtp-transport/index.js";
 import { config } from "../config.js";
 import { hasTrackedLink, markOwnViewLinks } from "../console/prospectPath.js";
 import { noteDeadKey } from "../console/keyDeath.js";
+import { bareMailbox, countryMailbox, isColdDomainMailbox, mailboxMissingReason, mailboxRequired, mailboxSmtpOptions } from "../outreach/countryMailbox.js";
 
 export interface EmailAttachment {
   readonly filename: string;
@@ -58,6 +60,12 @@ export interface EmailMessage {
   readonly to: string;
   readonly audience: EmailAudience;
   readonly lane?: EmailLane;
+  /**
+   * ADR-XXXX (owner 2026-11-30): the lead's country of a COLD letter — it picks the country's own mailbox
+   * (src/outreach/countryMailbox.ts). Set by the cold-letter builders; on the cold lane a foreign country
+   * without its mailbox REFUSES the send (never the shared box, never the owner's).
+   */
+  readonly country?: string | null;
   readonly subject: string;
   /** Plain-text body (always present — the honest fallback). */
   readonly text: string;
@@ -226,14 +234,76 @@ export function formatFrom(fromName: string | null | undefined, addr: string): s
   return fromName ? `"${fromName}" <${bareAddress(addr)}>` : addr;
 }
 
+// ── Which mailbox a message leaves from (ADR-XXXX, owner 2026-11-30) ───────────────────────────────
+
+const foldName = (s: string): string => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/**
+ * Does this From (address or display name) carry the home sender's PERSONAL name (the owner's —
+ * OUTREACH_FOLLOWUP_SENDER_NAME, never in the repo)? Each name word of ≥3 letters is looked for in the
+ * local part and in the display name, accents and case aside.
+ */
+export function carriesHomePersonName(from: string, homeName: string = config.outreachFollowupSenderName): boolean {
+  const words = foldName(homeName).split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+  if (!words.length) return false;
+  const addr = bareAddress(from);
+  const local = foldName(addr.split("@")[0] ?? "");
+  const display = foldName(from.replace(/<[^>]*>/, ""));
+  return words.some((w) => local.includes(w) || (display !== foldName(addr) && display.includes(w)));
+}
+
+/**
+ * The platform mailbox's From (customer mail, answers to replies): OUTREACH_FROM — but never a personal
+ * mailbox of the owner (owner 2026-11-30: „a tulaj neve se a címben, se a kijelzett névben”): such a value
+ * is replaced by the neutral support role, `Citoviso <SUPPORT_EMAIL>` (info@citoviso.com, an alias of the
+ * same Zoho account — so the SMTP login may send as it).
+ */
+export function platformFrom(raw: string = config.outreachFrom): string {
+  const v = (raw || "").trim();
+  if (v && !carriesHomePersonName(v)) return v;
+  return `Citoviso <${config.supportEmail}>`;
+}
+
+/** The resolved sending identity of one message. */
+export interface SendFrom {
+  /** The bare From address. */
+  readonly address: string;
+  /** country = the country's own cold mailbox · lane = the cold lane's box · platform = the platform mailbox. */
+  readonly via: "country" | "lane" | "platform";
+}
+
+/**
+ * THE rule of the From address (the SMTP adapter sends with it, the mock outbox writes it, the
+ * country-mailbox-check guard measures it):
+ *   · cold lane, From already a cold-domain mailbox (an answer leaving from where the reply came) → that box;
+ *   · cold lane, the lead's country has its own mailbox → that box;
+ *   · cold lane, a country that needs one but has none → THROWS (fail closed — never the shared box);
+ *   · cold lane otherwise (HU, no country) → the lane's box (COLD_OUTREACH_FROM);
+ *   · everything else → the platform mailbox, neutral (platformFrom).
+ */
+export function resolveSendFrom(msg: Pick<EmailMessage, "lane" | "country" | "fromAddress">, laneOn: boolean): SendFrom {
+  if (msg.lane === "cold" && laneOn) {
+    if (msg.fromAddress && isColdDomainMailbox(msg.fromAddress)) return { address: bareMailbox(msg.fromAddress), via: bareMailbox(msg.fromAddress) === bareMailbox(config.coldOutreach.from) ? "lane" : "country" };
+    const own = msg.country ? countryMailbox(msg.country) : null;
+    if (own) return { address: own, via: "country" };
+    if (msg.country && mailboxRequired(msg.country)) throw new Error(`nincs országos postafiók: ${mailboxMissingReason(msg.country)}`); // i18n-exempt: operátori kimenet
+    return { address: bareMailbox(config.coldOutreach.from), via: "lane" };
+  }
+  // An explicit platform alias (foglalas@ booking mail) stays — unless it is the owner's own mailbox.
+  const explicit = msg.fromAddress && !carriesHomePersonName(msg.fromAddress) ? msg.fromAddress : "";
+  return { address: bareAddress(explicit || platformFrom()), via: "platform" };
+}
+
 /** Local adapter: writes an .eml-style file to outbox/ and logs it. */
 class MockEmailSender implements EmailSender {
   async send(msg: EmailMessage): Promise<SendResult> {
     await mkdir(OUTBOX_DIR, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const id = `${stamp}-${safeSlug(msg.to)}`;
-    const fromAddr = msg.fromAddress || config.outreachFrom || "hello@citoviso.com";
-    const from = formatFrom(msg.fromName, fromAddr);
+    // ADR-XXXX: the SAME From rule the SMTP adapter sends with (resolveSendFrom).
+    const resolved = resolveSendFrom(msg, Boolean(config.coldOutreach.smtpUrl && config.coldOutreach.from));
+    const fromAddr = resolved.address || "hello@citoviso.com";
+    const from = msg.fromName ? formatFrom(msg.fromName, fromAddr) : resolved.via === "platform" && !msg.fromAddress ? platformFrom() : fromAddr;
     // Elek 10-12 N3: a header value is one line — the mock folds a stray CR/LF the way
     // nodemailer does in production, so a mock-based test never sees a forged header.
     const hv = (v: string): string => v.replace(/[\r\n]+/g, " ");
@@ -282,7 +352,9 @@ class SmtpEmailSender implements EmailSender {
   private readonly transporter: Transporter;
   private readonly from: string;
   /** The cold-outreach lane's own transport + From (config.coldOutreach); null = no lane. */
-  private readonly cold: { transporter: Transporter; from: string } | null;
+  private readonly cold: { transporter: Transporter; from: string; dkim?: object } | null;
+  /** ADR-XXXX: one transport per country mailbox (own login, the lane's host and DKIM key). */
+  private readonly boxes = new Map<string, Transporter>();
 
   constructor() {
     if (!config.smtpUrl) {
@@ -296,7 +368,8 @@ class SmtpEmailSender implements EmailSender {
       );
     }
     this.transporter = nodemailer.createTransport(config.smtpUrl);
-    this.from = config.outreachFrom;
+    // ADR-XXXX: never the owner's personal mailbox as the visible sender (platformFrom).
+    this.from = platformFrom();
     this.cold = SmtpEmailSender.coldTransport();
   }
 
@@ -305,7 +378,7 @@ class SmtpEmailSender implements EmailSender {
    * (URL without From, selector without key file) fails LOUDLY at construction: a cold letter
    * silently falling back to the platform mailbox is the very thing the lane exists to prevent.
    */
-  private static coldTransport(): { transporter: Transporter; from: string } | null {
+  private static coldTransport(): { transporter: Transporter; from: string; dkim?: object } | null {
     const c = config.coldOutreach;
     if (!c.smtpUrl && !c.from) return null;
     if (!c.smtpUrl || !c.from) {
@@ -325,18 +398,36 @@ class SmtpEmailSender implements EmailSender {
     // left prod UNSIGNED (no DKIM-Signature in the bounced originals). The DKIM block rides as a
     // message DEFAULT instead (second argument), which the Mailer applies to every send.
     const transporter = nodemailer.createTransport(c.smtpUrl, dkim ? { dkim } : undefined);
-    return { transporter, from: c.from };
+    return { transporter, from: c.from, ...(dkim ? { dkim } : {}) };
+  }
+
+  /** The transport of one country mailbox: its own login (derived password), the lane's host and DKIM. */
+  private boxTransport(address: string): Transporter {
+    const hit = this.boxes.get(address);
+    if (hit) return hit;
+    const dkim = this.cold?.dkim;
+    const t = nodemailer.createTransport(mailboxSmtpOptions(address) as SMTPTransport.Options, (dkim ? { dkim } : undefined) as SMTPTransport.Options | undefined);
+    this.boxes.set(address, t);
+    return t;
   }
 
   async send(msg: EmailMessage): Promise<SendResult> {
     const bcc = pilotBcc(msg);
-    const lane = msg.lane === "cold" && this.cold ? this.cold : { transporter: this.transporter, from: this.from };
+    // ADR-XXXX: THE From rule (resolveSendFrom) — a country's own mailbox sends over its own login.
+    const via = resolveSendFrom(msg, Boolean(this.cold));
+    const lane =
+      via.via === "country"
+        ? { transporter: this.boxTransport(via.address), from: via.address }
+        : msg.lane === "cold" && this.cold
+          ? this.cold
+          : { transporter: this.transporter, from: this.from };
+    const fromBare = via.via === "platform" ? bareAddress(msg.fromAddress && via.address === bareAddress(msg.fromAddress) ? msg.fromAddress : lane.from) : via.address;
     // With a fromName only the BARE address may ride along (see bareAddress).
     const info = await lane.transporter
       .sendMail({
         from: msg.fromName
-          ? { name: msg.fromName, address: bareAddress(msg.fromAddress || lane.from) }
-          : msg.fromAddress || lane.from,
+          ? { name: msg.fromName, address: fromBare }
+          : via.via === "platform" && !msg.fromAddress ? lane.from : fromBare,
         to: msg.to,
         ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),
         ...(bcc ? { bcc } : {}),
@@ -354,7 +445,7 @@ class SmtpEmailSender implements EmailSender {
         if (e?.code === "EAUTH" || e?.responseCode === 535) noteDeadKey("smtp", `${e.code ?? ""} ${e.responseCode ?? ""} ${e.message ?? ""}`.trim());
         throw e;
       });
-    console.log(`[email:smtp${msg.lane === "cold" && this.cold ? ":cold" : ""}] → ${msg.to} · "${msg.subject}" · ${info.messageId}`);
+    console.log(`[email:smtp${via.via === "country" ? `:${via.address}` : msg.lane === "cold" && this.cold ? ":cold" : ""}] → ${msg.to} · "${msg.subject}" · ${info.messageId}`);
     return { id: info.messageId ?? "smtp-sent", provider: "smtp" };
   }
 }

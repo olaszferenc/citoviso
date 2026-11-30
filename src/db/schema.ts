@@ -1075,6 +1075,10 @@ export interface CountryTable {
   holiday_fetched_at: Generated<Date | null>;
   /** 0166: the personal letter's sender name in this country (NULL: HU → the configured default, elsewhere none). */
   sender_name: Generated<string | null>;
+  /** 0169: the country's own cold mailbox (full address), written by the provisioning after the API created it; NULL = none. */
+  sender_mailbox: Generated<string | null>;
+  /** 0169: the mailboxes of earlier names — still read by the replies collector. */
+  sender_mailbox_old: Generated<string[]>;
   updated_at: Generated<Date>;
 }
 

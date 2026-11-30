@@ -145,6 +145,8 @@ export interface BehaviorMailInput extends BehaviorCopyInput {
   /** The local helper's name (helperPersona), or null → team signature. */
   readonly helperName: string | null;
   readonly fromName: string;
+  /** ADR-XXXX: the lead's country — the mail leaves from that country's own mailbox (countryMailbox.ts). */
+  readonly country?: string | null;
   /** config.outreachListUnsubscribe — add the List-Unsubscribe / One-Click headers. */
   readonly listUnsubscribe?: boolean;
 }
@@ -253,7 +255,7 @@ export function buildBehaviorMail(input: BehaviorMailInput): BehaviorMail {
     ? { "List-Unsubscribe": `<${input.unsubscribeLink}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" }
     : undefined;
   return {
-    message: { ...mail, lane: "cold", fromName: input.fromName, ...(headers ? { headers } : {}) },
+    message: { ...mail, lane: "cold", ...(input.country !== undefined ? { country: input.country } : {}), fromName: input.fromName, ...(headers ? { headers } : {}) },
     letter: { subject, body, link, unsubscribeLink: input.unsubscribeLink, privacyLink: input.privacyLink, parts: { identity: input.identity } },
     trigger,
   };

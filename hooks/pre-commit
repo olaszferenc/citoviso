@@ -4009,6 +4009,22 @@ if [ -f scripts/country-sender-name-check.mts ] && \
   echo "[pre-commit] country-sender-name-check (külföldi levélben nincs magyar feladónév: From, aláírás, törzs)…"
   EMAIL_PROVIDER=mock SMS_PROVIDER=mock npx tsx scripts/country-sender-name-check.mts >"$GATE_LOG" || gate_failed
 fi
+# country-mailbox-check (ADR: _planning/decisions/*-orszagonkenti-postafiok-*, tulaj 2026-11-30 — az ADR-0521 folytatása): az ország-réteg MINDEN
+#     sorára méri a várt postafiókot (átírás), a hideg levél és a viselkedés-levél From-ját (resolveSendFrom = ország
+#     postafiókja, sosem a közös ajanlat@ / a tulajé), postafiók nélkül a készenlét PIROS és a küldés elutasít,
+#     átnevezéskor új fiók + a régi olvasva, a válaszolvasó fióklistáját, a válasz-fiókot, a semleges platform-
+#     feladót és a bekötést (minden hideg-levél-építő hívás átadja az országot). A létrehozást memóriában
+#     szimulálja, a DB-be nem ír. ~10 mp.
+#     ⚠️ ÖN-TRIGGER: a minta az ŐR SAJÁT fájlját is tartalmazza (guard-wiring-check ②).
+if [ -f scripts/country-mailbox-check.mts ] && \
+   changed_files | grep -qE '^src/outreach/(countryMailbox|countrySender|coldLane|draft|sendBatch|nonOpenerFollowup|escalationFollowup|behaviorMessage|behaviorMessageCopy)\.ts$|^src/email/(sender|nonOpenerEmail|outreachEmail)\.ts$|^src/replies/answer\.ts$|^src/(country|countryDispatch|countryRules|countryReadiness|countryStore)\.ts$|^src/config\.ts$|^migrations/0167_country_mailbox\.sql$|^scripts/country-mailbox-check\.mts$'; then
+  if changed_files | grep -qE '^scripts/country-mailbox-check\.mts$'; then
+    echo "[pre-commit] country-mailbox-check --self-test (a postafiók-őr pirosra tud-e menni)…"
+    EMAIL_PROVIDER=mock SMS_PROVIDER=mock npx tsx scripts/country-mailbox-check.mts --self-test >"$GATE_LOG" || gate_failed
+  fi
+  echo "[pre-commit] country-mailbox-check (nem HU hideg levél csak az ország saját postafiókjáról; semleges platform-feladó)…"
+  EMAIL_PROVIDER=mock SMS_PROVIDER=mock npx tsx scripts/country-mailbox-check.mts >"$GATE_LOG" || gate_failed
+fi
 # retired-template-send-check (ADR-0423, tulaj 2026-11-26): kivezetett sablonú mock nem mehet ki újra és nem
 #     épülhet belőle próba-oldal — a döntés (csak parallax · gate-opening · wordmark-grow) és a bekötés
 #     (artifactBlocks, mobileOutreachGates, autoDispatch sor + enqueue, startTrial). Statikus, DB nélkül. ~1 mp.

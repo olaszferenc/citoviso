@@ -59,5 +59,9 @@ export async function saveCountry(draft: CountryDraft, opts: { isNew: boolean; l
     if (!Number(res.numUpdatedRows ?? 0)) return { ok: false, errors: { iso2: "—" } };
   }
   await refreshCountries();
+  // ADR-XXXX (owner 2026-11-30): the new-country flow makes the country's own mailbox from its sender name
+  // (a renamed country gets a new one; the old one stays read). A failure only keeps the country not ready.
+  const { ensureCountryMailbox } = await import("./outreach/countryMailbox.js");
+  await ensureCountryMailbox(draft.iso2);
   return { ok: true, errors: {} };
 }

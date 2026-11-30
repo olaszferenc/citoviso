@@ -18,6 +18,7 @@ import { LEAD_COUNTRY_SQL } from "./db/leadCountrySql.js";
 import { T } from "./i18n/mail.js";
 import { LEAD_OWN_PHOTOS_SQL } from "./outreach/mockPhotoGate.js";
 import { countrySenderName, SENDER_HOME_COUNTRY } from "./outreach/countrySender.js";
+import { expectedMailbox, mailboxReady } from "./outreach/countryMailbox.js";
 
 /** What the tab edits: the dispatch rules plus the three existing row columns it owns (quota, window). */
 export interface DispatchDraft extends CountryDispatch {
@@ -83,6 +84,9 @@ export function validateDispatch(d: DispatchDraft, cfg: CountryConfig, lang = "h
   // the name is entered on the country's data editor (Megkeresés step), never borrowed from HU.
   if (cfg.iso2 !== SENDER_HOME_COUNTRY && !countrySenderName(cfg.iso2) && (d.dailyQuota > 0 || d.nonOpener.on)) {
     e.senderName = T(lang, "Nincs saját feladónév — a kiküldés nem kapcsolható be. Add meg az ország adatainál (Megkeresés › Feladó neve).");
+  } else if (!mailboxReady(cfg.iso2, cfg) && (d.dailyQuota > 0 || d.nonOpener.on)) {
+    // ADR-XXXX (owner 2026-11-30): without its own mailbox a foreign country's sending cannot be switched on.
+    e.senderName = T(lang, "Nincs saját postafiók ({address}) — a kiküldés nem kapcsolható be, amíg a gép létre nem hozza.", { address: expectedMailbox(cfg.iso2, cfg) ?? "—" });
   }
   if (!d.rules.noMailNoSend) e.rules = T(lang, "Az „e-mail cím nélkül nem küldünk” szabály nem kapcsolható ki: a kiküldőben nincs mobil-ág (tulaj 2026-11-20).");
   return e;

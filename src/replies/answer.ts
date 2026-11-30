@@ -35,6 +35,7 @@ import { sql } from "kysely";
 import { db } from "../db/client.js";
 import { config } from "../config.js";
 import { getEmailSender } from "../email/sender.js";
+import { bareMailbox, isColdDomainMailbox } from "../outreach/countryMailbox.js";
 import { sendSms } from "../sms/sender.js";
 import { countryConfig, countryOfLead } from "../country.js";
 import { answerWindowOpenIn, nextAnswerWindowStartIn, type ClockRules } from "../crm/countryClock.js";
@@ -102,12 +103,21 @@ async function markAnsweredBySend(replyId: string, by: string): Promise<void> {
     .execute();
 }
 
+/**
+ * The mailbox an e-mail answer leaves from (ADR-XXXX): the reply's own mailbox when it is one of the cold
+ * domain's (the lane's box or a country's — current or of an earlier name); null = the platform mailbox.
+ */
+export function answerMailbox(replyMailbox: string | null | undefined): string | null {
+  const a = bareMailbox(replyMailbox);
+  return a && isColdDomainMailbox(a) ? a : null;
+}
+
 /** Put one stored send on the wire. Updates its row; returns the new status. */
 async function transmit(sendId: string): Promise<SendOutcome> {
   const s = await db
     .selectFrom("outreach_reply_send as s")
     .innerJoin("outreach_reply as r", "r.id", "s.reply_id")
-    .select(["s.id", "s.reply_id", "s.channel", "s.to_addr", "s.subject", "s.body", "s.sent_by", "r.source_key"])
+    .select(["s.id", "s.reply_id", "s.channel", "s.to_addr", "s.subject", "s.body", "s.sent_by", "r.source_key", "r.mailbox"])
     .where("s.id", "=", sendId)
     .executeTakeFirst();
   if (!s) return { ok: false, status: "failed", message: "Nincs ilyen küldés." };
@@ -148,9 +158,13 @@ async function transmit(sendId: string): Promise<SendOutcome> {
   }
   const inReplyTo = incomingMessageId(s.source_key);
   try {
+    // ADR-XXXX (owner 2026-11-30): the answer leaves from the mailbox the reply came to — a cold-domain box
+    // (the country's own or the lane's) sends on the cold lane; anything else from the neutral platform box.
+    const box = answerMailbox(s.mailbox);
     const r = await getEmailSender().send({
       to: s.to_addr,
       audience: "platform",
+      ...(box ? { lane: "cold" as const, fromAddress: box, fromName: "Citoviso" } : {}),
       subject: s.subject || replySubject(""),
       text: s.body,
       headers: inReplyTo ? { "In-Reply-To": inReplyTo, References: inReplyTo } : undefined,

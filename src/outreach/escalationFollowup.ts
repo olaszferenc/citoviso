@@ -246,7 +246,7 @@ export async function sendEscalationFollowups(
     );
 
     const draft = { ...base.draft, subject, body, parts, whyLink };
-    return { draft, msg: buildOutreachEmail(draft, email, { lang, openVia: "e" }) };
+    return { draft, msg: buildOutreachEmail(draft, email, { lang, openVia: "e", country: base.market.country }) };
     });
     const draft = lang !== DEFAULT_LANG ? { ...measured.value.draft, untranslated: measured.fallbacks } : measured.value.draft;
     // §C DETERMINISTIC GATE on the REPLACED text (guard-scope lesson: a new send

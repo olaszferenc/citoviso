@@ -6673,6 +6673,8 @@
   "nincs saját feladónév (Megkeresés › Feladó neve) — levél nem mehet ki, a magyar név nem helyettesíti",
   "Nincs saját fotó: a mock a település fotóját vagy stockképet kap. Ide számít az is, akinek még nincs mockja.",
   "Nincs saját oldala — hiányzik: {mi}",
+  "Nincs saját postafiók ({address}) — a kiküldés nem kapcsolható be, amíg a gép létre nem hozza.",
+  "nincs saját postafiók ({address}) — levél nem mehet ki, a közös vagy a magyar postafiók nem helyettesíti",
   "Nincs szabály",
   "nincs szám",
   "nincs találat",

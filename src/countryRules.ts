@@ -361,6 +361,9 @@ export function draftAsConfig(r: CountryDraft): CountryConfig {
     pausedBy: countryConfigSync(r.iso2)?.pausedBy ?? null,
     holidaySource: countryConfigSync(r.iso2)?.holidaySource ?? null,
     senderName: r.senderName.trim() || null,
+    // 0169: the mailbox is not edited on the form — the provisioning writes it (countryMailbox.ts).
+    senderMailbox: countryConfigSync(r.iso2)?.senderMailbox ?? null,
+    senderMailboxOld: countryConfigSync(r.iso2)?.senderMailboxOld ?? [],
   };
 }
 

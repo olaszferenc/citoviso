@@ -445,6 +445,8 @@ export function buildOutreachEmail(
     noImage?: boolean;
     /** Experiment `price_line`: the parts carry a plain price sentence (or none) — no navy box. */
     noPriceBox?: boolean;
+    /** ADR-XXXX: the lead's country — the letter leaves from that country's own mailbox (countryMailbox.ts). */
+    country?: string | null;
   } = {},
 ): EmailMessage {
   // ⛔ §I / §C.4 CONSISTENCY GUARD. The HTML renders `parts`, the gate judges `body` —
@@ -539,6 +541,7 @@ export function buildOutreachEmail(
     audience: "platform",
     // The cold-outreach lane: own domain, own SMTP, own DKIM (src/outreach/coldLane.ts).
     lane: "cold",
+    ...(opts.country !== undefined ? { country: opts.country } : {}),
     subject: draft.subject,
     ...(opts.fromName ? { fromName: opts.fromName } : {}),
     text: opts.openVia ? tagLinkInText(draft.body, draft.link, opts.openVia) : draft.body,

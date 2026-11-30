@@ -35,6 +35,7 @@ import { config } from "../src/config.js";
 import { assembleInbox, oursBefore, readInbox, readSent } from "../src/replies/gammu.js";
 import { coldImapCreds, ImapReader, imapCreds, imapDate, imapQuote, notAReply, parseInternalDate, replyFolders, type ImapCreds } from "../src/replies/imap.js";
 import { parseMail, stripQuoted } from "../src/replies/mime.js";
+import { mailboxPassword } from "../src/outreach/countryMailbox.js";
 import { parseBounce } from "../src/replies/bounce.js";
 import { renderSampleFile, sampleMarkOf } from "../src/replies/sampleFile.js";
 import type { SentReplySample } from "../src/replies/store.js";
@@ -121,6 +122,8 @@ interface IngestReply {
   bounceRule?: number;
   /** 0168: the reply rule the server applies (absent = 1: outreach senders only, INBOX only). */
   replyRule?: number;
+  /** ADR-XXXX: every country mailbox (current + earlier names); absent = an older server. */
+  mailboxes?: string[];
 }
 
 async function post(body: { items: Item[]; checked: string[]; answered?: { key: string; at: string }[]; samplesMark?: string | null; bounces?: { address: string; status: string; at: string; diagnostic: string | null }[] }): Promise<IngestReply> {
@@ -145,6 +148,7 @@ async function post(body: { items: Item[]; checked: string[]; answered?: { key: 
     bounces: r.bounces ?? null,
     bounceRule: Number(r.bounceRule ?? 1),
     replyRule: Number(r.replyRule ?? 1),
+    ...(Array.isArray(r.mailboxes) ? { mailboxes: r.mailboxes.filter((m): m is string => typeof m === "string") } : {}),
   };
 }
 
@@ -163,7 +167,10 @@ async function postAll(items: Item[], checked: string[], answered: { key: string
     out.sentSamples = r.sentSamples;
     out.bounceRule = r.bounceRule;
     out.replyRule = r.replyRule;
+    if (r.mailboxes) out.mailboxes = r.mailboxes;
   }
+  // ADR-XXXX: the server's list of country mailboxes, kept for the next mailbox round (and the next tick).
+  if (out.mailboxes && !DRY) saveState(MAILBOX_LIST, { at: new Date().toISOString(), mailboxes: out.mailboxes });
   await writePoeTickets(out.needsSuggestion);
   writePoeSamples(out.sentSamples);
   await writeBabelTickets(out.needsTranslation);
@@ -580,6 +587,26 @@ async function collectEmail(creds: ImapCreds, stateName: string, coldLane = fals
   }
 }
 
+// ── ADR-XXXX: the country mailboxes ─────────────────────────────────────────────────────────────
+
+const MAILBOX_LIST = path.join(STATE_DIR, "citoviso-replies-mailboxes.json");
+
+/**
+ * The IMAP logins of the country mailboxes: the list the server last gave, each on the cold lane's IMAP
+ * host, with its derived password (COLD_MAILBOX_KEY — countryMailbox.ts). Without the key: none, said once.
+ */
+function countryMailboxesToRead(cold: ImapCreds | null): ImapCreds[] {
+  const list = loadState<{ at?: string; mailboxes: string[] }>(MAILBOX_LIST, { mailboxes: [] }).mailboxes;
+  const boxes = list.map((m) => m.trim().toLowerCase()).filter((m) => m.includes("@") && m !== cold?.user.toLowerCase());
+  if (!boxes.length) return [];
+  if (!config.coldOutreach.mailboxKey) {
+    console.log(`[replies-email] ${boxes.length} országos postafiók van, de COLD_MAILBOX_KEY nincs beállítva — nem olvasható (${boxes.join(", ")}).`);
+    return [];
+  }
+  const host = cold?.host || process.env.COLD_MAILBOX_IMAP_HOST || "imap.websupport.hu";
+  return boxes.map((user) => ({ host, user, pass: mailboxPassword(user) }));
+}
+
 try {
   if (MODE === "sms") await collectSms();
   else {
@@ -589,6 +616,15 @@ try {
     // The cold lane's mailbox (ADR-0459): replies to getcitoviso.com letters land there.
     const cold = coldImapCreds();
     if (cold) await collectEmail(cold, "citoviso-replies-email-cold.json", true);
+    // ADR-XXXX (owner 2026-11-30): every country's own mailbox — the current ones and those of earlier names
+    // (the server lists them in each ingest answer). One mailbox failing never stops the others.
+    for (const box of countryMailboxesToRead(cold)) {
+      try {
+        await collectEmail(box, `citoviso-replies-email-${box.user.replace(/[^a-z0-9.@-]/gi, "_")}.json`, true);
+      } catch (err) {
+        console.error(`[replies-email] ${box.user}: hiba (a következő kör újrapróbálja): ${(err as Error).message}`);
+      }
+    }
   }
 } catch (err) {
   // Network / mailbox trouble: one line, the next tick retries (the state did not move).

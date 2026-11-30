@@ -306,7 +306,7 @@ function letterHtml(heroSrc: string | null, letter: NonOpenerLetter, brand: stri
 export function buildNonOpenerEmail(
   letter: NonOpenerLetter,
   to: string,
-  opts: { heroShotPath: string; lang?: string },
+  opts: { heroShotPath: string; lang?: string; country?: string | null },
 ): EmailMessage {
   // ⛔ §I CONSISTENCY GUARD: every sentence the HTML (and the preview text) shows must be in
   // the gated text.
@@ -351,6 +351,8 @@ export function buildNonOpenerEmail(
     audience: "platform",
     // Second cold touch → the cold-outreach lane, like the first letter (src/outreach/coldLane.ts).
     lane: "cold",
+    // ADR-XXXX: the lead's country picks its own sending mailbox (countryMailbox.ts).
+    ...(opts.country !== undefined ? { country: opts.country } : {}),
     fromName: letter.fromName,
     subject: letter.subject,
     text: letter.body,

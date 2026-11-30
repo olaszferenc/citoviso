@@ -417,7 +417,7 @@ export async function sendNonOpenerFollowup(c: NonOpenerCandidate, deps: NonOpen
   if (block) return { kind: "skipped", reason: block };
   const hero = deps.heroShot ?? (c.artifactId ? await ensureHeroShot(c.artifactId) : null);
   if (!hero) return { kind: "skipped", reason: "nincs nyitókép — a levél a képpel indul, kép nélkül nem megy" }; // i18n-exempt: operátori kimenet
-  const { value: msg, fallbacks: mailFallbacks } = collectFallbacks(() => buildNonOpenerEmail(built.send, c.address!, { heroShotPath: hero, lang: built.lang }));
+  const { value: msg, fallbacks: mailFallbacks } = collectFallbacks(() => buildNonOpenerEmail(built.send, c.address!, { heroShotPath: hero, lang: built.lang, country: c.country ?? null }));
   // ORSZÁG-RÉTEG 3/6: the mail frame's own strings too — one Hungarian word holds the letter.
   if (built.lang !== DEFAULT_LANG && mailFallbacks.length) {
     return { kind: "skipped", reason: `NYELV: ${mailFallbacks.length} szövegrész nincs ${built.lang} nyelven (Bábelre vár) — TARTVA, magyarul nem megy ki` }; // i18n-exempt: operátori kimenet

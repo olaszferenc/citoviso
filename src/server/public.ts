@@ -4646,7 +4646,9 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     const sentSamples = await sentReplySamples(typeof b.samplesMark === "string" ? b.samplesMark : null);
     // replyRule (0167): 2 = platform contacts are matched and every mailbox folder is welcome — the collector's look-back waits for it.
     // bounceRule: the collector re-reads / posts the sender blocks only to a server that tells them apart (bounceResend.ts BOUNCE_RULE).
-    return sendJson(res, 200, { accepted: r.accepted, dropped: r.dropped, answered: auto, needsSuggestion, needsTranslation, sentSamples, bounces, replyRule: REPLY_RULE, bounceRule: BOUNCE_RULE });
+    // ADR-XXXX: every country mailbox (current + earlier names) — the collector reads each of them.
+    const { replyMailboxes } = await import("../outreach/countryMailbox.js");
+    return sendJson(res, 200, { accepted: r.accepted, dropped: r.dropped, answered: auto, needsSuggestion, needsTranslation, sentSamples, bounces, replyRule: REPLY_RULE, mailboxes: replyMailboxes(), bounceRule: BOUNCE_RULE });
   }
 
   // ── ADR-0282 MMS-relay API: the same Debian-box modem, the same bearer secret. ──

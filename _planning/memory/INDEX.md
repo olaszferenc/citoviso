@@ -8,6 +8,7 @@
 
 - [2026-11-30_valaszfigyeles-minden-postafiok.md](2026-11-30_valaszfigyeles-minden-postafiok.md) — 2026-11-30 — Válaszfigyelés minden postafiókra és minden levelünkre (ADR-0528)
 - [2026-11-30_valasz-visszaforditas.md](2026-11-30_valasz-visszaforditas.md) — 2026-11-30 — Idegen nyelvű válasz: a saját nyelveden írod, Bábel visszafordítja
+- [2026-11-30_orszagos-postafiok.md](2026-11-30_orszagos-postafiok.md) — 2026-11-30 — Országonkénti feladó-postafiók + semleges válaszcím (cit893df207)
 - [2026-11-29_telepuleskep-vagat.md](2026-11-29_telepuleskep-vagat.md) — Településkép: a bíró a vágott nyitóképet ítéli (HR „sziklás Makarska”) — 2026-11-29
 - [2026-11-29_konzol-lassusag-uj-gepen.md](2026-11-29_konzol-lassusag-uj-gepen.md) — 2026-11-29 — Konzol-lassúság az új gépen: a fő szál fulladt le (riport, duplikátumok, lead-lista)
 - [2026-11-29_jovahagyo-lap-gyorsitas.md](2026-11-29_jovahagyo-lap-gyorsitas.md) — 2026-11-29 — Jóváhagyó lap: kattintásra azonnal a következő lead (élesen)

@@ -39,6 +39,7 @@ import { consumerAdrValue, legalPackStatus, type LegalPackStatus } from "./legal
 import { LEGAL_LOCAL } from "./legal.js";
 import { channelEnabled, modemPairBlocks } from "./outreach/countryOutreach.js";
 import { envSenderName, resolveSenderName } from "./outreach/countrySender.js";
+import { expectedMailbox, mailboxReady } from "./outreach/countryMailbox.js";
 import { config } from "./config.js";
 import { marketOpenGaps, paymentProviderIds, walletGap } from "./payment/providers.js";
 import { loadPricing, pricingRegions, regionPriceGaps } from "./pricing.js";
@@ -307,6 +308,11 @@ export async function countryReadiness(country: string | null | undefined, opts:
   if (email && !home && !ownSender) {
     cState = "bad";
     cDetail = T(lang, "nincs saját feladónév (Megkeresés › Feladó neve) — levél nem mehet ki, a magyar név nem helyettesíti");
+  } else if (email && !mailboxReady(cc, cfg)) {
+    // ADR-XXXX (owner 2026-11-30): on the cold lane every foreign country sends from its OWN mailbox — without
+    // it (or after a rename, until the new one exists) the country is not ready.
+    cState = "bad";
+    cDetail = T(lang, "nincs saját postafiók ({address}) — levél nem mehet ki, a közös vagy a magyar postafiók nem helyettesíti", { address: expectedMailbox(cc, cfg) ?? "—" });
   }
   items.push({ key: "channel", gating: true, title: T(lang, "Kiküldési csatorna"), state: cState, detail: cDetail });
 

@@ -6672,6 +6672,8 @@
 "nincs saját feladónév (Megkeresés › Feladó neve) — levél nem mehet ki, a magyar név nem helyettesíti":"konzol",
 "Nincs saját fotó: a mock a település fotóját vagy stockképet kap. Ide számít az is, akinek még nincs mockja.":"konzol",
 "Nincs saját oldala — hiányzik: {mi}":"admin",
+"Nincs saját postafiók ({address}) — a kiküldés nem kapcsolható be, amíg a gép létre nem hozza.":"konzol",
+"nincs saját postafiók ({address}) — levél nem mehet ki, a közös vagy a magyar postafiók nem helyettesíti":"konzol",
 "Nincs szabály":"konzol",
 "nincs szám":"konzol",
 "nincs találat":"konzol",
