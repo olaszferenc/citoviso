@@ -194,6 +194,20 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
     /const room = \(\) => Math\.min\(REGATE_ROOM_MAX_MS, Math\.max\(REGATE_RENDER_ROOM_MS, audits \? auditMs \/ audits : 0\)\);/.test(mr) && !/REGATE_RENDER_ROOM_MS > budgetMs/.test(mr) && /auditS:/.test(mr));
   check("kapu-kapacitás: a kapu a futás végéig kap keretet (REGATE_TAIL_MS 30 s)", /const REGATE_TAIL_MS = 30_000;/.test(od));
 }
+// SEND LANE (coordinator 11-30: one letter every ~9 minutes): the send tick only sends, the upkeep runs in its own unit
+{
+  const od = read("./outreach-dispatch.mts");
+  const tickCase = od.slice(od.indexOf('case "tick": {'), od.indexOf('case "maintain": {'));
+  const maintCase = od.slice(od.indexOf('case "maintain": {'), od.indexOf('case "ramp": {'));
+  check("küldő sáv: a tick csak küld (nincs benne kapu-újramérés / mock-frissítés / halott-kép / újratervezés), a karbantartás a maintain parancsban",
+    tickCase.length > 0 && !/regateStaleQueue|refreshStaleQueue|markDeadPhotoPlans|replanUnfitQueue|syncNoEmailHolds/.test(tickCase)
+      && /regateStaleQueue\(/.test(maintCase) && /refreshStaleQueue\(/.test(maintCase) && /markDeadPhotoPlans\(/.test(maintCase));
+  const svc = read("../deploy/systemd/citoviso-outreach-maintain.service");
+  const targets = read("../deploy/systemd/targets.json");
+  check("küldő sáv: a karbantartás saját éles időzítőn fut (citoviso-outreach-maintain), a küldő a valós eltelt időből számolja a részét",
+    /outreach-dispatch\.mts maintain/.test(svc) && /"citoviso-outreach-maintain\.timer": \{ "target": "prod" \}/.test(targets)
+      && /tickAllowance\(now, settings\.ramp, await sentToday\(\), nowArg \? null : await lastSentTodayAt\(\)\)/.test(od));
+}
 // QUANTITY 11-28 (new box): the brake counts the real work; a stale town pick is taken again from the current set
 {
   const mr = read("../src/generator/mockRefresh.ts");

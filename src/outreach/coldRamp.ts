@@ -40,8 +40,10 @@ export const RAMP_MIN_SAMPLE = 30;
 export const RAMP_STOP_BELOW = 0.04;
 export const RAMP_FREEZE_BELOW = 0.1;
 export const RAMP_RELEASE_ABOVE = 0.15;
-/** The dispatch timer's cadence (citoviso-outreach-dispatch.timer: OnCalendar=*:0/2). */
-const TICK_MINUTES = 2;
+/** The send timer's cadence (citoviso-outreach-dispatch.timer: OnCalendar=*:0/2) — the SHORTEST gap a firing assumes. */
+export const TICK_MINUTES = 2;
+/** The longest gap a firing makes up for: a queue that was empty for hours does not leave in one burst. */
+export const MAX_GAP_MINUTES = 30;
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -100,13 +102,26 @@ export function rampCapOn(ramp: ColdRamp, today: string): number {
  * remaining window (Budapest 08:00–toHour) instead of leaving in one burst — measured
  * 2026-11-16: 180 Gmail letters in two morning hours preceded the collapse. 0 when the cap is
  * reached; the last slots take what is left.
+ *
+ * The share is measured on the REAL time since the previous send (`lastSentAt`, today's last
+ * sent dispatch; none today → since the window opened), not on the timer's nominal cadence:
+ * 2026-11-30 one firing took ~9 minutes (the gate re-judging and the mock refresh ran in the
+ * same unit), every firing still took a 2-minute share, and 4 of the day's 100 had left by
+ * 08:36. A firing now sends remaining × gap / minutesLeft, the gap clamped to
+ * [TICK_MINUTES, MAX_GAP_MINUTES] — slow firings catch up, an idle queue does not burst.
+ * Rounded DOWN: a share under one waits for the next firing, whose gap (since the last SEND) has
+ * grown — the sends land evenly spaced. Rounding up gave every 2-minute firing one lead, so a
+ * day of 100 left by ~11:30 and the afternoon stayed empty.
  */
-export function tickAllowance(now: Date, ramp: ColdRamp, sentToday: number): number {
+export function tickAllowance(now: Date, ramp: ColdRamp, sentToday: number, lastSentAt: Date | null = null): number {
   const remaining = rampCapOn(ramp, budapestIsoDay(now)) - sentToday;
   if (remaining <= 0) return 0;
-  const minutesLeft = Math.max(1, MOCK_OUTREACH_WINDOW.toHour * 60 - budapestMinutes(now));
-  const slots = Math.max(1, Math.floor(minutesLeft / TICK_MINUTES));
-  return Math.min(remaining, Math.ceil(remaining / slots));
+  const nowMin = budapestMinutes(now);
+  const minutesLeft = Math.max(1, MOCK_OUTREACH_WINDOW.toHour * 60 - nowMin);
+  const sinceOpen = nowMin - MOCK_OUTREACH_WINDOW.fromHour * 60;
+  const sinceLast = lastSentAt && budapestIsoDay(lastSentAt) === budapestIsoDay(now) ? (now.getTime() - lastSentAt.getTime()) / 60_000 : sinceOpen;
+  const gap = Math.min(MAX_GAP_MINUTES, Math.max(TICK_MINUTES, sinceLast));
+  return Math.min(remaining, Math.floor((remaining * gap) / Math.max(gap, minutesLeft)));
 }
 
 export interface ColdHealth {

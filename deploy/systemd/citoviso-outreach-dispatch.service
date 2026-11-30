@@ -16,12 +16,9 @@ User=citoviso
 WorkingDirectory=/home/citoviso/citoviso
 ExecStart=/home/citoviso/citoviso/node_modules/.bin/tsx scripts/outreach-dispatch.mts tick
 TimeoutStartSec=600
-# A KONZOL ELŐBB KAP PROCESSZORT (2026-11-26, tulaj: „kurva lassú az éles belsős admin”): a tick
-# mock-frissítése (Chromium + OCR) körönként 1–2 perc CPU-t visz a 2 magos VPS-en, és ugyanabban a
-# system.slice-ban versenyez a konzollal (alapsúly 100 mindkettő). Alacsony súllyal és nice-szal a
-# háttér csak a konzol által nem használt időt kapja — a kiküldés nem áll le, csak hátrébb sorol.
-CPUWeight=20
-Nice=10
-IOWeight=20
+# CSAK KÜLD (2026-11-30, koordinátor: 9 percenként ment ki egy levél): a várakozó tervek nehéz
+# karbantartása (kapu-újramérés, mock-frissítés, halott képek) a citoviso-outreach-maintain
+# egységben fut, így egy 9 perces karbantartás nem tartja vissza a következő 2 perces küldést.
+# A küldés könnyű, ezért alapsúllyal fut; a konzolt a karbantartó egység alacsony súlya védi.
 StandardOutput=append:/home/citoviso/.claude/citoviso-outreach-dispatch.log
 StandardError=inherit

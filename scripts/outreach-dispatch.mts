@@ -1,6 +1,7 @@
 // ADR-0405 — the automatic outreach go list (outreach_dispatch) and its timer.
 //
-//   tsx scripts/outreach-dispatch.mts tick [--now=ISO] [--force]   # queued leads back-to-back up to the cap (the timer runs this; --now = one lead)
+//   tsx scripts/outreach-dispatch.mts tick [--now=ISO] [--force]   # queued leads back-to-back up to the cap (the send timer runs this; --now = one lead)
+//   tsx scripts/outreach-dispatch.mts maintain                       # the heavy upkeep of the waiting plans (its own timer; sends nothing)
 //   tsx scripts/outreach-dispatch.mts status                        # switch, cap, queue counts
 //   tsx scripts/outreach-dispatch.mts add <leadId> <mockId> --by=<name>
 //   tsx scripts/outreach-dispatch.mts import <file> --by=<name> [--dry-run]
@@ -36,6 +37,7 @@ import {
   enqueueDispatch,
   requeueDispatch,
   requeueResend,
+  lastSentTodayAt,
   runDispatchTick,
   sentToday,
   setAutoDispatchSettings,
@@ -76,8 +78,9 @@ function needBy(): string {
 async function main(): Promise<void> {
   switch (cmd) {
     case "tick": {
-      const tickStarted = Date.now();
-      try {
+      // THE SEND LANE (coordinator 11-30: one letter every ~9 minutes): this firing only sends. The
+      // upkeep of the waiting plans (gate re-judging, mock refresh, dead photos, replanning) runs in
+      // `maintain`, its own unit — a 9-minute upkeep firing no longer holds the next send.
       const nowArg = opt("now");
       const now = nowArg ? new Date(nowArg) : new Date();
       if (Number.isNaN(now.getTime())) throw new Error("hibás --now");
@@ -89,7 +92,7 @@ async function main(): Promise<void> {
       // the day's remainder, a few seconds apart — the volume spreads over the whole window.
       const started = Date.now();
       const settings = await getAutoDispatchSettings();
-      const allowance = settings.ramp ? tickAllowance(now, settings.ramp, await sentToday()) : Number.POSITIVE_INFINITY;
+      const allowance = settings.ramp ? tickAllowance(now, settings.ramp, await sentToday(), nowArg ? null : await lastSentTodayAt()) : Number.POSITIVE_INFINITY;
       let done = 0;
       for (;;) {
         const at = nowArg ? now : new Date();
@@ -103,43 +106,44 @@ async function main(): Promise<void> {
         if (r.status === "sent") done++;
         if (settings.ramp) await new Promise((res) => setTimeout(res, 3000 + Math.floor(Math.random() * 6000)));
       }
-      } finally {
-        // THE PIPELINE REFRESHES ITS OWN MOCKS (owner 2026-11-25): a waiting mock below the current
-        // generator's bar is re-rendered here, a batch per firing, inside the unit's 600 s — then the
-        // quality colleague looks at it again. Sends nothing.
-        // A plan that cannot carry the lead's photos goes back to the chain's main plan (HR approval chain 11-27) —
-        // SQL only, before the refresh, so the refresh and the gate do not spend time on it.
-        // ⑭ a lead without an e-mail address leaves the chain (and comes back once it has one) — SQL only, first
-        if (!opt("now")) {
-          const ne = await syncNoEmailHolds();
-          if (ne.held || ne.released) console.log(`e-mail nélküli sorok: ${JSON.stringify(ne)}`);
-        }
-        if (!opt("now")) {
-          const p = await replanUnfitQueue();
-          if (p.replanned || p.setAside || p.measured || p.released) console.log(`újratervezés: ${JSON.stringify(p)}`);
-        }
-        // A waiting plan whose photo the portal took down (404 / an HTML page) is no longer current: the refresh below
-        // re-renders it without the dead photo (11-29, Bodzavirág — photoAlive.ts). Up to a minute per firing.
-        if (!opt("now")) {
-          const a = await markDeadPhotoPlans(Math.min(ALIVE_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted)));
-          if (a.dead) console.log(`halott képes tervek: ${JSON.stringify(a)}`);
-        }
-        const budget = Math.min(REFRESH_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted));
-        if (!opt("now") && budget > 0) {
-          // THE REFRESH BRAKE (coordinator 11-29): the gate's own queue over the bar → only the page's offers are refreshed.
-          const gateQueue = await gateBacklogOver(REFRESH_MAX_GATE_BACKLOG);
-          const pageOnly = gateQueue > REFRESH_MAX_GATE_BACKLOG;
-          const r = await refreshStaleQueue(budget, undefined, { pageOnly });
-          if (pageOnly) console.log(`mock-frissítés: szünetel — a kapu sora > ${REFRESH_MAX_GATE_BACKLOG}, csak a lap és a félkész ajánlatok sorai: ${JSON.stringify(r)}`);
-          else if (r.refreshed || r.failed) console.log(`mock-frissítés: ${JSON.stringify(r)}`);
-        }
-        // …and re-judges the waiting plans whose render-gate verdict is from an older rule version (11-26).
-        const left = UNIT_BUDGET_MS - (Date.now() - tickStarted);
-        const gateBudget = Math.min(left, Math.max(REGATE_BUDGET_MS, left - REGATE_TAIL_MS));
-        if (!opt("now") && gateBudget > 0) {
-          const g = await regateStaleQueue(gateBudget, Number.POSITIVE_INFINITY);
-          if (g.judged || g.held || g.released) console.log(`kapu-újramérés: ${JSON.stringify(g)}`);
-        }
+    }
+    case "maintain": {
+      const tickStarted = Date.now();
+      // THE PIPELINE REFRESHES ITS OWN MOCKS (owner 2026-11-25): a waiting mock below the current
+      // generator's bar is re-rendered here, a batch per firing, inside the unit's 600 s — then the
+      // quality colleague looks at it again. Sends nothing.
+      // A plan that cannot carry the lead's photos goes back to the chain's main plan (HR approval chain 11-27) —
+      // SQL only, before the refresh, so the refresh and the gate do not spend time on it.
+      // ⑭ a lead without an e-mail address leaves the chain (and comes back once it has one) — SQL only, first
+      {
+        const ne = await syncNoEmailHolds();
+        if (ne.held || ne.released) console.log(`e-mail nélküli sorok: ${JSON.stringify(ne)}`);
+      }
+      {
+        const p = await replanUnfitQueue();
+        if (p.replanned || p.setAside || p.measured || p.released) console.log(`újratervezés: ${JSON.stringify(p)}`);
+      }
+      // A waiting plan whose photo the portal took down (404 / an HTML page) is no longer current: the refresh below
+      // re-renders it without the dead photo (11-29, Bodzavirág — photoAlive.ts). Up to a minute per firing.
+      {
+        const a = await markDeadPhotoPlans(Math.min(ALIVE_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted)));
+        if (a.dead) console.log(`halott képes tervek: ${JSON.stringify(a)}`);
+      }
+      const budget = Math.min(REFRESH_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted));
+      if (budget > 0) {
+        // THE REFRESH BRAKE (coordinator 11-29): the gate's own queue over the bar → only the page's offers are refreshed.
+        const gateQueue = await gateBacklogOver(REFRESH_MAX_GATE_BACKLOG);
+        const pageOnly = gateQueue > REFRESH_MAX_GATE_BACKLOG;
+        const r = await refreshStaleQueue(budget, undefined, { pageOnly });
+        if (pageOnly) console.log(`mock-frissítés: szünetel — a kapu sora > ${REFRESH_MAX_GATE_BACKLOG}, csak a lap és a félkész ajánlatok sorai: ${JSON.stringify(r)}`);
+        else if (r.refreshed || r.failed) console.log(`mock-frissítés: ${JSON.stringify(r)}`);
+      }
+      // …and re-judges the waiting plans whose render-gate verdict is from an older rule version (11-26).
+      const left = UNIT_BUDGET_MS - (Date.now() - tickStarted);
+      const gateBudget = Math.min(left, Math.max(REGATE_BUDGET_MS, left - REGATE_TAIL_MS));
+      if (gateBudget > 0) {
+        const g = await regateStaleQueue(gateBudget, Number.POSITIVE_INFINITY);
+        if (g.judged || g.held || g.released) console.log(`kapu-újramérés: ${JSON.stringify(g)}`);
       }
       return;
     }

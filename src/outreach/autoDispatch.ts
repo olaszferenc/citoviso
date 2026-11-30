@@ -372,6 +372,23 @@ export async function sentToday(): Promise<number> {
   return Number(r.n);
 }
 
+/** When the timer last contacted a lead today (house day, every country) — the cold ramp's real gap. */
+export async function lastSentTodayAt(): Promise<Date | null> {
+  const r = await db
+    .selectFrom("outreach_dispatch")
+    .select((eb) => eb.fn.max("sent_at").as("at"))
+    .where("status", "=", "sent")
+    .where(NOT_TEST_LEAD_SQL)
+    .where(
+      "sent_at",
+      ">=",
+      sql<Date>`(date_trunc('day', now() AT TIME ZONE 'Europe/Budapest') AT TIME ZONE 'Europe/Budapest')`,
+    )
+    .executeTakeFirst();
+  const at = r?.at as Date | string | null | undefined;
+  return at ? new Date(at) : null;
+}
+
 export type TickOutcome =
   | { readonly kind: "off" }
   | { readonly kind: "window"; readonly reason: string }

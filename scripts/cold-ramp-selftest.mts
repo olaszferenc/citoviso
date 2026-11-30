@@ -8,6 +8,8 @@ import {
   parseColdRamp,
   previousWorkingDay,
   rampCapOn,
+  MAX_GAP_MINUTES,
+  TICK_MINUTES,
   tickAllowance,
   workingDaysAfter,
   type ColdRamp,
@@ -31,15 +33,55 @@ assert.equal(rampCapOn(ramp, "2026-12-07"), 2330, "12 working days later: 100 ×
 assert.equal(rampCapOn(ramp, "2026-12-09"), 3000, "the ceiling holds (100 × 1.3^14 = 3 937 → 3 000)");
 assert.equal(rampCapOn({ ...ramp, holdCap: 169 }, "2026-12-07"), 169, "a brake hold caps the climb");
 
-// Allowance: 10:00 Budapest on a day with 2 000 to go → the remainder over the 2-minute slots left
-// until the window closes (MOCK_OUTREACH_WINDOW.toHour — 16 by default, the owner may move it).
-const { toHour } = MOCK_OUTREACH_WINDOW;
+// Allowance: 10:00 Budapest on a day with 2 000 to go, the previous send 2 minutes ago → the
+// remainder over the 2-minute slots left until the window closes (MOCK_OUTREACH_WINDOW.toHour —
+// the owner may move it).
+const { fromHour, toHour } = MOCK_OUTREACH_WINDOW;
+const big = { ...ramp, startCap: 2000, maxCap: 2000 };
 const at10 = new Date("2026-11-19T09:00:00Z"); // 10:00 CET
-const slots = Math.floor((toHour * 60 - 600) / 2);
-assert.equal(tickAllowance(at10, { ...ramp, startCap: 2000, maxCap: 2000 }, 0), Math.ceil(2000 / slots), `even share of 2 000 over ${slots} slots`);
-assert.equal(tickAllowance(at10, ramp, 100), 0, "cap reached → nothing");
+const minsAgo = (d: Date, m: number) => new Date(d.getTime() - m * 60_000);
+const slots = Math.floor((toHour * 60 - 600) / TICK_MINUTES);
+assert.equal(tickAllowance(at10, big, 0, minsAgo(at10, 2)), Math.floor((2000 * 2) / (toHour * 60 - 600)), `even share of 2 000 over ${slots} slots`);
+assert.equal(tickAllowance(at10, ramp, 100, minsAgo(at10, 2)), 0, "cap reached → nothing");
 const late = new Date(Date.UTC(2026, 10, 19, toHour - 2, 59)); // <toHour-1>:59 CET, one slot left
-assert.equal(tickAllowance(late, { ...ramp, startCap: 2000, maxCap: 2000 }, 1990), 10, "the last slot takes the rest");
+assert.equal(tickAllowance(late, big, 1990, minsAgo(late, 2)), 10, "the last slot takes the rest");
+// The real gap counts, not the nominal cadence: 9 minutes since the last send → 9 minutes' share.
+assert.equal(tickAllowance(at10, big, 0, minsAgo(at10, 9)), Math.floor((2000 * 9) / (toHour * 60 - 600)), "a 9-minute gap takes a 9-minute share");
+// …but an idle queue does not burst: hours without a send → at most MAX_GAP_MINUTES' share.
+assert.equal(tickAllowance(at10, big, 0, minsAgo(at10, 180)), Math.floor((2000 * MAX_GAP_MINUTES) / (toHour * 60 - 600)), "idle hours → capped catch-up");
+// No send today yet → the gap is counted from the window's opening (same cap).
+assert.equal(tickAllowance(at10, big, 0, null), Math.floor((2000 * MAX_GAP_MINUTES) / (toHour * 60 - 600)), "first send of the day");
+assert.equal(tickAllowance(at10, big, 0, new Date("2026-11-18T15:00:00Z")), Math.floor((2000 * MAX_GAP_MINUTES) / (toHour * 60 - 600)), "yesterday's send is not today's gap");
+
+// THE GATE (coordinator 11-30: one letter every ~9 minutes, 4 of 100 by 08:36): whatever the
+// firing's real cadence, a full queue sends ≥ 95% of the day's cap inside the window — and never
+// over it.
+function simulateDay(cap: number, everyMin: number, midday?: { at: number; sent: number }): number {
+  const r: ColdRamp = { ...ramp, startCap: cap, maxCap: cap };
+  let sent = 0;
+  let last: Date | null = null;
+  for (let m = fromHour * 60 + 1; m < toHour * 60; m += everyMin) {
+    const now = new Date(Date.UTC(2026, 10, 19, 0, m - 60)); // CET = UTC+1
+    const a = tickAllowance(now, r, sent, last);
+    assert.ok(a >= 0 && sent + a <= cap, `never over the cap (${everyMin}-min firings, ${m} min)`);
+    if (a > 0) {
+      sent += a;
+      last = now;
+    }
+    if (midday && m <= midday.at) midday.sent = sent;
+  }
+  return sent;
+}
+for (const every of [2, 5, 9, 11, 15]) {
+  for (const cap of [100, 130, 500, 2000]) {
+    const sent = simulateDay(cap, every);
+    assert.ok(sent >= 0.95 * cap, `${every}-min firings send ${sent} of ${cap} (≥ 95%)`);
+    // Evenly, not front-loaded: by the window's middle about half has left, not all of it.
+    const mid = { at: Math.round(((fromHour + toHour) / 2) * 60), sent: 0 };
+    simulateDay(cap, every, mid);
+    assert.ok(mid.sent <= 0.6 * cap && mid.sent >= 0.4 * cap, `${every}-min firings: ${mid.sent} of ${cap} by midday (40–60%)`);
+  }
+}
 
 // Verdicts.
 const h = (sent: number, viewed: number, gmailSent = 0, gmailViewed = 0) => ({ day: "2026-11-18", sent, viewed, gmailSent, gmailViewed });
