@@ -844,7 +844,8 @@ végzi.
 
 **Mit csinál az automata.** A lead országának küldési napjain és óráiban, az ország idejében (ma
 Magyarországon hétköznap 8–17) kétpercenként egy leadet küld ki a sorból, a honlap szerinti körök
-sorrendjében, azon belül a legrégebben sorba tettel kezdve, az ország napi keretéig. A napokat, az órákat,
+sorrendjében, azon belül a legrégebben sorba tettel kezdve, az ország napi keretéig. Kivétel: az
+újraküldések (a visszapattant levél új címre küldött sora) mindig elsőnek mennek. A napokat, az órákat,
 a köröket és a keretet országonként az **Országok / Árazás** lap **„Kiküldés”** fülén állítod. Ugyanazok az ellenőrzések futnak
 le, mint a kézi küldésnél (kép-kapu, jogszerűségi kapu, leiratkozás, egyszeri küldés, Vera-ítélet), és
 ugyanaz megy ki: a levél és — mobilszámnál — a kép+SMS pár. Ha a messenger-út be van kapcsolva,

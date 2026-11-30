@@ -120,7 +120,8 @@ leadet mutatja.
   („rendel: 29%”). Egy sávra kattintva lenyílik a leadek névsora (a legutóbb visszatérő elöl,
   a látogatások számával és az utolsó látogatás idejével, a rendelőknél **„rendelt”** jellel);
   a névre kattintva a lead riportja nyílik (mit csinált a mockon), a **„lead-lap”** link a lead
-  adatlapjára visz. Alatta egy mondat az eszkalációs ajánlatról: hánynak jelent meg, hány
+  adatlapjára visz, a **„Megkereső link megnyitása (nem számít kattintásnak)”** pedig új lapon azt a
+  linket nyitja meg, amit a lead a levélben kapott — a megnyitásod nem számít látogatásnak. Alatta egy mondat az eszkalációs ajánlatról: hánynak jelent meg, hány
   kattintott, hány rendelt, hány vetette el.
 - **„Bontás”**: a kiválasztott dimenzió szerint (pl. szegmensenként) a tölcsér oszlopai:
   **„Kiküldve”** · **„Levelet megnyitotta”** (a mért levelek közül hányat nyitottak meg; „–”, ha nem
@@ -141,7 +142,7 @@ leadet mutatja.
   **„Megnyitotta innen”** (hány lead nyitotta meg innen), **„Arány”** (a kettő hányadosa; a
   „Nem eldönthető” sorban a megnyitók arányában, csillaggal), és asztali gépen **„Megnyitás”**
   (a látogatások száma) és **„Alap”**. Egy sorra kattintva lenyílik a leadek névsora; a névre
-  kattintva a lead riportja nyílik. Egy lead több sorban is lehet: ha előbb az e-mailből, később
+  kattintva a lead riportja nyílik, és itt is ott a **„lead-lap”** és a **„Megkereső link megnyitása”** link. Egy lead több sorban is lehet: ha előbb az e-mailből, később
   az SMS-ből nyitott, mindkettőben ott van — ezért a sorok összege nagyobb lehet a cím melletti
   megnyitó-számnál; ez nem hiba. A névsorban a **„biztos”** címke azt jelzi, hogy a lead legalább
   egyszer csatorna-jeles linkről jött (telefonon, ahol az „Alap” oszlop nem látszik, ez mutatja a

@@ -237,7 +237,7 @@ export interface OutreachInfo {
   readonly autoApproveOn: boolean;
   /** The day's effective cap (the ramp lifts the home market's). */
   readonly dailyCap: number;
-  readonly ramp: { readonly capToday: number } | null;
+  readonly ramp: { readonly capToday: number; readonly homeCap: number } | null;
   readonly sentToday: number;
   readonly windowOpenNow: boolean;
   /** The first local day (YYYY-MM-DD) a send may start from now on. */
@@ -282,7 +282,7 @@ export async function outreachInfo(iso: string, now: Date = new Date()): Promise
     dispatchOn: ds.settings.enabled,
     autoApproveOn: ds.settings.autoApprove === true,
     dailyCap: home && ds.ramp ? Math.max(draft.dailyQuota, ds.ramp.homeCap) : draft.dailyQuota,
-    ramp: home && ds.ramp ? { capToday: ds.ramp.capToday } : null,
+    ramp: home && ds.ramp ? { capToday: ds.ramp.capToday, homeCap: ds.ramp.homeCap } : null,
     sentToday: day?.sentToday ?? 0,
     windowOpenNow: outreachWindowOpenIn(now, cfg),
     firstDay: firstSendDay(now, cfg, draft),

@@ -83,7 +83,10 @@ Alatta hét szakasz:
    SMS, MMS, Viber vagy WhatsApp ma **semmit nem küld**, mert az „e-mail cím nélkül nem küldünk” szabály
    él. A lap ezt sárgán ki is írja, amint egy mobilcsatornát bepipálsz.
 3. **„Napi keret”**: hány megkeresés megy ki naponta az ország saját napján. Ha a felfutás él, a
-   hazai keret a felfutás napi plafonjáig emelkedik, és ezt a szakasz ki is írja.
+   napi plafon az összes nyitott országra együtt szól, és sosem kisebb a nyitott országok keretének
+   összegénél (Magyarország 100 + Horvátország 50 → legalább 150). A hazai keret a plafonból a többi
+   nyitott ország kerete után megmaradó rész (plafon 150, Horvátország 50 → itthon 100); a szakasz
+   mindkét számot kiírja.
 4. **„Jóváhagyás”**: **„Tulaj-jóváhagyás”** (minden levél a Jóváhagyás lapon vár a „Mehet”-re), vagy
    **„Automata”** (a gép hagyja jóvá, ha a pipált feltételek teljesülnek). Az alapérték minden
    országban a tulaj-jóváhagyás. Az öt feltétel:

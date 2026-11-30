@@ -446,7 +446,7 @@ export function outreachTab(row: CountryOverviewRow, o: OutreachInfo): string {
     ${decides(lang, T(lang, "az ország sora (csatornák) és a tulaj 11-20-i szabálya: csak e-mail"))}</div>
   <div class="cty-panel hub-card" id="out-3"><h3>${esc(T(lang, "3. Napi keret"))}</h3>
     <label class="hub-inl"><input type="number" name="dailyQuota" min="0" max="5000" value="${d.dailyQuota}" class="hub-num-in"> ${esc(T(lang, "megkeresés az ország napján · ma eddig {n}", { n: n(o.sentToday) }))}</label>${err("dailyQuota")}
-    ${o.ramp ? `<p class="cty-small">${esc(T(lang, "Felfutás él: ma legfeljebb {n} megkeresés megy ki az összes országban együtt, és a hazai keret eddig emelkedik.", { n: n(o.ramp.capToday) }))}</p>` : ""}
+    ${o.ramp ? `<p class="cty-small">${esc(T(lang, "Felfutás él: ma legfeljebb {n} megkeresés megy ki az összes nyitott országban együtt (legalább a keretük összege); ebből a hazai keret {h}, a többi a többi nyitott országé.", { n: n(o.ramp.capToday), h: n(o.ramp.homeCap) }))}</p>` : ""}
     ${decides(lang, row.entry.home ? T(lang, "globális beállítás (az automata kiküldés napi kerete)") : T(lang, "az ország sora (napi kvóta)"))}</div>
   <div class="cty-panel hub-card" id="out-4"><h3>${esc(T(lang, "4. Jóváhagyás"))}</h3>
     <div class="hub-radios">

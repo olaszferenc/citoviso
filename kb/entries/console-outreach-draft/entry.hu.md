@@ -291,7 +291,9 @@ Három állapot, három sáv: egy látogató **mindig pontosan egyet** lát.
 
 A kiküldött, követett link méréseit a Tevékenység-képernyő mutatja (a Megkeresés-panel
 gombjáról nyílik): látogatásonként az események, görgetés és olvasási idő; felül a státusz-pill
-és a **„vissza a leadhez”** / **„a látott oldal ▸”** linkek. Amíg nincs megnyitás:
+és a **„vissza a leadhez”** / **„a látott oldal ▸”** linkek, alattuk a **„Megkereső link megnyitása
+(nem számít kattintásnak)”**: ez pontosan azt a címet nyitja meg, amit a lead a levélben kapott (élesben
+a saját aldomainjét), így azt látod, amit ő a levélből kattintva. Amíg nincs megnyitás:
 **„Még nem nyitotta meg a linket — nincs mérési adat.”** — ez nem hiba, csak még nem történt semmi.
 
 A felső összefoglaló két dolgot KÜLÖN mond ki, mert két külön tény:
@@ -333,7 +335,8 @@ jelölőnégyzettel állítható) —, és egy régebben kiküldött linknél a 
 megnyitások (köztük a gépiek) is beleszámítanak.
 
 **A saját megnyitásod nem számít** (2026. október 5. óta). Ha a linket a konzolból nyitod meg (a
-lead lapján a link maga vagy a Tevékenység lap „a látott oldal ▸” linkje), a levél-előnézetből, vagy
+lead lapján a link maga, a Tevékenység lap „a látott oldal ▸” és „Megkereső link megnyitása” linkje,
+vagy a riport névsoraiban ugyanez a link), a levél-előnézetből, vagy
 a pilot-másolatból (a „[Másolat → …]” kezdetű e-mail vagy SMS), a link végén `?sajat=1` áll: ugyanazt
 a lapot látod, amit a lead, de semmit nem mérünk — nem nő a számláló, nem lesz „megnyitva” az állapot,
 és eszkalációs ajánlat sem keletkezik. A „link másolása” gomb a jelöletlen címet másolja, mert azt a

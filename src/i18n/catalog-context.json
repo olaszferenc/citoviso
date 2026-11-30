@@ -3709,7 +3709,7 @@
 "feldolgozás…":"konzol",
 "felfedezés":"konzol",
 "Felfedezés":"honlap",
-"Felfutás él: ma legfeljebb {n} megkeresés megy ki az összes országban együtt, és a hazai keret eddig emelkedik.":"konzol",
+"Felfutás él: ma legfeljebb {n} megkeresés megy ki az összes nyitott országban együtt (legalább a keretük összege); ebből a hazai keret {h}, a többi a többi nyitott országé.":"konzol",
 "felfüggesztve":"konzol",
 "Felfüggesztve":"admin",
 "Felhasználónév":"admin+konzol+level",
