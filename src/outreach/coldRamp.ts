@@ -109,9 +109,9 @@ export function rampCapOn(ramp: ColdRamp, today: string): number {
  * same unit), every firing still took a 2-minute share, and 4 of the day's 100 had left by
  * 08:36. A firing now sends remaining × gap / minutesLeft, the gap clamped to
  * [TICK_MINUTES, MAX_GAP_MINUTES] — slow firings catch up, an idle queue does not burst.
- * Rounded DOWN: a share under one waits for the next firing, whose gap (since the last SEND) has
- * grown — the sends land evenly spaced. Rounding up gave every 2-minute firing one lead, so a
- * day of 100 left by ~11:30 and the afternoon stayed empty.
+ * Rounded DOWN, but never below ONE while the cap lasts (owner 2026-11-30: one letter every 2
+ * minutes, no spreading — a day of 100 may leave by late morning; the cap, not the pacing, sets
+ * the volume).
  */
 export function tickAllowance(now: Date, ramp: ColdRamp, sentToday: number, lastSentAt: Date | null = null): number {
   const remaining = rampCapOn(ramp, budapestIsoDay(now)) - sentToday;
@@ -121,7 +121,9 @@ export function tickAllowance(now: Date, ramp: ColdRamp, sentToday: number, last
   const sinceOpen = nowMin - MOCK_OUTREACH_WINDOW.fromHour * 60;
   const sinceLast = lastSentAt && budapestIsoDay(lastSentAt) === budapestIsoDay(now) ? (now.getTime() - lastSentAt.getTime()) / 60_000 : sinceOpen;
   const gap = Math.min(MAX_GAP_MINUTES, Math.max(TICK_MINUTES, sinceLast));
-  return Math.min(remaining, Math.floor((remaining * gap) / Math.max(gap, minutesLeft)));
+  // Owner 2026-11-30: "akkor 2 percenként menjen a kibaszott levél" — no thinning below one letter
+  // per firing: while the day's cap lasts, every firing (2-minute timer) sends at least one.
+  return Math.min(remaining, Math.max(1, Math.floor((remaining * gap) / Math.max(gap, minutesLeft))));
 }
 
 export interface ColdHealth {

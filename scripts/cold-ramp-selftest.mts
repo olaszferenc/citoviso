@@ -43,6 +43,7 @@ const minsAgo = (d: Date, m: number) => new Date(d.getTime() - m * 60_000);
 const slots = Math.floor((toHour * 60 - 600) / TICK_MINUTES);
 assert.equal(tickAllowance(at10, big, 0, minsAgo(at10, 2)), Math.floor((2000 * 2) / (toHour * 60 - 600)), `even share of 2 000 over ${slots} slots`);
 assert.equal(tickAllowance(at10, ramp, 100, minsAgo(at10, 2)), 0, "cap reached → nothing");
+assert.equal(tickAllowance(at10, ramp, 0, minsAgo(at10, 2)), 1, "owner 11-30: a 2-minute firing sends one even when the even share is under one");
 const late = new Date(Date.UTC(2026, 10, 19, toHour - 2, 59)); // <toHour-1>:59 CET, one slot left
 assert.equal(tickAllowance(late, big, 1990, minsAgo(late, 2)), 10, "the last slot takes the rest");
 // The real gap counts, not the nominal cadence: 9 minutes since the last send → 9 minutes' share.
@@ -76,10 +77,12 @@ for (const every of [2, 5, 9, 11, 15]) {
   for (const cap of [100, 130, 500, 2000]) {
     const sent = simulateDay(cap, every);
     assert.ok(sent >= 0.95 * cap, `${every}-min firings send ${sent} of ${cap} (≥ 95%)`);
-    // Evenly, not front-loaded: by the window's middle about half has left, not all of it.
+    // Owner 2026-11-30: never thinner than one letter per firing — by midday at least the firings'
+    // count (or the whole cap) has left.
     const mid = { at: Math.round(((fromHour + toHour) / 2) * 60), sent: 0 };
     simulateDay(cap, every, mid);
-    assert.ok(mid.sent <= 0.6 * cap && mid.sent >= 0.4 * cap, `${every}-min firings: ${mid.sent} of ${cap} by midday (40–60%)`);
+    const firingsByMid = Math.floor((mid.at - (fromHour * 60 + 1)) / every) + 1;
+    assert.ok(mid.sent >= Math.min(cap, firingsByMid), `${every}-min firings: ${mid.sent} of ${cap} by midday (≥ one per firing)`);
   }
 }
 
