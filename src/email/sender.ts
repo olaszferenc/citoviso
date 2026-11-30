@@ -12,7 +12,7 @@ import type SMTPTransport from "nodemailer/lib/smtp-transport/index.js";
 import { config } from "../config.js";
 import { hasTrackedLink, markOwnViewLinks } from "../console/prospectPath.js";
 import { noteDeadKey } from "../console/keyDeath.js";
-import { bareMailbox, countryMailbox, isColdDomainMailbox, mailboxMissingReason, mailboxRequired, mailboxSmtpOptions } from "../outreach/countryMailbox.js";
+import { bareMailbox, countryMailbox, isColdDomainMailbox, mailboxRequired, mailboxSmtpOptions, noteMailboxFallback } from "../outreach/countryMailbox.js";
 
 export interface EmailAttachment {
   readonly filename: string;
@@ -268,8 +268,8 @@ export function platformFrom(raw: string = config.outreachFrom): string {
 export interface SendFrom {
   /** The bare From address. */
   readonly address: string;
-  /** country = the country's own cold mailbox · lane = the cold lane's box · platform = the platform mailbox. */
-  readonly via: "country" | "lane" | "platform";
+  /** country = the country's own cold mailbox · lane = the cold lane's box · fallback = the lane's box standing in for a country box not ready yet · platform = the platform mailbox. */
+  readonly via: "country" | "lane" | "fallback" | "platform";
 }
 
 /**
@@ -277,7 +277,9 @@ export interface SendFrom {
  * country-mailbox-check guard measures it):
  *   · cold lane, From already a cold-domain mailbox (an answer leaving from where the reply came) → that box;
  *   · cold lane, the lead's country has its own mailbox → that box;
- *   · cold lane, a country that needs one but has none → THROWS (fail closed — never the shared box);
+ *   · cold lane, a foreign country whose own box is not ready (not created / renamed / COLD_MAILBOX_* env
+ *     missing) → the lane's box, and the house is alerted once per country per day (coordinator 2026-11-30:
+ *     a deploy before the provisioning must not stop sending; the display name stays the country's own);
  *   · cold lane otherwise (HU, no country) → the lane's box (COLD_OUTREACH_FROM);
  *   · everything else → the platform mailbox, neutral (platformFrom).
  */
@@ -286,7 +288,10 @@ export function resolveSendFrom(msg: Pick<EmailMessage, "lane" | "country" | "fr
     if (msg.fromAddress && isColdDomainMailbox(msg.fromAddress)) return { address: bareMailbox(msg.fromAddress), via: bareMailbox(msg.fromAddress) === bareMailbox(config.coldOutreach.from) ? "lane" : "country" };
     const own = msg.country ? countryMailbox(msg.country) : null;
     if (own) return { address: own, via: "country" };
-    if (msg.country && mailboxRequired(msg.country)) throw new Error(`nincs országos postafiók: ${mailboxMissingReason(msg.country)}`); // i18n-exempt: operátori kimenet
+    if (msg.country && mailboxRequired(msg.country)) {
+      noteMailboxFallback(msg.country);
+      return { address: bareMailbox(config.coldOutreach.from), via: "fallback" };
+    }
     return { address: bareMailbox(config.coldOutreach.from), via: "lane" };
   }
   // An explicit platform alias (foglalas@ booking mail) stays — unless it is the owner's own mailbox.

@@ -10,8 +10,10 @@
 //     never becomes a mailbox) @ the cold lane's domain;
 //   · the mailbox COUNTS only once the machine created it (country.sender_mailbox, written after the API
 //     said success) AND it is the expected one — a renamed country is not ready until its new mailbox exists;
-//   · on the cold lane a foreign country without its mailbox is NOT ready (countryReadiness, countryDispatch):
-//     no letter of it leaves from the shared ajanlat@ box or the owner's mailbox;
+//   · on the cold lane a foreign country without its mailbox (not created yet, renamed, or the COLD_MAILBOX_*
+//     env missing) KEEPS SENDING from the lane's box (COLD_OUTREACH_FROM, the display name still the country's
+//     own) — coordinator 2026-11-30: any deploy must be safe before the provisioning ran. The house gets an
+//     alert (once per country per Budapest day) and the readiness is YELLOW; never the owner's mailbox;
 //   · HU without an own row name keeps today's lane mailbox (COLD_OUTREACH_FROM);
 //   · without a cold lane (dev boxes, the test suites) there is no mailbox notion: everything as before.
 //
@@ -23,6 +25,7 @@ import { sql } from "kysely";
 import { config } from "../config.js";
 import { allCountriesSync, countryConfigSync, refreshCountries, resolveCountryCode, type CountryConfig } from "../country.js";
 import { envSenderName, sameSenderName, SENDER_HOME_COUNTRY } from "./countrySender.js";
+import { budapestIsoDay } from "../text/budapestTime.js";
 
 /** Local parts the machine never creates (role boxes, the lane's own box). */
 export const RESERVED_MAILBOX_LOCALS: ReadonlySet<string> = new Set([
@@ -104,11 +107,12 @@ export function mailboxRequired(country: string | null | undefined): boolean {
 }
 
 /**
- * The country's own sending mailbox: the CREATED one, and only while it is the expected one.
- * null = none — on the cold lane a foreign letter then cannot go (mailboxRequired), HU keeps the lane box.
+ * The country's own sending mailbox: the CREATED one, only while it is the expected one, and only while
+ * the secret its password derives from is set (without it the box cannot log in).
+ * null = none — the letter goes from the lane's box (mailboxFallback), HU keeps the lane box anyway.
  */
 export function countryMailbox(country: string | null | undefined, cfgIn?: CountryConfig | null): string | null {
-  if (!laneOn()) return null;
+  if (!laneOn() || !config.coldOutreach.mailboxKey) return null;
   const iso = resolveCountryCode(country) ?? norm(country).toUpperCase();
   if (!iso) return null;
   const cfg = cfgIn === undefined ? countryConfigSync(iso) : cfgIn;
@@ -122,14 +126,76 @@ export function mailboxReady(country: string | null | undefined, cfgIn?: Country
   return !mailboxRequired(country) || countryMailbox(country, cfgIn) !== null;
 }
 
-/** Why a country's letter cannot leave (operator language). */
+/** A foreign letter on the cold lane that goes from the lane's shared box, because its own is not ready. */
+export function mailboxFallback(country: string | null | undefined, cfgIn?: CountryConfig | null): boolean {
+  return mailboxRequired(country) && countryMailbox(country, cfgIn) === null;
+}
+
+/** Why a country's own mailbox is not in use (operator language). */
 export function mailboxMissingReason(country: string | null | undefined): string {
   const iso = (resolveCountryCode(country) ?? norm(country)).toUpperCase();
   const want = expectedMailbox(iso);
   const made = countryConfigSync(iso)?.senderMailbox ?? null;
+  if (!config.coldOutreach.mailboxKey) return `a COLD_MAILBOX_KEY (és a COLD_MAILBOX_* beállítások) hiányzik a gépről — a(z) ${iso} postafiókja (${want ?? "—"}) nem használható`; // i18n-exempt: operátori kimenet
   if (!want) return `a(z) ${iso} országnak nincs saját feladóneve, így postafiókja sem (Országok › Kiküldés › Feladó neve)`; // i18n-exempt: operátori kimenet
   if (made && made !== want) return `a(z) ${iso} feladóneve megváltozott — az új postafiók (${want}) még nem készült el (npx tsx scripts/country-mailbox.mts --go)`; // i18n-exempt: operátori kimenet
   return `a(z) ${iso} országnak még nincs postafiókja (${want}) — létrehozás: npx tsx scripts/country-mailbox.mts --go`; // i18n-exempt: operátori kimenet
+}
+
+// ── Fallback alert ──────────────────────────────────────────────────────────────────────────────
+// A foreign letter that left from the lane's box tells the house — once per country per Budapest day
+// (house_alert_once claim; an in-process memo spares the DB on every letter). Only the LIVE host alerts:
+// a dev box or a gate with a simulated lane must never mail the real recipients.
+
+/** Where a fallback is reported; the gate swaps it to count without a DB or a mail. */
+export type MailboxFallbackSink = (iso: string, reason: string, day: string) => Promise<void>;
+
+const realFallbackSink: MailboxFallbackSink = async (iso, reason, day) => {
+  const { isLiveHost } = await import("../invoicing/keyGuard.js");
+  if (!isLiveHost(config.publicBaseUrl ?? "")) {
+    console.warn(`[country-mailbox] ${iso}: a levél a közös hideg fiókról ment (${reason}) — nem éles gép, riasztás nincs`);
+    return;
+  }
+  const { claimOnce } = await import("../console/stallWatch.js");
+  if (!(await claimOnce(`mailbox-fallback:${iso}:${day}`, "mailbox-fallback"))) return;
+  const { alertHouse } = await import("../console/houseAlert.js");
+  await alertHouse({
+    tag: "mailbox-fallback",
+    subject: `Citoviso: ${iso} — a hideg levél a közös postafiókról ment, nincs saját postafiók`, // i18n-exempt: house alert (operator)
+    text:
+      `A(z) ${iso} ország hideg levele ma a közös hideg postafiókról (${bareMailbox(config.coldOutreach.from)}) ment ki, ` + // i18n-exempt: house alert (operator)
+      `a kijelzett név az ország saját feladóneve.\n\nOk: ${reason}\n\n` + // i18n-exempt: house alert (operator)
+      `Teendő: az éles .env COLD_MAILBOX_* beállításai, majd \`npx tsx scripts/country-mailbox.mts --go\`. ` + // i18n-exempt: house alert (operator)
+      `A kiküldés addig sem áll; ez a riasztás országonként naponta egyszer jön.`, // i18n-exempt: house alert (operator)
+  });
+};
+
+let fallbackSink: MailboxFallbackSink = realFallbackSink;
+const fallbackNoted = new Set<string>();
+
+/** Swap the fallback sink (null = the real one); also forgets the in-process memo. */
+export function setMailboxFallbackSink(sink: MailboxFallbackSink | null): void {
+  fallbackSink = sink ?? realFallbackSink;
+  fallbackNoted.clear();
+}
+
+/** Report one fallback letter. Fire-and-forget: never throws, never delays the send. */
+export function noteMailboxFallback(country: string): void {
+  const iso = (resolveCountryCode(country) ?? norm(country)).toUpperCase();
+  const day = budapestIsoDay(new Date()); // the house's own day (the alert dedupe), not a customer clock
+  const key = `${iso}:${day}`;
+  if (fallbackNoted.has(key)) return;
+  fallbackNoted.add(key);
+  let reason = "";
+  try {
+    reason = mailboxMissingReason(iso);
+  } catch {
+    reason = "—";
+  }
+  fallbackSink(iso, reason, day).catch((err: unknown) => {
+    fallbackNoted.delete(key);
+    console.error(`[country-mailbox] ${iso}: a riasztás nem ment ki: ${(err as Error).message}`); // i18n-exempt: operátori kimenet
+  });
 }
 
 /** Every country mailbox the replies collector reads: the current ones and those of earlier names. */

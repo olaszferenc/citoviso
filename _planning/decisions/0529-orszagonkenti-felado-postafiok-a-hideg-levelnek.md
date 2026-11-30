@@ -22,7 +22,7 @@ postafiók az `ajanlat@` (countryCheck=false); a citoviso.com Zoho-fiókján az 
    `mock` mellett (dev, kapuk) csak felírja. A sorba csak SIKER után kerül. **Jelszó nincs tárolva:** minden fiók
    jelszava egy titokból származik (`COLD_MAILBOX_KEY`, HMAC-SHA256 címenként) — az éles gép ezzel küld, a dev-gép
    válaszolvasója ezzel olvas. A meglévő országokra: `npx tsx scripts/country-mailbox.mts [--go]` (alapból száraz).
-3. **Kész csak postafiókkal:** a hideg sávon a nem HU ország postafiók nélkül NEM kész (`countryReadiness`
+3. **Kész csak postafiókkal** (⚠️ felülírva, lásd a Módosítást lent): a hideg sávon a nem HU ország postafiók nélkül NEM kész (`countryReadiness`
    „Kiküldési csatorna” PIROS, a piac-kapu zárva), a Kiküldés fül nem kapcsol be keretet/nem-nyitó levelet
    (`countryDispatch`), és a küldés hibát dob — soha nem esik vissza a közös vagy a tulaj fiókjára.
    **Átnevezés:** az új név új fiókot kér; amíg az nincs meg, az ország nem kész; a régi cím a
@@ -52,3 +52,12 @@ postafiók az `ajanlat@` (countryCheck=false); a citoviso.com Zoho-fiókján az 
 `--go` — a 6 külföldi országnak (HR, BG, ES, FR, IT, PT) létrehozza a fiókot. Amíg ez nem fut le, a hideg sávon a
 külföldi országok NEM készek (a kiküldésük áll) — ezért a deploy és a `--go` egy lépésben menjen.
 Hosting-korlát: 300 levél/óra/fiók, 2000/óra összesen (mostantól országonként külön kvóta).
+
+**Módosítás (2026-11-30, koordinátor cit9b4690e3 — a 3. pont felülírva).** Hiányzó postafiók NEM állítja le az
+ország kiküldését. Ha az ország postafiókja nincs kész (nincs létrehozva, átnevezés után az új még nincs meg, vagy
+hiányzik a `COLD_MAILBOX_*` env), a levél a hideg sáv közös fiókjáról megy (`COLD_OUTREACH_FROM`; a kijelzett név
+az ország saját feladóneve — a tulaj fiókja SOHA), és a ház riasztást kap (`alertHouse`, `house_alert_once`
+`mailbox-fallback:<CC>:<nap>` — országonként naponta egyszer, csak az éles gépen). A készenlét „Kiküldési csatorna”
+SÁRGA, a Kiküldés kerete és a nem-nyitó levél bekapcsolható. Új ország mentésekor a gép továbbra is létrehozza a
+fiókot. Így bármely deploy biztonságos a `--go` előtt is. A kapu ezt is méri (postafiók nélkül és env nélkül: a
+közös fiókról megy, egy riasztással, sárga).

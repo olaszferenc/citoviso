@@ -1,4 +1,4 @@
-// gate-runner: land-blocking — tartalmi kapu (nem HU hideg levél csak az ország saját postafiókjáról mehet, tulaj 2026-11-30)
+// gate-runner: land-blocking — tartalmi kapu (nem HU hideg levél az ország saját postafiókjáról, annak hiányában a közös hideg fiókról riasztással — soha a tulajéról; tulaj + koordinátor 2026-11-30)
 // ORSZÁGONKÉNTI POSTAFIÓK ŐR (tulaj 2026-11-30: „Ok” — ADR-0529, az ADR-0521 folytatása; §2c: automata szabály).
 //
 // MIT MÉR. Az ország-réteg MINDEN sorára (+ egy sor nélküli, név nélküli országra):
@@ -6,8 +6,9 @@
 //   · a hideg levél (a valódi renderelővel: renderDraft → senderParts aláírás) és a küldő From-szabálya
 //     (sender.ts resolveSendFrom — ezzel küld az SMTP-adapter és ír a mock): a nem HU levél From-ja = az ország
 //     postafiókja; SOHA nem a tulaj személyes postafiókja, nem a közös ajanlat@, és nincs benne a HU név;
-//   · postafiók nélkül (vagy átnevezés után, amíg az új nincs meg) az ország NEM kész (készenlét PIROS, a
-//     kiküldés nem kapcsolható be), és a küldés hibát dob (nem esik vissza a közös fiókra);
+//   · postafiók nélkül (még nincs létrehozva, átnevezés után, vagy hiányzik a COLD_MAILBOX_* env) a levél NEM áll
+//     le: a közös hideg fiókról megy (soha nem a tulajéról), a ház országonként naponta EGY riasztást kap, a
+//     készenlét SÁRGA (nem piros), a Kiküldés kerete és a nem-nyitó levél bekapcsolható (koordinátor 2026-11-30);
 //   · a válaszolvasó fióklistája (replyMailboxes): minden ország mostani ÉS régi postafiókja;
 //   · a válasz ugyanabból a fiókból megy, ahová jött (answerMailbox); a platform-/válaszlevél feladója
 //     semleges (nincs benne a tulaj neve, se a címben, se a kijelzett névben);
@@ -58,6 +59,12 @@ const say = (ok: boolean, what: string, detail?: unknown): void => {
   }
 };
 const LANE = "ajanlat@cold-gate.test";
+// Fallback alerts land here (never the DB, never a mail).
+const alerts: string[] = [];
+mb.setMailboxFallbackSink(async (iso) => {
+  alerts.push(iso);
+});
+const cfgMut = (await import("../src/config.js")).config.coldOutreach as { mailboxKey: string };
 const OWNER_BOX = "orszem.hazai@citoviso.com";
 
 /** The From of a cold letter to `cc` (null = the send refuses). */
@@ -120,10 +127,29 @@ if (selfTest) {
     const rNo = await countryReadiness(c.iso2, { lang: "hu", draft: draftFromConfig(c) });
     const chNo = rNo.items.find((i) => i.key === "channel");
     if (!home) {
-      say(chNo?.state === "bad" && !rNo.open, `${c.iso2} postafiók nélkül: a kiküldési csatorna PIROS, az ország nincs nyitva`, chNo);
-      say(coldFrom(c.iso2) === null, `${c.iso2} postafiók nélkül: a hideg levél NEM megy ki (nem a közös fiókról, nem a tulajéról)`, coldFrom(c.iso2));
-      const de = validateDispatch({ ...c.dispatch, dailyQuota: 10 } as never, c);
-      say(Boolean(de.senderName), `${c.iso2} postafiók nélkül: a Kiküldés napi kerete nem kapcsolható be`, de);
+      say(chNo?.state === "warn", `${c.iso2} postafiók nélkül: a kiküldési csatorna SÁRGA (nem piros, az ország nem zárul be)`, chNo);
+      mb.setMailboxFallbackSink(async (iso) => { alerts.push(iso); });
+      alerts.length = 0;
+      const fb = (() => { try { return resolveSendFrom({ lane: "cold", country: c.iso2 }, true); } catch { return null; } })();
+      coldFrom(c.iso2);
+      await new Promise((r) => setTimeout(r, 0));
+      say(fb?.address === LANE && fb.via === "fallback", `${c.iso2} postafiók nélkül: a hideg levél KIMEGY a közös hideg fiókról (nem a tulajéról)`, fb);
+      say(alerts.filter((a) => a === c.iso2).length === 1, `${c.iso2} postafiók nélkül: a ház EGY riasztást kap (két levélre is egyet)`, alerts);
+      const de = validateDispatch({ ...c.dispatch, dailyQuota: 10, nonOpener: { ...c.dispatch.nonOpener, on: true } } as never, c);
+      say(!de.senderName, `${c.iso2} postafiók nélkül: a Kiküldés kerete és a nem-nyitó levél bekapcsolható`, de);
+      // The env missing (COLD_MAILBOX_KEY): even a created mailbox cannot log in → the lane's box, with an alert.
+      simulate(c.iso2, want);
+      const key = cfgMut.mailboxKey;
+      cfgMut.mailboxKey = "";
+      mb.setMailboxFallbackSink(async (iso) => { alerts.push(iso); });
+      alerts.length = 0;
+      const fbEnv = (() => { try { return resolveSendFrom({ lane: "cold", country: c.iso2 }, true); } catch { return null; } })();
+      await new Promise((r) => setTimeout(r, 0));
+      const rEnv = await countryReadiness(c.iso2, { lang: "hu", draft: draftFromConfig(c) });
+      cfgMut.mailboxKey = key;
+      say(fbEnv?.address === LANE && alerts.includes(c.iso2), `${c.iso2} env nélkül (COLD_MAILBOX_KEY): a levél a közös hideg fiókról megy, riasztással`, { fbEnv, alerts });
+      say(rEnv.items.find((i) => i.key === "channel")?.state === "warn", `${c.iso2} env nélkül: a kiküldési csatorna SÁRGA`);
+      simulate(c.iso2, null);
     }
     // Created: ready, From = the country box, the signature names it, never the home name / owner box.
     simulate(c.iso2, want);
@@ -143,7 +169,7 @@ if (selfTest) {
     if (!home) {
       const renamed = { ...c, senderName: "Petra Novak" };
       const want2 = mb.expectedMailbox(c.iso2, renamed);
-      say(want2 !== want && !mb.mailboxReady(c.iso2, renamed as typeof c), `${c.iso2} átnevezve: új postafiók kell (${want2}), addig nem kész`);
+      say(want2 !== want && !mb.mailboxReady(c.iso2, renamed as typeof c) && mb.mailboxFallback(c.iso2, renamed as typeof c), `${c.iso2} átnevezve: új postafiók kell (${want2}), addig a közös hideg fiókról megy`);
       const after = { ...renamed, senderMailbox: want2, senderMailboxOld: [want!] };
       say(mb.replyMailboxes([after]).includes(want!) && mb.replyMailboxes([after]).includes(want2!), `${c.iso2} átnevezve: a válaszolvasó a régi és az új fiókot is olvassa`);
     }
@@ -151,10 +177,13 @@ if (selfTest) {
     say(answerMailbox(want) === want, `${c.iso2}: a válasz a(z) ${want} fiókból megy vissza`);
   }
 
-  // ③ A foreign country without a row (so without a name, without a mailbox): never sends.
-  say(mb.expectedMailbox("DE") === null && coldFrom("DE") === null, "DE (sor és név nélkül): nincs postafiók, a hideg levél nem megy ki");
+  // ③ A foreign country without a row: no name → no mailbox; never the owner's box, readiness red for the NAME (ADR-0521).
+  const deFrom = coldFrom("DE");
+  say(mb.expectedMailbox("DE") === null && deFrom !== OWNER_BOX && !carriesHomePersonName(deFrom ?? ""), "DE (sor és név nélkül): nincs postafiók, a levél sosem a tulaj fiókjáról", deFrom);
+  const rDe0 = await countryReadiness("DE", { lang: "hu", draft: { ...blankDraft("DE"), senderName: "" } });
+  say(rDe0.items.find((i) => i.key === "channel")?.state === "bad", "DE név nélkül: a csatorna PIROS (saját feladónév kell — ADR-0521)");
   const rDe = await countryReadiness("DE", { lang: "hu", draft: { ...blankDraft("DE"), senderName: "Lena Schmidt" } });
-  say(rDe.items.find((i) => i.key === "channel")?.state === "bad", "DE névvel, de postafiók nélkül: a csatorna PIROS");
+  say(rDe.items.find((i) => i.key === "channel")?.state === "warn", "DE névvel, de postafiók nélkül: a csatorna SÁRGA (közös hideg fiók + riasztás)");
 
   // ④ The replies collector's list: every row's current and old mailboxes.
   const list = mb.replyMailboxes();

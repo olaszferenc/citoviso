@@ -309,10 +309,11 @@ export async function countryReadiness(country: string | null | undefined, opts:
     cState = "bad";
     cDetail = T(lang, "nincs saját feladónév (Megkeresés › Feladó neve) — levél nem mehet ki, a magyar név nem helyettesíti");
   } else if (email && !mailboxReady(cc, cfg)) {
-    // ADR-0529 (owner 2026-11-30): on the cold lane every foreign country sends from its OWN mailbox — without
-    // it (or after a rename, until the new one exists) the country is not ready.
-    cState = "bad";
-    cDetail = T(lang, "nincs saját postafiók ({address}) — levél nem mehet ki, a közös vagy a magyar postafiók nem helyettesíti", { address: expectedMailbox(cc, cfg) ?? "—" });
+    // ADR-0529 (owner 2026-11-30; coordinator 2026-11-30: never a stop): on the cold lane every foreign country
+    // sends from its OWN mailbox — until it exists (or after a rename, or without the COLD_MAILBOX_* env) the
+    // letter goes from the lane's shared box and the house is alerted: YELLOW, the country stays open.
+    if (cState !== "bad") cState = "warn";
+    cDetail = T(lang, "saját postafiók még nincs ({address}) — a levél addig a közös hideg postafiókról megy, a ház riasztást kap", { address: expectedMailbox(cc, cfg) ?? "—" });
   }
   items.push({ key: "channel", gating: true, title: T(lang, "Kiküldési csatorna"), state: cState, detail: cDetail });
 
