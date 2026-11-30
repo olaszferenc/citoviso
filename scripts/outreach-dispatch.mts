@@ -27,7 +27,7 @@
 
 import { readFile } from "node:fs/promises";
 import { db } from "../src/db/client.js";
-import { gateBacklogOver, markDeadPhotoPlans, REFRESH_MAX_GATE_BACKLOG, refreshStaleQueue, regateStaleQueue, replanUnfitQueue, syncNoEmailHolds } from "../src/generator/mockRefresh.js";
+import { gateBacklogOver, markDeadPhotoPlans, markWeakHeroPlans, REFRESH_MAX_GATE_BACKLOG, refreshStaleQueue, regateStaleQueue, replanUnfitQueue, syncNoEmailHolds } from "../src/generator/mockRefresh.js";
 import {
   cancelDispatch,
   DISPATCH_HOME_COUNTRY,
@@ -61,6 +61,8 @@ const DRAIN_BUDGET_MS = 8 * 60_000;
 const REFRESH_BUDGET_MS = 75_000;
 /** The dead-photo look per firing (mockRefresh.markDeadPhotoPlans): one request per photo, three at a time. */
 const ALIVE_BUDGET_MS = 60_000;
+/** The opening-bar look per firing (mockRefresh.markWeakHeroPlans): the local classifier, cached per photo URL. */
+const HERO_BAR_BUDGET_MS = 60_000;
 /** Re-judging the waiting plans (mockRefresh.regateStaleQueue): ~30 s a plan. At least this much a firing, and since
  *  2026-11-27 (HR approval chain: 4 105 of 4 137 waiting plans had no current verdict, ~5 judged a firing) whatever
  *  the unit has left, minus room for the one render still running when the budget ends. */
@@ -134,6 +136,12 @@ async function main(): Promise<void> {
       {
         const a = await markDeadPhotoPlans(Math.min(ALIVE_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted)));
         if (a.dead) console.log(`halott képes tervek: ${JSON.stringify(a)}`);
+      }
+      // The opening bar (owner 11-30, Galagonya): a waiting plan that opens on a room / a dark photo is marked once, the
+      // refresh below re-renders it with the ladder (passing own photo → town picture → base hero). Up to a minute.
+      {
+        const w = await markWeakHeroPlans(Math.min(HERO_BAR_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted)));
+        if (w.weak || w.looked) console.log(`nyitókép-mérce: ${JSON.stringify(w)}`);
       }
       const budget = Math.min(REFRESH_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted));
       if (budget > 0) {

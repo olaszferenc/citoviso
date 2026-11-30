@@ -404,8 +404,11 @@ async function generateEngineMockInner(
   // shows the lodging from outside; 4–6 local pictures join the gallery. Gathered here on the spot
   // when the town has none yet — ⛔ only for a lead with an e-mail address. Free (Wikimedia + the
   // local CLIP model), never a photo of the lodging, persisted in siteData. None → the typographic hero.
+  // …and any lead whose own photos are all below the opening bar (photoSet.heroBelowBar, owner 11-30 Galagonya): the town's
+  // picture opens instead of the dark room; none → the base hero (siteData.ownHeroBelowBar, render.withBaseHero).
+  if (photoSet.heroBelowBar) console.log(`  ↳ a saját nyitókép a mérce alatt (${photoSet.heroBarWhy}) — település- vagy alap-nyitókép jön`); // i18n-exempt: operator log
   const town =
-    photos.length < (countryConfigSync(leadCountry)?.dispatch.minOwnPhotos ?? DEFAULT_MIN_OWN_PHOTOS) && !opts.archetype
+    (photos.length < (countryConfigSync(leadCountry)?.dispatch.minOwnPhotos ?? DEFAULT_MIN_OWN_PHOTOS) || photoSet.heroBelowBar) && !opts.archetype
       ? await townPhotosForMock({ leadId, city: lead.city, country: leadCountry, lat: lead.lat, lon: lead.lon, email: lead.email, ownPhotos: photos })
       : null;
   const townPhoto = town?.hero ?? null;
@@ -751,6 +754,7 @@ async function generateEngineMockInner(
     // The seed of the mock's deterministic stock-illustration pick (engine/stock.ts).
     stockSeed: leadId,
     ...(townPhoto ? { townPhoto } : {}),
+    ...(photoSet.heroBelowBar && photos.length > 0 && !townPhoto ? { ownHeroBelowBar: true } : {}),
     ...(town?.gallery.length ? { townGallery: town.gallery } : {}),
     ...(town?.style ? { townStyle: town.style } : {}),
   };

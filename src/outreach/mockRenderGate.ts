@@ -47,7 +47,7 @@ import { dHashFromBuffer } from "../generator/photoHash.js";
 import { readCachedScores, photoUrlKey } from "../generator/heroPick.js";
 import { PORTAL_USER_AGENT } from "../scraper/sources/portals/politeness.js";
 import { acquireRenderSlot } from "./heroShot.js";
-import { classifyPhotoBuffer, peopleMass, PEOPLE_OFF_PAGE, fitsBand, fitsContact, fitsHero, fitsOpening, isOffPagePhoto, isRoomHero, photoKindAvailable, photoOverlayLabels, photoTextOff, photoTextWhy, withLetters, type PhotoKind } from "../media/photoKind.js";
+import { classifyPhotoBuffer, peopleMass, PEOPLE_OFF_PAGE, fitsBand, fitsContact, fitsHero, ownHeroBarWhy, fitsOpening, isOffPagePhoto, isRoomHero, photoKindAvailable, photoOverlayLabels, photoTextOff, photoTextWhy, withLetters, type PhotoKind } from "../media/photoKind.js";
 import { createPhotoCache } from "./photoCache.js";
 import { STOCK_PREFIX, stockUrl } from "../engine/stock.js";
 import { judgeTownPicture } from "../media/townPick.js";
@@ -866,6 +866,11 @@ export async function auditMockFile(
         findings.push({ code: "subject", detail: `feliratos nyitókép (${photoTextWhy(hv)}): ${fileOf(heroUrl)}`, url: heroUrl });
       } else if (!fitsHero(hv)) {
         findings.push({ code: "subject", detail: `a nyitókép nem való nyitóképnek (${hv?.label ?? "nincs ítélet"}): ${fileOf(heroUrl)}`, url: heroUrl });
+      } else if (hv && ownHeroBarWhy(hv)) {
+        // THE OPENING BAR (owner 11-30, Galagonya: a dark, lace-curtained room opened the page): the lodging's own photo
+        // opens only from outside, bright and sharp — else the ladder steps on (retry: the town's picture; the generator
+        // and the refresh: the town picture or the base hero, photoKind.passesOwnHeroBar).
+        findings.push({ code: "subject", detail: `a saját nyitókép a nyitókép-mérce alatt (${ownHeroBarWhy(hv)}): ${fileOf(heroUrl)}`, url: heroUrl });
       } else if (isRoomHero(hv)) {
         // ADR-0503 ⑫: a room opens the page while the page itself shows an outside / view picture the hero rule accepts
         // — named, so the retry puts that one first (photoKind.withBestHeroFirst makes the same choice at generation).

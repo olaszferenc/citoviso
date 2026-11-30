@@ -444,6 +444,12 @@ export interface SiteData {
   readonly heroAccentTone?: "dark" | "light";
   readonly townPhoto?: TownPhoto;
   /**
+   * No own photo passes the opening bar (photoKind.ownHeroBarWhy — owner 11-30, Galagonya: „van saját kép de fos a
+   * begyűjtött alternatív hero-hoz képest”) and the town has no picture for it: the MOCK opens on the base hero
+   * (render.withBaseHero, moving, „MINTA”), the own photos follow in the gallery and the rooms. Mock phase only.
+   */
+  readonly ownHeroBelowBar?: boolean;
+  /**
    * LOCAL gallery pictures of the town (beach, main square, sight, landscape — media/townPick.ts,
    * ADR-0479): free licence, credited like the town photo, shown in the MOCK's gallery after the own
    * photos and before the sample rooms. Persisted with the mock; never in `photos`, never a hero.

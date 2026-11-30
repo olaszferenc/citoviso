@@ -555,6 +555,49 @@ export function isBandWorthy(v: PhotoKind): boolean {
 export function fitsHero(v: PhotoKind | null): boolean {
   return v != null && isHeroCandidate(v) && !isOffPagePhoto(v, true);
 }
+/**
+ * THE OPENING BAR FOR THE LODGING'S OWN PHOTO (owner 11-30, coordinator: Galagonya Vendégház, Bogyoszló — a dark,
+ * lace-curtained room opened the page while the town's picture was far more professional: „van saját kép de fos a
+ * begyűjtött alternatív hero-hoz képest”; „ha egy konyhakép van … a nyitóképen, az az egésznek a professzionalitását
+ * így elviszi”). An own photo opens the page only when it shows the place from OUTSIDE — the house, its garden or
+ * terrace, pool, hot tub, view — bright and sharp. A room, a kitchen, a curtain, a detail does not, however good the
+ * room is: then the town's picture or the base hero (moving) opens, and the own photos stay in the gallery and rooms.
+ * Measured 11-30 on 160 waiting plans' own heroes: the outside labels alone („the outside of a house” …) missed the
+ * terrace table, the hot tub, the pergola, the pension's facade with its sign — hence the wider OUTDOOR set, weighed
+ * against the INDOOR mass, not a fixed floor alone.
+ */
+export const OWN_HERO_OUTDOOR = [...HERO_OUTSIDE, "a balcony with a table and chairs", "a wooden barrel sauna", "an outdoor hot tub", "a snowy landscape", "a house covered in snow", "a road sign", "a castle", "a flower bed close-up"];
+export const OWN_HERO_INDOOR = [...HERO_INSIDE, ...NOT_HERO_TOP, "a hallway", "a curtain in front of a window", "a television on a cabinet", "a close-up of a decorative pillow", "a pendant lamp", "a closed door", "a coat rack", "a stack of towels", "a photo wallpaper mural on a wall", "a painting"];
+/** The outdoor mass an own opening photo needs, and the share it must hold against the indoor mass. */
+export const OWN_HERO_OUTDOOR_MIN = 0.3;
+/** The hero floor (HERO_MIN_LUMA, 80): measured 11-30, 81–88 were sunny facades under a deep-blue sky — a higher floor dropped good photos; the dark ROOM is caught by the indoor mass. */
+export const OWN_HERO_MIN_LUMA = HERO_MIN_LUMA;
+/** Laplacian variance floor for the opening (the page-wide floor is PHOTO_MIN_SHARPNESS). */
+export const OWN_HERO_MIN_SHARPNESS = 120;
+export function outdoorMass(v: PhotoKind): number {
+  const p = v.probs ?? {};
+  return OWN_HERO_OUTDOOR.reduce((a, l) => a + (p[l] ?? 0), 0);
+}
+export function indoorMass(v: PhotoKind): number {
+  const p = v.probs ?? {};
+  return OWN_HERO_INDOOR.reduce((a, l) => a + (p[l] ?? 0), 0);
+}
+/** Why the lodging's own photo may NOT open the page (Hungarian, operator-facing), or null when it passes the bar. */
+export function ownHeroBarWhy(v: PhotoKind | null): string | null {
+  if (!v) return "nincs képítélet";
+  // the measurable reasons first, so the log names them (fitsHero would refuse a dark photo as „not a hero” too)
+  const q = v.quality;
+  if (q && q.luma < OWN_HERO_MIN_LUMA) return `sötét (fényerő ${Math.round(q.luma)})`;
+  if (q && q.lap < OWN_HERO_MIN_SHARPNESS) return `homályos (élesség ${Math.round(q.lap)})`;
+  const out = outdoorMass(v);
+  const ind = indoorMass(v);
+  if (out < OWN_HERO_OUTDOOR_MIN || ind >= out) return `belső tér, nem kívülről (${v.label}; kint ${out.toFixed(2)} / bent ${ind.toFixed(2)})`;
+  if (!fitsHero(v)) return `nem nyitókép (${v.label})`;
+  return null;
+}
+export function passesOwnHeroBar(v: PhotoKind | null): boolean {
+  return ownHeroBarWhy(v) === null;
+}
 /** The opening sequence (wordmark-grow frame, gate leaf): showcase-fit and a picture that stays on the page. */
 export function fitsOpening(v: PhotoKind | null): boolean {
   return v != null && isShowcase(v) && !isOffPagePhoto(v, false);

@@ -22,7 +22,7 @@ import { sql, type RawBuilder } from "kysely";
 import { db } from "../db/client.js";
 import type { Photo, Recipe, SiteData } from "../engine/recipe.js";
 import { gatePhotoOf } from "../engine/templates/gateOpening.js";
-import { photoKindAvailable } from "../media/photoKind.js";
+import { classifyPhotoUrl, ownHeroBarWhy, photoKindAvailable } from "../media/photoKind.js";
 import { DEFAULT_MIN_OWN_PHOTOS, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, mockFileMtime, qaReviewState } from "../outreach/mockQaReview.js";
@@ -126,6 +126,22 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
     offPage = c.offPage.length;
     heroMoved = c.heroMoved;
     siteData = { ...siteData, photos: c.photos };
+    // THE OPENING BAR (owner 11-30, Galagonya): no own photo passes it → the town's picture opens (taken now when the plan
+    // has none), else the base hero (ownHeroBelowBar, render.withBaseHero); the own photos stay for the gallery and rooms.
+    const sdb = siteData as SiteData & { townPhoto?: unknown; ownHeroBelowBar?: boolean };
+    if (c.heroBelowBar && !sdb.townPhoto) {
+      const lead = (await loadLead(String(row.lead_id)).catch(() => null))?.lead;
+      const town = lead
+        ? await townPhotosForMock({ leadId: String(row.lead_id), city: lead.city, country: await countryOfLead(String(row.lead_id)).catch(() => null), lat: lead.lat, lon: lead.lon, email: lead.email, ownPhotos: c.photos }).catch(() => null)
+        : null;
+      const { ownHeroBelowBar: _b, ...rest } = sdb;
+      siteData = (town?.hero
+        ? { ...rest, townPhoto: town.hero, ...(town.gallery.length ? { townGallery: town.gallery } : {}), ...(town.style ? { townStyle: town.style } : {}) }
+        : { ...rest, ownHeroBelowBar: true, ...(town?.gallery.length && !(rest as { townGallery?: unknown }).townGallery ? { townGallery: town.gallery } : {}), ...(town?.style ? { townStyle: town.style } : {}) }) as SiteData;
+    } else if (!c.heroBelowBar && sdb.ownHeroBelowBar) {
+      const { ownHeroBelowBar: _b, ...rest } = sdb;
+      siteData = rest as SiteData;
+    }
   }
   // THE LADDER WHEN PHOTOS DIED (coordinator 11-29 night, f03c1ba1: 5 of 6 own photos gone from the lodging's site): the
   // curation above dropped them and the hero is the next live own photo; fewer than the country's minimum left and no town
@@ -185,8 +201,9 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
 
 /** The plan's inputs without the dead-photo mark (the re-render just dropped them). */
 function withoutDeadMark(inputs: Record<string, unknown>): Record<string, unknown> {
-  const { deadPhotos: _d, ...rest } = inputs;
-  return rest;
+  // …and the opening-bar mark (markWeakHeroPlans): the re-render just applied the bar
+  const { deadPhotos: _d, weakOwnHero: _w, ...rest } = inputs;
+  return { ...rest, heroBarCheckedAt: new Date().toISOString() };
 }
 
 /** How often a waiting plan's photos are looked at again (a portal takes photos down any day). */
@@ -243,6 +260,56 @@ export async function markDeadPhotoPlans(budgetMs: number, limit = ALIVE_BATCH):
   return { looked, dead };
 }
 
+/** How many waiting plans one firing looks at for the opening bar (the verdicts are cached per URL: ~0.6 s a new photo). */
+export const HERO_BAR_BATCH = 60;
+
+/**
+ * THE OPENING BAR ON THE WAITING PLANS (owner 11-30, coordinator: Galagonya Vendégház — a dark, lace-curtained room opened
+ * the page): each waiting plan whose own photo opens the page is looked at ONCE (inputs.heroBarCheckedAt) with the bar
+ * (photoKind.ownHeroBarWhy). Below it → inputs.weakOwnHero: the plan is no longer current (MOCK_CURRENT_GENERATOR_SQL),
+ * the refresher re-renders it with the ladder (a passing own photo → the town's picture → the base hero). The owner's
+ * page first (OFFER_PROGRESS), like the dead-photo look. SQL + the local classifier; nothing is sent.
+ */
+export async function markWeakHeroPlans(budgetMs: number, limit = HERO_BAR_BATCH): Promise<{ looked: number; weak: number }> {
+  if (budgetMs <= 0) return { looked: 0, weak: 0 };
+  const rows = await db
+    .selectFrom("outreach_dispatch as d")
+    .innerJoin("mock_artifact as a", "a.lead_id", "d.lead_id")
+    .innerJoin("lead as l", "l.id", "d.lead_id")
+    .select(["a.id as id", sql<string | null>`a.inputs->'siteData'->'photos'->0->>'url'`.as("hero")])
+    .where("d.status", "in", ["queued", "held"])
+    .where(CHAIN_ROWS)
+    .where(sql<boolean>`a.status <> 'rejected'`)
+    .where(MOCK_CURRENT_GENERATOR_SQL)
+    .where(sql<boolean>`a.inputs->'siteData'->'townPhoto' is null`)
+    .where(sql<boolean>`coalesce(a.inputs->'siteData'->>'ownHeroBelowBar', '') <> 'true'`)
+    .where(sql<boolean>`jsonb_typeof(a.inputs->'siteData'->'photos') = 'array' and jsonb_array_length(a.inputs->'siteData'->'photos') > 0`)
+    .where(sql<boolean>`not (coalesce(a.inputs, '{}'::jsonb) ? 'heroBarCheckedAt')`)
+    .orderBy(sql`${OFFER_PROGRESS_SQL} desc`)
+    .orderBy("a.generated_at", "desc")
+    .limit(limit)
+    .execute();
+  const started = Date.now();
+  let looked = 0;
+  let weak = 0;
+  for (const r of rows) {
+    if (Date.now() - started > budgetMs) break;
+    if (!r.hero) continue;
+    const v = await classifyPhotoUrl(r.hero).catch(() => null);
+    if (!v) continue; // no verdict (no model, unreadable image): no claim, looked at again next time
+    looked++;
+    const why = ownHeroBarWhy(v);
+    const patch = why ? { weakOwnHero: why } : { heroBarCheckedAt: new Date().toISOString() };
+    if (why) weak++;
+    await db
+      .updateTable("mock_artifact")
+      .set({ inputs: sql`coalesce(inputs, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb` as never })
+      .where("id", "=", r.id)
+      .execute();
+  }
+  return { looked, weak };
+}
+
 /** How many below-the-bar mocks one dispatcher firing refreshes at most. */
 export const REFRESH_BATCH = 30;
 
@@ -277,6 +344,7 @@ const PAIR_REPICK_DUE_SQL = sql<boolean>`exists (select 1 from mock_artifact b
 export const REFRESHABLE_PHOTO_SQL = sql<boolean>`(${LEAD_OWN_PHOTOS_SQL} >= ${LEAD_MIN_OWN_PHOTOS_SQL}
   or a.inputs->'siteData'->'townPhoto' is not null
   or coalesce(a.inputs, '{}'::jsonb) ? 'deadPhotos'
+  or coalesce(a.inputs, '{}'::jsonb) ? 'weakOwnHero'
   or a.inputs->>'baseHero' = 'true')`;
 
 export async function refreshStaleQueue(

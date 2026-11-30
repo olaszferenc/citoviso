@@ -10,13 +10,11 @@
 // generator reads the finished set (coordinator 2026-11-26).
 
 import type { TownPhoto } from "../engine/recipe.js";
-import { classifyPhotoUrl, outsideScore, peopleMass, PEOPLE_OFF_PAGE, photoOverlayLabels } from "../media/photoKind.js";
+import { classifyPhotoUrl, passesOwnHeroBar, peopleMass, PEOPLE_OFF_PAGE, photoOverlayLabels } from "../media/photoKind.js";
 import { isCurrentPick, leadSlotInTown, readTownPhotoSet, shareTownSet } from "../media/townPhotoSet.js";
 import type { TownStyle } from "../media/townPick.js";
 
-/** An own first photo opens the page only with this much „outside / view” mass… */
-const OWN_HERO_OUTSIDE_MIN = 0.35;
-/** …and at least this long edge. */
+/** An own first photo opens the page only when it passes the opening bar (photoKind.passesOwnHeroBar) and has at least this long edge. */
 const OWN_HERO_MIN_PX = 1200;
 
 export interface TownPhotosForMock {
@@ -83,7 +81,9 @@ export async function townPhotosForMock(input: {
   const first = input.ownPhotos[0];
   if (first) {
     const v = await classifyPhotoUrl(first.url).catch(() => null);
-    ownHeroStays = Boolean(v && v.kind === "ok" && outsideScore(v) >= OWN_HERO_OUTSIDE_MIN && (v.quality?.long ?? 0) >= OWN_HERO_MIN_PX);
+    // the opening bar (photoKind.ownHeroBarWhy, owner 11-30 Galagonya) — the one rule the generator, the refresh and the
+    // render gate read; a small cover still does not keep the opening (OWN_HERO_MIN_PX)
+    ownHeroStays = Boolean(v && passesOwnHeroBar(v) && (v.quality?.long ?? 0) >= OWN_HERO_MIN_PX);
   }
   if (ownHeroStays || !shared.hero) {
     // The own photo opens the page: the town's hero joins the local gallery instead (still once).

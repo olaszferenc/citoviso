@@ -66,6 +66,12 @@ try {
       const c = await curateMockPhotos(siteData.photos as readonly { url: string }[]);
       siteData = { ...siteData, photos: c.photos as SiteData["photos"] };
       if (c.heroMoved) heroNote = "  (nyitókép cserélve)";
+      // THE OPENING BAR (owner 11-30, Galagonya — ADR „Nyitókép-mérce”): no own photo passes it → the generator's ladder;
+      // the fixture has no town picture set, so the base hero opens (siteData.ownHeroBelowBar, render.withBaseHero).
+      if (c.heroBelowBar && !siteData.townPhoto) {
+        siteData = { ...siteData, ownHeroBelowBar: true };
+        heroNote += `  (alap hős: ${c.heroBarWhy})`;
+      }
       // Fewer good own photos than the send chain asks for → this lead never goes out (the chain's
       // MOCK_OWN_PHOTOS_OK_SQL holds it): not a code failure, said out loud (2026-11-25: bathrooms off
       // the page left Vörösmarty tér with 4).

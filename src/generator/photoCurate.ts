@@ -10,7 +10,7 @@
 //      render gate's own predicates (photoKind fitsOpening / fitsBand / fitsContact), so a slot the
 //      generator fills is a slot the gate passes
 
-import { bandScore, classifyPhotoUrl, fitsBand, fitsContact, fitsHero, fitsOpening, NOT_CARD_MASS, notCardMass, photoFocusX, isOffPagePhoto, isShowcase, withBestHeroFirst, withLetters, withShowcaseFirst, photoTextWhy, type PhotoKind } from "../media/photoKind.js";
+import { heroScore, ownHeroBarWhy, passesOwnHeroBar, bandScore, classifyPhotoUrl, fitsBand, fitsContact, fitsHero, fitsOpening, NOT_CARD_MASS, notCardMass, photoFocusX, isOffPagePhoto, isShowcase, withBestHeroFirst, withLetters, withShowcaseFirst, photoTextWhy, type PhotoKind } from "../media/photoKind.js";
 import { fingerprintAndDedupe } from "./photoHash.js";
 import { deadPhotoUrls } from "./photoAlive.js";
 import { detectPhotoObjects, type DetectedObject, showsBathroomFixture, showsBed, showsPerson, showsSittingArea, showsVehicleOrAnimal } from "../media/photoObjects.js";
@@ -22,6 +22,13 @@ export interface CuratedPhotos<T> {
   readonly duplicates: string[];
   readonly offPage: string[];
   readonly heroMoved: boolean;
+  /**
+   * No own photo passes the opening bar (photoKind.ownHeroBarWhy — owner 11-30, Galagonya): the town's picture or the
+   * base hero opens the page; the own photos stay for the gallery and the rooms. Only meaningful with photos.
+   */
+  readonly heroBelowBar: boolean;
+  /** Why the first own photo is below the bar (operator log), or null. */
+  readonly heroBarWhy: string | null;
 }
 
 /**
@@ -77,7 +84,14 @@ export async function curateMockPhotos<T extends { url: string }>(
   // The colleague's pick wins — only when it passes the gate's hero rule (fitsHero: sized for the moving cover
   // 11-26 Badacsony, no person / vehicle, not dark, not a kitchen / bathroom); else the machine's hero stands.
   const pinnedAt = opts.pinnedUrl ? dd.photos.findIndex((p) => p.url === opts.pinnedUrl) : -1;
-  const heroFirst = pinnedAt >= 0 && fitsHero(heroKinds[pinnedAt] ?? null) ? applyHeroPin(machine, opts.pinnedUrl!) : machine;
+  const pinned = pinnedAt >= 0 && fitsHero(heroKinds[pinnedAt] ?? null) ? applyHeroPin(machine, opts.pinnedUrl!) : machine;
+  // THE OPENING BAR (owner 11-30, Galagonya): when the chosen first photo is below it but another own photo passes, the
+  // best passing one (heroScore) opens the page — a room never opens it while an outside view could. None passes →
+  // heroBelowBar: the ladder (town picture → base hero) takes the opening, the photos stay on the page.
+  const kindAt = (p: T): PhotoKind | null => heroKinds[dd.photos.indexOf(p)] ?? null;
+  const passing = pinned.filter((p) => passesOwnHeroBar(kindAt(p)));
+  const bestPassing = passing.length ? passing.reduce((a, b) => (heroScore(kindAt(b)!) > heroScore(kindAt(a)!) ? b : a)) : null;
+  const heroFirst = pinned[0] && !passesOwnHeroBar(kindAt(pinned[0])) && bestPassing ? [bestPassing, ...pinned.filter((p) => p !== bestPassing)] : pinned;
   const idxOf = new Map(dd.photos.map((p, i) => [p, i] as const));
   const kept = heroFirst.filter((p, at) => {
     const i = idxOf.get(p)!;
@@ -85,6 +99,10 @@ export async function curateMockPhotos<T extends { url: string }>(
   });
   const keep = kept.map((p) => idxOf.get(p)!);
   const objOf = new Map(dd.photos.map((p, i) => [p, objects[i] ?? null] as const));
+  /** The hero verdict of a photo of the set (null: off-page detail / no verdict) — the bar's input. */
+  const heroOf = (p: { url: string }): PhotoKind | null => heroKinds[dd.photos.findIndex((x) => x.url === p.url)] ?? null;
+  /** The classifier's verdict of a photo of the set, by URL (null: no model / unreadable — no claim). */
+  const verdictOf = (p: { url: string }): PhotoKind | null => kinds[dd.photos.findIndex((x) => x.url === p.url)] ?? null;
   const kindOf = (p: T & { dhash?: string }) => kinds[idxOf.get(p) ?? -1] ?? null;
   const ordered = withShowcaseFirst(kept, kept.map(kindOf)).map((p) => {
     // POSITIVE slot marks (11-27), each from the render gate's own predicate (photoKind fitsOpening / fitsBand /
@@ -124,5 +142,9 @@ export async function curateMockPhotos<T extends { url: string }>(
     duplicates: dd.dropped.map((p) => fileOf(p.url)),
     offPage: [...[...dead].map((u) => `${fileOf(u)} (halott kép: a forrás már nem adja)`), ...dd.photos.filter((_, i) => !keep.includes(i)).map((p) => `${fileOf(p.url)} (${detailOff(dd.photos.indexOf(p)) ? "tárgy: ember/WC/mosdó" : (photoTextWhy(kinds[dd.photos.indexOf(p)] ?? null) ?? kinds[dd.photos.indexOf(p)]?.label ?? "?")})`)],
     heroMoved: curated[0]?.url !== dd.photos.find((_, i) => !isOffPagePhoto(kinds[i] ?? null, false) && !detailOff(i))?.url,
+    // no verdict at all (no model on the box, an unreadable image) makes no claim — the own hero stays, as before
+    // by URL: the curated photos are new objects (slot marks), the verdict map is keyed by the input's URL
+    heroBelowBar: curated.length > 0 && verdictOf(curated[0]!) != null && !passesOwnHeroBar(heroOf(curated[0]!)),
+    heroBarWhy: curated.length > 0 && verdictOf(curated[0]!) != null ? ownHeroBarWhy(heroOf(curated[0]!)) : null,
   };
 }

@@ -382,13 +382,16 @@ export function allotPhotos(
     distinct.push(p);
   }
   // the base hero (ADR-0519) is the one library picture that may open the page — never another slot
-  const hero = distinct[0] ?? (d.photos[0]?.baseHero ? d.photos[0] : undefined);
+  // …and it opens a page with own photos too when it stands first (render.withBaseHero: no own photo passes the opening
+  // bar — owner 11-30, Galagonya): then every own photo stays for the bands, the gallery and the rows.
+  const baseFirst = d.photos[0]?.baseHero ? d.photos[0] : undefined;
+  const hero = baseFirst ?? distinct[0];
   // The cards the page will show: the real rooms (render.ts roomsForMock) or, without any, the
   // sample cards moduleSections renders from the same data (sampleRooms is deterministic).
   const cards = d.rooms?.length ? d.rooms : sampleRooms(d);
   const cardUrls = new Set(cards.map((r) => r.photo?.url).filter((u): u is string => Boolean(u)));
   const cardPhotos = d.photos.filter((p) => cardUrls.has(p.url));
-  const pool = distinct.slice(1).filter((p) => !cardUrls.has(p.url) && !cardPhotos.some((c) => isSamePicture(c.dhash, p.dhash)));
+  const pool = (baseFirst ? distinct : distinct.slice(1)).filter((p) => !cardUrls.has(p.url) && !cardPhotos.some((c) => isSamePicture(c.dhash, p.dhash)));
   const take = (pick?: (p: Photo) => boolean): Photo | undefined => {
     const i = pick ? pool.findIndex(pick) : 0;
     return i >= 0 && pool.length ? pool.splice(i, 1)[0] : undefined;

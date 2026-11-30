@@ -3201,6 +3201,13 @@ if [ -f scripts/dispatch-priority-check.mts ] && \
   echo "[pre-commit] dispatch-priority-check (honlap nélküliek elöl a kiküldési sorban)…"
   npx tsx scripts/dispatch-priority-check.mts >"$GATE_LOG" || gate_failed
 fi
+# own-hero-bar-check (tulaj 2026-11-30, Galagonya: sötét, csipkefüggönyös szoba nyitott): saját kép csak kívülről,
+# világosan, élesen nyit; különben a település képe vagy az alap hős. Tiszta szabály + bekötés, DB nélkül, ~3 s.
+if [ -f scripts/own-hero-bar-check.mts ] && \
+   changed_files | grep -qE '^src/media/photoKind\.ts$|^src/generator/(photoCurate|generateEngine|mockRefresh|townHero)\.ts$|^src/engine/(render|templateKit)\.ts$|^src/outreach/(mockRenderGate|mockPhotoGate)\.ts$|^scripts/own-hero-bar-check'; then
+  echo "[pre-commit] own-hero-bar-check (nyitókép-mérce a saját képre)…"
+  npx tsx scripts/own-hero-bar-check.mts >"$GATE_LOG" || gate_failed
+fi
 # email-label-check (koordinátor 2026-11-30: „e-mailaranyoroszlanpanzio@…” címre ment levél; a tulaj másolatának
 # csatorna-jeles linkje nem volt jelölve): címke-levágás minden kinyerőben + küldés előtti kapu; a másolat minden
 # linkje saját nézés, a régi tulaj-profilú nézés bizonytalan. Tiszta, DB nélkül, ~2 s.

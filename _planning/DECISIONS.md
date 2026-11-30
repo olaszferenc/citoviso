@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-nyitokep-merce-sajat-kep-csak-kivulrol.md) — Nyitókép-mérce: saját kép csak kívülről, világosan, élesen nyit
 - [ADR-0523](decisions/0523-a-nem-kezbesult-level-ugyanaz-a-megkereses-a.md) — A nem kézbesült levél ugyanaz a megkeresés a javított címre (nem második megkeresés)
 - [ADR-0522](decisions/0522-a-tulaj-masolata-nem-a-lead-nezese-a-cim-ele.md) — A tulaj másolata nem a lead nézése; a cím elé ragadt címke lekerül
 - [ADR-0521](decisions/0521-orszagonkenti-feladonev-az-orszag-soraban.md) — Országonkénti feladónév az ország sorában; külföldi levél soha nem kapja a magyar nevet

@@ -971,9 +971,12 @@ export function renderedHeroUrl(data: SiteData): string | undefined {
  * the typographic hero over the faded backdrop stays for a page whose library has no landscape at all.
  */
 function withBaseHero(data: SiteData): SiteData {
-  if (data.photos.length) return data;
+  // …and a page whose own photos are all below the opening bar with no town picture (ownHeroBelowBar, owner 11-30): the
+  // base hero opens, the own photos follow (gallery, rooms) — never the dark room on the first screen.
+  const belowBar = data.ownHeroBelowBar === true && !data.townPhoto;
+  if (data.photos.length && !belowBar) return data;
   const hero = stockBaseHero(data, T(data, "Illusztráció"));
-  return hero ? { ...data, photos: [hero] } : data;
+  return hero ? { ...data, photos: [hero, ...data.photos] } : data;
 }
 
 function withTownHero(data: SiteData): SiteData {
