@@ -19,21 +19,40 @@ export interface Bounce {
   readonly senderBlock: boolean;
   /** The Diagnostic-Code text (one line, trimmed), when the DSN gives one. */
   readonly diagnostic: string | null;
+  /**
+   * Which sender block (null when none): `filter` = a spam / content verdict on OUR message (the provider's
+   * outbound eXpurgate filter, 11-30 10:56) — every next letter fails the same way; `listing` = the RECEIVING
+   * server refused the provider's outbound IP from a blocklist (11-30 16:48: „Client host 45.13.137.47 blocked
+   * using cbl.mailcore.net”) — one receiver's view of a shared IP, not a verdict on us.
+   */
+  readonly blockKind: SenderBlockKind | null;
 }
+
+export type SenderBlockKind = "filter" | "listing";
+
+/** An IP-blocklist answer (RBL / DNSBL: Spamhaus, CBL, Barracuda, SpamCop …) — checked FIRST: „spamhaus” is no spam verdict. */
+const LISTING_WORDS =
+  /\b(?:blocked using|listed (?:at|on|in|by)|block ?list(?:ed)?|black ?list(?:ed)?|dnsbl|rbl)\b|\b(?:cbl|spamhaus|barracuda|spamcop|sorbs|uceprotect)/i;
 
 /**
  * The wording of a content / sender-reputation rejection. Matched on the diagnostic only: the
  * address-type failures (5.1.x unknown user, 5.2.2 mailbox full, „Access denied”, relay refused)
  * never carry it. Covers eXpurgate („identified as spam”), Gmail („likely unsolicited mail”,
- * „low reputation”), Microsoft („blocked using …”), Spamhaus / blocklist answers.
+ * „low reputation”). The blocklist answers are LISTING_WORDS (checked first).
  */
 const SENDER_BLOCK_WORDS =
-  /\b(?:spam|unsolicited|expurgate|bulk mail|(?:low|poor|bad) reputation|reputation of the (?:sender|domain|ip)|block ?list(?:ed)?|black ?list(?:ed)?|listed (?:at|on|in|by)|blocked using|content (?:rejected|policy)|message content rejected)\b/i;
+  /\b(?:spam|unsolicited|expurgate|bulk mail|(?:low|poor|bad) reputation|reputation of the (?:sender|domain|ip)|content (?:rejected|policy)|message content rejected)\b/i;
+
+/** The sender block a permanent failure's diagnostic reports, or null (the address's own failure). */
+export function senderBlockKind(status: string, diagnostic: string | null): SenderBlockKind | null {
+  if (!diagnostic || !status.startsWith("5.")) return null;
+  if (LISTING_WORDS.test(diagnostic)) return "listing";
+  return SENDER_BLOCK_WORDS.test(diagnostic) ? "filter" : null;
+}
 
 /** True when a permanent failure's diagnostic says the SENDER / content was refused, not the address. */
 export function isSenderBlock(status: string, diagnostic: string | null): boolean {
-  if (!diagnostic || !status.startsWith("5.")) return false;
-  return SENDER_BLOCK_WORDS.test(diagnostic);
+  return senderBlockKind(status, diagnostic) !== null;
 }
 
 /**
@@ -49,5 +68,6 @@ export function parseBounce(raw: string, at: Date): Bounce | null {
   if (action && action !== "failed") return null;
   const diagRaw = /^Diagnostic-Code:[ \t]*(.*(?:\r?\n[ \t]+.*)*)/im.exec(raw)?.[1];
   const diagnostic = diagRaw ? diagRaw.replace(/\s+/g, " ").trim().slice(0, 300) || null : null;
-  return { address: rcpt.toLowerCase(), status, at, senderBlock: isSenderBlock(status, diagnostic), diagnostic };
+  const blockKind = senderBlockKind(status, diagnostic);
+  return { address: rcpt.toLowerCase(), status, at, senderBlock: blockKind !== null, diagnostic, blockKind };
 }

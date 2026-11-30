@@ -23,7 +23,7 @@ export const BOUNCE_NOTE_PREFIX = "VISSZAPATTANT";
  * 2 = a sender-side spam rejection is told apart from the address's failure (applySenderBlocks).
  */
 export const BOUNCE_RULE = 2;
-export { isSenderBlock, parseBounce, type Bounce } from "../replies/bounce.js";
+export { isSenderBlock, parseBounce, senderBlockKind, type Bounce } from "../replies/bounce.js";
 
 /** The lead's usable address other than the failed one: the label cut off, else another of its addresses. */
 export function correctedAddress(failed: string, raw: Parameters<typeof leadEmails>[0], alsoFailed: ReadonlySet<string> = new Set()): string | null {
@@ -65,25 +65,88 @@ export const SENDER_BLOCK_SWITCH_FRESH_MS = 12 * 3600_000;
 export const SENDER_BLOCK_MATCH_MS = 6 * 3600_000;
 
 /**
- * A SENDER-side spam rejection (2026-11-30, the provider's eXpurgate filter: „554 5.7.1 This mail
- * is identified as spam”) is no fault of the lead's address — the letter never arrived and every
- * next letter would fail the same way, and each one lowers the sending account's standing further.
- * So: (1) the cold sending switch (outreach_auto.enabled, in the DB) goes OFF, with a log line and a
- * house alert (mail + SMS) — only a person turns it back on, after the provider lifted the block;
- * (2) every lead the rejected letters were addressed to goes back on the list unsent
- * (requeueResend: status queued, the e-mail stamp lifted — so it is not in the day's count — and
- * the ÚJRAKÜLDÉS note), waiting behind the switch. The owner's copies trip the switch the same way
- * (no lead matches them, nothing to requeue).
+ * THE IP-LISTING RULE (coordinator 11-30 16:48: ONE „554 5.7.1 Client host 45.13.137.47 blocked using
+ * cbl.mailcore.net” switched the lane off — one receiving server's view of the provider's shared outbound
+ * IP, not a verdict on us). A listing stops the lane only when it is wide: within the last hour at least
+ * LISTING_STOP_DOMAINS different recipient domains refused us this way, or at least LISTING_STOP_SHARE of
+ * the hour's cold letters (and never on a single one — LISTING_STOP_MIN_HITS).
+ */
+export const LISTING_WINDOW_MS = 3600_000;
+export const LISTING_STOP_DOMAINS = 3;
+export const LISTING_STOP_SHARE = 0.1;
+export const LISTING_STOP_MIN_HITS = 2;
+/** The listing hits of the last hour (+ when the house was last told without a stop), in app_setting. */
+export const LISTING_LOG_KEY = "cold_listing_bounces";
+
+export interface ListingHit {
+  readonly at: string;
+  readonly address: string;
+  readonly domain: string;
+}
+
+export type ListingVerdict =
+  | { readonly stop: true; readonly why: string }
+  | { readonly stop: false; readonly why: string };
+
+/** Pure: does the last hour's listing pattern stop the lane? `sentLastHour` = the cold letters of that hour. */
+export function judgeListing(hits: readonly ListingHit[], sentLastHour: number, now: Date): ListingVerdict {
+  const recent = hits.filter((h) => now.getTime() - Date.parse(h.at) <= LISTING_WINDOW_MS);
+  const addresses = new Set(recent.map((h) => h.address));
+  const domains = new Set(recent.map((h) => h.domain));
+  const share = sentLastHour > 0 ? addresses.size / sentLastHour : 0;
+  const pct = `${Math.round(share * 100)}%`;
+  const basis = `az utolsó órában ${addresses.size} cím, ${domains.size} címzett-domain (${[...domains].join(", ")}), a ${sentLastHour} hideg levél ${pct}-a`;
+  if (domains.size >= LISTING_STOP_DOMAINS) return { stop: true, why: `${basis} — legalább ${LISTING_STOP_DOMAINS} különböző domain` };
+  if (addresses.size >= LISTING_STOP_MIN_HITS && share >= LISTING_STOP_SHARE) return { stop: true, why: `${basis} — legalább ${LISTING_STOP_SHARE * 100}%` };
+  return { stop: false, why: basis };
+}
+
+async function readListingLog(): Promise<{ hits: ListingHit[]; alertAt: string | null }> {
+  const row = await db.selectFrom("app_setting").select("value").where("key", "=", LISTING_LOG_KEY).executeTakeFirst();
+  try {
+    const v = row?.value ? (JSON.parse(row.value) as { hits?: ListingHit[]; alertAt?: string | null }) : {};
+    return { hits: Array.isArray(v.hits) ? v.hits : [], alertAt: v.alertAt ?? null };
+  } catch {
+    return { hits: [], alertAt: null };
+  }
+}
+
+async function writeListingLog(v: { hits: ListingHit[]; alertAt: string | null }): Promise<void> {
+  const { setSetting } = await import("../console/appSettings.js");
+  await setSetting(LISTING_LOG_KEY, JSON.stringify(v));
+}
+
+/** The cold letters of the last hour: still sent, or taken back as not delivered (requeueResend keeps last_attempt_at). */
+async function coldLettersSince(since: Date): Promise<number> {
+  const r = await db
+    .selectFrom("outreach_dispatch")
+    .select((eb) => eb.fn.countAll<string>().as("n"))
+    .where("last_attempt_at", ">=", since)
+    .where((eb) => eb.or([eb("status", "=", "sent"), eb("note", "like", `${RESEND_NOTE_PREFIX} (nem kézbesült%`), eb("note", "like", `${BOUNCE_NOTE_PREFIX} (%`)]))
+    .executeTakeFirstOrThrow();
+  return Number(r.n);
+}
+
+/**
+ * A SENDER-side rejection is no fault of the lead's address — the letter never arrived. Two kinds
+ * (bounce.ts blockKind), told apart in the log line and the alert:
+ *   · `filter` — a spam / content verdict on OUR message (2026-11-30 10:56, the provider's eXpurgate
+ *     filter: „554 5.7.1 This mail is identified as spam”): every next letter fails the same way and each
+ *     one lowers the account's standing, so a FRESH one turns the cold sending switch (outreach_auto.enabled,
+ *     DB) OFF at once — mail + SMS alert; only a person turns it back on;
+ *   · `listing` — the receiving server refused the provider's outbound IP from a blocklist (CBL, Spamhaus …):
+ *     the lane stops only on the wide pattern (judgeListing); below it the house gets a mail (at most hourly)
+ *     about the IP listing and the lane runs on.
+ * Either way every lead the rejected letter was addressed to goes back on the list unsent (requeueResend:
+ * queued, ÚJRAKÜLDÉS (nem kézbesült: …), the e-mail stamp lifted — not in the day's count).
  */
 export async function applySenderBlocks(blocks: readonly Bounce[], now: Date = new Date()): Promise<SenderBlockOutcome> {
   if (!blocks.length) return { requeued: 0, refused: 0, switchedOff: false };
   const { getAutoDispatchSettings, setAutoDispatchSettings } = await import("./autoDispatch.js");
-  const fresh = blocks.filter((b) => now.getTime() - b.at.getTime() <= SENDER_BLOCK_SWITCH_FRESH_MS);
-  let switchedOff = false;
-  if (fresh.length && (await getAutoDispatchSettings()).enabled) {
-    await setAutoDispatchSettings({ enabled: false });
-    switchedOff = true;
-  }
+  const filters = blocks.filter((b) => b.blockKind !== "listing");
+  const listings = blocks.filter((b) => b.blockKind === "listing");
+
+  // Requeue first: the listing share counts the taken-back letters too.
   let requeued = 0;
   let refused = 0;
   const done = new Set<string>();
@@ -101,24 +164,80 @@ export async function applySenderBlocks(blocks: readonly Bounce[], now: Date = n
     for (const p of ps) {
       if (done.has(p.lead_id)) continue;
       done.add(p.lead_id);
-      const r = await requeueResend(p.lead_id, "gép", `nem kézbesült: a küldő szolgáltató spamnek minősítette (${b.status}); ${b.address}`);
+      const why = b.blockKind === "listing" ? `a címzett szervere feketelistán látja a küldő IP-t (${b.status})` : `a küldő szolgáltató spamnek minősítette (${b.status})`;
+      const r = await requeueResend(p.lead_id, "gép", `nem kézbesült: ${why}; ${b.address}`);
       if (r.ok) requeued++;
       else refused++;
     }
   }
-  const last = blocks.reduce((a, b) => (b.at > a.at ? b : a));
-  const line = `${blocks.length} feladó-oldali spam-elutasítás (utolsó ${last.at.toISOString().slice(0, 16)}, ${last.status}: ${last.diagnostic ?? "—"}); ${requeued} lead vissza a sorba, ${refused} nem`;
-  console.log(`[sender-block] ${line}${switchedOff ? "; a hideg kiküldés KIKAPCSOLVA" : ""}`); // i18n-exempt: operátori napló
-  if (switchedOff) {
-    const { alertHouse } = await import("../console/houseAlert.js");
+
+  const freshFilters = filters.filter((b) => now.getTime() - b.at.getTime() <= SENDER_BLOCK_SWITCH_FRESH_MS);
+  let listingVerdict: ListingVerdict | null = null;
+  let listingAlertDue = false;
+  const freshListings = listings.filter((b) => now.getTime() - b.at.getTime() <= LISTING_WINDOW_MS);
+  if (freshListings.length) {
+    const log = await readListingLog();
+    const seen = new Set(log.hits.map((h) => `${h.address}|${h.at}`));
+    const hits = [
+      ...log.hits,
+      ...freshListings
+        .map((b) => ({ at: b.at.toISOString(), address: b.address, domain: b.address.split("@")[1] ?? "" }))
+        .filter((h) => !seen.has(`${h.address}|${h.at}`)),
+    ].filter((h) => now.getTime() - Date.parse(h.at) <= LISTING_WINDOW_MS);
+    listingVerdict = judgeListing(hits, await coldLettersSince(new Date(now.getTime() - LISTING_WINDOW_MS)), now);
+    listingAlertDue = !listingVerdict.stop && (!log.alertAt || now.getTime() - Date.parse(log.alertAt) >= LISTING_WINDOW_MS);
+    await writeListingLog({ hits, alertAt: listingAlertDue ? now.toISOString() : log.alertAt });
+  }
+
+  const stopFor = freshFilters.length ? "filter" : listingVerdict?.stop ? "listing" : null;
+  let switchedOff = false;
+  if (stopFor && (await getAutoDispatchSettings()).enabled) {
+    await setAutoDispatchSettings({ enabled: false });
+    switchedOff = true;
+  }
+
+  const last = blocks.reduce((x, y) => (y.at > x.at ? y : x));
+  const line =
+    `${filters.length} spam-ítélet (a szolgáltató vagy a címzett szűrője) és ${listings.length} IP-feketelistás elutasítás ` +
+    `(utolsó ${last.at.toISOString().slice(0, 16)}, ${last.status}: ${last.diagnostic ?? "—"}); ${requeued} lead vissza a sorba, ${refused} nem` +
+    (listingVerdict ? `; feketelista: ${listingVerdict.why}` : "");
+  console.log(`[sender-block] ${line}${switchedOff ? `; a hideg kiküldés KIKAPCSOLVA (${stopFor})` : ""}`); // i18n-exempt: operátori napló
+  const { alertHouse } = await import("../console/houseAlert.js");
+  if (switchedOff && stopFor === "filter") {
     await alertHouse({
       tag: "cold-sender-block",
-      subject: "Hideg kiküldés LEÁLLÍTVA — a küldő szolgáltató spamnek minősíti a leveleket", // i18n-exempt: ház-riasztás
+      subject: "Hideg kiküldés LEÁLLÍTVA — a leveleinket spamnek minősítik", // i18n-exempt: ház-riasztás
       text:
-        `${line}.\n\nA levelek nem jutottak el a címzettekhez: a kimenő szűrő a levelet (vagy a feladót) spamnek minősítette, ` +
-        `nem a címzett címe a hibás. Az érintett leadek „ÚJRAKÜLDÉS” jelöléssel visszakerültek a sorba, és a napi keretbe nem számítanak. ` +
-        `A kiküldő kapcsolója KI: amíg a szolgáltató nem oldja fel a tiltást, ne kapcsold vissza. Visszakapcsolás: outreach-dispatch.mts on.`, // i18n-exempt: ház-riasztás
+        `${line}.
+
+Eset: SPAM-ÍTÉLET a levelünkre (pl. a szolgáltató kimenő eXpurgate-szűrője: „identified as spam”). ` +
+        `Minden további levél ugyanígy bukna, ezért a kiküldő kapcsolója KI. Az érintett leadek „ÚJRAKÜLDÉS” jelöléssel visszakerültek a sorba, ` +
+        `a napi keretbe nem számítanak. Visszakapcsolás csak a tiltás feloldása után: outreach-dispatch.mts on.`, // i18n-exempt: ház-riasztás
       sms: true,
+    });
+  } else if (switchedOff && stopFor === "listing") {
+    await alertHouse({
+      tag: "cold-sender-block",
+      subject: "Hideg kiküldés LEÁLLÍTVA — a küldő IP széles körben feketelistán", // i18n-exempt: ház-riasztás
+      text:
+        `${line}.
+
+Eset: IP-FEKETELISTA, széles körben (${listingVerdict!.why}). A címzett szerverek a szolgáltató kimenő IP-jét listán látják ` +
+        `(nem a levél tartalmát ítélik meg). A kiküldő kapcsolója KI; az érintett leadek visszakerültek a sorba. Teendő: a szolgáltatónál ` +
+        `kérni az IP delistázását vagy másik kimenő IP-t. Visszakapcsolás: outreach-dispatch.mts on.`, // i18n-exempt: ház-riasztás
+      sms: true,
+    });
+  } else if (listingAlertDue) {
+    await alertHouse({
+      tag: "cold-ip-listing",
+      subject: "Hideg levél: a küldő IP egy címzettnél feketelistán — a kiküldés megy tovább", // i18n-exempt: ház-riasztás
+      text:
+        `${line}.
+
+Eset: IP-FEKETELISTA, szűk körben (${listingVerdict!.why}). Egy-egy címzett szerver a szolgáltató kimenő IP-jét ` +
+        `listán látja (pl. CBL); ez nem ítélet a levelünkre, a kiküldés NEM áll le. Az érintett lead „ÚJRAKÜLDÉS” jelöléssel visszakerült a sorba. ` +
+        `Leáll, ha egy órán belül ${LISTING_STOP_DOMAINS} különböző domain, vagy a levelek ${LISTING_STOP_SHARE * 100}%-a így bukik.`, // i18n-exempt: ház-riasztás
+      sms: false,
     });
   }
   return { requeued, refused, switchedOff };

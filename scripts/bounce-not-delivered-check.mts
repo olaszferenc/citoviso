@@ -9,7 +9,8 @@
 //
 //   npx tsx scripts/bounce-not-delivered-check.mts
 import { readFileSync } from "node:fs";
-import { isSenderBlock, parseBounce } from "../src/replies/bounce.js";
+import { isSenderBlock, parseBounce, senderBlockKind } from "../src/replies/bounce.js";
+import { judgeListing } from "../src/outreach/bounceResend.js";
 
 let failures = 0;
 const check = (label: string, pass: boolean, detail?: unknown): void => {
@@ -28,8 +29,14 @@ console.log("① feladó-oldali elutasítás ≠ a cím hibája");
   const g = parseBounce(dsn("x@gmail.com", "5.7.1", "smtp; 550-5.7.1 Our system has detected that this message is likely unsolicited mail"), at);
   check("Gmail „likely unsolicited mail” → senderBlock", g?.senderBlock === true, g);
   check("blocklist-válasz → senderBlock", isSenderBlock("5.7.1", "550 5.7.1 Service unavailable; client host blocked using Spamhaus"));
+  check("eXpurgate spam-ítélet → filter", b?.blockKind === "filter");
+  const cbl = parseBounce(dsn("info@x.hu", "5.7.1", "smtp; 554 5.7.1 Service unavailable; Client host [45.13.137.47] blocked using cbl.mailcore.net"), at);
+  check("„Client host … blocked using cbl.mailcore.net” (16:48) → listing, nem filter", cbl?.senderBlock === true && cbl.blockKind === "listing", cbl);
+  check("Spamhaus-válasz → listing (a „spamhaus” nem spam-ítélet)", senderBlockKind("5.7.1", "550 5.7.1 rejected: listed in zen.spamhaus.org") === "listing");
+  check("Gmail „unsolicited” → filter", g?.blockKind === "filter");
   const u = parseBounce(dsn("caritasp@dravanet.hu", "5.1.1", "smtp; 550 5.1.1 <caritasp@dravanet.hu>: Recipient address rejected: User unknown"), at);
   check("5.1.1 ismeretlen címzett → a cím hibája", u?.senderBlock === false && u.status === "5.1.1", u);
+  check("cím-hiba → nincs blockKind", u?.blockKind === null);
   check("5.7.1 Access denied (nem spam) → a cím hibája", !isSenderBlock("5.7.1", "550 5.7.1 Recipient address rejected: Access denied"));
   check("diagnosztika nélkül → a cím hibája", parseBounce(dsn("a@b.hu", "5.0.0", "").replace(/Diagnostic-Code: \r\n/, ""), at)?.senderBlock === false);
   check("4.x.x késleltetés továbbra sem visszapattanás", parseBounce(dsn("a@b.hu", "4.7.28", "smtp; 421 4.7.28 rate limited").replace("Action: failed", "Action: delayed"), at) === null);
@@ -58,8 +65,26 @@ console.log("③ feladó-tiltás: leállás + riasztás + vissza a sorba");
   check("friss tiltás → outreach_auto.enabled = false (DB), napló, ház-riasztás SMS-sel",
     /await setAutoDispatchSettings\(\{ enabled: false \}\)/.test(br) && /\[sender-block\]/.test(br) && /tag: "cold-sender-block"[\s\S]{0,600}sms: true/.test(br));
   check("a régi (12 óránál idősebb) tiltás nem kapcsol le, a visszasorolás korhatár nélküli",
-    /SENDER_BLOCK_SWITCH_FRESH_MS = 12 \* 3600_000/.test(br) && /const fresh = blocks\.filter/.test(br));
-  check("az érintett lead requeueResend-del vissza a sorba (queued, ÚJRAKÜLDÉS)", /await requeueResend\(p\.lead_id, "gép", `nem kézbesült: a küldő szolgáltató spamnek minősítette/.test(br));
+    /SENDER_BLOCK_SWITCH_FRESH_MS = 12 \* 3600_000/.test(br) && /const freshFilters = filters\.filter/.test(br));
+  check("az érintett lead requeueResend-del vissza a sorba (queued, ÚJRAKÜLDÉS (nem kézbesült: …)) — mindkét esetben",
+    /await requeueResend\(p\.lead_id, "gép", `nem kézbesült: \$\{why\}; \$\{b\.address\}`\)/.test(br) && /for \(const b of blocks\)/.test(br));
+  check("a leállás oka: friss spam-ítélet AZONNAL, a feketelista csak a széles mintára",
+    /const stopFor = freshFilters\.length \? "filter" : listingVerdict\?\.stop \? "listing" : null/.test(br));
+  check("a riasztás megmondja az esetet (spam-ítélet / széles IP-lista / szűk IP-lista, ez utóbbi leállás nélkül, óránként egyszer)",
+    /Eset: SPAM-ÍTÉLET/.test(br) && /Eset: IP-FEKETELISTA, széles körben/.test(br) && /Eset: IP-FEKETELISTA, szűk körben/.test(br) && /a kiküldés NEM áll le/.test(br) && /listingAlertDue = !listingVerdict\.stop && \(!log\.alertAt/.test(br));
+}
+
+console.log("③b az IP-feketelista szabálya (koordinátor 11-30 16:48: egy CBL-DSN leállította a sávot)");
+{
+  const now = new Date("2026-11-30T16:00:00Z");
+  const h = (min: number, address: string) => ({ at: new Date(now.getTime() - min * 60_000).toISOString(), address, domain: address.split("@")[1]! });
+  check("egyetlen listás elutasítás nem állít le", !judgeListing([h(1, "info@a.hu")], 30, now).stop);
+  check("két domain egy órán belül, 30 levélből nem állít le", !judgeListing([h(1, "info@a.hu"), h(5, "x@b.hu")], 30, now).stop);
+  check("3 különböző domain egy órán belül → leállít", judgeListing([h(1, "info@a.hu"), h(5, "x@b.hu"), h(50, "y@c.hu")], 100, now).stop);
+  check("3 domain, de az egyik több mint egy órája → nem állít le", !judgeListing([h(1, "info@a.hu"), h(5, "x@b.hu"), h(61, "y@c.hu")], 100, now).stop);
+  check("a levelek ≥10%-a (2/20, egy domain) → leállít", judgeListing([h(1, "a@gmail.com"), h(3, "b@gmail.com")], 20, now).stop);
+  check("egy találat 1 levélből (100%) sem állít le egyedül", !judgeListing([h(1, "a@gmail.com")], 1, now).stop);
+  check("9% (2/23) egy domainen → nem állít le", !judgeListing([h(1, "a@gmail.com"), h(3, "b@gmail.com")], 23, now).stop);
 }
 
 console.log("④ a gyűjtő és a szerver együtt lép");
@@ -67,7 +92,7 @@ console.log("④ a gyűjtő és a szerver együtt lép");
   const col = rd("./replies-collect.mts");
   const pub = rd("../src/" + "server/public.ts");
   check("a szerver a diagnosztikából maga dönt, és a szabály-verziót minden válaszban visszaadja",
-    /senderBlock: isSenderBlock\(status, diagnostic\)/.test(pub) && /bounceRule: BOUNCE_RULE \}\);/.test(pub));
+    /const blockKind = senderBlockKind\(status, diagnostic\)/.test(pub) && /senderBlock: blockKind !== null, blockKind/.test(pub) && /bounceRule: BOUNCE_RULE \}\);/.test(pub));
   check("a gyűjtő a diagnosztikát is beküldi, 200-as csomagokban",
     /diagnostic: b\.diagnostic/.test(col) && /i \+= BOUNCE_BATCH/.test(col) && /const BOUNCE_BATCH = 200/.test(col));
   check("régi szerverhez a feladó-tiltást visszatartja; új szabálynál egyszer újraolvassa a 14 napot",

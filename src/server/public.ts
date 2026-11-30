@@ -4612,7 +4612,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     const auto = await markAutoAnswered(answered);
     // 11-30: the cold mailbox's permanent bounces — the letter never arrived; the same outreach goes to
     // the lead's corrected address, or the sent row says there is none (outreach/bounceResend.ts).
-    const { applyBounces, isSenderBlock, BOUNCE_RULE } = await import("../outreach/bounceResend.js");
+    const { applyBounces, senderBlockKind, BOUNCE_RULE } = await import("../outreach/bounceResend.js");
     const bounceIn = (Array.isArray(b.bounces) ? b.bounces : [])
       .map((x) => {
         const o = x as { address?: unknown; status?: unknown; at?: unknown; diagnostic?: unknown };
@@ -4620,7 +4620,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
         const status = String(o.status ?? "").slice(0, 16);
         const diagnostic = typeof o.diagnostic === "string" ? o.diagnostic.slice(0, 300) : null;
         // 11-30: the sender-block verdict is made HERE from the diagnostic (bounce.ts), not taken from the caller.
-        return { address: String(o.address ?? "").toLowerCase().slice(0, 320), status, at, diagnostic, senderBlock: isSenderBlock(status, diagnostic) };
+        const blockKind = senderBlockKind(status, diagnostic);
+        return { address: String(o.address ?? "").toLowerCase().slice(0, 320), status, at, diagnostic, senderBlock: blockKind !== null, blockKind };
       })
       .filter((x) => x.address.includes("@") && /^5\.\d{1,3}\.\d{1,3}$/.test(x.status) && !Number.isNaN(x.at.getTime()))
       .slice(0, 500);
