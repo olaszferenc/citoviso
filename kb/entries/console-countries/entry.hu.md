@@ -70,7 +70,7 @@ leadek, a mostani beállítással), **„megkeresés naponta”**, **„első k�
 fogy el”**. Amit átírsz, azt a számok azonnal követik. A mock- és a render-kapu ezen felül szűr, ezért a
 ténylegesen kimenő szám kisebb lehet.
 
-Alatta hat szakasz:
+Alatta hét szakasz:
 
 1. **„Milyen lead mehet”**: a **„Legalább ennyi saját kép”** szám, és egy választó: **csak saját képes**
    (a kevesebb képes lead nem megy ki), vagy **saját képes + kevés képes is, településképes
@@ -105,6 +105,10 @@ Alatta hat szakasz:
 6. **„Utánkövetés”**: a **„Nem-nyitó levél”** be-ki kapcsolója, hány nap után megy, és a napi kerete.
    Ha be van kapcsolva, de a kerete 0, a lap figyelmeztet, mert így egy sem megy ki. Itt kapcsolod az
    **„Eszkalációs ajánlat e-mailben”** levelet is.
+7. **„Feladó neve”**: ezen a néven megy ki a személyes levél (feladó, aláírás és a szövegben szereplő név).
+   Itt csak látod; átírni az ország adatainál tudod (**„Megkeresés”** › **„Feladó neve”**), az **„Ország adatai ›”**
+   link odavisz. Ha egy külföldi országnak nincs saját feladóneve, piros jelzés áll itt: ebben az országban a
+   kiküldés nem kapcsolható be, és levél sem megy ki. A magyar név külföldi levélbe soha nem kerül.
 
 Minden szakasz alján ott áll, mi döntött róla korábban (a kód vagy egy globális beállítás). A
 **„döntve”** jel azt mutatja, amiről a tulaj már döntött. Ha módosítasz, alul megjelenik egy sáv:
@@ -114,7 +118,7 @@ módosításokat, és a fül a mentett állapotot mutatja újra) és a **„Ment
 megy, mikor az első küldési nap, és a módosítások listája (*Most → Új*). Csak ott, a **„Mentés”**
 gombbal kerül a beállítás az országra. Hibás mezőnél (például ha egy nap sincs bepipálva) a lap nem ment.
 
-![Képernyőkép: a Kiküldés fül telefonon, teljes hosszában — a négy szám és a hat szakasz](assets/hu/out-tab.png)
+![Képernyőkép: a Kiküldés fül telefonon, teljes hosszában — a négy szám és a hét szakasz](assets/hu/out-tab.png)
 
 ![Képernyőkép: a „Mentés…” után nyíló összesítő — a számok és a módosítások Most → Új táblája](assets/hu/out-summary.png)
 
@@ -138,6 +142,7 @@ gombbal kerül a beállítás az országra. Hibás mezőnél (például ha egy n
 4. Megnyílik az adatok szerkesztője. Töltsd ki a hiányzó mezőket a négy fülön: **„Azonosság és pénz”**,
    **„Felderítés”**, **„Telefonszám-szabály”**, **„Jog”** (a felderítés területét és keresőszavait a nyilvános
    adatokból nem lehet tudni). A fülön látod, hány mező hibás; a hiba a mező alatt jelenik meg.
+   A **„Megkeresés”** részben a **„Feladó neve”** kötelező; a gép előre kitölti, ellenőrizd.
 5. Koppints az **„Ország felvétele”** gombra. Ha még van hibás mező, a lap nem ment, és a hibás mező helyére
    ugrik. Mentés után az ország **„Felvéve”** státuszú. Az **„Indulás”** külön gomb (lásd lent).
 
@@ -187,7 +192,10 @@ Az ország **„Ország”** fülén az **„Adatok szerkesztése”** link nyit
   **„Kiküldés”** fülének **„5. Időkeret”** (órák) és **„3. Napi keret”** szakasza mutat és állít: ha az egyik
   helyen átírod, a másik helyen is az új érték látszik. Az e-mail csatorna kötelező. Az SMS/MMS a magyar SIM-es modemen megy, ezért
   külföldi számra csak helyi mobil-szolgáltatóval menne: amíg nincs, a csak mobilszámos lead
-  TARTVA — a lap ezt sárgán jelzi, nem kérdez rá.
+  TARTVA — a lap ezt sárgán jelzi, nem kérdez rá. A **„Feladó neve”** mező ennek az országnak a helyi
+  személyneve: ez áll a levél feladójában, aláírásában és szövegében. Külföldi országnál kötelező; a gép az
+  ország nyelvén javasol egyet, amit átírhatsz. Magyarországnál üresen hagyható, ilyenkor a beállított
+  alapnév írja alá.
 
 ## Ünnepnapok
 
