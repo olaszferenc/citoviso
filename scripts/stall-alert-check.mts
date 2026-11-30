@@ -351,18 +351,23 @@ const down = {
   problems: ["a domain-profil nem olvasható: Websupport GET /v1/user/1/domainProfile: HTTP 500 — Unexpected error (teszt)"],
   facts: ["fiók teszt: kredit 2020 Ft"],
 };
+// The streak's alert key is per Budapest DAY and this case walks T0 … T0 + 5 h: from the real clock
+// it crossed midnight between 20:00 and 21:00 Budapest and the „once a day” check went red for
+// every land (2026-11-30). Anchored at 10:00 UTC of a day not after now: never crosses midnight.
+const T0 = new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth(), NOW.getUTCDate(), 10));
+if (T0 > NOW) T0.setUTCDate(T0.getUTCDate() - 1);
 let verdict: typeof down | { ok: true; problems: string[]; facts: string[] } = down;
 const deps3 = { ...deps, registrarReady: async () => verdict };
-await S.runStallWatch(NOW, deps3);
+await S.runStallWatch(T0, deps3);
 d = drain();
 check("⭐ egyetlen 5xx-mérés: NINCS levél és NINCS SMS", d.mails.length === 0 && d.texts.length === 0, d.mails.map((m) => m.subject).join(" | "));
 verdict = { ok: true, problems: [], facts: [] };
-await S.runStallWatch(new Date(NOW.getTime() + 60 * 60_000), deps3);
+await S.runStallWatch(new Date(T0.getTime() + 60 * 60_000), deps3);
 verdict = down;
-await S.runStallWatch(new Date(NOW.getTime() + 120 * 60_000), deps3);
+await S.runStallWatch(new Date(T0.getTime() + 120 * 60_000), deps3);
 d = drain();
 check("közben helyreállt, majd újra egy 5xx: a számláló újraindult, NINCS riasztás", d.mails.length === 0 && d.texts.length === 0, d.mails.map((m) => m.subject).join(" | "));
-await S.runStallWatch(new Date(NOW.getTime() + 180 * 60_000), deps3);
+await S.runStallWatch(new Date(T0.getTime() + 180 * 60_000), deps3);
 d = drain();
 const downMail = subj(/nem válaszol/);
 check(
@@ -371,11 +376,11 @@ check(
   d.mails.map((m) => m.subject).join(" | "),
 );
 check("a kiesés-riasztás SMS-sel is megy (egy darab)", d.texts.length === 1, d.texts.map((t) => t.text).join(" | "));
-await S.runStallWatch(new Date(NOW.getTime() + 240 * 60_000), deps3);
+await S.runStallWatch(new Date(T0.getTime() + 240 * 60_000), deps3);
 d = drain();
 check("egy órával később ugyanaz a kiesés: semmi új (naponta egyszer)", d.mails.length === 0 && d.texts.length === 0, d.mails.map((m) => m.subject).join(" | "));
 verdict = { ok: false, problems: ["a fiók kreditje 0 Ft (teszt, kiesés után)"], facts: [] } as never;
-await S.runStallWatch(new Date(NOW.getTime() + 300 * 60_000), deps3);
+await S.runStallWatch(new Date(T0.getTime() + 300 * 60_000), deps3);
 d = drain();
 check("valódi hiány (mért, nem kiesés) → továbbra is AZONNAL a „hiányos fiók” levél", !!subj(/regisztrátor-fiókunk NEM tud/), d.mails.map((m) => m.subject).join(" | "));
 await resetLedger();
