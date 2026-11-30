@@ -52,13 +52,16 @@ export function ownCopyLine(copy: EmailMessage, lead: EmailMessage, at: Date = n
 
 /** Appends one line, atomically (an upsert that concatenates the JSON arrays in the database). */
 export async function queueOwnCopy(line: OwnCopyLine): Promise<void> {
-  const one = JSON.stringify([line]);
-  await sql`
-    insert into app_setting (key, value) values (${OWN_COPY_DIGEST_KEY}, ${one})
-    on conflict (key) do update
-      set value = (coalesce(nullif(app_setting.value, '')::jsonb, '[]'::jsonb) || excluded.value::jsonb)::text,
-          updated_at = now()
-  `.execute(db);
+  await db
+    .insertInto("app_setting")
+    .values({ key: OWN_COPY_DIGEST_KEY, value: JSON.stringify([line]) })
+    .onConflict((oc) =>
+      oc.column("key").doUpdateSet({
+        value: sql<string>`(coalesce(nullif(app_setting.value, '')::jsonb, '[]'::jsonb) || excluded.value::jsonb)::text`,
+        updated_at: sql<Date>`now()`,
+      }),
+    )
+    .execute();
 }
 
 const hhmm = (iso: string): string => budapestHhmm(new Date(iso));
