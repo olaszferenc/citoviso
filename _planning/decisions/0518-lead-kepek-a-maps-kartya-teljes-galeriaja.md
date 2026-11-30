@@ -1,4 +1,4 @@
-## ADR-XXXX — Lead-képek: a Maps-kártya teljes galériája bejelentkezett, tartós böngészőprofillal (az ADR-0509 „Elvetett: bejelentkezett böngésző” pontja visszavonva)
+## ADR-0518 — Lead-képek: a Maps-kártya teljes galériája bejelentkezett, tartós böngészőprofillal (az ADR-0509 „Elvetett: bejelentkezett böngésző” pontja visszavonva)
 
 - **Dátum:** 2026-11-30
 - **Státusz:** elfogadva (tulaj-döntés 2026-11-30: „Mindenképp kell. Növeli az elköteleződést.”; koordinátor `cit9b4690e3`, brief `maps-galeria-belepve-20261130`)
