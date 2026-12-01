@@ -83,6 +83,10 @@ export async function launchCountry(iso: string, actor: string): Promise<boolean
   await db.updateTable("country").set({ launched_at: cfg.launchedAt ?? new Date(), paused_at: null, paused_by: null }).where("iso2", "=", cfg.iso2).execute();
   const ok = await approveMarket({ country: cfg.iso2, actor, reason: "Indulás (Országok / Árazás)" });
   await refreshCountries();
+  // ADR-0529 (owner 2026-12-01: „a folyamatnak új ország nyitása … részének kell lennie”): opening makes the
+  // country's own mailbox if the save did not (API down, name set later) — never a manual step. Never throws.
+  const { ensureCountryMailbox } = await import("./outreach/countryMailbox.js");
+  await ensureCountryMailbox(cfg.iso2);
   return ok;
 }
 
@@ -103,6 +107,9 @@ export async function resumeCountry(iso: string, actor: string): Promise<boolean
   await db.updateTable("country").set({ paused_at: null, paused_by: null }).where("iso2", "=", cfg.iso2).execute();
   await db.insertInto("market_log").values({ country: cfg.iso2, action: "resume", actor, reason: "Folytatás (Országok / Árazás)" }).execute();
   await refreshCountries();
+  // ADR-0529: resuming is an opening too — the mailbox is made if it is still missing (never throws).
+  const { ensureCountryMailbox } = await import("./outreach/countryMailbox.js");
+  await ensureCountryMailbox(cfg.iso2);
   return true;
 }
 

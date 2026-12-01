@@ -221,6 +221,22 @@ if (selfTest) {
     }
   }
   say(!unwired.length, "minden hideg-levél-építő hívás átadja az országot", unwired);
+
+  // ⑦ New-country flow (owner 2026-12-01: „a folyamatnak új ország nyitása … részének kell lennie”): saving,
+  // opening and resuming a country each make its mailbox — no manual step; a fallback letter retries it too.
+  const fnBody = (file: string, fn: string): string => {
+    const src = readFileSync(file, "utf8");
+    const at = src.indexOf(`export async function ${fn}(`);
+    if (at < 0) return "";
+    const next = src.indexOf("\nexport ", at + 10);
+    return src.slice(at, next < 0 ? undefined : next);
+  };
+  for (const [file, fn] of [["src/countryStore.ts", "saveCountry"], ["src/countryLifecycle.ts", "launchCountry"], ["src/countryLifecycle.ts", "resumeCountry"]] as const) {
+    say(/ensureCountryMailbox\(/.test(fnBody(file, fn)), `új ország folyamata: ${fn} (${file}) létrehozza a postafiókot (ensureCountryMailbox)`);
+  }
+  const sinkSrc = readFileSync("src/outreach/countryMailbox.ts", "utf8");
+  const sinkAt = sinkSrc.indexOf("const realFallbackSink");
+  say(sinkAt > 0 && /ensureCountryMailbox\(/.test(sinkSrc.slice(sinkAt, sinkSrc.indexOf("\n};", sinkAt))), "közös fiókról ment levél után a gép (éles gépen) megpróbálja létrehozni a hiányzó postafiókot");
 }
 
 if (failed) {

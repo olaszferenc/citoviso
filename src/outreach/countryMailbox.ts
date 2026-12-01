@@ -158,15 +158,23 @@ const realFallbackSink: MailboxFallbackSink = async (iso, reason, day) => {
   }
   const { claimOnce } = await import("../console/stallWatch.js");
   if (!(await claimOnce(`mailbox-fallback:${iso}:${day}`, "mailbox-fallback"))) return;
+  // Self-healing (owner 2026-12-01: no manual step): the machine tries to make the missing mailbox right away;
+  // the next letter then leaves from it. The alert says what happened either way.
+  const made = await ensureCountryMailbox(iso);
+  const healed = countryMailbox(iso) !== null;
   const { alertHouse } = await import("../console/houseAlert.js");
   await alertHouse({
     tag: "mailbox-fallback",
-    subject: `Citoviso: ${iso} — a hideg levél a közös postafiókról ment, nincs saját postafiók`, // i18n-exempt: house alert (operator)
+    subject: healed
+      ? `Citoviso: ${iso} — egy hideg levél a közös postafiókról ment; a gép most létrehozta a saját fiókot` // i18n-exempt: house alert (operator)
+      : `Citoviso: ${iso} — a hideg levél a közös postafiókról ment, nincs saját postafiók`, // i18n-exempt: house alert (operator)
     text:
       `A(z) ${iso} ország hideg levele ma a közös hideg postafiókról (${bareMailbox(config.coldOutreach.from)}) ment ki, ` + // i18n-exempt: house alert (operator)
       `a kijelzett név az ország saját feladóneve.\n\nOk: ${reason}\n\n` + // i18n-exempt: house alert (operator)
-      `Teendő: az éles .env COLD_MAILBOX_* beállításai, majd \`npx tsx scripts/country-mailbox.mts --go\`. ` + // i18n-exempt: house alert (operator)
-      `A kiküldés addig sem áll; ez a riasztás országonként naponta egyszer jön.`, // i18n-exempt: house alert (operator)
+      (healed
+        ? `A gép a riasztás előtt létrehozta a fiókot (${countryMailbox(iso)}) — a következő levél már onnan megy, teendő nincs.` // i18n-exempt: house alert (operator)
+        : `Az automatikus létrehozás nem sikerült (${made?.detail ?? "—"}). Teendő: az éles .env COLD_MAILBOX_* beállításai, majd \`npx tsx scripts/country-mailbox.mts --go\`. ` + // i18n-exempt: house alert (operator)
+          `A kiküldés addig sem áll; ez a riasztás országonként naponta egyszer jön.`), // i18n-exempt: house alert (operator)
   });
 };
 

@@ -61,3 +61,8 @@ az ország saját feladóneve — a tulaj fiókja SOHA), és a ház riasztást k
 SÁRGA, a Kiküldés kerete és a nem-nyitó levél bekapcsolható. Új ország mentésekor a gép továbbra is létrehozza a
 fiókot. Így bármely deploy biztonságos a `--go` előtt is. A kapu ezt is méri (postafiók nélkül és env nélkül: a
 közös fiókról megy, egy riasztással, sárga).
+
+**Kiegészítés (2026-12-01, tulaj: „a folyamatnak új ország nyitása … részének kell lennie”).** A postafiók kézi lépés
+nélkül jön létre: az ország mentésekor (`saveCountry`), indításakor (`launchCountry`) és folytatásakor
+(`resumeCountry`) is `ensureCountryMailbox`; ha mégis közös fiókról menne levél, az éles gép a napi riasztás előtt
+megpróbálja létrehozni a hiányzó fiókot, és a riasztás megmondja, sikerült-e. A kapu a bekötést is méri.
