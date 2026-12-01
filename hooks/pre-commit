@@ -982,7 +982,7 @@ if [ -f scripts/reply-backtranslation-check.mts ] && \
   echo "[pre-commit] reply-backtranslation-check (idegen nyelvű válasz: magyarul írod, Bábel visszafordítja)…"
   npx tsx scripts/reply-backtranslation-check.mts >"$GATE_LOG" || gate_failed
 fi
-# ÚJ TERV A LEAD SAJÁT ADATAIVAL (scripts/owner-plan-check.mts, ADR-XXXX, 0171): a válasz egységszáma (szabály, sok nyelven,
+# ÚJ TERV A LEAD SAJÁT ADATAIVAL (scripts/owner-plan-check.mts, _planning/decisions/*-uj-terv-a-lead-sajat-adataival.md, 0171): a válasz egységszáma (szabály, sok nyelven,
 # kapacitás/sorszám/kétértelmű → semmi), a csatolt képek a lead saját képei (egységhez rendelve), a KIKÜLDÖTT terv
 # újrarenderelve pontosan N kártyával, a link Poe jegyében és a konzolon; a gyűjtő MIME-bejárása.
 if [ -f scripts/owner-plan-check.mts ] && \
