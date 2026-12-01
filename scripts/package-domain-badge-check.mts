@@ -16,7 +16,7 @@
 //   ① FREE (pirula a középső csomagtól, .hu ingyen): jelvény a lefedő csomagokon, a többin nincs;
 //      a rendelés-pirulán címke; a lefedő csomagot választva a cím-lépés (ADR-0395) EGY előre
 //      kijelölt szabad nevet ad „benne a csomagban · 0 Ft”-tal, választó nélkül, a citoviso-s cím
-//      fix sor; a nem lefedő csomagon díjas név „Kérem a saját címet” kapcsolóval
+//      fix sor; a nem lefedő csomagon díjas név a „Új saját cím” sorban (ADR-XXXX: három lehetőség)
 //   ② NOFREE (a tulaj mai esete: pirula mind a 3-ban, nincs ingyenes végződés): SEHOL nincs jelvény,
 //      címke, vezető sor, „benne”
 //   ③ OFF (kapcsoló KI: pkgModules = null): ugyanígy semmi
@@ -130,14 +130,14 @@ async function buyerSide(browser: Browser, vp: { tag: string; size: { width: num
     await page.waitForSelector(".cit-cfg-next:not([disabled])", { timeout: 15000 });
     const r = (await page.evaluate(`(function () {
       var sec = document.querySelector(".cit-cfg-dsec");
-      var want = sec.querySelector(".cit-cfg-dwant");
+      var regOn = sec.querySelector('.cit-cfg-aopt[data-o="reg"].cit-cfg-aopt--on');
       return {
         lead: (sec.querySelector(".cit-cfg-alead") || {}).textContent || "",
         name: (sec.querySelector(".cit-cfg-dcard__name") || {}).textContent || "",
         st: (sec.querySelector(".cit-cfg-dcard__st") || {}).textContent || "",
-        want: !!want && !want.hidden,
+        want: !!regOn,
         line: (sec.querySelector(".cit-cfg-dsubline") || {}).textContent || "",
-        radios: sec.querySelectorAll(".cit-cfg-dopt").length,
+        radios: sec.querySelectorAll(".cit-cfg-aopt").length,
       };
     })()`)) as { lead: string; name: string; st: string; want: boolean; line: string; radios: number };
     await page.locator(".cit-cfg-hback").click();
@@ -155,7 +155,8 @@ async function buyerSide(browser: Browser, vp: { tag: string; size: { width: num
     // ADR-0395: ONE pre-selected free name, „benne a csomagban · 0 Ft”, no radio pair, a fixed platform line.
     check(/saját \.hu cím jár/.test(s.lead), `① ${label}: lefedő csomagnál vezető sor (${s.lead || "NINCS"})`);
     check(s.name === "hotel-pelda.hu" && /benne a csomagban · 0 Ft/.test(s.st), `① ${label}: egy előre kijelölt szabad név, „benne a csomagban · 0 Ft” (${s.name} · ${s.st})`);
-    check(!s.want && s.radios === 0, `① ${label}: nincs választó (kapcsoló: ${s.want}, rádió: ${s.radios})`);
+    // ADR-XXXX (owner 2026-12-01 „A”): three options in a list; the covering package pre-selects the own name.
+    check(s.want && s.radios === 3, `① ${label}: három lehetőség, a saját cím kijelölve (kijelölve: ${s.want}, sorok: ${s.radios})`);
     check(/Mindig megmarad a citoviso-s cím is: .+ — a saját címre irányít\./.test(s.line), `① ${label}: a citoviso-s cím fix sor (${s.line})`);
     if (SHOT_DIR) {
       await page.screenshot({ path: `${SHOT_DIR}/badge-cim-lepes-${vp.tag}.png` });
@@ -164,7 +165,7 @@ async function buyerSide(browser: Browser, vp: { tag: string; size: { width: num
     }
     if (others.length) {
       const o = await step(others[0]!);
-      check(!/jár/.test(o.lead) && o.want && !/benne/.test(o.st) && /Az oldala ezen a címen érhető el/.test(o.line), `① ${label}: nem lefedő csomagnál díjas név, „Kérem a saját címet”, nincs „benne” (${o.lead} · ${o.st} · ${o.line})`);
+      check(!/jár/.test(o.lead) && !o.want && !/benne/.test(o.st) && /Az oldala ezen a címen érhető el/.test(o.line), `① ${label}: nem lefedő csomagnál díjas név, a citoviso-s cím kijelölve, nincs „benne” (${o.lead} · ${o.st} · ${o.line})`);
     }
   } else {
     check(badges.every((x) => !x.badge), `${state === "NOFREE" ? "②" : "③"} ${label}: SEHOL nincs jelvény (${badges.map((x) => `${x.id}:${x.badge ?? "-"}`).join(" ")})`);

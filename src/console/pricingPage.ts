@@ -347,6 +347,10 @@ export function domainPanel(lang: Lang, snap: PricingSnapshot): string {
         <div id="f_pr2-new"><input id="pr2-new-tld" placeholder=".at, .de…" aria-label="${esc(T(lang, "Új végződés"))}"><div class="pr2-ferr" id="pr2-new-err" role="alert"></div></div>
         <button class="pr2-btn" type="button" id="pr2-add-tld">${T(lang, "+ Végződés")}</button>
       </div>
+      <label class="pr-esc__head pr2-switch">
+        <span class="con-sell"><input type="checkbox" id="own_dom" name="own_domain_offered"${snap.ownDomainOffered ? " checked" : ""}><span class="con-sell__track"></span></span>
+        <span><b>${T(lang, "Meglévő domain bekötése")}</b> <span class="mut small">— ${T(lang, "a rendelésnél harmadik lehetőség: „Van már domainem / honlapom — átkötném”; díjmentes, hűség nélkül (tulaj, 2026-12-01). A beállítást a digitális kolléga végzi.")}</span></span>
+      </label>
       <div class="pr2-note"><b>${T(lang, "Kötelező platform-cím:")}</b> ${T(lang, "minden előfizetőnek lesz egy általa választott / jóváhagyott")} <b>&lt;${T(lang, "név")}&gt;.citoviso.com</b> ${T(lang, "címe is, saját domain mellett is (ÁSZF). Nem kapcsolható ki.")}</div>
       <div class="pr2-run" id="pr2-run-dom"></div>
     </section>`;

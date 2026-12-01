@@ -751,6 +751,12 @@ export async function applyWebhookResult(
   // letter truthfully says „in progress”.
   const domainRun = activated ? fireDomainProvisioning(payment.order_intent_id) : null;
   if (domainRun) await settleWithin(domainRun, DOMAIN_SETTLE_BEFORE_ACTIVATION_MAIL_MS);
+  // ADR-XXXX: an existing domain to connect (domain_type 'own') opens its support thread — no
+  // purchase, no money; the colleague carries it from the Webcím tab. Never throws.
+  if (activated) {
+    const { openConnectionForOrder } = await import("../domains/ownDomain.js");
+    await openConnectionForOrder(payment.order_intent_id);
+  }
   // ADR-0402 "A": „Megrendelését aktiváltuk” — site address, own-domain state, login and the
   // next charge in ONE letter; after the subscription (the renewal figure needs it).
   if (activated) await sendActivationMail(payment.order_intent_id, payment.id, renewalPreview);

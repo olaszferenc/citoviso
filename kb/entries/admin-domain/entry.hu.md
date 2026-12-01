@@ -4,7 +4,7 @@ title: Saját webcím — hogyan kaphat egyedi domain nevet a honlapja
 audience: tenant
 category: billing
 anchors: admin.domain
-updated: 2026-10-22
+updated: 2026-12-01
 ---
 
 A honlapja induláskor egy nálunk lévő címen érhető el (például
@@ -14,6 +14,9 @@ Google-ban.
 
 A nevet mi vásároljuk meg és mi tartjuk karban: Önnek nem kell regisztrátornál
 számlát nyitni, DNS-t állítgatni vagy tanúsítványt intézni.
+
+Ha már van saját domainje (vagy honlapja), és azt kötnénk át, ugorjon lejjebb, a „Ha már van
+saját domainem (vagy honlapom)” részhez.
 
 ## Hogyan rendelhetem meg?
 
@@ -205,7 +208,45 @@ Ha a nevet mégsem tudjuk megvásárolni (például közben más lefoglalta), a 
 el. Egyszerre egy ilyen név igényelhető: amíg az egyik folyamatban van vagy él, a fül azt
 mutatja.
 
-## Ha már van saját domainem
+## Ha már van saját domainem (vagy honlapom)
 
-Ha korábban máshol vásárolt nevet, azt is rá lehet kötni a honlapjára, de ez ma még
-nem önkiszolgáló. Írjon nekünk, és elintézzük.
+Ha már van saját domainje — például ott fut most a régi honlapja —, a meglévő címére
+tesszük az új honlapot. Ez **díjmentes, és nincs hűségidő**. A levelezése (ha ugyanazon a
+néven van) nem változik: csak a honlap címét állítjuk át.
+
+**Rendeléskor** a „Cím” lépésen a harmadik lehetőséget válassza: „Van már domainem /
+honlapom — átkötném”. Írja be a címét, és az **„Ellenőrzés”** gombbal megnézzük: ki kezeli
+(például Rackhost, GoDaddy), van-e rajta levelezés és régi honlap. Ha a név még senkié,
+átkötni nem lehet — ilyenkor, ha a végződés nálunk megvehető, az „Új saját cím ezzel a
+névvel” gombbal megrendelheti saját címként.
+
+**Ha már előfizető,** a **Webcím** fül alján, a **„Van már domainje / honlapja?”** résznél
+írja be a címét, és kattintson az **„Átkötést kérek”** gombra.
+
+**Utána** a Webcím fülön látja, hol tart, és ott van a **Kérdés-válasz** rész is, ahol
+munkatársunkkal levelezhet (asztali gépen jobb oldalt, telefonon lent): írja be az üzenetét,
+és nyomja meg a **„Küldés”** gombot. Ugyanez a szál e-mailben is megy, bármelyik helyen válaszolhat.
+
+1. **Hozzáférés.** A domain-szolgáltatója az a cég, ahol a domainjét évente fizeti — a Webcím
+   fül „Felismertük” sorában kiírjuk, melyik az (például Rackhost). A „Belépés — <szolgáltató
+   neve>” dobozban írja be ugyanazt a **„Felhasználónév vagy e-mail”** és **„Jelszó”** párost,
+   amivel az ő ügyfélfelületükre belép (a **„Megjegyzés”** nem kötelező), majd kattintson az
+   **„Átadom a beállításhoz”** gombra. Titkosítva tároljuk, csak a beállítást végző munkatársunk látja, és a beállítás
+   végén töröljük — utána a szolgáltatójánál jelszót cserélhet.
+   🛡️ **Jelszót e-mailben vagy üzenetben soha ne küldjön** — ha mégis megtörténik,
+   kitakarjuk, nem használjuk, és a biztonságos mezőt kérjük helyette.
+   Ha nem tudja a belépést, írja meg a Kérdés-válasz részben — segítünk megtalálni —, vagy
+   válassza a következő lehetőséget.
+   Ha nem szeretne belépést adni, válassza az **„Inkább átadom a domaint a Citoviso-nak”**
+   lehetőséget: ekkor a név gondozását mi vesszük át (`.hu` névnél egy aláírt nyilatkozattal).
+2. **Beállítás.** Munkatársunk a szolgáltatójánál átállítja a honlap címét. Ha a szolgáltató
+   közben kódot küld Önnek (SMS-ben vagy e-mailben), a fülön megjelenik a „Kérdésünk van”
+   doboz: írja be a kódot a **„Kód”** mezőbe, és kattintson az **„Elküldöm”** gombra. Kódot
+   csak akkor adjon meg, ha munkatársunk kéri.
+3. **Élesítés.** A rendszer ellenőrzi, hogy a cím már az új honlapra mutat, és kéri a
+   biztonsági tanúsítványt (lakat a böngészőben). Ez néhány perc–néhány óra. Amíg nem kész,
+   a régi honlapja megy tovább, az új pedig a `…citoviso.com` címén már él.
+
+![Képernyőkép: a meglévő domain átkötése telefonon — a Belépés doboz és a Kérdés-válasz rész](assets/hu/own-connect.png)
+
+Amint kész, e-mailben szólunk. A `…citoviso.com` cím megmarad, és az új címre irányít.

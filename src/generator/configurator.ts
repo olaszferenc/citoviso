@@ -32,6 +32,7 @@ import {
   getCustomDomainMonthly,
   getDomainMinPackageMonthly,
   getDomainMinCommitmentMonths,
+  getOwnDomainOffered,
   getDomainBuyoutPrice,
   getModulePrice,
   offeredTlds,
@@ -270,6 +271,10 @@ export interface ConfiguratorManifest {
     readonly suggestUrl: string;
     /** Endpoint checking a domain the buyer TYPED (none of the suggestions fit). */
     readonly checkUrl: string;
+    /** ADR-XXXX: recognising the buyer's EXISTING domain (who keeps it, mail, old site). */
+    readonly ownCheckUrl: string;
+    /** ADR-XXXX: the market offers the third option („átkötném”), free and without commitment. */
+    readonly ownOffered: boolean;
     /** ADR-0109 ①: MONTHLY price of a custom domain through us (operator-set). */
     readonly customMonthly: number;
     /** Minimum subscription commitment (months) with a custom domain. */
@@ -636,6 +641,8 @@ export async function buildManifest(
       subCheckUrl: `/configure/${artifactId}/subdomain`,
       suggestUrl: `/configure/${artifactId}/domains`,
       checkUrl: `/configure/${artifactId}/domain-check`,
+      ownCheckUrl: `/configure/${artifactId}/own-domain-check`,
+      ownOffered: getOwnDomainOffered(region),
       customMonthly: getCustomDomainMonthly(region),
       // ADR-0093: operator-set commitment (pricing_config), no longer a constant.
       minCommitmentMonths: getDomainMinCommitmentMonths(region),

@@ -131,6 +131,10 @@ A vevő maga választ nevet és végződést, a kínált végződések közül. 
   ahol benne van, ott a saját címnek nincs havidíja (a „csomagban ingyen” jelölt végződésekre).
   Kikapcsolva a domain mindig felár; ha csomagban volt, kikerül onnan. Ez a kapcsoló piaconként
   külön van.
+- **„Meglévő domain bekötése”** kapcsoló. Bekapcsolva a rendelés „Cím” lépésén harmadik lehetőségként
+  ott áll a „Van már domainem / honlapom — átkötném”: a vevő a saját, meglévő domainjét köti az új
+  honlapjára, díjmentesen és hűség nélkül. A beállítást a digitális kolléga végzi (a szálak a konzol
+  **Domain-ügyintézés** lapján: `/domain-desk`). Kikapcsolva a lehetőség nem jelenik meg. Piaconként külön van.
 - **„Belépési küszöb (csomag havidíja legalább)”** — ekkora csomagtól választható saját cím
   felárért. **0 = nincs küszöb**: bármelyik csomag mellé kérhető. A küszöböt a listaár dönti el,
   kedvezmény nem számít bele. Ha a csomag a domaint tartalmazza, a küszöb nem számít. Ha a küszöb

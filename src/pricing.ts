@@ -95,6 +95,8 @@ export interface PricingSnapshot {
   readonly pricingConfirmed: boolean;
   /** ADR-0360 ②: the domain may be package content (no monthly fee) on this market. */
   readonly domainFreeInPackage: boolean;
+  /** ADR-XXXX: the market offers „connect your existing domain” (free, no commitment). */
+  readonly ownDomainOffered: boolean;
   /** ADR-0360 ③: the domain endings of this market, `sort` order. */
   readonly tlds: readonly TldRow[];
   /** module id -> monthly add-on price, in THIS region's currency (minor unit). 'hu' covers
@@ -173,6 +175,7 @@ function codeDefault(
         domainBuyoutPrice: 20000,
         pricingConfirmed: false,
         domainFreeInPackage: false,
+        ownDomainOffered: true,
         tlds: defaultTlds(CUSTOM_DOMAIN_MONTHLY),
         modulePrices,
       };
@@ -189,6 +192,7 @@ function codeDefault(
         domainBuyoutPrice: 6000,
         pricingConfirmed: false,
         domainFreeInPackage: false,
+        ownDomainOffered: true,
         tlds: defaultTlds(200),
         modulePrices: new Map(),
       };
@@ -318,6 +322,7 @@ export async function loadPricing(force = false): Promise<void> {
         domainBuyoutPrice: c.domain_buyout_price * k,
         pricingConfirmed: c.pricing_confirmed,
         domainFreeInPackage: c.domain_free_in_package,
+        ownDomainOffered: c.own_domain_offered,
         tlds: tldsOf(c.region, c.currency, c.custom_domain_monthly * k),
         modulePrices: c.region === HU_PRICING_REGION ? modulePrices : regionModules(c.region),
       });
@@ -407,6 +412,15 @@ export function getPackageAssignment(): Map<string, Tier> {
 /** The three tiers with their CURRENT contents (largest first, like the seed PRESETS). */
 export function currentPresets(): Preset[] {
   return presetsFrom(packageAssignment);
+}
+
+/** ADR-XXXX: does this market offer connecting an existing domain? (unknown region = no) */
+export function getOwnDomainOffered(region: string): boolean {
+  try {
+    return snap(region).ownDomainOffered;
+  } catch {
+    return false;
+  }
 }
 
 /** ADR-0360 ②: may the domain be package content on this market? */
@@ -674,6 +688,8 @@ export interface PricingInput {
   readonly pricingConfirmed: boolean;
   /** ADR-0360 ②: omitted = keep the stored value. */
   readonly domainFreeInPackage?: boolean;
+  /** ADR-XXXX: omitted = keep the stored value. */
+  readonly ownDomainOffered?: boolean;
   /** module id -> monthly add-on price (MINOR units of the region's currency); catalog ids
    *  only, spine ignored. */
   readonly modulePrices: Readonly<Record<string, number>>;
@@ -695,6 +711,7 @@ export async function savePricing(input: PricingInput): Promise<void> {
   const domainMinPackage = Math.max(0, Math.round(input.domainMinPackageMonthly));
   const domainBuyout = Math.max(0, Math.round(input.domainBuyoutPrice));
   const domainFree = input.domainFreeInPackage ?? snap(region).domainFreeInPackage;
+  const ownOffered = input.ownDomainOffered ?? snap(region).ownDomainOffered;
 
   await db
     .insertInto("pricing_config")
@@ -710,6 +727,7 @@ export async function savePricing(input: PricingInput): Promise<void> {
       domain_buyout_price: domainBuyout,
       pricing_confirmed: input.pricingConfirmed,
       domain_free_in_package: domainFree,
+      own_domain_offered: ownOffered,
       minor_units: true,
       updated_at: now,
     })
@@ -726,6 +744,7 @@ export async function savePricing(input: PricingInput): Promise<void> {
         domain_buyout_price: domainBuyout,
         pricing_confirmed: input.pricingConfirmed,
         domain_free_in_package: domainFree,
+        own_domain_offered: ownOffered,
         updated_at: now,
       }),
     )
@@ -1048,6 +1067,7 @@ function inputOf(s: PricingSnapshot): PricingInput {
     domainBuyoutPrice: s.domainBuyoutPrice,
     pricingConfirmed: s.pricingConfirmed,
     domainFreeInPackage: s.domainFreeInPackage,
+    ownDomainOffered: s.ownDomainOffered,
     modulePrices: Object.fromEntries(s.modulePrices),
   };
 }

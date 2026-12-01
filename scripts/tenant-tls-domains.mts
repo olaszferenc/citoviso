@@ -25,8 +25,16 @@ const live = await db
   .where("custom_domain", "is not", null)
   .execute();
 
+// ADR-XXXX: an existing domain being connected, once its A record points here.
+const connecting = await db
+  .selectFrom("domain_connection")
+  .select(sql<string>`lower(domain)`.as("domain"))
+  .where("status", "=", "verifying")
+  .where("dns_ok_at", "is not", null)
+  .execute();
+
 const names = new Set<string>();
-for (const r of [...pending, ...live]) {
+for (const r of [...pending, ...live, ...connecting]) {
   const d = (r.domain ?? "").trim().replace(/^www\./, "");
   if (!NAME.test(d) || d === "citoviso.com" || d.endsWith(".citoviso.com")) continue;
   names.add(d);

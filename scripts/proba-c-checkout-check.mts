@@ -188,8 +188,9 @@ try {
     await p.locator(".cit-cfg-next").click();
     await p.waitForSelector(".cit-cfg-panel--addr");
     await p.waitForSelector(".cit-cfg-next:not([disabled])", { timeout: 15_000 });
-    const wantBox = p.locator(".cit-cfg-dwant input");
-    if ((await wantBox.count()) && (await wantBox.isVisible()) && (await wantBox.isChecked())) await wantBox.uncheck();
+    // ADR-XXXX: the platform-address row of the three-option list (the own name may be pre-selected).
+    const subRow = p.locator('.cit-cfg-aopt[data-o="sub"] .cit-cfg-aopt__h');
+    if (await subRow.count()) await subRow.click();
     await p.locator(".cit-cfg-ren__open").scrollIntoViewIfNeeded();
     await p.locator(".cit-cfg-ren__open").click();
     await p.fill(".cit-cfg-ren__in", `pcc-${stamp}-lejart`);

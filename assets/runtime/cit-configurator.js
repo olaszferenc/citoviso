@@ -1811,7 +1811,7 @@
   // through us = yearly fee + minimum 24-month subscription commitment; we offer
   // free-sounding candidates with a PRELIMINARY availability check (server-side).
   var DOM = CFG.domain || null;
-  var domainType = "citoviso_sub"; // "citoviso_sub" | "citoviso_registered"
+  var domainType = "citoviso_sub"; // "citoviso_sub" | "citoviso_registered" | "own"
   var setDomainType = function () {}; // wired with the domain step (below)
   var domainName = DOM ? DOM.sub : null;
   var domainListLoaded = false;
@@ -1825,7 +1825,7 @@
     var b = panel.querySelector(".cit-cfg-next");
     // Without any name on offer (the registrar did not answer) the platform address carries
     // the order — the buyer is never stuck on this step.
-    if (b) b.disabled = cfgStep === 2 && (addrLoading || (addrEditing && !!addrCand));
+    if (b) b.disabled = cfgStep === 2 && (addrLoading || (addrEditing && !!addrCand) || (addrMode === "own" && !domainName));
   }
 
   // ADR-0109, mirrored from pricing.ts. Two separate questions now:
@@ -1911,6 +1911,12 @@
   var addrWantTouched = false; // the buyer flipped the switch or typed a name — never overridden
   var addrEditing = false;
   var addrLoading = false;
+  // ADR-XXXX (frozen plan design-refs/console/meglevo-domain, owner 2026-12-01 „A”): the address
+  // step is a list of THREE options — platform address · new own name · „I already have a domain
+  // / site — connect it”. null = not chosen by the buyer: follows the package (own name when it
+  // is package content). The third option carries the recognised EXISTING domain.
+  var addrMode = null; // null | "sub" | "reg" | "own"
+  var ownCand = null; // { domain, registered, provider, mail, hasSite } — the recognised existing domain
   var baseHost = subHost; // the platform address without an own name (the trial's, if renamed)
   var subFollowLabel = null; // label the platform address was last derived from
   var subFollowSeq = 0;
@@ -1922,14 +1928,17 @@
     if (!DOM) return;
     var okE = domainEligible();
     if (!addrWantTouched) addrWant = addrIncluded();
-    var reg = okE && addrWant && !!addrCand;
-    domainType = reg ? "citoviso_registered" : "citoviso_sub";
+    var reg = okE && addrWant && !!addrCand && addrMode !== "own";
+    var own = !reg && addrMode === "own" && !!DOM.ownOffered;
+    var ownOk = own && !!ownCand && ownCand.registered;
+    domainType = reg ? "citoviso_registered" : own ? "own" : "citoviso_sub";
     if (reg) followSubLabel(addrCand.domain);
+    else if (ownOk) followSubLabel(ownCand.domain);
     else {
       subFollowLabel = null;
       subHost = baseHost;
     }
-    domainName = reg ? addrCand.domain : subHost;
+    domainName = reg ? addrCand.domain : own ? (ownOk ? ownCand.domain : null) : subHost;
     paintAddress();
     refreshNext();
   }
@@ -1970,13 +1979,42 @@
     var okE = domainEligible();
     var inc = addrIncluded();
     var reg = domainType === "citoviso_registered";
+    var own = domainType === "own";
     var lead = sec.querySelector(".cit-cfg-alead");
     var card = sec.querySelector(".cit-cfg-dcard");
-    card.hidden = !okE;
+    var mode = reg ? "reg" : own ? "own" : "sub";
+    Array.prototype.forEach.call(sec.querySelectorAll(".cit-cfg-aopt"), function (o) {
+      var on = o.getAttribute("data-o") === mode;
+      o.classList.toggle("cit-cfg-aopt--on", on);
+      var r = o.querySelector(".cit-cfg-aopt__h");
+      if (r) r.setAttribute("aria-checked", on ? "true" : "false");
+    });
+    var regRow = sec.querySelector('.cit-cfg-aopt[data-o="reg"]');
+    var ownRow = sec.querySelector('.cit-cfg-aopt[data-o="own"]');
+    if (ownRow) ownRow.hidden = !DOM.ownOffered;
+    var subHostEl = sec.querySelector(".cit-cfg-aopt__host");
+    if (subHostEl) subHostEl.textContent = (own || reg ? baseHost : subHost) || "";
+    if (regRow) {
+      var tldName = (freePkgTlds()[0] || (DOM.tlds && DOM.tlds[0] && DOM.tlds[0].tld) || "").replace(/^\./, ".");
+      regRow.querySelector(".cit-cfg-aopt__t").textContent = tr("Új saját {tld} cím").replace("{tld}", tldName);
+      var rp = regRow.querySelector(".cit-cfg-aopt__p");
+      regRow.classList.toggle("cit-cfg-aopt--off", !okE);
+      if (!okE) {
+        rp.className = "cit-cfg-aopt__p";
+        rp.textContent = DOM.minPackageMonthly > 0
+          ? tr("Saját címet legalább {min}/hó csomaghoz kérhet; az oldala most a citoviso-s címen indul.").replace("{min}", fmt(DOM.minPackageMonthly))
+          : tr("Ezen a piacon most nem kínáljuk");
+      } else {
+        var ct = addrCand ? domainTldOf(addrCand.domain) : null;
+        var cfee = ct ? (ct.freeInPackage && domainIsPackage() ? 0 : ct.monthly) : DOM.customMonthly || 0;
+        rp.className = "cit-cfg-aopt__p" + (cfee ? " cit-cfg-aopt__p--fee" : "");
+        rp.textContent =
+          (cfee === 0 ? tr("benne a csomagban") : "+" + fmt(cfee) + tr("/hó")) +
+          " · " + tr("{months} hónap hűség").replace("{months}", String(DOM.minCommitmentMonths));
+      }
+    }
     if (!okE) {
-      lead.textContent = DOM.minPackageMonthly > 0
-        ? tr("Saját címet legalább {min}/hó csomaghoz kérhet; az oldala most a citoviso-s címen indul.").replace("{min}", fmt(DOM.minPackageMonthly))
-        : "";
+      lead.textContent = "";
     } else {
       lead.textContent = inc
         ? tr("A csomagjához saját {tld} cím jár. Ezt a szabad nevet foglaltuk le Önnek:").replace("{tld}", freePkgTlds().join("/"))
@@ -2000,9 +2038,6 @@
       nameEl.textContent = "";
       stEl.textContent = tr("Most nem találtunk szabad nevet — adjon meg egyet lent.");
     }
-    var want = card.querySelector(".cit-cfg-dwant");
-    want.hidden = inc || !addrCand;
-    want.querySelector("input").checked = addrWant;
     card.classList.toggle("cit-cfg-dcard--off", !reg);
     var edit = card.querySelector(".cit-cfg-dedit");
     edit.hidden = !addrEditing;
@@ -2011,13 +2046,50 @@
     // An older backend without the check endpoint cannot verify a typed name — no field then.
     openBtn.hidden = (addrEditing && !addrCand) || !DOM.checkUrl;
     var line = sec.querySelector(".cit-cfg-dsubline");
+    var hostB = "<b>" + esc(subHost || "") + "</b>";
     line.innerHTML = reg
-      ? tr("Mindig megmarad a citoviso-s cím is: {host} — a saját címre irányít.").replace("{host}", "<b>" + esc(subHost || "") + "</b>")
-      : tr("Az oldala ezen a címen érhető el: {host}").replace("{host}", "<b>" + esc(subHost || "") + "</b>");
+      ? tr("Mindig megmarad a citoviso-s cím is: {host} — a saját címre irányít.").replace("{host}", hostB)
+      : own
+        ? ownCand && ownCand.hasSite
+          ? tr("Amíg az átkötés tart, az új honlap a {host} címen már él. A régi honlapja addig változatlanul megy, és az átkötés pillanatában cserélődik.").replace("{host}", hostB)
+          : tr("Amíg az átkötés tart, az új honlap a {host} címen már él.").replace("{host}", hostB)
+        : tr("Az oldala ezen a címen érhető el: {host}").replace("{host}", hostB);
+    paintOwnOut();
     // ADR-0356: on the trialist's checkout the once-free rename stays for the case with no own name.
     var ren = sec.querySelector(".cit-cfg-ren");
-    if (ren) ren.hidden = reg;
-    line.hidden = !!ren && !reg;
+    if (ren) ren.hidden = reg || own;
+    line.hidden = !!ren && !reg && !own;
+  }
+  /** ADR-XXXX: the third option's result — what the machine recognised about the existing domain. */
+  function paintOwnOut() {
+    var out = panel.querySelector(".cit-cfg-oown__out");
+    if (!out) return;
+    if (!ownCand) return;
+    var c = ownCand;
+    if (!c.registered) {
+      out.className = "cit-cfg-oown__out";
+      out.innerHTML =
+        "<p>" + esc(tr("{domain} még senkié — ezt nem tudjuk átkötni, mert nincs kitől.").replace("{domain}", c.domain)) + "</p>" +
+        (domainEligible() && domainTldOf(c.domain)
+          ? '<button type="button" class="cit-cfg-oown__buy" data-domain="' + esc(c.domain) + '">' + esc(tr("Új saját cím ezzel a névvel")) + "</button>"
+          : "");
+      return;
+    }
+    var row = function (k, v) {
+      return "<dt>" + esc(k) + "</dt><dd>" + v + "</dd>";
+    };
+    var you = c.oneClick
+      ? tr("Egy jóváhagyó kattintás a szolgáltatójánál (fizetés után kérjük).")
+      : tr("Fizetés után a Webcím fülön megadja a szolgáltatói belépését, a többit mi intézzük.");
+    out.className = "cit-cfg-oown__out cit-cfg-oown__out--ok";
+    out.innerHTML =
+      '<span class="cit-cfg-dok">' + I.check + esc(tr("Megtaláltuk")) + "</span><dl>" +
+      row(tr("Cím"), "<b>" + esc(c.domain) + "</b>") +
+      row(tr("Kezeli"), esc(c.provider || tr("ismeretlen szolgáltató"))) +
+      row(tr("Levelezés"), c.mail ? esc(c.mail) + " — " + esc(tr("nem nyúlunk hozzá")) : esc(tr("nincs"))) +
+      row(tr("Mostani honlap"), c.hasSite ? esc(tr("van — az új honlap váltja")) : esc(tr("nincs"))) +
+      row(tr("Önnek"), esc(you)) +
+      "</dl>";
   }
   /** The „Feltételek” popup: today's /pricing values, nothing written into the panel. */
   function domainTermsHtml() {
@@ -2077,14 +2149,29 @@
 
   function domainSectionHtml() {
     if (!DOM) return "";
+    var optHead = function (o, title, sub, price) {
+      return (
+        '<div class="cit-cfg-aopt__h" role="radio" tabindex="0" aria-checked="false" data-pick="' + o + '">' +
+        '<span class="cit-cfg-aopt__r"></span><span class="cit-cfg-aopt__x">' +
+        '<span class="cit-cfg-aopt__t">' + esc(title) + "</span>" +
+        '<span class="cit-cfg-aopt__s">' + esc(sub) + "</span>" +
+        '<span class="cit-cfg-aopt__p">' + esc(price) + "</span></span></div>"
+      );
+    };
     return (
       '<div class="cit-cfg-dsec">' +
+      '<p class="cit-cfg-atop">' + esc(tr("Három lehetőség közül választhat. Később is átválthat a Webcím fülön.")) + "</p>" +
+      '<div class="cit-cfg-aopts" role="radiogroup" aria-label="' + esc(tr("Cím")) + '">' +
+      '<div class="cit-cfg-aopt" data-o="sub">' +
+      optHead("sub", tr("Citoviso-s cím"), tr("Azonnal él, nincs vele teendő."), tr("benne a csomagban")) +
+      '<div class="cit-cfg-aopt__b"><div class="cit-cfg-aopt__host"></div></div></div>' +
+      '<div class="cit-cfg-aopt" data-o="reg">' +
+      optHead("reg", tr("Új saját cím"), tr("Mi vesszük meg és állítjuk be az Ön nevére szóló címet."), "") +
+      '<div class="cit-cfg-aopt__b">' +
       '<p class="cit-cfg-alead"></p>' +
       '<div class="cit-cfg-dcard">' +
-      '<span class="cit-cfg-dcard__lbl">' + tr("Saját cím") + "</span>" +
       '<div class="cit-cfg-dcard__name"></div>' +
       '<div class="cit-cfg-dcard__st"></div>' +
-      '<label class="cit-cfg-dwant" hidden><input type="checkbox"><span>' + tr("Kérem a saját címet") + "</span></label>" +
       // Own name (tulaj, 2026-08-21) — ONE field, an explicit check, one alternative on a taken name.
       '<div class="cit-cfg-dedit" hidden>' +
       '<div class="cit-cfg-own__row">' +
@@ -2097,7 +2184,19 @@
       '<div class="cit-cfg-dlinks">' +
       '<button type="button" class="cit-cfg-dedit__open">' + tr("Másik nevet szeretnék") + "</button>" +
       '<button type="button" class="cit-cfg-dterms__open">' + tr("Feltételek") + "</button>" +
+      "</div></div></div></div>" +
+      '<div class="cit-cfg-aopt" data-o="own"' + (DOM.ownOffered ? "" : " hidden") + ">" +
+      optHead("own", tr("Van már domainem / honlapom — átkötném"), tr("A meglévő címére tesszük az új honlapot. A levelezése nem változik."), tr("díjmentes · hűségidő nélkül")) +
+      '<div class="cit-cfg-aopt__b">' +
+      '<label class="cit-cfg-oown__lbl" for="cit-cfg-oown-in">' + esc(tr("Melyik címen fut most a honlapja (vagy melyik domain az Öné)?")) + "</label>" +
+      '<div class="cit-cfg-own__row">' +
+      '<input id="cit-cfg-oown-in" class="cit-cfg-own__in cit-cfg-oown__in" type="text" spellcheck="false" autocapitalize="off" ' +
+      'autocorrect="off" inputmode="url" placeholder="' + esc(tr("pelda") + ((DOM.tlds && DOM.tlds[0] && DOM.tlds[0].tld) || ".hu")) + '">' +
+      '<button class="cit-cfg-own__btn cit-cfg-oown__btn" type="button">' + tr("Ellenőrzés") + "</button>" +
+      "</div>" +
+      '<div class="cit-cfg-oown__out" aria-live="polite"></div>' +
       "</div></div>" +
+      "</div>" +
       '<p class="cit-cfg-dsubline"></p>' +
       (CONT ? renameBlockHtml() : "") +
       '<div class="cit-cfg-dpop" role="dialog" aria-modal="true" aria-label="' + tr("Feltételek") + '" hidden></div>' +
@@ -2734,7 +2833,7 @@
   /** ADR-0395: the pay step's address line — the own name, or the platform address. */
   function syncItemAddr() {
     var v = panel.querySelector(".cit-cfg-item-addr span + span");
-    if (v) v.textContent = (domainType === "citoviso_registered" ? domainName : subHost) || "";
+    if (v) v.textContent = (domainType === "citoviso_registered" || domainType === "own" ? domainName : subHost) || "";
   }
   /** Step 2's first line names what was chosen on step 1 — the list is out of
    *  sight there, so the buyer must not have to go back to remember it. */
@@ -3425,8 +3524,8 @@
   // ADR-0395: the address step's wiring (only when the manifest carries the domain step).
   if (DOM) {
     var dsec = panel.querySelector(".cit-cfg-dsec");
-    var ownIn = panel.querySelector(".cit-cfg-own__in");
-    var ownBtn = panel.querySelector(".cit-cfg-own__btn");
+    var ownIn = panel.querySelector(".cit-cfg-dedit .cit-cfg-own__in");
+    var ownBtn = panel.querySelector(".cit-cfg-dedit .cit-cfg-own__btn");
     var ownStatus = panel.querySelector(".cit-cfg-own__status");
     var dpop = panel.querySelector(".cit-cfg-dpop");
     // ADR-0251: the verdict is the REGISTRAR's own answer. Only "free" is offered unasked;
@@ -3478,6 +3577,7 @@
     };
     setDomainType = function (type) {
       addrWant = type === "citoviso_registered";
+      addrMode = type === "own" ? "own" : addrWant ? "reg" : "sub";
       addrWantTouched = true;
       refreshDomainTerms();
     };
@@ -3487,6 +3587,7 @@
     }
     function takeName(domain, availability) {
       addrCand = { domain: domain, availability: availability };
+      addrMode = "reg";
       addrWant = true;
       addrWantTouched = true;
       addrEditing = false;
@@ -3582,13 +3683,95 @@
       }
       if (t === dpop || t.closest(".cit-cfg-dpop__ok")) dpop.hidden = true;
     });
-    panel.querySelector(".cit-cfg-dwant input").addEventListener("change", function (e) {
-      addrWant = !!e.target.checked;
+    // ADR-XXXX: the three-option list. A row's head picks it (click / Enter / Space).
+    function pickMode(o) {
+      if (o === "reg" && !domainEligible()) return;
+      addrMode = o;
+      addrWant = o === "reg" && !!addrCand;
       addrWantTouched = true;
-      track("domain_select", { choice: addrWant ? "custom" : "sub" });
+      if (o === "reg" && !addrCand) addrEditing = !!DOM.checkUrl;
+      track("domain_select", { choice: o === "reg" ? "custom" : o === "own" ? "own" : "sub" });
       refreshDomainTerms();
       updateSummary();
+      if (o === "own" && oownIn && !ownCand) oownIn.focus();
+    }
+    dsec.addEventListener("click", function (e) {
+      var h = e.target && e.target.closest ? e.target.closest(".cit-cfg-aopt__h") : null;
+      if (h) pickMode(h.getAttribute("data-pick"));
+      var buy = e.target && e.target.closest ? e.target.closest(".cit-cfg-oown__buy") : null;
+      if (buy) {
+        // A name nobody holds: offered as a NEW own name through the registrar check.
+        pickMode("reg");
+        addrEditing = true;
+        ownIn.value = buy.getAttribute("data-domain");
+        refreshDomainTerms();
+        checkOwn();
+      }
     });
+    dsec.addEventListener("keydown", function (e) {
+      var h = e.target && e.target.closest ? e.target.closest(".cit-cfg-aopt__h") : null;
+      if (h && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault();
+        pickMode(h.getAttribute("data-pick"));
+      }
+    });
+    var oownIn = panel.querySelector(".cit-cfg-oown__in");
+    var oownBtn = panel.querySelector(".cit-cfg-oown__btn");
+    var oownBusy = false;
+    function oownStatus(cls, text) {
+      var out = panel.querySelector(".cit-cfg-oown__out");
+      out.className = "cit-cfg-oown__out" + (cls ? " cit-cfg-oown__out--" + cls : "");
+      out.textContent = text;
+    }
+    // Recognition of the existing domain — an explicit button (DNS + registry round trips).
+    function checkExisting() {
+      var name = oownIn.value.trim();
+      if (!name) return oownStatus("bad", tr("Adjon meg egy domain nevet"));
+      if (oownBusy || !DOM.ownCheckUrl) return;
+      oownBusy = true;
+      oownBtn.disabled = true;
+      ownCand = null;
+      refreshDomainTerms();
+      oownStatus("wait", tr("Megnézzük, kié a név és ki kezeli…"));
+      track("own_existing_check", {});
+      fetch(DOM.ownCheckUrl + "?name=" + encodeURIComponent(name))
+        .then(function (r) {
+          return r.json();
+        })
+        .then(function (j) {
+          if (!j || !j.ok) return oownStatus("bad", (j && j.reason) || tr("Nem használható domain név"));
+          oownIn.value = j.domain; // the cleaned form we actually checked
+          ownCand = { domain: j.domain, registered: !!j.registered, provider: j.provider || null, mail: j.mail || null, hasSite: !!j.hasSite, oneClick: !!j.oneClick };
+          addrMode = "own";
+          addrWantTouched = true;
+          refreshDomainTerms();
+          updateSummary();
+        })
+        .catch(function () {
+          oownStatus("bad", tr("Most nem tudtuk ellenőrizni — próbálja újra."));
+        })
+        .then(function () {
+          oownBusy = false;
+          oownBtn.disabled = false;
+        });
+    }
+    if (oownBtn) {
+      oownBtn.addEventListener("click", checkExisting);
+      oownIn.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          checkExisting();
+        }
+      });
+      oownIn.addEventListener("input", function () {
+        if (ownCand) {
+          ownCand = null;
+          oownStatus("", "");
+          refreshDomainTerms();
+          updateSummary();
+        }
+      });
+    }
 
     // ADR-0356: the rename block. The typed label is only a CANDIDATE until "Ezt választom";
     // the order carries the committed one (subHost/domainName), so a half-typed name never
@@ -5027,7 +5210,7 @@
         // Elek B5 (ADR-0360 ⑤): the platform address chosen NEXT TO a custom domain — its
         // own field, since domain_name is the custom domain then.
         platform_label:
-          domainType === "citoviso_registered" && subHost && DOM ? subHost.replace(DOM.subBase, "") : null,
+          (domainType === "citoviso_registered" || domainType === "own") && subHost && DOM ? subHost.replace(DOM.subBase, "") : null,
         photo_rights_declared: rightsBox.checked === true,
         // 0029 billing identity — the server re-validates all of it.
         buyer_type: buyerType,
@@ -5151,7 +5334,9 @@
           if (data.error === "domain_refused") {
             setDomainType("citoviso_sub");
             why =
-              data.reason === "no_name"
+              String(data.reason || "").indexOf("own_") === 0
+                ? tr("A meglévő domaint most nem tudtuk átkötésre felvenni, ezért az ingyenes címet állítottuk be. A Webcím fülön később átköthető.")
+                : data.reason === "no_name"
                 ? tr("A saját domainnévhez nem választott ki nevet, ezért az ingyenes címet állítottuk be.")
                 : data.reason === "tld_not_offered"
                   ? tr("Ezt a domain-végződést nem tudjuk regisztrálni, ezért az ingyenes címet állítottuk be.")

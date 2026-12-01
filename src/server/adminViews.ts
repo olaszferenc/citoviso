@@ -46,6 +46,8 @@ import { SHRINK_JS } from "../tenant/photoUpload.js";
 import type { CountryLegalLocal, TenantLegalIdentity } from "../legal.js";
 import { legalTextForLang } from "../legalPack.js";
 import { icAdmin as ic } from "../ui/icons.js";
+import { threadText } from "../domains/ownDomainText.js";
+import type { ConnectionRow, ThreadMessage } from "../domains/ownDomain.js";
 import { contactSection, type ContactView } from "./contactViews.js";
 import { lookSection, overviewLookButton, overviewLookTag, type LookView } from "./planSwitchViews.js";
 import { flagSvg } from "../ui/flags.js";
@@ -5105,6 +5107,227 @@ function domainFeeLine(d: DomainAdminData, lang: string, fee: number | null, lis
   );
 }
 
+/**
+ * ADR-XXXX (frozen plan design-refs/console/meglevo-domain, owner 2026-12-01): connecting the
+ * tenant's EXISTING domain — the Webcím tab while the thread is open. One sentence on top, four
+ * phases, the step list, the ONE thing the tenant may do now (login / code / nothing), and the
+ * question-answer thread (the same thread goes by e-mail). The provider login is asked HERE only.
+ */
+export interface OwnConnectView {
+  readonly c: ConnectionRow;
+  readonly thread: readonly ThreadMessage[];
+  readonly flash?: string | null;
+}
+
+function ownFlash(flash: string | null | undefined, lang: string): string {
+  if (!flash) return "";
+  const ok = (t: string) => `<p class="adm-oc__flash is-ok">${ic("check", 16)}<span>${esc(t)}</span></p>`;
+  const bad = (t: string) => `<p class="adm-oc__flash is-bad">${ic("alert", 16)}<span>${esc(t)}</span></p>`;
+  switch (flash) {
+    case "login_ok":
+      return ok(T(lang, "Köszönjük, megkaptuk. Munkatársunk hamarosan nekiáll; ha kérdése lesz, itt és e-mailben jelez."));
+    case "code_ok":
+      return ok(T(lang, "Köszönjük, a kódot továbbítottuk."));
+    case "msg_ok":
+      return ok(T(lang, "Üzenetét elküldtük."));
+    case "msg_hidden":
+      return bad(T(lang, "Az üzenetben jelszót találtunk — kitakartuk, és nem használjuk. Kérjük, a belépést a lenti biztonságos mezőben adja meg."));
+    case "transfer_ok":
+      return ok(T(lang, "Rendben, a domain átvételét munkatársunk intézi, és e-mailben jelez a következő lépésről."));
+    case "no_key":
+      return bad(T(lang, "A belépést most nem tudjuk biztonságosan fogadni. Munkatársunkat értesítettük; kérjük, próbálja meg később."));
+    case "bad":
+      return bad(T(lang, "A felhasználónév és a jelszó is kell."));
+    case "bad_code":
+      return bad(T(lang, "A kód 4–12 számjegy vagy betű."));
+    default:
+      return "";
+  }
+}
+
+export function ownConnectSection(v: OwnConnectView, lang = "hu"): string {
+  const c = v.c;
+  const prov = c.provider ?? T(lang, "a domain-szolgáltatója");
+  const head = (title: string) =>
+    `<div class="adm-card__head"><span class="adm-ico">${ic("domain")}</span>` +
+    `<h2>${esc(title)}</h2>${helpLink("admin.domain", lang)}</div>`;
+  const s = c.status;
+  const headline =
+    s === "awaiting_access"
+      ? T(lang, "{domain} átkötéséhez a szolgáltatói belépésére van szükségünk — utána mindent mi intézünk.", { domain: c.domain })
+      : s === "question"
+        ? T(lang, "Egy kérdésünk van, utána folytatjuk — lásd a Kérdés-válasz részt.")
+        : s === "transfer_requested"
+          ? T(lang, "{domain} átvételét intézzük. Önnek most nincs teendője.", { domain: c.domain })
+          : s === "verifying"
+            ? T(lang, "Beállítottuk. Most ellenőrizzük, és kérjük a biztonsági tanúsítványt — a változás néhány perc–néhány óra alatt ér el mindenhova.")
+            : T(lang, "Munkatársunk most állítja be ezt a címet: {domain}. Önnek nincs teendője.", { domain: c.domain });
+  const ph = (i: number) => {
+    const done = s === "verifying" ? 3 : s === "awaiting_access" ? 1 : 2;
+    const late = s === "question" && i === 2;
+    return `adm-oc__ph${i < done ? " is-done" : i === done ? (late ? " is-late" : " is-now") : ""}`;
+  };
+  const phases =
+    `<div class="adm-oc__phases">` +
+    [T(lang, "Felismerés"), T(lang, "Hozzáférés"), T(lang, "Beállítás"), T(lang, "Élesítés")]
+      .map((t, i) => `<span class="${ph(i)}">${esc(t)}</span>`)
+      .join("") +
+    `</div>`;
+  const accessDone = s !== "awaiting_access";
+  const setupDone = s === "verifying";
+  const steps =
+    `<div class="adm-dprog">` +
+    dRowAt("ok", T(lang, "Megrendelés"), T(lang, "Meglévő domain átkötése — díjmentes"), c.createdAt, lang) +
+    dRowAt(
+      "ok",
+      T(lang, "Felismertük"),
+      (c.provider ? T(lang, "A szolgáltatója: {provider}.", { provider: c.provider }) + " " : "") +
+        (c.mail ? T(lang, "A levelezése ({mail}) marad, ahhoz nem nyúlunk.", { mail: c.mail }) : T(lang, "A címhez nem tartozik levelezés.")),
+      c.createdAt,
+      lang,
+    ) +
+    dRowAt(
+      accessDone ? "ok" : "now",
+      s === "transfer_requested" ? T(lang, "A domain átvétele") : T(lang, "Hozzáférés"),
+      s === "transfer_requested" ? T(lang, "A név gondozását mi vesszük át") : T(lang, "A szolgáltatói belépés, biztonságos mezőben"),
+      accessDone ? c.credGivenAt : null,
+      lang,
+    ) +
+    dRowAt(
+      setupDone ? "ok" : accessDone ? "now" : "todo",
+      T(lang, "Beállítás"),
+      T(lang, "Csak a honlap címét állítjuk át (a „@” és a „www” bejegyzést); a levelezés marad"),
+      setupDone ? c.verifyingSince : null,
+      lang,
+    ) +
+    dRowAt(c.dnsOkAt ? "ok" : setupDone ? "now" : "todo", T(lang, "A cím a honlapjára mutat"), T(lang, "A világ névszerverei néhány perc–néhány óra alatt frissülnek"), c.dnsOkAt, lang) +
+    dRow(c.dnsOkAt ? "now" : "todo", T(lang, "Biztonsági tanúsítvány"), T(lang, "Hogy a böngésző lakatot mutasson")) +
+    dRow("todo", T(lang, "A honlap az új címen"), T(lang, "E-mailben szólunk, amint kész")) +
+    `</div>`;
+
+  let action = "";
+  if (s === "awaiting_access" || (s === "question" && !c.hasLogin && !c.credClearedAt)) {
+    action =
+      `<form class="adm-oc__act" method="POST" action="/admin/domain/connect/login" autocomplete="off">` +
+      `<h3>${ic("lock", 16)}${esc(T(lang, "Belépés — {provider}", { provider: prov }))}</h3>` +
+      `<p>${esc(T(lang, "Ugyanaz a felhasználónév és jelszó, amivel a szolgáltatója ügyfélfelületére belép."))}</p>` +
+      `<label class="citui-field"><span>${T(lang, "Felhasználónév vagy e-mail")}</span><input name="user" required autocomplete="off" maxlength="300"></label>` +
+      `<label class="citui-field"><span>${T(lang, "Jelszó")}</span><input name="password" type="password" required autocomplete="new-password" maxlength="500"></label>` +
+      `<label class="citui-field"><span>${T(lang, "Megjegyzés (nem kötelező)")}</span><input name="note" maxlength="500" placeholder="${esc(T(lang, "pl. melyik fiókban van a domain"))}"></label>` +
+      `<button class="citui-btn citui-btn--primary" type="submit">${T(lang, "Átadom a beállításhoz")}</button>` +
+      `<p class="citui-hint">${ic("shield", 14)} ${esc(T(lang, "Titkosítva tároljuk, csak a beállítást végző munkatársunk látja, és a beállítás végén töröljük. Utána a szolgáltatójánál jelszót cserélhet."))}</p>` +
+      `</form>` +
+      `<form method="POST" action="/admin/domain/connect/transfer" class="adm-oc__alt"><span>${esc(T(lang, "Nem szeretné megadni?"))}</span> ` +
+      `<button class="adm-linkbtn" type="submit">${T(lang, "Inkább átadom a domaint a Citoviso-nak")}</button> ` +
+      `<span>${esc(T(lang, "— ekkor a név gondozását mi vesszük át (.hu-nál egy aláírt nyilatkozattal), és Önnek akkor sem kell belépést adnia."))}</span></form>`;
+  } else if (s === "question") {
+    action =
+      `<form class="adm-oc__act is-ask" method="POST" action="/admin/domain/connect/code" autocomplete="off">` +
+      `<h3>${ic("alert", 16)}${esc(T(lang, "Kérdésünk van"))}</h3>` +
+      `<p>${esc(T(lang, "Olvassa el munkatársunk üzenetét a jobb oldalon (mobilon lent). Ha a szolgáltatója kódot küldött Önnek, írja be ide."))}</p>` +
+      `<label class="citui-field"><span>${T(lang, "Kód")}</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="20" class="adm-oc__code"></label>` +
+      `<button class="citui-btn citui-btn--primary" type="submit">${T(lang, "Elküldöm")}</button>` +
+      (c.hasLogin
+        ? ""
+        : `<p class="citui-hint">${esc(T(lang, "Ha a belépést szeretné módosítani, írjon munkatársunknak."))}</p>`) +
+      `</form>`;
+  } else if (s === "verifying") {
+    action =
+      `<div class="adm-oc__act"><h3>${ic("shield", 16)}${esc(T(lang, "Ellenőrizzük"))}</h3>` +
+      `<p>${esc(
+        c.platformHost
+          ? T(lang, "Amíg nem kész, a régi honlapja megy tovább, az új pedig már él itt: {host}.", { host: c.platformHost })
+          : T(lang, "Amíg nem kész, a régi honlapja megy tovább."),
+      )}</p></div>`;
+  } else {
+    action =
+      `<div class="adm-oc__act"><h3>${ic("clock", 16)}${esc(T(lang, "Dolgozunk rajta"))}</h3>` +
+      `<p>${esc(T(lang, "Csak a honlap címét állítjuk át. A levelezéséhez és a többi beállításhoz nem nyúlunk. Amint kész, e-mailben szólunk."))}</p></div>`;
+  }
+
+  const tr = (hu: string, vars?: Record<string, string>) => T(lang, hu, vars);
+  const who = (a: string) =>
+    a === "tenant" ? T(lang, "Ön") : T(lang, "Citoviso · domain-ügyintéző");
+  const thread =
+    `<div class="adm-oc__thread" id="dc-thread">` +
+    v.thread
+      .map((m) =>
+        m.author === "system"
+          ? `<div class="adm-oc__sys">${esc(threadText(m.body, tr))} · ${esc(fmtShortDateTime(m.at, lang))}</div>`
+          : `<div class="adm-oc__msg is-${m.author === "tenant" ? "me" : "us"}"><small>${esc(who(m.author))} · ${esc(fmtShortDateTime(m.at, lang))}` +
+            `${m.via === "email" ? ` · ${ic("mail", 12)} ${esc(T(lang, "e-mail"))}` : ""}</small>${esc(threadText(m.body, tr)).replace(/\n/g, "<br>")}</div>`,
+      )
+      .join("") +
+    `</div>`;
+  const compose =
+    `<form class="adm-oc__compose" method="POST" action="/admin/domain/connect/message">` +
+    `<textarea name="text" rows="2" maxlength="4000" required aria-label="${esc(T(lang, "Üzenet"))}" placeholder="${esc(T(lang, "Írjon nekünk…"))}"></textarea>` +
+    `<button class="citui-btn" type="submit">${T(lang, "Küldés")}</button></form>` +
+    `<p class="citui-hint">${ic("mail", 14)} ${esc(T(lang, "Ugyanez a szál e-mailben is megy; bármelyik helyen válaszolhat. Jelszót ide se írjon."))}</p>`;
+
+  return (
+    `<div class="adm-card">${head(T(lang, "Saját webcím"))}` +
+    `<p class="adm-lead">${esc(headline)}</p>` +
+    `<p class="citui-hint">${esc(T(lang, "Webcím: {domain} (meglévő cím átkötése)", { domain: c.domain }))}</p>` +
+    ownFlash(v.flash, lang) +
+    phases +
+    `<div class="adm-oc__grid"><div>${steps}${action}</div>` +
+    `<div class="adm-oc__side"><h3>${ic("mail", 16)}${esc(T(lang, "Kérdés-válasz"))}</h3>${thread}${compose}</div></div>` +
+    `</div>`
+  );
+}
+
+/** The entry for a tenant without an own address yet: „I already have a domain — connect it”. */
+export function ownConnectEntry(lang = "hu", error: string | null = null, value = ""): string {
+  return (
+    `<div class="adm-card adm-oc__entry" id="dc-entry">` +
+    `<div class="adm-card__head"><span class="adm-ico">${ic("link")}</span><h2>${esc(T(lang, "Van már domainje / honlapja?"))}</h2></div>` +
+    `<p class="citui-hint">${esc(T(lang, "A meglévő címére tesszük az új honlapot — díjmentes, hűségidő nélkül. A levelezése nem változik."))}</p>` +
+    `<form method="POST" action="/admin/domain/connect/start" class="adm-oc__start">` +
+    `<input name="domain" required maxlength="253" inputmode="url" autocomplete="off" spellcheck="false" value="${esc(value)}" ` +
+    `placeholder="${esc(T(lang, "pelda.hu"))}" aria-label="${esc(T(lang, "Meglévő domain"))}">` +
+    `<button class="citui-btn" type="submit">${T(lang, "Átkötést kérek")}</button></form>` +
+    (error ? `<p class="adm-oc__flash is-bad">${ic("alert", 16)}<span>${esc(error)}</span></p>` : "") +
+    `</div>`
+  );
+}
+
+const OWN_CONNECT_STYLE =
+  `<style>` +
+  `.adm-oc__phases{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0 16px}` +
+  `.adm-oc__phases span{border-radius:var(--citui-radius-sm);padding:8px 10px;font-size:.78rem;font-weight:600;` +
+  `background:var(--citui-surface-2);color:var(--citui-muted);border-top:4px solid var(--citui-line-strong)}` +
+  `.adm-oc__phases .is-done{border-top-color:var(--citui-ok);color:var(--citui-ink)}` +
+  `.adm-oc__phases .is-now{border-top-color:var(--citui-cyan-500);color:var(--citui-ink)}` +
+  `.adm-oc__phases .is-late{border-top-color:var(--citui-warn);color:var(--citui-ink)}` +
+  `.adm-oc__grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}` +
+  `@media (max-width:860px){.adm-oc__grid{grid-template-columns:minmax(0,1fr)}.adm-oc__phases{grid-template-columns:1fr 1fr}}` +
+  `.adm-oc__act{margin-top:14px;padding:16px;border-radius:var(--citui-radius-sm);border:1.5px solid var(--citui-cyan-500);` +
+  `background:color-mix(in srgb,var(--citui-cyan-500) 6%,transparent)}` +
+  `.adm-oc__act.is-ask{border-color:var(--citui-warn)}` +
+  `.adm-oc__act h3,.adm-oc__side h3{display:flex;gap:8px;align-items:center;margin:0 0 6px;font-size:1rem}` +
+  `.adm-oc__act p{margin:0 0 10px}` +
+  `.adm-oc__act .citui-field{display:block;margin:0 0 10px}` +
+  `.adm-oc__act .citui-field input{display:block;width:100%;box-sizing:border-box;margin-top:4px}` +
+  `.adm-oc__code{letter-spacing:.3em;font-family:ui-monospace,monospace}` +
+  `.adm-oc__alt{margin:10px 0 0;font-size:.85rem;color:var(--citui-muted)}` +
+  `.adm-linkbtn{border:0;padding:0;background:none;color:var(--citui-link-ink);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}` +
+  `.adm-oc__side{border:1px solid var(--citui-line);border-radius:var(--citui-radius-sm);padding:14px;background:var(--citui-panel)}` +
+  `.adm-oc__thread{display:flex;flex-direction:column;gap:9px;max-height:440px;overflow:auto;margin:6px 0 10px}` +
+  `.adm-oc__msg{border-radius:14px;padding:9px 12px;font-size:.88rem;line-height:1.5;max-width:92%;overflow-wrap:anywhere}` +
+  `.adm-oc__msg small{display:flex;gap:4px;align-items:center;flex-wrap:wrap;color:var(--citui-muted);font-size:.72rem;margin-bottom:3px}` +
+  `.adm-oc__msg.is-us{background:var(--citui-surface-2);align-self:flex-start}` +
+  `.adm-oc__msg.is-me{background:color-mix(in srgb,var(--citui-cyan-500) 14%,transparent);align-self:flex-end}` +
+  `.adm-oc__sys{align-self:center;font-size:.75rem;color:var(--citui-muted);border:1px dashed var(--citui-line-strong);border-radius:10px;padding:4px 10px;text-align:center}` +
+  `.adm-oc__compose{display:flex;gap:8px;align-items:flex-end}` +
+  `.adm-oc__compose textarea{flex:1;min-width:0;font:inherit;padding:9px 11px;border:1px solid var(--citui-line-strong);border-radius:10px;resize:vertical}` +
+  `.adm-oc__flash{display:flex;gap:8px;align-items:flex-start;margin:10px 0;padding:10px 12px;border-radius:var(--citui-radius-sm);font-size:.88rem}` +
+  `.adm-oc__flash.is-ok{background:var(--citui-ok-soft);color:var(--citui-ink)}` +
+  `.adm-oc__flash.is-bad{background:color-mix(in srgb,var(--citui-bad) 10%,transparent);color:var(--citui-ink)}` +
+  `.adm-oc__start{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}` +
+  `.adm-oc__start input{flex:1;min-width:180px;font:inherit;padding:10px 12px;border:1px solid var(--citui-line-strong);border-radius:10px}` +
+  `</style>`;
+
 export function domainSection(d: DomainAdminData, st: DomainViewState, lang = "hu"): string {
   const head = (title: string) =>
     `<div class="adm-card__head"><span class="adm-ico">${ic("domain")}</span>` +
@@ -7365,6 +7588,10 @@ export interface AdminOpts {
   readonly domain?: DomainAdminData | null;
   /** ADR-0078: melyik lépésnél tartunk a Webcím fülön (választott név / csekk-eredmény). */
   readonly domainView?: DomainViewState;
+  /** ADR-XXXX: an OPEN connection of the tenant's existing domain — replaces the buy flow. */
+  readonly ownConnect?: OwnConnectView | null;
+  /** ADR-XXXX: the „connect my existing domain” entry under the buy flow (null = not offered). */
+  readonly ownConnectEntry?: { readonly error: string | null; readonly value: string } | null;
   /** ADR-0108: a „Forgalom" fül adata (látogatók, megkeresés, forrás-bontás). */
   readonly traffic?: TrafficReport | null;
   /** ADR-0563: the weekly Google rank of the own site for „{name} {town}” (latest + previous). */
@@ -7782,8 +8009,11 @@ export function adminDashboard(
           : tab === "webcim"
             ? // ADR-0078: a saját webcím fül. Adat nélkül (nincs site) őszinte üzenet —
               // sosem mutatunk félig működő vásárlási felületet.
-              (opts.domain
-                ? domainSection(opts.domain, opts.domainView ?? {}, lang)
+              (opts.ownConnect
+                ? ownConnectSection(opts.ownConnect, lang)
+                : opts.domain
+                ? domainSection(opts.domain, opts.domainView ?? {}, lang) +
+                  (opts.ownConnectEntry ? ownConnectEntry(lang, opts.ownConnectEntry.error, opts.ownConnectEntry.value) : "")
                 : `<div class="adm-card"><p class="citui-hint">${T(lang, "A saját webcím akkor rendelhető, ha a honlapja már elkészült.")}</p></div>`)
           : tab === "forgalom"
             ? // ADR-0108: adat nélkül is ÉRTELMES képernyő — a trafficSection maga
@@ -7905,7 +8135,7 @@ export function adminDashboard(
       (tab === "fotok" || tab === "attekintes" ? PHOTO_SCRIPT(lang) : "") +
       // The module screens share one stylesheet.
       (tab === "modulok" ? MODCFG_STYLE : "") +
-      (tab === "webcim" ? DOMAIN_STYLE : "") +
+      (tab === "webcim" ? DOMAIN_STYLE + OWN_CONNECT_STYLE : "") +
       (tab === "forgalom" ? TRAFFIC_STYLE : ""),
     lang,
     { head, bodyClass: "adm-body" },

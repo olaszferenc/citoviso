@@ -1,0 +1,958 @@
+<!doctype html><html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Meglévő domain bekötése — terv</title><style>
+/*
+ * Citoviso UI — the central design core ("dizájn-mag").
+ * ADR-0021 ①: ONE source of truth for ALL first-party Citoviso surfaces
+ * (public homepage, login, internal console, tenant-admin chrome).
+ *
+ * SCOPE BOUNDARY: this is the CONTROL-PLANE product brand — ONE stable Citoviso
+ * identity. It is NOT the engine's per-skin `--cit-*` token contract, which themes
+ * GENERATED tenant sites (data plane, variable per skin). Namespace is `--citui-*`
+ * on purpose, to never collide with the engine tokens.
+ *
+ * Design language: navy/cyan brand, Space Grotesk (display) + Inter (text),
+ * dark-gradient heroes, glassy surfaces. Icons are inline SVG (no emoji).
+ */
+
+/* ─────────────────────────────────────────────────────────────────────────
+   1. DESIGN TOKENS
+   ───────────────────────────────────────────────────────────────────────── */
+:root {
+  /* Brand palette */
+  --citui-navy-950: #0a1f36; /* near-black navy — dark gradient end (sidebar) */
+  --citui-navy-900: #0e2a47; /* deepest navy — hero/footer/CTA base */
+  --citui-navy-800: #16283f; /* brand navy (logo) */
+  --citui-navy-700: #203a59;
+  --citui-cyan-500: #1fb6d6; /* accent cyan */
+  --citui-cyan-400: #35c4e0; /* bright cyan */
+  --citui-cyan-300: #6fd8eb; /* light cyan */
+  --citui-glow-blue: #5081ff; /* decorative aurora glow (hero backgrounds only) */
+  --citui-white:    #ffffff;
+
+  /* Ink / neutrals (light-first) */
+  --citui-ink:         #10243a; /* primary text */
+  --citui-ink-inverse: #eaf3f8; /* text on dark navy surfaces */
+  --citui-muted:       #5a6d82; /* secondary text — ≥4,6:1 on every light fill it sits on (surface-2, ok-soft, field, accent-soft); was #60748b = 4,17–4,48 there (console-dark-scan --light, 2026-09-25) */
+  --citui-surface:     #f6fbfd; /* alt section background */
+  --citui-surface-2:   #eef7fa; /* raised subtle */
+  --citui-line:        rgba(14, 42, 71, 0.12);
+  --citui-line-strong: rgba(14, 42, 71, 0.22);
+
+  /* Semantic (for console / admin status) */
+  --citui-ok:   #2fa96b;
+  --citui-ok-soft: #e7f8ef; /* soft success background (saved pill) */
+  --citui-warn: #d29922;
+  --citui-bad:  #e5484d;
+  --citui-info: var(--citui-cyan-500);
+
+  /* ── SZÖVEG-VÁLTOZAT a jelentés-vivő színekhez (tulajdonosi döntés, 2026-09-15) ──
+     ⛔⛔ MÉRT HIBA: a fenti hue-k JELZÉS-színek (keret, háttér, pötty) — világos
+     háttéren FELIRATNAK viszont olvashatatlanok. Mérve a renderelt konzolon:
+       --citui-ok      #2fa96b → 3,00 (a „Fizetek ▸" és a „Jóváhagyás" gomb, .q-good)
+       --citui-bad     #e5484d → 3,91 (.con button.bad, .pg-head, .q-bad)
+       --citui-warn    #d29922 → 2,52 (.q-mid, „elavult" jelvény)
+       --citui-cyan-500 #1fb6d6 → 2,41 (MINDEN link a konzolon)
+     A 4,5-ös küszöb alatt mind. A HUE VÁLTOZATLAN marad (keret/háttér/akcent), csak a
+     FELIRAT kap sötétebb változatot — így a „színhang" megmarad, és a destruktív gomb
+     nem lesz hangsúlyosabb, mint ma (a tulaj az „A — sötétebb felirat" változatot
+     hagyta jóvá, `assets/design-refs/console/semantic-contrast/`).
+     ⚠️ Az értékek nem tippeltek: minden TÉNYLEGES háttérre megoldva (fehér · felület ·
+     felület-2 · ok-soft · a pill/pg-box színkeverékei), és a legrosszabb eset is
+     TARTALÉKKAL megy át (≥5,3) — egy épphogy-átmenő érték a következő érme-feldobás.
+     ⚠️ A `--citui-muted` SZÁNDÉKOSAN nem változik (tulajdonosi döntés): a 4,42–4,81
+     a küszöb határán van, és a token átütne a tenant-adminra és a vendég-oldalra is.
+     ⚠️ NYITOTT: a `[data-citui-theme="dark"]` hatókör ezeket NEM írja felül. Ma ez
+     ártalmatlan — mérve: a sötét hatókörnek 0 használata van a repóban —, de aki
+     bekapcsolja, annak ezt a négy értéket ki kell mérnie a sötét felületre. */
+  --citui-ok-ink:   #19733f; /* legrosszabb mért: 5,35 (ok-soft pill) */
+  --citui-bad-ink:  #b3262b; /* legrosszabb mért: 5,57 (rejected pill) */
+  --citui-warn-ink: #7d5a12; /* legrosszabb mért: 5,67 (outdated pill) */
+  --citui-link-ink: #10697a; /* legrosszabb mért: 5,81 (felület-2) */
+  /* Text sitting ON a solid --citui-bad fill (danger button, alert head, frozen panel).
+     Light: white on #e5484d → 3,91 (bold labels). The dark scope flips it. */
+  --citui-on-bad: var(--citui-white);
+  --citui-on-ok: var(--citui-white); /* ADR-0429: text/icon ON the ok fill (the check mark) */
+
+  /* Elevation */
+  --citui-shadow-sm: 0 10px 30px rgba(14, 42, 71, 0.08);
+  --citui-shadow-md: 0 24px 60px rgba(14, 42, 71, 0.14);
+
+  /* Radius */
+  --citui-radius-sm:   14px;
+  --citui-radius:      22px;
+  --citui-radius-lg:   32px;
+  --citui-radius-pill: 999px;
+
+  /* Typography */
+  --citui-font-display: "Space Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --citui-font-text:    "Inter", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+
+  /* Layout / motion */
+  --citui-container: 1180px;
+  --citui-transition: 220ms ease;
+
+  /* A lap alján FENNTARTOTT sáv, amit a lap aljára rögzített elemeknek ki kell
+     kerülniük (ma: a süti-hozzájárulás sáv, `assets/runtime/cit-consent.css`).
+     Alapból 0 — a honlapon és a jogi lapokon nincs mit kerülni. A mobil
+     tenant-admin viszont saját alsó fül-sávot visel, ezért ott felüldefiniálódik
+     (`citui-admin.css`) — nélküle a sáv MÉRTEN 11 fülből 6-ot eltakart. A GAZDALAP
+     deklarálja, mennyi helyet tart fenn magának; nem a sáv találgat. */
+  --citui-consent-bottom: 0px;
+
+  /* A süti-sáv MÉRT magassága, amíg kinn van — a hozzájárulás-kezelő
+     (`assets/runtime/cit-consent.js`) írja a gyökérre, és a döntés után TÖRLI.
+     Így egy felület fenn tudja tartani a sáv helyét magának (a tenant-admin
+     oldalsávja ezzel emeli a „Kilépés" gombot a sáv fölé) anélkül, hogy bárki
+     egy kitalált magasság-konstanst hordozna. Alapból 0: nincs sáv, nincs foglalás. */
+  --citui-consent-h: 0px;
+
+  /* A kiküldött terv (/p/<token>) alján ülő RÖGZÍTETT réteg MÉRT magassága: a
+     süti-sáv + a sablon saját Foglalás-sávja + a fölé mászó hívó pirula, együtt.
+     A konfigurátor-futó (`assets/runtime/cit-configurator.js`, placeLaunch) írja
+     a gyökérre, mert egyedül ő tudja, meddig kellett felmásznia. A jogi lábléc
+     (`prospectNotice.ts`) ebből tart magának alsó térközt — mérve 2026-09-26,
+     390 px-en 19 sablonból 19-en e nélkül a leiratkozó link a réteg ALATT volt.
+     Alapból 0: pirula nélkül (már megvett oldal, JS nélkül) a süti-sáv magassága
+     a tartalék. */
+  --citui-cfg-clear: 0px;
+
+  /* A tenant-admin MOBIL alsó fül-sávjának MÉRT magassága (a `citui-admin.css`
+     állítja a ≤899px ágon; asztalin nincs alsó sáv, ezért 0). EGY forrás, KÉT
+     fogyasztó: ennyi alsó tartalom-térköz kell, hogy a lap alja ne a fül-sáv alá
+     essen, ÉS ennyivel ül feljebb a süti-sáv. Mérve 390px-en 186px — 11 fül HÁROM
+     sorba tördelve (ADR-0084). ⛔ Ne írd át szabad kézzel: mérd újra. */
+  --citui-admin-bottomnav-h: 0px;
+
+  /* ── Felület-rétegek (ADR-0224, tenant-admin „Linear" nyelv) ──────────────────
+     A `--citui-white` KÉT szerepet vitt: kártya-HÁTTÉR és fehér FELIRAT sötét
+     mezőn. Sötét módban a kettő szétválik — a kártya sötét lesz, a felirat fehér
+     marad —, ezért a HÁTTÉR-szerep saját tokent kap. Világosban az értékek a
+     Linear-terv semleges szürkéi (nem brand-tintált), hogy a szín csak jelentést
+     vigyen; a konzol/honlap ezeket nem használja, tehát változatlan marad. */
+  --citui-bg:     #ffffff; /* the admin page canvas */
+  --citui-panel:  #ffffff; /* card / drawer / dialog / top bar surface */
+  --citui-side:   #fafafa; /* desktop sidebar */
+  --citui-field:  #f6f7f8; /* input background */
+  --citui-hover:  #f2f3f5; /* hover / active row */
+  --citui-accent-ink: #06131b; /* text ON the cyan accent (measured 7,81:1) */
+  --citui-accent-soft: color-mix(in srgb, var(--citui-cyan-500) 12%, transparent); /* active row / selected segment */
+
+  /* ── Márka-navy SZÖVEG-szerepben (2026-09-25, konzol sötét módja) ──────────────
+     A `--citui-navy-*` KÉT szerepet vitt: FELÜLET (sávok, gombok) és FELIRAT (alcím,
+     aktív fül, másodlagos gomb, jelvény). Sötét módban a felirat-szerep 1,2:1-re esett
+     a sötét panelen (mérve: scripts/console-dark-scan.mts, 21 lelet 12 képernyőn),
+     ezért a felirat-szerep saját tokent kap. Világosban AZONOS a mai navyval. */
+  --citui-ink-brand:   var(--citui-navy-900);
+  --citui-ink-brand-2: var(--citui-navy-700);
+}
+
+/* Dark surface scope — flips neutrals; brand hues stay.
+   Use on any wrapper (internal console shell, dark hero, etc.). */
+[data-citui-theme="dark"] {
+  --citui-ink:         #e6e9ef;
+  --citui-muted:       #8a93a3;
+  --citui-surface:     #12151c;
+  --citui-surface-2:   #1b1f29;
+  --citui-line:        #262b37;
+  --citui-line-strong: #343a48;
+  /* ADR-0224: a tenant-admin sötét módja. Semleges (nem navy-tintált) sötét
+     rétegek — a Linear-terv sötét képei ezekből készültek. */
+  --citui-bg:     #0f1116;
+  --citui-panel:  #151821;
+  --citui-side:   #12151c;
+  --citui-field:  #1b1f29;
+  --citui-hover:  #1e2330;
+  /* A jelzés-hue-k VILÁGOSABB változata: a világos-módú telített zöld/piros a
+     sötét panelen 2,5–3,5 kontrasztot adna keretként és pöttyként. */
+  --citui-ok:      #3ddc97;
+  --citui-warn:    #f0b35a;
+  --citui-bad:     #ff7b7b;
+  --citui-ok-soft: #14352a;
+  /* ⛔ A négy FELIRAT-token a sötét panelre (#151821) KIMÉRVE (WCAG, ≥ 4,5, tartalékkal;
+     mérés: node-os luminancia-számítás, 2026-09-24):
+       ok-ink   #4fe3a3 → 10,85 · bad-ink #ff8e8e → 8,03 · warn-ink #f5c06b → 10,67 ·
+       link-ink #4fd0ea → 9,74 (a --citui-field #1b1f29 mezőn a legrosszabb: bad-ink 7,46;
+       a --citui-muted #8a93a3 a panelen 5,73). */
+  --citui-ok-ink:   #4fe3a3;
+  --citui-bad-ink:  #ff8e8e;
+  --citui-warn-ink: #f5c06b;
+  --citui-link-ink: #4fd0ea;
+  /* The dark --citui-bad (#ff7b7b) is light: white on it is 2,51, navy is 5,81. */
+  --citui-on-bad: var(--citui-navy-900);
+  --citui-on-ok: var(--citui-navy-900); /* white on the bright dark-mode ok measured ~1,7:1 */
+  --citui-accent-soft: color-mix(in srgb, var(--citui-cyan-500) 16%, transparent);
+  --citui-ink-brand:   var(--citui-ink);
+  --citui-ink-brand-2: color-mix(in srgb, var(--citui-ink) 80%, var(--citui-muted));
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   2. BASE / RESET
+   ───────────────────────────────────────────────────────────────────────── */
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  font-family: var(--citui-font-text);
+  color: var(--citui-ink);
+  background: var(--citui-white);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+body.citui-menu-open { overflow: hidden; }
+
+h1, h2, h3, h4 {
+  font-family: var(--citui-font-display);
+  color: var(--citui-ink-brand);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  margin: 0 0 0.6em;
+}
+
+p { margin: 0 0 1rem; }
+
+a { color: var(--citui-cyan-500); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+img, svg { display: block; max-width: 100%; }
+
+button, input, select, textarea { font: inherit; }
+button { border: 0; cursor: pointer; background: none; }
+
+:focus-visible { outline: 2px solid var(--citui-cyan-500); outline-offset: 2px; border-radius: 4px; }
+
+/* ─────────────────────────────────────────────────────────────────────────
+   3. LAYOUT PRIMITIVES
+   ───────────────────────────────────────────────────────────────────────── */
+.citui-container { width: min(calc(100% - 32px), var(--citui-container)); margin-inline: auto; }
+.citui-container--narrow { --citui-container: 820px; }
+
+.citui-section { padding: 104px 0; }
+.citui-section--alt { background: var(--citui-surface); }
+
+.citui-eyebrow {
+  display: inline-flex; align-items: center; gap: 10px;
+  margin: 0 0 18px;
+  font-size: 0.8rem; font-weight: 800; letter-spacing: 0.14em;
+  text-transform: uppercase; color: var(--citui-cyan-500);
+}
+.citui-eyebrow::before { content: ""; width: 28px; height: 2px; border-radius: 999px; background: currentColor; }
+
+.citui-section-heading { max-width: 760px; margin-bottom: 52px; }
+.citui-section-heading h2 {
+  margin: 0 0 18px;
+  font-size: clamp(2.15rem, 5vw, 4rem);
+  line-height: 1.02; letter-spacing: -0.045em;
+}
+.citui-section-heading p { margin: 0; max-width: 690px; font-size: 1.08rem; color: var(--citui-muted); }
+
+/* ─────────────────────────────────────────────────────────────────────────
+   4. COMPONENTS
+   ───────────────────────────────────────────────────────────────────────── */
+
+/* Buttons */
+.citui-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  /* A label that wraps (a long label on a phone) stays centred too: `justify-content`
+     centres the text box, `text-align` the lines inside it (a <button> does it by default,
+     an <a> does not — Elek FK-016: „Vissza a szállás oldalára” hung left). */
+  text-align: center;
+  min-height: 52px; padding: 0 22px;
+  border-radius: var(--citui-radius-sm);
+  font-family: var(--citui-font-text); font-weight: 800; text-decoration: none;
+  transition: transform var(--citui-transition), box-shadow var(--citui-transition), background var(--citui-transition);
+}
+.citui-btn:hover { transform: translateY(-2px); text-decoration: none; }
+.citui-btn:active { transform: translateY(0); }
+.citui-btn:disabled, .citui-btn[aria-disabled="true"] { opacity: 0.5; pointer-events: none; }
+
+.citui-btn--primary {
+  color: var(--citui-navy-900);
+  background: linear-gradient(135deg, var(--citui-cyan-400), #8be8f3);
+  box-shadow: 0 14px 36px rgba(31, 182, 214, 0.3);
+}
+.citui-btn--primary:hover { box-shadow: 0 18px 42px rgba(31, 182, 214, 0.38); }
+
+.citui-btn--secondary { /* glass — for dark backgrounds */
+  color: var(--citui-white);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(14px);
+}
+.citui-btn--dark {
+  color: var(--citui-white); background: var(--citui-navy-900);
+  box-shadow: 0 14px 34px rgba(14, 42, 71, 0.18);
+}
+.citui-btn--ghost { /* outline — for light app surfaces */
+  color: var(--citui-navy-900); background: var(--citui-white);
+  border: 1px solid var(--citui-line-strong);
+}
+.citui-btn--ghost:hover { border-color: var(--citui-navy-900); }
+.citui-btn--sm { min-height: 42px; padding: 0 16px; font-size: 0.9rem; }
+
+.citui-icon { width: 22px; height: 22px; flex: 0 0 auto; }
+
+/* Chip (filled cyan tag — e.g. industry pills) */
+.citui-chip {
+  display: inline-flex; align-items: center;
+  padding: 10px 14px; border-radius: var(--citui-radius-pill);
+  color: var(--citui-navy-900); background: #e3f8fb;
+  border: 1px solid rgba(31, 182, 214, 0.18);
+  font-size: 0.9rem; font-weight: 700;
+}
+
+/* Status pill (outline — console/admin) */
+.citui-pill {
+  display: inline-flex; align-items: center; gap: 0.35em;
+  padding: 0.15rem 0.6rem; border-radius: var(--citui-radius-pill);
+  font-size: 0.78rem; font-weight: 600;
+  border: 1px solid var(--citui-line-strong); color: var(--citui-muted);
+}
+.citui-pill--ok   { color: var(--citui-ok);   border-color: var(--citui-ok); }
+.citui-pill--warn { color: var(--citui-warn); border-color: var(--citui-warn); }
+.citui-pill--bad  { color: var(--citui-bad);  border-color: var(--citui-bad); }
+.citui-pill--info { color: var(--citui-info); border-color: var(--citui-info); }
+
+/* Card + panel */
+.citui-card {
+  padding: 28px; border: 1px solid var(--citui-line);
+  border-radius: var(--citui-radius); background: var(--citui-white);
+  box-shadow: var(--citui-shadow-sm);
+}
+.citui-panel {
+  padding: 16px 18px; border: 1px solid var(--citui-line);
+  border-radius: var(--citui-radius-sm); background: var(--citui-white);
+}
+.citui-panel__label {
+  font-family: var(--citui-font-display); font-size: 0.75rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.05em; color: var(--citui-muted); margin: 0 0 12px;
+}
+
+/* Forms */
+.citui-field { display: block; margin-bottom: 1rem; }
+.citui-label { display: block; font-size: 0.875rem; font-weight: 600; color: var(--citui-ink); margin-bottom: 0.5rem; }
+.citui-input, .citui-select, .citui-textarea {
+  width: 100%; color: var(--citui-ink); background: var(--citui-white);
+  border: 1px solid var(--citui-line-strong); border-radius: var(--citui-radius-sm);
+  padding: 0.7rem 0.9rem;
+  transition: border-color var(--citui-transition), box-shadow var(--citui-transition);
+}
+.citui-input:focus, .citui-select:focus, .citui-textarea:focus {
+  outline: none; border-color: var(--citui-cyan-500);
+  box-shadow: 0 0 0 3px rgba(31, 182, 214, 0.18);
+}
+.citui-textarea { min-height: 7rem; resize: vertical; }
+.citui-hint { font-size: 0.78rem; color: var(--citui-muted); margin-top: 0.5rem; }
+
+/* Table */
+.citui-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.citui-table th {
+  text-align: left; font-family: var(--citui-font-display);
+  font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--citui-muted); padding: 0.75rem; border-bottom: 1px solid var(--citui-line);
+}
+.citui-table td { padding: 0.75rem; border-bottom: 1px solid var(--citui-line); }
+.citui-table tbody tr:hover td { background: var(--citui-surface-2); }
+
+/* ── Shared chrome: header / nav / brand / footer ── */
+.citui-nav { min-height: 78px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+
+.citui-brand {
+  display: inline-flex; align-items: center; gap: 12px;
+  font-family: var(--citui-font-display); font-size: 1.32rem; font-weight: 700; letter-spacing: -0.03em;
+  color: var(--citui-white); text-decoration: none;
+}
+.citui-brand:hover { text-decoration: none; }
+.citui-brand__mark { width: 38px; height: 38px; flex: 0 0 auto; }
+.citui-brand--ink { color: var(--citui-navy-900); }
+
+/* The Citoviso lockup "B" (src/ui/brand.ts, ADR-0236): the E4 mark IS the letter C,
+   then "itoviso". Mark = 1.6× the letter size, the word centred on it (the /pay/* ratio
+   the owner approved). Size it with font-size on the lockup. Dark surface → the dark mark
+   + white word; light surface → the light mark + navy word; "themed" follows the theme. */
+.citui-lockup {
+  display: inline-flex; color: var(--citui-navy-900); text-decoration: none;
+  font-family: var(--citui-font-display); font-weight: 700; letter-spacing: -0.01em; line-height: 1;
+  white-space: nowrap;
+}
+.citui-lockup.citui-lockup:hover { text-decoration: none; }
+.citui-lockup--lg { font-size: 1.32rem; } /* header / login size: word 21 px, mark 34 px (= /pay/*) */
+.citui-lockup__row { display: inline-flex; align-items: center; }
+.citui-lockup__mark { height: 1.6em; width: auto; flex: 0 0 auto; margin-right: 0.02em; }
+.citui-lockup__word { line-height: 1; }
+.citui-lockup__word small {
+  display: block; margin-top: 2px; font: 400 11px/1.3 var(--citui-font-text); letter-spacing: 0; color: var(--citui-muted);
+}
+/* ⚠️ Doubled class + :hover: a surface link rule (`.con a` 0,1,1 · `.con a:hover` 0,2,1)
+   otherwise paints the word link-cyan. */
+.citui-lockup.citui-lockup--on-dark, .citui-lockup.citui-lockup--on-dark:hover { color: var(--citui-white); }
+.citui-lockup.citui-lockup--on-light, .citui-lockup.citui-lockup--on-light:hover { color: var(--citui-navy-900); }
+.citui-lockup.citui-lockup--on-themed, .citui-lockup.citui-lockup--on-themed:hover { color: var(--citui-ink-brand); }
+.citui-mark-themed { display: inline-flex; flex: 0 0 auto; }
+.citui-mark-themed svg { height: var(--citui-mark-size, 26px); width: auto; }
+/* Theme switch. ⚠️ Element-qualified on purpose: a sizing rule like `.x svg{display:block}`
+   (0,1,1) beat a bare `.citui-mark--dark{display:none}` and showed BOTH marks. */
+svg.citui-mark--dark { display: none; }
+[data-citui-theme="dark"] svg.citui-mark--light { display: none; }
+[data-citui-theme="dark"] svg.citui-mark--dark { display: block; }
+.citui-sr {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+.citui-nav-links { display: flex; align-items: center; gap: 28px; font-size: 0.95rem; font-weight: 600; color: rgba(255, 255, 255, 0.8); }
+.citui-nav-links a { color: inherit; transition: color var(--citui-transition); }
+.citui-nav-links a:hover { color: var(--citui-white); text-decoration: none; }
+
+.citui-nav-actions { display: flex; align-items: center; gap: 12px; }
+.citui-nav-cta {
+  min-height: 44px; display: inline-flex; align-items: center; padding-inline: 18px;
+  border-radius: 12px; color: var(--citui-navy-900); background: var(--citui-cyan-400); font-weight: 800;
+}
+.citui-nav-cta:hover { text-decoration: none; }
+
+.citui-menu-toggle {
+  display: none; width: 44px; height: 44px; border-radius: 12px;
+  color: var(--citui-white); background: rgba(255, 255, 255, 0.08);
+  align-items: center; justify-content: center;
+}
+.citui-menu-toggle svg { width: 24px; height: 24px; }
+
+/* ─────────────────────────────────────────────────────────────────────────
+   5. REVEAL — progressive enhancement (NO-JS SAFE: content visible by default)
+   Doctrine: no empty band without JS. The hidden state applies ONLY when the
+   `citui-js` class is present on <html> (added by citui.js / inline head snippet).
+   ───────────────────────────────────────────────────────────────────────── */
+.citui-js .citui-reveal {
+  opacity: 0; transform: translateY(28px);
+  transition: opacity 700ms ease, transform 700ms ease;
+}
+.citui-js .citui-reveal.citui-visible { opacity: 1; transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .citui-js .citui-reveal { opacity: 1 !important; transform: none !important; transition: none; }
+  * , *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}
+
+</style></head><body>
+<style>
+/* ── mock chrome ─────────────────────────────────────────────── */
+body{margin:0;background:var(--citui-surface-2);font-family:var(--citui-font-text);color:var(--citui-ink)}
+.mk-bar{position:sticky;top:0;z-index:50;background:var(--citui-navy-900);color:var(--citui-ink-inverse);padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:13px}
+.mk-bar b{font-family:var(--citui-font-display);font-size:14px}
+.mk-grp{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.mk-grp span{opacity:.7;margin-right:4px}
+.mk-btn{border:1px solid color-mix(in srgb,var(--citui-cyan-400) 45%,transparent);background:transparent;color:var(--citui-ink-inverse);border-radius:var(--citui-radius-pill);padding:5px 11px;font:inherit;cursor:pointer}
+.mk-btn[aria-pressed="true"]{background:var(--citui-cyan-500);border-color:var(--citui-cyan-500);color:var(--citui-navy-950);font-weight:600}
+.mk-note{max-width:1180px;margin:14px auto 0;padding:12px 16px;border-radius:var(--citui-radius-sm);background:var(--citui-white);border:1px dashed var(--citui-line-strong);font-size:13.5px;line-height:1.5;color:var(--citui-muted)}
+.mk-note b{color:var(--citui-ink)}
+.mk-stage{margin:14px auto 40px;max-width:1180px;container-type:inline-size;transition:max-width .25s}
+.mk-stage.is-mobile{box-sizing:border-box;max-width:406px;border:8px solid var(--citui-navy-800);border-radius:30px;overflow:hidden;box-shadow:var(--citui-shadow-md)}
+.scr{display:none}.scr.on{display:block}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* ── 1. configurator (dark, mirrors cit-configurator.css) ─────── */
+.cfg{--bg:color-mix(in srgb,var(--citui-navy-950) 70%,black);--card:color-mix(in srgb,var(--citui-navy-950) 55%,black);--ln:color-mix(in srgb,var(--citui-ink-inverse) 16%,transparent);--mut:color-mix(in srgb,var(--citui-ink-inverse) 62%,transparent);background:var(--bg);color:var(--citui-ink-inverse);padding:22px 22px 26px;min-height:640px}
+.cfg-top{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--mut);margin-bottom:6px}
+.cfg h2{font-family:var(--citui-font-display);font-size:24px;margin:2px 0 6px;color:inherit}
+@media (max-width:600px){.mk-bar{position:static}.mk-stage.is-mobile{border:0;border-radius:0;max-width:none;box-shadow:none}.mk-note{margin:10px}}
+.cfg-lead{color:var(--mut);font-size:14px;margin:0 0 16px}
+.opts{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.opts>*{min-width:0}
+[hidden]{display:none!important}
+.opts.v-b{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+@container (max-width:700px){.opts.v-b{grid-template-columns:minmax(0,1fr)}}
+.opt{border:1.5px solid var(--ln);border-radius:14px;background:var(--card);padding:14px 16px;cursor:pointer;transition:border-color .15s}
+.opt.sel{border-color:var(--citui-cyan-500);background:color-mix(in srgb,var(--citui-cyan-500) 9%,var(--card))}
+.opt-h{display:flex;gap:12px;align-items:flex-start}
+.radio{width:20px;height:20px;border-radius:50%;border:2px solid var(--mut);flex:none;margin-top:2px;display:grid;place-items:center}
+.opt.sel .radio{border-color:var(--citui-cyan-400)}
+.opt.sel .radio::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--citui-cyan-400)}
+.opt-t{font-weight:700;font-size:16px}
+.opt-s{font-size:13.5px;color:var(--mut);margin-top:3px;line-height:1.45}
+.opt-p{font-size:13px;font-weight:600;margin-top:6px;color:var(--citui-cyan-300)}
+.opt-p.fee{color:color-mix(in srgb,var(--citui-warn) 80%,white)}
+.opt-body{display:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--ln);cursor:default}
+.opt.sel .opt-body{display:block}
+.v-b .opt.sel .opt-body{display:none}
+.v-b-detail{display:none;margin-top:12px;border:1.5px solid var(--citui-cyan-500);border-radius:14px;background:var(--card);padding:16px}
+.v-b-detail.on{display:block}
+.dname{font-size:21px;font-weight:800;overflow-wrap:anywhere}
+.ok{display:inline-flex;gap:4px;align-items:center;color:color-mix(in srgb,var(--citui-ok) 70%,white);font-weight:600;font-size:13.5px}
+.row{display:flex;gap:8px;margin-top:8px}
+.in{flex:1;min-width:0;padding:11px 12px;border:1px solid var(--ln);border-radius:10px;background:color-mix(in srgb,black 30%,var(--card));color:var(--citui-ink-inverse);font:inherit}
+.btn-d{padding:10px 14px;border:1px solid var(--ln);border-radius:10px;background:color-mix(in srgb,white 6%,var(--card));color:var(--citui-ink-inverse);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:12px;color:var(--mut)}
+.chip{border:1px dashed var(--ln);border-radius:var(--citui-radius-pill);padding:3px 9px;background:none;color:var(--mut);font:inherit;cursor:pointer}
+.msg{margin-top:10px;font-size:13.5px;line-height:1.5}
+.msg.err{color:color-mix(in srgb,var(--citui-bad) 70%,white)}
+.found{margin-top:10px;border-radius:12px;background:color-mix(in srgb,white 5%,var(--card));padding:12px 14px;font-size:13.5px;line-height:1.55}
+.found dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:6px 0 0}
+.found dt{color:var(--mut)}.found dd{margin:0}
+.lnk{border:0;padding:0;background:none;color:var(--citui-cyan-400);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+.subline{margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--card);font-size:13.5px;color:var(--mut)}
+.subline b{color:var(--citui-ink-inverse)}
+.cfg-foot{display:flex;justify-content:space-between;align-items:center;margin-top:20px;gap:12px}
+.cfg-next{border:0;border-radius:var(--citui-radius-pill);background:var(--citui-cyan-500);color:var(--citui-navy-950);font:inherit;font-weight:700;padding:12px 22px;cursor:pointer}
+.cfg-next:disabled{opacity:.4;cursor:not-allowed}
+.cfg-sum{font-size:13px;color:var(--mut)}
+
+/* ── light console / admin surfaces ───────────────────────────── */
+.lt{background:var(--citui-surface);min-height:640px;padding:22px}
+.lt h2{font-family:var(--citui-font-display);font-size:22px;margin:0 0 4px}
+.lt .sub{color:var(--citui-muted);font-size:14px;margin:0 0 16px}
+.card{background:var(--citui-white);border:1px solid var(--citui-line);border-radius:var(--citui-radius-sm);padding:18px;box-shadow:var(--citui-shadow-sm)}
+.card+.card{margin-top:14px}
+.grid2>.card{margin-top:0}
+.steps li>span:first-child{flex:none;display:inline-flex}
+.card h3{font-family:var(--citui-font-display);font-size:17px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@container (max-width:700px){.grid2{grid-template-columns:1fr}}
+.fld{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid var(--citui-line);font-size:14px}
+.fld:last-child{border-bottom:0}
+.fld input[type=number]{width:90px;padding:6px 8px;border:1px solid var(--citui-line-strong);border-radius:8px;font:inherit;text-align:right}
+.sw{appearance:none;width:40px;height:22px;border-radius:11px;background:var(--citui-line-strong);position:relative;cursor:pointer;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--citui-white);transition:left .15s}
+.sw:checked{background:var(--citui-cyan-500)}.sw:checked::after{left:21px}
+.pkgl{font-size:13.5px;line-height:1.7;color:var(--citui-ink)}
+.pkgl .m{color:var(--citui-muted)}
+.tag{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:var(--citui-radius-pill);background:var(--citui-surface-2);color:var(--citui-link-ink,var(--citui-navy-700))}
+.tag.new{background:color-mix(in srgb,var(--citui-cyan-500) 18%,white)}
+
+/* admin Webcím */
+.adm{display:grid;grid-template-columns:200px 1fr;min-height:640px}
+@container (max-width:700px){.adm{grid-template-columns:1fr}.adm-nav{display:none}}
+.adm-nav{background:var(--citui-navy-900);color:var(--citui-ink-inverse);padding:18px 12px;font-size:14px}
+.adm-nav div{padding:9px 10px;border-radius:10px;display:flex;gap:8px;align-items:center;opacity:.75}
+.adm-nav div.on{background:color-mix(in srgb,var(--citui-cyan-500) 22%,transparent);opacity:1;font-weight:600}
+.adm-main{padding:22px;background:var(--citui-surface)}
+.headline{font-family:var(--citui-font-display);font-size:20px;line-height:1.35;margin:0 0 6px}
+.phases{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:16px 0}
+.ph{border-radius:10px;padding:9px 10px;font-size:12.5px;font-weight:600;background:var(--citui-surface-2);color:var(--citui-muted);border-top:4px solid var(--citui-line-strong)}
+.ph.done{border-top-color:var(--citui-ok);color:var(--citui-ink)}
+.ph.run{border-top-color:var(--citui-cyan-500);color:var(--citui-ink);background:color-mix(in srgb,var(--citui-cyan-500) 10%,white)}
+.ph.late{border-top-color:var(--citui-warn)}
+@container (max-width:700px){.phases{grid-template-columns:1fr 1fr}}
+.wc-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:14px;align-items:start}
+@container (max-width:860px){.wc-grid{grid-template-columns:1fr}}
+.steps{list-style:none;margin:0;padding:0;font-size:14px}
+.steps li{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--citui-line);align-items:flex-start}
+.steps li:last-child{border-bottom:0}
+.steps .t{margin-left:auto;color:var(--citui-muted);font-size:12.5px;white-space:nowrap}
+.st-ok{color:var(--citui-ok)}.st-run{color:var(--citui-cyan-500)}.st-wait{color:var(--citui-line-strong)}.st-warn{color:var(--citui-warn)}
+.act{margin-top:14px;padding:16px;border-radius:var(--citui-radius-sm);border:1.5px solid var(--citui-cyan-500);background:color-mix(in srgb,var(--citui-cyan-500) 6%,white)}
+.act h4{margin:0 0 6px;font-size:16px;display:flex;gap:8px;align-items:center}
+.act p{margin:0 0 10px;font-size:14px;line-height:1.5}
+.btn{border:0;border-radius:var(--citui-radius-pill);background:var(--citui-navy-800);color:var(--citui-white);font:inherit;font-weight:600;padding:10px 18px;cursor:pointer}
+.btn.cy{background:var(--citui-cyan-500);color:var(--citui-navy-950)}
+.btn.gh{background:transparent;color:var(--citui-link-ink,var(--citui-navy-700));border:1px solid var(--citui-line-strong)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.f{display:block;margin:8px 0;font-size:13px;color:var(--citui-muted)}
+.f input,.f select,.f textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:10px 12px;border:1px solid var(--citui-line-strong);border-radius:10px;font:inherit;color:var(--citui-ink);background:var(--citui-white)}
+.hint{font-size:12.5px;color:var(--citui-muted);display:flex;gap:6px;align-items:flex-start;line-height:1.45;margin-top:8px}
+.thread{display:flex;flex-direction:column;gap:10px;max-height:460px;overflow:auto;padding-right:2px}
+.bub{border-radius:14px;padding:10px 12px;font-size:13.5px;line-height:1.5;max-width:92%}
+.bub small{display:block;color:var(--citui-muted);font-size:11.5px;margin-bottom:3px}
+.bub.us{background:var(--citui-surface-2);align-self:flex-start}
+.bub.me{background:color-mix(in srgb,var(--citui-cyan-500) 14%,white);align-self:flex-end}
+.bub.sys{background:none;border:1px dashed var(--citui-line-strong);align-self:center;font-size:12.5px;color:var(--citui-muted);text-align:center}
+.via{display:inline-flex;gap:4px;align-items:center;font-size:11px;color:var(--citui-muted)}
+.via svg{width:12px;height:12px}
+.compose{display:flex;gap:8px;margin-top:10px}
+.compose input{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--citui-line-strong);border-radius:10px;font:inherit}
+.code{font-family:ui-monospace,monospace;letter-spacing:.3em}
+.done-box{text-align:center;padding:26px 10px}
+.done-box .dname{color:var(--citui-ink);font-size:24px}
+
+/* mail */
+.mail-list{display:grid;grid-template-columns:260px 1fr;min-height:640px;background:var(--citui-white)}
+@container (max-width:700px){.mail-list{grid-template-columns:1fr}.mail-idx{display:none}}
+.mail-idx{border-right:1px solid var(--citui-line);font-size:13.5px}
+.mail-idx div{padding:12px 14px;border-bottom:1px solid var(--citui-line);cursor:pointer}
+.mail-idx div.on{background:var(--citui-surface-2)}
+.mail-idx small{display:block;color:var(--citui-muted)}
+.mail-view{padding:22px;font-size:14.5px;line-height:1.6}
+.mail-hdr{font-size:13px;color:var(--citui-muted);border-bottom:1px solid var(--citui-line);padding-bottom:10px;margin-bottom:14px}
+.mail-hdr b{color:var(--citui-ink)}
+.mail-view h3{font-family:var(--citui-font-display);font-size:19px;margin:0 0 8px}
+.mail-cta{display:inline-block;margin:6px 0 10px;background:var(--citui-cyan-500);color:var(--citui-navy-950);font-weight:700;padding:10px 18px;border-radius:var(--citui-radius-pill);text-decoration:none}
+.mail-nav{display:none;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+@container (max-width:700px){.mail-nav{display:flex}}
+.mbox{border-radius:12px;background:var(--citui-surface);padding:10px 14px;font-size:13.5px}
+.redact{background:var(--citui-ink);color:var(--citui-ink);border-radius:4px;padding:0 4px}
+</style>
+
+<div class="mk-bar">
+  <b>Meglévő domain bekötése — terv</b>
+  <div class="mk-grp"><span>Képernyő:</span>
+    <button class="mk-btn" data-scr="cfg" aria-pressed="true">1. Rendelés – cím</button>
+    <button class="mk-btn" data-scr="price" aria-pressed="false">2. Árazás (konzol)</button>
+    <button class="mk-btn" data-scr="adm" aria-pressed="false">3. Webcím (vevő-admin)</button>
+    <button class="mk-btn" data-scr="mail" aria-pressed="false">4. Levelek</button>
+  </div>
+  <div class="mk-grp" id="grp-var"><span>Elrendezés:</span>
+    <button class="mk-btn" data-var="a" aria-pressed="true">A) lista</button>
+    <button class="mk-btn" data-var="b" aria-pressed="false">B) 3 kártya</button>
+  </div>
+  <div class="mk-grp" id="grp-st" hidden><span>Állapot:</span>
+    <button class="mk-btn" data-st="dc" aria-pressed="false">Egy kattintás</button>
+    <button class="mk-btn" data-st="login" aria-pressed="true">Belépés kell</button>
+    <button class="mk-btn" data-st="work" aria-pressed="false">Beállítjuk</button>
+    <button class="mk-btn" data-st="ask" aria-pressed="false">Kérdésünk van</button>
+    <button class="mk-btn" data-st="verify" aria-pressed="false">Ellenőrzés</button>
+    <button class="mk-btn" data-st="live" aria-pressed="false">Kész</button>
+  </div>
+  <div class="mk-grp"><span>Méret:</span>
+    <button class="mk-btn" data-size="m" aria-pressed="false">Mobil 390px</button>
+    <button class="mk-btn" data-size="d" aria-pressed="true">Asztali</button>
+  </div>
+</div>
+
+<div class="mk-note" id="note"></div>
+
+<div class="mk-stage" id="stage">
+
+<!-- ════════ 1. CONFIGURATOR ADDRESS STEP ════════ -->
+<section class="scr on" id="scr-cfg"><div class="cfg">
+  <div class="cfg-top"><span>2. / 3 — Cím</span><span>Közepes csomag · 8 900 Ft/hó</span></div>
+  <h2>Milyen címen éljen a honlapja?</h2>
+  <p class="cfg-lead">Három lehetőség közül választhat. Később is átválthat a Webcím fülön.</p>
+
+  <div class="opts" id="opts">
+    <div class="opt sel" data-o="sub">
+      <div class="opt-h"><span class="radio"></span><div>
+        <div class="opt-t">Citoviso-s cím</div>
+        <div class="opt-s">Azonnal él, nincs vele teendő.</div>
+        <div class="opt-p">benne a csomagban</div>
+      </div></div>
+      <div class="opt-body" data-body="sub">
+        <div class="dname">panziosissi.citoviso.com</div>
+        <span class="ok"><svg class="i" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></svg>szabad</span>
+      </div>
+    </div>
+    <div class="opt" data-o="reg">
+      <div class="opt-h"><span class="radio"></span><div>
+        <div class="opt-t">Új saját .hu cím</div>
+        <div class="opt-s">Mi vesszük meg és állítjuk be az Ön nevére szóló címet.</div>
+        <div class="opt-p">benne a csomagban · 24 hónap hűség</div>
+      </div></div>
+      <div class="opt-body" data-body="reg">
+        <div class="opt-s">Ez a név szabad:</div>
+        <div class="dname">panziosissi.hu</div>
+        <span class="ok"><svg class="i" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></svg>szabad</span>
+        <div class="chips"><button class="lnk" type="button">Másik nevet szeretnék</button><button class="lnk" type="button">Feltételek</button></div>
+      </div>
+    </div>
+    <div class="opt" data-o="own">
+      <div class="opt-h"><span class="radio"></span><div>
+        <div class="opt-t">Van már domainem / honlapom — átkötném</div>
+        <div class="opt-s">A meglévő címére tesszük az új honlapot. A levelezése nem változik.</div>
+        <div class="opt-p" id="own-price">díjmentes · hűségidő nélkül</div>
+      </div></div>
+      <div class="opt-body" data-body="own"></div>
+    </div>
+  </div>
+  <div class="v-b-detail" id="bdetail"></div>
+
+  <div class="subline" id="subline">Az oldala ezen a címen érhető el: <b>panziosissi.citoviso.com</b></div>
+
+  <div class="cfg-foot">
+    <span class="cfg-sum">Havonta: <b id="sum">8 900 Ft</b></span>
+    <button class="cfg-next" id="next">Tovább</button>
+  </div>
+</div></section>
+
+<!-- template for the own-domain block (moved between list body and B detail) -->
+<template id="tpl-own">
+  <label class="opt-s" for="own-in">Melyik címen fut most a honlapja (vagy melyik domain az Öné)?</label>
+  <div class="row"><input class="in" id="own-in" placeholder="pelda.hu" autocomplete="off" aria-label="Meglévő domain"><button class="btn-d" id="own-chk" type="button">Ellenőrzés</button></div>
+  <div class="chips">Próba: <button class="chip" data-try="panziosissi.hu">panziosissi.hu</button><button class="chip" data-try="https://www.Balaton-Lak.com/">https://www.Balaton-Lak.com/</button><button class="chip" data-try="sissivendeghaz.hu">sissivendeghaz.hu</button><button class="chip" data-try="szabad-nev-2026.hu">szabad-nev-2026.hu</button><button class="chip" data-try="ékezetes.hu">ékezetes.hu</button></div>
+  <div id="own-out"></div>
+</template>
+
+<!-- ════════ 2. PRICING (operator console) ════════ -->
+<section class="scr" id="scr-price"><div class="lt">
+  <h2>Árazás · Magyarország</h2>
+  <p class="sub">Konzol → /pricing. A „Saját domain” panel mellé egy új panel kerül; a csomag-sorok előnézete mutatja, mit lát a vevő.</p>
+  <div class="grid2">
+    <div class="card">
+      <h3><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg>Saját domain <span class="tag">ma is</span></h3>
+      <div class="fld">Ingyen domain csomagban <input type="checkbox" class="sw" checked></div>
+      <div class="fld">Belépési küszöb (csomag havidíja legalább) <span><input type="number" value="6900"> Ft</span></div>
+      <div class="fld">Hűség saját domainnel <span><input type="number" value="24"> hó</span></div>
+      <div class="fld"><span class="m">Végződés-tábla változatlan (.hu, .com, .eu …)</span></div>
+    </div>
+    <div class="card">
+      <h3><svg class="i" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>Meglévő domain bekötése <span class="tag new">új</span></h3>
+      <div class="fld">Kínáljuk ezen a piacon <input type="checkbox" class="sw" id="p-on" checked></div>
+      <div class="fld">Havidíj <span><input type="number" id="p-fee" value="0" min="0" step="100"> Ft</span></div>
+      <div class="fld">Hűség <span><input type="number" id="p-com" value="0" min="0" max="36"> hó</span></div>
+      <div class="fld">Belépési küszöb <span><input type="number" id="p-min" value="0" min="0" step="100"> Ft</span></div>
+      <div class="hint"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.4v5l3.3 2"/></svg>Javaslat: 0 Ft, hűség nélkül. Nincs beszerzési költségünk, és aki hozza a saját címét, annak a régi honlapját váltjuk ki.</div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Előnézet: a vevő ezt látja a rendelés „Cím” lépésén</h3>
+    <div class="pkgl" id="p-prev"></div>
+  </div>
+</div></section>
+
+<!-- ════════ 3. TENANT ADMIN · WEBCÍM ════════ -->
+<section class="scr" id="scr-adm"><div class="adm">
+  <nav class="adm-nav">
+    <div>Áttekintés</div><div>Szövegek</div><div>Képek</div><div>Modulok</div>
+    <div class="on"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg>Webcím</div><div>Fiók</div>
+  </nav>
+  <div class="adm-main" id="adm-main"></div>
+</div></section>
+
+<!-- ════════ 4. MAILS ════════ -->
+<section class="scr" id="scr-mail"><div class="mail-list">
+  <div class="mail-idx" id="mail-idx"></div>
+  <div class="mail-view"><div class="mail-nav" id="mail-nav"></div><div id="mail-view"></div></div>
+</div></section>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+  // ── real rule, mirrored from src/domains.ts normalizeCustomDomain ──
+  function normalize(input){
+    var raw=String(input||"").trim().toLowerCase().replace(/^[a-z]+:\/\//,"").replace(/^www\./,"").replace(/[/?#].*$/,"").replace(/\.$/,"");
+    if(!raw)return{ok:false,reason:"Adjon meg egy domain nevet"};
+    if(raw.length>253)return{ok:false,reason:"Túl hosszú domain név"};
+    var labels=raw.split(".");
+    if(labels.length<2)return{ok:false,reason:"Végződés is kell, például: pelda.hu"};
+    for(var i=0;i<labels.length;i++){var l=labels[i];
+      if(!l)return{ok:false,reason:"Hibás domain név (üres rész a pontok között)"};
+      if(l.length>63)return{ok:false,reason:"Túl hosszú rész a domain névben"};
+      if(!/^[a-z0-9-]+$/.test(l)||l[0]==="-"||l[l.length-1]==="-")return{ok:false,reason:"Csak angol betű, szám és kötőjel használható"};}
+    if(!/^[a-z]{2,}$/.test(labels[labels.length-1]))return{ok:false,reason:"Hibás végződés (például: .hu, .com)"};
+    return{ok:true,domain:raw};
+  }
+  // ── simulated lookup (in the real flow: NS + MX + RDAP/whois, server side) ──
+  var LOOK={
+    "panziosissi.hu":{reg:true,dns:"Rackhost",dc:false,mx:"Rackhost levelezés",site:"van (WordPress)"},
+    "balaton-lak.com":{reg:true,dns:"GoDaddy",dc:true,mx:"Google Workspace",site:"van"},
+    "sissivendeghaz.hu":{reg:true,dns:"ismeretlen szolgáltató (ns1.sajatszerver.hu)",dc:false,mx:"nincs",site:"nincs"}
+  };
+  function lookup(d){ if(LOOK[d])return LOOK[d]; return {reg:false}; }
+
+  var $=function(s,r){return(r||document).querySelector(s)}, $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+  var I={check:'<svg class="i" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></svg>',
+    clock:'<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="M12 7.4v5l3.3 2"/></svg>',
+    lock:'<svg class="i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+    shield:'<svg class="i" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.4-8 9-4.6-.6-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>',
+    mail:'<svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3 8 9 6 9-6"/></svg>',
+    alert:'<svg class="i" viewBox="0 0 24 24"><path d="M12 3 2.5 20h19z"/><path d="M12 10v4"/></svg>',
+    link:'<svg class="i" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>',
+    send:'<svg class="i" viewBox="0 0 24 24"><path d="M21 3 10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5z"/></svg>',
+    dot:'<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/></svg>',
+    user:'<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c.9-3.6 3.6-5.5 7-5.5s6.1 1.9 7 5.5"/></svg>'};
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+
+  // ═════ mock chrome ═════
+  var NOTES={
+    cfg:"<b>Mit dönt el:</b> a három opció a rendelés Cím lépésén. <b>A)</b> egy lista, a kiválasztott sor kinyílik (mobilon természetes). <b>B)</b> három kártya egymás mellett, a részlet alattuk. A harmadik opcióban írja be a címet: a gép a valódi szabállyal tisztítja (https, www, perjel le), megnézi, kié a név, ki kezeli a DNS-ét, és hogy ott van-e levelezés. Szabad névnél nem enged „átkötni” — felajánlja, hogy vegyük meg. A mai felületen ez a lépés egyetlen „Saját cím” kártya pipával.",
+    price:"<b>Mit dönt el:</b> mennyibe kerüljön a meglévő domain bekötése. A javaslat: <b>0 Ft, hűség nélkül</b> — nincs beszerzési költség, a 24 hónapos hűséget a mi vételünk indokolta. Az értékek átírhatók, az előnézet azonnal követi.",
+    adm:"<b>Mit dönt el:</b> a vevő a fizetés után a Webcím fülön látja az átkötést, és itt van a kérdez-felelek szál is (ugyanez e-mailben is megy). Az állapotok fent válthatók. A hozzáférés sorrendje gépi: (1) ha a szolgáltató ismeri a Domain Connect szabványt, egy jóváhagyó kattintás; (2) különben a szolgáltatói belépést itt, titkosított mezőben adja meg — e-mailben jelszót sosem kérünk; (3) tartalék: a domaint átvesszük a mi regisztrátorunkhoz. A beállítást a digitális kolléga végzi Chrome-ban; csak az A-rekordokat (@, www) írja át, a levelezést (MX) nem érinti.",
+    mail:"<b>Mit dönt el:</b> a szál e-mailes oldala, külön feladóról (<b>domain@citoviso.com</b> — a postafiók létrehozása külön engedély). Minden levél a Webcím fülre visz, a válasz bármelyik oldalon beírható. Ha a vevő mégis jelszót küld e-mailben, a gép kitakarja, nem használja, és a felületre kéri."
+  };
+  var cur={scr:"cfg",v:"a",st:"login",size:"d"};
+  function press(group,attr,val){$$("[data-"+attr+"]").forEach(function(b){b.setAttribute("aria-pressed",b.getAttribute("data-"+attr)===val?"true":"false")})}
+  function paintChrome(){
+    $$(".scr").forEach(function(s){s.classList.toggle("on",s.id==="scr-"+cur.scr)});
+    press(0,"scr",cur.scr);press(0,"var",cur.v);press(0,"st",cur.st);press(0,"size",cur.size);
+    $("#grp-var").hidden=cur.scr!=="cfg";$("#grp-st").hidden=cur.scr!=="adm";
+    $("#stage").classList.toggle("is-mobile",cur.size==="m");
+    $("#note").innerHTML=NOTES[cur.scr];
+  }
+  document.addEventListener("click",function(e){
+    var b=e.target.closest(".mk-btn");if(!b)return;
+    if(b.dataset.scr)cur.scr=b.dataset.scr;
+    if(b.dataset.var){cur.v=b.dataset.var;paintOpts()}
+    if(b.dataset.st){cur.st=b.dataset.st;paintAdm()}
+    if(b.dataset.size)cur.size=b.dataset.size;
+    paintChrome();
+  });
+
+  // ═════ 1. configurator ═════
+  var sel="sub", ownState=null; // ownState: {domain, info} after a check
+  var BASE=8900;
+  function fmt(n){return String(n).replace(/\B(?=(\d{3})+(?!\d))/g," ")+" Ft"}
+  function ownHost(){
+    var holder=cur.v==="a"?$('[data-body="own"]'):$("#bdetail");
+    return holder;
+  }
+  function mountOwn(){
+    var h=ownHost();
+    if(h.querySelector("#own-in")){paintOwnOut();return} // already here: keep what the buyer typed
+    $$('[data-body="own"],#bdetail').forEach(function(x){x.innerHTML=""});
+    h.appendChild(document.importNode($("#tpl-own").content,true));
+    if(ownState&&ownState.raw)$("#own-in").value=ownState.raw;
+    paintOwnOut();
+  }
+  function paintOpts(){
+    $("#opts").classList.toggle("v-b",cur.v==="b");
+    $$(".opt").forEach(function(o){o.classList.toggle("sel",o.dataset.o===sel)});
+    var bd=$("#bdetail");bd.classList.toggle("on",cur.v==="b");
+    if(cur.v==="b"){
+      var src=$('[data-body="'+sel+'"]');
+      if(sel==="own"){mountOwn()}else{bd.innerHTML=src.innerHTML}
+    }else{ if(sel==="own")mountOwn(); }
+    var sl=$("#subline");
+    if(sel==="sub")sl.innerHTML="Az oldala ezen a címen érhető el: <b>panziosissi.citoviso.com</b>";
+    else if(sel==="reg")sl.innerHTML="Mindig megmarad a citoviso-s cím is: <b>panziosissi.citoviso.com</b> — a saját címre irányít.";
+    else sl.innerHTML="Amíg az átkötés tart, az új honlap a <b>panziosissi.citoviso.com</b> címen már él. A régi honlapja addig változatlanul megy, és az átkötés pillanatában cserélődik.";
+    $("#sum").textContent=fmt(BASE);
+    $("#next").disabled=sel==="own"&&!(ownState&&ownState.info&&ownState.info.reg);
+  }
+  function paintOwnOut(){
+    var out=$("#own-out");if(!out)return;
+    if(!ownState){out.innerHTML="";return}
+    if(ownState.err){out.innerHTML='<div class="msg err">'+esc(ownState.err)+'</div>';return}
+    if(ownState.busy){out.innerHTML='<div class="msg">Megnézzük, kié a név és ki kezeli…</div>';return}
+    var d=ownState.domain,inf=ownState.info;
+    if(!inf.reg){
+      out.innerHTML='<div class="found"><b>'+esc(d)+'</b> még senkié — ezt nem tudjuk átkötni, mert nincs kitől.<br>Megvegyük Önnek? <button class="lnk" id="to-reg" type="button">Új saját cím ezzel a névvel</button></div>';
+      return;
+    }
+    var how=inf.dc?"Egy jóváhagyó kattintás a szolgáltatójánál (fizetés után kérjük).":
+      "Fizetés után a Webcím fülön megadja a szolgáltatói belépését, a többit mi intézzük.";
+    out.innerHTML='<div class="found"><span class="ok">'+I.check+'Megtaláltuk</span><dl>'+
+      '<dt>Cím</dt><dd><b>'+esc(d)+'</b></dd>'+
+      '<dt>Kezeli</dt><dd>'+esc(inf.dns)+'</dd>'+
+      '<dt>Levelezés</dt><dd>'+esc(inf.mx)+(inf.mx!=="nincs"?" — nem nyúlunk hozzá":"")+'</dd>'+
+      '<dt>Mostani honlap</dt><dd>'+esc(inf.site)+(inf.site!=="nincs"?" — az új honlap váltja":"")+'</dd>'+
+      '<dt>Önnek</dt><dd>'+how+'</dd></dl></div>';
+  }
+  function runCheck(raw){
+    var n=normalize(raw);
+    if(!n.ok){ownState={raw:raw,err:n.reason};paintOwnOut();paintOpts();return}
+    ownState={raw:n.domain,domain:n.domain,busy:true};
+    var inp=$("#own-in");if(inp)inp.value=n.domain; // show what normalization did
+    paintOwnOut();paintOpts();
+    setTimeout(function(){ownState={raw:n.domain,domain:n.domain,info:lookup(n.domain)};paintOwnOut();paintOpts()},650);
+  }
+  document.addEventListener("click",function(e){
+    var o=e.target.closest(".opt");
+    if(o&&!e.target.closest(".opt-body")){sel=o.dataset.o;paintOpts();return}
+    if(e.target.closest("#own-chk")){runCheck($("#own-in").value);return}
+    var t=e.target.closest("[data-try]");if(t){$("#own-in").value=t.dataset.try;runCheck(t.dataset.try);return}
+    if(e.target.closest("#to-reg")){sel="reg";var nm=ownState.domain;paintOpts();$$('[data-body="reg"] .dname,#bdetail .dname').forEach(function(x){x.textContent=nm});return}
+    if(e.target.closest("#next")){var b=$("#next");b.textContent="Tovább a számlázási adatokhoz ✓ (a mockban itt vége)";setTimeout(function(){b.textContent="Tovább"},1600)}
+  });
+  document.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.id==="own-in")runCheck(e.target.value)});
+  document.addEventListener("input",function(e){if(e.target.id==="own-in"&&ownState&&!ownState.busy){ownState=null;paintOwnOut();$("#next").disabled=true}});
+
+  // ═════ 2. pricing preview ═════
+  function paintPrice(){
+    var on=$("#p-on").checked,fee=+$("#p-fee").value||0,com=+$("#p-com").value||0,min=+$("#p-min").value||0;
+    var own=!on?'<span class="m">nem jelenik meg</span>':
+      (fee?"+"+fmt(fee)+"/hó":"díjmentes")+" · "+(com?com+" hónap hűség":"hűségidő nélkül")+(min?' <span class="m">(csak '+fmt(min)+'/hó feletti csomagnál)</span>':"");
+    $("#p-prev").innerHTML=
+      "① <b>Citoviso-s cím</b> — benne a csomagban<br>"+
+      "② <b>Új saját .hu cím</b> — benne a csomagban · 24 hónap hűség <span class=\"m\">(a meglévő Saját domain panelből)</span><br>"+
+      "③ <b>Van már domainem / honlapom — átkötném</b> — "+own;
+  }
+  document.addEventListener("input",function(e){if(e.target.closest("#scr-price"))paintPrice()});
+  document.addEventListener("change",function(e){if(e.target.closest("#scr-price"))paintPrice()});
+
+  // ═════ 3. admin Webcím ═════
+  var thread=[
+    {w:"sys",t:"Megrendelés: panziosissi.hu átkötése · 12-01 10:12"},
+    {w:"us",via:"felület + e-mail",t:"Jó napot! Én viszem végig a panziosissi.hu átkötését. A címét a Rackhost kezeli; ehhez a Rackhost-belépésére lesz szükségem. Kérem, a „Rackhost-belépés” biztonságos mezőben adja meg — e-mailben ne küldje."}
+  ];
+  var askAdded=false, loginGiven=false, codeGiven=false;
+  var ST={
+    dc:{ph:["done","run","",""],head:"A panziosissi.hu a GoDaddy-nél van — egy kattintással jóváhagyhatja az átkötést.",steps:[["ok","Megrendelés","12-01 10:12"],["ok","Felismertük: GoDaddy, Domain Connect","12-01 10:12"],["run","Az Ön jóváhagyása a GoDaddy oldalán",""],["wait","A cím a honlapjára mutat",""],["wait","Biztonsági tanúsítvány",""],["wait","A honlap az új címen",""]]},
+    login:{ph:["done","run","",""],head:"A panziosissi.hu átkötéséhez a Rackhost-belépésére van szükségünk — utána mindent mi intézünk.",steps:[["ok","Megrendelés","12-01 10:12"],["ok","Felismertük: Rackhost kezeli, levelezés is ott","12-01 10:12"],["run","Hozzáférés a Rackhosthoz",""],["wait","Beállítás (csak a honlap címe, a levelezés marad)",""],["wait","A cím a honlapjára mutat",""],["wait","Biztonsági tanúsítvány",""],["wait","A honlap az új címen",""]]},
+    work:{ph:["done","done","run",""],head:"Munkatársunk most állítja be a panziosissi.hu-t. Önnek nincs teendője.",steps:[["ok","Megrendelés","12-01 10:12"],["ok","Felismertük: Rackhost kezeli, levelezés is ott","12-01 10:12"],["ok","Hozzáférés megadva","12-01 10:31"],["run","Beállítás (csak a honlap címe, a levelezés marad)",""],["wait","A cím a honlapjára mutat",""],["wait","Biztonsági tanúsítvány",""],["wait","A honlap az új címen",""]]},
+    ask:{ph:["done","done","late",""],head:"Egy kérdésünk van, utána folytatjuk: a Rackhost egy belépési kódot küldött Önnek.",steps:[["ok","Megrendelés","12-01 10:12"],["ok","Felismertük: Rackhost kezeli, levelezés is ott","12-01 10:12"],["ok","Hozzáférés megadva","12-01 10:31"],["warn","Beállítás — az Ön válaszára várunk",""],["wait","A cím a honlapjára mutat",""],["wait","Biztonsági tanúsítvány",""],["wait","A honlap az új címen",""]]},
+    verify:{ph:["done","done","done","run"],head:"Beállítottuk. Most ellenőrizzük, és kérjük a lakatot. Várhatóan ma 13:00-ig él az új címen.",steps:[["ok","Megrendelés","12-01 10:12"],["ok","Felismertük: Rackhost kezeli, levelezés is ott","12-01 10:12"],["ok","Hozzáférés megadva","12-01 10:31"],["ok","Beállítás kész — a belépését töröltük","12-01 10:48"],["run","A cím a honlapjára mutat (a világ DNS-ei frissülnek)",""],["wait","Biztonsági tanúsítvány",""],["wait","A honlap az új címen",""]]},
+    live:{ph:["done","done","done","done"]}
+  };
+  function phases(p){var n=["Felismerés","Hozzáférés","Beállítás","Élesítés"];return '<div class="phases">'+n.map(function(x,i){return '<div class="ph '+(p[i]||"")+'">'+x+'</div>'}).join("")+'</div>'}
+  function stepIcon(s){return s==="ok"?'<span class="st-ok">'+I.check+'</span>':s==="run"?'<span class="st-run">'+I.clock+'</span>':s==="warn"?'<span class="st-warn">'+I.alert+'</span>':'<span class="st-wait">'+I.dot+'</span>'}
+  function actionBox(){
+    if(cur.st==="dc")return '<div class="act"><h4>'+I.link+'Egy kattintás</h4><p>A GoDaddy oldalán megjelenik, pontosan mit állítunk be (a honlap címét; a levelezése marad). Ott jóváhagyja, és kész.</p><button class="btn cy" id="dc-go">Jóváhagyás a GoDaddy-nél</button><div class="hint">'+I.lock+'Ehhez nem adja meg nekünk a jelszavát: a GoDaddy-be Ön lép be.</div></div>';
+    if(cur.st==="login"){
+      if(loginGiven)return '<div class="act"><h4>'+I.check+'Megkaptuk</h4><p>Köszönjük. Munkatársunk perceken belül nekiáll; ha kérdése lesz, itt és e-mailben jelez.</p></div>';
+      return '<div class="act"><h4>'+I.lock+'Rackhost-belépés</h4><p>Ugyanaz a felhasználónév és jelszó, amivel a rackhost.hu ügyfélkapujába belép.</p>'+
+      '<label class="f">Felhasználónév vagy e-mail<input id="lg-u" autocomplete="off" value=""></label>'+
+      '<label class="f">Jelszó<input id="lg-p" type="password" autocomplete="new-password"></label>'+
+      '<button class="btn cy" id="lg-go" disabled>Átadom a beállításhoz</button>'+
+      '<div class="hint">'+I.shield+'Titkosítva tároljuk, csak a beállítást végző munkatársunk látja, és a beállítás végén töröljük. A Rackhost-fiókjában ezután jelszót cserélhet.</div>'+
+      '<div class="hint">'+I.user+'<span>Nem szeretné megadni? <button class="lnk" style="color:var(--citui-link-ink,var(--citui-navy-700))" id="lg-alt" type="button">Inkább átadom a domaint a Citoviso-nak</button> — ekkor a név gondozását mi vesszük át (.hu-nál egy aláírt nyilatkozattal), és Önnek akkor sem kell belépést adnia.</span></div></div>';
+    }
+    if(cur.st==="work")return '<div class="act"><h4>'+I.clock+'Dolgozunk rajta</h4><p>Csak a honlap címét állítjuk át (a „@” és a „www” bejegyzést). A levelezéséhez és a többi beállításhoz nem nyúlunk. Amint kész, e-mailben szólunk.</p></div>';
+    if(cur.st==="ask"){
+      if(codeGiven)return '<div class="act"><h4>'+I.check+'Köszönjük, folytatjuk</h4><p>A kódot továbbítottuk. Önnek nincs több teendője.</p></div>';
+      return '<div class="act"><h4>'+I.alert+'A Rackhost kódot küldött Önnek</h4><p>A belépéskor a Rackhost egy 6 jegyű kódot küldött SMS-ben a +36 30 … 31 számra. Írja be ide; 10 percig érvényes.</p><label class="f">Kód<input id="cd" class="code" inputmode="numeric" autocomplete="one-time-code" placeholder="______"></label><button class="btn cy" id="cd-go" disabled>Elküldöm</button></div>';
+    }
+    if(cur.st==="verify")return '<div class="act"><h4>'+I.shield+'Ellenőrizzük</h4><p>A változás néhány perc–pár óra alatt ér el mindenhova. Amíg nem kész, a régi honlapja megy tovább, az új pedig a <b>panziosissi.citoviso.com</b> címen él.</p></div>';
+    return "";
+  }
+  function paintThread(){
+    var t=thread.slice();
+    if(cur.st==="ask"||askAdded){t.push({w:"us",via:"felület + e-mail",t:"A Rackhost belépéskor kódot kér, amit SMS-ben küldött Önnek. Kérem, írja be a „Kód” mezőbe (10 percig érvényes)."})}
+    return t.map(function(m){
+      if(m.w==="sys")return '<div class="bub sys">'+esc(m.t)+'</div>';
+      return '<div class="bub '+m.w+'"><small>'+(m.w==="us"?"Citoviso · domain-ügyintéző":"Ön")+' · <span class="via">'+I.mail+esc(m.via||"felület")+'</span></small>'+esc(m.t)+'</div>';
+    }).join("");
+  }
+  function paintAdm(){
+    var root=$("#adm-main");
+    if(cur.st==="live"){
+      root.innerHTML='<p class="headline">Készen vagyunk.</p>'+phases(ST.live.ph)+'<div class="card done-box"><div class="sub">A honlapja mostantól itt érhető el:</div><div class="dname">panziosissi.hu</div><p class="sub" style="margin-top:12px">A régi honlap helyén már az új fut. A levelezése változatlan. A <b>panziosissi.citoviso.com</b> is megmarad, és ide irányít.<br>A Rackhost-belépését 12-01 10:48-kor töröltük.</p></div>';
+      return;
+    }
+    var s=ST[cur.st];
+    root.innerHTML='<p class="headline">'+s.head+'</p><p class="sub">Webcím · panziosissi.hu (meglévő cím átkötése)</p>'+phases(s.ph)+
+      '<div class="wc-grid"><div><div class="card"><h3>Lépések</h3><ul class="steps">'+s.steps.map(function(x){return '<li>'+stepIcon(x[0])+'<span>'+x[1]+'</span><span class="t">'+x[2]+'</span></li>'}).join("")+'</ul></div>'+actionBox()+'</div>'+
+      '<div class="card"><h3>'+I.mail+'Kérdés-válasz</h3><div class="thread" id="thr">'+paintThread()+'</div>'+
+      '<div class="compose"><input id="cm" placeholder="Írjon nekünk…" aria-label="Üzenet"><button class="btn" id="cm-go">'+I.send+'</button></div>'+
+      '<div class="hint">'+I.mail+'Ugyanez a szál e-mailben is megy (domain@citoviso.com); bármelyik helyen válaszolhat.</div></div></div>';
+  }
+  function maybePw(txt){return /jelsz|password|pw[:=]/i.test(txt)}
+  document.addEventListener("input",function(e){
+    if(e.target.id==="lg-u"||e.target.id==="lg-p")$("#lg-go").disabled=!($("#lg-u").value.trim()&&$("#lg-p").value);
+    if(e.target.id==="cd"){e.target.value=e.target.value.replace(/\D/g,"").slice(0,6);$("#cd-go").disabled=e.target.value.length!==6}
+  });
+  document.addEventListener("click",function(e){
+    if(e.target.closest("#lg-go")){loginGiven=true;thread.push({w:"sys",t:"Belépés megadva (titkosítva) · 10:31"});thread.push({w:"us",via:"felület + e-mail",t:"Köszönöm, megkaptam. Nekiállok; csak a honlap címét állítom át, a levelezéséhez nem nyúlok."});paintAdm();return}
+    if(e.target.closest("#lg-alt")){thread.push({w:"me",via:"felület",t:"Inkább átadom a domaint."});thread.push({w:"us",via:"felület + e-mail",t:"Rendben. A .hu név átvételéhez egy nyilatkozatot kell aláírnia; elküldtem e-mailben, egy kattintással jóváhagyható. A többit mi intézzük."});paintAdm();return}
+    if(e.target.closest("#dc-go")){var b=e.target.closest("#dc-go");b.disabled=true;b.textContent="GoDaddy… (szimulált)";setTimeout(function(){cur.st="verify";paintChrome();paintAdm()},900);return}
+    if(e.target.closest("#cd-go")){codeGiven=true;askAdded=true;thread.push({w:"sys",t:"Kód továbbítva · 10:44"});paintAdm();return}
+    if(e.target.closest("#cm-go")){var v=$("#cm").value.trim();if(!v)return;
+      if(maybePw(v)){thread.push({w:"me",via:"felület",t:v.replace(/(jelsz[óo]\w*\s*[:=]?\s*)(\S+)/i,"$1••••••")});thread.push({w:"us",via:"felület + e-mail",t:"Úgy tűnik, jelszót írt üzenetbe — kitakartuk, és nem használjuk. Kérem, a „Rackhost-belépés” biztonságos mezőben adja meg."})}
+      else{thread.push({w:"me",via:"felület",t:v});thread.push({w:"us",via:"felület + e-mail",t:"Köszönöm, megkaptam — munkatársunk hamarosan válaszol (a mockban itt nincs valódi válasz)."})}
+      paintAdm();var th=$("#thr");if(th)th.scrollTop=th.scrollHeight;}
+  });
+  document.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.id==="cm")$("#cm-go").click()});
+
+  // ═════ 4. mails ═════
+  var MAILS=[
+    {s:"Megkaptuk: a panziosissi.hu átkötése",d:"12-01 10:12",b:'<h3>Elkezdtük a panziosissi.hu átkötését</h3><p>Kedves Sissi Panzió!</p><p>Megnéztük a címét: a <b>Rackhost</b> kezeli, és ott fut a levelezése is. A levelezéséhez nem nyúlunk, csak a honlap címét állítjuk át az új honlapjára.</p><p>Ehhez a Rackhost-belépésére van szükségünk. <b>Kérjük, ne e-mailben küldje</b> — a Webcím fülön egy biztonságos mezőben adhatja meg:</p><a class="mail-cta" href="#">Belépés megadása</a><p>Amíg az átkötés tart, az új honlapja a panziosissi.citoviso.com címen már él, a régi pedig változatlanul megy.</p><p>Kérdése van? Válaszoljon erre a levélre, vagy írjon a Webcím fülön.<br>Citoviso · domain-ügyintéző</p>'},
+    {s:"Re: Megkaptuk… (az Ön válasza)",d:"12-01 10:20",b:'<h3>Jelszót küldött e-mailben</h3><div class="mbox"><b>Ön írta:</b> „Felhasználó: sissi@…, jelszó: <span class="redact">xxxxxxxxxx</span>”</div><p style="margin-top:12px">A gép a levelet a kitakart változatban rögzíti, a jelszót nem használja, és ezt válaszolja:</p><p><i>„Köszönjük! Biztonsági okból a levélben küldött jelszót nem használjuk, és töröltük. Kérjük, a Webcím fülön adja meg — ott titkosítva marad. Javasoljuk, hogy a Rackhostnál most cseréljen jelszót.”</i></p><a class="mail-cta" href="#">Belépés megadása</a>'},
+    {s:"Egy kérdésünk van a panziosissi.hu-hoz",d:"12-01 10:41",b:'<h3>A Rackhost kódot küldött Önnek</h3><p>A belépéskor a Rackhost egy 6 jegyű kódot küldött SMS-ben a +36 30 … 31 számra. Kérjük, írja be a Webcím fülön (10 percig érvényes), vagy válaszoljon a kóddal erre a levélre.</p><a class="mail-cta" href="#">Kód beírása</a><p>Citoviso · domain-ügyintéző</p>'},
+    {s:"Kész: a honlapja a panziosissi.hu címen él",d:"12-01 12:52",b:'<h3>Készen vagyunk</h3><p>A honlapja mostantól a <b>panziosissi.hu</b> címen érhető el, biztonságos (lakatos) kapcsolattal. A levelezése változatlan.</p><p>A Rackhost-belépését töröltük. Ha szeretné, most jelszót cserélhet a Rackhostnál — nekünk már nincs rá szükségünk.</p><a class="mail-cta" href="#">Megnézem</a><p>Citoviso · domain-ügyintéző</p>'}
+  ];
+  var mi=0;
+  function paintMail(){
+    $("#mail-idx").innerHTML=MAILS.map(function(m,i){return '<div data-mi="'+i+'" class="'+(i===mi?"on":"")+'"><b>'+esc(m.s)+'</b><small>'+m.d+'</small></div>'}).join("");
+    $("#mail-nav").innerHTML=MAILS.map(function(m,i){return '<button class="btn '+(i===mi?"cy":"gh")+'" data-mi="'+i+'">'+(i+1)+'</button>'}).join("");
+    var m=MAILS[mi];
+    $("#mail-view").innerHTML='<div class="mail-hdr">Feladó: <b>Citoviso domain-ügyintéző &lt;domain@citoviso.com&gt;</b><br>Tárgy: <b>'+esc(m.s)+'</b> · '+m.d+'</div>'+m.b;
+  }
+  document.addEventListener("click",function(e){var x=e.target.closest("[data-mi]");if(x){mi=+x.dataset.mi;paintMail()}if(e.target.closest(".mail-cta")){e.preventDefault();cur.scr="adm";paintChrome()}});
+
+  // boot — phones start in mobile mode (§2b)
+  if(window.innerWidth<600)cur.size="m";
+  paintOpts();paintPrice();paintAdm();paintMail();paintChrome();
+})();
+</script>
+
+</body></html>

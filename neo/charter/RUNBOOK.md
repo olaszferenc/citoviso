@@ -115,3 +115,26 @@ A végén: hány lead, hány generálás, mi akadt el, mit tanultam ma.
   a fonalat, nem emlékezetből.
 - Képernyőképet csak akkor készíts és olvass be, ha a döntéshez kell; a lap szerkezetét
   inkább szöveges pillanatképből olvasd (az olcsóbb).
+
+## 11. Domain-ügyintézés — meglévő domain átkötése (ADR-XXXX, tulaj 2026-12-01)
+
+Állandó feladat, a relé (`scripts/domain-desk-relay.mts`, 2 perc) adja: jegy a `~/neo/beerkezo/domain-<domain>-<id8>.md`
+fájlban + jelzés a sessionödbe. A vevő a saját, meglévő domainjét köti az új honlapjára; te viszed végig.
+
+1. Nyisd meg a szálat a konzolon: `https://admin.citoviso.com/domain-desk/<id>` (a saját fiókoddal, a saját Chrome-odban).
+   Olvasd el a szálat és a Felismerés dobozt (ki kezeli, hol a levelezés, van-e régi honlap, a szerverünk címe).
+2. **Belépés van:** „Belépés megnyitása” → lépj be a szolgáltató ügyfélfelületére (tiszta fülön), a domain DNS-beállításainál:
+   - a `@` (gyökér) és a `www` **A-rekordja** = a szerverünk címe (a konzol mutatja); ha van `AAAA` ezeken, töröld;
+   - ha a `www` CNAME, írd át A-rekordra ugyanígy;
+   - **az MX-et, a TXT-ket (SPF, DKIM, ellenőrző kódok) és minden más rekordot NE érintsd** — a vevő levelezése ezeken él;
+   - mentés után a konzolon **„Beállítva — ellenőrzés indulhat”**. Ez TÖRLI a belépést; a gép méri a DNS-t és a tanúsítványt,
+     és magától élesít (e-mail a vevőnek).
+3. **A szolgáltató kódot kér** (SMS, e-mail, 2FA): írj a vevőnek a konzolon a **„Küldés kérdésként”** gombbal, a vevő nyelvén
+   („A … kódot küldött Önnek, kérem írja be a Kód mezőbe”). A kód a konzolon a „Belépés megnyitása” alatt jelenik meg.
+4. **Nem találod a DNS-t / a domain másik szolgáltatónál van / nincs jogosultság:** kérdezz a vevőtől ugyanígy, röviden.
+5. **A vevő átadja a domaint** (nem ad belépést): írd meg neki a teendőt (a `.hu`-nál az átadási nyilatkozat), és jelezd a
+   koordinátornak — ez a regisztrátor-oldali átvétel, amit nem te indítasz.
+6. **Nem megy:** „Lezárás” csak a koordinátor szavára.
+
+⛔ A belépést, a jelszót, a kódot SOHA ne írd fájlba, naplóba, jelentésbe, üzenetbe vagy képernyőképre. A belépés megnyitását a
+szál naplózza. A jelentésedbe csak annyi kerül: „<domain>: beállítva / kérdeztem / elakadt (miért)”.

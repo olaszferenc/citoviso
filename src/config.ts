@@ -545,6 +545,18 @@ export const config = {
     hufPerEur: Number(env("DOMAIN_HUF_PER_EUR", "0")) || 0,
     /** Public IPv4 a megvett domain apex A-rekordja mögé (a kiszolgáló szerver). */
     serverIp: env("DOMAIN_TARGET_IP"),
+    /**
+     * ADR-XXXX (meglévő domain bekötése): the desk's own sender address. A verified ALIAS of the
+     * platform SMTP account (Zoho, citoviso.com) — until the alias exists this stays empty and the
+     * desk letters go from the platform sender (support address), never failing at SMTP.
+     */
+    deskEmail: env("DOMAIN_DESK_EMAIL"),
+    /** 32-byte key (base64 or hex) sealing the provider login at rest (secretBox.ts). Empty =
+     *  the login form refuses (fail-closed) and the house is alerted; nothing is stored in clear. */
+    credKey: env("DOMAIN_CRED_KEY"),
+    /** Comma list of DNS providers (Domain Connect host) where OUR template is live — only those
+     *  get the one-click path. Empty by default: no provider has it, so it is never offered. */
+    domainConnectLive: env("DOMAIN_CONNECT_PROVIDERS"),
   },
 } as const;
 

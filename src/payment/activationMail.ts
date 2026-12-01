@@ -42,6 +42,14 @@ export async function ownerDomainState(tenantId: string, orderIntentId?: string 
     .orderBy("created_at", "desc")
     .executeTakeFirst();
   if (running) return { domain: running.domain, live: false };
+  // ADR-XXXX: an existing domain being connected (the thread opens right after activation).
+  const connecting = await db
+    .selectFrom("domain_connection")
+    .select("domain")
+    .where("tenant_id", "=", tenantId)
+    .where("status", "not in", ["live", "cancelled"])
+    .executeTakeFirst();
+  if (connecting) return { domain: connecting.domain, live: false, connect: true };
   if (!orderIntentId) return null;
   const oi = await db
     .selectFrom("order_intent")
@@ -51,6 +59,7 @@ export async function ownerDomainState(tenantId: string, orderIntentId?: string 
   if (oi?.domain_type === "citoviso_registered" && oi.domain_name && site?.custom_domain_status !== "failed") {
     return { domain: oi.domain_name, live: false };
   }
+  if (oi?.domain_type === "own" && oi.domain_name) return { domain: oi.domain_name, live: false, connect: true };
   return null;
 }
 

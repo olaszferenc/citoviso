@@ -2378,6 +2378,12 @@ fi
 # döntést (ki kap értesítést és hányszor) tényleg megméri. MINDIG fut: a modul
 # lényege egy TILTÁS (a gép nem kattint a megerősítő linkre), és egy tiltás akkor ér
 # valamit, ha minden commitnál ellenőrizzük.
+# Meglévő domain bekötése (az ADR-0020 `own` ága, lásd scripts/own-domain-check.mts) — titkosított belépés, kitakart jelszó, a szál végig (scratch DB).
+if [ -f scripts/own-domain-check.mts ] && \
+   changed_files | grep -qE '^(src/domains/ownDomain(Text)?\.ts|src/domains/secretBox\.ts|src/email/domainDeskEmail\.ts|src/replies/store\.ts|src/console/domainDeskViews\.ts|src/payment/service\.ts|src/server/public\.ts|src/console/server\.ts|src/server/adminViews\.ts|assets/runtime/cit-configurator\.js|scripts/(own-domain-check|resume-domains|tenant-tls-domains|domain-desk-relay)\.mts|migrations/0171_)'; then
+  echo "[pre-commit] own-domain-check (meglévő domain: titkosított belépés, kitakart jelszó, a szál végig)…"
+  npx tsx scripts/own-domain-check.mts >"$GATE_LOG" || gate_failed
+fi
 if [ -f scripts/registry-confirm-check.mts ]; then
   echo "[pre-commit] registry-confirm-check (.hu megerősítés: a gép figyel, de NEM kattint)…"
   npx tsx scripts/registry-confirm-check.mts >"$GATE_LOG" || gate_failed

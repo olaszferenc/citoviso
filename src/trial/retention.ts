@@ -229,6 +229,10 @@ export const PURGE_TABLES: readonly { readonly table: string; readonly where: st
   { table: "tenant_guarantee", where: "tenant_id = $1" },
   // ADR-0407: the owner's own admin activity (Próba riport) goes with the tenant.
   { table: "tenant_activity", where: "tenant_id = $1" },
+  // ADR-XXXX (0171): an existing-domain connection thread of the tenant (the login is cleared on
+  // setup; a purged trial takes the thread and its messages with it).
+  { table: "domain_connection", where: "tenant_id = $1" },
+  { table: "domain_connection_message", where: "connection_id IN (SELECT id FROM domain_connection WHERE tenant_id = $1)" },
   { table: "tenant_user", where: "tenant_id = $1" },
   { table: "login_token", where: "tenant_user_id IN (SELECT id FROM tenant_user WHERE tenant_id = $1)" },
   { table: "tenant_message", where: "tenant_id = $1" },

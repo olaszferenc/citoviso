@@ -29,6 +29,8 @@ export interface OwnerDomainView {
   readonly domain: string;
   /** true = the site already answers on it; false = ordered, being registered / set up. */
   readonly live: boolean;
+  /** ADR-XXXX: the buyer's EXISTING domain is being connected (no purchase, a support thread). */
+  readonly connect?: boolean;
 }
 
 /**
@@ -37,6 +39,13 @@ export interface OwnerDomainView {
  */
 export function domainStateText(lang: string | undefined, d: OwnerDomainView): string {
   if (d.live) return T(lang, "A honlapja ezen a címen él: {domain}", { domain: d.domain });
+  if (d.connect) {
+    return T(
+      lang,
+      "{domain}: átkötés alatt — a beállításhoz a Webcím fülön kérjük a domain-szolgáltatója belépését, a részleteket külön levélben küldtük. Addig a honlapja a mostani címén él.",
+      { domain: d.domain },
+    );
+  }
   // The wait is the SAME fact the purchase letter states (buildDomainBoughtEmail, ADR-0400):
   // only a .hu name waits for the Hungarian registry (measured overseer.hu 2026-10-22/23: about
   // a day); any other TLD is set up in minutes. One promise, not a different one per letter.

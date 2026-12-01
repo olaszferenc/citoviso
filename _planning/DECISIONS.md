@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-meglevo-domain-bekotese-harmadik-opcio.md) — Meglévő domain bekötése: harmadik domain-opció, a digitális kolléga viszi végig (az ADR-0020 `own` ága)
 - [ADR-0607](decisions/0607-booking-pontszam-a-google-mellett-a.md) — Booking-pontszám a Google mellett: a megjelenítés kész, a forrás nyitott (2026-12-12)
 - [ADR-0606](decisions/0606-honlapos-lead-automata-jovahagyas-a-tulaj-csak.md) — Honlapos lead: automata jóváhagyás, a tulaj csak a honlap nélkülieket nézi
 - [ADR-0605](decisions/0605-mit-kap-video-minden-tervoldalon-a-terv-sajat.md) — „Mit kap?” videó minden tervoldalon, a terv saját adataival, végig mérve (2026-12-11)

@@ -43,6 +43,7 @@
 - [2026-12-01_ujrakuldes_hurok_zarva.md](2026-12-01_ujrakuldes_hurok_zarva.md) — 2026-12-01 — Újraküldés-hurok zárva: egy lead, egy nap, egy hideg levél (citb9715c2c)
 - [2026-12-01_uj-terv-lead-sajat-adataival.md](2026-12-01_uj-terv-lead-sajat-adataival.md) — 2026-12-01 — Elakadt Poe-javaslat jelzése + új terv a lead saját egységszámával / képeivel
 - [2026-12-01_terv-elso-kepernyo-retegek.md](2026-12-01_terv-elso-kepernyo-retegek.md) — 2026-12-01 — A terv első képernyője szabad („Réteg: B”)
+- [2026-12-01_meglevo-domain-bekotes.md](2026-12-01_meglevo-domain-bekotes.md) — 2026-12-01 — Meglévő domain bekötése: harmadik domain-opció (citb27f0115)
 - [2026-12-01_maps-galeria-lap-kapu.md](2026-12-01_maps-galeria-lap-kapu.md) — 2026-12-01 — Maps-galéria: a jóváhagyó lap csak lezárt galériával, keret-alj, szívverés (cit5e3262eb)
 - [2026-12-01_hero-kopar-szikla.md](2026-12-01_hero-kopar-szikla.md) — Kopár szikla és hegyfal nem főkép (Vis, Makarska) — 2026-12-01
 - [2026-12-01_hero-jelenet-allo-kep.md](2026-12-01_hero-jelenet-allo-kep.md) — Álló kép, rossz jelenet, vezeték, idegen minta, városnál táj nem főkép — 2026-12-01

@@ -1418,6 +1418,8 @@ export interface PricingConfigTable {
   /** ADR-0360 ②: the domain counts as package content (no monthly fee) where a package
    *  carries it AND the TLD is marked free-in-package. Off = the ADR-0109 behaviour. */
   domain_free_in_package: Generated<boolean>;
+  /** 0171: the market offers „connect your existing domain” (ADR-XXXX). */
+  own_domain_offered: Generated<boolean>;
   /** 0135: false = a row written before 0135, in MAJOR units (the loader scales it). */
   minor_units: Generated<boolean>;
   updated_at: Timestamp;
@@ -2433,6 +2435,52 @@ export interface MultilangGenerationTable {
 /** ADR-0071 (0038): append-only domain beszerzés lifecycle — one row per purchase
  *  attempt; order_intent (kind='initial'|'domain_upgrade') is the money truth, this
  *  is the beszerzés (INWX + Cloudflare) truth. */
+/** 0171 (ADR-XXXX): connecting the buyer's EXISTING domain — a support thread, not a purchase. */
+export type DomainConnectionStatus =
+  | "awaiting_access"
+  | "access_given"
+  | "question"
+  | "transfer_requested"
+  | "verifying"
+  | "live"
+  | "cancelled";
+export interface DomainConnectionTable {
+  id: Generated<string>;
+  tenant_id: string;
+  site_id: string;
+  order_intent_id: string | null;
+  domain: string;
+  status: Generated<DomainConnectionStatus>;
+  dns_provider: string | null;
+  nameservers: string[] | null;
+  mail_provider: string | null;
+  had_site: boolean | null;
+  domain_connect: string | null;
+  /** AES-256-GCM sealed provider login (secretBox.ts); cleared when the setup is done. */
+  cred_enc: string | null;
+  cred_given_at: Timestamp | null;
+  cred_cleared_at: Timestamp | null;
+  code_enc: string | null;
+  handed_at: Timestamp | null;
+  tenant_event_at: Timestamp | null;
+  verifying_since: Timestamp | null;
+  dns_ok_at: Timestamp | null;
+  live_at: Timestamp | null;
+  alerted_at: Timestamp | null;
+  created_at: Generated<Timestamp>;
+  updated_at: Generated<Timestamp>;
+}
+export interface DomainConnectionMessageTable {
+  id: Generated<string>;
+  connection_id: string;
+  author: "tenant" | "colleague" | "system";
+  via: Generated<"ui" | "email">;
+  body: string;
+  source_key: string | null;
+  mailed_at: Timestamp | null;
+  created_at: Generated<Timestamp>;
+}
+
 export interface DomainProvisioningTable {
   id: Generated<string>;
   site_id: string;
@@ -2803,6 +2851,8 @@ export interface Database {
   module_try: ModuleTryTable;
   free_trial: FreeTrialTable;
   free_trial_notice: FreeTrialNoticeTable;
+  domain_connection: DomainConnectionTable;
+  domain_connection_message: DomainConnectionMessageTable;
   free_trial_alert: FreeTrialAlertTable;
   trial_campaign: TrialCampaignTable;
   behavior_message: BehaviorMessageTable;

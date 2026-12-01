@@ -1355,6 +1355,8 @@ async function shoot(
   clickFirst?: { click: string; mustShow: string },
   /** ADR-0251: the Webcím tab's view state (the review step is shot from this). */
   domainView?: import("../src/server/adminViews.js").DomainViewState,
+  /** ADR-XXXX: an open connection of an existing domain (the Webcím tab then shows the thread). */
+  ownConnect?: import("../src/server/adminViews.js").OwnConnectView,
 ): Promise<void> {
   let html = adminDashboard(session, content, {
     ...(multilang ? { multilang } : {}),
@@ -1404,6 +1406,7 @@ async function shoot(
     // kártya szabályából (egy szám, egy forrás) — a fixtúra-vendégház Visa-kártyája.
     ...(tab === "penztarca" ? { wallet: walletFixture, subscription: sub } : {}),
     ...(domain ? { domain, domainView: domainView ?? {} } : {}),
+    ...(ownConnect ? { ownConnect } : {}),
     ...(tab === "forgalom" ? { traffic: trafficFixture } : {}),
     // ⛔ 2026-09-09, tudásbázis-őr lelete: a Foglalások fül képe eddig KÉZI capture volt,
     // valós teszt-tenant adataival a képre égve — és mivel semmilyen generátor nem
@@ -1652,6 +1655,36 @@ await shoot(
   undefined, undefined, undefined, undefined, undefined, undefined,
   { picked: "nyugalomvendeghaz.hu", pickedAvailability: "free" },
 );
+// ADR-XXXX: connecting an existing domain — the thread waiting for the provider login (the
+// entry's „Ha már van saját domainem” part walks through exactly this card).
+{
+  const at = new Date("2026-12-01T09:12:00Z");
+  await shoot(
+    "webcim",
+    path.join(ROOT, "kb/entries", "admin-domain", "assets", LANG, "own-connect.png"),
+    undefined,
+    undefined,
+    ".adm-card",
+    domainFixture,
+    undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+    {
+      c: {
+        id: "00000000-0000-4000-8000-00000000dc01", tenantId: "t", siteId: "s", domain: "nyugalomvendeghaz.hu",
+        status: "awaiting_access", provider: "Rackhost", mail: "Rackhost", hadSite: true, hasLogin: false, hasCode: false,
+        credGivenAt: null, credClearedAt: null, verifyingSince: null, dnsOkAt: null, liveAt: null, createdAt: at,
+        platformHost: "nyugalom-vendeghaz.citoviso.com",
+      },
+      thread: [
+        { id: "1", author: "system", via: "ui", body: '§{"t":"Megrendelés: {domain} átkötése","v":{"domain":"nyugalomvendeghaz.hu"}}', at },
+        {
+          id: "2", author: "colleague", via: "ui", at,
+          body: '§{"t":"Jó napot! Én viszem végig ennek a címnek az átkötését: {domain}. A szolgáltatója: {provider}; ehhez a szolgáltatói belépésére lesz szükségem. Kérem, a „Belépés” dobozban adja meg — e-mailben ne küldje.","v":{"domain":"nyugalomvendeghaz.hu","provider":"Rackhost"}}',
+        },
+      ],
+      flash: null,
+    },
+  );
+}
 // Elem-fotó: a viewport-kép a hajtásnál elvágja az arány-mondatot és a
 // hoszt-bontást — pont azt a kettőt, amit az entry elmagyaráz.
 await shoot(
@@ -2045,6 +2078,7 @@ const huPricing: PricingSnapshot = {
   domainBuyoutPrice: 20000,
   pricingConfirmed: true,
   domainFreeInPackage: true,
+  ownDomainOffered: true,
   tlds: [
     { tld: ".hu", offered: true, costNet: 1990, costCurrency: "HUF", costMeasuredAt: "2026-10-11T09:30:00.000Z", maxCost: 5000, monthlyFee: 1000, freeInPackage: true },
     { tld: ".eu", offered: false, costNet: 2499, costCurrency: "HUF", costMeasuredAt: "2026-10-11T09:30:00.000Z", maxCost: 5000, monthlyFee: 1000, freeInPackage: false },

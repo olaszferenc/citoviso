@@ -47,4 +47,12 @@ try {
   console.error(`[registry-confirm] a postafiók-figyelő hibázott: ${(e as Error).message}`);
 }
 
+// ADR-XXXX: existing domains being connected — measure (A record, certificate), go live, alert.
+try {
+  const { runOwnConnections } = await import("../src/domains/ownDomain.js");
+  for (const r of await runOwnConnections()) console.log(`[own-domain] ${r.domain} → ${r.status}`);
+} catch (e) {
+  console.error(`[own-domain] az átkötések ellenőrzése hibázott: ${(e as Error).message}`);
+}
+
 await db.destroy();

@@ -358,6 +358,22 @@ export async function ingestReplies(items: readonly IncomingReply[], checked?: r
       dropped++;
       continue;
     }
+    // ADR-XXXX: a letter in an own-domain connection thread (its subject carries [DC-xxxxxxxx])
+    // joins THAT thread — whoever sends it; a password in it is hidden before storing.
+    if (r.channel === "email") {
+      const { deskTagOf } = await import("../email/domainDeskEmail.js");
+      const tag = deskTagOf(r.subject);
+      if (tag) {
+        const { connectionByTag, tenantMessage } = await import("../domains/ownDomain.js");
+        const { stripQuoted } = await import("./mime.js");
+        const conn = await connectionByTag(tag);
+        if (conn) {
+          await tenantMessage(conn.id, stripQuoted(text), { via: "email", sourceKey: `email:${key}` });
+          accepted.push(key);
+          continue;
+        }
+      }
+    }
     const hit = classifyReply(r, contacts, platform, byRef);
     const c = hit?.contact ?? null;
     if (!c && (r.channel === "viber" || r.channel === "whatsapp")) {

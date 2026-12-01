@@ -283,6 +283,7 @@ import {
   getCurrency,
   getOneTimePrice,
   loadPricing,
+  getOwnDomainOffered,
 } from "../pricing.js";
 
 /**
@@ -2124,6 +2125,8 @@ async function serveAdmin(
   // elérhetőség-mérése hálózati munka (DNS+RDAP) — más fülön fölösleges késleltetés.
   let domain: AdminOpts["domain"] = null;
   let domainView: AdminOpts["domainView"] = {};
+  let ownConnect: AdminOpts["ownConnect"] = null;
+  let ownConnectEntry: AdminOpts["ownConnectEntry"] = null;
   if (tab === "webcim" && site?.id) {
     await loadPricing();
     const q = new URL(req.url ?? "/", "http://x").searchParams;
@@ -2144,6 +2147,15 @@ async function serveAdmin(
       ...(q.get("payerror") === "1" ? { payError: true } : {}),
       ...(q.get("uj") === "1" ? { restart: true } : {}),
     };
+    // ADR-XXXX: an OPEN connection of an existing domain takes the tab; otherwise, with no
+    // own address bought or running, the „connect my existing domain” entry sits under the buy flow.
+    const own = await import("../domains/ownDomain.js");
+    const oc = await own.connectionForTenant(session.tenantId);
+    if (oc && own.OPEN_STATUSES.includes(oc.status)) {
+      ownConnect = { c: oc, thread: await own.threadOf(oc.id), flash: q.get("dc") };
+    } else if (getOwnDomainOffered(tenantRegion) && domain && (domain.status === "none" || domain.status === "failed") && !domain.customDomain) {
+      ownConnectEntry = { error: ownStartError(q.get("dce"), content?.lang ?? "hu"), value: q.get("dcv") ?? "" };
+    }
   }
 
   // ADR-0108: a „Forgalom" fül adata. Csak ezen a fülön kérdezzük le — több aggregáló
@@ -2544,6 +2556,8 @@ async function serveAdmin(
         new URL(req.url ?? "/", "http://x").searchParams.get("mlerror") || null,
       domain,
       domainView,
+      ownConnect,
+      ownConnectEntry,
       traffic,
       googleRank,
       documents,
@@ -3447,6 +3461,68 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   // A multilang (0036) útját követi: order_intent → pay-link → webhook. A domain
   // VÁSÁRLÁSA itt nem történik meg — azt a fizetés utáni webhook indítja (ADR-0071),
   // mert fizetés előtt venni idegen pénzen vásárlás lenne.
+  // ADR-XXXX: connecting the tenant's EXISTING domain — the Webcím tab's forms. Each answers with
+  // a redirect back to the tab (a flash code says what happened); the login is sealed at rest.
+  if (req.method === "POST" && pathname.startsWith("/admin/domain/connect/")) {
+    const session = await currentTenant(req);
+    if (!session) return redirect(res, "/login");
+    const form = await readFormBody(req);
+    const own = await import("../domains/ownDomain.js");
+    const back = (q: string) => redirect(res, `/admin?tab=webcim&${q}#dc-thread`);
+    const act = pathname.slice("/admin/domain/connect/".length);
+    try {
+      if (act === "start") {
+        const wanted = String(form.get("domain") ?? "").slice(0, 300);
+        await loadPricing();
+        const region = (await regionOfTenant(session.tenantId)).region;
+        if (!getOwnDomainOffered(region)) return redirect(res, "/admin?tab=webcim");
+        try {
+          await own.openConnection({ tenantId: session.tenantId, domain: wanted });
+          return redirect(res, "/admin?tab=webcim");
+        } catch (e) {
+          const code = e instanceof own.OwnDomainError ? (e.code === "invalid" ? `invalid:${e.message}` : e.code) : "error";
+          return redirect(res, `/admin?tab=webcim&dce=${encodeURIComponent(code)}&dcv=${encodeURIComponent(wanted)}#dc-entry`);
+        }
+      }
+      if (act === "login") {
+        await own.giveLogin(session.tenantId, {
+          user: String(form.get("user") ?? ""),
+          password: String(form.get("password") ?? ""),
+          note: String(form.get("note") ?? ""),
+        });
+        return back("dc=login_ok");
+      }
+      if (act === "code") {
+        await own.giveCode(session.tenantId, String(form.get("code") ?? ""));
+        return back("dc=code_ok");
+      }
+      if (act === "transfer") {
+        await own.requestTransfer(session.tenantId);
+        return back("dc=transfer_ok");
+      }
+      if (act === "message") {
+        const r = await own.tenantMessageForTenant(session.tenantId, String(form.get("text") ?? "").slice(0, 4000));
+        return back(r.hidden ? "dc=msg_hidden" : "dc=msg_ok");
+      }
+    } catch (e) {
+      if (e instanceof own.OwnDomainError) {
+        if (e.code === "no_key") {
+          const { alertHouse } = await import("../console/houseAlert.js");
+          await alertHouse({
+            tag: "own-domain-key",
+            subject: "Meglévő domain bekötése: hiányzik a DOMAIN_CRED_KEY",
+            text: "Egy vevő a Webcím fülön meg akarta adni a szolgáltatói belépését, de a titkosító kulcs (DOMAIN_CRED_KEY) nincs beállítva — a belépést NEM tároltuk.",
+          }).catch(() => undefined);
+          return back("dc=no_key");
+        }
+        if (act === "login") return back("dc=bad");
+        if (act === "code") return back("dc=bad_code");
+        return redirect(res, "/admin?tab=webcim");
+      }
+      throw e;
+    }
+    return redirect(res, "/admin?tab=webcim");
+  }
   if (req.method === "POST" && pathname === "/admin/domain/order") {
     const session = await currentTenant(req);
     if (!session) return redirect(res, "/login");
@@ -4661,6 +4737,17 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   // mailbox, both read-only) posts candidates here; the server matches them to a lead
   // and drops every sender we never reached. Same bearer secret as the SMS relay —
   // the console has no bearer route, and the DB is shared, so the public host takes it.
+  // ADR-XXXX: the dev box's Neo relay (scripts/domain-desk-relay.mts) asks which own-domain
+  // threads have news for the colleague, and marks them handed. Same bearer as the reply collector.
+  if (req.method === "POST" && pathname === "/api/domain-desk/pending") {
+    if (!smsRelayAuthorized(req)) return send(res, 404, "Not found");
+    const b = await readJsonBody(req, 64_000);
+    const own = await import("../domains/ownDomain.js");
+    const handed = (Array.isArray(b.handed) ? b.handed : []).map(String).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+    if (handed.length) await own.markHanded(handed);
+    const list = await own.pendingForColleague();
+    return sendJson(res, 200, { ok: true, items: list.map((r) => ({ id: r.id, domain: r.domain, status: r.status, at: r.tenantEventAt })) });
+  }
   if (req.method === "POST" && pathname === "/api/replies/ingest") {
     if (!smsRelayAuthorized(req)) return send(res, 404, "Not found");
     // The collector batches 40 replies (≤ 8 KB text + ≤ 2 KB ours each): 64 KB is too tight.
@@ -5225,4 +5312,18 @@ async function ownerAmount(siteId: string | null, raw: string, stripGroups: bool
   const cur = siteId ? await siteCurrency(siteId) : null;
   if (cur && minorDigits(cur)) return parseOfferAmount(raw, cur).value ?? Number.NaN;
   return Number(stripGroups ? String(raw).replace(/[\s.\u00a0]/g, "") : raw);
+}
+
+/** ADR-XXXX: the „connect my existing domain” entry's refusal, in the tenant's language. */
+function ownStartError(code: string | null, lang: string): string | null {
+  if (!code) return null;
+  if (code.startsWith("invalid:")) return T(lang, code.slice("invalid:".length));
+  switch (code) {
+    case "not_registered":
+      return T(lang, "Ez a név még senkié — ezt nem tudjuk átkötni. Fent megveheti saját címként.");
+    case "open_exists":
+      return T(lang, "Már fut egy átkötés.");
+    default:
+      return T(lang, "Most nem tudtuk ellenőrizni — próbálja újra.");
+  }
 }

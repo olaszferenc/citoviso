@@ -202,6 +202,7 @@ import {
   computeMonthly,
   getDomainMinPackageMonthly,
   getDomainMinCommitmentMonths,
+  getOwnDomainOffered,
   loadPricing,
   pricingRegions,
   pricingSnapshot,
@@ -1350,7 +1351,22 @@ async function handleOrderRequest(
         : `[console] saját domain ELUTASÍTVA: a(z) ${domainName ?? "—"} végződését ezen a piacon nem kínáljuk (ADR-0360 ③) — a rendelés ELUTASÍTVA, a vevő újra dönt (ADR-0366)`,
     );
   }
-  const effectiveDomainType = domainEligible ? domainType : "citoviso_sub";
+  // ADR-XXXX: „Van már domainem / honlapom — átkötném” — free, no commitment, no fee. The name
+  // must be a real, held domain (recognised again here: a forged POST must not open a thread for
+  // a name nobody holds) on a market that offers the option. Refused = no order (ADR-0366).
+  let ownDomain: string | null = null;
+  if (domainType === "own") {
+    const refuse = (reason: string) =>
+      send(res, 409, JSON.stringify({ ok: false, error: "domain_refused", reason, price: offer ? applyOffer(listPrice, offer) : listPrice }), "application/json");
+    if (!getOwnDomainOffered(region)) return refuse("own_not_offered");
+    const { inspectOwnDomain } = await import("../domains/ownDomain.js");
+    const ins = await inspectOwnDomain(domainName ?? "").catch(() => null);
+    if (!ins) return refuse("own_unchecked");
+    if (!ins.ok) return refuse("own_invalid");
+    if (!ins.registered) return refuse("own_not_registered");
+    ownDomain = ins.domain;
+  }
+  const effectiveDomainType = domainEligible ? domainType : ownDomain ? "own" : "citoviso_sub";
   const domainFee = domainEligible
     ? domainFeeForCycle(billingPeriod === "annual" ? 12 : 1, region, { domain: domainName, ...pkgCtx })
     : 0;
@@ -1435,8 +1451,9 @@ async function handleOrderRequest(
   // requestPayment's pending-reuse) instead of a second one being opened. A DIFFERENT order
   // (the buyer changed the basket) still opens its own: handing back the old link would charge
   // an amount the screen no longer shows (ADR-0032).
-  const storedDomainName = dropTestDomain ? null : domainEligible || domainType === "citoviso_sub" ? domainName : null;
-  const storedPlatformLabel = domainEligible ? platformLabel : null;
+  // ADR-XXXX: an own (existing) domain carries its recognised name (dropTestDomain is registered-only).
+  const storedDomainName = dropTestDomain ? null : (ownDomain ?? (domainEligible || domainType === "citoviso_sub" ? domainName : null));
+  const storedPlatformLabel = domainEligible || ownDomain ? platformLabel : null;
   const lockLead = await db.selectFrom("mock_artifact").select("lead_id").where("id", "=", artifactId).executeTakeFirst();
   const releaseOrderLock = await acquireOrderLock(lockLead?.lead_id ?? artifactId);
   try {
@@ -1472,6 +1489,8 @@ async function handleOrderRequest(
     domainName: storedDomainName,
     // Elek B5: next to the custom domain, the chosen platform address.
     platformLabel: domainEligible ? platformLabel : null,
+    // ADR-XXXX: next to an own (existing) domain the chosen platform address is kept the same way.
+    ...(ownDomain ? { platformLabel } : {}),
     commitmentMonths,
     committedMinMonthly,
     ...(testCharge !== null ? { domainFee: null } : { domainFee: domainFee || null }),
@@ -3121,6 +3140,7 @@ async function handle(
         pricingConfirmed: form.get("pricing_confirmed") === "on",
         // ADR-0360 ②: only a form that carries the domain panel may flip the switch.
         ...(form.get("dom_present") === "1" ? { domainFreeInPackage: form.get("domain_free_in_package") === "on" } : {}),
+        ...(form.get("dom_present") === "1" ? { ownDomainOffered: form.get("own_domain_offered") === "on" } : {}),
         modulePrices: { ...modulePrices, ...(keepOld?.modules ?? {}) },
       });
       if (snap.region === HU_PRICING_REGION) {
@@ -3217,6 +3237,40 @@ async function handle(
   }
   // GET /domains — the domain registry (SUB-E, approved hybrid 2026-11-04): every name we
   // bought and hold, its life path, expiry and cover. Read-only; `?open=<id>` deep-links the drawer.
+  // ADR-XXXX: Domain-ügyintézés — the desk of „connect an existing domain” (Neo or any operator).
+  if (path === "/domain-desk" || path.startsWith("/domain-desk/")) {
+    const own = await import("../domains/ownDomain.js");
+    const views = await import("./domainDeskViews.js");
+    const op = await currentOperator(req);
+    if (!op) return redirect(res, "/login");
+    if (method === "GET" && path === "/domain-desk") return send(res, 200, views.domainDeskListPage(await own.listConnections()));
+    const m = /^\/domain-desk\/([0-9a-f-]{36})(?:\/(reveal|say|configured|cancel))?$/i.exec(path);
+    if (m) {
+      const id = m[1]!;
+      const c = await own.getConnection(id);
+      if (!c) return send(res, 404, "Not found");
+      const page = async (extra: { secret?: import("../domains/ownDomain.js").RevealedLogin | null; notice?: string | null } = {}) => {
+        res.setHeader("Cache-Control", "no-store");
+        const fresh = (await own.getConnection(id))!;
+        return send(res, 200, views.domainDeskDetailPage(fresh, await own.threadOf(id), { nameservers: await own.nameserversOf(id), targetIp: config.domains.serverIp, ...extra }));
+      };
+      if (method === "GET" && !m[2]) return page();
+      if (method === "POST") {
+        const form = await readBody(req);
+        const who = op.username;
+        try {
+          if (m[2] === "reveal") return page({ secret: await own.revealLogin(id, who) });
+          if (m[2] === "say") await own.colleagueSay(id, String(form.get("text") ?? "").slice(0, 8000), { ask: form.get("ask") === "1" });
+          if (m[2] === "configured") await own.markConfigured(id, who);
+          if (m[2] === "cancel") await own.cancelConnection(id, who, String(form.get("reason") ?? "").slice(0, 2000));
+        } catch (e) {
+          return page({ notice: e instanceof own.OwnDomainError ? T(consoleLang(), "Ebben az állapotban ez nem lehetséges.") : (e as Error).message });
+        }
+        return redirect(res, `/domain-desk/${id}`);
+      }
+    }
+    return send(res, 404, "Not found");
+  }
   if (method === "GET" && path === "/domains") {
     const now = new Date();
     const all = await listDomains(now);
@@ -4638,6 +4692,31 @@ async function handle(
       JSON.stringify({ ok: true, domain: norm.domain, availability }),
       "application/json",
     );
+  }
+  // GET /configure/:artifactId/own-domain-check?name=... — ADR-XXXX: the buyer's EXISTING domain.
+  // Recognition only (NS / MX / A / registry): who keeps the name, where the mail is, is there an
+  // old site. A name nobody holds cannot be connected — the client offers to buy it instead.
+  const cfgOwnCheckMatch = /^\/configure\/([0-9a-f-]{36})\/own-domain-check$/i.exec(path);
+  if (method === "GET" && cfgOwnCheckMatch) {
+    const ownLead = await db.selectFrom("mock_artifact").select("lead_id").where("id", "=", cfgOwnCheckMatch[1]!).executeTakeFirst();
+    const ownLang = ownLead?.lead_id ? await prepareRenderLang(await langForLead(ownLead.lead_id)) : "hu";
+    const ownRegion = await regionForArtifactOrNull(cfgOwnCheckMatch[1]!);
+    if (!ownRegion || !getOwnDomainOffered(ownRegion)) {
+      return send(res, 200, JSON.stringify({ ok: false, reason: T(ownLang, "Ezen a piacon most nem kínáljuk") }), "application/json");
+    }
+    const { inspectOwnDomain } = await import("../domains/ownDomain.js");
+    try {
+      const r = await inspectOwnDomain(url.searchParams.get("name") ?? "");
+      if (!r.ok) return send(res, 200, JSON.stringify({ ok: false, reason: domainReasonText(ownLang, r.reason, ownRegion) }), "application/json");
+      return send(
+        res,
+        200,
+        JSON.stringify({ ok: true, domain: r.domain, registered: r.registered, provider: r.provider, mail: r.mail, hasSite: r.hasSite, oneClick: r.oneClick }),
+        "application/json",
+      );
+    } catch {
+      return send(res, 200, JSON.stringify({ ok: false, reason: T(ownLang, "Most nem tudtuk ellenőrizni — próbálja újra.") }), "application/json");
+    }
   }
   // POST /configure/:artifactId/request — the prospect's chosen package
   // (untracked route; the tracked twin is /p/:token/request).
@@ -6690,6 +6769,10 @@ function domainReasonText(lang: string, reason: string, region: string | null): 
       return T(lang, "Csak angol betű, szám és kötőjel használható");
     case "Hibás végződés (például: .hu, .com)":
       return T(lang, "Hibás végződés (például: {tld})", { tld });
+    case "Ez a Citoviso-s cím — azt nem kell átkötni":
+      return T(lang, "Ez a Citoviso-s cím — azt nem kell átkötni");
+    case "Csak a teljes domain köthető át (például: pelda.hu)":
+      return T(lang, "Csak a teljes domain köthető át (például: {pelda})", { pelda: `${T(lang, "pelda")}${tld}` });
     default:
       return reason;
   }
