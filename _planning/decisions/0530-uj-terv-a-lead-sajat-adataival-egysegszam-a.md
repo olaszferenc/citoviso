@@ -1,4 +1,4 @@
-## ADR-XXXX — Új terv a lead saját adataival (egységszám a válaszból, saját képek a csatolmányból); elakadt Poe-javaslat jelzése
+## ADR-0530 — Új terv a lead saját adataival (egységszám a válaszból, saját képek a csatolmányból); elakadt Poe-javaslat jelzése
 
 **Dátum:** 2026-12-01 · **Döntött:** tulaj (a Villamandala-válaszba írt ígéret: „Szívesen küldünk Önnek új tervet,
 amelyben már mind az 5 apartman szerepel. Ezt elkészíthetjük mintaképekkel, de ha apartmanonként elküldi a saját

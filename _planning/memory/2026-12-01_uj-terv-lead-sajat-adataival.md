@@ -3,8 +3,8 @@
 - Session: `cita6cb5ff3`, brief `~/rc-briefs/poe-beragadt-javaslat-es-egysegszam-terv-20261201.md`, koordinátor `cit96bd8170`.
 - Villamandala (8bd9065b, 11-16, begyűjtve 11-30 20:27): a reggeli 79b063ce óta élesen bekerült Poe sorába, a jegy
   12-01 08:01-kor kiment (`~/poe/beerkezo/2026-11-16-72ee1181-valasz-8bd9065b.md`). Mérve élesen: Poe 1–2 perc alatt ad
-  javaslatot (30 nap, p99 2,1 perc) → 60 perc után „elakadt” + egy házi riasztás (ADR-XXXX ①, migráció 0170).
-- Új terv a lead adataival (ADR-XXXX ②–⑤, migráció 0171): `src/replies/ownerUnits.ts` (egységszám a válaszból, szabály),
+  javaslatot (30 nap, p99 2,1 perc) → 60 perc után „elakadt” + egy házi riasztás (ADR-0530 ①, migráció 0170).
+- Új terv a lead adataival (ADR-0530 ②–⑤, migráció 0171): `src/replies/ownerUnits.ts` (egységszám a válaszból, szabály),
   `src/generator/ownerPlan.ts` (tárolás, képek, újrarenderelés a kiküldött terven, link), `src/replies/mime.ts`
   `mailImages` + `scripts/replies-collect.mts` (csatolmányok → `/api/replies/photos`), `src/engine/templateKit.ts`
   (`ownerUnitRooms`: pontosan N kártya), `src/generator/generateEngine.ts` (új generálás is), `scripts/outreach-dispatch.mts`
