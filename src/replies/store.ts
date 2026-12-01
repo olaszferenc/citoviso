@@ -678,7 +678,9 @@ export async function repliesNeedingSuggestion(): Promise<
     .where("r.suggestion_text", "is", null)
     // A reply already answered from the dashboard needs no ticket after a „Visszavonás”.
     .where(({ not, exists, selectFrom }) => not(exists(selectFrom("outreach_reply_send as s").select("s.id").whereRef("s.reply_id", "=", "r.id").where("s.status", "=", "sent"))))
-    .where("r.received_at", ">", sql<Date>`now() - interval '14 days'`)
+    // Fresh = received OR first collected in the last 14 days: a mailbox re-scan (2026-11-30, 3209 mails)
+    // stores weeks-old replies the collector never saw — they still owe Poe a suggestion.
+    .where(sql<Date>`greatest(r.received_at, r.created_at)`, ">", sql<Date>`now() - interval '14 days'`)
     .orderBy("r.received_at")
     .limit(20)
     .execute();

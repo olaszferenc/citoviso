@@ -17,6 +17,7 @@
 //   ⑤ any language (German here), a same-language conversation, no console language → as before;
 //   ⑥ the editor: the console-language text, Poe's original for reference, „Lefordíttatom és
 //      elküldöm”; the poll offers the translated draft; the rejecter mark stops a waiting answer.
+//   ⑦ Poe's ticket queue: an old reply first collected today (mailbox re-scan) still gets a suggestion.
 //
 //   npx tsx scripts/reply-backtranslation-check.mts
 import pg from "pg";
@@ -52,7 +53,7 @@ const { db } = await import("../src/db/client.js");
 const { refreshCountries } = await import("../src/country.js");
 const tr = await import("../src/replies/translation.js");
 const ans = await import("../src/replies/answer.js");
-const { getRepliesBlock, getReplySuggestion } = await import("../src/replies/store.js");
+const { getRepliesBlock, getReplySuggestion, repliesNeedingSuggestion } = await import("../src/replies/store.js");
 const { repliesBlockHtml } = await import("../src/console/views.js");
 
 let fails = 0;
@@ -194,6 +195,16 @@ try {
   await ans.sendAnswer(r6c, { text: "Magyar szöveg." }, "anna", IN, "hu");
   const bl = await blockLeadContact(blockLead, "nem kéri", "anna");
   check("az elutasító-jel a Bábelre váró választ is leállítja", bl.ok && (await sends(r6c))[0]?.status === "failed", JSON.stringify(bl));
+  console.log("⑦ Poe jegysora: a későn begyűjtött régi válasz is javaslatot kap");
+  const old = new Date(Date.now() - 20 * 86400_000);
+  const late = await reply(hrLead, "hr", "email", null);
+  await db.updateTable("outreach_reply").set({ received_at: old } as never).where("id", "=", late).execute();
+  const stale = await reply(hrLead, "hr", "email", null);
+  await db.updateTable("outreach_reply").set({ received_at: old, created_at: old } as never).where("id", "=", stale).execute();
+  const queue = (await repliesNeedingSuggestion()).map((x) => x.id);
+  check("20 napos, de ma begyűjtött válasz → Poe jegyet kap", queue.includes(late), queue.join(","));
+  check("20 napos és 20 napja begyűjtött → nem", !queue.includes(stale));
+
   // --shot: the REAL console of this scratch world in a browser (390px + desktop), clicked through:
   // „Szerkesztem” on a Croatian conversation → the Hungarian text, the button flips to „Lefordíttatom
   // és elküldöm” on a change and back on undo; then the German answer waiting for Bábel and the sent
