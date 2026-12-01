@@ -123,10 +123,10 @@ export function consentSnippet(lang?: string): { head: string; body: string } {
   return {
     head: `<link rel="stylesheet" href="/assets/runtime/cit-consent.css?v=${CONSENT_CSS_VERSION}">`,
     body:
-      `<script src="/assets/runtime/cit-consent.js?v=${CONSENT_JS_VERSION}" data-pixel-id="${pixelId}"${consentLabelAttrs(lang)} defer></script>` +
-      `<noscript><img height="1" width="1" style="display:none" alt=""` +
-      ` src="https://pixel.barion.com/a.gif?__ba_pixel_id=${pixelId}` +
-      `&ev=contentView&noscript=1"></noscript>`,
+      // ⛔ No `<noscript>` contentView image (removed 2026-12-01, jog-provenance-or ①): a visitor
+      // without JS never sees the bar, so that image called the Barion with NO consent at all —
+      // the exact tracking-before-consent this bar exists to prevent.
+      `<script src="/assets/runtime/cit-consent.js?v=${CONSENT_JS_VERSION}" data-pixel-id="${pixelId}"${consentLabelAttrs(lang)} defer></script>`,
   };
 }
 

@@ -252,7 +252,7 @@ import {
   lazyLoadBelowFold,
   containHorizontalOverflow,
   unsubscribeConfirmBody,
-  deferConsentUntilEngagement,
+  deferConsentUntilPayment,
 } from "./prospectNotice.js";
 import { markOwnViewLinks, normalizeProspectPath, OWN_VIEW_PARAM, ownViewHref } from "./prospectPath.js";
 import { mailHeroPath, RE_MAIL_HERO, recordMailFetch } from "../outreach/emailOpen.js";
@@ -5096,14 +5096,14 @@ async function handle(
         // 2026-09-14): on two templates a full-screen intro held the first screen
         // for ~5 s, the framing bar behind it. Both branches, because both are the
         // lead's first screen.
-        // …and the consent question waits for the first scroll/tap (first-screen-compact,
-        // 2026-09-26): the lead sees the plan before the cookie bar, and nothing tracks
-        // before the answer either way.
+        // …and the consent question waits for the step towards card payment (retegek-b,
+        // owner 2026-12-01; before: the first scroll/tap): the lead sees the plan with
+        // nothing over it, and nothing tracks before the answer either way.
         //
         // A MULTI-PLAN link (plan-tabs contract, 2026-09-23) swaps the tracked bar for
         // the thin bar with the switcher and adds the end-of-page block ABOVE the legal
         // footer (both append; the footer goes last). A single-plan link is untouched.
-        deferConsentUntilEngagement(
+        deferConsentUntilPayment(
           tracked
             ? injectTrackingNotice(
                 multi

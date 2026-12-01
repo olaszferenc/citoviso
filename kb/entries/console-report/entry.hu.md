@@ -122,7 +122,9 @@ leadet mutatja.
   a névre kattintva a lead riportja nyílik (mit csinált a mockon), a **„lead-lap”** link a lead
   adatlapjára visz, a **„Megkereső link megnyitása (nem számít kattintásnak)”** pedig új lapon azt a
   linket nyitja meg, amit a lead a levélben kapott — a megnyitásod nem számít látogatásnak. Alatta egy mondat az eszkalációs ajánlatról: hánynak jelent meg, hány
-  kattintott, hány rendelt, hány vetette el.
+  kattintott, hány rendelt, hány vetette el. (2026-12-01 óta: „megjelent” = a lap alján lebegő rendelősáv az
+  ajánlattal a képernyőre ért; „kattintott” = a sáv „Megrendelem” gombja, amíg az ajánlat él; „elvetette” = az
+  ajánlattal megnyitott rendelés-panelt rendelés nélkül bezárta.)
 - **„Bontás”**: a kiválasztott dimenzió szerint (pl. szegmensenként) a tölcsér oszlopai:
   **„Kiküldve”** · **„Levelet megnyitotta”** (a mért levelek közül hányat nyitottak meg; „–”, ha nem
   ment mért levél) · **„Megnyitva”** (a mock) · **„Elmélyült”** · **„Próba”** · **„Rendelés”** · **„Fizetve”**; az
@@ -211,7 +213,8 @@ A lap tetején hat mutató: **„Medián időtöltés”** (és a p90), **„Med
   saját helyi idejében; egy ország csúcsát az „Ország” szűrővel nézheted külön. A **küldési óra**
   szerinti bontás is a lead helyi idejében számol.
 - **„A mikro-kérdőív”**: előnézet — így látja majd a vendég a mock-oldalon az eszkalációs
-  ajánlat elvetése után (a gombok itt nem élnek, csak mutatják a kártyát). A válaszok a
+  ajánlat elvetése után, vagyis miután az ajánlattal megnyitott rendelés-panelt rendelés nélkül bezárta
+  (a gombok itt nem élnek, csak mutatják a kártyát). A válaszok a
   „Kimondott” nézetbe és a kalibrációba folynak be.
 
 ## Rendelés-panel — megnyomta-e a gombot, és mi történt benne
@@ -222,7 +225,7 @@ Azt mutatja, hogy a megnyitó megnyomta-e az **„Árak és rendelés”** gombo
 belül meddig jutott. Egy sor = egy látogatás, amelyben a panelt megnyitotta; aki visszajött és
 újra kinyitotta, több sort ad.
 
-- **Szűrő**: **„Mind”** · **„A gombbal”** · **„Az ajánlatból”** (az eszkalációs ajánlat gombja) ·
+- **Szűrő**: **„Mind”** · **„A gombbal”** · **„Az ajánlatból”** (az eszkalációs ajánlat gombja — 2026-12-01 óta a rendelősáv „Megrendelem” gombja, amíg az ajánlat él) ·
   **„Szél-füllel újra”** (a képernyő szélén maradt fül) · **„Próba-űrlapról”** (az ingyenes próba
   űrlapja alatti rendelés-link — külön útként számít). A panel minden száma erre számolódik újra;
   a lap időszak-szűrője ugyanúgy érvényes.

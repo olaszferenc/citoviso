@@ -1,5 +1,9 @@
 # Szerkeszthetőség-sáv a kiküldött mockon (JÓVÁHAGYOTT TERV, 2026-10-06)
 
+> ⚠️ **Részben felülírva 2026-12-01** (tulaj „Réteg: B”, ADR-XXXX): lásd `assets/design-refs/prospect-page/first-screen-layers/` —
+> a „mintaadatokkal” sor a főkép alatt, a lap folyamában; a döntés-segítő ajánlat a rendelősáv „Megrendelem” gombjában
+> (felső csík csak a rendelősáv nélküli lapon); a sütikérdés a rendelő panel nyitásakor.
+
 A tulaj felvetése (2026-10-06 este): a lead számára nem egyértelmű, hogy megrendelés után
 mindent módosíthat — pl. ha a terven nem az ő szobabeosztása, férőhelyei vannak. Villogó
 fejlécet javasolt; a terv-körben a görgetés után egyszer becsúszó, bezárható sáv lett a döntés.

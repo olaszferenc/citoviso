@@ -120,17 +120,19 @@ const FRAMING_CSS =
   `</style>`;
 
 /**
- * THE CONSENT QUESTION WAITS FOR THE FIRST ENGAGEMENT on a page we send out
- * (2026-09-26, owner's mandate — plan B of first-screen-compact). The bar took 13–24 %
- * of the phone's first screen before the lead had seen anything. The runtime
- * (cit-consent.js) reads this attribute and renders the bar on the first scroll,
- * tap or key — never later than the first interaction, and nothing tracks before it:
- * the Pixel still loads only after „Elfogadom". Only the tracked/opted-out branches of
- * /p/<token> set it; every other page asks at once, as before.
+ * THE CONSENT QUESTION WAITS FOR THE STEP TOWARDS CARD PAYMENT on a page we send out
+ * (retegek-b, owner 2026-12-01 „Réteg: B”; before: the first scroll/tap, 2026-09-26). On a
+ * phone the bar took 13–24 % of the screen and, stacked with the offer strip and the edit
+ * card, ~39 % of the plan's hero right after the first scroll (measured 2026-12-01). The payment
+ * provider's fraud-prevention cookies are needed for the card payment only, and the page works
+ * without them — so the runtime (cit-consent.js) asks when the order panel opens (every card
+ * checkout starts there), never for the cardless trial. Nothing tracks before the answer: the
+ * Pixel still loads only after „Elfogadom". Only the tracked/opted-out branches of /p/<token>
+ * set it; every other page asks at once, as before (the /pay/ page included).
  */
-export function deferConsentUntilEngagement(html: string): string {
+export function deferConsentUntilPayment(html: string): string {
   if (/<html[^>]*\sdata-cit-consent-defer/i.test(html)) return html;
-  return /<html\b/i.test(html) ? html.replace(/<html\b/i, "<html data-cit-consent-defer") : html;
+  return /<html\b/i.test(html) ? html.replace(/<html\b/i, '<html data-cit-consent-defer="pay"') : html;
 }
 
 /** ORSZÁG-RÉTEG 3/7: the privacy notice in the page's language (`?l=` → that language's

@@ -233,8 +233,10 @@ kapott, aki már leiratkozott):
 
 ℹ️ **Telefonon (2026-09-26 óta) a sáv rövidebb:** „Készítette: *(a hirdető neve)*. Ez még nem élő
 oldal.” — az „ingyen, az Ön nyilvánosan elérhető adataiból” tagmondat a **„Miért kaptam?”**
-részleteiben olvasható, és a süti-kérdés csak az első görgetésnél vagy érintésnél jelenik meg
-(addig semmi nem követ). Így a lead az első pillantással a tervet látja, nem a sávokat.
+részleteiben olvasható. A süti-kérdés (a fizetési szolgáltató csalásmegelőző sütije) csak akkor jelenik
+meg, amikor a lead a rendelés-panelt kinyitja, vagyis a kártyás fizetés felé lép (2026-12-01 óta); az ingyenes
+próbánál, ahol nincs kártya, nem kérdezünk. Addig semmi nem követ. Így a lead az első pillantással a tervet
+látja, nem a sávokat.
 
 A **„Miért kaptam?”** egy kattintásra, **helyben** nyitja ki a jogalapot (jogos érdekű
 megkeresés — Grt. 6. § / GDPR 6. cikk (1) f)), a mérésről szóló tájékoztatót, valamint az

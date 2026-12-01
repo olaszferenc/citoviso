@@ -7,6 +7,7 @@
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
 - [2026-12-01_uj-terv-lead-sajat-adataival.md](2026-12-01_uj-terv-lead-sajat-adataival.md) — 2026-12-01 — Elakadt Poe-javaslat jelzése + új terv a lead saját egységszámával / képeivel
+- [2026-12-01_terv-elso-kepernyo-retegek.md](2026-12-01_terv-elso-kepernyo-retegek.md) — 2026-12-01 — A terv első képernyője szabad („Réteg: B”)
 - [2026-12-01_maps-galeria-lap-kapu.md](2026-12-01_maps-galeria-lap-kapu.md) — 2026-12-01 — Maps-galéria: a jóváhagyó lap csak lezárt galériával, keret-alj, szívverés (cit5e3262eb)
 - [2026-11-30_valaszfigyeles-minden-postafiok.md](2026-11-30_valaszfigyeles-minden-postafiok.md) — 2026-11-30 — Válaszfigyelés minden postafiókra és minden levelünkre (ADR-0528)
 - [2026-11-30_valasz-visszaforditas.md](2026-11-30_valasz-visszaforditas.md) — 2026-11-30 — Idegen nyelvű válasz: a saját nyelveden írod, Bábel visszafordítja

@@ -65,7 +65,7 @@ import type { Recipe, SiteData } from "../src/engine/recipe.js";
 import { feedbackDoneHtml, feedbackFormHtml } from "../src/console/prospectFeedback.js";
 import { trialCampaignParts } from "../src/email/trialCampaignEmail.js";
 import {
-  deferConsentUntilEngagement,
+  deferConsentUntilPayment,
   disableIntroAnimation,
   injectTrackingBanner,
   injectTrackingNotice,
@@ -185,8 +185,8 @@ async function buildPage(templateId: string, serverOffer = false): Promise<strin
   // The framing exactly as GET /p/<token> wraps it for a tracked lead (server.ts): the
   // „Ez még nem élő oldal” bar on top (it pushes the hero down — Elek's GALÉRIA sat 44 px
   // lower than on a bare render), the footer, and the consent question deferred to the
-  // first engagement. Then the real consent bar, as consentSnippet injects it.
-  html = deferConsentUntilEngagement(injectTrackingNotice(injectTrackingBanner(disableIntroAnimation(html), TOK), TOK));
+  // step towards card payment (retegek-b). Then the real consent bar, as consentSnippet injects it.
+  html = deferConsentUntilPayment(injectTrackingNotice(injectTrackingBanner(disableIntroAnimation(html), TOK), TOK));
   return html
     .replace("</head>", `<link rel="stylesheet" href="/assets/runtime/cit-consent.css"></head>`)
     .replace("</body>", `<script src="/assets/runtime/cit-consent.js" data-pixel-id="BP-FIXTURE0001-01" defer></script></body>`);
@@ -269,12 +269,23 @@ const PAINTED = `(sel) => {
   return { painted, opacity: cs.opacity, visibility: cs.visibility };
 }`;
 
+/**
+ * The consent bar up, as the plan page brings it since retegek-b (owner 2026-12-01): when the
+ * visitor steps towards card payment — the order panel's open() calls cit-consent.js's
+ * `citConsentAsk()`, and the bar stays until answered. (Until then a scroll or a key press
+ * brought it; these legs measure the layers WITH the bar up, whatever brought it.)
+ */
+async function askConsent(p: Page): Promise<void> {
+  await p.evaluate(() => (window as unknown as { citConsentAsk?: () => void }).citConsentAsk?.());
+}
+
 /** Bring the page to Elek's state: visit registered → escalation card → dismissed → survey card up. */
 async function toSurveyCard(p: Page): Promise<boolean> {
   await p.mouse.move(200, 300);
   await p.mouse.wheel(0, 300);
   await p.waitForTimeout(400);
   await p.mouse.wheel(0, -300);
+  await askConsent(p);
   const later = p.locator(".cit-cfg-esclater");
   try {
     // The card fades in 1.4 s after it mounts — wait for the class that shows it, or the
@@ -500,32 +511,24 @@ try {
       await ctx.close();
     }
 
-  // ⑩ the top offer bar and the edit strip, both up, one below the other.
-  console.log("\n⑩ a felső ajánlat-sáv és a szerkeszthetőség-sáv nem fedi egymást");
+  // ⑩ the edit strip can no longer lie under the top offer bar: since retegek-b (owner
+  // 2026-12-01 „Réteg: B”) it is a LINE in the page right after the hero, not a fixed layer —
+  // nothing of it floats, so nothing of it can be half under a floating bar (N5's finding).
+  console.log("\n⑩ a szerkeszthetőség-sor a lap folyamában, a főkép után (nem lebegő réteg)");
   for (const [w, h, vp] of VIEWPORTS) {
     const html = await buildPage("parallax");
     const { ctx, p } = await open(browser, html, w, h);
-    await p.mouse.move(200, 300);
-    await p.mouse.wheel(0, 200);
-    await p.locator(".cit-cfg-esccard.cit-cfg-on").waitFor({ state: "attached", timeout: 8000 }).catch(() => {});
-    for (let k = 0; k < 4; k++) {
-      await p.mouse.wheel(0, h);
-      await p.waitForTimeout(350);
-    }
-    await p.locator(".cit-cfg-editstrip.cit-cfg-on").waitFor({ state: "attached", timeout: 5000 }).catch(() => {});
     await p.waitForTimeout(600);
     const g = (await p.evaluate(() => {
-      const a = document.querySelector(".cit-cfg-esccard.cit-cfg-on");
-      const b = document.querySelector(".cit-cfg-editstrip.cit-cfg-on .cit-cfg-editstrip__in");
-      if (!a || !b) return { both: false, esc: !!a, strip: !!b };
-      const ra = a.getBoundingClientRect();
-      const rb = b.getBoundingClientRect();
-      const ov = Math.max(0, Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top));
-      return { both: true, overlap: Math.round(ov), esc: [ra.top, ra.bottom].map(Math.round), strip: [rb.top, rb.bottom].map(Math.round) };
-    })) as { both: boolean; overlap?: number };
-    await shot(p, `mock-felso-savok-${vp}`);
-    check(`${vp}: ⑩ mindkét felső sáv kint (a fixture állapota)`, g.both, g);
-    check(`${vp}: ⑩ a két felső sáv nem fedi egymást`, g.both && g.overlap === 0, g);
+      const b = document.querySelector(".cit-cfg-editstrip");
+      if (!b || (b as HTMLElement).hidden) return { strip: false };
+      const pos = getComputedStyle(b).position;
+      const prev = b.previousElementSibling;
+      return { strip: true, pos, afterHero: !!prev && (prev.contains(document.getElementById("top")) || prev.id === "top") };
+    })) as { strip: boolean; pos?: string; afterHero?: boolean };
+    await shot(p, `mock-szerk-sor-${vp}`);
+    check(`${vp}: ⑩ a szerkeszthetőség-sor kint van`, g.strip, g);
+    check(`${vp}: ⑩ a lap folyamában áll (nem fixed/sticky), közvetlenül a főkép után`, g.strip && g.pos !== "fixed" && g.pos !== "sticky" && g.afterHero === true, g);
     await ctx.close();
   }
 
@@ -564,11 +567,12 @@ try {
   for (const id of Object.keys(TEMPLATES)) {
     const html = await buildPage(id);
     const { ctx, p } = await open(browser, html, 1280, 800, false);
-    // The lead reads the first screen (the pair is placed), then scrolls once: THAT brings
-    // the deferred consent bar, and the pair must re-place over it.
+    // The lead reads the first screen (the pair is placed), scrolls once, and the consent bar
+    // comes (since retegek-b: on the step towards payment) — the pair must re-place over it.
     await p.waitForTimeout(1800);
     await p.mouse.move(640, 300);
     await p.mouse.wheel(0, 120);
+    await askConsent(p);
     await p.waitForTimeout(500);
     await p.evaluate(() => window.scrollTo(0, 0));
     await p.waitForTimeout(2200);
@@ -765,7 +769,7 @@ try {
       if (vp === "álló") {
         const k = (await p.evaluate(`(${DOCK_PROBE})()`)) as DockGeom;
         check(`⑪ ${id}/${vp}, nyugalomban: a pár az alsó sávon áll, a rögzített alsó rétegen`, k.inside && k.onStack, k);
-        await p.keyboard.press("Shift");
+        await askConsent(p);
         await p.waitForTimeout(1400);
         const up = await p.evaluate(() => !!document.getElementById("cit-consent"));
         const k2 = (await p.evaluate(`(${DOCK_PROBE})()`)) as DockGeom;
@@ -784,8 +788,8 @@ try {
       const c = (await p.evaluate(`(${CARD_PROBE})()`)) as CardGeom;
       check(`⑪ ${id}/${vp}, nyugalomban: az oldalsáv-kártya címét sem takarja`, c.hits.length === 0, { ...c, pills: rest.rects });
       if (id === "dark-luxury" || id === "cinematic") await shot(p, `mock-pirula-cim-${id}-${vp}`);
-      // A key press is an engagement: the deferred consent bar comes, the page does not scroll.
-      await p.keyboard.press("Shift");
+      // The consent bar comes (the step towards payment), the page does not scroll.
+      await askConsent(p);
       await p.waitForTimeout(1400);
       const up = await p.evaluate(() => !!document.getElementById("cit-consent"));
       const withBar = (await p.evaluate(`(${TITLE_PROBE})()`)) as TitleGeom;
@@ -814,7 +818,7 @@ try {
       await p.waitForTimeout(1400);
       for (const state of ["nyugalomban", "süti-sávval"] as const) {
         if (state === "süti-sávval") {
-          await p.keyboard.press("Shift");
+          await askConsent(p);
           await p.waitForTimeout(1400);
         }
         const c = (await p.evaluate(`(${CARD_PROBE})()`)) as CardGeom;

@@ -1189,6 +1189,16 @@ if [ -f scripts/lead-mobile-check.mts ] && \
   echo "[pre-commit] lead-mobile-check (a kiküldött lap telefonon: lábléc elérhető, érintési cél, lazy, nincs túlfolyás)…"
   npx tsx scripts/lead-mobile-check.mts --gate --selftest >"$GATE_LOG" || gate_failed
 fi
+# A TERV ELSŐ KÉPERNYŐJE SZABAD (retegek-b, tulaj 2026-12-01 „Réteg: B”): a bella-vendeghaz-3 tervén
+# telefonon az első görgetés után a főkép 39 %-át takarta a felső ajánlat-csík, a „mintaadatokkal” kártya,
+# a rendelősáv és a sütisáv. Általános szabály minden sablonon, 390 + 1280 px-en: a saját rétegeink a főkép
+# látható részének ≤ 12 %-át takarják betöltéskor és az első görgetés után; a sütisáv csak a rendelő
+# panellel jön; az ajánlat a sáv gombjában; a „mintaadatokkal” sor a lap folyamában. Piros önteszttel.
+if [ -f scripts/hero-clear-check.mts ] && \
+   changed_files | grep -qE '^(src/console/prospectNotice|src/server/consent|src/generator/configurator|src/generator/runtime|src/engine/templates|src/engine/render|assets/runtime/cit-configurator|assets/runtime/cit-runtime|public/assets/runtime/cit-consent|scripts/hero-clear-check)'; then
+  echo "[pre-commit] hero-clear-check (a terv első képernyője: semmi nem ül a főképen, minden sablon)…"
+  npx tsx scripts/hero-clear-check.mts --selftest >"$GATE_LOG" || gate_failed
+fi
 # A RENDELÉS-PANEL GÖRGET, NEM A LAP (tulaj, 2026-09-26: „nem a vásárlási szekció gördül,
 # hanem a honlap maga"): telefonon a panel fején/láblécén húzva a lap ~320 px-t ment, a lista
 # végén a húzás átláncolt a lapra. Nyers érintés-eseményekkel (touchStart/Move/End), 3 sablon

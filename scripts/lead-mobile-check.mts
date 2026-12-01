@@ -436,6 +436,8 @@ interface PageReport {
   pillOnFixed: string[];
   why: { opened: boolean; block: HitProbe; privacy: HitProbe; unsub: HitProbe };
   consentHeightPct: number | null;
+  /** retegek-b: the consent bar is up once the order panel is open (the step towards card payment). null = no panel. */
+  panelConsent: boolean | null;
   bottom: BottomProbe;
   panel: PanelProbe;
   weight: Weight;
@@ -624,9 +626,9 @@ async function measure(
   await rest("④ lap alja");
   await settle();
   const bottom = (await page.evaluate(`(${BOTTOM})()`)) as BottomProbe;
-  // R8 at the bottom, AT REST: the scroll was the first engagement, so the deferred consent bar
-  // is there, and below the hero the phone booking bar is up and stacks on it — the state the
-  // placement must clear. Until 2026-09-29 R8 was read only near the top, during the page's
+  // R8 at the bottom, AT REST: below the hero the phone booking bar is up — the state the
+  // placement must clear (until retegek-b, 2026-12-01, the deferred consent bar also stacked
+  // here; it now waits for the order panel). Until 2026-09-29 R8 was read only near the top, during the page's
   // SMOOTH scroll back up, while the bar was still leaving: the sabotage went red only by that
   // timing, and a loaded machine let it through (the hero was back in view, the bar gone).
   const pillOnFixedBottom = (await page.evaluate(PILL_ON_FIXED)) as string[];
@@ -635,6 +637,7 @@ async function measure(
   // ⑤ the buyer's entry: tap the pill → the configurator's first page
   let panel: PanelProbe = { open: false, panel: null, fitsViewport: false, cta: { found: false } as HitProbe, sharePct: 0, bodyScrollable: false };
   let pillOnFixed: string[] = [];
+  let panelConsent: boolean | null = null;
   const pillLoc = page.locator(".cit-cfg-launch.cit-cfg-in");
   if ((await pillLoc.count()) > 0) {
     // back near the top first: the lead taps the pill where it first sees it
@@ -648,9 +651,9 @@ async function measure(
     // R8 — the pill rests ABOVE the bottom-fixed stack (owner, 2026-09-26: "a Foglalás-sáv
     // fölé"; ADR-0242). Measured independently of the runtime's own placement: every
     // visible position:fixed layer outside our chrome whose box intersects the pill's box.
-    // Here, after the scroll, because that is when the deferred consent bar has arrived
-    // and a template's booking bar stacks on it — measured 2026-09-26: a placement that
-    // only looked at the screen's last 40 px did not see the bar and sat on it.
+    // Here, after the scroll, because that is when a template's booking bar is up — measured
+    // 2026-09-26: a placement that only looked at the screen's last 40 px did not see the bar
+    // and sat on it.
     pillOnFixed = [...pillOnFixedBottom.map((x) => `lap alján: ${x}`), ...((await page.evaluate(PILL_ON_FIXED)) as string[])];
     let opened = false;
     for (let attempt = 1; attempt <= 2 && !opened; attempt++) {
@@ -674,6 +677,7 @@ async function measure(
     await rest("⑤ panel"); // also after a failed tap: never judge a sheet mid-slide
     await settle();
     panel = (await page.evaluate(`(${PANEL})()`)) as PanelProbe;
+    panelConsent = (await page.evaluate(`(() => { const c = document.getElementById("cit-consent"); return !!c && getComputedStyle(c).display !== "none" && c.getBoundingClientRect().height > 0; })()`)) as boolean;
     await shot(5, "config");
   }
 
@@ -753,6 +757,7 @@ async function measure(
     pillOnFixed,
     why,
     consentHeightPct,
+    panelConsent,
     bottom,
     panel,
     weight,
@@ -812,7 +817,7 @@ async function main(): Promise<void> {
             lead: link.leadSlug, leadName: link.leadName, style: link.style, vp: vp.id, path: link.path,
             first: null as unknown as FirstScreen, pill: { found: false } as HitProbe, pillAppearedMs: null, pillOnFixed: [],
             why: { opened: false, block: { found: false } as HitProbe, privacy: { found: false } as HitProbe, unsub: { found: false } as HitProbe },
-            consentHeightPct: null, bottom: null as unknown as BottomProbe, panel: null as unknown as PanelProbe,
+            consentHeightPct: null, panelConsent: null, bottom: null as unknown as BottomProbe, panel: null as unknown as PanelProbe,
             weight: { requests: 0, bytes: { document: 0, image: 0, script: 0, stylesheet: 0, font: 0, other: 0, total: 0 }, images: [], failed: [] },
             jsErrors: [], httpErrors: [], shots: [], flags: [{ level: "HIBA", what: `a mérés elszállt: ${(e as Error).message.slice(0, 200)}` }],
           };
@@ -978,8 +983,8 @@ async function gateFixture(tpl: string, sabotage: Sabotage): Promise<string> {
   const res = {};
   markAudience(res, "own");
   html = injectConsent(html, res);
-  // the route defers the consent question to the first engagement (first-screen-compact B)
-  if (sabotage !== "no-defer") html = pn.deferConsentUntilEngagement(html);
+  // the route defers the consent question to the order panel (retegek-b, 2026-12-01)
+  if (sabotage !== "no-defer") html = pn.deferConsentUntilPayment(html);
   if (sabotage === "no-clearance") html = html.replace(/padding-bottom:calc\(14px \+ var\(--citui-cfg-clear[^)]*\)\)\)?;?/g, "");
   if (sabotage === "no-tap") html = html.replace(/display:inline-block;padding:6px [28]px;/g, "");
   if (sabotage === "overflow") html = html.replace("</head>", "<style>body{min-width:120vw}</style></head>");
@@ -1065,15 +1070,16 @@ async function gate(): Promise<void> {
       R8_pill_above_fixed_bars: r.pill.found && r.pillOnFixed.length === 0,
       // ADR-0342: the fixture carries the trial — its pill must be on the screen and take the tap.
       R9_trial_pill_tappable: r.trialPill.found && r.trialPill.inViewport && r.trialPill.hitSelf,
-      // first-screen-compact (2026-09-26): before any engagement the consent bar is NOT on
-      // the first screen, the framing bar is ≤ 90 px on the phone (≤ 60 px on the desktop
-      // width), and after the walk to the bottom (scroll = engagement) the bar IS there —
-      // the question is deferred, never dropped.
+      // first-screen-compact (2026-09-26) + retegek-b (owner 2026-12-01 „Réteg: B”): the consent
+      // bar is NOT on the first screen, the framing bar is ≤ 90 px on the phone (≤ 70 px on the
+      // desktop width), the walk to the bottom (scroll) does NOT bring the bar any more — and the
+      // order panel (the step towards card payment) DOES: the question is deferred, never dropped.
       R7_first_screen_compact:
         r.first.consent === null &&
         r.consentHeightPct === null &&
         (r.first.banner?.height ?? 999) <= (vp.width <= 560 ? 90 : 70) &&
-        r.bottom.consent !== null,
+        r.bottom.consent === null &&
+        r.panelConsent === true,
     };
     return { r, rules, lazyOk: lazy.after === 0 || lazy.lazyAfterTwo === lazy.after };
   }
@@ -1144,7 +1150,9 @@ async function gate(): Promise<void> {
         // pill sits at y=851 — outside what the guest sees, and the tap lands on the hero. Until then
         // the phone booking bar stood on the first screen and lifted the pill above it, which hid this
         // by luck; the bar now arrives after the hero. The clean page is untouched (R4 green there).
-        const others = Object.entries(rules).filter(([k]) => k !== rule && k !== "R6_no_js_errors" && !(sab === "overflow" && k === "R4_pill_and_panel"));
+        // …and R7 with it since retegek-b (2026-12-01): R7 reads the consent bar the OPEN panel
+        // brings, and on the widened page the panel never opens.
+        const others = Object.entries(rules).filter(([k]) => k !== rule && k !== "R6_no_js_errors" && !(sab === "overflow" && (k === "R4_pill_and_panel" || k === "R7_first_screen_compact")));
         check(`visszarontás „${sab}" a többi szabályt békén hagyja`, others.every(([, ok]) => ok), others.filter(([, ok]) => !ok).map(([k]) => k));
       }
       // R6 both ways: a planted OWN script error is red; a planted THIRD-PARTY 404 is not a JS error

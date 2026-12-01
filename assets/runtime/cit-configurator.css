@@ -3378,6 +3378,60 @@
     transition: none;
   }
 }
+/* retegek-b (owner 2026-12-01 „Réteg: B”, plan: design-refs/prospect-page/first-screen-layers/):
+ * the strip is a LINE in the page under the hero, not a card over it. The armour block above
+ * pins every cit-cfg root to `position: fixed !important`; the flow variant takes it back with a
+ * stronger selector. Light paper-coloured band — the plan's own page continues right under it. */
+/* cit-cfg-trialfx-flow-start — mock-trial-overlay-check ⑩'s sabotage cuts this block: the line
+ * falls back to the armour's fixed layer, the state retegek-b removed. */
+.cit-cfg-editstrip.cit-cfg-editstrip--flow {
+  position: relative !important;
+  top: auto !important;
+  left: auto;
+  right: auto;
+  z-index: 1 !important;
+  display: flex;
+  justify-content: center;
+  margin: 0 !important;
+  pointer-events: auto;
+  transform: none !important;
+  transition: none;
+  background: #fff7ec;
+  border-bottom: 1px solid #f0d9b5;
+}
+.cit-cfg-editstrip.cit-cfg-editstrip--flow[hidden] {
+  display: none !important;
+}
+/* cit-cfg-trialfx-flow-end */
+.cit-cfg-editstrip--flow .cit-cfg-editstrip__in {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0;
+  padding: 8px 6px 8px 16px;
+  border-radius: 0;
+  background: transparent;
+  color: #4a3410;
+  box-shadow: none;
+  font-size: 14px;
+}
+.cit-cfg-editstrip--flow .cit-cfg-editstrip__in b {
+  color: #3a2808;
+}
+.cit-cfg-editstrip--flow .cit-cfg-editstrip__x {
+  margin-left: auto;
+  color: #4a3410;
+}
+.cit-cfg-editstrip--flow .cit-cfg-editstrip__x:hover,
+.cit-cfg-editstrip--flow .cit-cfg-editstrip__x:focus-visible {
+  background: rgba(74, 52, 16, 0.08);
+}
+@media (max-width: 560px) {
+  .cit-cfg-editstrip--flow .cit-cfg-editstrip__in {
+    margin: 0;
+    padding: 8px 2px 8px 12px;
+    font-size: 13.5px;
+  }
+}
 
 /* ── ADR-0342: the free-trial form (frozen plan prospect-page/proba-gomb/, README 7–11) ──
  * Desktop: a centred dialog; phone (≤ 560 px): a bottom sheet. It lives in a FOREIGN
@@ -4573,6 +4627,10 @@ html.cit-plap .cit-cfg-dock {
   padding: 6px 10px; border-radius: 20px; font: 700 14px/1.12 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: normal; text-transform: none; white-space: nowrap; cursor: pointer;
 }
 .cit-pbar__b small { margin-top: 2px; font-size: 11.5px; font-weight: 600; line-height: 1.15; opacity: 0.85; }
+/* retegek-b: the escalation offer rides in „Megrendelem” — „−30% · még 69:20:25”, digits steady. */
+.cit-pbar__b small.cit-pbar__off { opacity: 1; font-variant-numeric: tabular-nums; }
+.cit-pbar__b small.cit-pbar__off b { font-weight: 800; }
+@container (max-width: 459px) { .cit-pbar__mg { display: none; } }
 .cit-pbar__b--go { flex: 1.25 1 0; border: 0; background: var(--cp-cyan); color: var(--cp-accent-ink); box-shadow: 0 6px 18px rgba(31, 182, 214, 0.4); }
 .cit-pbar__b--order { flex: 1 1 0; border: 1.5px solid rgba(255, 255, 255, 0.7); background: rgba(255, 255, 255, 0.08); color: var(--cp-white); }
 .cit-pbar__ask {

@@ -191,11 +191,15 @@ bármelyik régió oldalán ugyanazt látod, és bármelyik régió mentése men
 Hogyan működik: a kiküldött levél egy bemutatkozó kedvezményt ígér, ez az első megnyitástól határidő nélkül él. Ha
 a lead a tervet a megadott számú alkalommal megnyitja (alapbeállításban: a megadott számú KÜLÖNBÖZŐ NAPON, lásd lent a
 2. pontot), és még nem vásárolt, a lap egy döntés-segítő ajánlatot mutat
-neki: nagyobb kedvezményt az első díjból, a megadott ideig. Az ajánlat egy keskeny sávban jelenik meg a lap
-tetején (kedvezmény, visszaszámláló, „Megrendelem a kedvezménnyel” gomb és bezáró ×); a rendelés-gombokat nem
-takarja. Ha a lead bezárja, az ajánlat él tovább, és a rendelés-panel árában látszik. Megnyitásnak az számít, amikor a lead a lapon görget,
-koppint, kattint vagy billentyűt üt, vagy a lap 5 másodpercig látható; ezért a döntés-segítő ajánlat is ekkor, menet
-közben jelenik meg, nem a lap betöltésekor (a részletek a Megkeresés-piszkozat súgójában, „Mi számít megnyitásnak?”). Ha addig sem rendel, a megadott késleltetés után
+neki: nagyobb kedvezményt az első díjból, a megadott ideig. Az ajánlat a lap alján lebegő rendelősáv
+**„Megrendelem”** gombjában látszik, a gomb alatti kis sorban: a kedvezmény és a visszaszámláló (pl. „−30% · még
+69:20:25”). A sáv csak akkor jön elő, amikor a lead a terv nyitóképét már elgörgette; a lap tetején nincs külön
+ajánlat-sáv (2026-12-01 óta, hogy semmi ne takarja a szállás képét). A gombra koppintva a rendelés-panel nyílik, az
+árban már a kedvezménnyel. Ha a lead ezt a panelt rendelés nélkül bezárja, az ajánlat él tovább, és a rendelés-panel
+árában látszik. (Azon a ritka lapon, ahol nincs lebegő rendelősáv, az ajánlat a régi módon, keskeny sávban a lap
+tetején jelenik meg, bezáró ×-szel.) Megnyitásnak az számít, amikor a lead a lapon görget,
+koppint, kattint vagy billentyűt üt, vagy a lap 5 másodpercig látható; a döntés-segítő ajánlat ekkor születik meg, és
+a rendelősávval együtt kerül a lead elé, nem a lap betöltésekor (a részletek a Megkeresés-piszkozat súgójában, „Mi számít megnyitásnak?”). Ha addig sem rendel, a megadott késleltetés után
 e-mailben is emlékeztetjük rá, ha van e-mail címe, nem iratkozott le, és az ajánlat még nem járt le. Az emlékeztetőt
 óránként küldjük, reggel 8 és este 8 óra között: az éjjel esedékes emlékeztető reggel 8 után megy ki. Egy ajánlatra
 legfeljebb egy emlékeztető megy. Egy kiküldött tervre az ajánlat egyszer jár.

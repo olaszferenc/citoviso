@@ -1,5 +1,9 @@
 # Kontraktus — a kiküldött terv ELSŐ KÉPERNYŐJE telefonon: tömör keret (B változat)
 
+> ⚠️ **Részben felülírva 2026-12-01** (tulaj „Réteg: B”, ADR-XXXX): lásd `assets/design-refs/prospect-page/first-screen-layers/` —
+> a „mintaadatokkal” sor a főkép alatt, a lap folyamában; a döntés-segítő ajánlat a rendelősáv „Megrendelem” gombjában
+> (felső csík csak a rendelősáv nélküli lapon); a sütikérdés a rendelő panel nyitásakor.
+
 *2026-09-26. Tulajdonosi mandátum (a szülő sessionen át): „Javaslat szerint hajtsák végre a saját
 belátásuk szerint legjobb ergonómiai szempontból a talált tételek javítását … majd utólag
 ellenőrzök.” A §2b „megállsz és vársz" lépés erre a körre feloldva: a változatot a fejlesztő-session

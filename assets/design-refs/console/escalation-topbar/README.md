@@ -1,5 +1,9 @@
 # Döntés-segítő ajánlat: felső sáv (kontraktus, ADR-0369)
 
+> ⚠️ **Részben felülírva 2026-12-01** (tulaj „Réteg: B”, ADR-XXXX): lásd `assets/design-refs/prospect-page/first-screen-layers/` —
+> a „mintaadatokkal” sor a főkép alatt, a lap folyamában; a döntés-segítő ajánlat a rendelősáv „Megrendelem” gombjában
+> (felső csík csak a rendelősáv nélküli lapon); a sütikérdés a rendelő panel nyitásakor.
+
 > ⚠️ **Részben felülírva: ADR-0395** (2026-10-19, `console/rendeles-egyszerusitett`): a rendelés három lépés (csomag → cím → fizetés), a Havi/Éves váltó csak a fizetés-lapon van, a §A nyilatkozat a fizetés-lap első jóváhagyása, telefonon a fizetés-lap mindig egy oszlop, és nyitott panel mellett nincs felső ajánlat-sáv. Ami itt ennek ellentmond, az már nem érvényes.
 
 

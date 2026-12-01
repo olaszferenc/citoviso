@@ -125,9 +125,9 @@
     // ⛔ A `bp.js` MAGÁTÓL NEM KÜLD lap-megtekintést (mérve a 0.4.0 forrásán: az
     // `addBarionPixelId` ág csak egy bejelentkező üzenetet posztol, `contentView`
     // sehol nem sül el automatikusan). Emiatt a JS-es látogatóink után eddig
-    // EGYETLEN contentView sem jutott ki, miközben a `<noscript>` képünk a JS
-    // nélkülieknek küldött egyet — a Base implementáció így a látogatók 99%-ára
-    // néma volt. A `contentView` a Base KÖTELEZŐ eleme (Barion díjszabás:
+    // EGYETLEN contentView sem jutott ki — a Base implementáció így a látogatók
+    // 99%-ára néma volt. (A JS nélküliek `<noscript>` képe 2026-12-01 óta NINCS:
+    // hozzájárulás nélkül hívta a Bariont, jog-provenance-or ①.) A `contentView` a Base KÖTELEZŐ eleme (Barion díjszabás:
     // „Base Barion Pixel elhelyezése", mindkét díjcsomag feltétele).
   }
 
@@ -236,37 +236,27 @@
   }
 
   /**
-   * A KIKÜLDÖTT LAPON (data-cit-consent-defer a <html>-en) a kérdés az ELSŐ görgetésig,
-   * érintésig vagy billentyűig vár (2026-09-26, first-screen-compact B): a lead előbb a
-   * tervet lássa, ne a sávot — követés addig sincs, a Pixel csak az „Elfogadom" után tölt.
+   * A KIKÜLDÖTT LAPON (data-cit-consent-defer a <html>-en) a kérdés a KÁRTYÁS FIZETÉS FELÉ
+   * lépésig vár (retegek-b, tulaj 2026-12-01 „Réteg: B”; jog-provenance-or ②): a Barion
+   * csalásmegelőző sütije csak a fizetéshez kell, a lap nélküle ugyanúgy működik — a terv első
+   * képernyőjén így semmi nem takarja a szállást. A konfigurátor a megrendelő panel nyitásakor
+   * (minden kártyás fizetés ott kezdődik) hívja a `window.citConsentAsk()`-ot; a próba (kártya
+   * nélkül) nem hívja. Követés addig sincs: a Pixel csak az „Elfogadom" után tölt.
    * Minden más lapon azonnal kérdezünk, mint eddig.
+   *
+   * ⛔ jog-provenance-or ③: a kérdés ELŐTT a lap memóriájában gyűlt események (lap-megtekintés,
+   * böngészés) a kérdéskor ELDOBÓDNAK — az „Elfogadom" a sávon megnevezett célra (a kártyás
+   * fizetés) szól, nem a korábbi böngészés visszamenőleges kiküldésére.
    */
   function renderWhenEngaged() {
     if (!document.documentElement.hasAttribute("data-cit-consent-defer")) return render();
-    var done = false;
-    function go() {
-      if (done) return;
-      done = true;
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("pointerdown", go, true);
-      window.removeEventListener("keydown", go, true);
+    var asked = false;
+    window.citConsentAsk = function () {
+      if (asked) return;
+      asked = true;
+      window.citPixelQueue.length = 0;
       render();
-    }
-    function onScroll() {
-      if (window.scrollY > 40) go();
-    }
-    // ⛔ A vásárlói réteg (pirula, panel) érintése NEM „érintés": ha a pirula koppintása
-    // hozná be a sávot, a pirula az ujj alól csúszna feljebb (mérve: a koppintás 3 mp-ig
-    // instabil célpontra várt, a konfigurátor nem nyílt ki). A kérdés a LAP érintésére
-    // vagy görgetésre jön; a fizetés-lapon (nem halasztott) mindenképp megjelenik.
-    function onPointer(ev) {
-      var t = ev.target;
-      if (t && t.closest && t.closest('[class*="cit-cfg"]')) return;
-      go();
-    }
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("pointerdown", onPointer, true);
-    window.addEventListener("keydown", go, true);
+    };
   }
 
   if (document.readyState === "loading") {

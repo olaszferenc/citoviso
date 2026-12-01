@@ -14,7 +14,8 @@
 //   ⑥ the plan page from the trial campaign mail (forras=proba&proba=nyit): no escalation
 //      card, the trial form open with the one line, the visit beacon carries forras=proba
 //      (Elek3 B2 — the server then mints no escalation offer; free-trial-e2e ⑩); the control without the param still
-//      shows the card (the suppression is scoped, not a global switch-off);
+//      carries the offer — in the floating bar's „Megrendelem” since retegek-b (2026-12-01), and the cookie
+//      question comes with the order panel, not on scroll (the suppression is scoped, not a global switch-off);
 //   ⑦ 0 JS errors, at 390 px and 1280 px.
 //
 // The dev DB is SHARED: every row is this run's own and deleted in `finally` (leftovers of a
@@ -97,7 +98,14 @@ async function fixture(tag: string, label: string, pct: number, kind: "outreach"
 const browser = await chromium.launch();
 let closeConsole: (() => void) | null = null;
 try {
-  await writeFile(MOCK_FILE, "<!doctype html><html lang=\"hu\"><head><title>t</title></head><body><main><h1>Üdülő</h1><p>mock</p></main></body></html>");
+  // A plan with a hero (#top) and a body below it: since retegek-b the offer rides in the floating
+  // bar, which arrives once the hero has scrolled away — a one-line page has no "after the hero".
+  await writeFile(
+    MOCK_FILE,
+    "<!doctype html><html lang=\"hu\"><head><title>t</title></head><body><main>" +
+      "<header id=\"top\" style=\"min-height:100vh\"><h1>Üdülő</h1></header>" +
+      "<section style=\"min-height:160vh\"><p>mock</p></section></main></body></html>",
+  );
   overrideFreeTrialConfigInProcess({ enabled: true, days: 14 });
   const def = await db
     .insertInto("scraper_definition")
@@ -255,26 +263,30 @@ try {
     check("⑥ a próba-űrlap nyitva, egy sorban a kedvezmény", alt.startsWith("−50% az első díjból, ha a próba végéig megrendeli"), alt);
     await p.close();
     p = await open(`/p/${pl.token}`, { keepConsent: true });
-    const shown = await p.waitForSelector(".cit-cfg-esccard.cit-cfg-on", { timeout: 10_000 }).then(() => true, () => false);
-    check("⑥ kontroll: paraméter nélkül a kártya marad", shown);
-    // Elek2 (2026-10-10): with the consent bar still up, every card button must be hit-able —
-    // on a phone „Most még gondolkodom” sat behind the bar.
-    // On the sent page the bar waits for the first scroll (cit-consent.js renderWhenEngaged).
-    await p.mouse.wheel(0, 300);
-    await p.waitForSelector("#cit-consent", { state: "visible", timeout: 5000 }).catch(() => {});
+    // retegek-b (owner 2026-12-01 „Réteg: B”): the offer is no top card any more — it rides in the
+    // floating bar's „Megrendelem” (the bar arrives after the hero). The control without the
+    // param still carries it: the suppression is scoped, not a global switch-off.
+    await p.waitForTimeout(1600);
+    check("⑥ kontroll: nincs felső döntés-segítő kártya (a főkép szabad)", (await p.locator(".cit-cfg-esccard.cit-cfg-on").count()) === 0);
+    // down the plan until the bar is on screen (it comes once the hero is gone, and steps aside
+    // again in the end block — where exactly depends on the template's heights)
+    for (let k = 0; k < 24; k++) {
+      if (await p.locator(".cit-pbar:not(.cit-pbar--off)").count()) break;
+      await p.mouse.wheel(0, 220);
+      await p.waitForTimeout(250);
+    }
+    const offerTxt = await p
+      .waitForSelector(".cit-pbar:not(.cit-pbar--off) .cit-pbar__off", { timeout: 10_000 })
+      .then((e) => e.textContent(), () => "");
+    check("⑥ kontroll: paraméter nélkül az ajánlat a sáv „Megrendelem” gombjában ketyeg", /^−50%.*\d\d:\d\d:\d\d$/.test((offerTxt ?? "").replace(/\s+/g, " ").trim()), offerTxt);
+    // the consent question waits for the step towards card payment: not on scroll, on the panel
     await p.waitForTimeout(600);
+    check("⑥ görgetésre nincs süti-sáv (a kérdés a fizetés felé lépéskor jön)", !(await p.locator("#cit-consent").isVisible().catch(() => false)));
+    await p.locator('.cit-pbar:not(.cit-pbar--off) [data-pbar="order"]').click({ timeout: 10_000 }).catch(() => {});
+    await p.waitForSelector("#cit-consent", { state: "visible", timeout: 5000 }).catch(() => {});
+    const panelOpen = (await p.locator(".cit-cfg-panel.cit-cfg-open").count()) > 0;
     const consentUp = await p.locator("#cit-consent").isVisible().catch(() => false);
-    check("⑥ (a süti-sáv fent van a mérésnél)", consentUp);
-    const blocked = await p.evaluate(() => {
-      const out: string[] = [];
-      document.querySelectorAll<HTMLElement>(".cit-cfg-esccard button").forEach((b) => {
-        const r = b.getBoundingClientRect();
-        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        if (!hit || !(hit === b || b.contains(hit))) out.push((b.textContent ?? "").trim());
-      });
-      return out;
-    });
-    check("⑥ a kártya gombjai a süti-sáv mellett is elérhetők", shown && blocked.length === 0, blocked.join(", "));
+    check("⑥ a sáv „Megrendelem”-je a rendelő panelt nyitja, és vele jön a süti-kérdés", panelOpen && consentUp, JSON.stringify({ panelOpen, consentUp }));
     await p.close();
   }
   check("⑦ 0 JS-hiba", jsErrors.length === 0, jsErrors.join(" | "));

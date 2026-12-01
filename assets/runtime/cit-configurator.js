@@ -4253,6 +4253,11 @@
     sectionSeen("panel", SEC_TAIL);
     // The body only has measurable geometry once the panel is on stage.
     setTimeout(syncMoreCue, 340);
+    if (via === "esc") escPanelOpen = true;
+    // retegek-b (jog-provenance-or ②): on the plan page the payment provider's cookie question
+    // waits for the step towards card payment — THIS panel is that step (every card checkout
+    // starts in it); cit-consent.js asks only if the visitor has not decided yet.
+    if (typeof window.citConsentAsk === "function") window.citConsentAsk();
   }
   // Collapse = slide away, the configuration survives; close (X) = reset the tab.
   // ⛔ BOTH bring the order pill back (owner, 2026-09-26: "ennek mindig láthatónak kell
@@ -4272,6 +4277,7 @@
     if (armPillAvoidance) setTimeout(placeLaunch, 0);
     track("panel_collapse", { seconds: panelSeconds() });
     panelOpenedAt = 0;
+    escPanelGone();
   }
   function close() {
     panel.classList.remove("cit-cfg-open");
@@ -4286,6 +4292,7 @@
     // The X reset the tab: measured apart from the collapse (README ②).
     if (panelOpenedAt) track("panel_close", { seconds: panelSeconds() });
     panelOpenedAt = 0;
+    escPanelGone();
   }
   launch.addEventListener("click", function () {
     // ADR-0440 ⑨: on the ask page the left pill is „Mennyibe kerül?” → the price card.
@@ -5309,6 +5316,10 @@
     var dl = offerDeadline();
     if (!dl || dl.getTime() <= Date.now()) return;
     escMounted = true;
+    // retegek-b (owner 2026-12-01 „Réteg: B”, plan: design-refs/prospect-page/first-screen-layers/):
+    // on the plan page with the floating bar NOTHING floats over the first screen — the offer
+    // rides in the bar's „Megrendelem” button (the bar arrives after the hero), not a top strip.
+    if (pbar) return mountBarOffer(dl);
     var card = el(
       '<div class="cit-cfg-esccard" role="region" aria-label="' + tr("Döntés-segítő ajánlat") + '">' +
         '<b class="cit-cfg-escpct">−' + OFFER.percent + "%</b>" +
@@ -5372,6 +5383,76 @@
     window.addEventListener("resize", function () {
       if (card.classList.contains("cit-cfg-on")) publishEscH(true);
     });
+  }
+
+  // ── retegek-b: the escalation offer IN the floating bar ─────────────────────────────────
+  // The bar's „Megrendelem” carries „−X% · még HH:MM:SS” in its small line while the offer
+  // lives. Its tap is the offer's CTA (escalation_cta, panel via "esc"); the bar coming on
+  // screen with the offer is escalation_shown; closing the panel the offer opened, without
+  // ordering, is the dismissal (escalation_dismiss) — that is what the old strip's × meant,
+  // and it still brings the one-tap survey.
+  var escBarOn = false;
+  var escShownSent = false;
+  var escPanelOpen = false;
+  var escDismissSent = false;
+  function mountBarOffer(dl) {
+    var btn = pbar.querySelector('[data-pbar="order"]');
+    if (!btn) return;
+    var small = btn.querySelector("small");
+    var restore = small ? small.textContent : null;
+    if (!small) {
+      small = document.createElement("small");
+      btn.appendChild(small);
+    }
+    small.classList.add("cit-pbar__off");
+    small.textContent = "";
+    var pct = document.createElement("b");
+    pct.textContent = "−" + OFFER.percent + "%";
+    var cd = document.createElement("span");
+    cd.className = "cit-pbar__cd";
+    var mg = document.createElement("span");
+    mg.className = "cit-pbar__mg"; // „· még” — dropped on a narrow bar (CSS), the clock stays
+    mg.textContent = " · " + tr("még");
+    small.appendChild(pct);
+    small.appendChild(mg);
+    small.appendChild(document.createTextNode(" "));
+    small.appendChild(cd);
+    escBarOn = true;
+    var timer = null;
+    function pad(n) { return (n < 10 ? "0" : "") + n; }
+    function tick() {
+      var s = Math.floor((dl.getTime() - Date.now()) / 1000);
+      if (s <= 0) {
+        // Expired mid-session: the deal is over everywhere at once (the price card too).
+        if (timer) clearInterval(timer);
+        escBarOn = false;
+        small.classList.remove("cit-pbar__off");
+        if (restore === null) small.parentNode.removeChild(small);
+        else small.textContent = restore;
+        OFFER = null;
+        updateSummary();
+        return;
+      }
+      cd.textContent = pad(Math.floor(s / 3600)) + ":" + pad(Math.floor((s % 3600) / 60)) + ":" + pad(s % 60);
+    }
+    tick();
+    timer = setInterval(tick, 1000);
+    plapSync();
+  }
+  /** The bar came on screen: the offer was SHOWN (once per page). */
+  function escBarShown() {
+    if (!escBarOn || escShownSent) return;
+    escShownSent = true;
+    track("escalation_shown", {});
+  }
+  /** The panel the offer opened went away without an order: the offer was dismissed (once). */
+  function escPanelGone() {
+    if (!escPanelOpen) return;
+    escPanelOpen = false;
+    if (escDismissSent || !escBarOn) return;
+    escDismissSent = true;
+    track("escalation_dismiss", {});
+    mountFeedbackCard("escalation_dismiss");
   }
 
   /**
@@ -6320,13 +6401,12 @@
 
   // ── ADR-0335 editability strip (assets/design-refs/prospect-page/edit-strip/) ──
   // The lead sees sample rooms/prices and may not realise everything is theirs to
-  // change after ordering. A top strip slides in ONCE — when the rooms section reaches
-  // mid-screen or after one full screen of scrolling, whichever comes first — and a
-  // dismissal is remembered per artifact (memory-only when storage is blocked).
-  // Never on load, never blinking; the owned-lead branch does not get this runtime.
-  var ROOMS_SEL =
-    '#cit-rooms, [data-cit-module="rooms"], .tb-sample, .wc-sample, .sb-sample, .h-sample, ' +
-    ".cl-sample, .au-sample, .ad-sample, .og-sample, .cn-sample, .cit-modsec__note";
+  // change after ordering. retegek-b (owner 2026-12-01 „Réteg: B”, plan:
+  // assets/design-refs/prospect-page/first-screen-layers/): the sentence is a LINE in the
+  // page right under the hero — never a card floating over it (it used to slide in at the
+  // top and cover the plan's first screen together with the offer strip and the cookie bar).
+  // A dismissal is remembered per artifact (memory-only when storage is blocked).
+  // The owned-lead branch does not get this runtime.
   function mountEditStrip() {
     var key = "cit-edit-strip-closed:" + (CFG.artifactId || "");
     var closedMem = false;
@@ -6339,8 +6419,10 @@
       }
     }
     if (isClosed()) return;
+    var hero = findHeroBlock();
+    if (!hero || !hero.parentNode) return;
     var strip = el(
-      '<div class="cit-cfg-editstrip" role="status" aria-live="polite">' +
+      '<div class="cit-cfg-editstrip cit-cfg-editstrip--flow cit-cfg-on" role="note">' +
         '<div class="cit-cfg-editstrip__in">' +
         '<svg class="cit-cfg-editstrip__pen" viewBox="0 0 24 24" aria-hidden="true">' +
         '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>' +
@@ -6358,35 +6440,7 @@
     var x = strip.querySelector("button");
     x.setAttribute("aria-label", tr("Bezárás"));
     x.innerHTML = I.x;
-    strip.hidden = true;
-    document.body.appendChild(strip);
-
-    var shown = false;
-    var rooms = null;
-    function findRooms() {
-      if (rooms && rooms.isConnected) return rooms;
-      var r = document.querySelector(ROOMS_SEL);
-      rooms = r ? (r.closest && r.closest("section")) || r : null;
-      return rooms;
-    }
-    function check() {
-      if (shown) return;
-      var y = window.scrollY || document.documentElement.scrollTop || 0;
-      if (y <= 0) return; // never on load — only after the visitor scrolled
-      var vh = window.innerHeight || document.documentElement.clientHeight;
-      var r = findRooms();
-      var roomsMid = !!r && r.getBoundingClientRect().top < vh * 0.5;
-      if (roomsMid || y >= vh) show();
-    }
-    function show() {
-      if (shown || isClosed()) return;
-      shown = true;
-      window.removeEventListener("scroll", check);
-      strip.hidden = false;
-      // one frame in the off-screen position, then slide in (no animation under reduced motion — CSS)
-      void strip.offsetHeight;
-      strip.classList.add("cit-cfg-on");
-    }
+    hero.parentNode.insertBefore(strip, hero.nextSibling);
     x.addEventListener("click", function () {
       closedMem = true;
       try {
@@ -6394,13 +6448,37 @@
       } catch (e) {
         /* private mode: remembered for this page only */
       }
-      strip.classList.remove("cit-cfg-on");
-      setTimeout(function () {
-        strip.hidden = true;
-      }, 400);
+      strip.hidden = true;
     });
-    window.addEventListener("scroll", check, { passive: true });
-    check();
+  }
+  /**
+   * The plan's hero = the top-level block the plan's #top lives in (walked up to a child of
+   * <body>, <main> or <article>); without #top, the first section/header. One finder for the
+   * floating bar (it arrives when this block has scrolled away) and the edit line (under it).
+   */
+  function findHeroBlock() {
+    var h = document.getElementById("top");
+    // #top on <body> itself (card-sidebar) names no block: then the first in-flow child of
+    // <body> that is at least a quarter screen tall (a sticky header is skipped) — measured
+    // 2026-12-01: walking up from <body> returned <html>, the edit line could not be placed and
+    // the floating bar never arrived (its trigger is this block's bottom).
+    if (h === document.body || h === document.documentElement) {
+      h = null;
+      var vh = window.innerHeight || document.documentElement.clientHeight;
+      for (var c = document.body.firstElementChild; c; c = c.nextElementSibling) {
+        if (/^(SCRIPT|STYLE|LINK|META|TEMPLATE|NOSCRIPT)$/.test(c.tagName)) continue;
+        var p = getComputedStyle(c).position;
+        if (p === "fixed" || p === "sticky" || p === "absolute") continue;
+        if (c.getBoundingClientRect().height >= vh * 0.25) {
+          h = c;
+          break;
+        }
+      }
+    }
+    while (h && h.parentElement && h.parentElement !== document.body && !/^(MAIN|ARTICLE)$/.test(h.parentElement.tagName)) {
+      h = h.parentElement;
+    }
+    return h || document.querySelector("main section, section, header");
   }
 
   // ── ADR-0440: price card + „Kérdése van?” + packages sheet (frozen plan:
@@ -6495,7 +6573,7 @@
     track("order_open", { from: via });
     // panel_open.via keeps its four values (report chips): the launch sheet's link = "trial",
     // the card / packages sheet = the order entry ("pill"); order_open.from tells them apart.
-    open(via === "trial" ? "trial" : "pill");
+    open(via === "trial" ? "trial" : via === "esc" ? "esc" : "pill");
   }
   function openLaunch(via) {
     if (TRIAL) openTrial(via);
@@ -7463,6 +7541,7 @@
     pbar.style.bottom = Math.max(0, Math.round(off)) + "px";
     var was = !pbar.classList.contains("cit-pbar--off");
     pbar.classList.toggle("cit-pbar--off", !want);
+    if (want) escBarShown();
     // the survey bar steps around the bar's buttons (blockingRects sees them): re-place it on a change
     if (was !== want && placeFbHook) setTimeout(placeFbHook, 320);
     pbar.setAttribute("aria-hidden", want ? "false" : "true");
@@ -7528,7 +7607,13 @@
       if (!b) return;
       var a = b.getAttribute("data-pbar");
       if (a === "go") openLaunch("bar");
-      else if (a === "order") openOrder("bar");
+      else if (a === "order") {
+        // retegek-b: while the offer rides in the bar, its tap is the offer's CTA
+        if (escBarOn) {
+          track("escalation_cta", {});
+          openOrder("esc");
+        } else openOrder("bar");
+      }
       else if (a === "ask") {
         track("price_open", { via: "bar" });
         var k = document.getElementById("kerdes");
@@ -7571,12 +7656,7 @@
     document.addEventListener("click", plapClick);
     // The hero = the top-level block the plan's #top lives in (mountAsk's old anchor); without
     // one, the first section.
-    var top = document.getElementById("top");
-    heroEl = top;
-    while (heroEl && heroEl.parentElement && heroEl.parentElement !== document.body && !/^(MAIN|ARTICLE)$/.test(heroEl.parentElement.tagName)) {
-      heroEl = heroEl.parentElement;
-    }
-    if (!heroEl) heroEl = document.querySelector("main section, section, header");
+    heroEl = findHeroBlock();
     if (typeof IntersectionObserver === "function") {
       try {
         new IntersectionObserver(

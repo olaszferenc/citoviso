@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terv: kevesebb takarás a főképen — 3 változat</title>
+<style>
+:root{
+  --citui-navy-950:#0a1f36;--citui-navy-900:#0e2a47;--citui-navy-700:#203a59;
+  --citui-cyan-500:#1fb6d6;--citui-cyan-400:#35c4e0;--citui-white:#ffffff;
+  --citui-ink:#10243a;--citui-ink-inverse:#eaf3f8;--citui-muted:#5a6d82;
+  --citui-surface:#f6fbfd;--citui-surface-2:#eef7fa;--citui-line:rgba(14,42,71,.12);
+  --citui-ok:#2fa96b;--citui-ok-ink:#19733f;--citui-bad:#e5484d;--citui-warn:#d29922;--citui-warn-ink:#7d5a12;
+  --citui-shadow-md:0 24px 60px rgba(14,42,71,.14);
+  --citui-radius-sm:14px;--citui-radius:22px;--citui-radius-pill:999px;
+  --citui-font-text:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  /* the template's own accent (Bella's site), not a platform colour */
+  --tpl-accent:#d9770f;--tpl-accent-soft:#e9a865;--tpl-dark:#0f1a22;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--citui-surface-2);color:var(--citui-ink);font-family:var(--citui-font-text)}
+button{font:inherit;cursor:pointer}
+
+/* ── control deck (outside the simulated phone/desktop) ── */
+.deck{position:relative;z-index:50;background:var(--citui-white);border-bottom:1px solid var(--citui-line);padding:10px 12px}
+.deck h1{font-size:15px;margin:0 0 8px;line-height:1.3}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--citui-line);border-radius:var(--citui-radius-pill);padding:3px;background:var(--citui-surface)}
+.seg button{border:0;background:none;padding:7px 12px;border-radius:var(--citui-radius-pill);font-size:13px;color:var(--citui-ink);white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--citui-navy-900);color:var(--citui-white)}
+.ghost{border:1px solid var(--citui-line);background:var(--citui-white);border-radius:var(--citui-radius-pill);padding:7px 12px;font-size:13px}
+.meter{display:flex;align-items:center;gap:8px;font-size:13px;margin-top:8px}
+.meter__bar{flex:1;max-width:260px;height:8px;border-radius:9px;background:var(--citui-surface-2);position:relative;overflow:hidden}
+.meter__fill{position:absolute;inset:0 auto 0 0;width:0;background:var(--citui-ok);transition:width .2s}
+.meter__lim{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--citui-ink)}
+.meter b.bad{color:var(--citui-bad)} .meter b.ok{color:var(--citui-ok-ink)}
+.why{font-size:13px;color:var(--citui-muted);margin:8px 0 0;line-height:1.45;max-width:880px}
+.why strong{color:var(--citui-ink)}
+
+/* ── stage: one simulated screen ── */
+.stage{padding:14px 10px 40px;display:flex;justify-content:center}
+.frame{position:relative;width:390px;height:844px;border-radius:28px;overflow:hidden;background:var(--tpl-dark);
+  box-shadow:var(--citui-shadow-md);container-type:inline-size;transform:translateZ(0)}
+body.desk .frame{width:min(1280px,100%);height:800px;border-radius:12px}
+.scroller{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.scroller::-webkit-scrollbar{display:none}
+
+/* ── the site itself (simplified Bella plan) ── */
+.plans{background:#0b1217;color:#cfd8de;font-size:13px;display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 12px;flex-wrap:wrap}
+.plans b{color:#fff}
+.plans .th{width:52px;height:34px;border-radius:6px;border:2px solid #3b4a55;background:#25333d center/cover;position:relative;color:#fff;font-size:11px;font-weight:700}
+.plans .th.on{border-color:var(--citui-cyan-500)}
+.plans .th span{position:absolute;left:4px;top:3px;background:#0008;border-radius:4px;padding:0 4px}
+.c-offer{display:none;align-items:center;gap:8px;flex-basis:100%;justify-content:center;border-top:1px solid #ffffff1a;padding-top:7px;margin-top:2px}
+.c-offer .pct{font-weight:800;color:#fff;font-size:15px}
+.c-offer .go{background:var(--citui-cyan-500);color:var(--citui-navy-950);border:0;border-radius:var(--citui-radius-pill);padding:6px 12px;font-weight:700;font-size:13px}
+body.v-c .c-offer{display:flex}
+
+.hero{position:relative;min-height:784px;background:#334 center/cover;color:#fff;display:flex;flex-direction:column}
+.hero::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#0b1a2a99 0%,#0b1a2a22 40%,#0b1a2acc 100%)}
+.hero>*{position:relative}
+.brand{text-align:center;padding:18px 66px 0}
+.brand .nm{font-weight:900;letter-spacing:.04em;font-size:30px;line-height:1.08}
+.brand .sub{font-size:10.5px;letter-spacing:.28em;margin-top:8px;opacity:.85}
+.nav{display:none}
+.menu{position:absolute;right:14px;top:16px;width:46px;height:46px;border-radius:50%;background:#0f2233cc;border:1px solid #ffffff33}
+.menu::after{content:"";position:absolute;left:14px;right:14px;top:22px;height:2px;background:#fff;box-shadow:0 -6px #fff,0 6px #fff}
+.hcopy{margin-top:auto;padding:0 28px 34px}
+body.v-a .hcopy{padding-bottom:96px}
+.hcopy h2{margin:0;font-size:26px;line-height:1.1;font-weight:900;text-transform:uppercase}
+.hcopy h2 em{display:block;font-style:normal;color:var(--tpl-accent-soft)}
+.hcopy p{font-size:17px;line-height:1.55;margin:12px 0 22px;opacity:.95}
+.cta{display:inline-block;background:var(--tpl-accent);color:#fff;border:0;padding:15px 30px;font-weight:800;letter-spacing:.14em;font-size:13px;text-transform:uppercase}
+.cta2{display:inline-block;margin-top:12px;border:1px solid #fff9;color:#fff;background:none;padding:14px 26px;font-weight:700;letter-spacing:.14em;font-size:13px;text-transform:uppercase}
+
+.sample{display:none;align-items:flex-start;gap:10px;background:#fff7ec;color:#4a3410;font-size:13.5px;line-height:1.45;padding:11px 14px;border-bottom:1px solid #f0d9b5}
+.sample svg{flex:none;width:18px;height:18px;margin-top:1px;stroke:currentColor;fill:none;stroke-width:1.8}
+.sample .x{margin-left:auto;flex:none;border:0;background:none;width:32px;height:32px;margin:-6px -6px -6px auto;color:inherit}
+body:not(.v-ma) .sample{display:flex}
+.sample.gone{display:none!important}
+
+.sec{background:#fff;color:#1b2630;padding:34px 24px}
+.sec:nth-of-type(even){background:#f3f1ec}
+.sec h3{margin:0 0 10px;font-size:22px}
+.sec p{margin:0 0 10px;line-height:1.6;color:#45525d}
+.price{display:grid;gap:10px}
+.price div{background:#fff;border:1px solid #e3ddd2;padding:12px 14px;display:flex;justify-content:space-between}
+.faq details{border-bottom:1px solid var(--citui-line);padding:12px 0}
+.faq summary{font-weight:700;cursor:pointer}
+.legal{background:#101216;color:#8a8f98;font-size:12px;line-height:1.55;padding:18px 18px 110px}
+.legal a{color:#c9ced6}
+
+/* ── LAYERS (absolute inside the frame = fixed on the real page) ── */
+.L{position:absolute;z-index:20;display:none}
+.L.on{display:block}
+.btn{border:0;border-radius:12px;font-weight:800;padding:0 14px;height:44px}
+.btn--pri{background:var(--citui-cyan-500);color:var(--citui-navy-950)}
+.btn--sec{background:var(--citui-white);color:var(--citui-navy-900);border:1.5px solid var(--citui-navy-900)}
+.xbtn{width:30px;height:30px;border-radius:50%;border:1px solid var(--citui-line);background:var(--citui-surface);color:var(--citui-ink)}
+
+/* today: the top countdown card */
+.esc{left:10px;right:10px;top:8px;background:#fff;border-radius:12px;box-shadow:0 6px 22px #0005;padding:8px 10px;color:var(--citui-ink)}
+.esc.on{display:flex;align-items:center;gap:8px}
+.esc .pct{font-size:24px;font-weight:800;color:var(--citui-navy-900)}
+.esc .t{font-size:13px;line-height:1.25;flex:1;white-space:nowrap}.esc .t b{display:block}
+.esc .btn{height:34px;font-size:13.5px;border-radius:9px}
+/* today: the sample-data card */
+.edit{left:10px;right:10px;top:70px;background:#fff;border-radius:12px;box-shadow:0 6px 22px #0005;padding:12px 44px 12px 14px;font-size:13.5px;line-height:1.45;color:var(--citui-ink)}
+.edit .xbtn{position:absolute;right:8px;top:8px}
+/* today: the bottom order bar */
+.pbar{left:0;right:0;background:#fff;box-shadow:0 -6px 20px #0003;padding:8px 10px;color:var(--citui-ink)}
+.pbar.on{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pbar .txt{font-size:12px;color:var(--citui-muted);flex-basis:100%}
+.pbar .ask{background:none;border:0;color:var(--citui-navy-900);font-weight:700;text-decoration:underline;font-size:13px;padding:0 4px}
+.pbar .btn{height:44px;font-size:13px;line-height:1.1;flex:1}
+.pbar small{display:block;font-weight:600;font-size:11px;opacity:.8}
+/* today: cookie bar */
+.cookie{left:0;right:0;bottom:0;background:var(--citui-navy-950);color:var(--citui-ink-inverse);padding:12px 14px;font-size:13px;line-height:1.4}
+.cookie .row{margin-top:10px;flex-wrap:nowrap}
+.cookie .row button{flex:1;height:44px;border-radius:10px;font-weight:700;font-size:13.5px}
+.cookie .no{background:none;border:1.5px solid #fff9;color:#fff}
+.cookie .yes{background:var(--citui-cyan-500);border:0;color:var(--citui-navy-950)}
+.cookie a{color:#fff}
+
+/* proposed: ONE slim bottom bar (A always, B/C after the hero) */
+.obar{left:8px;right:8px;bottom:8px;background:var(--citui-white);border-radius:16px;box-shadow:0 8px 28px #0006;padding:7px;color:var(--citui-ink);
+  transition:transform .25s ease,opacity .25s ease}
+.obar.on{display:flex;align-items:center;gap:6px}
+.obar.hid{transform:translateY(130%);opacity:0;pointer-events:none}
+.obar .lead{display:none}
+.obar .btn{height:46px;font-size:14px;line-height:1.1;padding:0 10px;border-radius:11px}
+.obar .btn small{display:block;font-size:11px;font-weight:600;opacity:.85;margin-top:2px}
+.obar .ord{flex:1.25;display:flex;flex-direction:column;justify-content:center;align-items:center}
+.obar .ord .tag{background:var(--citui-navy-900);color:#fff;border-radius:5px;padding:0 4px;font-size:11px;margin-right:2px}
+.obar .ord small{white-space:nowrap}
+.obar .tri{flex:1}
+.obar .q{flex:none;width:46px;height:46px;border-radius:11px;border:1px solid var(--citui-line);background:var(--citui-surface);color:var(--citui-navy-900);font-weight:800;font-size:18px}
+
+/* sheets (order / trial / FAQ jump) */
+.scrim{position:absolute;inset:0;background:#0009;z-index:30;display:none}
+.scrim.on{display:block}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:31;background:var(--citui-white);color:var(--citui-ink);border-radius:20px 20px 0 0;padding:18px 18px 22px;display:none;max-height:92%;overflow:auto}
+.sheet.on{display:block}
+.sheet h4{margin:0 0 4px;font-size:19px}
+.sheet .muted{color:var(--citui-muted);font-size:13.5px;line-height:1.45;margin:0 0 12px}
+.sheet .line{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--citui-line);font-size:14.5px}
+.sheet .line b.disc{color:var(--citui-ok-ink)}
+.sheet .full{width:100%;margin-top:14px;height:50px;font-size:15px}
+.sheet .full[disabled]{opacity:.45;cursor:not-allowed}
+.ck{margin-top:14px;border:1px solid var(--citui-line);background:var(--citui-surface);border-radius:12px;padding:12px;font-size:13px;line-height:1.45}
+.ck .row{margin-top:10px;flex-wrap:nowrap}
+.ck .row button{flex:1;height:42px;border-radius:10px;font-weight:700;font-size:13px}
+.ck .no{background:var(--citui-white);border:1.5px solid var(--citui-navy-900);color:var(--citui-navy-900)}
+.ck .yes{background:var(--citui-cyan-500);border:0;color:var(--citui-navy-950)}
+.ck.done{background:var(--citui-white)}
+.ck .st{font-weight:700}
+.ck .chg{border:0;background:none;color:var(--citui-navy-900);text-decoration:underline;padding:0;font-size:13px}
+.done-msg{display:none;margin-top:14px;padding:12px;border-radius:12px;background:#e7f8ef;color:var(--citui-ok-ink);font-size:13.5px;line-height:1.45}
+.done-msg.on{display:block}
+.sheet .close{position:absolute;right:12px;top:12px}
+label.cb{display:flex;gap:8px;font-size:12.5px;line-height:1.45;color:var(--citui-muted);margin-top:10px}
+
+/* ── DESKTOP layout of the same page (container query, not @media) ── */
+@container (min-width:700px){
+  .plans{justify-content:flex-end;padding:6px 24px}
+  .c-offer{flex-basis:auto;border-top:0;border-left:1px solid #ffffff22;margin:0 0 0 8px;padding:0 0 0 14px}
+  .hero{min-height:756px}
+  body.v-a .hero{min-height:640px}
+  body.v-a .hcopy{padding-bottom:56px}
+  .brand{padding:18px 16px 0}
+  .brand .nm{font-size:44px}
+  .menu{display:none}
+  .nav{display:flex;justify-content:center;gap:38px;font-size:12px;letter-spacing:.2em;margin:22px auto 0;padding:14px 0;border-top:1px solid #ffffff33;border-bottom:1px solid #ffffff33;width:min(720px,90%)}
+  .hcopy{padding:0 9% 70px}
+  .hcopy h2{font-size:60px}
+  .hcopy p{max-width:520px}
+  .cta2{margin:0 0 0 12px}
+  .sample{justify-content:center;font-size:14px}
+  .sample .x{margin-left:14px}
+  .sec{padding:48px 12%}
+  .price{grid-template-columns:repeat(3,1fr)}
+  .esc{left:50%;right:auto;width:900px;transform:translateX(-50%)}
+  .edit{left:auto;right:20px;top:auto;bottom:96px;width:420px}
+  .pbar{left:50%;right:auto;width:860px;transform:translateX(-50%);bottom:12px;border-radius:14px;flex-wrap:nowrap}
+  .pbar .txt{flex-basis:auto;white-space:nowrap}
+  .cookie{display:none}
+  .cookie.on{display:flex;gap:16px;align-items:center;padding:12px 24px}
+  .cookie .row{margin:0;flex:none}.cookie .row button{width:200px}
+  .obar{left:50%;right:auto;bottom:14px;transform:translateX(-50%);width:auto;padding:8px 8px 8px 18px;gap:10px}
+  .obar.hid{transform:translate(-50%,130%)}
+  .obar .lead{display:block;font-size:13px;line-height:1.3;white-space:nowrap}
+  .obar .lead b{display:block;font-size:14px}
+  .obar .btn{padding:0 18px}
+  .obar .q{width:auto;padding:0 14px;font-size:14px}
+  .obar .q .long{display:inline}
+  .sheet{left:50%;right:auto;bottom:auto;top:50%;transform:translate(-50%,-50%);width:520px;border-radius:20px}
+}
+.obar .q .long{display:none}
+</style>
+</head>
+<body class="v-ma">
+
+<div class="deck">
+  <h1>Bella Vendégház terve: mi takarja a főképet? Három javaslat a mai állapot mellett</h1>
+  <div class="row">
+    <div class="seg" id="vseg">
+      <button data-v="ma" aria-pressed="true">Ma (élő)</button>
+      <button data-v="a" aria-pressed="false">A · Egy alsó sáv</button>
+      <button data-v="b" aria-pressed="false">B · Sáv csak a főkép után</button>
+      <button data-v="c" aria-pressed="false">C · Ajánlat a felső sorban</button>
+    </div>
+    <div class="seg" id="sseg">
+      <button data-s="m" aria-pressed="true">Mobil 390px</button>
+      <button data-s="d" aria-pressed="false">Asztali</button>
+    </div>
+    <button class="ghost" id="reset">Új látogatás (elölről)</button>
+  </div>
+  <div class="meter"><span>A főkép takarása most:</span><b id="mval">0%</b>
+    <div class="meter__bar"><div class="meter__fill" id="mfill"></div><div class="meter__lim" id="mlim"></div></div>
+    <span id="mlimtxt">határ: 12%</span></div>
+  <p class="why" id="why"></p>
+</div>
+
+<div class="stage">
+ <div class="frame" id="frame">
+  <div class="scroller" id="sc">
+    <div class="plans"><span><b>Két tervet</b> készítettünk:</span>
+      <span class="th on"><span>1</span></span><span class="th"><span>2</span></span>
+      <span class="c-offer"><span class="pct">−30%</span><span>az első díjból · még <b class="cd">69:20:25</b></span><button class="go" data-act="order">Megrendelem</button></span>
+    </div>
+    <header class="hero" id="hero">
+      <div class="brand"><div class="nm">BELLA VENDÉGHÁZ</div><div class="sub">VENDÉGHÁZ · BALATONMÁRIAFÜRDŐ</div></div>
+      <nav class="nav"><span>SZOLGÁLTATÁSOK</span><span>GALÉRIA</span><span>KAPCSOLAT</span><span>FOGLALÁS</span></nav>
+      <span class="menu" aria-hidden="true"></span>
+      <div class="hcopy">
+        <h2>Vendégházas pihenés <em>Balatonmáriafürdőn</em></h2>
+        <p>Ha Balatonmáriafürdőn keres szállást, nálunk egy vendégházban pihenhet.</p>
+        <button class="cta">Szabad időpontot kérek</button><button class="cta2">Galéria</button>
+      </div>
+    </header>
+    <div class="sample" id="sample">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>
+      <span>Ez egy terv mintaadatokkal. <b>Megrendelés után mindent Ön szerkeszt:</b> képeket, szobákat, szövegeket, árakat.</span>
+      <button class="x" aria-label="Bezárás" data-act="sample-x">✕</button>
+    </div>
+    <section class="sec"><h3>Röviden rólunk</h3><p>Csendes vendégház Balatonmáriafürdőn, pár perc sétára a strandtól és a keleti mólótól.</p><p>Saját udvar, kerti sütögetés, ingyenes parkolás a ház előtt.</p></section>
+    <section class="sec"><h3>Árak</h3><div class="price"><div><span>Elő- és utószezon</span><b>12 000 Ft / éj</b></div><div><span>Főszezon</span><b>16 000 Ft / éj</b></div><div><span>Idegenforgalmi adó</span><b>külön</b></div></div></section>
+    <section class="sec faq" id="faq"><h3>Kérdése van?</h3><p>Azonnal válaszolunk, a terv adataiból és a mai árlistából.</p>
+      <details><summary>Mennyibe kerül?</summary><p>Havi 2 780 Ft-tól; az első díjból most −30%.</p></details>
+      <details><summary>Van további költség?</summary><p>Nincs beállítási díj, nincs külön tárhelydíj.</p></details>
+      <details><summary>Mi történik a 14 napos próba végén?</summary><p>Semmi nem terhelődik automatikusan.</p></details>
+    </section>
+    <section class="sec"><h3>Foglalás</h3><p>Írjon nekünk, és visszajelzünk a szabad időpontokról.</p></section>
+    <div class="legal">Ez egy honlap-terv, amelyet a nyilvánosan elérhető adatai alapján készítettünk. A megkeresés küldője: Citoviso. <a href="#">Leiratkozás</a> · <a href="#">Adatkezelési tájékoztató</a></div>
+  </div>
+
+  <!-- TODAY's layers -->
+  <div class="L esc" id="esc"><span class="pct">−30%</span><span class="t"><b>az első díjból</b>még <b style="display:inline" class="cd">69:20:25</b></span>
+    <button class="btn btn--pri" data-act="order">Megrendelem</button><button class="xbtn" data-act="esc-x" aria-label="Bezárás">✕</button></div>
+  <div class="L edit" id="edit">Ez egy terv mintaadatokkal. <b>Megrendelés után mindent Ön szerkeszt:</b> képeket, szobákat, szövegeket, árakat.
+    <button class="xbtn" data-act="edit-x" aria-label="Bezárás">✕</button></div>
+  <div class="L pbar" id="pbar"><span class="txt">Tetszik a terv?</span><button class="ask" data-act="ask">Kérdése van?</button>
+    <button class="btn btn--sec" data-act="order">Megrendelem<small>havi 2 780 Ft-tól</small></button>
+    <button class="btn btn--pri" data-act="trial">Indítsa el · 1. terv<small>14 nap ingyen</small></button></div>
+  <div class="L cookie" id="cookie"><span>A biztonságos kártyás fizetéshez a fizetési szolgáltatónk (Barion) csalásmegelőző sütiket használna. Enélkül az oldal ugyanúgy működik. <a href="#">Adatkezelési tájékoztató</a></span>
+    <div class="row"><button class="no" data-act="ck-no">Csak a szükségeseket</button><button class="yes" data-act="ck-yes">Elfogadom</button></div></div>
+
+  <!-- PROPOSED: one bar -->
+  <div class="L obar" id="obar">
+    <div class="lead"><b>Tetszik a terv?</b>−30% az első díjból · még <span class="cd">69:20:25</span></div>
+    <button class="q" data-act="ask" aria-label="Kérdése van?">?<span class="long">&nbsp;Kérdése van</span></button>
+    <button class="btn btn--pri ord" data-act="order"><span>Megrendelem</span><small><span class="tag">−30%</span> még <span class="cd">69:20:25</span></small></button>
+    <button class="btn btn--sec tri" data-act="trial">Indítsa el<small>14 nap ingyen</small></button>
+  </div>
+
+  <!-- sheets -->
+  <div class="scrim" id="scrim" data-act="close"></div>
+  <div class="sheet" id="order">
+    <button class="xbtn close" data-act="close" aria-label="Bezárás">✕</button>
+    <h4>Megrendelés · 1. terv</h4>
+    <p class="muted">bella-vendeghaz.hu domainnel, galéria és térkép modullal.</p>
+    <div class="line"><span>Havidíj</span><b>2 780 Ft-tól</b></div>
+    <div class="line"><span>Kedvezmény az első díjból (még <span class="cd">69:20:25</span>)</span><b class="disc">−30%</b></div>
+    <div class="ck" id="ck">
+      <div id="ckAsk"><span>A biztonságos kártyás fizetéshez a fizetési szolgáltatónk (Barion) csalásmegelőző sütiket használna. Enélkül a fizetés ugyanúgy működik. <a href="#">Adatkezelési tájékoztató</a></span>
+        <div class="row"><button class="no" data-act="ck-no">Csak a szükségeseket</button><button class="yes" data-act="ck-yes">Elfogadom</button></div></div>
+      <div id="ckDone" hidden><span class="st" id="ckSt"></span> <button class="chg" data-act="ck-change">Módosítom</button></div>
+    </div>
+    <button class="btn btn--pri full" id="pay" data-act="pay">Tovább a fizetéshez</button>
+    <div class="done-msg" id="payMsg"></div>
+  </div>
+  <div class="sheet" id="trial">
+    <button class="xbtn close" data-act="close" aria-label="Bezárás">✕</button>
+    <h4>Indítsa el · 1. terv</h4>
+    <p class="muted">14 nap ingyen, kártya nélkül. A próba végén semmi nem terhelődik automatikusan. Itt nincs sütikérdés: kártyát nem kérünk.</p>
+    <label class="cb"><input type="checkbox" id="tAgree"> Az „Indítsa el” gombbal elfogadom az Általános Szerződési Feltételeket, és megismertem az Adatkezelési tájékoztatót.</label>
+    <button class="btn btn--pri full" id="tGo" data-act="trial-go" disabled>Indítsa el</button>
+    <div class="done-msg" id="tMsg">A próba elindult: a bella-vendeghaz-3.citoviso.com címen 14 napig élőben fut. (A mockban ez csak jelzés, valódi próba nem indul.)</div>
+  </div>
+ </div>
+</div>
+
+<script>
+(function(){
+  var $=function(s){return document.querySelector(s)}, $$=function(s){return Array.prototype.slice.call(document.querySelectorAll(s))};
+  var LIMIT=12; // proposed gate: hero covered ≤ 12% on the first screen
+  var WHY={
+    ma:"<strong>Ma:</strong> betöltéskor a felső visszaszámláló-kártya ül a főképen; az első görgetésre vagy érintésre ráfut a „mintaadatokkal” kártya, az alsó rendelősáv és a Barion-sütisáv is. Görgess egyet a telefonon, és nézd a takarás-mérőt.",
+    a:"<strong>A · Egy alsó sáv, mindig:</strong> a felső kártya megszűnik; a −30% és a visszaszámláló a „Megrendelem” gombba költözik, a „Kérdése van?” egy kis „?” gomb. A „mintaadatokkal” közlés egy sor a főkép ALATT (nem takar). A sütikérdés csak a megrendelő panelben jön, a fizetés előtt. Az első képernyőn egyetlen vékony sáv marad.",
+    b:"<strong>B · Tiszta első képernyő:</strong> mint az A, de az alsó sáv csak akkor csúszik be, amikor a főkép nagyja már elgördült. Az első képernyőn semmi nem takar; a szállás neve és képe egészében látszik. Ára: az első pillanatban a kedvezmény nem látszik.",
+    c:"<strong>C · Ajánlat a felső sorban:</strong> a kedvezmény, a visszaszámláló és a „Megrendelem” a terv-választó sorba kerül, a főkép FÖLÉ (nem rá, és felgörgetéskor eltűnik). Az alsó sáv a főkép után jön, mint a B-ben. Az első képernyőn látszik az ajánlat is, a főkép mégsem takart."
+  };
+  var st={v:"ma",engaged:false,escX:false,editX:false,ck:null,sampleX:false};
+  var sc=$("#sc"), frame=$("#frame");
+
+  // countdown — starts from the live value, ticks every second
+  var left=69*3600+20*60+25;
+  function fmt(s){var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h+":"+(m<10?"0":"")+m+":"+(x<10?"0":"")+x}
+  function tick(){ $$(".cd").forEach(function(e){e.textContent=fmt(left)}); if(left>0) left--; }
+  tick(); setInterval(tick,1000);
+
+  // hero image (embedded)
+  $("#hero").style.backgroundImage="url(hero.jpg)";
+
+  function heroOut(){ // B/C: bar after most of the hero has scrolled away
+    var h=$("#hero"); return sc.scrollTop > h.offsetTop + h.offsetHeight*0.55 - sc.clientHeight*0.35;
+  }
+  function render(){
+    document.body.className=(document.body.classList.contains("desk")?"desk ":"")+"v-"+st.v;
+    var ma=st.v==="ma";
+    $("#esc").classList.toggle("on", ma && !st.escX);
+    $("#edit").classList.toggle("on", ma && st.engaged && !st.editX);
+    $("#pbar").classList.toggle("on", ma && st.engaged);
+    $("#cookie").classList.toggle("on", ma && st.engaged && st.ck===null);
+    // pbar sits above the cookie bar while the cookie bar is shown
+    var ch=$("#cookie").classList.contains("on")?$("#cookie").offsetHeight:0;
+    $("#pbar").style.bottom=(document.body.classList.contains("desk")? (ch?ch+12:12):ch)+"px";
+    var ob=$("#obar"); ob.classList.toggle("on", !ma);
+    ob.classList.toggle("hid", (st.v==="b"||st.v==="c") && !heroOut());
+    $("#sample").classList.toggle("gone", st.sampleX);
+    $("#why").innerHTML=WHY[st.v];
+    // order-sheet cookie block: ask only if the page has not asked yet
+    var decided=st.ck!==null;
+    $("#ckAsk").hidden=decided; $("#ckDone").hidden=!decided;
+    $("#ckSt").textContent= st.ck==="yes"?"Barion-sütik: elfogadva.":"Barion-sütik: csak a szükségesek.";
+    measure();
+  }
+
+  // coverage meter: share of the VISIBLE hero area under any visible layer
+  function measure(){
+    var fr=frame.getBoundingClientRect(), h=$("#hero").getBoundingClientRect();
+    var top=Math.max(h.top,fr.top), bot=Math.min(h.bottom,fr.bottom), l=Math.max(h.left,fr.left), r=Math.min(h.right,fr.right);
+    var layers=$$(".L.on, .sheet.on").filter(function(e){return !e.classList.contains("hid")}).map(function(e){return e.getBoundingClientRect()});
+    var tot=0,cov=0;
+    if(bot>top){
+      for(var y=top+2;y<bot;y+=6) for(var x=l+2;x<r;x+=6){ tot++; for(var i=0;i<layers.length;i++){var b=layers[i]; if(x>=b.left&&x<=b.right&&y>=b.top&&y<=b.bottom){cov++;break;}}}
+    }
+    var p=tot?Math.round(cov*100/tot):0;
+    var m=$("#mval"); m.textContent=tot?p+"%":"– (a főkép nem látszik)"; m.className=p>LIMIT?"bad":"ok";
+    var f=$("#mfill"); f.style.width=Math.min(100,p)+"%"; f.style.background=p>LIMIT?"var(--citui-bad)":"var(--citui-ok)";
+    $("#mlim").style.left=LIMIT+"%";
+  }
+
+  function engage(){ if(!st.engaged){ st.engaged=true; render(); } }
+  sc.addEventListener("scroll",function(){ if(sc.scrollTop>4) engage(); render(); },{passive:true});
+  sc.addEventListener("pointerdown",engage);
+
+  function open(id){ $("#scrim").classList.add("on"); $("#"+id).classList.add("on"); measure(); }
+  function closeAll(){ $$(".sheet,.scrim").forEach(function(e){e.classList.remove("on")}); $("#payMsg").classList.remove("on"); $("#tMsg").classList.remove("on"); measure(); }
+
+  document.addEventListener("click",function(e){
+    var t=e.target.closest("[data-act]"); if(!t) return;
+    var a=t.getAttribute("data-act");
+    if(a==="esc-x"){st.escX=true;}
+    else if(a==="edit-x"){st.editX=true;}
+    else if(a==="sample-x"){st.sampleX=true;}
+    else if(a==="ck-yes"){st.ck="yes";}
+    else if(a==="ck-no"){st.ck="no";}
+    else if(a==="ck-change"){st.ck=null;}
+    else if(a==="order"){engage(); open("order");}
+    else if(a==="trial"){engage(); $("#tAgree").checked=false; $("#tGo").disabled=true; open("trial");}
+    else if(a==="close"){closeAll();}
+    else if(a==="ask"){closeAll(); var f=$("#faq"); sc.scrollTo({top:f.offsetTop-10,behavior:"smooth"}); f.querySelector("details").open=true;}
+    else if(a==="pay"){var msg=$("#payMsg"); msg.classList.add("on");
+      msg.textContent= st.ck==="yes" ? "Innen a Barion fizetőoldala nyílna, a csalásmegelőző sütikkel. (A mockban nem fizet.)"
+        : st.ck==="no" ? "Innen a Barion fizetőoldala nyílna, a csalásmegelőző sütik nélkül. (A mockban nem fizet.)"
+        : "Nem döntött a sütikről: a Barion-sütik nem töltődnek be, a fizetőoldal így nyílna. (A mockban nem fizet.)";}
+    else if(a==="trial-go"){$("#tMsg").classList.add("on");}
+    render();
+  });
+  $("#tAgree").addEventListener("change",function(){ $("#tGo").disabled=!this.checked; });
+
+  $$("#vseg button").forEach(function(b){b.addEventListener("click",function(){
+    $$("#vseg button").forEach(function(x){x.setAttribute("aria-pressed",x===b)}); st.v=b.getAttribute("data-v"); closeAll(); render(); });});
+  function setSize(d){ document.body.classList.toggle("desk",d); $$("#sseg button").forEach(function(x){x.setAttribute("aria-pressed",(x.getAttribute("data-s")==="d")===d)}); render(); }
+  $$("#sseg button").forEach(function(b){b.addEventListener("click",function(){ setSize(b.getAttribute("data-s")==="d"); });});
+  $("#reset").addEventListener("click",function(){ st.engaged=false;st.escX=false;st.editX=false;st.ck=null;st.sampleX=false; closeAll(); sc.scrollTop=0; render(); });
+  window.addEventListener("resize",measure);
+
+  // ?v=a&s=d deep link (also used by the screenshot run); phones start in mobile view
+  var q=new URLSearchParams(location.search);
+  if(q.get("v")&&WHY[q.get("v")]){ st.v=q.get("v"); $$("#vseg button").forEach(function(x){x.setAttribute("aria-pressed",x.getAttribute("data-v")===st.v)}); }
+  setSize(q.get("s")==="d" || (!q.get("s") && window.innerWidth>1100));
+})();
+</script>
+</body>
+</html>
