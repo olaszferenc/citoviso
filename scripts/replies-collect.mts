@@ -34,7 +34,7 @@ import path from "node:path";
 import { config } from "../src/config.js";
 import { assembleInbox, oursBefore, readInbox, readSent } from "../src/replies/gammu.js";
 import { coldImapCreds, ImapReader, imapCreds, imapDate, imapQuote, notAReply, parseInternalDate, replyFolders, type ImapCreds } from "../src/replies/imap.js";
-import { parseMail, stripQuoted } from "../src/replies/mime.js";
+import { mailImages, parseMail, stripQuoted, type MailImage } from "../src/replies/mime.js";
 import { mailboxPassword } from "../src/outreach/countryMailbox.js";
 import { parseBounce } from "../src/replies/bounce.js";
 import { renderSampleFile, sampleMarkOf } from "../src/replies/sampleFile.js";
@@ -94,6 +94,8 @@ interface NeedsSuggestion {
   signature?: string;
   /** NEMZETKÖZI B: the lead's zone (its country row); absent/null = Budapest only. */
   timeZone?: string | null;
+  /** 0171: the new plan from the lead's own facts (unit count / its photos); absent = none (or an older server). */
+  ownerPlan?: { units: number | null; kind: "apartment" | "room" | null; evidence: string | null; photos: number; state: "waiting" | "ready" | "failed"; link: string | null } | null;
 }
 
 /** Plan orszag-szuro-forditas ⑫: a conversation Bábel still owes translations for (ADR-0412). */
@@ -177,6 +179,33 @@ async function postAll(items: Item[], checked: string[], answered: { key: string
   return out;
 }
 
+// ── 0171: the lead's own photos (reply attachments) ─────────────────────────────────
+/** One photo per request (the server normalises and judges it); a failure is logged, never stops the round. */
+async function postPhotos(photosOf: Map<string, MailImage[]>, accepted: Set<string>): Promise<void> {
+  for (const [key, images] of photosOf) {
+    if (!accepted.has(key)) continue;
+    for (const img of images) {
+      if (DRY) {
+        console.log(`[replies-${MODE}] (dry) kép: ${key} · ${img.name ?? "névtelen"} · ${img.data.length} B`);
+        continue;
+      }
+      try {
+        const resp = await fetch(`${BASE}/api/replies/photos`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${SECRET}` },
+          body: JSON.stringify({ key, name: img.name, data: img.data.toString("base64") }),
+        });
+        const j = (await resp.json().catch(() => ({}))) as { ok?: boolean; reason?: string; unit?: number | null };
+        // an older server (404) simply has no such route yet: the next mail brings the photos after the deploy
+        if (resp.ok) console.log(`[replies-${MODE}] kép ${img.name ?? "névtelen"} → ${j.ok ? `a lead saját képe${j.unit ? ` (${j.unit}. egység)` : ""}` : `kihagyva: ${j.reason ?? "?"}`}`);
+        else console.log(`[replies-${MODE}] kép ${img.name ?? "névtelen"} → HTTP ${resp.status}`);
+      } catch (e) {
+        console.error(`[replies-${MODE}] kép feltöltése elhasalt (${img.name ?? "névtelen"}): ${(e as Error).message}`);
+      }
+    }
+  }
+}
+
 // ── Poe's tickets ────────────────────────────────────────────────────────────────
 
 const POE_INBOX = process.env.POE_INBOX_DIR || path.join(os.homedir(), "poe", "beerkezo");
@@ -206,11 +235,22 @@ function poeTicket(n: NeedsSuggestion, consoleBase: string): { name: string; bod
       : n.lang && n.lang !== "hu"
         ? `- Nyelv: **${n.lang}** — a javaslatot EZEN a nyelven írod (a lead nyelve), magázó/udvarias formában.\n`
         : "";
+  // 0171 (brief 2026-12-01): the lead told us its unit count / sent its photos → its plan is re-rendered
+  // with them on the SAME link it already has; the answer offers that link (sent only with the owner's yes).
+  const op = n.ownerPlan;
+  const opKind = op?.kind === "room" ? "szoba" : "apartman";
+  const ownerLine = op
+    ? `- 🆕 Új terv a lead saját adataival: ${[op.units ? `${op.units} ${opKind} (a válaszából: „${op.evidence ?? ""}”)` : null, op.photos ? `${op.photos} saját kép` : null].filter(Boolean).join(" · ")}` +
+      ` — ${op.state === "ready" ? "elkészült" : op.state === "failed" ? "⛔ az újrarenderelés elakadt, linket NE írj, jelezd a koordinátornak" : "készül (pár percen belül kész)"}.` +
+      (op.link && op.state !== "failed" ? ` A link (ugyanaz, amit a lead már kapott): ${op.link} — a javaslatba ezt írd: a frissített terv ezen a linken nézhető meg.` : "") +
+      `\n`
+    : "";
   const body =
     `# Válasz-javaslat — ${n.lead}\n\n` +
     `- Válasz a konzolon: ${url}\n` +
     `- Csatorna: ${ch} · feladó: ${n.sender} · érkezett: ${at}\n` +
     langLine +
+    ownerLine +
     `\n` +
     `## A beérkezett szöveg\n\n` +
     n.body.split("\n").map((l) => `> ${l}`).join("\n") +
@@ -465,7 +505,7 @@ async function collectEmail(creds: ImapCreds, stateName: string, coldLane = fals
     const since = new Date(Date.now() - 14 * DAY * 1000);
     const marks: Record<string, FolderMark> = { ...(state.folders ?? {}), INBOX: { uidValidity: state.uidValidity, lastUid: state.lastUid } };
     const nextMarks: Record<string, FolderMark> = {};
-    const mails: { uid: number; folder: string; validity: number; at: Date | null; mail: ReturnType<typeof parseMail> }[] = [];
+    const mails: { uid: number; folder: string; validity: number; at: Date | null; mail: ReturnType<typeof parseMail>; images: MailImage[] }[] = [];
     let newCount = 0;
     let validity = state.uidValidity;
     for (const folder of folderList) {
@@ -487,13 +527,15 @@ async function collectEmail(creds: ImapCreds, stateName: string, coldLane = fals
         })
         .map((h) => h.uid);
       for (const f of await imap.uidFetch(wanted, "(UID INTERNALDATE BODY.PEEK[])"))
-        mails.push({ uid: f.uid, folder, validity: fv, at: parseInternalDate(f.internalDate), mail: parseMail(f.literals[0] ?? Buffer.alloc(0)) });
+        mails.push({ uid: f.uid, folder, validity: fv, at: parseInternalDate(f.internalDate), mail: parseMail(f.literals[0] ?? Buffer.alloc(0)), images: mailImages(f.literals[0] ?? Buffer.alloc(0)) });
     }
     if (lookback) console.log(`[replies-email] ${stateName}: visszamenőleges olvasás ${lookback} napra, ${folderList.length} mappa (${folderList.join(", ")})`);
     if (sent) await imap.examine(sent);
     else console.log(`[replies-email] ${stateName}: nincs Elküldött mappa — a válaszok bejönnek, a „melyik levelünkre” párosítás kimarad.`);
     const items: Item[] = [];
-    for (const { uid, folder, validity: fv, at, mail } of mails) {
+    // 0171: the photos a reply carries, by its key — posted once the reply itself is accepted.
+    const photosOf = new Map<string, MailImage[]>();
+    for (const { uid, folder, validity: fv, at, mail, images } of mails) {
       const text = stripQuoted(mail.text);
       if (!text) continue;
       let ours: Item["ours"] = null;
@@ -512,10 +554,12 @@ async function collectEmail(creds: ImapCreds, stateName: string, coldLane = fals
         }
       }
       const receivedAt = (at ?? mail.date ?? new Date()).toISOString();
+      // A mail with no Message-ID keeps its INBOX key as it was; another folder's UID is its own.
+      const itemKey = `email:${mail.messageId || (folder.toUpperCase() === "INBOX" ? `uid:${fv}:${uid}` : `uid:${folder}:${fv}:${uid}`)}`;
+      if (images.length) photosOf.set(itemKey, images);
       items.push({
         channel: "email",
-        // A mail with no Message-ID keeps its INBOX key as it was; another folder's UID is its own.
-        key: `email:${mail.messageId || (folder.toUpperCase() === "INBOX" ? `uid:${fv}:${uid}` : `uid:${folder}:${fv}:${uid}`)}`,
+        key: itemKey,
         from: mail.from.address,
         fromName: mail.from.name,
         receivedAt,
@@ -540,6 +584,7 @@ async function collectEmail(creds: ImapCreds, stateName: string, coldLane = fals
     }
 
     const r = await postAll(items, ["email"], answered);
+    await postPhotos(photosOf, new Set(r.accepted));
     const done = new Set(answered.map((a) => a.key));
     const accepted = new Set(r.accepted);
     const nextPending = pending.filter((p) => !done.has(p.key) && !accepted.has(p.key));

@@ -133,6 +133,46 @@ function bestText(raw: Buffer, depth = 0): { plain: string | null; html: string 
   return { plain: null, html: null };
 }
 
+/** 0171: an image the mail carries (attachment or inline), decoded. */
+export interface MailImage {
+  readonly name: string | null;
+  readonly type: string;
+  readonly data: Buffer;
+}
+
+/** Smaller than this = a signature logo / a social icon, never a photo of the place. */
+export const MAIL_IMAGE_MIN_BYTES = 25_000;
+
+/**
+ * 0171 (brief 2026-12-01): the photos a reply carries — the lead's own pictures of its place („ha
+ * apartmanonként elküldi a saját képeit”). JPEG / PNG / WEBP / HEIC parts, attached or inline, base64
+ * decoded; logos and icons (tiny files) left out. The server checks the pixels (ownerPlan.addOwnerPhoto).
+ */
+export function mailImages(raw: Buffer, depth = 0, out: MailImage[] = []): MailImage[] {
+  const { headers, body } = splitEntity(raw);
+  const ct = headers.get("content-type") ?? "text/plain";
+  const type = ct.split(";")[0]!.trim().toLowerCase();
+  if (type.startsWith("multipart/") && depth < 8) {
+    const boundary = param(ct, "boundary");
+    if (!boundary) return out;
+    const parts = body.toString("latin1").split(`--${boundary}`).slice(1);
+    for (const p of parts) {
+      if (p.startsWith("--")) break;
+      mailImages(Buffer.from(p.replace(/^\r?\n/, ""), "latin1"), depth + 1, out);
+    }
+    return out;
+  }
+  if (!/^image\/(?:jpe?g|pjpeg|png|webp|heic|heif)$/.test(type)) return out;
+  const cte = (headers.get("content-transfer-encoding") ?? "").trim().toLowerCase();
+  if (cte !== "base64") return out;
+  const data = Buffer.from(body.toString("latin1").replace(/[^A-Za-z0-9+/=]/g, ""), "base64");
+  if (data.length < MAIL_IMAGE_MIN_BYTES) return out;
+  const disp = headers.get("content-disposition") ?? "";
+  const name = headerText(param(disp, "filename") || param(ct, "name") || "") || null;
+  out.push({ name, type, data });
+  return out;
+}
+
 /** "Eszter Varga <a@b.hu>" → { name, address } (address lower-cased). */
 export function parseAddress(v: string): { name: string | null; address: string } {
   const m = /^\s*(?:"?([^"<]*?)"?\s*)?<([^>]+)>/.exec(v);

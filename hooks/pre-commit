@@ -978,9 +978,17 @@ fi
 # 0167): az operátor a saját nyelvén ír; Poe változatlan javaslata azonnal megy, az átírt szöveg 'translating' → Bábel jegye →
 # a letett fordítás magától kimegy a lead ablakában; visszavonás, újraküldés, bármely nyelv, elutasító-jel.
 if [ -f scripts/reply-backtranslation-check.mts ] && \
-   changed_files | grep -qE '^src/replies/(answer|translation|store)\.ts$|^src/console/(views|server|partnerMessages)\.ts$|^scripts/(replies-collect|reply-backtranslation-check)\.mts$|^migrations/0167_'; then
+   changed_files | grep -qE '^src/replies/(answer|translation|store)\.ts$|^src/console/(views|server|partnerMessages)\.ts$|^scripts/(replies-collect|reply-backtranslation-check)\.mts$|^migrations/0167_|^migrations/0170_'; then
   echo "[pre-commit] reply-backtranslation-check (idegen nyelvű válasz: magyarul írod, Bábel visszafordítja)…"
   npx tsx scripts/reply-backtranslation-check.mts >"$GATE_LOG" || gate_failed
+fi
+# ÚJ TERV A LEAD SAJÁT ADATAIVAL (scripts/owner-plan-check.mts, ADR-XXXX, 0171): a válasz egységszáma (szabály, sok nyelven,
+# kapacitás/sorszám/kétértelmű → semmi), a csatolt képek a lead saját képei (egységhez rendelve), a KIKÜLDÖTT terv
+# újrarenderelve pontosan N kártyával, a link Poe jegyében és a konzolon; a gyűjtő MIME-bejárása.
+if [ -f scripts/owner-plan-check.mts ] && \
+   changed_files | grep -qE '^src/replies/(ownerUnits|store|mime)\.ts$|^src/generator/(ownerPlan|generateEngine|mockRefresh)\.ts$|^src/engine/templateKit\.ts$|^src/console/views\.ts$|^scripts/(replies-collect|owner-plan-check)\.mts$|^migrations/0171_'; then
+  echo "[pre-commit] owner-plan-check (új terv a lead saját egységszámával és képeivel)…"
+  npx tsx scripts/owner-plan-check.mts >"$GATE_LOG" || gate_failed
 fi
 # A PRÓBA BELSEJE (scripts/trial-report-check.mts — terv assets/design-refs/console/proba-riport/):
 # minden admin-mentés útvonala fülhöz tartozik, a valódi admin HTTP-n naplóz (megnyitás egyszer, mentés füllel,

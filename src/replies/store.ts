@@ -29,6 +29,13 @@ import { leadEmails } from "../email/leadEmails.js";
 import { settleReplySends } from "./answer.js";
 import { countryOfLeads } from "../country.js";
 import { loadTranslations, needsTranslation, translationOf, type StoredTranslation, type TranslationPart } from "./translation.js";
+import type { OwnerPlanStatus } from "../generator/ownerPlan.js";
+
+/** 0171: the lead's owner plan, lazily (ownerPlan pulls the renderer in) — null when it has none or it fails. */
+async function ownerPlanStatusOf(leadId: string): Promise<OwnerPlanStatus | null> {
+  const { ownerPlanStatus } = await import("../generator/ownerPlan.js");
+  return ownerPlanStatus(leadId).catch(() => null);
+}
 
 export type ReplyChannel = "sms" | "email" | "viber" | "whatsapp";
 export const REPLY_CHANNELS: readonly ReplyChannel[] = ["sms", "email", "viber", "whatsapp"];
@@ -324,11 +331,18 @@ export async function ingestReplies(items: readonly IncomingReply[], checked?: r
       mailbox,
       context: hit!.context,
     };
-    await db
+    const saved = await db
       .insertInto("outreach_reply")
       .values({ source_key: key, ...row })
       .onConflict((oc) => oc.column("source_key").doUpdateSet({ ...row, updated_at: sql`now()` }))
-      .execute();
+      .returning("id")
+      .executeTakeFirst();
+    // 0171 (brief 2026-12-01): the lead states its unit count („5 apartmannal működő panzió”) → its plan
+    // re-renders with that many units (generator/ownerPlan.ts). Only an outreach reply speaks of the place.
+    if (saved && row.context === "outreach") {
+      const { noteOwnerUnits } = await import("../generator/ownerPlan.js");
+      await noteOwnerUnits(c.leadId, saved.id, text).catch((e) => console.error("[replies] egységszám-rögzítés elhasalt:", e));
+    }
     accepted.push(key);
   }
   for (const ch of checked ?? []) {
@@ -414,6 +428,12 @@ export interface ReplyView {
   readonly block: { readonly at: Date; readonly reason: string; readonly by: string } | null;
   /** Poe's „Javasolt válasz” (ADR-0340), or null while it is still being written. */
   readonly suggestion: ReplySuggestion | null;
+  /** 0170: when Poe's ticket was due — received or first collected, whichever is later (a re-scanned old reply counts from today). */
+  readonly queuedAt?: Date;
+  /** 0170: no suggestion and none will come in time (suggestionOverdue) — the console says „elakadt”, not „készül”. */
+  readonly suggestionOverdue?: boolean;
+  /** 0171: the new plan from what the lead told us (unit count / its photos) — the console shows its state + link. */
+  readonly ownerPlan?: OwnerPlanStatus | null;
   /** The operator's sends on this reply, newest first (a failure, then its „Újraküldés”). */
   readonly sends: readonly ReplySendView[];
   /**
@@ -530,6 +550,7 @@ export async function getRepliesBlock(limit = 200): Promise<RepliesBlock> {
         "r.suggestion_by",
         "r.suggestion_at",
         "r.suggestion_basis",
+        "r.created_at",
         "r.lang",
         "r.context",
         "r.mailbox",
@@ -568,7 +589,14 @@ export async function getRepliesBlock(limit = 200): Promise<RepliesBlock> {
     countryOfLeads([...new Set(rows.map((r) => r.lead_id))]),
     loadTranslations(rows.map((r) => r.id)),
   ]);
+  // 0171: the leads that told us their own facts — one query, then the status of those few only.
+  const ownerLeads = rows.length
+    ? await db.selectFrom("lead_owner_plan").select("lead_id").where("lead_id", "in", [...new Set(rows.map((r) => r.lead_id))]).execute()
+    : [];
+  const ownerPlans = new Map<string, OwnerPlanStatus | null>();
+  for (const o of ownerLeads) ownerPlans.set(o.lead_id, await ownerPlanStatusOf(o.lead_id));
   const replies: ReplyView[] = rows.map((r) => ({
+    ownerPlan: ownerPlans.get(r.lead_id) ?? null,
     country: countries.get(r.lead_id) ?? "",
     lang: r.lang,
     translations: translations.get(r.id) ?? {},
@@ -604,6 +632,12 @@ export async function getRepliesBlock(limit = 200): Promise<RepliesBlock> {
       r.suggestion_text && r.suggestion_at
         ? { text: r.suggestion_text, subject: r.suggestion_subject, by: r.suggestion_by ?? "Poe", at: new Date(r.suggestion_at), basis: r.suggestion_basis ?? [] }
         : null,
+    queuedAt: replyQueuedAt(new Date(r.received_at as unknown as Date), new Date(r.created_at as unknown as Date)),
+    suggestionOverdue: suggestionOverdue({
+      queuedAt: replyQueuedAt(new Date(r.received_at as unknown as Date), new Date(r.created_at as unknown as Date)),
+      hasSuggestion: !!(r.suggestion_text && r.suggestion_at),
+      answered: !!r.answered_at,
+    }),
     sends: sendRows
       .filter((x) => x.reply_id === r.id)
       .map((x) => ({
@@ -651,6 +685,68 @@ export async function getRepliesBlock(limit = 200): Promise<RepliesBlock> {
   };
 }
 
+/** Poe's ticket window: a reply received or first collected in the last this many days gets a ticket. */
+export const SUGGESTION_TICKET_DAYS = 14;
+/**
+ * 0170 (brief 2026-12-01): Poe answers a ticket in 1–2 minutes (prod, 30 days to 12-01: p99 2.1 min).
+ * No suggestion this long after the ticket was due = it is stuck (Poe down, ticket never written,
+ * the reply outside the ticket window) — the console stops saying „készül”, the house is alerted once.
+ */
+export const SUGGESTION_OVERDUE_MINUTES = 60;
+
+/** When Poe's ticket was due: received, or first collected when that is later (a mailbox re-scan). */
+export function replyQueuedAt(receivedAt: Date, createdAt: Date): Date {
+  return createdAt.getTime() > receivedAt.getTime() ? createdAt : receivedAt;
+}
+
+/** True when an open reply has waited for Poe's suggestion past SUGGESTION_OVERDUE_MINUTES. */
+export function suggestionOverdue(r: { queuedAt: Date; hasSuggestion: boolean; answered: boolean }, now: Date = new Date()): boolean {
+  if (r.hasSuggestion || r.answered) return false;
+  return now.getTime() - r.queuedAt.getTime() > SUGGESTION_OVERDUE_MINUTES * 60_000;
+}
+
+/**
+ * 0170: the overdue suggestions the house has not heard about yet — ONE alert mail lists them,
+ * each reply stamped so it is never alerted again. Runs on the collector's once-a-minute clock.
+ * A reply the operator already answered (or sent from the dashboard) owes nothing.
+ */
+export async function alertOverdueSuggestions(
+  alert: (a: { tag: string; subject: string; text: string }) => Promise<boolean>,
+  replyUrl: (id: string) => string | null,
+): Promise<number> {
+  const rows = await db
+    .selectFrom("outreach_reply as r")
+    .innerJoin("lead as l", "l.id", "r.lead_id")
+    .select(["r.id", "l.name as lead", "r.channel", "r.received_at", "r.created_at"])
+    .where("r.answered_at", "is", null)
+    .where("r.suggestion_text", "is", null)
+    .where("r.suggestion_overdue_alerted_at", "is", null)
+    .where(({ not, exists, selectFrom }) => not(exists(selectFrom("outreach_reply_send as s").select("s.id").whereRef("s.reply_id", "=", "r.id").where("s.status", "=", "sent"))))
+    .where(sql<Date>`greatest(r.received_at, r.created_at)`, "<", sql<Date>`now() - make_interval(mins => ${SUGGESTION_OVERDUE_MINUTES})`)
+    // Older than the ticket window + a day: history from before this rule, not a stuck ticket.
+    .where(sql<Date>`greatest(r.received_at, r.created_at)`, ">", sql<Date>`now() - make_interval(days => ${SUGGESTION_TICKET_DAYS + 1})`)
+    .orderBy("r.received_at")
+    .limit(50)
+    .execute();
+  if (!rows.length) return 0;
+  const lines = rows.map((r) => {
+    const q = replyQueuedAt(new Date(r.received_at as unknown as Date), new Date(r.created_at as unknown as Date));
+    const url = replyUrl(r.id);
+    return `- ${r.lead} (${r.channel}) — jegy: ${q.toISOString().slice(0, 16).replace("T", " ")} UTC${url ? ` — ${url}` : ""}`;
+  });
+  const ok = await alert({
+    tag: "reply-suggestion",
+    subject: `Citoviso: ${rows.length} válaszhoz Poe ${SUGGESTION_OVERDUE_MINUTES} perce nem adott javaslatot`,
+    text:
+      `Ezekre a válaszokra a jegy kiírása óta ${SUGGESTION_OVERDUE_MINUTES} percnél régebben nincs javaslat ` +
+      `(Poe általában 1–2 perc alatt ad). A konzol „elakadt”-at mutat; az operátor maga is megírhatja.\n\n` +
+      `${lines.join("\n")}\n\nEllenőrizd, fut-e Poe sessionje, és a ~/poe/beerkezo/ alatt ott van-e a jegy.`,
+  });
+  // Stamp only what the mail carried: a failed alert is tried again on the next tick.
+  if (ok) await db.updateTable("outreach_reply").set({ suggestion_overdue_alerted_at: sql`now()` }).where("id", "in", rows.map((r) => r.id)).execute();
+  return ok ? rows.length : 0;
+}
+
 /** Open replies Poe has not suggested an answer for yet — the collector writes his ticket
  *  for each (once: it skips a ticket file that already exists). ADR-0340. */
 export async function repliesNeedingSuggestion(): Promise<
@@ -668,6 +764,8 @@ export async function repliesNeedingSuggestion(): Promise<
     readonly signature: string;
     /** NEMZETKÖZI B: the lead's zone (its country row), null = no row — the ticket's local time. */
     readonly timeZone: string | null;
+    /** 0171: the new plan from the lead's own facts (unit count / photos) — its link goes into the answer. */
+    readonly ownerPlan?: OwnerPlanStatus | null;
   }[]
 > {
   const rows = await db
@@ -680,8 +778,10 @@ export async function repliesNeedingSuggestion(): Promise<
     .where(({ not, exists, selectFrom }) => not(exists(selectFrom("outreach_reply_send as s").select("s.id").whereRef("s.reply_id", "=", "r.id").where("s.status", "=", "sent"))))
     // Fresh = received OR first collected in the last 14 days: a mailbox re-scan (2026-11-30, 3209 mails)
     // stores weeks-old replies the collector never saw — they still owe Poe a suggestion.
-    .where(sql<Date>`greatest(r.received_at, r.created_at)`, ">", sql<Date>`now() - interval '14 days'`)
-    .orderBy("r.received_at")
+    .where(sql<Date>`greatest(r.received_at, r.created_at)`, ">", sql<Date>`now() - make_interval(days => ${SUGGESTION_TICKET_DAYS})`)
+    // 0170: newest first — the collector writes each ticket once, so an old reply Poe never
+    // answered must not hold the 20 places forever and keep a new reply from getting its ticket.
+    .orderBy(sql`greatest(r.received_at, r.created_at)`, "desc")
     .limit(20)
     .execute();
   const out = [];
@@ -700,6 +800,7 @@ export async function repliesNeedingSuggestion(): Promise<
       lang,
       signature: smsSignatureFor(lang),
       timeZone: (await countryConfig(await countryOfLead(r.lead_id)))?.timeZone ?? null,
+      ownerPlan: await ownerPlanStatusOf(r.lead_id),
     });
   }
   return out;

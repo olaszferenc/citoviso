@@ -9904,6 +9904,37 @@ function repState(x: ReplySendView, r: ReplyView, hidden: string, lang: string):
 }
 
 /** „Javasolt válasz” head: author · szövegkurátor · time, then the „mire alapozott” chips. */
+/**
+ * 0171 (brief 2026-12-01): the lead told us its unit count / sent its own photos → its plan is re-rendered
+ * with them on the link it already has. One line above the answer: what the plan follows, its state, the link
+ * (the operator puts it into the answer; nothing goes out by itself).
+ */
+function repOwnerPlan(r: ReplyView, lang: string): string {
+  const o = r.ownerPlan;
+  if (!o || (!o.units && !o.photos)) return "";
+  const facts = [
+    o.units ? T(lang, o.kind === "room" ? "{n} szoba" : "{n} apartman", { n: o.units }) : null,
+    o.photos ? T(lang, "{n} saját kép", { n: o.photos }) : null,
+  ].filter(Boolean).join(" · ");
+  const state =
+    o.state === "ready"
+      ? `<span class="con-rep__tag is-sug">${icf("check", 11)}${esc(T(lang, "elkészült"))}</span>`
+      : o.state === "failed"
+        ? `<span class="con-rep__tag is-late">${esc(T(lang, "elakadt"))}</span>`
+        : `<span class="con-rep__tag is-wait">${esc(T(lang, "készül"))}</span>`;
+  const link = o.link && o.state === "ready" ? ` <a href="${esc(o.link)}" target="_blank" rel="noopener">${esc(T(lang, "Megnyitás"))}</a>` : "";
+  return (
+    `<div class="con-rep__sug is-solid" data-rep-owner="${esc(r.id)}"><div class="con-rep__sh"><b>${esc(T(lang, "Új terv a lead adataival"))}</b>${state}</div>` +
+    `<p class="con-rep__hint con-rep__p1">${esc(facts)}${o.evidence ? ` — ${esc(T(lang, "a válaszából: „{q}”", { q: o.evidence }))}` : ""}${link}</p>` +
+    (o.link && o.state === "ready" ? `<p class="con-rep__hint">${esc(T(lang, "Ugyanaz a link, amit a lead már kapott — a válaszba ezt írd."))} <span class="con-rep__ro">${esc(o.link)}</span></p>` : "") +
+    (o.state === "failed"
+      ? `<p class="con-rep__hint">${esc(T(lang, "A gép többszöri próbára sem tudta elkészíteni; a ház riasztást kapott. A válaszba addig ne ígérd az új tervet."))}</p>` +
+        (o.error ? `<details class="con-rep__hint"><summary>${esc(T(lang, "Részletek"))}</summary>${esc(o.error)}</details>` : "")
+      : "") +
+    `</div>`
+  );
+}
+
 function repSugHead(r: ReplyView, lang: string): string {
   const s = r.suggestion!;
   return (
@@ -9984,8 +10015,13 @@ function replyAnswer(r: ReplyView, q: RepliesQuery, hidden: string, lang: string
     : sent.length
     ? // Already answered from here, the mark undone: a follow-up is the operator's own text.
       `<div class="con-rep__row" data-rep-view="${esc(r.id)}"><button type="button" class="con-btn" data-rep-own="${esc(r.id)}">${icf("pen", 13)}${esc(T(lang, "Megírom magam"))}</button></div>`
+    : r.suggestionOverdue
+    ? // 0170: Poe missed it (stuck ticket) — no endless „készül”; the house has been alerted.
+      `<div class="con-rep__sug is-wait" data-rep-view="${esc(r.id)}"><div class="con-rep__sh"><b>${esc(T(lang, "Javasolt válasz"))}</b><span class="con-rep__tag is-late">${esc(T(lang, "elakadt"))}</span></div>` +
+      `<p class="con-rep__hint con-rep__p1">${esc(T(lang, "Poe {t} óta nem készítette el; a ház riasztást kapott. Írd meg te.", { t: whenShort((r.queuedAt ?? r.receivedAt).toISOString(), lang) }))}</p>` +
+      `<div class="con-rep__row"><button type="button" class="con-btn" data-rep-own="${esc(r.id)}">${icf("pen", 13)}${esc(T(lang, "Megírom magam"))}</button></div></div>`
     : `<div class="con-rep__sug is-wait" data-rep-view="${esc(r.id)}"><div class="con-rep__sh"><b>${esc(T(lang, "Javasolt válasz"))}</b><span class="con-rep__tag is-wait">${esc(T(lang, "készül"))}</span></div>` +
-      `<p class="con-rep__hint con-rep__p1">${esc(T(lang, "Poe dolgozik rajta ({t} óta). Ha nem vársz rá, írd meg te.", { t: whenShort(r.receivedAt.toISOString(), lang) }))}</p>` +
+      `<p class="con-rep__hint con-rep__p1">${esc(T(lang, "Poe dolgozik rajta ({t} óta). Ha nem vársz rá, írd meg te.", { t: whenShort((r.queuedAt ?? r.receivedAt).toISOString(), lang) }))}</p>` +
       `<div class="con-rep__row"><button type="button" class="con-btn" data-rep-own="${esc(r.id)}">${icf("pen", 13)}${esc(T(lang, "Megírom magam"))}</button></div></div>`;
   const to = r.channel !== "email" ? displayPhone(r.sender) : r.sender;
   const editor =
@@ -10020,7 +10056,7 @@ function replyAnswer(r: ReplyView, q: RepliesQuery, hidden: string, lang: string
       : esc(T(lang, "Elküldöm"))) +
     `</button>` +
     `<button type="button" class="con-btn" data-rep-cancel>${esc(T(lang, "Mégse"))}</button></div></form>`;
-  return bubbles + view + editor + poe;
+  return bubbles + repOwnerPlan(r, lang) + view + editor + poe;
 }
 
 /** „Re: <subject>” of the incoming letter (or of ours when the reply had none). */
@@ -10127,6 +10163,8 @@ function replyListTag(r: ReplyView, lang: string, extra = ""): string {
     return `<span class="con-rep__tags"><span class="con-rep__tag is-wait">${esc(T(lang, "Fordításra vár"))}</span>${extra}</span>`;
   return r.suggestion
     ? `<span class="con-rep__tags"><span class="con-rep__tag is-sug">${icf("pen", 11)}${esc(T(lang, "Javaslat kész"))}</span>${extra}</span>`
+    : r.suggestionOverdue
+    ? `<span class="con-rep__tags"><span class="con-rep__tag is-late">${esc(T(lang, "Javaslat elakadt"))}</span>${extra}</span>`
     : `<span class="con-rep__tags"><span class="con-rep__tag is-wait">${esc(T(lang, "Javaslatra vár"))}</span>${extra}</span>`;
 }
 

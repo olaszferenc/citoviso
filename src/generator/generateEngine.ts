@@ -8,6 +8,7 @@
 // trust-critical helpers (resolveRegion / resolveGatedPhotos — the A4 photo gate) so the
 // confidence rule can never drift between the two paths.
 
+import { ownerPlanOf } from "./ownerPlan.js";
 import { isClosedPlaceName } from "../scraper/closedPlace.js";
 import { assertTemplateHonoured, FIRST_TEMPLATE_DEFAULT } from "./templatePicks.js";
 import { hungarianBedNote, hungarianRoomName, localRoomName } from "../engine/roomNames.js";
@@ -370,7 +371,14 @@ async function generateEngineMockInner(
   // confidence-gated Places set. No Street View fallback: the Static API is paid, and the
   // generation calls nothing paid at Google (owner ruling 2026-10-31, ADR-0413).
   opts.onStage?.("photos");
-  const gated = await resolveGatedPhotos(lead, leadId, { places: "auto" });
+  // 0171: the photos the lead itself sent us (reply attachments, provenance „owner”) open the page; its own
+  // unit count (its reply) sets the cards — a fresh plan keeps what a re-render already showed it.
+  const ownerPlan = leadId ? await ownerPlanOf(leadId).catch(() => null) : null;
+  const gatedRaw = await resolveGatedPhotos(lead, leadId, { places: "auto" });
+  const ownerUrls = new Set((ownerPlan?.photos ?? []).map((p) => p.url));
+  const gated = ownerUrls.size
+    ? { ...gatedRaw, photos: [...((ownerPlan?.photos ?? []) as unknown as typeof gatedRaw.photos), ...gatedRaw.photos.filter((p) => !ownerUrls.has(p.url))] }
+    : gatedRaw;
   const { rating, userRatingCount, heroVerdict } = gated;
   // EACH PICTURE ONCE, every template (owner 2026-11-24): a portal serves one facade under several
   // file names, and the 78 new mocks showed it up to four times. Every photo is fingerprinted and a
@@ -748,9 +756,10 @@ async function generateEngineMockInner(
     // own units instead of numbered samples (§B.17: source = the scraper's structured
     // portal field, nothing inferred). Only the NAMES/capacities are real; the room
     // PHOTOS are still borrowed from the gallery, so they keep the sample watermark.
-    ...(units.rooms.length ? { rooms: units.rooms } : {}),
+    ...(units.rooms.length && !ownerPlan?.units ? { rooms: units.rooms } : {}),
     // ADR-0338: the mock's SAMPLE blocks read against the source (sampleHintsOf).
     ...sampleHints,
+    ...(ownerPlan?.units ? { ownerUnits: ownerPlan.units } : {}),
     // The seed of the mock's deterministic stock-illustration pick (engine/stock.ts).
     stockSeed: leadId,
     ...(townPhoto ? { townPhoto } : {}),

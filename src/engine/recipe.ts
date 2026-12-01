@@ -388,6 +388,17 @@ export interface SiteData {
    */
   readonly sampleUnitKind?: "rooms" | "apartments" | "both" | "whole";
   /**
+   * 0171 (brief 2026-12-01): what the LEAD ITSELF told us in its reply — its unit count („5 apartmannal
+   * működő panzió”) and, per card, the photo it sent for that unit (index = unit − 1, null = none: a
+   * sample picture). Beats every source-read count: the mock shows exactly `count` numbered cards of
+   * `kind`, never collapsed to one. Mock-only hint (generator/ownerPlan.ts).
+   */
+  readonly ownerUnits?: {
+    readonly count: number;
+    readonly kind: "apartment" | "room";
+    readonly photos?: readonly (Photo | null)[];
+  };
+  /**
    * The mock's services SAMPLE, filled from the source (ADR-0338): the listing's own
    * offers, strongest first. Mock-only hint — the live page renders `amenities`.
    */

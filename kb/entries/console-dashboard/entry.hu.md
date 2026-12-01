@@ -4,7 +4,7 @@ title: Irányítópult — a konzol kezdőlapja és a bal oldali menü
 audience: operator
 category: system
 anchors: console.dashboard
-updated: 2026-11-30
+updated: 2026-12-01
 ---
 
 Az **„Irányítópult”** a konzol kezdőlapja. Bal oldalt az oldalsáv a teljes szerkezetet mutatja
@@ -109,6 +109,15 @@ sem, amit te írsz be, amikor a lead lapjáról a saját előnézetedben nézed 
 A beszélgetésben, a lead válasza ALATT (a **„Megválaszoltam”** gomb fölött) szaggatott keretes
 buborék áll: ez még NEM ment ki.
 
+- **„Új terv a lead adataival”** — akkor jelenik meg, ha a lead a válaszában megírta, hány szobája vagy
+  apartmanja van, vagy saját képeket küldött. Ilyenkor a gép újrakészíti a tervét ezekkel az adatokkal.
+  A doboz kiírja, mire épül (például: „5 apartman · 2 saját kép — a válaszából: „5 apartmannal””), mellette
+  az állapot: **„készül”** (a gép dolgozik rajta, nem kell tenned semmit), **„elkészült”** vagy **„elakadt”**.
+  Ha elkészült, a **„Megnyitás”** linkkel megnézheted. Alatta: „Ugyanaz a link, amit a lead már kapott — a
+  válaszba ezt írd.” A lead ugyanazon a linken már a saját adataival látja a tervet, új linket nem kap.
+  A dobozból semmi nem megy ki magától: a linket te írod bele a válaszba (Poe javaslatában már benne van).
+  Ha **„elakadt”**: „A gép többszöri próbára sem tudta elkészíteni; a ház riasztást kapott. A válaszba addig
+  ne ígérd az új tervet.” — a hiba oka a **„Részletek”** alatt.
 - **„Javasolt válasz”** — Poe, a szövegkurátor kolléga írta (mellette a neve és az időpont).
   Alatta címkékben, mire alapozott (például: élő árlista, a beszélgetés kérdése). Kiírja a
   csatornát és a címzettet — a válasz MINDIG ugyanazon a csatornán megy, ahol a lead írt, és
@@ -124,6 +133,9 @@ buborék áll: ez még NEM ment ki.
 - **Ha még nincs javaslat**, a buborékban **„készül”** áll, és hogy Poe mióta dolgozik rajta.
   Ha nem vársz rá: **„Megírom magam”** — üres szövegmező. Ha Poe közben leteszi a javaslatát,
   a felület felajánlja (**„Betöltöm a javaslatot”**), de a te szövegedet magától nem írja felül.
+- **Ha Poe egy órán belül sem írta meg**, a buborékban a **„készül”** helyett **„elakadt”** áll, alatta:
+  „Poe … óta nem készítette el; a ház riasztást kapott. Írd meg te.” Ilyenkor nem érdemes várni:
+  a **„Megírom magam”** gombbal te írod meg a választ. A hibát a ház közben javítja, neked nincs vele dolgod.
 - **Küldés-ablak:** a válasz csak a lead országának munkanapjain, 8 és 17 óra között megy ki, az
   ország idejében. Ablakon kívül az **„Elküldöm”** sorba állítja, és kiírja, mikor indul (például: holnap 8:00).
   A sorban álló választ (**„Válasz a sorban”**) már nem lehet szerkeszteni vagy visszavonni (kivétel:
@@ -136,8 +148,9 @@ buborék áll: ez még NEM ment ki.
   száma, levélnél a tárgy —, idő, ki küldte), és a tétel MAGÁTÓL **„Megválaszolva”** lesz, a te neveddel — a **„Megválaszoltam”**-ot
   ilyenkor nem kell megnyomni. Ha nem ment ki: piros sor az okkal és **„Újraküldés”** gomb; a
   tétel megválaszolatlan marad.
-- **A listában** a megválaszolatlan soroknál **„Javaslat kész”**, **„Javaslatra vár”** vagy
-  **„Fordításra vár”**, az elküldötteknél **„Válasz elküldve”** címke áll.
+- **A listában** a megválaszolatlan soroknál **„Javaslat kész”**, **„Javaslatra vár”**,
+  **„Javaslat elakadt”** (Poe egy órán belül sem írta meg — írd meg te) vagy **„Fordításra vár”**,
+  az elküldötteknél **„Válasz elküldve”** címke áll.
 
 ### Válasz idegen nyelvű beszélgetésben — a saját nyelveden írod
 

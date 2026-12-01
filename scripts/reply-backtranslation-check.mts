@@ -18,6 +18,8 @@
 //   ⑥ the editor: the console-language text, Poe's original for reference, „Lefordíttatom és
 //      elküldöm”; the poll offers the translated draft; the rejecter mark stops a waiting answer.
 //   ⑦ Poe's ticket queue: an old reply first collected today (mailbox re-scan) still gets a suggestion.
+//   ⑧ 0170: a suggestion Poe has not written SUGGESTION_OVERDUE_MINUTES after its ticket → the dashboard
+//      says „elakadt” (not „készül”), the house gets ONE alert listing it, never a second one.
 //
 //   npx tsx scripts/reply-backtranslation-check.mts
 import pg from "pg";
@@ -53,7 +55,7 @@ const { db } = await import("../src/db/client.js");
 const { refreshCountries } = await import("../src/country.js");
 const tr = await import("../src/replies/translation.js");
 const ans = await import("../src/replies/answer.js");
-const { getRepliesBlock, getReplySuggestion, repliesNeedingSuggestion } = await import("../src/replies/store.js");
+const { getRepliesBlock, getReplySuggestion, repliesNeedingSuggestion, alertOverdueSuggestions, suggestionOverdue, SUGGESTION_OVERDUE_MINUTES } = await import("../src/replies/store.js");
 const { repliesBlockHtml } = await import("../src/console/views.js");
 
 let fails = 0;
@@ -204,6 +206,38 @@ try {
   const queue = (await repliesNeedingSuggestion()).map((x) => x.id);
   check("20 napos, de ma begyűjtött válasz → Poe jegyet kap", queue.includes(late), queue.join(","));
   check("20 napos és 20 napja begyűjtött → nem", !queue.includes(stale));
+  console.log("⑧ elakadt javaslat: „elakadt”, egy riasztás");
+  const t0 = new Date("2026-12-01T08:00:00Z");
+  check("frissen jegyzett → nem elakadt", !suggestionOverdue({ queuedAt: t0, hasSuggestion: false, answered: false }, new Date(t0.getTime() + 5 * 60_000)));
+  check(`${SUGGESTION_OVERDUE_MINUTES}+ perc javaslat nélkül → elakadt`, suggestionOverdue({ queuedAt: t0, hasSuggestion: false, answered: false }, new Date(t0.getTime() + (SUGGESTION_OVERDUE_MINUTES + 1) * 60_000)));
+  check("javaslattal / megválaszolva → nem elakadt", !suggestionOverdue({ queuedAt: t0, hasSuggestion: true, answered: false }, new Date(t0.getTime() + 86400_000)) && !suggestionOverdue({ queuedAt: t0, hasSuggestion: false, answered: true }, new Date(t0.getTime() + 86400_000)));
+  // Received weeks ago, collected 3 hours ago (the Villamandala shape): stuck — counted from collection.
+  const stuck = await reply(hrLead, "hr", "email", null);
+  const collected = new Date(Date.now() - 3 * 3600_000);
+  await db.updateTable("outreach_reply").set({ received_at: old, created_at: collected } as never).where("id", "=", stuck).execute();
+  const fresh = await reply(hrLead, "hr", "email", null);
+  const mails: { subject: string; text: string }[] = [];
+  const sendAlert = async (a: { tag: string; subject: string; text: string }) => (mails.push(a), true);
+  const n1 = await alertOverdueSuggestions(sendAlert, (id) => `https://admin.example/?reply=${id}`);
+  check("egy riasztó levél, benne az elakadt válasz linkje", mails.length === 1 && mails[0]!.text.includes(stuck) && n1 >= 1, JSON.stringify(mails));
+  check("a friss válasz nincs a riasztásban", !mails[0]?.text.includes(fresh));
+  await alertOverdueSuggestions(sendAlert, (id) => `https://admin.example/?reply=${id}`);
+  check("második kör: nincs új levél ugyanarról", mails.length === 1 || !mails[1]!.text.includes(stuck));
+  const failStuck = await reply(hrLead, "hr", "email", null);
+  await db.updateTable("outreach_reply").set({ received_at: old, created_at: collected } as never).where("id", "=", failStuck).execute();
+  await alertOverdueSuggestions(async () => false, () => null);
+  const again: string[] = [];
+  await alertOverdueSuggestions(async (a) => (again.push(a.text), true), (id) => `https://admin.example/?reply=${id}`);
+  check("elbukott riasztás a következő körben újra megy", again.some((t) => t.includes(failStuck)));
+  const blk8 = await getRepliesBlock(500);
+  const v8 = blk8.replies.find((x) => x.id === stuck);
+  check("a nézetben elakadt, a jegy ideje a begyűjtésé", !!v8?.suggestionOverdue && v8.queuedAt?.getTime() === collected.getTime());
+  const h8 = repliesBlockHtml(blk8, { ...q2, reply: stuck }, "hu");
+  const p8 = h8.slice(h8.indexOf(`data-rep-view="${stuck}"`), h8.indexOf(`data-rep-view="${stuck}"`) + 1500);
+  check("a konzol „elakadt”-at mutat, nem „készül”-t", p8.includes("elakadt") && !p8.includes("készül"), p8.slice(0, 400));
+  const hf = repliesBlockHtml(blk8, { ...q2, reply: fresh }, "hu");
+  const pf = hf.slice(hf.indexOf(`data-rep-view="${fresh}"`), hf.indexOf(`data-rep-view="${fresh}"`) + 1500);
+  check("a friss válasznál marad a „készül”", pf.includes("készül"));
 
   // --shot: the REAL console of this scratch world in a browser (390px + desktop), clicked through:
   // „Szerkesztem” on a Croatian conversation → the Hungarian text, the button flips to „Lefordíttatom

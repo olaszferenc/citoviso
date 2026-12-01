@@ -149,6 +149,14 @@ async function main(): Promise<void> {
         const w = await markWeakHeroPlans(Math.min(HERO_BAR_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted)));
         if (w.weak || w.looked) console.log(`nyitókép-mérce: ${JSON.stringify(w)}`);
       }
+      // 0171 (brief 2026-12-01): a lead that told us its unit count / sent its own photos in its reply gets its plan
+      // re-rendered with them (same link) — before the stock refresh, these are answers a person waits for. Up to 2 min.
+      {
+        const { backfillOwnerUnits, renderDueOwnerPlans } = await import("../src/generator/ownerPlan.js");
+        const noted = await backfillOwnerUnits().catch((e) => (console.error(`[owner-plan] egységszám-visszaolvasás: ${(e as Error).message}`), 0));
+        const o = await renderDueOwnerPlans(Math.min(120_000, UNIT_BUDGET_MS - (Date.now() - tickStarted)));
+        if (noted || o.rendered || o.failed) console.log(`lead saját adataival újrarenderelt terv: ${JSON.stringify({ noted, ...o })}`);
+      }
       const budget = Math.min(REFRESH_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted));
       if (budget > 0) {
         // THE REFRESH BRAKE (coordinator 11-29): the gate's own queue over the bar → only the page's offers are refreshed.

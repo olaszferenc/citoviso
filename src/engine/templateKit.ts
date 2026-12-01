@@ -211,6 +211,9 @@ export function contactPhotoOf(
  * photos are still strong. Deterministic — mock=live safe.
  */
 export function sampleRooms(d: SiteData): readonly Room[] {
+  // 0171: the lead told us its unit count itself (its reply) — exactly that many cards, its own photo on
+  // a card it sent one for, a sample picture on the rest (owner 12-01: „mintaképekkel … vagy a saját képeivel”).
+  if (d.ownerUnits && d.ownerUnits.count > 1) return ownerUnitRooms(d, d.ownerUnits);
   // The COUNT follows the source (owner: "szoba egy, ha van szoba kettő, ha van…") — a
   // lead with three rooms must not meet a mock built for a different property.
   // ADR-0338: names the owner's prose gives → that many cards, by those names (Főnix:
@@ -287,6 +290,27 @@ export function sampleRooms(d: SiteData): readonly Room[] {
     return photo ? { ...r, photo: { ...photo, alt: T(d, "Minta — {name}", { name: r.name }) } } : r;
   });
   return withStockCards(d, own);
+}
+
+/** The cards of an owner-stated unit count (SiteData.ownerUnits): numbered, the lead's photo or a sample one. */
+function ownerUnitRooms(d: SiteData, u: NonNullable<SiteData["ownerUnits"]>): Room[] {
+  const n = Math.max(2, Math.min(20, u.count));
+  const rooms: Room[] = Array.from({ length: n }, (_, i) => {
+    const proto = SAMPLE_ROOMS[Math.min(i, SAMPLE_ROOMS.length - 1)]!;
+    const name = u.kind === "apartment" ? T(d, "{n}. apartman", { n: i + 1 }) : T(d, "{n}. szoba", { n: i + 1 });
+    const { amenities: _chips, ...card } = proto;
+    const own = u.photos?.[i];
+    return {
+      ...card,
+      name,
+      ...(card.description ? { description: T(d, "Minta-leírás: ide kerül a szoba bemutatása a saját szavaival — hangulat, elrendezés, kilátás, kinek ajánlja. Az éles oldalon ezt Ön írja meg és cseréli.") } : {}),
+      ...(card.note ? { note: T(d, "Ide kerül a szoba neve és rövid leírása.") } : {}),
+      amenities: [],
+      // the lead's own photo of THIS unit: no „Minta” in its alt — it is the real unit
+      ...(own ? { photo: { ...own, alt: name } } : {}),
+    };
+  });
+  return withStockCards(d, rooms);
 }
 
 /**

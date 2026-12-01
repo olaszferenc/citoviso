@@ -2391,8 +2391,37 @@ export interface OutreachReplyTable {
   mailbox: string | null;
   /** 0168: 'outreach' = an answer to our outreach; 'platform' = to a system mail we sent the tenant / trialist / buyer. */
   context: Generated<"outreach" | "platform">;
+  /** 0170: when the house was alerted that Poe's suggestion is overdue (once per reply); null = not alerted. */
+  suggestion_overdue_alerted_at: Timestamp | null;
   created_at: Generated<Timestamp>;
   updated_at: Generated<Timestamp>;
+}
+
+/** 0171: what the lead itself said about its place (its reply) — the plan re-renders to follow it. */
+export interface LeadOwnerPlanTable {
+  lead_id: string;
+  unit_count: number | null;
+  unit_kind: "apartment" | "room" | null;
+  evidence: string | null;
+  reply_id: string | null;
+  changed_at: Generated<Timestamp>;
+  rendered_at: Timestamp | null;
+  render_error: string | null;
+  render_tries: Generated<number>;
+}
+
+/** 0171: a photo the lead sent us (a reply attachment) — provenance „owner”; unit_no = which unit (1-based), null = general. */
+export interface LeadOwnerPhotoTable {
+  id: Generated<string>;
+  lead_id: string;
+  reply_id: string | null;
+  unit_no: number | null;
+  file: string;
+  sha256: string;
+  original_name: string | null;
+  width: number | null;
+  height: number | null;
+  created_at: Generated<Timestamp>;
 }
 
 /** 0134 (ADR-0440): a question typed into the lead page's free-question field. */
@@ -2550,6 +2579,8 @@ export interface PriceChangeNoticeTable {
 }
 
 export interface Database {
+  lead_owner_plan: LeadOwnerPlanTable;
+  lead_owner_photo: LeadOwnerPhotoTable;
   messenger_presence: MessengerPresenceTable;
   region: RegionTable;
   outreach_reply: OutreachReplyTable;

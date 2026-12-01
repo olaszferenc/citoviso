@@ -4637,6 +4637,15 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     // The ticket's link: this host knows its console only when CONSOLE_URL is set — else
     // the collector falls back to its own REPLIES_CONSOLE_URL.
     const needsSuggestion = (await repliesNeedingSuggestion()).map((n) => ({ ...n, url: config.consoleUrl ? replyConsoleUrl(n.id) : null }));
+    // 0170 (brief 2026-12-01): a suggestion Poe has not written SUGGESTION_OVERDUE_MINUTES after its ticket
+    // → one house alert per reply (the console already says „elakadt”). Never blocks the collector.
+    try {
+      const { alertOverdueSuggestions } = await import("../replies/store.js");
+      const { alertHouse } = await import("../console/houseAlert.js");
+      await alertOverdueSuggestions(alertHouse, (id) => (config.consoleUrl ? replyConsoleUrl(id) : null));
+    } catch (e) {
+      console.error("[replies] elakadt-javaslat riasztás elhasalt:", e);
+    }
     // Plan orszag-szuro-forditas ⑫ (ADR-0412): the conversation parts Bábel still owes a translation for.
     const { repliesNeedingTranslation } = await import("../replies/translation.js");
     const needsTranslation = (await repliesNeedingTranslation()).map((n) => ({ ...n, url: config.consoleUrl ? replyConsoleUrl(n.id) : null }));
@@ -4649,6 +4658,20 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     // ADR-0529: every country mailbox (current + earlier names) — the collector reads each of them.
     const { replyMailboxes } = await import("../outreach/countryMailbox.js");
     return sendJson(res, 200, { accepted: r.accepted, dropped: r.dropped, answered: auto, needsSuggestion, needsTranslation, sentSamples, bounces, replyRule: REPLY_RULE, mailboxes: replyMailboxes(), bounceRule: BOUNCE_RULE });
+  }
+
+  // ── 0171 (brief 2026-12-01): a photo the lead sent in its reply (an e-mail attachment). The collector posts
+  // each one after the reply itself was accepted; it becomes the lead's own photo (provenance „owner”) and the
+  // lead's plan re-renders with it (generator/ownerPlan.ts). Same bearer secret as the ingest.
+  if (req.method === "POST" && pathname === "/api/replies/photos") {
+    if (!smsRelayAuthorized(req)) return send(res, 404, "Not found");
+    const b = await readJsonBody(req, 22_000_000);
+    const key = typeof b.key === "string" ? b.key.slice(0, 500) : "";
+    const data = typeof b.data === "string" ? Buffer.from(b.data, "base64") : Buffer.alloc(0);
+    if (!key || !data.length) return sendJson(res, 400, { ok: false, reason: "key + data required" });
+    const { addOwnerPhoto } = await import("../generator/ownerPlan.js");
+    const r = await addOwnerPhoto({ replyKey: key, name: typeof b.name === "string" ? b.name.slice(0, 200) : null, data });
+    return sendJson(res, 200, r);
   }
 
   // ── ADR-0282 MMS-relay API: the same Debian-box modem, the same bearer secret. ──

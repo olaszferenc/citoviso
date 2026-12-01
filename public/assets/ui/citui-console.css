@@ -907,6 +907,7 @@
 .con-rep__tag { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; border-radius: var(--citui-radius-pill); padding: 1px 7px; white-space: nowrap; }
 .con-rep__tag.is-sug { background: color-mix(in srgb, var(--citui-cyan-500) 16%, var(--citui-panel)); color: var(--citui-link-ink); }
 .con-rep__tag.is-wait { background: color-mix(in srgb, var(--citui-warn) 14%, var(--citui-panel)); color: var(--citui-warn-ink); }
+.con-rep__tag.is-late { background: color-mix(in srgb, var(--citui-bad) 10%, var(--citui-panel)); color: var(--citui-bad-ink); }
 .con-rep__tag.is-sent { background: var(--citui-ok-soft); color: var(--citui-ok-ink); }
 .con-rep__poe { max-width: 620px; margin-top: 12px; font-size: 13px; }
 .con-rep__poe summary { cursor: pointer; color: var(--citui-link-ink); }
