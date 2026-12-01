@@ -1,4 +1,4 @@
-## ADR-XXXX — Kopár szikla és hegyfal nem lehet főkép: régió-arány három nézetben, minden forrásra
+## ADR-0533 — Kopár szikla és hegyfal nem lehet főkép: régió-arány három nézetben, minden forrásra
 
 - **Dátum:** 2026-12-01
 - **Státusz:** elfogadva (koordinátor `cit96bd8170`, brief `~/rc-briefs/hero-kopar-szikla-vis-20261201.md`; SUB `cit1d37b0be`)

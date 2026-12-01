@@ -1,6 +1,6 @@
 # Kopár szikla és hegyfal nem főkép (Vis, Makarska) — 2026-12-01
 
-SUB `cit1d37b0be`, koordinátor `cit96bd8170`, brief `~/rc-briefs/hero-kopar-szikla-vis-20261201.md` (+ a koordinátor Makarska-bővítése). Döntés: ADR-XXXX (`_planning/decisions/XXXX-hero-kopar-szikla-hegyfal-nem-nyit.md`).
+SUB `cit1d37b0be`, koordinátor `cit96bd8170`, brief `~/rc-briefs/hero-kopar-szikla-vis-20261201.md` (+ a koordinátor Makarska-bővítése). Döntés: ADR-0533 (`_planning/decisions/XXXX-hero-kopar-szikla-hegyfal-nem-nyit.md`).
 
 ## Diagnózis (élesen, csak olvasva)
 - **Vis:** `town_photo_set` vis = `tier none`, üres. A jóváhagyó lap Vis-i sorai közül az Apartmani Luan és az Apartman Vojković (és Makarska / Villa Marina) alap hőse: `landscape-coast-c83500ec984` (kopár karsztcsúcs az ég előtt). A Maricin most és az EllaVis hőse: `landscape-coast-ce415b40713` (kőhalom, földút). A stock-tárra képtartalmi szabály nem futott.

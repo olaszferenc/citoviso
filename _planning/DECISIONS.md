@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-hero-kopar-szikla-hegyfal-nem-nyit.md) — Kopár szikla és hegyfal nem lehet főkép: régió-arány három nézetben, minden forrásra
+- [ADR-0533](decisions/0533-kopar-szikla-es-hegyfal-nem-lehet-fokep-regio.md) — Kopár szikla és hegyfal nem lehet főkép: régió-arány három nézetben, minden forrásra
 - [ADR-0532](decisions/0532-egy-lead-egy-nap-egy-hideg-level-egy-ujrakuldes.md) — Egy lead, egy nap, egy hideg levél; egy újraküldés; a DSN a saját levelére
 - [ADR-0531](decisions/0531-a-terv-elso-kepernyoje-szabad-ajanlat-a.md) — A terv első képernyője szabad: ajánlat a rendelősávban, „mintaadatokkal” sor a főkép alatt, sütikérdés a fizetésnél
 - [ADR-0530](decisions/0530-uj-terv-a-lead-sajat-adataival-egysegszam-a.md) — Új terv a lead saját adataival (egységszám a válaszból, saját képek a csatolmányból); elakadt Poe-javaslat jelzése
