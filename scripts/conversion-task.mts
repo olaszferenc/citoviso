@@ -1,5 +1,5 @@
 // Konverziós fa — aktív feladatok (ADR-0510; table conversion_task, migration 0163).
-// The coordinator writes, the console reads (Riport → Tölcsér → Konverziós mechanizmusfa → Feladatok);
+// The coordinator writes it (the console section that read it was removed 2026-12-01, owner);
 // no deploy needed for a change. A task = someone works on ONE lever of ONE cause; its effect is read
 // on the parent state's rate, before → after (the console shows „after” only once a cohort is measured).
 //

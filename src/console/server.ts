@@ -3489,7 +3489,7 @@ async function handle(
     // mb = the conversion tree's mailbox filter (ADR-0510): all / gmail / other.
     const d = await getReportData(days, dim, seg, undefined, path === "/report" ? round : undefined, reportCtry, parseTreeMailbox(url.searchParams.get("mb")));
     if (path === "/report")
-      return send(res, 200, reportFunnelPage(d, todayIn(APP_TZ), { sel: url.searchParams.get("fa"), view: url.searchParams.get("nezet") === "feladatok" ? "tasks" : "tree" }));
+      return send(res, 200, reportFunnelPage(d, todayIn(APP_TZ)));
     const rsRaw = url.searchParams.get("rs") ?? "inf";
     const rs: ReasonMode = rsRaw === "said" || rsRaw === "both" ? rsRaw : "inf";
     // pv = the Rendelés-panel's own chip filter (how the panel was opened); default „Mind”.

@@ -14,7 +14,6 @@ import { T } from "../i18n/mail.js";
 import type { LeadStock } from "./leadStock.js";
 import { leadStockReportBody, stockChips, type StockPreset } from "./leadStockViews.js";
 import { consoleLang } from "./i18nCtx.js";
-import { conversionTreeSection, type TreeViewOpts } from "./conversionTreeViews.js";
 import { SKINS } from "../engine/skins.js";
 import { allCountriesSync, countryConfigSync } from "../country.js";
 import { countryDisplayName } from "../i18n/lang.js";
@@ -655,23 +654,10 @@ function openSourcePanel(d: ReportData, lang: string): string {
   );
 }
 
-export function reportFunnelPage(d: ReportData, today: string, tree: TreeViewOpts = { sel: null, view: "tree" }): string {
+export function reportFunnelPage(d: ReportData, today: string): string {
   const lang = consoleLang();
-  // The conversion tree (ADR-0510, frozen plan design-refs/console/konverzios-fa/): top of the page.
-  const treeHref = (set: Readonly<Record<string, string | null>>): string => {
-    const p = new URLSearchParams(qs(d).slice(1));
-    if (tree.sel) p.set("fa", tree.sel);
-    if (tree.view === "tasks") p.set("nezet", "feladatok");
-    for (const [k, v] of Object.entries(set)) {
-      if (v === null) p.delete(k);
-      else p.set(k, v);
-    }
-    // A preset and a custom window never ride together (reportPeriod would prefer the window).
-    if ("days" in set && set.days !== null) { p.delete("from"); p.delete("to"); }
-    return `/report?${p.toString()}`;
-  };
+  // Owner 2026-12-01: the conversion tree section is off the page (it only distracted).
   const body =
-    conversionTreeSection(d, tree, treeHref, lang) +
     hypothesisCards(d, lang) +
     `<div class="rp-grid2 rp-grid2--stack">${returnsPanel(d, lang)}${dimPanel(d, lang)}</div>` +
     openSourcePanel(d, lang) +

@@ -12,12 +12,7 @@
 // Pure fold, no DB. REP_SHOT_DIR=<dir> also writes the rendered pages for ui-shot / Playwright.
 // Run: npx tsx scripts/conversion-tree-fold-check.mts
 
-import { readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { DEFAULT_TARGETS, foldReport, reportPeriod, treeStateCount, type ProspectFacts, type TreeTasksLoad, type Visit } from "../src/console/reportData.ts";
-import { reportFunnelPage } from "../src/console/reportViews.ts";
 
 const NOW = new Date("2026-11-28T15:00:00Z");
 const DAY = 86_400_000;
@@ -103,47 +98,9 @@ const done = rows.get("t-done")!.after;
 check("11-10-én indult kar: szám a mért kohorszon", typeof done === "object" && done.from >= 30, JSON.stringify(done));
 check("vakfolt átmeneten futó kar: „vakfolt”, nem szám", rows.get("t-blind")!.after === "blind");
 
-console.log("④ a szekció");
-const html = reportFunnelPage(d, "2026-11-28");
-check(
-  "csukva egy sor: 1797 kiküldve → 328 tervet nyitott → 32 ajánlathoz nyúlt → 1 próba → 0 fizetett · legnagyobb mért esés: 6→7",
-  html.includes("1797 kiküldve → 328 tervet nyitott → 32 ajánlathoz nyúlt → 1 próba → 0 fizetett · legnagyobb mért esés: 6→7"),
-);
-check("alapból a legnagyobb mért esés ága nyitva (6→7), a többi rejtve", /data-kf-panel="6-7" id="kf-p-6-7">/.test(html) && /data-kf-panel="5-6" id="kf-p-5-6" hidden>/.test(html));
-check("a szekció a Tölcsér lap TETEJÉN, a kérdés-kártyák előtt", html.indexOf('id="kf"') > 0 && html.indexOf('id="kf"') < html.indexOf("rp-hyp"));
-check("asztali (vízszintes) és mobil (függőleges) folyam is a lapon", html.includes("kf-sk--h") && html.includes("kf-sk--v"));
-check("1→5 közös ág 2·3·4 jelölővel", (html.match(/class="kf-hm"/g) ?? []).length === 6);
-check("a feladat a karon, gazdával és előtte-aránnyal", html.includes("Lánc-SUB") && html.includes("előtte 14,3%"));
-check("Feladatok nézet: „fut, még nincs” és a mért szám", html.includes("fut, még nincs") && html.includes("vakfolt — előbb mérni kell"));
-
-console.log("⑤ üres állapot, hiányzó tábla");
-const empty = fold("all", "HR");
-const ehtml = reportFunnelPage(empty, "2026-11-28");
-check("ország, ahová nem ment levél: „Ebben a szűrésben nem ment ki levél”, nincs nulla-folyam", empty.tree!.counts.sent === 0 && ehtml.includes("Ebben a szűrésben nem ment ki levél") && !ehtml.includes("kf-sk--h"));
-const noTable = fold("all", "all", { unavailable: true, tasks: [] });
-check("a feladat-tábla még nincs felvéve → kimondja", reportFunnelPage(noTable, "2026-11-28", { sel: null, view: "tasks" }).includes("0163-as migráció"));
-
-console.log("⑥ nincs animáció");
-const css = readFileSync(path.resolve(import.meta.dirname, "../public/assets/ui/citui-console.css"), "utf8");
-const block = css.slice(css.indexOf("Riport → Tölcsér: Konverziós mechanizmusfa"));
-const end = block.indexOf("\n/* ──", 10);
-const kf = end > 0 ? block.slice(0, end) : block;
-check("a szekció CSS-ében nincs transition / animation / @keyframes", !/\btransition\s*:|\banimation\s*:|@keyframes/.test(kf.replace(/\/\*[\s\S]*?\*\//g, "")));
-check("a szkriptben nincs smooth scroll", !html.includes("smooth"));
-
-if (process.env.REP_SHOT_DIR) {
-  const assets = pathToFileURL(path.resolve(import.meta.dirname, "../public/assets")).href;
-  const fix = (h: string): string => h.replaceAll('href="/assets/', `href="${assets}/`).replaceAll('src="/assets/', `src="${assets}/`);
-  await mkdir(process.env.REP_SHOT_DIR, { recursive: true });
-  await writeFile(path.join(process.env.REP_SHOT_DIR, "kf-fa.html"), fix(html));
-  await writeFile(path.join(process.env.REP_SHOT_DIR, "kf-feladatok.html"), fix(reportFunnelPage(d, "2026-11-28", { sel: null, view: "tasks" })));
-  await writeFile(path.join(process.env.REP_SHOT_DIR, "kf-ures.html"), fix(ehtml));
-  console.log(`  → oldalak: ${process.env.REP_SHOT_DIR}`);
-}
-
 if (failed) {
   console.error(`⛔ conversion-tree-fold-check: ${failed} hiba`);
   process.exit(1);
 }
-console.log("✅ conversion-tree-fold-check: a fa szekció a terv szerint számol és rajzol");
+console.log("✅ conversion-tree-fold-check: a fa adatai a terv szerint számolnak (a szekció 12-01 óta nincs a lapon)");
 process.exit(0);
