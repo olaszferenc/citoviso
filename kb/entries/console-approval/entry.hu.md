@@ -28,8 +28,8 @@ listában több ország leadje vár, a honlap-szűrő fölött egy **„Ország�
 (országonként egy gomb), a lista tetején pedig országonként látod, hány lead vár — minden
 országnak saját küldési ablaka és napi kvótája van. A leadek sorában ilyenkor az ország kódja
 is ott áll a település előtt. Hogy a kiküldés ne álljon le, a lapon országonként legalább a napi keretnél 20%-kal több lead vár; ha a galéria még nem nézett végig ennyit, a gép olyan leadeket is ide tesz, amelyeknél még nem futott. Ezek sorában a település után **„galéria még nem futott”** áll. Jóváhagyhatod őket. Ha a galéria a jóváhagyásod előtt elég saját fotót hoz, a lead egy időre eltűnik a listáról, és az új képekkel készült tervvel tér vissza. Ez nem hiba, teendőd nincs. A jobb oldalon mindig a szűrt lista egyik leadje látszik: ha a
-kiválasztott lead kiesik a szűrőből, a szűrt lista első leadje nyílik meg. Telefonon a
-lista felül áll, alatta a kiválasztott lead.
+kiválasztott lead kiesik a szűrőből, a szűrt lista első leadje nyílik meg. Telefonon felül a
+kiválasztott lead áll (döntési sor és terv), a lista és a szűrők alatta.
 
 - **A kiválasztott lead fejlécében** a neve és a települése mellett a **„Keresés”** gomb új ablakban
   megnyitja a Google-t a szállás nevével, a településsel és az e-mail-címmel; alatta az
@@ -41,8 +41,9 @@ lista felül áll, alatta a kiválasztott lead.
   **„Van honlap”**, **„Elavult honlap”** vagy **„Nincs honlap”**. Ha a leadnek van talált honlapja, a
   jelvényre koppintva új lapon megnyílik, így a döntés előtt megnézheted, mit váltana ki az ajánlat.
 - **Telefonon** a lap a döntési sorral kezdődik, alatta rögtön az 1. terv tölti ki a képernyőt, így
-  görgetés nélkül döntesz. A **„Mehet”** után magától a következő lead nyílik. A lead adatai, a lista és a
-  szűrők a terv alatt vannak.
+  görgetés nélkül döntesz. A **„Mehet”** vagy a **„Nem mehet ki”** után magától a következő lead nyílik,
+  a döntésedet visszaigazoló sor a döntési sor fölött áll. A lead adatai, a lista és a szűrők a terv alatt
+  vannak, legalul a lap fülei (például a **„Javító levél”**). A többi fül telefonon a régi sorrendben marad.
 - **A megkeresés szövege** (alapból összecsukva, a címére kattintva nyílik le): a levél tárgya és
   bekezdései, szerkeszthetően. Ha átírsz valamit, nyomd meg a **„Mentés”** gombot, mielőtt a
   **„Mehet”**-re koppintasz — a „Mehet” a szöveget nem menti el. Üresen hagyott mező = a gépi szöveg megy; ha már elmentettél saját szöveget, a **„Vissza a gépi szövegre”** gomb visszaállítja. Ha a mentés nem sikerül, piros

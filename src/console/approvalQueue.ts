@@ -464,8 +464,8 @@ a.aq-site:hover{box-shadow:inset 0 0 0 1px currentColor}
 @container (max-width:900px){.aq{grid-template-columns:1fr}.aq-list{max-height:320px;position:static}.aq-ns{grid-template-columns:1fr}.aq-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.aq-steps div:nth-child(3){border-left:0}.aq-frame{height:70vh;min-height:480px}}
 /* Owner 2026-12-01 „telefonon … ne kelljen állandóan görgetgetnem”: on a phone the page opens with the decision
    row and right under it the first plan, filling the screen; the lead's details, the list and the page intro follow below. */
-@media (max-width:900px){.aq-page{display:flex;flex-direction:column}.aq-page>.aq{order:-1}}
-@container (max-width:900px){.aq-main{order:-1;display:flex;flex-direction:column}.aq-main>.aq-bar{order:-3;margin-top:0;padding:8px 10px}.aq-main>.aq-tabs{order:-2}.aq-main>.aq-view{order:-1;margin-bottom:10px}.aq-bar form{flex:1 1 0}.aq-bar .aq-btn{width:100%;padding:12px 10px}.aq-bar .aq-site{flex:1 1 100%;justify-content:center}.aq-frame{min-height:320px}}
+@media (max-width:900px){.aq-page:has(.aq-bar){display:flex;flex-direction:column}.aq-page:has(.aq-bar)>.aq{order:-1}.aq-page:has(.aq-bar)>.aq-meta{order:-2;margin:0 0 6px}}
+@container (max-width:900px){.aq-main:has(>.aq-bar){order:-1;display:flex;flex-direction:column}.aq-main>.aq-bar{order:-3;margin-top:0;padding:8px 10px}.aq-main>.aq-tabs{order:-2}.aq-main>.aq-view{order:-1;margin-bottom:10px}.aq-bar form{flex:1 1 0}.aq-bar .aq-btn{width:100%;padding:12px 10px}.aq-bar .aq-site{flex:1 1 100%;justify-content:center}.aq-frame{min-height:320px}}
 </style>`;
 
 /** Plan switch + width switch of the preview, and the list filters (client-side; the counts move with them). */
