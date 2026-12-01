@@ -14,7 +14,8 @@
 //   · the chain stamped the read (material.galleryAt + galleryResult — every outcome: photos, no photo, partner photos
 //     only, Street View only, a searched card that is not certainly the lead's, three failed reads;
 //     scripts/maps-card-photos.mts), or wrote a gallery answer before the stamp existed;
-//   · the gallery is DOWN: its heartbeat (app_setting maps_gallery_heartbeat, written by every chain write) is older than
+//   · the gallery is DOWN: its heartbeat (app_setting maps_gallery_heartbeat — written by every chain write AND by every clean
+//     chain round, one waiting for the hourly / daily ceiling included: chain galeria_potlas.gallery_healthy) is older than
 //     GALLERY_STALE_HOURS — the page opens with the plans it has, and the house is alerted (stallWatch „gallery”).
 //     No heartbeat at all = the gallery never ran against this database (a dev box, a scratch DB): no gate.
 //
@@ -29,7 +30,7 @@ import { sql } from "kysely";
 
 import { LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL } from "./mockPhotoGate.js";
 
-/** app_setting key: when the chain last wrote a gallery result to this database (its updated_at; value = ISO time). */
+/** app_setting key: when the gallery last showed it runs — a result written, or a clean round (its updated_at). */
 export const GALLERY_HEARTBEAT_KEY = "maps_gallery_heartbeat";
 /** No gallery result for this long = the gallery does not run (account stop, ban, the box down): the gate opens. */
 export const GALLERY_STALE_HOURS = 6;
