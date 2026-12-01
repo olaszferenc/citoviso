@@ -276,7 +276,8 @@ console.log("⑦ bekötés");
   check("withOrderFrom: ?from= / &from=", withOrderFrom("https://x/p/t/folytatas", "level").endsWith("?from=level") && withOrderFrom("https://x/a?b=1", "admin").endsWith("&from=admin"));
   check("orderOpenFrom: csak admin|level, más → null", orderOpenFrom("admin") === "admin" && orderOpenFrom("x") === null && orderOpenFrom(null) === null);
   const mail = readFileSync("src/email/trialEmail.ts", "utf8");
-  check("a próba-levelek „levél” forrással", (mail.match(/withOrderFrom\(input\.continueUrl, "level"\)/g) ?? []).length === 2);
+  // T−3/T−1 (buildTrialNoticeEmail), p7 (buildPurgeWarningEmail), x0 (buildTrialLapseEmail): every Megrendelem.
+  check("a próba-levelek „levél” forrással", (mail.match(/withOrderFrom\(input\.continueUrl, "level"\)/g) ?? []).length === 3);
   check("az admin Megrendelem-linkje „admin” forrással", readFileSync("src/trial/admin.ts", "utf8").includes("/folytatas?from=admin"));
   const cs = readFileSync("src/console/server.ts", "utf8");
   check("a /folytatas pénztár viszi a próba-beacont", /trialTrack: \{ url: `\/p\/\$\{pContMatch\[1\]\}\/trial-event`/.test(cs));

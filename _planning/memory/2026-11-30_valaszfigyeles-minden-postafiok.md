@@ -35,6 +35,9 @@ Lead `eb04a213` (Móriczka Apartman), 11-05 MMS + SMS megkeresés (e-mail nélk�
 Ok: a lezárást (`lapseExpiredTrials`) csak a napi `citoviso-billing.timer` futtatta, élesen 07:00 UTC-kor. Egy 09:33 UTC-kor lejárt próba így a következő nap 07:00-ig `active` maradt, az oldala élt (~22 óra). Ez a folyamat hibája. Javítás: az óránkénti `offer-followup.mts` is lezár (ugyanaz a kódút, saját try, a figyelmeztetések előtt), ≤ 1 óra késés; őr: `free-trial-expiry-check`. A próbázó a lejáratkor ma NEM kap levelet: csak a T−3 / T−1 figyelmeztetés létezik. Lejárati értesítőhöz új, jóváhagyott szöveg kell (döntési pont a tulajnak).
 
 ## Nyitott
-- Lejárati értesítő levél (új szöveg) — tulaj-döntés.
+- Lejárati értesítő levél: a kód kész (külön land, lent), a SZÖVEG a tulaj jóváhagyására vár; addig a kapcsoló ki.
 - A `trial/watch.ts` „lapse_overdue” küszöbe 26 óra (a napi futáshoz méretezve); az óránkénti lezárás mellett szűkíthető lenne.
 - Az automatikus válasz fejléc nélkül (Retro) bekerül a listába — nincs biztonságos szöveg-szabály rá.
+
+## Lejárati értesítő levél (koordinátor kérése, külön land, 12-01)
+Új lépcső `x0` a `free_trial_notice` naplóban (`migrations/0170_trial_lapse_notice.sql`). Építő: `buildTrialLapseEmail` (`src/email/trialEmail.ts`, i18n `T()`), küldő + napló a tenant postafiókjába: `sendTrialLapseEmail` / `lapseNoticeDeps` (`src/trial/notices.ts`), futtató: `runLapseNotices` (`src/trial/lapseNotice.ts`). Az óránkénti tick a lezárás után futtatja. Szabályok: hétköznap 9–16, a küldés előtt foglal (kétszer nem megy), csak a 4 napon belül lezárt próba kapja (régebbiét a p7 viszi), [TESZT] próba nem, „ne keressük” lead → `skipped` sor. **Kapcsoló: `TRIAL_LAPSE_NOTICE_LIVE=1` (.env), alapból KI** → a tick csak naplózza, ki lenne esedékes, nem küld és nem foglal. Élesítés = a tulaj jóváhagyja a szöveget → a koordinátor beírja az élesi .env-be. Őr: `scripts/free-trial-expiry-check.mts` ③b.

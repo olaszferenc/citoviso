@@ -222,6 +222,12 @@ export const config = {
    */
   mobileSendWindowOff: env("MOBILE_SEND_WINDOW_OFF", "") === "1",
   /**
+   * The free-trial LAPSE notice (src/trial/lapseNotice.ts, migration 0170): "1" sends the letter
+   * that tells a trialist their trial ended. Empty (default) = the hourly tick runs it DRY — it
+   * only logs who is due, sends nothing and claims nothing — until the owner approves the wording.
+   */
+  trialLapseNoticeLive: env("TRIAL_LAPSE_NOTICE_LIVE", "") === "1",
+  /**
    * The "Ezt az oldalt a Citoviso készítette" credit strip on GENERATED MOCKS (ADR-0318).
    * Owner, 2026-10-04: "a mockok ne generáljanak egyelőre citoviso-s reklámot" — off by
    * default; "1" brings it back. Live tenant pages keep the strip regardless (ADR-0032 ④);

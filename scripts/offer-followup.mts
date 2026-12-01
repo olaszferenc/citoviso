@@ -36,7 +36,8 @@
 
 import { sendEscalationFollowups } from "../src/outreach/escalationFollowup.js";
 import { lapseExpiredTrials, runTrialNotices } from "../src/trial/expiry.js";
-import { purgeWarningDeps, trialNoticeDeps } from "../src/trial/notices.js";
+import { lapseNoticeDeps, purgeWarningDeps, trialNoticeDeps } from "../src/trial/notices.js";
+import { runLapseNotices } from "../src/trial/lapseNotice.js";
 import { loginReminderDeps, runLoginReminders } from "../src/trial/loginReminders.js";
 import { escalationDeps, runTrialEscalation } from "../src/trial/escalation.js";
 import { runPurgeWarnings } from "../src/trial/retention.js";
@@ -83,6 +84,15 @@ try {
   console.log(`trial-lapse @ ${now.toISOString()}:`, JSON.stringify(t));
 } catch (e) {
   console.error("trial-lapse HIBA:", e);
+  process.exitCode = 1;
+}
+// The lapse notice — DRY (logs only) until the owner approves the wording (TRIAL_LAPSE_NOTICE_LIVE).
+try {
+  const deps = lapseNoticeDeps(now);
+  const x = await runLapseNotices(now, deps);
+  console.log(`trial-lapse-notice (${deps ? "éles" : "száraz"}) @ ${now.toISOString()}:`, JSON.stringify(x));
+} catch (e) {
+  console.error("trial-lapse-notice HIBA:", e);
   process.exitCode = 1;
 }
 try {

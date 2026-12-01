@@ -15,7 +15,7 @@
 import { db } from "../db/client.js";
 import { config } from "../config.js";
 import { PLATFORM_DOMAIN } from "../domains.js";
-import { buildPurgeWarningEmail, buildTrialNoticeEmail, buildTrialNoticeSmsText } from "../email/trialEmail.js";
+import { buildPurgeWarningEmail, buildTrialLapseEmail, buildTrialNoticeEmail, buildTrialNoticeSmsText } from "../email/trialEmail.js";
 import { getEmailSender, type EmailSender } from "../email/sender.js";
 import { langForTenant, prepareMailLang } from "../i18n/mail.js";
 import { logTenantMessage } from "../tenant/messages.js";
@@ -23,6 +23,7 @@ import { budapestIsoDay } from "../text/budapestTime.js";
 import { sendSms as sendSmsDefault, type SmsMessage, type SmsSendResult } from "../sms/sender.js";
 import type { TrialNoticeDeps, TrialNoticeTarget } from "./expiry.js";
 import type { PurgeWarningDeps, PurgeWarningTarget } from "./retention.js";
+import type { LapseNoticeDeps, LapseNoticeTarget } from "./lapseNotice.js";
 import { trialDiscount, type TrialDiscount } from "./offer.js";
 
 /** Whole calendar days (Budapest) from `now` to the trial's last day. */
@@ -219,4 +220,40 @@ export async function sendPurgeWarningEmail(
 /** What the hourly tick runs the purge warnings with (live e-mail). */
 export function purgeWarningDeps(now: Date, sender?: EmailSender): PurgeWarningDeps {
   return { sendEmail: (t) => sendPurgeWarningEmail(t, now, sender) };
+}
+
+/** The lapse notice (src/trial/lapseNotice.ts): build, send, log into the tenant's mailbox. */
+export async function sendTrialLapseEmail(
+  t: LapseNoticeTarget,
+  now: Date,
+  sender: EmailSender = getEmailSender(),
+): Promise<void> {
+  const c = await noticeContext(t, now);
+  const lang = await prepareMailLang(await langForTenant(t.tenantId));
+  const msg = buildTrialLapseEmail({
+    to: t.email,
+    siteName: c.siteName,
+    contactName: c.contactName,
+    trialUntilIso: c.trialUntilIso,
+    purgeIso: t.purgeDay,
+    continueUrl: c.continueUrl,
+    lang,
+  });
+  await sender.send(msg);
+  await logTenantMessage({
+    tenantId: t.tenantId,
+    channel: "email",
+    kind: "other",
+    subject: msg.subject,
+    bodyText: msg.text,
+    recipient: msg.to,
+    relatedKind: "free_trial_x0",
+    relatedId: t.trialId,
+  });
+}
+
+/** Live deps ONLY when the owner switched the letter on (config.trialLapseNoticeLive); else null = dry. */
+export function lapseNoticeDeps(now: Date, sender?: EmailSender): LapseNoticeDeps | null {
+  if (!config.trialLapseNoticeLive) return null;
+  return { sendEmail: (t) => sendTrialLapseEmail(t, now, sender) };
 }

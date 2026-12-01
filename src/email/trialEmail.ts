@@ -265,6 +265,81 @@ export function buildPurgeWarningEmail(input: {
   });
 }
 
+/**
+ * The lapse notice (owner request 2026-11-30, „a gép magától zárja le, és értesítse a
+ * próbázót”): the letter that tells a trialist their trial ENDED and the site is paused.
+ * Same frame, footer and button as the T−3 / T−1 letters; no discount (a C Próba-kedvezmény
+ * died with the trial, ADR-0354). The promise is the SCHEDULED purge day — the data stays at
+ * least until then (the purge only ever moves later, effectivePurgeDay).
+ *
+ * ⛔ The wording waits for the owner's approval: until then the hourly tick runs it DRY
+ * (config.trialLapseNoticeLive, src/trial/lapseNotice.ts) — nothing is sent, nothing claimed.
+ */
+export function buildTrialLapseEmail(input: {
+  to: string;
+  siteName: string;
+  contactName: string | null;
+  /** ISO day (Budapest) the trial ended. */
+  trialUntilIso: string;
+  /** ISO day (Budapest) the data is deleted at the earliest. */
+  purgeIso: string;
+  /** GET /p/<token>/folytatas — the configurator. */
+  continueUrl: string;
+  lang?: string;
+}): EmailMessage {
+  const { to, siteName, trialUntilIso, purgeIso, lang } = input;
+  const continueUrl = withOrderFrom(input.continueUrl, "level");
+  const greeting = mailGreeting(lang, input.contactName, true);
+  const subject = T(lang, "Lejárt az ingyenes próba – {site}", { site: siteName });
+  const heading = T(lang, "Lejárt az ingyenes próba");
+
+  const intro = (v: { Art: string; site: string; until: string }): string =>
+    T(
+      lang,
+      "{Art} {site} honlapjának ingyenes próbája {until} lejárt, ezért a honlap most szünetel: a látogatók helyette a szállás nevét, települését és az Ön elérhetőségeit látják.",
+      v,
+    );
+  const introVars = { Art: huArticle(siteName), site: siteName, until: formatDayOn(trialUntilIso, lang) };
+  const noFee = T(lang, "Díjat nem számítunk fel — kártyát nem is kértünk.");
+  const keep = (v: { purge: string }): string =>
+    T(
+      lang,
+      "A szerkesztő felülete és minden feltöltött adata {purge}-ig megmarad. Ha addig megrendeli, a honlap a fizetés után azonnal visszakapcsol.",
+      v,
+    );
+  const keepVars = { purge: formatDayLongStem(purgeIso, lang) };
+  const calm = T(lang, "Ha nem folytatja, nincs teendője.");
+  const button = T(lang, "Megrendelem");
+
+  const details = [
+    { label: T(lang, "A próba vége"), value: formatDayShortWeekday(trialUntilIso, lang) },
+    { label: T(lang, "Adatok törlése"), value: formatDayShortWeekday(purgeIso, lang) },
+  ];
+
+  const text =
+    `${greeting}\n\n${intro(introVars)}\n\n${noFee}\n\n${keep(keepVars)}\n\n` +
+    `${button}: ${continueUrl}\n\n${calm}\n`;
+
+  return platformMail({
+    to,
+    subject,
+    text,
+    lang,
+    heading,
+    greeting,
+    siteName,
+    footerReason: "trial",
+    blocks: [
+      mailPara(boldVars(intro, introVars, ["site", "until"])),
+      mailPara(esc(noFee)),
+      mailPara(boldVars(keep, keepVars, ["purge"])),
+      mailDetails(details),
+      mailButton(continueUrl, button),
+      mailNote(esc(calm)),
+    ],
+  });
+}
+
 /** The trial SMS may cost at most this many segments (owner, 2026-10-09: accent-free, ≤ 2). */
 export const TRIAL_SMS_MAX_SEGMENTS = 2;
 

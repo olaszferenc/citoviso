@@ -145,7 +145,8 @@ const { isSubscriptionFrozen } = await import("../src/payment/subscription.js");
 const { continuableTrialForLead, ownedBlocksInitialPurchase } = await import("../src/conversion/owned.js");
 const { applyWebhookResult } = await import("../src/payment/service.js");
 const { budapestIsoDay } = await import("../src/text/budapestTime.js");
-const { trialNoticeDeps, trialDaysLeft } = await import("../src/trial/notices.js");
+const { trialNoticeDeps, trialDaysLeft, lapseNoticeDeps, sendTrialLapseEmail } = await import("../src/trial/notices.js");
+const { runLapseNotices, LAPSE_NOTICE_MAX_AGE_DAYS } = await import("../src/trial/lapseNotice.js");
 const { buildTrialNoticeEmail, buildTrialNoticeSmsText } = await import("../src/email/trialEmail.js");
 const { isGsm7, smsEncoding } = await import("../src/sms/encoding.js");
 const { buildCredentialsEmail, buildPasswordResetEmail } = await import("../src/email/loginEmail.js");
@@ -526,6 +527,51 @@ try {
   check("második lejárat-futás nem csinál semmit", again2.lapsed === 0);
   const noAfterLapse = await runTrialNotices(bp("2026-10-16", "10:00"), deps, only);
   check("lejárt próbára nem megy figyelmeztetés", noAfterLapse.sent === 0);
+
+  // ③b the lapse notice (migration 0170, step x0): once per trial, weekday 9–16, DRY until the
+  // owner approves the wording (config.trialLapseNoticeLive off → lapseNoticeDeps = null).
+  console.log("③b lejárati értesítő (x0)");
+  {
+    const realLapsedAt = (await db.selectFrom("free_trial").select("lapsed_at").where("id", "=", trial.id).executeTakeFirstOrThrow()).lapsed_at;
+    const fri = bp("2026-10-16", "10:00");
+    await db.updateTable("free_trial").set({ lapsed_at: bp("2026-10-16", "09:00") }).where("id", "=", trial.id).execute();
+    const x0Rows = () => db.selectFrom("free_trial_notice").select(["status", "detail"]).where("free_trial_id", "=", trial.id).where("step", "=", "x0").execute();
+    check("x0: alapból KIKAPCSOLVA (TRIAL_LAPSE_NOTICE_LIVE üres → lapseNoticeDeps = null)", !config.trialLapseNoticeLive && lapseNoticeDeps(fri) === null);
+    const tick = readFileSync("scripts/offer-followup.mts", "utf8");
+    const at = tick.indexOf("await runLapseNotices(now, deps)");
+    check("x0: az óránkénti tick a lezárás UTÁN futtatja, a kapcsoló szerinti deps-szel",
+      at > tick.indexOf("await lapseExpiredTrials(now)") && tick.includes("const deps = lapseNoticeDeps(now);"));
+    const xSat = await runLapseNotices(bp("2026-10-17", "10:00"), null, only);
+    check("x0: szombat → ablak zárva", xSat.windowClosed);
+    const xDry = await runLapseNotices(fri, lapseNoticeDeps(fri), only);
+    check("x0: száraz futás → 1 esedékes, 0 küldés, 0 naplósor", xDry.due === 1 && xDry.sent === 0 && (await x0Rows()).length === 0, JSON.stringify(xDry));
+    const xCaps: EmailMessage[] = [];
+    const xCap = { send: async (m: EmailMessage) => { xCaps.push(m); return { id: "cap", provider: "mock" as const }; } };
+    const xDeps = { sendEmail: (t: Parameters<typeof sendTrialLapseEmail>[0]) => sendTrialLapseEmail(t, fri, xCap) };
+    const xLive = await runLapseNotices(fri, xDeps, only);
+    const m = xCaps[0];
+    check("x0: éles futás → 1 levél, a napló 'sent'", xLive.sent === 1 && xCaps.length === 1 && (await x0Rows())[0]?.status === "sent", JSON.stringify(xLive));
+    check("x0: a levél tárgya és szövege a jóváhagyásra küldött forrás",
+      !!m && m.subject.startsWith("Lejárt az ingyenes próba – ") && m.text.includes("ezért a honlap most szünetel") &&
+        m.text.includes("Díjat nem számítunk fel") && m.text.includes("/folytatas") && m.text.includes("Ha nem folytatja, nincs teendője.") &&
+        m.to === FORM.email && (m.html ?? "").includes("Adatok törlése"),
+      m?.subject ?? "nincs levél");
+    check("x0: nincs kedvezmény-ígéret (a próba-kedvezmény a próbával lejárt)", !!m && !/kedvezm/i.test(m.text));
+    if (SELF_TEST) await db.deleteFrom("free_trial_notice").where("free_trial_id", "=", trial.id).where("step", "=", "x0").execute();
+    const xAgain = await runLapseNotices(fri, xDeps, only);
+    check("x0: második futás → 0 levél", xAgain.sent === 0 && xCaps.length === 1, `${xCaps.length}`);
+    await db.deleteFrom("free_trial_notice").where("free_trial_id", "=", trial.id).where("step", "=", "x0").execute();
+    const later = new Date(bp("2026-10-16", "09:00").getTime() + (LAPSE_NOTICE_MAX_AGE_DAYS + 1) * 86_400_000);
+    const xOld = await runLapseNotices(bp(budapestIsoDay(later), "10:00"), xDeps, only);
+    check(`x0: ${LAPSE_NOTICE_MAX_AGE_DAYS} napnál régebbi lezárás → nem küld (azt a p7 viszi)`, xOld.sent === 0 && xOld.due === 0, JSON.stringify(xOld));
+    await db.updateTable("lead").set({ contact_block_at: new Date() } as never).where("id", "=", a.leadId).execute();
+    const xBlocked = await runLapseNotices(fri, xDeps, only);
+    const bRows = await x0Rows();
+    check("x0: „ne keressük” lead → nem küld, 'skipped' sor az okkal", xBlocked.sent === 0 && xBlocked.skipped === 1 && bRows[0]?.status === "skipped" && xCaps.length === 1, JSON.stringify(xBlocked));
+    await db.updateTable("lead").set({ contact_block_at: null } as never).where("id", "=", a.leadId).execute();
+    await db.deleteFrom("free_trial_notice").where("free_trial_id", "=", trial.id).where("step", "=", "x0").execute();
+    await db.updateTable("free_trial").set({ lapsed_at: realLapsedAt as never }).where("id", "=", trial.id).execute();
+  }
   check("lejárt próba → a lábléc ismét az alapértelmezett (order)", (await footerReasonForTenant(tenantId)) === "order");
   const lapsedState = await trialAdminState(tenantId);
   const lapsedHtml = renderAdmin(tenantId, "attekintes", lapsedState);
