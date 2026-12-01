@@ -389,8 +389,10 @@ const KIND_SMS: Readonly<Record<TrialAlertKind, string>> = {
 
 const KIND_INTRO: Readonly<Record<TrialAlertKind, string>> = {
   lapse_overdue:
-    `A napi 07:00-s billing-tick (citoviso-billing.timer → scripts/billing-cycle.ts) a lejárt próbát ${LAPSE_OVERDUE_HOURS} óra ` +
-    `után sem szüneteltette. Valószínűleg a tick nem fut: systemctl status citoviso-billing.timer · journalctl -u citoviso-billing. ` +
+    `Sem az óránkénti tick (citoviso-offer-followup.timer → scripts/offer-followup.mts), sem a napi 07:00-s billing-tick ` +
+    `(citoviso-billing.timer → scripts/billing-cycle.ts) nem szüneteltette a lejárt próbát ${LAPSE_OVERDUE_HOURS} óra után sem. ` +
+    `Valószínűleg mindkét tick áll: systemctl status citoviso-offer-followup.timer citoviso-billing.timer · ` +
+    `journalctl -u citoviso-offer-followup -u citoviso-billing. ` +
     `A pótlás próbánként lent (a --tenant a futást arra az egy tenantra szűkíti; idempotens).`,
   notice_failed:
     "Egy próba-figyelmeztetés (free_trial_notice) elbukott vagy félbeszakadt. A lejárat előtti T−3/T−1 magától nem megy ki újra (a napló kétszeri küldést tilt); a törlés-figyelmeztetés (p7) bukás után másnap újrapróbálódik.",

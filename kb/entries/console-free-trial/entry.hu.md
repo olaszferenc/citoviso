@@ -84,7 +84,8 @@ még a 90 nap leteltével törlődnek.
 ## A próba vége előtt: T−3 és T−1 értesítés
 
 A próba vége előtt 3 nappal és 1 nappal a próbázó **e-mailt és SMS-t** kap a folytatás linkjével.
-Mindkettő csak **hétköznap 9 és 16 óra között** megy ki (az óránkénti ütemezés viszi).
+Mindkettő csak **hétköznap 8 és 16 óra között** megy ki (az óránkénti ütemezés viszi; ugyanez az ablak, mint a
+megkereséseké).
 
 - Ha a lépcső hétvégére esne, **előző pénteken** megy ki — utána már késő lenne.
 - Ha a két lépcső ugyanarra a napra esne, csak a T−1 megy ki.
@@ -93,12 +94,27 @@ Mindkettő csak **hétköznap 9 és 16 óra között** megy ki (az óránkénti 
 - Minden értesítés legfeljebb egyszer megy ki, és a próbázó kezelőfelületének üzenetei között is
   megjelenik.
 
-## A próba vége: reggel 7-kor szünetel
+## A próba vége: legfeljebb egy órán belül szünetel
 
-A napi, **reggel 7 órás** futás a lejárt próbát **szünetelteti**: az oldal a látogatónak egy udvarias
+Az **óránkénti** futás a lejárt próbát **szünetelteti**: az oldal a látogatónak egy udvarias
 lapot ad (a szállás neve, települése, elérhetőségei), a csak a próbában kapott modulok kikapcsolnak.
-**Nem terhelünk semmit**, a próbázó kezelőfelülete és minden adata megmarad. Emiatt a próba utolsó
-napja után legfeljebb kb. egy napig az oldal még él.
+**Nem terhelünk semmit**, a próbázó kezelőfelülete és minden adata megmarad. A próba lejárta után
+az oldal így legfeljebb kb. egy óráig él még.
+
+## A lejárati levél
+
+A szüneteltetés után a próbázó **egy e-mailt** kap „Lejárt az ingyenes próba – <szállás neve>”
+tárggyal: a honlap szünetel, díjat nem számítunk fel, az adatai a törlés napjáig megmaradnak, és a
+„Megrendelem” gombbal azonnal folytathatja. (A levelet egy kapcsoló indítja — `TRIAL_LAPSE_NOTICE_LIVE`;
+amíg ki van kapcsolva, a futás csak naplózza, kinek menne, és nem küld.)
+
+- Csak **hétköznap 8 és 16 óra között** megy ki, a lezárás utáni első ilyen órában (egy hétvégi
+  lejárat levele hétfőn megy).
+- Legfeljebb egyszer megy ki, és a próbázó kezelőfelületének üzenetei között is megjelenik.
+- **Nem kapja meg:** a „ne keressük” jelölésű próbázó, a saját [TESZT] próbáink, és az a próba,
+  amelyik 4 napnál régebben zárult le — annak a törlés előtti levél szól.
+- A konzol próba-lépcsőjén ez a levél nem külön sor: hogy kiment-e, a próbázó kezelőfelületének
+  üzenetei között látszik.
 
 ## Folytatás = fizetés
 
@@ -156,10 +172,10 @@ pontos hiba (**„Mi a baj”**) és a konkrét teendő (**„Teendő”**).
 Az öt eset, a levél tárgyában szereplő szöveggel:
 
 1. **„a lejárt próba nem szünetelt (a napi lejáratás nem futott)”** — a próba vége után 26 órával
-   az oldal még ingyen él. Valószínűleg a reggel 7 órás napi futás állt le. Teendő: a napi időzítő
-   állapotának ellenőrzése, majd a levélben megadott paranccsal a pótlás az adott tenantra (többször
+   az oldal még ingyen él. Valószínűleg az óránkénti és a reggel 7 órás futás is leállt. Teendő: a
+   két időzítő (`citoviso-offer-followup.timer`, `citoviso-billing.timer`) állapotának ellenőrzése, majd a levélben megadott paranccsal a pótlás az adott tenantra (többször
    is futtatható, nem okoz kárt).
-2. **„a lejárat előtti figyelmeztetés nem ment ki”** — egy T−3/T−1 (vagy a törlés előtti) értesítés
+2. **„a lejárat előtti figyelmeztetés nem ment ki”** — egy T−3/T−1 (vagy a lejárati, vagy a törlés előtti) értesítés
    elbukott, vagy a küldése félbeszakadt. A rendszer ezt **nem küldi újra** (nehogy kétszer menjen ki).
    Teendő: a levél **„Mi a baj”** sora megmondja, melyik lépcső és melyik csatorna (e-mail vagy SMS)
    bukott el, és miért. Ha az áll benne, hogy „a küldés közben leállt”, nem tudni, kiment-e — ilyenkor is úgy kezeld,
