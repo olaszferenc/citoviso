@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-terv-elso-kepernyo-retegek-b.md) — A terv első képernyője szabad: ajánlat a rendelősávban, „mintaadatokkal” sor a főkép alatt, sütikérdés a fizetésnél
+- [ADR-0531](decisions/0531-a-terv-elso-kepernyoje-szabad-ajanlat-a.md) — A terv első képernyője szabad: ajánlat a rendelősávban, „mintaadatokkal” sor a főkép alatt, sütikérdés a fizetésnél
 - [ADR-0530](decisions/0530-uj-terv-a-lead-sajat-adataival-egysegszam-a.md) — Új terv a lead saját adataival (egységszám a válaszból, saját képek a csatolmányból); elakadt Poe-javaslat jelzése
 - [ADR-0529](decisions/0529-orszagonkenti-felado-postafiok-a-hideg-levelnek.md) — Országonkénti feladó-postafiók a hideg levélnek; semleges válasz- és platform-feladó
 - [ADR-0528](decisions/0528-valasz-minden-postafiokbol-es-minden-levelunkre.md) — Válasz minden postafiókból és minden levelünkre: a platform-levélre jött válasz is az irányítópult válasz-listájába kerül

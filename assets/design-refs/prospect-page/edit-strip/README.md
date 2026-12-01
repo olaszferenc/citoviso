@@ -1,6 +1,6 @@
 # Szerkeszthetőség-sáv a kiküldött mockon (JÓVÁHAGYOTT TERV, 2026-10-06)
 
-> ⚠️ **Részben felülírva 2026-12-01** (tulaj „Réteg: B”, ADR-XXXX): lásd `assets/design-refs/prospect-page/first-screen-layers/` —
+> ⚠️ **Részben felülírva 2026-12-01** (tulaj „Réteg: B”, ADR-0531): lásd `assets/design-refs/prospect-page/first-screen-layers/` —
 > a „mintaadatokkal” sor a főkép alatt, a lap folyamában; a döntés-segítő ajánlat a rendelősáv „Megrendelem” gombjában
 > (felső csík csak a rendelősáv nélküli lapon); a sütikérdés a rendelő panel nyitásakor.
 

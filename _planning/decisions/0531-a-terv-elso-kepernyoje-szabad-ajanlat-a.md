@@ -1,4 +1,4 @@
-## ADR-XXXX — A terv első képernyője szabad: ajánlat a rendelősávban, „mintaadatokkal” sor a főkép alatt, sütikérdés a fizetésnél
+## ADR-0531 — A terv első képernyője szabad: ajánlat a rendelősávban, „mintaadatokkal” sor a főkép alatt, sütikérdés a fizetésnél
 
 **Dátum:** 2026-12-01 · **Döntött:** tulaj („Réteg: B”, a koordinátor cit96bd8170 briefje:
 `~/rc-briefs/mock-retegek-mobil-20261201.md`) · **Terv:** `assets/design-refs/prospect-page/first-screen-layers/` ·

@@ -6,7 +6,7 @@ rész a képen igazából fontos információt tartalmaz, de kicsit nekem az ily
 főkép **39 %-át** takarta a felső ajánlat-csík, a „mintaadatokkal” kártya, az alsó rendelősáv és a
 Barion-sütisáv (`ma-mobil-elso-gorgetes.png`). A terv-körben (`plan.html`, négy állapot váltható:
 Ma · A · B · C, mobil/asztali, élő takarás-mérővel) a tulaj döntése: **„Réteg: B”**.
-Döntés: ADR-XXXX (`_planning/decisions/*-terv-elso-kepernyo-retegek-b.md`).
+Döntés: ADR-0531 (`_planning/decisions/*-terv-elso-kepernyo-retegek-b.md`).
 
 **Hatókör:** `assets/runtime/cit-configurator.js` · `assets/runtime/cit-configurator.css` ·
 `public/assets/runtime/cit-consent.js` · `src/server/consent.ts` · `src/console/prospectNotice.ts`.
