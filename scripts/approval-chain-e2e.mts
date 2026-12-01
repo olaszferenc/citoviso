@@ -356,7 +356,13 @@ console.log("④ lapon volt ajánlatok újraítélése");
 // page only once its read is over — and with a plan made after the gallery's photos; the gate opens when the gallery is down.
 console.log("⑤ Maps-galéria kapu");
 {
-  const { GALLERY_HEARTBEAT_KEY, GALLERY_STALE_HOURS } = await import("../src/outreach/galleryGate.js");
+  const { GALLERY_HEARTBEAT_KEY, GALLERY_STALE_HOURS, galleryFillTarget } = await import("../src/outreach/galleryGate.js");
+  // the quota floor off (daily quota 0) while the gate itself is measured; the floor has its own case below
+  const quota = async (n: number): Promise<void> => {
+    await db.updateTable("country").set({ daily_quota: n } as never).where("iso2", "=", cc2).execute();
+    await refreshCountries();
+  };
+  await quota(0);
   const { GATE_EXHAUSTED_PREFIX } = await import("../src/outreach/mockQaReview.js");
   const { runStallWatch } = await import("../src/console/stallWatch.js");
   const ftid = (i: number) => ({ sourceRefs: { magellan: `0x47${i}ab:0x5${i}cd` } });
@@ -426,6 +432,48 @@ console.log("⑤ Maps-galéria kapu");
   await db.updateTable("outreach_dispatch").set({ artifact_id: fresh, note: APPROVAL_PENDING_NOTE } as never).where("lead_id", "=", lateGal).execute();
   page = await onPage();
   check("a galéria után készült új terv a lapon", page.includes(lateGal), page.join(","));
+
+  // THE QUOTA FLOOR (coordinator 12-01, „a kiküldés menjen, ne álljon”): the gate never takes a country's page under its
+  // daily quota + 20 %: the best unread rows (page order: the oldest first) top it up, marked; a late plan never does.
+  {
+    const items = async () => (await listPendingApprovals()).filter((i) => i.country === cc2);
+    const settled = (await items()).filter((i) => !i.galleryPending).length;
+    const q = settled + 2;
+    const target = galleryFillTarget(q);
+    const need = target - settled;
+    const base = Date.now() - 50 * 3_600_000;
+    // a plan older than the gallery's ≥5 photos, the OLDEST row on the page: never a top-up (its re-plan is minutes away)
+    const lateTop = await lead("Késői Nem Töltő", cc2, { portalPhotos: 0 }, ftid(7));
+    await row(lateTop, await pagePlan(lateTop, 8, planAt), APPROVAL_PENDING_NOTE, new Date(base - 3_600_000));
+    await galleryAnswer(lateTop, 11, new Date(Date.now() - 3_600_000));
+    const extra: string[] = [];
+    for (let i = 0; i < need + 1; i++) {
+      const id = await lead(`Töltő ${i}`, cc2, { placesPhotos: 8 }, ftid(10 + i));
+      await row(id, await pagePlan(id, 8), APPROVAL_PENDING_NOTE, new Date(base + i * 3_600_000));
+      extra.push(id);
+    }
+    await quota(q);
+    const got = await items();
+    const pend = got.filter((i) => i.galleryPending).map((i) => i.leadId);
+    // `unread` (queued at its creation, i.e. now) is younger than every Töltő row: the oldest `need` Töltő rows fill
+    const want = extra.slice(0, need);
+    check(`keret-alj: ${cc2} napi kerete ${q} → legalább ${target} sor (+20 %); ${settled} lezárt mellé a ${need} legrégebbi nem olvasott kerül, jelölve`,
+      got.length === target && JSON.stringify(pend) === JSON.stringify(want), JSON.stringify({ n: got.length, pend, want }));
+    check("keret-alj: a jelölés a lap sorában látszik („galéria még nem futott”)",
+      (await listPendingApprovals()).filter((i) => want.includes(i.leadId)).every((i) => i.galleryPending) && !got.some((i) => !i.galleryPending && extra.includes(i.leadId)));
+    check("keret-alj: a galéria előtti tervű (késői) sor akkor sem töltő, ha a legrégebbi", !got.some((i) => i.leadId === lateTop));
+    check("keret-alj: a keret fölötti nem olvasott sor vár (nincs a lapon)", !got.some((i) => i.leadId === extra[need]) && !got.some((i) => i.leadId === unread));
+    await quota(Math.max(0, settled - 1));
+    check("keret-alj: ha a lezártak elérik a keretet (+20 %), nincs töltő", (await items()).every((i) => !i.galleryPending));
+    // a top-up row the gallery reads with enough photos before the approval: its plan is taken back
+    await quota(q);
+    await galleryAnswer(want[0]!, 9, new Date());
+    const rp3 = await replanUnfitQueue();
+    check("keret-alj: a töltő sor terve, ha jóváhagyás előtt képek jönnek, újratervezésre megy (és lekerül a lapról)",
+      (await noteOf(want[0]!)) === REPLAN_NOTE && !(await items()).some((i) => i.leadId === want[0]), `${await noteOf(want[0]!)} ${JSON.stringify(rp3)}`);
+    for (const id of [lateTop, ...extra]) await db.updateTable("outreach_dispatch").set({ status: "cancelled" } as never).where("lead_id", "=", id).execute();
+    await quota(0);
+  }
 
   // the gallery stops writing: after GALLERY_STALE_HOURS the gate opens and the house hears it — once per stop
   await heartbeat(new Date(Date.now() - (GALLERY_STALE_HOURS + 1) * 3_600_000));

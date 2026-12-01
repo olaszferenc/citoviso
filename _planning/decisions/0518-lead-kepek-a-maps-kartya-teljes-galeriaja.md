@@ -107,6 +107,14 @@ A tulaj kérdése: „a Google Photos és a Portal Photos képbeszerzés megy, h
     - vagy a galéria nem ennek a leadnek a lépése: nem no_site/outdated, fizetett Places-válasz van, vagy nincs mit megnyitni (se Maps-azonosító, se pin + település).
   - A lezáratlan lead nem vész el: a sora érintetlen, csak vár.
   - **Ha a galéria nem fut:** minden éles galéria-írás frissíti a szívverést (`app_setting maps_gallery_heartbeat`). Ha 6 óránál régebbi, a kapu nyit, a lead a meglévő tervvel kerül a lapra, és a ház egyszer levelet kap (`stallWatch` „gallery”). Szívverés nélkül (a galéria sosem írt abba a DB-be: dev, scratch) nincs kapu.
+- **Keret-alj (koordinátor, 12-01, a tulaj szabálya: „a kiküldés menjen, ne álljon”):** a kapu egy ország lapját sem viheti a napi kerete alá.
+  - Ha egy országban kevesebb lezárt sor van a lapon, mint a napi kerete (`country.daily_quota`; élesen HU 100, HR 50) + 20%, a lap a még nem olvasottak legjobbjaival töltődik fel, a lap saját rendjében.
+  - Ezek jelölést kapnak: „galéria még nem futott” (`PendingApproval.galleryPending`, a lap sorában látszik).
+  - Ha a jóváhagyás előtt a galéria elég képet hoz, az újratervező visszaveszi a tervet (C), és a sor lekerül a lapról az új tervig.
+  - A galéria előtti tervű (késői) sor sosem töltő: az új terve percek kérdése.
+  - Vak mérés a mai lapsorokon (12-01, élesen olvasva, SQL-szinten; az app ezután még a render-kapu és a második terv szerint is szűr):
+    - HR: 177 sor → 27 lezárt + 33 töltő = 60 (keret 50 + 20%), 117 vár;
+    - HU: 387 sor → 0 lezárt + 120 töltő = 120 (keret 100 + 20%), 267 vár.
 - **C · újratervezés:** a terv utáni, a saját képes tervhez elég galéria-kép új bizonyíték. Az újratervező ilyenkor:
   - visszaveszi a fotószabályon átmenő tervet is;
   - a „kimerült” sort is;
@@ -121,7 +129,7 @@ A tulaj kérdése: „a Google Photos és a Portal Photos képbeszerzés megy, h
   - kép nélkül lezárva 102: csak partner 76, csak Street View 22, háromszor hibás 4.
   - Street View-nál ezentúl megnyitásonként 1, nem 3.
 - Az új újratervező most 32 tartott sort venne vissza: 15 kimerült, 6 egyszer már tervezett, 0 olyan, amelynek a terve a fotószabályon átmegy.
-- Scratch DB-n (`approval-chain-e2e.mts` ⑤, 15 eset): várakozás, átengedés, újratervezés, idempotencia, a kapu nyitása és egyszeri riasztás leálláskor.
+- Scratch DB-n (`approval-chain-e2e.mts` ⑤, 21 eset, a keret-alj 6 esetével): várakozás, átengedés, újratervezés, idempotencia, a kapu nyitása és egyszeri riasztás leálláskor.
 
 ### Visszafordíthatóság
 🔄

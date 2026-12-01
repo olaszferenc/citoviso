@@ -34,7 +34,7 @@ import { ownViewHref } from "./prospectPath.js";
 import type { FixLetterCounts, FixLetterView } from "../outreach/fixLetter.js";
 import { cachedRenderGate, stockOkFor } from "../outreach/mockRenderGate.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL } from "../outreach/mockPhotoGate.js";
-import { GALLERY_SETTLED_SQL } from "../outreach/galleryGate.js";
+import { GALLERY_LATE_SQL, GALLERY_SETTLED_SQL, galleryFillTarget } from "../outreach/galleryGate.js";
 import { emailHoldsFor } from "../outreach/sharedContactGate.js";
 
 /** The dispatch note of a lead waiting for the owner (the colleague's pass writes it — mockQaReview.ts). */
@@ -68,6 +68,12 @@ export type PendingApproval = {
   readonly presence: Presence | null;
   /** false = WhatsApp is paused (account under review): its badge and "not checked" state are not shown. */
   readonly waOn: boolean;
+  /**
+   * ADR-0518 (coordinator 12-01): the Maps gallery has not read this lead yet — it is on the page only to keep its
+   * country at its daily send quota + 20 % (galleryGate.galleryFillTarget); the re-plan takes its plan back if the
+   * gallery brings enough photos before the owner approves it.
+   */
+  readonly galleryPending: boolean;
 };
 
 /** The list's channel groups, in the plan's order. */
@@ -89,6 +95,8 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
     queued_at: Date;
     country: string | null;
     area_country: string | null;
+    gallery_settled: boolean;
+    gallery_late: boolean;
   }>`
     select d.lead_id, l.name, l.raw->>'city' as city, l.qualification,
            l.raw->>'country' as country,
@@ -99,7 +107,9 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
            d.artifact_id as main_id,
            null::uuid as alt_id,
            (select m.inputs->'review'->>'note' from mock_artifact m where m.id = d.artifact_id) as reason,
-           d.queued_at
+           d.queued_at,
+           ${GALLERY_SETTLED_SQL} as gallery_settled,
+           ${GALLERY_LATE_SQL} as gallery_late
       from outreach_dispatch d
       join lead l on l.id = d.lead_id
       join mock_artifact a on a.id = d.artifact_id
@@ -109,9 +119,9 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
        and ${LEAD_HAS_EMAIL_SQL}
        and ${DISPATCH_PHOTOS_OK_SQL}
        and ${MOCK_CURRENT_GENERATOR_SQL}
-       -- ADR-0518 (coordinator 12-01): the Maps gallery read is over, and a plan made before its photos is not shown
-       -- (the row waits for the re-plan) — galleryGate.ts; the gate opens when the gallery is down
-       and ${GALLERY_SETTLED_SQL}
+       -- ADR-0518 (coordinator 12-01): a plan made before the Maps gallery's photos is not shown (the row waits for
+       -- the re-plan); a lead the gallery has not read yet only tops its country up to the quota (below) — galleryGate.ts
+       and (${GALLERY_SETTLED_SQL} or not ${GALLERY_LATE_SQL})
      order by (l.qualification = 'no_site') desc, d.queued_at asc`.execute(db);
   // Owner 2026-11-29 („szemre láthatóan nem jó e-mail cím van egy kiküldendő mockhoz beállítva”,
   // Négyfenyő panzió ← info@bedsandhotels.com): a lead whose letter the send gate would hold — a
@@ -162,6 +172,21 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
     if (alts[i]) whole.push({ ...r, alt_id: alts[i] });
   });
   rows.rows.splice(0, rows.rows.length, ...whole);
+  // ADR-0518 (coordinator 12-01: „a kiküldés menjen, ne álljon”): the gallery gate never takes a country's page under
+  // its daily send quota + 20 %: a country with fewer settled rows is topped up with its best unread rows, in the
+  // page's own order (the rows are in it already), each marked galleryPending.
+  const settledIn = new Map<string, number>();
+  for (const r of rows.rows) if (r.gallery_settled) settledIn.set(ccOf(r) ?? "", (settledIn.get(ccOf(r) ?? "") ?? 0) + 1);
+  const filled = new Map<string, number>();
+  const gated = rows.rows.filter((r) => {
+    if (r.gallery_settled) return true;
+    const cc = ccOf(r) ?? "";
+    const room = galleryFillTarget(countryConfigSync(cc)?.dailyQuota ?? 0) - (settledIn.get(cc) ?? 0) - (filled.get(cc) ?? 0);
+    if (room <= 0) return false;
+    filled.set(cc, (filled.get(cc) ?? 0) + 1);
+    return true;
+  });
+  rows.rows.splice(0, rows.rows.length, ...gated);
   const lang = consoleLang();
   return rows.rows.map((r) => {
     const m = mobile(r);
@@ -181,6 +206,7 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
       mobile: m,
       presence: m ? (presence.get(m) ?? null) : null,
       waOn: cfg.whatsapp !== false,
+      galleryPending: !r.gallery_settled,
       // ⑭ (owner 2026-11-20 „Sms mms nem megy ki”): the letter is the e-mail, always — the page offers no mobile channel
       // (the sender holds every mobile message anyway: autoDispatch.dispatchOne).
       channel: {
@@ -733,7 +759,7 @@ export function approvalPage(
   const ctryName = (iso: string): string => (iso ? (countryConfigSync(iso)?.name ?? iso) : T(lang, "Ismeretlen"));
   const sub = (i: PendingApproval): string => {
     const site = i.qualification === "no_site" ? T(lang, "nincs honlap") : T(lang, "elavult honlap");
-    const where = multi ? `${i.country || "?"} · ${i.city}` : i.city;
+    const where = (multi ? `${i.country || "?"} · ${i.city}` : i.city) + (i.galleryPending ? ` · ${T(lang, "galéria még nem futott")}` : "");
     return i.channel.channel === "viber" && i.channel.step === 1 ? `${where} · ${i.channel.reason.replace(/^.*utoljára aktív: /, T(lang, "aktív") + ": ")}` : `${where} · ${site}`;
   };
   const row = (i: PendingApproval): string =>
