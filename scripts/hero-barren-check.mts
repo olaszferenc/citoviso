@@ -9,7 +9,7 @@
 //   ③ the wiring: the picker measures before the judge, the judge sees the full-screen crop, the render gate measures the
 //      town / base / own hero, the base hero skips marked landscapes, the set drops a marked hero, the waiting plans are
 //      looked at once (markBarrenHeroPlans) and re-rendered, the town goes back to the upgrade lane.
-//   ④ (12-01 17:00, ADR-XXXX — Hostel Cool, Postira, Arbanasic, Tino Pučišća, Siófok, Móricgát, Split): a portrait strip, a
+//   ④ (12-01 17:00, ADR-0534 — Hostel Cool, Postira, Arbanasic, Tino Pučišća, Siófok, Móricgát, Split): a portrait strip, a
 //      scene flaw, a cable never opens; a library picture with a settlement is no base hero; with the model, the reported
 //      own pictures' kinds (synthetic rasters for the cable); the wiring — the own photo's whole rule in the curation, the
 //      town ladder, the waiting-plan look and the gate; a city never opens on a library landscape; no gradient cover.

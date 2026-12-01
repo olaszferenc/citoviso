@@ -270,7 +270,7 @@ export async function markDeadPhotoPlans(budgetMs: number, limit = ALIVE_BATCH):
 
 /** How many waiting plans one firing looks at for the opening bar (the verdicts are cached per URL: ~0.6 s a new photo). */
 export const HERO_BAR_BATCH = 60;
-/** The own-photo opening rule's version on the waiting plans: 2 = the bar + the hero views (ADR-XXXX, 12-01). */
+/** The own-photo opening rule's version on the waiting plans: 2 = the bar + the hero views (ADR-0534, 12-01). */
 export const HERO_BAR_RULES = 2;
 
 /**
@@ -311,7 +311,7 @@ export async function markWeakHeroPlans(budgetMs: number, limit = HERO_BAR_BATCH
     const v = await classifyPhotoUrl(r.hero).catch(() => null);
     if (!v) continue; // no verdict (no model, unreadable image): no claim, looked at again next time
     looked++;
-    // the whole own-photo rule (media/ownHeroFit: the bar, then the hero views — owner 12-01, ADR-XXXX)
+    // the whole own-photo rule (media/ownHeroFit: the bar, then the hero views — owner 12-01, ADR-0534)
     const why = await ownHeroWhy(r.hero, v).catch(() => ownHeroBarWhy(v));
     const patch = why ? { weakOwnHero: why } : { heroBarCheckedAt: new Date().toISOString(), heroBarRules: HERO_BAR_RULES };
     if (why) weak++;
@@ -327,7 +327,7 @@ export async function markWeakHeroPlans(budgetMs: number, limit = HERO_BAR_BATCH
 /** How many waiting plans one firing looks at for a barren hero (a new town picture costs ~36 local CLIP runs). */
 export const BARREN_BATCH = 40;
 /** The hero-view rule's version on the waiting plans: 2 = + the scene flaws, the cable, the portrait strip, the library
- *  settlement, the city rule, the base hero after the bar (ADR-XXXX, 12-01). */
+ *  settlement, the city rule, the base hero after the bar (ADR-0534, 12-01). */
 export const BARREN_RULES = 2;
 
 /** A town picture's bytes at a CLIP-sized width (Commons: the 960 px thumbnail of the page's 1280 / 1920 px file). */

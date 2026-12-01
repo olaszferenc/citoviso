@@ -90,7 +90,7 @@ export async function curateMockPhotos<T extends { url: string }>(
   // best passing one (heroScore) opens the page — a room never opens it while an outside view could. None passes →
   // heroBelowBar: the ladder (town picture → base hero) takes the opening, the photos stay on the page.
   const kindAt = (p: T): PhotoKind | null => heroKinds[dd.photos.indexOf(p)] ?? null;
-  // …AND AS THE GUEST SEES IT (owner 12-01, ADR-XXXX — Hostel Cool, Postira, Arbanasic, Tino Pučišća): the bar's photo must
+  // …AND AS THE GUEST SEES IT (owner 12-01, ADR-0534 — Hostel Cool, Postira, Arbanasic, Tino Pučišća): the bar's photo must
   // also pass the hero views (media/ownHeroFit.ownHeroViewWhy: no portrait strip, no scene flaw, no cable). The best photo
   // (heroScore) passing both opens the page; looked at in that order and only until one passes (cached per URL).
   const viewWhy = new Map<string, string | null>();

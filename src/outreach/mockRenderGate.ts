@@ -67,7 +67,7 @@ import { headingKey } from "../text/headingKey.js";
 //    hero on a moving-hero template (depthArm.DEPTH_TEMPLATES).
 // 21 (12-01, brief hero-kopar-szikla-vis): bare rock / a mountain face over a town strip never opens — own, town or base hero
 //    (media/heroRegions.barrenHeroWhy, three views).
-// 22 (12-01, ADR-XXXX — the owner on /jovahagyas 17:00): a portrait strip, a scene flaw (laundry, a run-down / side / back
+// 22 (12-01, ADR-0534 — the owner on /jovahagyas 17:00): a portrait strip, a scene flaw (laundry, a run-down / side / back
 //    facade, a construction site, garbage, a water tower / statue), a cable across the view never opens (heroRegions); a
 //    library picture showing a settlement is no base hero; a city opens on a townscape, never on a library landscape; a page
 //    with no hero picture (a gradient cover) never goes out.
@@ -891,7 +891,7 @@ export async function auditMockFile(
       else if (heroBytes) {
         // Brief hero-kopar-szikla-vis (2026-12-01, Vis: a barren karst hilltop opened the page): the base hero shows a
         // landscape a guest recognises the area by — never bare rock or a rock-and-sky frame.
-        // 12-01 (ADR-XXXX, Split: a bushy hillside over the sea opened a city of 160 000; Móricgát: another village's
+        // 12-01 (ADR-0534, Split: a bushy hillside over the sea opened a city of 160 000; Móricgát: another village's
         // wine-cellar row): a CITY opens on a townscape — a landscape never; and a library picture shows no settlement.
         if (town.population != null && town.population >= CITY_POPULATION_MIN) {
           findings.push({ code: "subject", detail: `városnál a nyitókép városkép legyen, tájkép (minta) nem lehet (lakosság ${town.population}): ${fileOf(heroUrl)}`, url: heroUrl });

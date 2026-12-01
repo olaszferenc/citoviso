@@ -1,6 +1,6 @@
 // THE BASE HERO'S LANDSCAPES UNDER THE BARREN-HERO RULE (brief hero-kopar-szikla-vis, 2026-12-01 — the owner on
 // /jovahagyas: „Vis településnek a lead ormótlan nagy szikla a hőse. Egy kopár szikla.” — the library's coast landscape
-// `landscape-coast-c83500ec984` was a barren karst hilltop). 12-01 17:00 (ADR-XXXX): + a settlement in a library picture
+// `landscape-coast-c83500ec984` was a barren karst hilltop). 12-01 17:00 (ADR-0534): + a settlement in a library picture
 // (Móricgát opened on another village's wine-cellar row), the scene flaws, a cable, a portrait strip.
 //
 // Every landscape of the stock library (public/assets/stock/manifest.json, category landscape-*) is measured with the rule

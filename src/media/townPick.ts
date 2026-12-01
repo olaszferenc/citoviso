@@ -46,7 +46,7 @@ export const TOWN_PICK_VERSION = 6;
  * the sets of the waiting plans town by town (scripts/town-photo-gather.mts --upgrade) and marks those plans for the
  * re-pick (mock_artifact.inputs.townRepickDue → mockRefresh), so a bad crop is replaced, a good page is not held.
  */
-// ⛔ NOT bumped for the 12-01 scene rules (ADR-XXXX — Siófok's water tower, a cable, a run-down facade; ADR-0533 ⑤): they
+// ⛔ NOT bumped for the 12-01 scene rules (ADR-0534 — Siófok's water tower, a cable, a run-down facade; ADR-0533 ⑤): they
 // reach the sets through the picker (heroRegions before the judge) and the waiting-plan look (mockRefresh.markBarrenHeroPlans
 // marks a failing set hero and sends only that set back to the upgrade lane, like a set of a city with a base hero whose
 // population is not stored yet) — a bump would re-judge every set at once.

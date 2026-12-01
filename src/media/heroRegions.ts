@@ -27,7 +27,7 @@
 // Calibrated 2026-12-01 — see the ADR (`_planning/decisions/*-hero-kopar-szikla-*`).
 //
 // WHAT ELSE NEVER OPENS A PAGE (owner on /jovahagyas 12-01 17:00, coordinator cit96bd8170 — Hostel Cool, Postira,
-// Arbanasic, Tino Pučišća, Siófok, Móricgát; ADR-XXXX). Measured on the same views, for every source:
+// Arbanasic, Tino Pučišća, Siófok, Móricgát; ADR-0534). Measured on the same views, for every source:
 //   · a PORTRAIT / narrow picture: the wide desktop band shows under FRAME_MIN of it — a strip of a facade, the empty
 //     sky over a sunset (`frame`, pure geometry);
 //   · a SCENE FLAW holding ≥ SCENE_FLAW_MIN of a view (heroSceneLabels.json against 18 good-scene labels): laundry,

@@ -1,6 +1,6 @@
 # Álló kép, rossz jelenet, vezeték, idegen minta, városnál táj nem főkép — 2026-12-01
 
-SUB `cit1d37b0be`, koordinátor `cit96bd8170` (a tulaj 12-01 17:00-s jelzései a jóváhagyó lapon + a Hostel Cool-kérés). Döntés: ADR-XXXX (`_planning/decisions/XXXX-hero-jelenet-allo-kep-vezetek-varos-nem-nyit.md`).
+SUB `cit1d37b0be`, koordinátor `cit96bd8170` (a tulaj 12-01 17:00-s jelzései a jóváhagyó lapon + a Hostel Cool-kérés). Döntés: ADR-0534 (`_planning/decisions/XXXX-hero-jelenet-allo-kep-vezetek-varos-nem-nyit.md`).
 
 ## Diagnózis (élesen, csak olvasva)
 - **Hostel Cool (Vodice), Apartmani Janja (Postira), Apartman Tino (Pučišća), Ferienwohnung Tomo (Maslinica):** a saját hős álló (3 : 4, 9 : 16) telefonfotó. A széles asztali sáv a kép 23–31 %-át mutatja: homlokzat-csíkot, illetve a naplemente üres egét (a Postira „szürke-barna gradiense”), oldalsó sikátort teregetéssel, olajfa-lombot.

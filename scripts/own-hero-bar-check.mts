@@ -70,7 +70,7 @@ const pg = rd("../src/outreach/mockPhotoGate.ts");
 const th = rd("../src/generator/townHero.ts");
 const od = rd("./outreach-dispatch.mts");
 check("válogatás: a mércén átmenő saját kép kerül előre, különben heroBelowBar (ítélet nélkül nincs állítás)",
-  // 12-01 (ADR-XXXX): the bar AND the hero views (ownHeroFit.ownHeroViewWhy) — the best photo passing both goes first
+  // 12-01 (ADR-0534): the bar AND the hero views (ownHeroFit.ownHeroViewWhy) — the best photo passing both goes first
   /if \(pinned\[0\] && !\(await passesAll\(pinned\[0\]\)\)\)/.test(cur) && /if \(!passesOwnHeroBar\(kindAt\(p\)\)\) return false;/.test(cur) && /heroBelowBar: curated\.length > 0 && verdictOf\(curated\[0\]!\) != null && \(!passesOwnHeroBar\(heroOf\(curated\[0\]!\)\) \|\| heroView !== null\)/.test(cur));
 check("generátor: mérce alatt a település képe, ha az sincs: alap hős (ownHeroBelowBar)",
   /\|\| photoSet\.heroBelowBar\) && !opts\.archetype/.test(gen) && /photoSet\.heroBelowBar && photos\.length > 0 && !townPhoto \? \{ ownHeroBelowBar: true \}/.test(gen));

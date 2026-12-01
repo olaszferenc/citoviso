@@ -1,6 +1,6 @@
 // THE OWN PHOTO'S OPENING RULE, WHOLE (owner on /jovahagyas 12-01, coordinator cit96bd8170 — Hostel Cool: a dark facade
 // strip seen from below; Postira: the empty sky of a portrait sunset; Arbanasic: a cable across the view; Tino Pučišća:
-// the side of a house with the washing out; ADR-XXXX).
+// the side of a house with the washing out; ADR-0534).
 //
 // One async rule the generator (photoCurate, townHero), the waiting-plan look (mockRefresh.markWeakHeroPlans) and the
 // render gate read: the bar on the classifier's verdict (photoKind.ownHeroBarWhy — outside, bright, sharp) and then the

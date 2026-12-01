@@ -1,4 +1,4 @@
-## ADR-XXXX — Álló kép, rossz jelenet, vezeték, idegen minta-település és városnál táj nem lehet főkép; a saját képre is
+## ADR-0534 — Álló kép, rossz jelenet, vezeték, idegen minta-település és városnál táj nem lehet főkép; a saját képre is
 
 - **Dátum:** 2026-12-01
 - **Státusz:** elfogadva (koordinátor `cit96bd8170`: a tulaj 12-01 17:00-s jelzései + a Hostel Cool-kérés; SUB `cit1d37b0be`)
