@@ -79,6 +79,12 @@ export const GATE_HOLD_PREFIX = "gépi kapu megfogta:";
  * makes a new one (mockRefresh.replanUnfitQueue; the chain's fill step re-points this row to the new plan).
  */
 export const REPLAN_NOTE = "új fő tervre vár — a mock nem a lead képeivel készült, a lánc újratervezi";
+/**
+ * The note prefix of a row whose automatic re-tries are used up (off the chain loops; a person or a new rule decides —
+ * chainSupply.retryFailedQueue). New photos from the Maps gallery after its plan take it back to the re-plan
+ * (mockRefresh.replanUnfitQueue, ADR-0518).
+ */
+export const GATE_EXHAUSTED_PREFIX = "render-kapu: az automata újrapróba kimerült —";
 /** A re-planned lead whose NEW plan again cannot carry the photos: set aside with the reason, not re-planned again. */
 export const PHOTO_SETASIDE_PREFIX = "TARTVA (képkapu):";
 /** `mock_artifact.inputs` key holding the colleague's non-blocking findings (fault kinds → rule candidates). */

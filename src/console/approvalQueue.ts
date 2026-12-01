@@ -34,6 +34,7 @@ import { ownViewHref } from "./prospectPath.js";
 import type { FixLetterCounts, FixLetterView } from "../outreach/fixLetter.js";
 import { cachedRenderGate, stockOkFor } from "../outreach/mockRenderGate.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL } from "../outreach/mockPhotoGate.js";
+import { GALLERY_SETTLED_SQL } from "../outreach/galleryGate.js";
 import { emailHoldsFor } from "../outreach/sharedContactGate.js";
 
 /** The dispatch note of a lead waiting for the owner (the colleague's pass writes it — mockQaReview.ts). */
@@ -108,6 +109,9 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
        and ${LEAD_HAS_EMAIL_SQL}
        and ${DISPATCH_PHOTOS_OK_SQL}
        and ${MOCK_CURRENT_GENERATOR_SQL}
+       -- ADR-0518 (coordinator 12-01): the Maps gallery read is over, and a plan made before its photos is not shown
+       -- (the row waits for the re-plan) — galleryGate.ts; the gate opens when the gallery is down
+       and ${GALLERY_SETTLED_SQL}
      order by (l.qualification = 'no_site') desc, d.queued_at asc`.execute(db);
   // Owner 2026-11-29 („szemre láthatóan nem jó e-mail cím van egy kiküldendő mockhoz beállítva”,
   // Négyfenyő panzió ← info@bedsandhotels.com): a lead whose letter the send gate would hold — a

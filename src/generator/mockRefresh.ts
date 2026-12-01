@@ -25,7 +25,8 @@ import { gatePhotoOf } from "../engine/templates/gateOpening.js";
 import { classifyPhotoUrl, ownHeroBarWhy, photoKindAvailable } from "../media/photoKind.js";
 import { DEFAULT_MIN_OWN_PHOTOS, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
-import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, mockFileMtime, qaReviewState } from "../outreach/mockQaReview.js";
+import { GALLERY_LATE_SQL } from "../outreach/galleryGate.js";
+import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, mockFileMtime, qaReviewState } from "../outreach/mockQaReview.js";
 import { planChainPassed, secondPlanOf } from "../outreach/secondPlan.js";
 import { cachedRenderGate, RENDER_GATE_VERSION, renderGateFor, stockOkFor, type RenderGateResult } from "../outreach/mockRenderGate.js";
 import { acquireRenderSlot } from "../outreach/heroShot.js";
@@ -851,6 +852,12 @@ export async function replanUnfitQueue(limit = REPLAN_BATCH): Promise<{ replanne
       sql<boolean>`a.inputs->'siteData'->'townPhoto' is not null`.as("town"),
       sql<boolean>`(a.inputs->'siteData'->'townPhoto' is not null or a.inputs->'siteData'->'townGallery' is not null)`.as("townPick"),
       sql<unknown>`l.raw->'replan'`.as("replan"),
+      // ADR-0518 (coordinator 12-01): the Maps gallery's photos came after this plan and give the lead enough own photos
+      // for the own-photo plan — new evidence: re-planned even when the plan passes the photo rule (the owner's page
+      // waits for the new plan: galleryGate.ts), when the render gate's re-tries are used up, or when the lead was
+      // re-planned on this way before. Once per gallery write (replan.gallery = its placesPhotosAt).
+      sql<boolean>`${GALLERY_LATE_SQL}`.as("galleryLate"),
+      sql<string | null>`l.raw->'material'->>'placesPhotosAt'`.as("galleryAt"),
     ])
     .where("d.status", "=", "held")
     .where((eb) =>
@@ -859,12 +866,13 @@ export async function replanUnfitQueue(limit = REPLAN_BATCH): Promise<{ replanne
         eb("d.note", "like", `${GATE_HOLD_PREFIX}%`),
         // set aside on the own-photo way before the measured count existed: the town way is still to try
         eb("d.note", "like", `${PHOTO_SETASIDE_PREFIX}%`),
+        eb.and([eb("d.note", "like", `${GATE_EXHAUSTED_PREFIX}%`), GALLERY_LATE_SQL]),
       ]),
     )
     .where(LEAD_HAS_EMAIL_SQL)
     .where("a.status", "<>", "rejected")
     .where(sql<boolean>`a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz`)
-    .where(sql<boolean>`not ${DISPATCH_PHOTOS_OK_SQL}`)
+    .where(sql<boolean>`(not ${DISPATCH_PHOTOS_OK_SQL} or ${GALLERY_LATE_SQL})`)
     .orderBy(FAIR_ORDER)
     .limit(limit)
     .execute();
@@ -894,8 +902,10 @@ export async function replanUnfitQueue(limit = REPLAN_BATCH): Promise<{ replanne
       }
       continue;
     }
-    const prev = (r.replan ?? null) as { at?: string; routes?: string[]; final?: string } | null;
-    const routes = prev?.routes ?? (prev?.at ? ["own"] : []);
+    const prev = (r.replan ?? null) as { at?: string; routes?: string[]; final?: string; gallery?: string } | null;
+    // new gallery photos (not yet re-planned on) = new evidence: the ways tried before are tried again
+    const freshGallery = !!r.galleryLate && !!r.galleryAt && prev?.gallery !== r.galleryAt;
+    const routes = freshGallery ? [] : prev?.routes ?? (prev?.at ? ["own"] : []);
     const reason =
       route === "own"
         ? `a lead ${own} használható saját képe helyett a mockon ${shown}${r.town ? " és településkép" : ""} van (min. ${min})`
@@ -923,7 +933,18 @@ export async function replanUnfitQueue(limit = REPLAN_BATCH): Promise<{ replanne
       if (!Number(u.numUpdatedRows ?? 0) || !ids.length) return;
       await tx.updateTable("mock_artifact").set({ status: "rejected" }).where("id", "in", ids).execute();
       // a NEW re-plan object (no `final`): the chain's replan.py takes the lead off its tried lists for this one
-      const replan = { at: new Date().toISOString(), route, routes: [...routes, route], reason, rejectedMocks: ids, note: r.note, leadPhotos: own, mockPhotos: shown, ...(prev?.at ? { previous: prev } : {}) };
+      const replan = {
+        at: new Date().toISOString(),
+        route,
+        routes: [...routes, route],
+        reason: freshGallery ? `a terv UTÁN a Maps-galéria ${own} saját képet hozott (min. ${min})` : reason,
+        rejectedMocks: ids,
+        note: r.note,
+        leadPhotos: own,
+        mockPhotos: shown,
+        ...(freshGallery ? { gallery: r.galleryAt } : prev?.gallery ? { gallery: prev.gallery } : {}),
+        ...(prev?.at ? { previous: prev } : {}),
+      };
       await tx
         .updateTable("lead")
         .set({ raw: sql`coalesce(raw, '{}'::jsonb) || jsonb_build_object('replan', ${JSON.stringify(replan)}::jsonb)` as never })

@@ -3,7 +3,7 @@
 - **Dátum:** 2026-11-30
 - **Státusz:** elfogadva (tulaj-döntés 2026-11-30: „Mindenképp kell. Növeli az elköteleződést.”; koordinátor `cit9b4690e3`, brief `maps-galeria-belepve-20261130`)
 - **Felülírja:** ADR-0509 „Elvetett” szakaszának első pontját („Bejelentkezett böngésző a teljes galériához … nincs belépés”). Az ADR-0509 többi része érvényes: a kártya nyitóképe, a portál-pótlás és a vízjeles host kizárása marad.
-- **Érinti:** `src/generator/placesCache.ts` (`via: "maps_gallery"`), `src/generator/generate.ts` (a galéria-válasz nem fizetett válasz), `scripts/maps-card-photos.mts` (`--via maps_gallery`, legfeljebb 40 kép, `material.placesPhotosAt`), `src/generator/mockRefresh.ts` (`replanUnfitQueue`: a terv után érkezett galéria-képek „késő” képek); lánc: `felderito/galeria.mjs`, `felderito/galeria_potlas.py`, `felderito/galeria.sh` (új), `atallas-galeria.sh`
+- **Érinti:** `src/generator/placesCache.ts` (`via: "maps_gallery"`), `src/generator/generate.ts` (a galéria-válasz nem fizetett válasz), `scripts/maps-card-photos.mts` (`--via maps_gallery`, legfeljebb 40 kép, `material.placesPhotosAt`), `src/generator/mockRefresh.ts` (`replanUnfitQueue`: a terv után érkezett galéria-képek „késő” képek), `src/outreach/galleryGate.ts` + `src/console/approvalQueue.ts` (a jóváhagyó lap galéria-kapuja), `src/console/stallWatch.ts` (riasztás); lánc: `felderito/galeria.mjs`, `felderito/galeria_potlas.py`, `felderito/galeria.sh` (új), `atallas-galeria.sh`
 
 ### Mérve (2026-11-30, élesen olvasva)
 - Okt. 5. óta a leadek Places-fotója 0 (a fizetős Places-fotó kivezetve, ADR-0413). Bejelentkezés nélkül a böngésző a kártyáról csak a nyitóképet kapja (ADR-0509).
@@ -38,11 +38,13 @@
      - E-mail nélküli lead akkor se kerül sorra, ha van terve vagy kiküldési sora.
      - Aki később kap e-mailt, a következő újratervezéskor (6 óránként) sorra kerül.
      - Mérve 11-30: a sor 30 403 helyett 6 123 lead.
-   - (1) Akinek tartott kiküldési sora van: a gépi kapu vagy a jóváhagyás előtt áll.
-   - (2) Akinek élő terve van.
-   - (3) Terv nélküli e-mailes lead.
-   - Szakaszon belül HR és HU (minden nyitott piac) váltakozva, no_site előbb, a legkevesebb saját képű elöl.
-   - Egyszer olvasott kártya 90 napig nem nyílik újra; a hibás olvasást legfeljebb háromszor próbálja.
+   - (1) Akinek a sora a tulaj jóváhagyó lapján áll, a lap saját rendjében: no_site előbb, utána a legrégebbi sor (2026-12-01, lásd lent).
+   - (2) Akinek más tartott kiküldési sora van (gépi kapu, félretéve).
+   - (3) Akinek élő terve van.
+   - (4) Terv nélküli e-mailes lead.
+   - (5) Utolsóként a már jóváhagyott, küldésre váró (`queued`) sor: a levele a jóváhagyott tervvel megy, a galéria ezen nem változtat.
+   - A 2–4. szakaszon belül HR és HU (minden nyitott piac) váltakozva, no_site előbb, a legkevesebb saját képű elöl. A sor óránként frissül.
+   - Egyszer olvasott kártya 90 napig nem nyílik újra. A megnyílt, de galéria nélküli (csak Street View) kártya elsőre lezárul; a hibás olvasást legfeljebb háromszor próbálja.
 7. **Lánc-bekötés.** Csak új fájlok és egy saját cron-sor (`*/20`, saját zár, memória-őr, STOP-fájl). Az élő lánc egyetlen fájlja sem változik. `atallas-galeria.sh check|go|rollback`.
 
 ### Igazolás
@@ -84,6 +86,42 @@ A koordinátor döntése: „nem tulaj-kérdés, csináld meg”. Ez a ftid nél
 | 3 (+ ellentmondó telefon) | 40 (12 + 28, e-mail nélküliek is) | 37 | 3 | 0 | 0 | 170 |
 
 A kártya/óra itt a 3–7 mp-es mérési tempó. Élesben a fiók tempója és plafonja érvényes (30/óra).
+
+### Kiegészítés (2026-12-01, koordinátor): a jóváhagyó lap csak lezárt galériával
+A tulaj kérdése: „a Google Photos és a Portal Photos képbeszerzés megy, hogy a wow hatást fokozzuk …? … csak városképes cuccok és mintaképek voltak.”
+
+**Mérve élesen (2026-12-01 08:25, csak olvasva):**
+- A galéria indulása (11-30 17:39) óta jóváhagyott vagy kiküldött 43 leadből a galéria egyet sem olvasott: a sorban a 338.–4 655. helyen álltak, a bejárás 260 kártyánál tartott.
+  - Kiment 32: 19 mockjában ≥5 saját (portál-) kép, 13 csak városképes.
+  - Jóváhagyva, még nem ment ki 11: ebből 10 csak városképes.
+  - Ok: a sor 1. szakasza az összes tartott sor volt (~2 950), nem a lap rendje; a jóváhagyott `queued` sor a 2. szakaszba esett.
+- 260 kártya, 208 különböző: képes 106, csak partner 76, csak Street View 22, háromszor hibás 4. A 22 Street View-os kártyára 66 megnyitás ment: a „nincs galéria” hibának számított, és kétszer újrapróbálta.
+- A 106 galéria-képes leadből 48-nak lett új terve (19 a lapon). ≥5 képpel régi terven ragadt 15 „render-kapu: az automata újrapróba kimerült” sor (az újratervező nem nézte), 5 egyszer már újratervezett lead („kétszer soha”), és 7 várt az új fő tervre.
+- A tempó korlátja a fiók napi 300-as plafonja: a vak mérés megnyitásaival együtt betelt.
+
+**Döntés (koordinátor, 12-01: „az A+B+C mehet egy csomagban”; a plafon marad):**
+- **A · sorrend:** a galéria-sor a jóváhagyó lap sorait veszi elöl, a lap rendjében (6. pont).
+- **B · kapu a lapon** (`galleryGate.ts`): a tulaj lapja csak azt a leadet mutatja, akinél a galéria-olvasás lezárult. Ha a galéria a terv UTÁN legalább annyi saját képet hozott, amennyi a saját képes tervhez kell, akkor csak az utána készült új tervvel.
+  - Lezárt olvasásnak számít:
+    - minden kimenet a leaden jelölve (`material.galleryAt` + `galleryResult`: `kep`, `nincs_kep`, `csak_partner`, `csak_streetview`, `nem_azonosithato`, `hiba3`; `maps-card-photos.mts`, a kép nélküliek `--settled` sorral);
+    - vagy a galéria nem ennek a leadnek a lépése: nem no_site/outdated, fizetett Places-válasz van, vagy nincs mit megnyitni (se Maps-azonosító, se pin + település).
+  - A lezáratlan lead nem vész el: a sora érintetlen, csak vár.
+  - **Ha a galéria nem fut:** minden éles galéria-írás frissíti a szívverést (`app_setting maps_gallery_heartbeat`). Ha 6 óránál régebbi, a kapu nyit, a lead a meglévő tervvel kerül a lapra, és a ház egyszer levelet kap (`stallWatch` „gallery”). Szívverés nélkül (a galéria sosem írt abba a DB-be: dev, scratch) nincs kapu.
+- **C · újratervezés:** a terv utáni, a saját képes tervhez elég galéria-kép új bizonyíték. Az újratervező ilyenkor:
+  - visszaveszi a fotószabályon átmenő tervet is;
+  - a „kimerült” sort is;
+  - és az egyszer már tervezett leadet is a saját úton;
+  - galéria-írásonként egyszer (`replan.gallery`).
+
+**Igazolás (vakon, a mai éles állapoton, csak olvasva; a kód a valódi SQL-t fordította):**
+- A lapon most 585 sor van. A kapuval 28 menne át, 557 várna a galériára, 0 a régi, galéria előtti terv miatt.
+- Az új sor (8 mp): a lap-jegyzetű 680 tartott sor elöl (HR 198, HU 482), utána 2 345 más tartott sor; a 154 jóváhagyott `queued` sor a végén.
+- Lezárás a már olvasott 208 kártyán:
+  - képes 106 (az írás jelöli);
+  - kép nélkül lezárva 102: csak partner 76, csak Street View 22, háromszor hibás 4.
+  - Street View-nál ezentúl megnyitásonként 1, nem 3.
+- Az új újratervező most 32 tartott sort venne vissza: 15 kimerült, 6 egyszer már tervezett, 0 olyan, amelynek a terve a fotószabályon átmegy.
+- Scratch DB-n (`approval-chain-e2e.mts` ⑤, 15 eset): várakozás, átengedés, újratervezés, idempotencia, a kapu nyitása és egyszeri riasztás leálláskor.
 
 ### Visszafordíthatóság
 🔄

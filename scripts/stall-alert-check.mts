@@ -360,7 +360,9 @@ const down = {
 const BP_HOUR = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", hour: "2-digit", hourCycle: "h23" }).format(NOW));
 const T0 = BP_HOUR >= 18 ? new Date(NOW.getTime() - 7 * 3600_000) : new Date(NOW.getTime());
 let verdict: typeof down | { ok: true; problems: string[]; facts: string[] } = down;
-const deps3 = { ...deps, registrarReady: async () => verdict };
+// …and that anchor is YESTERDAY before 10:00 UTC: the per-day API-key alert of the shared deps (probe → 401) then fired
+// again inside this case and the „no mail” check went red 00–10 UTC (2026-12-01). This case is about the registrar only.
+const deps3 = { ...deps, probeAnthropic: async () => null, registrarReady: async () => verdict };
 await S.runStallWatch(T0, deps3);
 d = drain();
 check("⭐ egyetlen 5xx-mérés: NINCS levél és NINCS SMS", d.mails.length === 0 && d.texts.length === 0, d.mails.map((m) => m.subject).join(" | "));

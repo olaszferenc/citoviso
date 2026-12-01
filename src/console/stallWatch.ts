@@ -24,11 +24,14 @@
 //
 // Operator text — outside the §B.18 customer-facing i18n scope.
 
+import { sql } from "kysely";
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { isLiveHost } from "../invoicing/keyGuard.js";
 import { budapestIsoDay } from "../text/budapestTime.js";
 import { alertHouse, type HouseAlert } from "./houseAlert.js";
+import { GALLERY_HEARTBEAT_KEY, GALLERY_NOT_APPLICABLE_SQL, GALLERY_READ_SQL, GALLERY_STALE_HOURS } from "../outreach/galleryGate.js";
+import { APPROVAL_PENDING_NOTE } from "../outreach/mockQaReview.js";
 
 /** A pending payment older than this was not closed by the gateway (Barion expires a checkout in 30 min). */
 export const PAYMENT_STUCK_MINUTES = 60;
@@ -47,7 +50,7 @@ export const REGISTRY_CONFIRM_HOURS = 2;
 /** ADR-0403: the daily renewal sync runs at 04:20; a held name it has not checked for this long = it is not running. */
 export const RENEWAL_SYNC_STALE_HOURS = 48;
 
-export type StallKind = "payment" | "domain" | "sms-queue" | "ical" | "api-key" | "registry" | "registrar" | "registrar-down" | "renewal";
+export type StallKind = "payment" | "domain" | "sms-queue" | "ical" | "api-key" | "registry" | "registrar" | "registrar-down" | "renewal" | "gallery";
 
 export interface StallWatchDeps {
   /** Ask the gateway about a pending payment (the same idempotent path /pay/done runs). */
@@ -364,6 +367,27 @@ async function sweepSmsQueue(now: Date): Promise<Case[]> {
   ];
 }
 
+// ── ③b the Maps gallery (ADR-0518) ──────────────────────────────────────────────────
+//
+// The owner's page waits for a lead's gallery read (src/outreach/galleryGate.ts). When the gallery stops writing (the
+// dedicated account stopped or banned, the dev box down) for GALLERY_STALE_HOURS, the gate opens and the page goes on
+// with the plans it has — and the house hears it. One incident per heartbeat: the same stop is alerted once.
+
+async function sweepGallery(): Promise<Case[]> {
+  const hb = await db.selectFrom("app_setting").select("updated_at").where("key", "=", GALLERY_HEARTBEAT_KEY).executeTakeFirst();
+  if (!hb) return []; // the gallery never ran against this database: no gate, nothing stalled
+  const last = new Date(hb.updated_at as unknown as string);
+  if (Date.now() - last.getTime() < GALLERY_STALE_HOURS * 3_600_000) return [];
+  const waiting = await sql<{ n: number }>`select count(*)::int as n from outreach_dispatch d join lead l on l.id = d.lead_id
+    where d.status = 'held' and d.note = ${APPROVAL_PENDING_NOTE} and not ${GALLERY_NOT_APPLICABLE_SQL} and not ${GALLERY_READ_SQL}`.execute(db);
+  return [
+    {
+      key: `gallery-stale:${last.toISOString()}`,
+      line: `- az utolsó galéria-írás: ${iso(last)}; a lapon ${waiting.rows[0]?.n ?? 0} lead a galéria nélkül, a meglévő tervvel jelenik meg`,
+    },
+  ];
+}
+
 // ── ④ iCal ──────────────────────────────────────────────────────────────────────────
 
 async function sweepIcal(now: Date): Promise<Case[]> {
@@ -578,6 +602,21 @@ export async function runStallWatch(now: Date, deps: StallWatchDeps = realStallD
         `(a gép, a modem vagy a relay-időzítő áll). Riasztó SMS sem megy ki, amíg ez tart.\n\n${lines.join("\n")}\n\n` +
         `Teendő a modemes dev gépen: systemctl --user status citoviso-sms-relay.timer (vagy a rendszer-egység), ` +
         `journalctl -u citoviso-sms-relay -n 50; a docs/mms-send.md „Hibák” szakasza.\n`,
+    })),
+  );
+
+  note(
+    "gallery",
+    await alertNew(deps, "gallery", await sweepGallery(), (lines) => ({
+      tag: "maps-gallery",
+      subject: `Citoviso: a Maps-galéria ${GALLERY_STALE_HOURS} órája nem írt — a jóváhagyó lap galéria nélkül megy tovább`,
+      text:
+        `A bejelentkezett Maps-galéria olvasó (lánc: felderito/galeria.sh) ${GALLERY_STALE_HOURS} órája egyetlen eredményt sem ` +
+        `írt. A jóváhagyó lap ezért már nem vár a galériára: a leadek a meglévő (gyakran településképes) tervvel jelennek meg.\n\n` +
+        `${lines.join("\n")}\n\n` +
+        `Teendő a dev gépen: ~/rc-briefs/uj-lanc/felderito/out/galeria/galeria.log és ~/.cache/maps-galeria-state/STOP.json ` +
+        `(kihívás, kijelentkezés, tiltás?), a cron-sor (crontab -l | grep galeria), szabad memória. Ha a galéria újra ír, ` +
+        `a kapu magától visszaáll.\n`,
     })),
   );
 

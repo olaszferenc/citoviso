@@ -13,6 +13,10 @@
 //      owner's page; a verdict of an OLDER file (refreshed since) is not current — the row stays off the page;
 //      countries take turns (FAIR_ORDER): with 3 old HU rows and 1 new HR row and a batch of 2 rows, the HR row is judged.
 //
+//   ⑤ the Maps gallery gate (ADR-0518): a lead the gallery has to read waits off the page until its read is stamped;
+//      a plan made before ≥5 gallery photos is re-planned (even a photo-rule pass, an exhausted row, a once re-planned
+//      lead) and the page waits for the new one; a stale heartbeat opens the gate and alerts the house once.
+//
 //   npx tsx scripts/approval-chain-e2e.mts
 import pg from "pg";
 import { execFileSync } from "node:child_process";
@@ -346,6 +350,96 @@ console.log("④ lapon volt ajánlatok újraítélése");
   check("két passzos, mai verziójú terv: nem vár újraítélésre", (await pageRejudgePending()) === before, `${before} → ${await pageRejudgePending()}`);
   await db.updateTable("mock_artifact").set({ inputs: sql`jsonb_set(inputs, '{renderGate,version}', '1'::jsonb)` as never }).where("id", "=", oa).execute();
   check("verzió-emelés után (az egyik terv régi verziójú passz): újraítélésre vár → a régi állomány újragenerálása enged neki", (await pageRejudgePending()) === before + 1);
+}
+
+// ⑤ the Maps gallery gate of the owner's page (ADR-0518, coordinator 12-01): a lead the gallery has to read reaches the
+// page only once its read is over — and with a plan made after the gallery's photos; the gate opens when the gallery is down.
+console.log("⑤ Maps-galéria kapu");
+{
+  const { GALLERY_HEARTBEAT_KEY, GALLERY_STALE_HOURS } = await import("../src/outreach/galleryGate.js");
+  const { GATE_EXHAUSTED_PREFIX } = await import("../src/outreach/mockQaReview.js");
+  const { runStallWatch } = await import("../src/console/stallWatch.js");
+  const ftid = (i: number) => ({ sourceRefs: { magellan: `0x47${i}ab:0x5${i}cd` } });
+  const pagePlan = async (leadId: string, photos: number, generatedAt?: Date): Promise<string> => {
+    const m = await plan(leadId, { template: "parallax", photos, verdict: "pass", ...(generatedAt ? { generatedAt } : {}) });
+    await plan(leadId, { template: "gate-opening", photos, verdict: "pass", ...(generatedAt ? { generatedAt } : {}) });
+    return m;
+  };
+  const galleryAnswer = async (leadId: string, n: number, at: Date): Promise<void> => {
+    await db.insertInto("lead_places_cache").values({ lead_id: leadId, result: JSON.stringify({ v: 1, via: "maps_gallery", match: { photoUrls: [] } }), fetched_at: at } as never).execute();
+    await db.updateTable("lead").set({ raw: sql`jsonb_set(raw, '{material}', coalesce(raw->'material', '{}'::jsonb) || jsonb_build_object('placesPhotos', ${n}::int, 'placesPhotosAt', ${at.toISOString()}::text, 'galleryAt', ${at.toISOString()}::text, 'galleryResult', 'kep'))` as never }).where("id", "=", leadId).execute();
+  };
+  const heartbeat = async (at: Date | null): Promise<void> => {
+    await db.deleteFrom("app_setting").where("key", "=", GALLERY_HEARTBEAT_KEY).execute();
+    if (at) await db.insertInto("app_setting").values({ key: GALLERY_HEARTBEAT_KEY, value: at.toISOString(), updated_at: at } as never).execute();
+  };
+  const onPage = async () => (await listPendingApprovals()).map((i) => i.leadId);
+
+  const unread = await lead("Galériára Váró", cc2, { placesPhotos: 8 }, ftid(1));
+  await row(unread, await pagePlan(unread, 8));
+  const noMaps = await lead("Térkép Nélküli", cc2, { placesPhotos: 8 });
+  await row(noMaps, await pagePlan(noMaps, 8));
+  const partnerOnly = await lead("Csak Partnerképes", cc2, { placesPhotos: 8 }, { ...ftid(2), material: { placesPhotos: 8, galleryAt: new Date().toISOString(), galleryResult: "csak_partner" } });
+  await row(partnerOnly, await pagePlan(partnerOnly, 8));
+  // the gallery's 14 photos came 1 h AFTER a plan that already passes the photo rule (8 listing photos on the mock)
+  const planAt = new Date(Date.now() - 2 * 3_600_000);
+  const lateGal = await lead("Késői Galériás", cc2, { portalPhotos: 8 }, ftid(3));
+  const lateMain = await pagePlan(lateGal, 8, planAt);
+  await row(lateGal, lateMain);
+  await galleryAnswer(lateGal, 14, new Date(Date.now() - 3_600_000));
+  // the gallery's photos came after a plan the gate's re-tries gave up on
+  const exhausted = await lead("Kimerült Galériás", cc2, { portalPhotos: 0 }, ftid(4));
+  await row(exhausted, await plan(exhausted, { template: "parallax", photos: 0, town: true, generatedAt: planAt }), `${GATE_EXHAUSTED_PREFIX} e2e`);
+  await galleryAnswer(exhausted, 9, new Date(Date.now() - 3_600_000));
+  // re-planned once on the own way before the gallery: the gallery's photos are new evidence, the own way again
+  const once = await lead("Egyszer Tervezett Galériás", cc2, { portalPhotos: 2 }, { ...ftid(5), replan: { at: new Date(Date.now() - 3 * 3_600_000).toISOString(), routes: ["own"], reason: "e2e" } });
+  await row(once, await plan(once, { template: "parallax", photos: 2, generatedAt: planAt }));
+  await galleryAnswer(once, 12, new Date(Date.now() - 3_600_000));
+  // few gallery photos (3, below the minimum 5): the town-picture plan stays, the read is over
+  const few = await lead("Kevés Galériás", cc2, { portalPhotos: 0 }, ftid(6));
+  await row(few, await pagePlan(few, 8, planAt));
+  await galleryAnswer(few, 3, new Date(Date.now() - 3_600_000));
+
+  await heartbeat(null);
+  let page = await onPage();
+  check("nincs szívverés (a galéria sosem írt ide): nincs kapu, a nem olvasott lead is a lapon", page.includes(unread), page.join(","));
+  await heartbeat(new Date());
+  page = await onPage();
+  check("élő galéria: a még nem olvasott (Maps-azonosítós) lead NINCS a lapon — vár, a sora érintetlen", !page.includes(unread) && (await noteOf(unread)) === APPROVAL_PENDING_NOTE);
+  check("Maps-azonosító és pin nélküli lead: nem a galéria dolga, a lapon", page.includes(noMaps));
+  check("lezárt olvasás (csak partnerkép): a lapon", page.includes(partnerOnly));
+  check("a galéria a terv UTÁN ≥5 képet hozott: a régi terv nincs a lapon (akkor sem, ha a fotószabályon átmegy)", !page.includes(lateGal));
+  check("a galéria a terv után 3 képet hozott (min. 5 alatt): az olvasás lezárt, a terv marad, a lapon", page.includes(few), page.join(","));
+  const rp = await replanUnfitQueue();
+  const rpOf = async (id: string) => ((await db.selectFrom("lead").select("raw").where("id", "=", id).executeTakeFirstOrThrow()).raw as { replan?: { route?: string; routes?: string[]; gallery?: string; reason?: string } }).replan;
+  check("újratervezés: a fotószabályon átmenő, de a galéria előtti terv visszavéve (saját út, galéria-bélyeggel)",
+    (await noteOf(lateGal)) === REPLAN_NOTE && (await statusesOf(lateGal)).every((st) => st === "rejected") && (await rpOf(lateGal))?.route === "own" && !!(await rpOf(lateGal))?.gallery,
+    `${await noteOf(lateGal)} ${JSON.stringify(await rpOf(lateGal))} ${JSON.stringify(rp)}`);
+  check("újratervezés: a kimerült újrapróbájú sor a galéria-képekkel újra sorra kerül", (await noteOf(exhausted)) === REPLAN_NOTE, await noteOf(exhausted));
+  check("újratervezés: a saját úton egyszer már tervezett lead a galéria-képekkel újra a saját utat kapja (nem áll félre)",
+    (await noteOf(once)) === REPLAN_NOTE && (await rpOf(once))?.route === "own", `${await noteOf(once)} ${JSON.stringify(await rpOf(once))}`);
+  check("a kevés galéria-képes lead terve érintetlen", (await noteOf(few)) === APPROVAL_PENDING_NOTE && (await statusesOf(few)).every((st) => st === "approved"));
+  const rp2 = await replanUnfitQueue();
+  check("második futás: semmi új (a galéria-írásonként egyszer)", rp2.replanned === 0 && rp2.setAside === 0, JSON.stringify(rp2));
+  // the new plan after the gallery → on the page
+  const fresh = await pagePlan(lateGal, 14);
+  await db.updateTable("outreach_dispatch").set({ artifact_id: fresh, note: APPROVAL_PENDING_NOTE } as never).where("lead_id", "=", lateGal).execute();
+  page = await onPage();
+  check("a galéria után készült új terv a lapon", page.includes(lateGal), page.join(","));
+
+  // the gallery stops writing: after GALLERY_STALE_HOURS the gate opens and the house hears it — once per stop
+  await heartbeat(new Date(Date.now() - (GALLERY_STALE_HOURS + 1) * 3_600_000));
+  page = await onPage();
+  check(`a galéria ${GALLERY_STALE_HOURS} órája nem írt: a kapu nyit, a nem olvasott lead a meglévő tervvel a lapon`, page.includes(unread));
+  const sent: string[] = [];
+  const deps = { refreshPayment: async () => undefined, gateways: [] as string[], probeAnthropic: async () => null, alert: async (a: { subject: string }) => (sent.push(a.subject), true), registrarReady: async () => null, confirmLinkSeenSince: async () => true };
+  const w1 = await runStallWatch(new Date(), deps as never);
+  const w2 = await runStallWatch(new Date(), deps as never);
+  check("a ház riasztást kap (egyszer a leállásonként)", w1.alerted.gallery === 1 && !w2.alerted.gallery && sent.some((x) => x.includes("Maps-galéria")), JSON.stringify({ w1, w2, sent }));
+  await heartbeat(new Date());
+  const w3 = await runStallWatch(new Date(), deps as never);
+  check("élő szívverésnél nincs riasztás", !w3.alerted.gallery, JSON.stringify(w3));
+  await heartbeat(null);
 }
 
 await parent.drop();

@@ -27,11 +27,19 @@
  * a galériáéra soha (a kevesebb kép nem írja felül a többet). `material.placesPhotosAt` = az írás ideje: az
  * újratervező (mockRefresh.replanUnfitQueue) ebből látja, hogy a képek a terv UTÁN jöttek.
  *
+ * LEZÁRT OLVASÁS (ADR-0518, koordinátor 2026-12-01): a tulaj jóváhagyó lapja csak azt a leadet mutatja, akinél a galéria-
+ * olvasás lezárult (src/outreach/galleryGate.ts). Ezért a galéria MINDEN kimenete jelet kap a leaden: `material.galleryAt`
+ * + `material.galleryResult` — `kep` (ez az írás), illetve `--settled` sorral a kép nélküliek: `nincs_kep`, `csak_partner`,
+ * `csak_streetview`, `nem_azonosithato` (keresett kártya, nem biztosan a leadé), `hiba3` (háromszor hibás olvasás). Minden
+ * éles galéria-írás a szívverést is frissíti (app_setting `maps_gallery_heartbeat`): ha az 6 óránál régebbi, a galéria áll,
+ * a lap a meglévő tervekkel nyílik, és a ház riasztást kap (stallWatch „gallery”).
+ *
  * Futtatás:
  *   npx tsx scripts/maps-card-photos.mts --file kartya.tsv          # DRY-RUN: mit írna
  *   npx tsx scripts/maps-card-photos.mts --file kartya.tsv --go     # ír (élesen csak a lánc --go-jával)
  *   … --file -                                                      # a TSV a stdin-en
  *   … --via maps_gallery                                            # a galéria-olvasó válasza (alap: maps_card)
+ *   … --settled lezart.tsv [--go]                                   # `<lead_id> \t <eredmény>`: kép nélküli lezárt olvasás
  */
 import { readFileSync } from "node:fs";
 
@@ -40,22 +48,71 @@ import { sql } from "kysely";
 import { db } from "../src/db/client.js";
 import { loadLead } from "../src/generator/persist.js";
 import { placesIdentityOf, readPlacesCache, writePlacesCache, type CachedPlaces } from "../src/generator/placesCache.js";
+import { setSetting } from "../src/console/appSettings.js";
+import { GALLERY_HEARTBEAT_KEY, GALLERY_RESULTS, type GalleryResult } from "../src/outreach/galleryGate.js";
 
 const GO = process.argv.includes("--go");
 const fileArg = process.argv.indexOf("--file");
 const FILE = fileArg > 0 ? process.argv[fileArg + 1] : undefined;
+const settledArg = process.argv.indexOf("--settled");
+const SETTLED = settledArg > 0 ? process.argv[settledArg + 1] : undefined;
 const viaArg = process.argv.indexOf("--via");
-const VIA = viaArg > 0 ? process.argv[viaArg + 1] : "maps_card";
-if (!FILE || (VIA !== "maps_card" && VIA !== "maps_gallery")) {
-  console.error("usage: npx tsx scripts/maps-card-photos.mts --file <tsv|-> [--via maps_card|maps_gallery] [--go]"); // i18n-exempt: operator CLI
+const VIA = SETTLED ? "maps_gallery" : viaArg > 0 ? process.argv[viaArg + 1] : "maps_card";
+if ((!FILE && !SETTLED) || (FILE && SETTLED) || (VIA !== "maps_card" && VIA !== "maps_gallery")) {
+  console.error("usage: npx tsx scripts/maps-card-photos.mts (--file <tsv|-> [--via maps_card|maps_gallery] | --settled <tsv|->) [--go]"); // i18n-exempt: operator CLI
   process.exit(2);
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Stamp the lead: its gallery read is over, with this result (the owner's page gate reads it — galleryGate.ts). */
+async function stampGallery(id: string, result: GalleryResult): Promise<void> {
+  await db
+    .updateTable("lead")
+    .set({
+      raw: sql`jsonb_set(raw, '{material}', coalesce(case when jsonb_typeof(raw->'material') = 'object' then raw->'material' end, '{}'::jsonb)
+        || jsonb_build_object('galleryAt', now()::text, 'galleryResult', ${result}::text))` as never,
+    })
+    .where("id", "=", id)
+    .execute();
+}
+
+/** The gallery wrote to this database now (a stale heartbeat opens the page gate and alerts the house). */
+async function heartbeat(): Promise<void> {
+  await setSetting(GALLERY_HEARTBEAT_KEY, new Date().toISOString());
+}
+
+if (SETTLED) {
+  // a read with no photo to store: only the stamp (a stored answer, paid or gallery, is never touched)
+  const tally = { stamped: 0, noLead: 0, bad: 0 };
+  const seen = new Set<string>();
+  for (const line of readFileSync(SETTLED === "-" ? 0 : SETTLED, "utf8").split("\n")) {
+    const [id, result] = line.trim().split("\t");
+    if (!id) continue;
+    if (!UUID.test(id) || !GALLERY_RESULTS.includes(result as GalleryResult) || result === "kep") {
+      tally.bad++;
+      continue;
+    }
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const exists = await db.selectFrom("lead").select("id").where("id", "=", id).executeTakeFirst();
+    if (!exists) {
+      tally.noLead++;
+      continue;
+    }
+    if (GO) await stampGallery(id, result as GalleryResult);
+    tally.stamped++;
+  }
+  if (GO && tally.stamped) await heartbeat();
+  console.log(`${GO ? "KÉSZ" : "DRY-RUN"} — lezárva: ${tally.stamped}, nincs lead: ${tally.noLead}, rossz sor: ${tally.bad}`); // i18n-exempt: operator log
+  await db.destroy();
+  process.exit(0);
 }
 /** At most this many photos per lead (the gallery may hold hundreds; the generator curates from these). */
 const MAX_PHOTOS = 40;
 /** Which stored answers this run may replace: never a paid one; the card never replaces the gallery. */
 const REPLACEABLE: readonly string[] = VIA === "maps_gallery" ? ["maps_card", "maps_gallery"] : ["maps_card"];
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Google's image server: a contributed Maps photo, never a partner proxy — /grass-proxy/ (Booking.com, watermarked)
  *  or /gps-proxy/ (Vacation Rentals partner listing, ≤ 678 px; measured 2026-11-30): any /<x>-proxy/ path is out. */
 const CONTRIB = /^https:\/\/lh\d\.googleusercontent\.com\/(?![a-z0-9-]*-proxy\/)[^?#\s]+$/i;
@@ -66,7 +123,7 @@ function mapsPhotoUrl1200(url: string): string {
 }
 
 const byLead = new Map<string, { url: string; kind: "places" | "guest" }[]>();
-const text = readFileSync(FILE === "-" ? 0 : FILE, "utf8");
+const text = readFileSync(FILE === "-" ? 0 : (FILE as string), "utf8");
 let bad = 0;
 for (const line of text.split("\n")) {
   const [id, rawUrl, who] = line.trim().split("\t");
@@ -90,6 +147,8 @@ for (const [id, photos] of byLead) {
   }
   const identity = placesIdentityOf(loaded.lead);
   if (!identity) {
+    // the photos cannot be stored without the lead's coordinates: the read is still over (the page must not wait on it)
+    if (GO && VIA === "maps_gallery") await stampGallery(id, "nincs_kep");
     tally.noCoords++;
     continue;
   }
@@ -101,6 +160,7 @@ for (const [id, photos] of byLead) {
   }
   const urls = photos.map((p) => p.url);
   if (stored?.match && stored.match.photoUrls.join(" ") === urls.join(" ")) {
+    if (GO && VIA === "maps_gallery") await stampGallery(id, "kep");
     tally.same++;
     continue;
   }
@@ -133,10 +193,12 @@ for (const [id, photos] of byLead) {
       })
       .where("id", "=", id)
       .execute();
+    if (VIA === "maps_gallery") await stampGallery(id, "kep");
   }
   tally.written++;
   console.log(`${GO ? "írva" : "írná"}  ${id}  ${urls.length} kép (${photos.map((p) => p.kind).join(",")})  ${loaded.lead.name}`); // i18n-exempt: operator log
 }
+if (GO && VIA === "maps_gallery" && byLead.size) await heartbeat();
 console.log(
   `${GO ? "KÉSZ" : "DRY-RUN"} — lead: ${byLead.size}, ${GO ? "írva" : "írná"}: ${tally.written}, fizetett válasz marad: ${tally.paid}, galéria-válasz marad: ${tally.gallery}, ` + // i18n-exempt: operator log
     `változatlan: ${tally.same}, nincs lead: ${tally.noLead}, koordináta nélkül: ${tally.noCoords}, rossz sor: ${bad}`,

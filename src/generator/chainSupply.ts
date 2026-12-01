@@ -35,7 +35,7 @@ import { OWNER_ALLOWED_TEMPLATES } from "../engine/templates.js";
 import { sizelessPhotoKey } from "../engine/samePicture.js";
 import { enqueueDispatch } from "../outreach/autoDispatch.js";
 import { DEFAULT_MIN_OWN_PHOTOS, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, MOCK_CURRENT_GENERATOR_SQL, MOCK_MIN_GENERATED_AT, recordUsablePhotos, TOWN_HERO_FALLBACK } from "../outreach/mockPhotoGate.js";
-import { CHAIN_WAIT_NOTES, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, QA_HOLD_PREFIX, QA_WAIT_NOTE } from "../outreach/mockQaReview.js";
+import { CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, QA_HOLD_PREFIX, QA_WAIT_NOTE } from "../outreach/mockQaReview.js";
 import { cachedRenderGate, RENDER_GATE_VERSION, type RenderGateResult, type RenderFindingCode } from "../outreach/mockRenderGate.js";
 import { copyHashOf, recordReview, reviewOf, reviewStateOf } from "../outreach/mockVerdictGate.js";
 import { secondPlanOf } from "../outreach/secondPlan.js";
@@ -53,8 +53,8 @@ export const CHAIN_SUPPLY_BY = "Lánc-utánpótlás (a terv saját szövege)";
 export const GATE_RETRY_PHOTO_MAX = 2;
 /** All automatic re-tries of one lead (photo + template), at most — then the row is held with the reason. */
 export const GATE_RETRY_LEAD_MAX = 4;
-/** The note prefix of a row whose automatic re-tries are used up (off the chain loops; a person or a new rule decides). */
-export const GATE_EXHAUSTED_PREFIX = "render-kapu: az automata újrapróba kimerült —";
+/** The note prefix of a row whose automatic re-tries are used up — lives with the other row notes (mockQaReview.ts). */
+export { GATE_EXHAUSTED_PREFIX };
 /** ⑰ The second plan's templates (the Parallax is always the other plan). */
 export const SECOND_PLAN_TEMPLATES: ReadonlySet<string> = new Set(["gate-opening", "wordmark-grow"]);
 /** The finding codes a different photo allotment can answer. The others are the page's, not a picture's. */
