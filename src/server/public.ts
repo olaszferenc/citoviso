@@ -4668,7 +4668,9 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     // replyRule (0167): 2 = platform contacts are matched and every mailbox folder is welcome — the collector's look-back waits for it.
     // bounceRule: the collector re-reads / posts the sender blocks only to a server that tells them apart (bounceResend.ts BOUNCE_RULE).
     // ADR-0529: every country mailbox (current + earlier names) — the collector reads each of them.
+    // Fresh rows: a mailbox the provisioning just wrote (another process) must reach the collector on this tick.
     const { replyMailboxes } = await import("../outreach/countryMailbox.js");
+    await (await import("../country.js")).refreshCountries();
     return sendJson(res, 200, { accepted: r.accepted, dropped: r.dropped, answered: auto, needsSuggestion, needsTranslation, sentSamples, bounces, replyRule: REPLY_RULE, mailboxes: replyMailboxes(), bounceRule: BOUNCE_RULE });
   }
 

@@ -285,7 +285,15 @@ export interface SendFrom {
  */
 export function resolveSendFrom(msg: Pick<EmailMessage, "lane" | "country" | "fromAddress">, laneOn: boolean): SendFrom {
   if (msg.lane === "cold" && laneOn) {
-    if (msg.fromAddress && isColdDomainMailbox(msg.fromAddress)) return { address: bareMailbox(msg.fromAddress), via: bareMailbox(msg.fromAddress) === bareMailbox(config.coldOutreach.from) ? "lane" : "country" };
+    if (msg.fromAddress && isColdDomainMailbox(msg.fromAddress)) {
+      const box = bareMailbox(msg.fromAddress);
+      if (box === bareMailbox(config.coldOutreach.from)) return { address: box, via: "lane" };
+      // A country box needs COLD_MAILBOX_KEY to log in; without it (a process started before the env was set)
+      // the answer goes from the lane's box instead of failing — the fallback rule, with its alert.
+      if (config.coldOutreach.mailboxKey) return { address: box, via: "country" };
+      if (msg.country) noteMailboxFallback(msg.country);
+      return { address: bareMailbox(config.coldOutreach.from), via: "fallback" };
+    }
     const own = msg.country ? countryMailbox(msg.country) : null;
     if (own) return { address: own, via: "country" };
     if (msg.country && mailboxRequired(msg.country)) {

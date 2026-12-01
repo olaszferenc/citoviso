@@ -146,9 +146,12 @@ if (selfTest) {
       const fbEnv = (() => { try { return resolveSendFrom({ lane: "cold", country: c.iso2 }, true); } catch { return null; } })();
       await new Promise((r) => setTimeout(r, 0));
       const rEnv = await countryReadiness(c.iso2, { lang: "hu", draft: draftFromConfig(c) });
+      // An answer meant to leave from the country box (answerMailbox) in a process without the key: the lane's box, not a failed login.
+      const ansEnv = resolveSendFrom({ lane: "cold", country: c.iso2, fromAddress: want! }, true);
       cfgMut.mailboxKey = key;
       say(fbEnv?.address === LANE && alerts.includes(c.iso2), `${c.iso2} env nélkül (COLD_MAILBOX_KEY): a levél a közös hideg fiókról megy, riasztással`, { fbEnv, alerts });
       say(rEnv.items.find((i) => i.key === "channel")?.state === "warn", `${c.iso2} env nélkül: a kiküldési csatorna SÁRGA`);
+      say(ansEnv.address === LANE && ansEnv.via === "fallback", `${c.iso2} env nélkül: a válasz a közös hideg fiókról megy (nem bukik el a belépésen)`, ansEnv);
       simulate(c.iso2, null);
     }
     // Created: ready, From = the country box, the signature names it, never the home name / owner box.
