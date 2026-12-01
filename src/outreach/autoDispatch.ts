@@ -423,8 +423,9 @@ export async function openQuotaCountries(): Promise<readonly CountryConfig[]> {
 }
 
 /**
- * The day's shared ceiling: the cold ramp, never below the sum of the OPEN countries' own quotas
- * (owner 2026-11-30: „Horvátországra 50, Magyarországra meg 100 van. Az nekem 150”).
+ * The day's shared ceiling: the sum of the OPEN countries' own quotas (owner 2026-11-30:
+ * „Horvátországra 50, Magyarországra meg 100 van. Az nekem 150”) — the ramp neither lifts nor
+ * narrows it (coldRamp.rampCapOn); with no open country, the ramp alone.
  */
 export function dayCapOf(ramp: ColdRamp, now: Date, open: readonly CountryConfig[]): number {
   return rampCapOn(ramp, budapestIsoDay(now), countryQuotaSum(open));
@@ -536,7 +537,7 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
     await autoApproveIfDue(now).catch((e) => console.error(`[auto-approve] hiba: ${(e as Error).message}`)); // i18n-exempt: operátori napló
   }
   if (!settings.enabled && !opts.force) return { kind: "off" };
-  // Owner 2026-11-30: the day's total is at least the open countries' quotas summed (HU 100 + HR 50 = 150).
+  // Owner 2026-11-30: the day's total is the open countries' quotas summed (HU 100 + HR 50 = 150).
   const quotaOpen = settings.ramp ? await openQuotaCountries() : [];
   if (settings.ramp) {
     // The brake first (once a day, before the first send), then the day's total against the ramp.

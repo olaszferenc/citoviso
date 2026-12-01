@@ -39,7 +39,8 @@ assert.equal(countryQuotaSum([{ dailyQuota: 100 }, { dailyQuota: 50 }]), 150, "H
 assert.equal(countryQuotaSum([{ dailyQuota: 100 }, { dailyQuota: 0 }, { dailyQuota: null }, { dailyQuota: 1.5 }]), 100, "no / malformed quota adds nothing");
 assert.equal(rampCapOn({ ...ramp, holdCap: 100 }, "2026-12-07", 150), 150, "11-30: the 100 hold lifts to the countries' 150");
 assert.equal(rampCapOn({ ...ramp, holdCap: 0 }, "2026-12-07", 150), 150, "even a zero hold does not go under the sum (only the STOP switch halts the lane)");
-assert.equal(rampCapOn(ramp, "2026-12-07", 150), 2330, "a ramp above the sum climbs on");
+assert.equal(rampCapOn(ramp, "2026-12-07", 150), 150, "12-01: a grown ramp (2 330) with the hold released does NOT lift the day above the sum");
+assert.equal(rampCapOn({ ...ramp, holdCap: null }, "2026-12-01", 150), 150, "12-01 exactly: released brake, ramp 1 379 → still 150");
 assert.equal(rampCapOn(ramp, "2026-11-19", 0), 100, "no floor → the ramp as before");
 {
   const at = new Date("2026-11-30T09:00:00Z");
@@ -47,6 +48,24 @@ assert.equal(rampCapOn(ramp, "2026-11-19", 0), 100, "no floor → the ramp as be
   assert.equal(tickAllowance(at, held, 100, null), 0, "without the floor a 100 hold is full at 100");
   assert.ok(tickAllowance(at, held, 100, null, 150) >= 1, "with the floor 150 the 101st letter still goes");
   assert.equal(tickAllowance(at, held, 150, null, 150), 0, "…and the 151st does not");
+  // 12-01 08:28: the released ramp let a 2 330 day pace a letter every 30–40 s. On the 150 total the
+  // pace is the even share of what is LEFT of the 150, never under one letter per 2-minute firing.
+  const open = { ...ramp, holdCap: null };
+  const at0828 = new Date("2026-12-01T07:28:00Z");
+  const minsLeft = MOCK_OUTREACH_WINDOW.toHour * 60 - (8 * 60 + 28);
+  assert.equal(tickAllowance(at0828, open, 37, new Date(at0828.getTime() - 2 * 60_000), 150), Math.max(1, Math.floor((113 * 2) / minsLeft)), "12-01: the share of the 113 left of 150, not of 2 330");
+  assert.equal(tickAllowance(at0828, open, 37, new Date(at0828.getTime() - 2 * 60_000), 150), 1, "…which is one letter per 2-minute firing");
+  // A whole day on the 2-minute timer never exceeds the 150 and never sends more than one a firing here.
+  let sent = 0;
+  let last: Date | null = null;
+  let maxPerFiring = 0;
+  for (let m = MOCK_OUTREACH_WINDOW.fromHour * 60; m < MOCK_OUTREACH_WINDOW.toHour * 60; m += TICK_MINUTES) {
+    const now = new Date(Date.UTC(2026, 11, 1, Math.floor(m / 60) - 1, m % 60));
+    const a = tickAllowance(now, open, sent, last, 150);
+    if (a > 0) { sent += a; last = now; maxPerFiring = Math.max(maxPerFiring, a); }
+  }
+  assert.equal(sent, 150, "the day ends at the 150 total");
+  assert.ok(maxPerFiring <= 2, `no burst: at most 2 a firing (got ${maxPerFiring})`);
 }
 
 // Allowance: 10:00 Budapest on a day with 2 000 to go, the previous send 2 minutes ago → the

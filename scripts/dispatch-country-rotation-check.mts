@@ -119,6 +119,29 @@ console.log("⑤ az újraküldések elöl (minden országban), a napi keret az o
     s3[pick.c!]!++;
   }
   check("egy nap a 150-es kereten: HU 100, HR 50 — nem áll meg 100-nál", s3.HU === 100 && s3.HR === 50, s3);
+  // 12-01: the brake released the hold and the ramp had grown to 2 330 — the day stays 150, HU stays 100.
+  const released = { ...held, holdCap: null };
+  const dec1 = new Date("2026-12-01T08:00:00Z");
+  check("12-01: feloldott fék + 2 330-ra nőtt ramp mellett is 150 a nap, a HU 100", dayCapOf(released, dec1, open) === 150 && homeRampCap(released, dec1, open) === 100, [dayCapOf(released, dec1, open), homeRampCap(released, dec1, open)]);
+  // Resend rows of one country do not starve the other: HU resends first in SQL order, HR still alternates by fill.
+  const q: (Row & { note?: string })[] = [
+    ...Array.from({ length: 70 }, (_, i) => ({ id: `hu-re${i}`, c: "HU", note: RESEND_NOTE_PREFIX })),
+    ...Array.from({ length: 100 }, (_, i) => ({ id: `hu${i}`, c: "HU" })),
+    ...Array.from({ length: 30 }, (_, i) => ({ id: `hr${i}`, c: "HR" })),
+  ];
+  const s4: Record<string, number> = { HU: 0, HR: 0 };
+  const firstTen: string[] = [];
+  for (let tick = 0; tick < 400 && s4.HU! + s4.HR! < 150; tick++) {
+    const fill = new Map<string, number>();
+    for (const c of Object.keys(caps)) if (s4[c]! < caps[c]!) fill.set(c, s4[c]! / caps[c]!);
+    const pick = rotateByCountry(q, (r) => r.c, () => false, fill).find((r) => r.c && fill.has(r.c));
+    if (!pick) break;
+    q.splice(q.indexOf(pick), 1);
+    s4[pick.c!]!++;
+    if (firstTen.length < 10) firstTen.push(pick.id);
+  }
+  check("70 HU-újraküldés mellett is váltakoznak az országok (az első 10-ben HR is van), a HR a saját 30-át megkapja",
+    firstTen.some((id) => id.startsWith("hr")) && firstTen.some((id) => id.startsWith("hu-re")) && s4.HR === 30, { firstTen, s4 });
 }
 
 if (failures) {
