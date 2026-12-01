@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-hero-jelenet-allo-kep-vezetek-varos-nem-nyit.md) — Álló kép, rossz jelenet, vezeték, idegen minta-település és városnál táj nem lehet főkép; a saját képre is
 - [ADR-0533](decisions/0533-kopar-szikla-es-hegyfal-nem-lehet-fokep-regio.md) — Kopár szikla és hegyfal nem lehet főkép: régió-arány három nézetben, minden forrásra
 - [ADR-0532](decisions/0532-egy-lead-egy-nap-egy-hideg-level-egy-ujrakuldes.md) — Egy lead, egy nap, egy hideg levél; egy újraküldés; a DSN a saját levelére
 - [ADR-0531](decisions/0531-a-terv-elso-kepernyoje-szabad-ajanlat-a.md) — A terv első képernyője szabad: ajánlat a rendelősávban, „mintaadatokkal” sor a főkép alatt, sütikérdés a fizetésnél

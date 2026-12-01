@@ -9,10 +9,14 @@
 //   ③ the wiring: the picker measures before the judge, the judge sees the full-screen crop, the render gate measures the
 //      town / base / own hero, the base hero skips marked landscapes, the set drops a marked hero, the waiting plans are
 //      looked at once (markBarrenHeroPlans) and re-rendered, the town goes back to the upgrade lane.
+//   ④ (12-01 17:00, ADR-XXXX — Hostel Cool, Postira, Arbanasic, Tino Pučišća, Siófok, Móricgát, Split): a portrait strip, a
+//      scene flaw, a cable never opens; a library picture with a settlement is no base hero; with the model, the reported
+//      own pictures' kinds (synthetic rasters for the cable); the wiring — the own photo's whole rule in the curation, the
+//      town ladder, the waiting-plan look and the gate; a city never opens on a library landscape; no gradient cover.
 //
 //   npx tsx scripts/hero-barren-check.mts
 import { readFileSync } from "node:fs";
-import { barrenHeroWhy, barrenVerdict, REGION_CLASSES, type HeroRegions, type RegionClass, type RegionShares, type ViewTiles } from "../src/media/heroRegions.js";
+import { barrenHeroWhy, barrenVerdict, REGION_CLASSES, wireOf, type HeroRegions, type RegionClass, type RegionShares, type SceneFlaw, type ViewTiles } from "../src/media/heroRegions.js";
 import { photoKindAvailable } from "../src/media/photoKind.js";
 
 let failures = 0;
@@ -57,6 +61,31 @@ check("csak ég és víztükör: alap hősnek nem (nem ismerhető fel a táj)", 
 const phoneOnly: HeroRegions = { wide: harbour.wide, screen: harbour.screen, phone: cliff.phone };
 check("egyetlen rossz nézet (telefon) is bukás", barrenVerdict(phoneOnly, "town") !== null);
 
+console.log("④ álló kép, jelenet-hiba, vezeték, minta-település (12-01 17:00)");
+const fr = (wide: number) => ({ wide, screen: Math.min(1, wide * 1.5), phone: 0.62 });
+check("álló kép (a sáv a kép 31%-a): saját hősnek nem", barrenVerdict({ ...harbour, frame: fr(0.31) }, "own") !== null, barrenVerdict({ ...harbour, frame: fr(0.31) }, "own"));
+check("fekvő 4 : 3 kép (55%): átmegy", barrenVerdict({ ...harbour, frame: fr(0.55) }, "town") === null);
+const flaw = (k: SceneFlaw, x: number) => { const z = { laundry: 0, shabby: 0, construction: 0, clutter: 0, structure: 0 }; return { wide: z, screen: z, phone: { ...z, [k]: x } }; };
+check("víztorony a telefonos vágatban (96%): település-hősnek nem", /műtárgy/.test(barrenVerdict({ ...harbour, scene: flaw("structure", 0.96) }, "town") ?? ""));
+check("hátsó / oldalsó homlokzat (70%): saját hősnek nem", /homlokzat/.test(barrenVerdict({ ...harbour, scene: flaw("shabby", 0.7) }, "own") ?? ""));
+check("teregetés, építkezés, szemét: nem", (["laundry", "construction", "clutter"] as SceneFlaw[]).every((k) => barrenVerdict({ ...harbour, scene: flaw(k, 0.5) }, "own") !== null));
+check("jó kép kis jelenet-zajjal (≤ 31%): átmegy", barrenVerdict({ ...harbour, scene: flaw("construction", 0.31) }, "town") === null);
+check("vezeték a kép felső részén, a szélesség 87%-án: nem", /vezeték/.test(barrenVerdict({ ...harbour, wire: { cover: 0.87, y: 0.3 } }, "own") ?? ""));
+check("vonal alul (a horizont, a korlát): nem vezeték", barrenVerdict({ ...harbour, wire: { cover: 0.87, y: 0.8 } }, "own") === null);
+check("minta-kép településsel: alap hősnek nem; a település saját képének igen", barrenVerdict(harbour, "landscape", { foreign: true }) !== null && barrenVerdict(bay, "landscape", { foreign: true }) === null);
+{
+  // a synthetic raster: a bright sky with one thin dark line across it (a cable) vs the same sky with a dark roof below (a step)
+  const w = 240, h = 160;
+  const sky = new Uint8Array(w * h).fill(200);
+  const cable = Uint8Array.from(sky);
+  for (let x = 0; x < w; x++) cable[Math.round(40 + x * 0.05) * w + x] = 120;
+  const roof = Uint8Array.from(sky);
+  for (let y = 100; y < h; y++) for (let x = 0; x < w; x++) roof[y * w + x] = 90;
+  const c = wireOf(cable, w, h);
+  const r = wireOf(roof, w, h);
+  check("vezeték-detektor: a vékony sötét vonal az égen vezeték, a tetőél nem", c.cover >= 0.75 && c.y < 0.6 && r.cover < 0.3, { c, r });
+}
+
 console.log("② a helyi modellel (ha van)");
 if (!photoKindAvailable()) {
   console.log("  – a képfelismerő modell hiányzik ezen a gépen: a mérés kimarad"); // i18n-exempt: operator log
@@ -83,7 +112,14 @@ const gather = readFileSync("scripts/town-photo-gather.mts", "utf8");
 const build = readFileSync("scripts/stock-build.mts", "utf8");
 check("választó: a bíró előtt mér, a kopár jelölt „gyenge” bíró nélkül", /barrenHeroWhy\(big,[\s\S]{0,400}barren\.set\(i, why\)[\s\S]{0,200}continue;[\s\S]{0,1200}judgeTownCandidates\(/.test(pick) && /verdict: "gyenge", reason: why/.test(pick));
 check("bíró: megkapja a teljes asztali képernyő vágatát és a hegy / szikla szabályt", /SCREEN_VIEW: HeroView = \{ key: "wide", w: 1280, h: 800/.test(crop) && /screen: await cropAt\(buf, SCREEN_VIEW/.test(crop) && /asztali képernyő:/.test(judge) && /hegy, hegyoldal vagy sziklafal uralja/.test(judge) && /Kopár, alaktalan sziklafelület/.test(judge));
-check("render-kapu: település-, alap- és saját hőst is mér, verzió 21", /a település-nyitókép \$\{why\}/.test(gate) && /az alap hős \$\{why\}/.test(gate) && /barrenHeroWhy\(heroBytes, "own"\)/.test(gate) && /RENDER_GATE_VERSION = 21;/.test(gate) && /heroFocus: \{ fx: sd\.townPhoto\.focusX/.test(gate));
+check("render-kapu: település-, alap- és saját hőst is mér, verzió ≥ 22", /a település-nyitókép \$\{why\}/.test(gate) && /az alap hős \$\{why\}/.test(gate) && /barrenHeroWhy\(heroBytes, "own"\)/.test(gate) && Number(/RENDER_GATE_VERSION = (\d+);/.exec(gate)?.[1]) >= 22 && /heroFocus: \{ fx: sd\.townPhoto\.focusX/.test(gate));
+check("render-kapu: városnál nincs minta-táj, a minta-kép településsel bukik, színátmenet-nyitókép bukik", /town\.population >= CITY_POPULATION_MIN/.test(gate) && /\{ foreign: true \}/.test(gate) && /a nyitókép színátmenet/.test(gate));
+const curate = readFileSync("src/generator/photoCurate.ts", "utf8");
+const townHero = readFileSync("src/generator/townHero.ts", "utf8");
+check("saját kép: a válogatás és a település-ág a nézet-szabályt is kéri (ownHeroViewWhy)", /await ownHeroViewWhy\(p\.url\)/.test(curate) && /heroView !== null/.test(curate) && /ownHeroViewWhy\(first\.url\)/.test(townHero));
+check("várakozó tervek: a saját kép teljes szabálya, verziózott újranézés, a sajátkép-bukás utáni alap hős, a város", /await ownHeroWhy\(r\.hero, v\)/.test(ref) && /heroBarRules/.test(ref) && /barrenRules/.test(ref) && /r\.noOwn \|\| r\.belowBar/.test(ref) && /pop >= CITY_POPULATION_MIN/.test(ref) && /wikidataPopulation\(r\.wikidata\)/.test(ref) && /TOWN_PICK_RULES = 7;/.test(pick));
+check("stock: a minta-kép település-szabálya a jelölésben", /\{ foreign: true \}/.test(readFileSync("scripts/stock-hero-regions.mts", "utf8")));
+check("választó: a lakosság a készletben, a bíró a vízpartról és a műtárgyról", /net\.stats\.population = /.test(pick) && /vízparti üdülőhely/.test(judge) && /víztorony/.test(judge));
 check("alap hős: a jelölt tájképet kihagyja", /filter\(\(e\) => !e\.heroBarren\)/.test(stock));
 check("készlet: a jelölt hős olvasáskor kiesik", /!\(p as \{ barren\?: string \}\)\.barren/.test(curated));
 check("várakozó tervek: egyszer megnézve, jelölve, újrarenderelve, a település újraválogatásra", /export async function markBarrenHeroPlans/.test(ref) && /await markBarrenHeroPlans\(/.test(od) && /\? 'barrenHero'/.test(pg) && /coalesce\(a\.inputs, '\{\}'::jsonb\) \? 'barrenHero'/.test(ref) && /barrenHero: _b/.test(ref) && /'\{"rules": 0\}'/.test(ref) && /\(!tp && due\)/.test(ref));

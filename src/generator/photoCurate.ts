@@ -10,6 +10,7 @@
 //      render gate's own predicates (photoKind fitsOpening / fitsBand / fitsContact), so a slot the
 //      generator fills is a slot the gate passes
 
+import { ownHeroViewWhy } from "../media/ownHeroFit.js";
 import { heroScore, ownHeroBarWhy, passesOwnHeroBar, bandScore, classifyPhotoUrl, fitsBand, fitsContact, fitsHero, fitsOpening, NOT_CARD_MASS, notCardMass, photoFocusX, isOffPagePhoto, isShowcase, withBestHeroFirst, withLetters, withShowcaseFirst, photoTextWhy, type PhotoKind } from "../media/photoKind.js";
 import { fingerprintAndDedupe } from "./photoHash.js";
 import { deadPhotoUrls } from "./photoAlive.js";
@@ -89,9 +90,25 @@ export async function curateMockPhotos<T extends { url: string }>(
   // best passing one (heroScore) opens the page — a room never opens it while an outside view could. None passes →
   // heroBelowBar: the ladder (town picture → base hero) takes the opening, the photos stay on the page.
   const kindAt = (p: T): PhotoKind | null => heroKinds[dd.photos.indexOf(p)] ?? null;
-  const passing = pinned.filter((p) => passesOwnHeroBar(kindAt(p)));
-  const bestPassing = passing.length ? passing.reduce((a, b) => (heroScore(kindAt(b)!) > heroScore(kindAt(a)!) ? b : a)) : null;
-  const heroFirst = pinned[0] && !passesOwnHeroBar(kindAt(pinned[0])) && bestPassing ? [bestPassing, ...pinned.filter((p) => p !== bestPassing)] : pinned;
+  // …AND AS THE GUEST SEES IT (owner 12-01, ADR-XXXX — Hostel Cool, Postira, Arbanasic, Tino Pučišća): the bar's photo must
+  // also pass the hero views (media/ownHeroFit.ownHeroViewWhy: no portrait strip, no scene flaw, no cable). The best photo
+  // (heroScore) passing both opens the page; looked at in that order and only until one passes (cached per URL).
+  const viewWhy = new Map<string, string | null>();
+  const passesAll = async (p: T): Promise<boolean> => {
+    if (!passesOwnHeroBar(kindAt(p))) return false;
+    if (!viewWhy.has(p.url)) viewWhy.set(p.url, await ownHeroViewWhy(p.url).catch(() => null));
+    return viewWhy.get(p.url) === null;
+  };
+  let heroFirst = pinned;
+  if (pinned[0] && !(await passesAll(pinned[0]))) {
+    const byScore = pinned.filter((p) => p !== pinned[0] && passesOwnHeroBar(kindAt(p))).sort((a, b) => heroScore(kindAt(b)!) - heroScore(kindAt(a)!));
+    for (const p of byScore) {
+      if (await passesAll(p)) {
+        heroFirst = [p, ...pinned.filter((x) => x !== p)];
+        break;
+      }
+    }
+  }
   const idxOf = new Map(dd.photos.map((p, i) => [p, i] as const));
   const kept = heroFirst.filter((p, at) => {
     const i = idxOf.get(p)!;
@@ -137,6 +154,8 @@ export async function curateMockPhotos<T extends { url: string }>(
     const fx = await photoFocusX(curated[0].url).catch(() => null);
     curated[0] = (fx == null ? h : { ...h, focusX: fx }) as typeof curated[0];
   }
+  // the opening's view verdict (cached: the hero was looked at above, or is looked at now)
+  const heroView = curated[0] && verdictOf(curated[0]) != null && passesOwnHeroBar(heroOf(curated[0])) ? await ownHeroViewWhy(curated[0].url).catch(() => null) : null;
   return {
     photos: curated,
     duplicates: dd.dropped.map((p) => fileOf(p.url)),
@@ -144,7 +163,7 @@ export async function curateMockPhotos<T extends { url: string }>(
     heroMoved: curated[0]?.url !== dd.photos.find((_, i) => !isOffPagePhoto(kinds[i] ?? null, false) && !detailOff(i))?.url,
     // no verdict at all (no model on the box, an unreadable image) makes no claim — the own hero stays, as before
     // by URL: the curated photos are new objects (slot marks), the verdict map is keyed by the input's URL
-    heroBelowBar: curated.length > 0 && verdictOf(curated[0]!) != null && !passesOwnHeroBar(heroOf(curated[0]!)),
-    heroBarWhy: curated.length > 0 && verdictOf(curated[0]!) != null ? ownHeroBarWhy(heroOf(curated[0]!)) : null,
+    heroBelowBar: curated.length > 0 && verdictOf(curated[0]!) != null && (!passesOwnHeroBar(heroOf(curated[0]!)) || heroView !== null),
+    heroBarWhy: curated.length > 0 && verdictOf(curated[0]!) != null ? ownHeroBarWhy(heroOf(curated[0]!)) ?? heroView : null,
   };
 }

@@ -10,6 +10,7 @@
 // generator reads the finished set (coordinator 2026-11-26).
 
 import type { TownPhoto } from "../engine/recipe.js";
+import { ownHeroViewWhy } from "../media/ownHeroFit.js";
 import { classifyPhotoUrl, passesOwnHeroBar, peopleMass, PEOPLE_OFF_PAGE, photoOverlayLabels } from "../media/photoKind.js";
 import { isCurrentPick, leadSlotInTown, readTownPhotoSet, shareTownSet } from "../media/townPhotoSet.js";
 import type { TownStyle } from "../media/townPick.js";
@@ -84,6 +85,8 @@ export async function townPhotosForMock(input: {
     // the opening bar (photoKind.ownHeroBarWhy, owner 11-30 Galagonya) — the one rule the generator, the refresh and the
     // render gate read; a small cover still does not keep the opening (OWN_HERO_MIN_PX)
     ownHeroStays = Boolean(v && passesOwnHeroBar(v) && (v.quality?.long ?? 0) >= OWN_HERO_MIN_PX);
+    // …and as the guest sees it in the hero views (media/ownHeroFit, owner 12-01: a portrait strip, a scene flaw, a cable)
+    if (ownHeroStays) ownHeroStays = (await ownHeroViewWhy(first.url).catch(() => null)) === null;
   }
   if (ownHeroStays || !shared.hero) {
     // The own photo opens the page: the town's hero joins the local gallery instead (still once).

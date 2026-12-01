@@ -46,7 +46,33 @@ export const TOWN_PICK_VERSION = 6;
  * the sets of the waiting plans town by town (scripts/town-photo-gather.mts --upgrade) and marks those plans for the
  * re-pick (mock_artifact.inputs.townRepickDue → mockRefresh), so a bad crop is replaced, a good page is not held.
  */
+// ⛔ NOT bumped for the 12-01 scene rules (ADR-XXXX — Siófok's water tower, a cable, a run-down facade; ADR-0533 ⑤): they
+// reach the sets through the picker (heroRegions before the judge) and the waiting-plan look (mockRefresh.markBarrenHeroPlans
+// marks a failing set hero and sends only that set back to the upgrade lane, like a set of a city with a base hero whose
+// population is not stored yet) — a bump would re-judge every set at once.
 export const TOWN_PICK_RULES = 7;
+/** A town of at least this many people is a CITY: its page opens on a townscape — a library landscape never (render gate). */
+export const CITY_POPULATION_MIN = 50_000;
+
+/**
+ * A town's population from its Wikidata item (P1082, the largest stated value; 0 = none stated), null when Wikidata does not
+ * answer. One request — the waiting-plan look fills a set picked before the population was stored, without a re-pick.
+ */
+export async function wikidataPopulation(id: string): Promise<number | null> {
+  if (!/^Q\d+$/.test(id)) return null;
+  try {
+    const r = await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${id}&props=claims&format=json`, {
+      headers: { "User-Agent": UA },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!r.ok) return null;
+    const it = ((await r.json()) as { entities?: Record<string, unknown> }).entities?.[id];
+    const pops = claim(it, "P1082").map((v: any) => Number(String(v?.amount ?? "").replace(/^\+/, ""))).filter((x: number) => Number.isFinite(x) && x > 0);
+    return pops.length ? Math.max(...pops) : 0;
+  } catch {
+    return null;
+  }
+}
 /** The approved threshold variant (owner 2026-11-25: „Laza” + the second round). */
 export const TOWN_PICK_THRESHOLD = "laza";
 const T_MIN = 0.5;
@@ -131,6 +157,8 @@ export interface TownPickStats {
   /** A SOURCE did not answer (Wikimedia / Wikidata error or outage, Nominatim refusal): the pick is „not known”, not „no
    *  good picture” — the caller must not store an empty result or set the leads aside (cit660f125d review, 2026-11-29). */
   sourceError?: string;
+  /** The town's population (Wikidata P1082, the largest stated value) — a city opens on a townscape (CITY_POPULATION_MIN). */
+  population?: number;
   rejected: Record<string, number>;
 }
 
@@ -1034,6 +1062,9 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
   // Crop rules: the place's character (coast / mountains / city / countryside) goes into the judge's criteria — it is known
   // before the judge now (Overpass / Wikidata, the same rule as before).
   const style = await styleOf(net, t, wd?.it, accepted);
+  const pops = claim(wd?.it, "P1082").map((v: any) => Number(String(v?.amount ?? "").replace(/^\+/, ""))).filter((x: number) => Number.isFinite(x) && x > 0);
+  // always stored (0 = not stated): the waiting-plan look sends a set without the key back for a re-pick once, never again
+  net.stats.population = pops.length ? Math.max(...pops) : 0;
   const judged = new Set<TownTier>();
   // v7: the town's relief, asked once when a hero pool is first judged (townIsFlat).
   let flat: boolean | null | undefined;

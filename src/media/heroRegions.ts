@@ -25,6 +25,18 @@
 //     hero's sea coast, a seaside town's landscape) shows the sea — water ≥ COAST_WATER_MIN in every view — unless it shows a
 //     settlement (place ≥ PLACE_MIN_TOWN).
 // Calibrated 2026-12-01 — see the ADR (`_planning/decisions/*-hero-kopar-szikla-*`).
+//
+// WHAT ELSE NEVER OPENS A PAGE (owner on /jovahagyas 12-01 17:00, coordinator cit96bd8170 — Hostel Cool, Postira,
+// Arbanasic, Tino Pučišća, Siófok, Móricgát; ADR-XXXX). Measured on the same views, for every source:
+//   · a PORTRAIT / narrow picture: the wide desktop band shows under FRAME_MIN of it — a strip of a facade, the empty
+//     sky over a sunset (`frame`, pure geometry);
+//   · a SCENE FLAW holding ≥ SCENE_FLAW_MIN of a view (heroSceneLabels.json against 18 good-scene labels): laundry,
+//     a run-down / side / back facade or a back alley, a construction site or unfinished house, garbage, a utility
+//     structure or monument (a water tower, a statue, a pylon) — `scene`;
+//   · a CABLE across the picture: a thin dark line against a bright background spanning ≥ WIRE_MIN of the width in the
+//     upper part (`wire` — CLIP does not see a cable, the pixels do);
+//   · a LIBRARY picture (the base hero, „MINTA”) that shows a SETTLEMENT (place ≥ FOREIGN_PLACE_MAX in two views): it is
+//     another place's sight under this place's name (`foreign` — Móricgát opened on a wine-cellar row from elsewhere).
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -32,6 +44,7 @@ import sharp from "sharp";
 import { clipImageEmbedding } from "./photoKind.js";
 import { DEFAULT_FOCUS_Y, heroCropRect, HERO_VIEWS, SCREEN_VIEW, type CropRect, type HeroView } from "./heroCrop.js";
 import LABELS from "./heroRegionLabels.json" with { type: "json" };
+import SCENE from "./heroSceneLabels.json" with { type: "json" };
 
 export type RegionClass = "place" | "water" | "green" | "mountain" | "sky" | "rock";
 export const REGION_CLASSES: readonly RegionClass[] = ["place", "water", "green", "mountain", "sky", "rock"];
@@ -43,6 +56,12 @@ interface RegionLabel {
   readonly embed: readonly number[];
 }
 const RL = (LABELS as unknown as { labels: RegionLabel[] }).labels;
+
+/** A scene flaw a hero must not show (heroSceneLabels.json; „ok” = the good-scene contrast labels). */
+// (no „cable” class: CLIP read streaky clouds over a wheat field as telephone wires — the pixels decide that, wireOf)
+export type SceneFlaw = "laundry" | "shabby" | "construction" | "clutter" | "structure";
+export const SCENE_FLAWS: readonly SceneFlaw[] = ["laundry", "shabby", "construction", "clutter", "structure"];
+const SL = (SCENE as unknown as { labels: { label: string; kind: SceneFlaw | "ok"; embed: readonly number[] }[] }).labels;
 
 /** The three views a guest sees a hero in: the wide desktop band, the full desktop screen, the phone screen. */
 export const REGION_VIEWS: readonly { readonly name: "wide" | "screen" | "phone"; readonly view: HeroView }[] = [
@@ -70,6 +89,16 @@ export const MASSIF_MAX = 0.4;
 export const MASSIF_OVER_PLACE = 1.5;
 /** Tiles per view (near-square, about this many). */
 const TILES = 12;
+/** The wide desktop band shows at least this share of the picture (a 4 : 3 frame 55 %, 3 : 2 62 %, 1 : 1 41 %, 3 : 4 31 %). */
+export const FRAME_MIN = 0.4;
+/** A scene-flaw class at or above this mass in any view — no hero (good heroes ≤ 0.12, the flagged ones 0.58–0.96). */
+export const SCENE_FLAW_MIN = 0.4;
+/** A thin dark line across at least this share of the width, centred in the upper part (≤ WIRE_TOP) — a cable. */
+export const WIRE_MIN = 0.75;
+export const WIRE_TOP = 0.6;
+/** A library (base hero) picture whose settlement takes at least this share of two of the three views is another place's
+ *  sight (one view is not enough: the boats of a sailing picture read as „a harbour” in the wide band — 52 %). */
+export const FOREIGN_PLACE_MAX = 0.4;
 
 /** Score one CLIP embedding against the region classes (softmax over the labels, mass per class). Pure. */
 export function regionMass(emb: Float32Array): RegionShares {
@@ -135,7 +164,75 @@ async function tilesOf(img: Buffer, r: CropRect): Promise<ViewTiles | null> {
   return { cols, rows: Math.round(grid.length / cols), tiles };
 }
 
-export type HeroRegions = Readonly<Record<"wide" | "screen" | "phone", ViewTiles>>;
+export type ViewName = "wide" | "screen" | "phone";
+export type HeroRegions = Readonly<Record<ViewName, ViewTiles>> & {
+  /** The share of the picture's area each view shows (pure geometry). Absent on an older measurement. */
+  readonly frame?: Readonly<Record<ViewName, number>>;
+  /** Scene-flaw masses of each view's whole crop (heroSceneLabels.json). */
+  readonly scene?: Readonly<Record<ViewName, Readonly<Record<SceneFlaw, number>>>>;
+  /** The best cable line: its coverage of the width (0–1) and its height in the picture (0 top – 1 bottom). */
+  readonly wire?: { readonly cover: number; readonly y: number };
+};
+
+/** Score one CLIP embedding against the scene labels (softmax, mass per flaw class). Pure. */
+export function sceneMass(emb: Float32Array): Record<SceneFlaw, number> {
+  const n = Math.hypot(...emb) || 1;
+  const sim = SL.map((l) => {
+    let s = 0;
+    for (let i = 0; i < l.embed.length; i++) s += l.embed[i]! * (emb[i] ?? 0);
+    return (100 * s) / n;
+  });
+  const mx = Math.max(...sim);
+  const ex = sim.map((s) => Math.exp(s - mx));
+  const sum = ex.reduce((a, b) => a + b, 0);
+  const out: Record<SceneFlaw, number> = { laundry: 0, shabby: 0, construction: 0, clutter: 0, structure: 0 };
+  SL.forEach((l, i) => {
+    if (l.kind !== "ok") out[l.kind] += ex[i]! / sum;
+  });
+  for (const k of SCENE_FLAWS) out[k] = +out[k].toFixed(3);
+  return out;
+}
+
+/**
+ * The best thin dark line against a bright background (a cable against the sky): its coverage of the width and its
+ * height. A pixel is on a line when it is darker than the pixels 2–3 px above and below it, both bright and alike; the
+ * lines are swept at ±30°. A roof edge or the horizon is a step (bright one side, darker the other), not a line. Pure
+ * over the grey raster.
+ */
+export function wireOf(d: Uint8Array | Buffer, w: number, h: number): { cover: number; y: number } {
+  const L = (x: number, y: number): number => d[y * w + x]!;
+  const ridge = new Uint8Array(w * h);
+  for (let y = 3; y < h - 3; y++) {
+    for (let x = 0; x < w; x++) {
+      const p = L(x, y);
+      for (const k of [2, 3]) {
+        const up = L(x, y - k);
+        const dn = L(x, y + k);
+        if (Math.min(up, dn) - p >= 14 && Math.min(up, dn) >= 105 && Math.abs(up - dn) < 40) {
+          ridge[y * w + x] = 1;
+          break;
+        }
+      }
+    }
+  }
+  let best = { cover: 0, y: 0 };
+  for (let a = -30; a <= 30; a += 1.5) {
+    const t = Math.tan((a * Math.PI) / 180);
+    for (let y0 = 0; y0 < h; y0++) {
+      let hit = 0;
+      let n = 0;
+      for (let x = 0; x < w; x++) {
+        const y = Math.round(y0 + (x - w / 2) * t);
+        if (y < 3 || y >= h - 3) continue;
+        n++;
+        if (ridge[y * w + x] || ridge[(y - 1) * w + x] || ridge[(y + 1) * w + x]) hit++;
+      }
+      if (n < w * 0.6) continue;
+      if (hit / w > best.cover) best = { cover: +(hit / w).toFixed(3), y: +(y0 / h).toFixed(3) };
+    }
+  }
+  return best;
+}
 
 /**
  * The tile masses of a picture in the three hero views, covered from (fx, fy) — the page's own object-position (town
@@ -147,7 +244,7 @@ export type HeroRegions = Readonly<Record<"wide" | "screen" | "phone", ViewTiles
 const CACHE_DIR = path.resolve(process.cwd(), "sites/_outreach-shots/_regions");
 let labelsKey: string | null = null;
 function cacheFile(buf: Buffer, fx: number, fy: number): string {
-  labelsKey ??= createHash("sha256").update(JSON.stringify(LABELS)).update(`tiles${TILES}|views${JSON.stringify(REGION_VIEWS)}`).digest("hex").slice(0, 16);
+  labelsKey ??= createHash("sha256").update(JSON.stringify(LABELS)).update(JSON.stringify(SCENE)).update(`tiles${TILES}|views${JSON.stringify(REGION_VIEWS)}|frame|wire1`).digest("hex").slice(0, 16);
   return path.join(CACHE_DIR, `${createHash("sha256").update(buf).digest("hex").slice(0, 32)}-${fx}-${fy}-${labelsKey}.json`);
 }
 
@@ -183,13 +280,33 @@ async function measureRegions(buf: Buffer, fx: number, fy: number): Promise<Hero
     return null;
   }
   if (!iw || !ih) return null;
-  const out: Partial<Record<"wide" | "screen" | "phone", ViewTiles>> = {};
+  const out: Partial<Record<ViewName, ViewTiles>> = {};
+  const frame: Partial<Record<ViewName, number>> = {};
+  const scene: Partial<Record<ViewName, Record<SceneFlaw, number>>> = {};
   for (const v of REGION_VIEWS) {
-    const t = await tilesOf(img, heroCropRect(iw, ih, v.view, fx, fy));
+    const rect = heroCropRect(iw, ih, v.view, fx, fy);
+    const t = await tilesOf(img, rect);
     if (!t) return null;
     out[v.name] = t;
+    frame[v.name] = +((rect.width * rect.height) / (iw * ih)).toFixed(3);
+    let crop: Buffer;
+    try {
+      crop = await sharp(img, { failOn: "none" }).extract(rect).resize({ width: 224, height: 224, fit: "fill" }).jpeg({ quality: 88 }).toBuffer();
+    } catch {
+      return null;
+    }
+    const emb = await clipImageEmbedding(crop);
+    if (!emb) return null;
+    scene[v.name] = sceneMass(emb);
   }
-  return out as HeroRegions;
+  let wire: { cover: number; y: number };
+  try {
+    const g = await sharp(img, { failOn: "none" }).greyscale().resize({ width: 480 }).raw().toBuffer({ resolveWithObject: true });
+    wire = wireOf(g.data, g.info.width, g.info.height);
+  } catch {
+    return null;
+  }
+  return { ...(out as Record<ViewName, ViewTiles>), frame: frame as Record<ViewName, number>, scene: scene as Record<ViewName, Record<SceneFlaw, number>>, wire };
 }
 
 /** The mean class masses of a view's tiles — all of them, or only the rows above the title band (`top`). Pure. */
@@ -211,8 +328,37 @@ export type HeroSubject = "town" | "landscape" | "coast" | "own";
 const VIEW_HU: Record<"wide" | "screen" | "phone", string> = { wide: "asztali sáv", screen: "asztali képernyő", phone: "telefon" };
 const pct = (x: number): string => `${Math.round(100 * x)}%`;
 
+const WIRE_HU = "vezeték / kábel fut át a képen";
+const FLAW_HU: Record<SceneFlaw, string> = {
+  laundry: "teregetett ruha",
+  shabby: "elhanyagolt, oldalsó vagy hátsó homlokzat / hátsó sikátor",
+  construction: "építkezés / félkész épület",
+  clutter: "szemét / lom",
+  structure: "műtárgy vagy közmű uralja (víztorony, szobor, oszlop)",
+};
+
+/** What the hero may be: a LIBRARY picture (the base hero, `foreign`) is no place's own picture. */
+export interface HeroRuleOpts {
+  readonly foreign?: boolean;
+}
+
 /** The rule over measured tiles (pure — the calibration and the self-test run it without the model). Null = fine. */
-export function barrenVerdict(r: HeroRegions, subject: HeroSubject): string | null {
+export function barrenVerdict(r: HeroRegions, subject: HeroSubject, opts: HeroRuleOpts = {}): string | null {
+  // the geometry first: a portrait picture's band is a strip of it, whatever it shows
+  if (r.frame && r.frame.wide < FRAME_MIN) return `álló / keskeny kép: az asztali sáv csak a kép ${pct(r.frame.wide)}-át mutatja (részlet)`;
+  if (r.scene) {
+    for (const v of REGION_VIEWS) {
+      const sc = r.scene[v.name];
+      const worst = SCENE_FLAWS.reduce((a, k) => (sc[k] > sc[a] ? k : a), SCENE_FLAWS[0]!);
+      if (sc[worst] >= SCENE_FLAW_MIN) return `${FLAW_HU[worst]} (${VIEW_HU[v.name]}: ${pct(sc[worst])})`;
+    }
+  }
+  if (r.wire && r.wire.cover >= WIRE_MIN && r.wire.y <= WIRE_TOP) return `${WIRE_HU} (a kép szélességének ${pct(r.wire.cover)}-án)`;
+  if (opts.foreign && (subject === "landscape" || subject === "coast")) {
+    const places = REGION_VIEWS.map((v) => viewShares(r[v.name]).place);
+    if (places.filter((x) => x >= FOREIGN_PLACE_MAX).length >= 2)
+      return `minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település ${places.map(pct).join(" / ")})`;
+  }
   for (const v of REGION_VIEWS) {
     const s = viewShares(r[v.name]);
     if (s.rock >= ROCK_MAX && s.rock > s.place) return `kopár szikla uralja (${VIEW_HU[v.name]}: szikla ${pct(s.rock)}, település ${pct(s.place)})`;
@@ -242,7 +388,7 @@ export function barrenVerdict(r: HeroRegions, subject: HeroSubject): string | nu
  * May this picture open the page as `subject`? Null = yes (or the model is missing — the caller's other rules stand;
  * the send gate refuses without the model anyway). Else the Hungarian, operator-facing reason.
  */
-export async function barrenHeroWhy(buf: Buffer, subject: HeroSubject, fx = 50, fy = DEFAULT_FOCUS_Y): Promise<string | null> {
+export async function barrenHeroWhy(buf: Buffer, subject: HeroSubject, fx = 50, fy = DEFAULT_FOCUS_Y, opts: HeroRuleOpts = {}): Promise<string | null> {
   const r = await heroRegions(buf, fx, fy);
-  return r ? barrenVerdict(r, subject) : null;
+  return r ? barrenVerdict(r, subject, opts) : null;
 }

@@ -24,6 +24,7 @@ import type { Photo, Recipe, SiteData } from "../engine/recipe.js";
 import { gatePhotoOf } from "../engine/templates/gateOpening.js";
 import { classifyPhotoUrl, ownHeroBarWhy, photoKindAvailable } from "../media/photoKind.js";
 import { barrenHeroWhy } from "../media/heroRegions.js";
+import { ownHeroWhy } from "../media/ownHeroFit.js";
 import { stockLibrary } from "../engine/stock.js";
 import { DEFAULT_MIN_OWN_PHOTOS, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
@@ -41,7 +42,7 @@ import { getHeroPin } from "./heroOverride.js";
 import { townPhotosForMock } from "./townHero.js";
 import { loadLead } from "./persist.js";
 import { countryConfigSync, countryOfLead } from "../country.js";
-import { TOWN_PICK_VERSION } from "../media/townPick.js";
+import { CITY_POPULATION_MIN, TOWN_PICK_VERSION, wikidataPopulation } from "../media/townPick.js";
 import { accentFromPhotoUrls } from "../media/photoAccent.js";
 
 export interface RefreshRow {
@@ -269,6 +270,8 @@ export async function markDeadPhotoPlans(budgetMs: number, limit = ALIVE_BATCH):
 
 /** How many waiting plans one firing looks at for the opening bar (the verdicts are cached per URL: ~0.6 s a new photo). */
 export const HERO_BAR_BATCH = 60;
+/** The own-photo opening rule's version on the waiting plans: 2 = the bar + the hero views (ADR-XXXX, 12-01). */
+export const HERO_BAR_RULES = 2;
 
 /**
  * THE OPENING BAR ON THE WAITING PLANS (owner 11-30, coordinator: Galagonya Vendégház — a dark, lace-curtained room opened
@@ -291,7 +294,10 @@ export async function markWeakHeroPlans(budgetMs: number, limit = HERO_BAR_BATCH
     .where(sql<boolean>`a.inputs->'siteData'->'townPhoto' is null`)
     .where(sql<boolean>`coalesce(a.inputs->'siteData'->>'ownHeroBelowBar', '') <> 'true'`)
     .where(sql<boolean>`jsonb_typeof(a.inputs->'siteData'->'photos') = 'array' and jsonb_array_length(a.inputs->'siteData'->'photos') > 0`)
-    .where(sql<boolean>`not (coalesce(a.inputs, '{}'::jsonb) ? 'heroBarCheckedAt')`)
+    // looked at once per rule version (HERO_BAR_RULES): a plan passed under an older rule is looked at again
+    .where(sql<boolean>`(not (coalesce(a.inputs, '{}'::jsonb) ? 'heroBarCheckedAt') or coalesce((a.inputs->>'heroBarRules')::int, 1) < ${HERO_BAR_RULES})`)
+    // the Croatian plans first (coordinator 12-01: the owner reviews the HR queue now)
+    .orderBy(sql`case when a.inputs->'siteData'->'place'->>'country' = 'HR' then 0 else 1 end`)
     .orderBy(sql`${OFFER_PROGRESS_SQL} desc`)
     .orderBy("a.generated_at", "desc")
     .limit(limit)
@@ -305,8 +311,9 @@ export async function markWeakHeroPlans(budgetMs: number, limit = HERO_BAR_BATCH
     const v = await classifyPhotoUrl(r.hero).catch(() => null);
     if (!v) continue; // no verdict (no model, unreadable image): no claim, looked at again next time
     looked++;
-    const why = ownHeroBarWhy(v);
-    const patch = why ? { weakOwnHero: why } : { heroBarCheckedAt: new Date().toISOString() };
+    // the whole own-photo rule (media/ownHeroFit: the bar, then the hero views — owner 12-01, ADR-XXXX)
+    const why = await ownHeroWhy(r.hero, v).catch(() => ownHeroBarWhy(v));
+    const patch = why ? { weakOwnHero: why } : { heroBarCheckedAt: new Date().toISOString(), heroBarRules: HERO_BAR_RULES };
     if (why) weak++;
     await db
       .updateTable("mock_artifact")
@@ -319,6 +326,9 @@ export async function markWeakHeroPlans(budgetMs: number, limit = HERO_BAR_BATCH
 
 /** How many waiting plans one firing looks at for a barren hero (a new town picture costs ~36 local CLIP runs). */
 export const BARREN_BATCH = 40;
+/** The hero-view rule's version on the waiting plans: 2 = + the scene flaws, the cable, the portrait strip, the library
+ *  settlement, the city rule, the base hero after the bar (ADR-XXXX, 12-01). */
+export const BARREN_RULES = 2;
 
 /** A town picture's bytes at a CLIP-sized width (Commons: the 960 px thumbnail of the page's 1280 / 1920 px file). */
 async function heroBytesOf(url: string): Promise<Buffer | null> {
@@ -370,13 +380,25 @@ export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH
       sql<string | null>`a.inputs->'siteData'->'townPhoto'->'pick'->>'tier'`.as("tier"),
       sql<string | null>`a.inputs->'siteData'->>'townStyle'`.as("style"),
       sql<boolean>`coalesce(jsonb_array_length(case when jsonb_typeof(a.inputs->'siteData'->'photos') = 'array' then a.inputs->'siteData'->'photos' end), 0) = 0`.as("noOwn"),
+      sql<boolean>`coalesce(a.inputs->'siteData'->>'ownHeroBelowBar', '') = 'true'`.as("belowBar"),
+      sql<string | null>`a.inputs->'siteData'->'place'->>'country'`.as("country"),
+      sql<string | null>`a.inputs->'siteData'->'place'->>'city'`.as("city"),
+      sql<string | null>`(select t.stats->>'wikidata' from town_photo_set t
+        where t.country = a.inputs->'siteData'->'place'->>'country' and t.city = a.inputs->'siteData'->'place'->>'city' limit 1)`.as("wikidata"),
+      // the town's population from its set: null = no set; -1 = the set does not store it yet (picked before 12-01)
+      sql<number | null>`(select coalesce((t.stats->>'population')::numeric, -1) from town_photo_set t
+        where t.country = a.inputs->'siteData'->'place'->>'country' and t.city = a.inputs->'siteData'->'place'->>'city' limit 1)`.as("population"),
     ])
     .where("d.status", "in", ["queued", "held"])
     .where(CHAIN_ROWS)
     .where(sql<boolean>`a.status <> 'rejected'`)
     .where(MOCK_CURRENT_GENERATOR_SQL)
-    .where(sql<boolean>`(a.inputs->'siteData'->'townPhoto' is not null or a.inputs->>'baseHero' = 'true')`)
-    .where(sql<boolean>`not (coalesce(a.inputs, '{}'::jsonb) ? 'barrenCheckedAt')`)
+    // …the base hero ALSO when the own photos fell below the opening bar (ownHeroBelowBar — 12-01, Split: such a plan carried
+    // no baseHero mark and was never looked at)
+    .where(sql<boolean>`(a.inputs->'siteData'->'townPhoto' is not null or a.inputs->>'baseHero' = 'true' or coalesce(a.inputs->'siteData'->>'ownHeroBelowBar', '') = 'true')`)
+    // looked at once per rule version (BARREN_RULES): a plan passed under an older rule is looked at again
+    .where(sql<boolean>`(not (coalesce(a.inputs, '{}'::jsonb) ? 'barrenCheckedAt') or coalesce((a.inputs->>'barrenRules')::int, 1) < ${BARREN_RULES})`)
+    .orderBy(sql`case when a.inputs->'siteData'->'place'->>'country' = 'HR' then 0 else 1 end`)
     .orderBy(sql`${OFFER_PROGRESS_SQL} desc`)
     .orderBy("a.generated_at", "desc")
     .limit(limit)
@@ -410,13 +432,29 @@ export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH
             from jsonb_array_elements(heroes) with ordinality as e(h, n))
           where heroes @> jsonb_build_array(jsonb_build_object('url', ${r.town}::text))`.execute(db);
       }
-    } else if (r.noOwn) {
+    } else if (r.noOwn || r.belowBar) {
       const file = await baseHeroFileOf(r.path);
       if (!file) continue;
       why = barrenFiles.get(file) ?? null;
+      // a CITY opens on a townscape, never on a library landscape (12-01, Split — the render gate's rule): the town is picked
+      // again (the plan's town re-pick); with no townscape the gate holds the plan
+      let pop = r.population != null ? Number(r.population) : 0;
+      if (!why && pop < 0) {
+        // the set was picked before the population was stored: one Wikidata request fills it (no re-pick); no answer → no
+        // claim, the plan is looked at again next time
+        const n = r.wikidata ? await wikidataPopulation(r.wikidata) : 0;
+        if (n == null) continue;
+        await sql`update town_photo_set set stats = stats || jsonb_build_object('population', ${n}::numeric)
+          where country = ${r.country} and city = ${r.city} and not (stats ? 'population')`.execute(db);
+        pop = n;
+      }
+      if (pop >= CITY_POPULATION_MIN) {
+        why = `városnál tájkép (minta) a nyitókép (lakosság ${pop})`;
+        town = true;
+      }
     }
     looked++;
-    const patch = why ? { barrenHero: why, ...(town ? { townRepickDue: true } : {}) } : { barrenCheckedAt: new Date().toISOString() };
+    const patch = why ? { barrenHero: why, ...(town ? { townRepickDue: true } : {}) } : { barrenCheckedAt: new Date().toISOString(), barrenRules: BARREN_RULES };
     if (why) barren++;
     await db
       .updateTable("mock_artifact")

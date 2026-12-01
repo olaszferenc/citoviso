@@ -1,6 +1,7 @@
 // THE BASE HERO'S LANDSCAPES UNDER THE BARREN-HERO RULE (brief hero-kopar-szikla-vis, 2026-12-01 — the owner on
 // /jovahagyas: „Vis településnek a lead ormótlan nagy szikla a hőse. Egy kopár szikla.” — the library's coast landscape
-// `landscape-coast-c83500ec984` was a barren karst hilltop).
+// `landscape-coast-c83500ec984` was a barren karst hilltop). 12-01 17:00 (ADR-XXXX): + a settlement in a library picture
+// (Móricgát opened on another village's wine-cellar row), the scene flaws, a cable, a portrait strip.
 //
 // Every landscape of the stock library (public/assets/stock/manifest.json, category landscape-*) is measured with the rule
 // (src/media/heroRegions.ts, subject „landscape”: no bare rock, a landscape a guest recognises the area by) in the three
@@ -36,7 +37,8 @@ export async function markBarrenLandscapes(entries: Entry[], log: (s: string) =>
       out.push(e);
       continue;
     }
-    const why = await barrenHeroWhy(readFileSync(path.join(ROOT, e.file)), e.category === "landscape-coast" ? "coast" : "landscape");
+    // a library picture is no place's own picture (`foreign`, 12-01 Móricgát): one that shows a settlement is never a base hero
+    const why = await barrenHeroWhy(readFileSync(path.join(ROOT, e.file)), e.category === "landscape-coast" ? "coast" : "landscape", undefined, undefined, { foreign: true });
     const { heroBarren: was, ...rest } = e;
     const next: Entry = why ? { ...rest, heroBarren: why } : (rest as Entry);
     if ((was ?? null) !== (why ?? null)) changed++;

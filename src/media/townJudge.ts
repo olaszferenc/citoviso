@@ -70,7 +70,9 @@ Az ítélet a VÁGATOKRA szól, nem az eredeti fájlra: MINDEGYIKBEN látszania 
 - Ha bármelyik vágatot egy hegy, hegyoldal vagy sziklafal uralja, és a település csak a kép kisebb része (alul egy sáv a hegy alatt), az „gyenge”, akkor is, ha a település szép.
 - Kopár, alaktalan sziklafelület, kőfal, sziklatömb vagy csupasz kőzet közelről, épület, víz és növényzet nélkül: „rossz”.
 - A vágat alsó harmadára a lap címe és sötét átmenet kerül: ami a helyet mutatja, az a vágat felső kétharmadában is látsszon.
-- Kép széle, keret, paszpartu vagy belelógó tárgy (vitorla, ág, ujj) a vágatban: „rossz”.`;
+- Kép széle, keret, paszpartu vagy belelógó tárgy (vitorla, ág, ujj) a vágatban: „rossz”.
+- A nyitókép azt mutassa, amiről a vendég a helyet ismeri. Ha egy műtárgy vagy közmű uralja a vágatot — víztorony, kémény, villanyoszlop, távvezeték, szobor vagy emlékmű közelről —, az „gyenge”. Ha a település ismert vízparti üdülőhely (tó vagy tenger partján), a vízpartot, a strandot, a mólót vagy a sétányt mutató kép a jó; a vízpart nélküli belvárosi kép legfeljebb „gyenge”, ha van vízparti jelölt.
+- Átfutó vezeték vagy kábel, teregetett ruha, elhanyagolt, félkész vagy hátsó homlokzat, építkezés, szemét a vágatban: „rossz”.`;
 
 /**
  * v7: what is CHARACTERISTIC of a place of this kind (the town's style, picked from its own data: an OSM coastline or a sea
