@@ -195,9 +195,12 @@ Az ország **„Ország”** fülén az **„Adatok szerkesztése”** link nyit
   **„Kiküldés”** fülének **„5. Időkeret”** (órák) és **„3. Napi keret”** szakasza mutat és állít: ha az egyik
   helyen átírod, a másik helyen is az új érték látszik. Az e-mail csatorna kötelező. Az SMS/MMS a magyar SIM-es modemen megy, ezért
   külföldi számra csak helyi mobil-szolgáltatóval menne: amíg nincs, a csak mobilszámos lead
-  TARTVA — a lap ezt sárgán jelzi, nem kérdez rá. A **„Feladó neve”** mező ennek az országnak a helyi
+  TARTVA — a lap ezt sárgán jelzi, nem kérdez rá. Ha az ország saját postafiókja még nincs meg (a címe a
+  sorban látszik), a sor szintén sárga, de nem zár: a levél addig a közös hideg postafiókról megy, és a ház
+  riasztást kap róla. Neked nincs teendőd. A **„Feladó neve”** mező ennek az országnak a helyi
   személyneve: ez áll a levél feladójában, aláírásában és szövegében. Külföldi országnál kötelező; a gép az
-  ország nyelvén javasol egyet, amit átírhatsz. Magyarországnál üresen hagyható, ilyenkor a beállított
+  ország nyelvén javasol egyet, amit átírhatsz. Mentéskor a gép erről a névről saját postafiókot nyit az
+  országnak; ha átírod a nevet, új postafiók készül, a régire érkező válaszokat a gép továbbra is olvassa. Magyarországnál üresen hagyható, ilyenkor a beállított
   alapnév írja alá.
 
 ## Ünnepnapok
