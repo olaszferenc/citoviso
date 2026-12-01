@@ -35,6 +35,14 @@ export const HERO_VIEWS: readonly HeroView[] = [
   { key: "phone", w: 390, h: 844, over: 1, inset: 0 },
 ];
 
+/**
+ * The full desktop SCREEN a full-bleed hero covers (Parallax / Kapunyitás at 1280 × 800, ~1.6 : 1): nearly the whole
+ * picture. Brief hero-kopar-szikla-vis (2026-12-01, Makarska: „még mindig egy hegy, és egy pici része a településből”):
+ * the two extremes above never showed it — the wide band cut the harbour, the phone strip a corner, while the desktop
+ * screen showed the mountain face over a town strip under the title. Judged as the third crop.
+ */
+export const SCREEN_VIEW: HeroView = { key: "wide", w: 1280, h: 800, over: 1, inset: 0 };
+
 /** The templates' default vertical focus (the upper third — where a lodging stands). */
 export const DEFAULT_FOCUS_Y = 35;
 
@@ -142,9 +150,13 @@ export async function heroFocus(buf: Buffer, tier: TownTier): Promise<HeroFocus 
   return { fx: x.p, fy: y.p, score: +((x.s + y.s) / 2).toFixed(3) };
 }
 
-/** The two crops a guest sees at a focus point (wide desktop band, phone screen). */
-export async function heroCrops(buf: Buffer, fx: number, fy: number): Promise<{ wide: Buffer; phone: Buffer }> {
-  return { wide: await cropAt(buf, HERO_VIEWS[0]!, fx, fy, 768), phone: await cropAt(buf, HERO_VIEWS[1]!, fx, fy, 360) };
+/** The three crops a guest sees at a focus point (wide desktop band, full desktop screen, phone screen). */
+export async function heroCrops(buf: Buffer, fx: number, fy: number): Promise<{ wide: Buffer; screen: Buffer; phone: Buffer }> {
+  return {
+    wide: await cropAt(buf, HERO_VIEWS[0]!, fx, fy, 768),
+    screen: await cropAt(buf, SCREEN_VIEW, fx, fy, 640),
+    phone: await cropAt(buf, HERO_VIEWS[1]!, fx, fy, 360),
+  };
 }
 
 /**

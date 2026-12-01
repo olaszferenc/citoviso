@@ -1120,7 +1120,8 @@
       "md5": "97ea8b0f53efb5681007033edde22521",
       "dhash": "7c13b194938270cc",
       "sourceDhash": "7c13b194938270cc",
-      "bytes": 202972
+      "bytes": 202972,
+      "heroBarren": "nem felismerhető táj (asztali képernyő: ég 51%, szikla 5%)"
     },
     {
       "file": "landscape-plain/landscape-plain-64102.jpg",
@@ -1148,7 +1149,8 @@
       "md5": "8a58b673c9eee9828e9c90fe47a9c983",
       "dhash": "4f65214c56f29010",
       "sourceDhash": "4f65214c56f29010",
-      "bytes": 167763
+      "bytes": 167763,
+      "heroBarren": "nem felismerhető táj (asztali sáv: ég 62%, szikla 4%)"
     },
     {
       "file": "landscape-village/landscape-village-20597613.jpg",
@@ -1232,7 +1234,8 @@
       "md5": "a380131150ed1f3e01f96066993c546d",
       "dhash": "00000004bc60f1b8",
       "sourceDhash": "00000004bc61f1b8",
-      "bytes": 202697
+      "bytes": 202697,
+      "heroBarren": "nem felismerhető táj (asztali sáv: ég 47%, szikla 13%)"
     },
     {
       "file": "landscape-coast/landscape-coast-c570ed6ff2c.jpg",
@@ -1260,7 +1263,8 @@
       "md5": "e74e5ac20b4fe1fd57b069f264352f49",
       "dhash": "0303030de3c31dcb",
       "sourceDhash": "0303030de3c31dcb",
-      "bytes": 172084
+      "bytes": 172084,
+      "heroBarren": "nem felismerhető táj (asztali sáv: ég 51%, szikla 8%)"
     },
     {
       "file": "landscape-coast/landscape-coast-c83500ec984.jpg",
@@ -1274,7 +1278,8 @@
       "md5": "693cd0b873a5a6bc1b8a172486df7251",
       "dhash": "0c0404135bc92219",
       "sourceDhash": "0c0404135bc92219",
-      "bytes": 198891
+      "bytes": 198891,
+      "heroBarren": "tengerparti tájon nem látszik a tenger (asztali sáv: víz 8%, hegy+szikla 38%, ég 41%)"
     },
     {
       "file": "landscape-coast/landscape-coast-ce415b40713.jpg",
@@ -1288,7 +1293,8 @@
       "md5": "46f7ffc11110b8aabb087f75e40589a0",
       "dhash": "cfeff74347ecc8c5",
       "sourceDhash": "cfe7f74345ecc8c5",
-      "bytes": 175523
+      "bytes": 175523,
+      "heroBarren": "tengerparti tájon nem látszik a tenger (asztali sáv: víz 8%, hegy+szikla 32%, ég 35%)"
     },
     {
       "file": "landscape-coast/landscape-coast-c41c10fecb7.jpg",

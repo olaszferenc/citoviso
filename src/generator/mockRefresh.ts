@@ -23,6 +23,8 @@ import { db } from "../db/client.js";
 import type { Photo, Recipe, SiteData } from "../engine/recipe.js";
 import { gatePhotoOf } from "../engine/templates/gateOpening.js";
 import { classifyPhotoUrl, ownHeroBarWhy, photoKindAvailable } from "../media/photoKind.js";
+import { barrenHeroWhy } from "../media/heroRegions.js";
+import { stockLibrary } from "../engine/stock.js";
 import { DEFAULT_MIN_OWN_PHOTOS, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { GALLERY_LATE_SQL } from "../outreach/galleryGate.js";
@@ -97,14 +99,16 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
   let townRepickAt: string | undefined;
   const due = inputs.townRepickDue === true;
   const tp = (siteData as { townPhoto?: { pick?: { version?: number } } }).townPhoto;
-  if (tp && (due || String(tp.pick?.version ?? "") !== String(TOWN_PICK_VERSION))) {
+  // …and a page with NO town picture marked for the re-pick (brief hero-kopar-szikla-vis, 12-01: its barren town hero left,
+  // the base hero opened; the upgraded set may now hold a picture that passes — scripts/town-photo-gather.mts --upgrade).
+  if ((tp && (due || String(tp.pick?.version ?? "") !== String(TOWN_PICK_VERSION))) || (!tp && due)) {
     townRepickAt = new Date().toISOString();
     const lead = (await loadLead(String(row.lead_id)).catch(() => null))?.lead;
     if (lead) {
-      const own = ((siteData.photos ?? []) as Photo[]).filter((p) => p.url !== (tp as { url?: string }).url);
+      const own = ((siteData.photos ?? []) as Photo[]).filter((p) => p.url !== (tp as { url?: string } | undefined)?.url);
       // the retry's town-hero way (TOWN_HERO_FALLBACK, 11-29) keeps a town hero and its mark: the own photos are not
       // offered as the hero again (they failed it)
-      const fb = (tp as { fallback?: string }).fallback;
+      const fb = (tp as { fallback?: string } | undefined)?.fallback;
       const town = await townPhotosForMock({ leadId: String(row.lead_id), city: lead.city, country: await countryOfLead(String(row.lead_id)), lat: lead.lat, lon: lead.lon, email: lead.email, ownPhotos: fb ? [] : own }).catch(() => null);
       if (town && (town.hero || town.gallery.length)) {
         const { townPhoto: _t, townGallery: _g, ...rest } = siteData as SiteData & { townPhoto?: unknown; townGallery?: unknown };
@@ -185,7 +189,8 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
   // The base-hero mark (ADR-0519, generateEngine inputs.baseHero): kept while the plan still has neither an own photo nor a
   // town picture and it carried the mark or walked the dead-photo ladder here (the town was tried above); else it drops.
   const sdNow = siteData as SiteData & { townPhoto?: unknown };
-  const baseHeroMark = (siteData.photos?.length ?? 0) === 0 && !sdNow.townPhoto && (inputs.baseHero === true || (Array.isArray(inputs.deadPhotos) && inputs.deadPhotos.length > 0)) ? true : undefined;
+  // …or its town hero left with the town re-pick (townRepickDue — e.g. the barren-hero look, 12-01): the town was tried.
+  const baseHeroMark = (siteData.photos?.length ?? 0) === 0 && !sdNow.townPhoto && (inputs.baseHero === true || due || (Array.isArray(inputs.deadPhotos) && inputs.deadPhotos.length > 0)) ? true : undefined;
   const depth = await withDepthArm(siteData, { leadId: String(row.lead_id), artifactId: String(row.id), template: recipe.template });
   siteData = depth.siteData;
   const { html, language } = await renderMockMeasured(recipe, siteData, { phase: "mock" });
@@ -203,7 +208,8 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
 /** The plan's inputs without the dead-photo mark (the re-render just dropped them). */
 function withoutDeadMark(inputs: Record<string, unknown>): Record<string, unknown> {
   // …and the opening-bar mark (markWeakHeroPlans): the re-render just applied the bar
-  const { deadPhotos: _d, weakOwnHero: _w, ...rest } = inputs;
+  // …and the barren-hero mark (markBarrenHeroPlans): the re-render took the next town picture / the next library landscape
+  const { deadPhotos: _d, weakOwnHero: _w, barrenHero: _b, barrenCheckedAt: _c, ...rest } = inputs;
   return { ...rest, heroBarCheckedAt: new Date().toISOString() };
 }
 
@@ -311,6 +317,116 @@ export async function markWeakHeroPlans(budgetMs: number, limit = HERO_BAR_BATCH
   return { looked, weak };
 }
 
+/** How many waiting plans one firing looks at for a barren hero (a new town picture costs ~36 local CLIP runs). */
+export const BARREN_BATCH = 40;
+
+/** A town picture's bytes at a CLIP-sized width (Commons: the 960 px thumbnail of the page's 1280 / 1920 px file). */
+async function heroBytesOf(url: string): Promise<Buffer | null> {
+  const u = /\/(?:1280|1920)px-/.test(url) ? url.replace(/\/(?:1280|1920)px-/, "/960px-").replace("//thumb.wikimedia.org/", "//upload.wikimedia.org/") : url;
+  try {
+    const r = await fetch(u, { headers: { "User-Agent": "citoviso-scraper/0.1 (+https://github.com/olaszferenc/citoviso)" }, signal: AbortSignal.timeout(20_000) });
+    return r.ok ? Buffer.from(await r.arrayBuffer()) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The library landscape the page file opens on (the base hero is chosen at render time, the file holds it). */
+async function baseHeroFileOf(rel: string | null): Promise<string | null> {
+  if (!rel) return null;
+  try {
+    const html = await readFile(path.resolve(process.cwd(), rel), "utf8");
+    return /(landscape-[a-z]+\/landscape-[a-z]+-[0-9a-f]+\.jpe?g)/.exec(html)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * BARE ROCK NEVER OPENS A WAITING PLAN (brief hero-kopar-szikla-vis, 2026-12-01 — the owner on /jovahagyas: „Vis
+ * településnek a lead ormótlan nagy szikla a hőse” · „Makarska is még mindig egy hegy, és egy pici része a településből”).
+ * A plan that PASSED the gate keeps its pass (MIN_ACCEPTED_PASS_VERSION), so the new rule reaches the ready offers here:
+ * each waiting plan that opens on a TOWN picture or on the BASE HERO is looked at once (inputs.barrenCheckedAt), the
+ * owner's page first:
+ *   · base hero: the library file the page shows carries the rule's mark (StockEntry.heroBarren — the render now takes
+ *     the next landscape of the lead's kind);
+ *   · town hero: measured with the rule (heroRegions.barrenHeroWhy, the page's focus point); a barren one is marked in
+ *     the town's set (TownPick.barren — it opens no page of the town any more) and the plan gets the town re-pick
+ *     (townRepickDue — the refresh takes the town's next picture, else the base hero).
+ * A barren plan gets inputs.barrenHero: no longer current, the refresh re-renders it, the gate judges it again.
+ */
+export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH): Promise<{ looked: number; barren: number }> {
+  if (budgetMs <= 0 || !photoKindAvailable()) return { looked: 0, barren: 0 };
+  const rows = await db
+    .selectFrom("outreach_dispatch as d")
+    .innerJoin("mock_artifact as a", "a.lead_id", "d.lead_id")
+    .innerJoin("lead as l", "l.id", "d.lead_id")
+    .select([
+      "a.id as id",
+      "a.path as path",
+      sql<string | null>`a.inputs->'siteData'->'townPhoto'->>'url'`.as("town"),
+      sql<string | null>`a.inputs->'siteData'->'townPhoto'->>'focusX'`.as("fx"),
+      sql<string | null>`a.inputs->'siteData'->'townPhoto'->>'focusY'`.as("fy"),
+      sql<string | null>`a.inputs->'siteData'->'townPhoto'->'pick'->>'tier'`.as("tier"),
+      sql<string | null>`a.inputs->'siteData'->>'townStyle'`.as("style"),
+      sql<boolean>`coalesce(jsonb_array_length(case when jsonb_typeof(a.inputs->'siteData'->'photos') = 'array' then a.inputs->'siteData'->'photos' end), 0) = 0`.as("noOwn"),
+    ])
+    .where("d.status", "in", ["queued", "held"])
+    .where(CHAIN_ROWS)
+    .where(sql<boolean>`a.status <> 'rejected'`)
+    .where(MOCK_CURRENT_GENERATOR_SQL)
+    .where(sql<boolean>`(a.inputs->'siteData'->'townPhoto' is not null or a.inputs->>'baseHero' = 'true')`)
+    .where(sql<boolean>`not (coalesce(a.inputs, '{}'::jsonb) ? 'barrenCheckedAt')`)
+    .orderBy(sql`${OFFER_PROGRESS_SQL} desc`)
+    .orderBy("a.generated_at", "desc")
+    .limit(limit)
+    .execute();
+  const started = Date.now();
+  const barrenFiles = new Map(stockLibrary().filter((e) => e.heroBarren).map((e) => [e.file, e.heroBarren!] as const));
+  const memo = new Map<string, string | null>();
+  let looked = 0;
+  let barren = 0;
+  for (const r of rows) {
+    if (Date.now() - started > budgetMs) break;
+    let why: string | null = null;
+    let town = false;
+    if (r.town) {
+      const key = `${r.town}|${r.fx ?? ""}|${r.fy ?? ""}|${r.tier ?? ""}|${r.style ?? ""}`;
+      if (!memo.has(key)) {
+        const b = await heroBytesOf(r.town);
+        if (!b) continue; // unreadable now: no claim, looked at again next time
+        const fx = r.fx != null ? Number(r.fx) : undefined;
+        const fy = r.fy != null ? Number(r.fy) : undefined;
+        memo.set(key, await barrenHeroWhy(b, (r.tier ?? "town") === "town" ? "town" : r.style === "mediterranean" ? "coast" : "landscape", fx, fy).catch(() => null));
+      }
+      why = memo.get(key) ?? null;
+      town = why != null;
+      if (town) {
+        // the town's set: the picture opens no page of the town any more (townCurated.townHeroesOnly reads the mark)
+        // …and the set goes back to the upgrade lane (stats.rules 0 < TOWN_PICK_RULES): the town is picked again under the
+        // rule (the picker measures it too, the judge sees the full-screen crop) — its next good picture may open the page.
+        await sql`update town_photo_set set stats = stats || '{"rules": 0}'::jsonb, heroes = (
+            select jsonb_agg(case when e.h->>'url' = ${r.town} then e.h || jsonb_build_object('barren', ${why}::text) else e.h end order by e.n)
+            from jsonb_array_elements(heroes) with ordinality as e(h, n))
+          where heroes @> jsonb_build_array(jsonb_build_object('url', ${r.town}::text))`.execute(db);
+      }
+    } else if (r.noOwn) {
+      const file = await baseHeroFileOf(r.path);
+      if (!file) continue;
+      why = barrenFiles.get(file) ?? null;
+    }
+    looked++;
+    const patch = why ? { barrenHero: why, ...(town ? { townRepickDue: true } : {}) } : { barrenCheckedAt: new Date().toISOString() };
+    if (why) barren++;
+    await db
+      .updateTable("mock_artifact")
+      .set({ inputs: sql`coalesce(inputs, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb` as never })
+      .where("id", "=", r.id)
+      .execute();
+  }
+  return { looked, barren };
+}
+
 /** How many below-the-bar mocks one dispatcher firing refreshes at most. */
 export const REFRESH_BATCH = 30;
 
@@ -346,6 +462,7 @@ export const REFRESHABLE_PHOTO_SQL = sql<boolean>`(${LEAD_OWN_PHOTOS_SQL} >= ${L
   or a.inputs->'siteData'->'townPhoto' is not null
   or coalesce(a.inputs, '{}'::jsonb) ? 'deadPhotos'
   or coalesce(a.inputs, '{}'::jsonb) ? 'weakOwnHero'
+  or coalesce(a.inputs, '{}'::jsonb) ? 'barrenHero'
   or a.inputs->>'baseHero' = 'true')`;
 
 export async function refreshStaleQueue(

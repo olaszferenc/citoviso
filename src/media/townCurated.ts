@@ -160,7 +160,9 @@ export function townHeroRefusal(p: TownHeroLike, city: string): string | null {
 export function townHeroesOnly<T extends TownPick>(set: { heroes: readonly T[]; gallery: readonly T[] }, city: string): { heroes: T[]; gallery: T[] } {
   // v7 (coordinator 11-29, Gyula: Doboz, the next village 12.5 km off, in the gallery): the gallery obeys the same
   // rule — a picture that does not show the town leaves the set, hero or gallery.
-  const heroes = set.heroes.filter((p) => !townHeroRefusal(p, city));
+  // Brief hero-kopar-szikla-vis (2026-12-01): a hero the barren-hero look measured as bare rock / a mountain face over a
+  // town strip (TownPick.barren) opens no page — it leaves the heroes, the next one (or the base hero) takes its place.
+  const heroes = set.heroes.filter((p) => !townHeroRefusal(p, city) && !(p as { barren?: string }).barren);
   const seen = new Set(heroes.map((p) => p.url));
   const gallery: T[] = [];
   for (const p of set.gallery) {

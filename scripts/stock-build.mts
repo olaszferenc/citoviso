@@ -26,6 +26,7 @@ import path from "node:path";
 import sharp from "sharp";
 
 import { dHashFromBuffer } from "../src/generator/photoHash.js";
+import { markBarrenLandscapes } from "./stock-hero-regions.mjs";
 
 const ROOT = path.resolve(process.cwd(), "public/assets/stock");
 const MANIFEST = path.join(ROOT, "manifest.json");
@@ -217,6 +218,11 @@ const retired = [
   ...previousRetired,
   ...previous.filter((e) => !liveMd5.has(e.md5)).map((e) => ({ md5: e.md5, dhash: e.dhash })),
 ].filter((r, i, all) => all.findIndex((x) => x.md5 === r.md5) === i);
+
+// Brief hero-kopar-szikla-vis (2026-12-01): every landscape is measured with the barren-hero rule before it can open a page
+// (scripts/stock-hero-regions.mts — the refused ones carry `heroBarren`, the base hero never takes them).
+const marked = (await markBarrenLandscapes(entries as never, (s) => console.log(s))).entries as unknown as typeof entries;
+entries.splice(0, entries.length, ...marked);
 
 writeFileSync(
   MANIFEST,

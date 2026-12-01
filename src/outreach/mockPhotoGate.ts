@@ -134,9 +134,12 @@ export const STILL_HERO_ARMS: readonly string[] = ["skip:no-photo", "skip:paid",
 // …and a plan with a DEAD photo (inputs.deadPhotos, mockRefresh.markDeadPhotoPlans — 11-29, Bodzavirág's 6 empty gallery
 // frames) is never current: the refresher re-renders it without them. Nor a plan whose own opening photo is below the
 // opening bar (inputs.weakOwnHero, mockRefresh.markWeakHeroPlans — owner 11-30, Galagonya): re-rendered with the ladder.
+// Nor a plan whose town or base hero is bare rock / a mountain face over a town strip (inputs.barrenHero,
+// mockRefresh.markBarrenHeroPlans — brief hero-kopar-szikla-vis, 12-01, Vis and Makarska): re-rendered with the ladder.
 export const MOCK_CURRENT_GENERATOR_SQL = sql<boolean>`(a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz
   and not (coalesce(a.inputs, '{}'::jsonb) ? 'deadPhotos')
   and not (coalesce(a.inputs, '{}'::jsonb) ? 'weakOwnHero')
+  and not (coalesce(a.inputs, '{}'::jsonb) ? 'barrenHero')
   and (coalesce(a.inputs->>'terhatasAt', '') >= ${MOCK_HEROFIX_STAMP}
        or (a.inputs->'renderGate'->>'verdict' = 'pass' and coalesce((a.inputs->'renderGate'->>'version')::int, 0) >= 15
            and coalesce(a.inputs->>'heroDepthArm', '') not in (${sql.join([...STILL_HERO_ARMS])}))))`;

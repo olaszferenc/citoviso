@@ -206,7 +206,8 @@ if (upgradeMax > 0) {
       psql(`select coalesce(json_agg(x), '[]') from (
         select tps.country, tps.city_key as k, tps.city, tps.lat, tps.lon, count(distinct a.id) as plans
           from town_photo_set tps
-          join mock_artifact a on a.inputs->'siteData'->'townPhoto'->>'city' = tps.city and a.status <> 'rejected'
+          -- …or a base-hero page of the town (brief hero-kopar-szikla-vis, 12-01: its barren town hero left — mockRefresh.markBarrenHeroPlans)
+          join mock_artifact a on coalesce(a.inputs->'siteData'->'townPhoto'->>'city', case when a.inputs->>'baseHero' = 'true' or a.inputs ? 'barrenHero' then a.inputs->'siteData'->>'city' end) = tps.city and a.status <> 'rejected'
           join lead l on l.id = a.lead_id
           join country cy on (cy.iso2 = ${LEAD_CC} or cy.aliases ? ${LEAD_CC})
          where cy.iso2 = tps.country
@@ -316,7 +317,7 @@ for (const u of upgrades) {
         `\nupdate mock_artifact a set inputs = a.inputs || '{"townRepickDue": true}'::jsonb
            from lead l join country cy on (cy.iso2 = ${LEAD_CC} or cy.aliases ? ${LEAD_CC})
           where l.id = a.lead_id and cy.iso2 = ${dq(u.country)} and a.status <> 'rejected'
-            and a.inputs->'siteData'->'townPhoto'->>'city' = ${dq(u.city)};`,
+            and coalesce(a.inputs->'siteData'->'townPhoto'->>'city', case when a.inputs->>'baseHero' = 'true' or a.inputs ? 'barrenHero' then a.inputs->'siteData'->>'city' end) = ${dq(u.city)};`,
     );
     upgraded++;
     sum.judgeCalls += r.stats.judgeCalls ?? 0;

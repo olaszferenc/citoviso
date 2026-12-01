@@ -31,6 +31,7 @@ import LABELS from "./townPickLabels.json" with { type: "json" };
 import { judgeTownCandidates, type JudgeItem, type JudgeVerdict } from "./townJudge.js";
 import { personNamedTitle, townHeroRefusal } from "./townCurated.js";
 import { framedPicture, heroCrops, heroFocus } from "./heroCrop.js";
+import { barrenHeroWhy } from "./heroRegions.js";
 
 /** Bump when the labels, the rules or the thresholds change: the send gate refuses an older pick. */
 export const TOWN_PICK_VERSION = 6;
@@ -98,6 +99,12 @@ export interface TownPick {
   /** Crop rules: the hero crop's focus point (CSS object-position x / y, 0–100; heroCrop.heroFocus) — the crop the judge saw. */
   readonly focusX?: number;
   readonly focusY?: number;
+  /**
+   * Brief hero-kopar-szikla-vis (2026-12-01): set by the chain's barren-hero look (mockRefresh.markBarrenHeroPlans) when the
+   * picture, measured as the hero a page shows, is bare rock or a mountain face over a town strip (heroRegions.ts) — the
+   * reason. Such a picture no longer opens a page (townCurated.townHeroesOnly drops it from the heroes at read time).
+   */
+  readonly barren?: string;
 }
 
 export interface TownPickInput {
@@ -1052,13 +1059,22 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     // CROP RULES — THE CROP THE GUEST SEES (heroCrop.ts): each candidate at its best focus point, as the wide desktop band and
     // the phone screen, from the 960 px file (the 330 px thumbnail is too small for a phone crop); the judge rules on
     // these two crops. A file that does not download keeps the whole thumbnail (judged as before, default focus).
-    const items: { id: string; buf: Buffer; title: string; crops?: { wide: Buffer; phone: Buffer } }[] = [];
+    const items: { id: string; buf: Buffer; title: string; crops?: { wide: Buffer; screen: Buffer; phone: Buffer } }[] = [];
+    // BARE ROCK / A MOUNTAIN FACE NEVER OPENS (brief hero-kopar-szikla-vis, 2026-12-01 — heroRegions.ts): the share of the
+    // three crops that is the town, water, green, mountain, sky or bare rock, measured on CLIP tiles ($0). A candidate the
+    // rule refuses is „gyenge” without a judge call; the judge sees only the rest.
+    const barren = new Map<number, string>();
     for (let i = 0; i < pool.length; i++) {
       const a = pool[i]!;
       const big = await net.buf(a.c.thumb330.replace(/\/330px-/, "/960px-"));
       const f = big ? await heroFocus(big, a.c.tier).catch(() => null) : null;
       if (big && f) {
         a.focus = { fx: f.fx, fy: f.fy };
+        const why = await barrenHeroWhy(big, a.c.tier === "town" ? "town" : style === "mediterranean" ? "coast" : "landscape", f.fx, f.fy).catch(() => null);
+        if (why) {
+          barren.set(i, why);
+          continue;
+        }
         const crops = await heroCrops(big, f.fx, f.fy).catch(() => null);
         items.push({ id: `k${i + 1}`, buf: a.buf, title: a.c.title, ...(crops ? { crops } : {}) });
       } else {
@@ -1070,6 +1086,12 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     net.stats.judgeCalls = (net.stats.judgeCalls ?? 0) + 1;
     if (r.error) net.stats.judgeError = r.error;
     pool.forEach((a, i) => {
+      const why = barren.get(i);
+      if (why) {
+        a.verdict = { id: `k${i + 1}`, verdict: "gyenge", reason: why };
+        net.reject("kopár szikla / hegy uralja");
+        return;
+      }
       const v = r.items.find((x) => x.id === `k${i + 1}`);
       if (v) a.verdict = v;
       net.reject(`bíró: ${v?.verdict ?? "nincs ítélet"}`);

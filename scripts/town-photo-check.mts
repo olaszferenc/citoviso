@@ -196,7 +196,7 @@ check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/me
   check("választó: a környék ≤ 15 km, a régió ≤ 60 km", /LAND_MAX_KM = 15/.test(pick) && /REGION_MAX_KM = 60/.test(pick) && /km > LAND_MAX_KM/.test(pick) && /km > REGION_MAX_KM/.test(pick));
   check("választó: a bíró a vágatokat kapja + a hely jellegét", /heroCrops\(big, f\.fx, f\.fy\)/.test(pick) && /judgeTownCandidates\(t\.city, t\.country, note, items, style\)/.test(pick));
   const judge = src("src/media/townJudge.ts");
-  check("bíró: vágat-szabály + jelleg minden stílusra", /CROP_RULE/.test(judge) && /asztali vágat/.test(judge) && /mobil vágat/.test(judge) && /mediterranean:/.test(judge) && /alpine:/.test(judge) && /urban:/.test(judge) && /rural:/.test(judge));
+  check("bíró: vágat-szabály + jelleg minden stílusra", /CROP_RULE/.test(judge) && /asztali (vágat|sáv)/.test(judge) && /mobil vágat/.test(judge) && /mediterranean:/.test(judge) && /alpine:/.test(judge) && /urban:/.test(judge) && /rural:/.test(judge));
   check("választó: a verzió marad (a kapu nem állítja meg a várakozó lapokat), a szabály a készletben", /TOWN_PICK_VERSION = 6;/.test(pick) && /rules: TOWN_PICK_RULES/.test(pick));
   const mr = src("src/generator/mockRefresh.ts");
   check("frissítés: a felújított település tervei újraválasztanak, a rossz hero lekerül", /townRepickDue/.test(mr) && /else if \(due\)/.test(mr) && /townRepickDue: undefined/.test(mr) && /alt\.townRepickDue/.test(mr));

@@ -64,9 +64,11 @@ Ha bizonytalan vagy a „jó” és a „gyenge” között, a válasz „gyenge
  * v7 (2026-11-29, brief hr-telepuleskep-minoseg): the judge rules on the HERO CROP — what a guest sees on the page — not on
  * the whole file (Makarska: a good harbour picture whose page crop was the Biokovo rock face). General, never a town.
  */
-const CROP_RULE = `A nyitókép a lapon VÁGVA jelenik meg. Minden jelöltnél két vágatot kapsz: „asztali” (széles sáv) és „mobil” (álló képernyő).
-Az ítélet a VÁGATOKRA szól, nem az eredeti fájlra: mindkettőben látszania kell a helynek.
+const CROP_RULE = `A nyitókép a lapon VÁGVA jelenik meg. Minden jelöltnél vágatokat kapsz: „asztali sáv” (széles sáv), „asztali képernyő” (teljes képernyő) és „mobil” (álló képernyő).
+Az ítélet a VÁGATOKRA szól, nem az eredeti fájlra: MINDEGYIKBEN látszania kell a helynek.
 - Ha bármelyik vágatban a hely nem ismerhető fel — szinte csak sziklafal, hegyoldal, ég, víztükör, erdő, növényzet vagy előtér, a település csak egy keskeny csík vagy hiányzik —, az „gyenge”.
+- Ha bármelyik vágatot egy hegy, hegyoldal vagy sziklafal uralja, és a település csak a kép kisebb része (alul egy sáv a hegy alatt), az „gyenge”, akkor is, ha a település szép.
+- Kopár, alaktalan sziklafelület, kőfal, sziklatömb vagy csupasz kőzet közelről, épület, víz és növényzet nélkül: „rossz”.
 - A vágat alsó harmadára a lap címe és sötét átmenet kerül: ami a helyet mutatja, az a vágat felső kétharmadában is látsszon.
 - Kép széle, keret, paszpartu vagy belelógó tárgy (vitorla, ág, ujj) a vágatban: „rossz”.`;
 
@@ -126,7 +128,7 @@ export async function judgeTownCandidates(
   town: string,
   country: string,
   tierNote: string,
-  candidates: readonly { id: string; buf: Buffer; title: string; crops?: { wide: Buffer; phone: Buffer } }[],
+  candidates: readonly { id: string; buf: Buffer; title: string; crops?: { wide: Buffer; screen?: Buffer; phone: Buffer } }[],
   style?: TownStyle,
 ): Promise<JudgeResult> {
   const t0 = Date.now();
@@ -149,7 +151,8 @@ export async function judgeTownCandidates(
     parts.push({ type: "text", text: `<adat kep="${c.id}">Fájlcím: ${c.title.replace(/[<>]/g, " ").slice(0, 160)}</adat>` });
     try {
       if (c.crops) {
-        parts.push({ type: "text", text: `${c.id} — asztali vágat:` }, await imageBlock(c.crops.wide, 768));
+        parts.push({ type: "text", text: `${c.id} — asztali sáv:` }, await imageBlock(c.crops.wide, 768));
+        if (c.crops.screen) parts.push({ type: "text", text: `${c.id} — asztali képernyő:` }, await imageBlock(c.crops.screen, 640));
         parts.push({ type: "text", text: `${c.id} — mobil vágat:` }, await imageBlock(c.crops.phone, 512));
       } else {
         parts.push(await imageBlock(c.buf));

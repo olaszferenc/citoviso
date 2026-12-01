@@ -322,7 +322,8 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
       && landscapeCategory(base({ place: { city: "Tiszafüred", country: "HU" } })) === "landscape-plain");
   // spread: many leads of one kind get several different pictures (as far as the pool reaches)
   for (const [cat, o] of [["landscape-coast", { townStyle: "mediterranean", place: { city: "Brela", country: "HR" } }], ["landscape-plain", { place: { city: "Tiszafüred", country: "HU" } }]] as const) {
-    const pool = stockLibrary().filter((e) => e.category === cat).length;
+    // the pictures the barren-hero rule leaves for the base hero (stock.heroBarren, brief hero-kopar-szikla-vis 12-01)
+    const pool = stockLibrary().filter((e) => e.category === cat && !e.heroBarren).length;
     const got = new Set(Array.from({ length: 40 }, (_, i) => renderedHeroUrl(base({ ...o, stockSeed: `lead-${i}` }))));
     check(`alap hős szórása (${cat}): 40 lead → ${got.size} különböző kép (a tárban ${pool}); legalább 4, ha van`, pool >= 4 ? got.size >= 4 : got.size === pool && pool > 0);
   }

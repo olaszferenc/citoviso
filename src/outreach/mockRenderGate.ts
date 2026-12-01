@@ -51,6 +51,7 @@ import { classifyPhotoBuffer, peopleMass, PEOPLE_OFF_PAGE, fitsBand, fitsContact
 import { createPhotoCache } from "./photoCache.js";
 import { STOCK_PREFIX, stockUrl } from "../engine/stock.js";
 import { judgeTownPicture } from "../media/townPick.js";
+import { barrenHeroWhy } from "../media/heroRegions.js";
 import { townHeroRefusal, type TownHeroLike } from "../media/townCurated.js";
 import { townName } from "../media/townPhotoSet.js";
 import { TEXT_MIN_CONTRAST } from "../engine/palette.js";
@@ -64,7 +65,9 @@ import { headingKey } from "../text/headingKey.js";
 // 19 (11-27, ADR-0505 ㉒): a hero with painted labels („A2(2+2)”).
 // 20 (11-29): the lettering rule on EVERY photo slot (photoKind.photoTextOff: painted labels, a name graphic); a still
 //    hero on a moving-hero template (depthArm.DEPTH_TEMPLATES).
-export const RENDER_GATE_VERSION = 20;
+// 21 (12-01, brief hero-kopar-szikla-vis): bare rock / a mountain face over a town strip never opens — own, town or base hero
+//    (media/heroRegions.barrenHeroWhy, three views).
+export const RENDER_GATE_VERSION = 21;
 /**
  * The tallest ink-free vertical run a phone page may have (CSS px at 390). Above it a whole band rendered empty
  * (a background that never painted, a section whose content is missing — the §B no-JS empty-band case). The
@@ -172,6 +175,10 @@ export interface TownUrls {
   readonly hero?: string;
   /** The pick's tier of the hero (town / land / region): the gate re-judges it at that tier, as it was picked. */
   readonly heroTier?: "town" | "land" | "region";
+  /** The town hero's focus point (TownPhoto.focusX / focusY): the page covers from it, the barren-hero rule measures there. */
+  readonly heroFocus?: { readonly fx: number; readonly fy: number };
+  /** The town is a coastal one (siteData.townStyle „mediterranean”): its landscape hero shows the sea. */
+  readonly coast?: boolean;
   readonly gallery: readonly string[];
   /** The town pictures that must not open the page (not the town itself — townCurated.townHeroRefusal): url → why. */
   readonly notTown?: Readonly<Record<string, string>>;
@@ -850,13 +857,28 @@ export async function auditMockFile(
       else if (!tv) findings.push({ code: "render", detail: "a településkép-szabály nem futtatható — ellenőrizetlen nyitókép nem mehet ki" });
       else if (!tv.ok) findings.push({ code: "subject", detail: `a település-nyitókép elbukik a szabályon (${tv.reason}): ${fileOf(heroUrl)}`, url: heroUrl });
       else if (await townPictureShowsPerson(heroUrl, heroBytes)) findings.push({ code: "subject", detail: `a település-nyitókép fő tárgya ember: ${fileOf(heroUrl)}`, url: heroUrl });
+      else {
+        // BARE ROCK / A MOUNTAIN FACE OVER A TOWN STRIP (brief hero-kopar-szikla-vis, 2026-12-01 — heroRegions.ts): measured
+        // in the three views the page shows, from the page's own focus point. The chain's retry takes the next picture.
+        const why = await barrenHeroWhy(heroBytes, (town.heroTier ?? "town") === "town" ? "town" : town.coast ? "coast" : "landscape", town.heroFocus?.fx, town.heroFocus?.fy).catch(() => null);
+        if (why) findings.push({ code: "subject", detail: `a település-nyitókép ${why}: ${fileOf(heroUrl)}`, url: heroUrl });
+      }
     } else if (heroUrl && stockUrl(heroUrl)) {
       // THE BASE HERO (owner 2026-11-29, ADR-0519): a library landscape may open a page with no own photo and no town
       // picture — „MINTA”-marked on the cover and moving (the still-hero rule above). Unmarked → never.
       const heroSlot = slots.find((sl) => sl.u === heroUrl && (sl.mod === "header#top" || sl.y < 10 || sl.cover));
       if (!heroSlot?.sample) findings.push({ code: "stock", detail: `jelöletlen mintakép a nyitóképen („MINTA” nélkül): ${fileOf(heroUrl)}`, url: heroUrl });
+      else if (heroBytes) {
+        // Brief hero-kopar-szikla-vis (2026-12-01, Vis: a barren karst hilltop opened the page): the base hero shows a
+        // landscape a guest recognises the area by — never bare rock or a rock-and-sky frame.
+        const why = await barrenHeroWhy(heroBytes, /landscape-coast/.test(heroUrl) ? "coast" : "landscape").catch(() => null);
+        if (why) findings.push({ code: "subject", detail: `az alap hős ${why}: ${fileOf(heroUrl)}`, url: heroUrl });
+      }
     } else if (heroUrl && heroBytes) {
       const hv = await judgePhoto(heroUrl, heroBytes);
+      // Brief hero-kopar-szikla-vis (2026-12-01): an own photo that passes every other rule is still no hero when bare rock
+      // takes the frame (a cliff, a boulder, a stone wall) — measured only then (~36 local CLIP runs).
+      const ownBarren = hv && fitsHero(hv) && !photoTextOff(hv) && !ownHeroBarWhy(hv) ? await barrenHeroWhy(heroBytes, "own").catch(() => null) : null;
       // The HARD no-gos only (kitchen, bathroom, non-lodging, person, vehicle, dark): which of the fit photos is the
       // wow is the quality colleague's pick (qa-review heroes, isHeroCandidate) — the gate must not overrule it
       // with the machine pick's score floor (11-26, BaBo: the chosen geranium terrace was blocked as „not a hero”).
@@ -871,6 +893,8 @@ export async function auditMockFile(
         // opens only from outside, bright and sharp — else the ladder steps on (retry: the town's picture; the generator
         // and the refresh: the town picture or the base hero, photoKind.passesOwnHeroBar).
         findings.push({ code: "subject", detail: `a saját nyitókép a nyitókép-mérce alatt (${ownHeroBarWhy(hv)}): ${fileOf(heroUrl)}`, url: heroUrl });
+      } else if (ownBarren) {
+        findings.push({ code: "subject", detail: `a saját nyitókép a nyitókép-mérce alatt (${ownBarren}): ${fileOf(heroUrl)}`, url: heroUrl });
       } else if (isRoomHero(hv)) {
         // ADR-0503 ⑫: a room opens the page while the page itself shows an outside / view picture the hero rule accepts
         // — named, so the retry puts that one first (photoKind.withBestHeroFirst makes the same choice at generation).
@@ -1100,11 +1124,13 @@ export async function renderGateFor(artifactId: string, opts: { readonly browser
   if (cached) return cached;
   let result: RenderGateResult;
   try {
-    const sd = (a.inputs as { siteData?: { name?: string; city?: string; townPhoto?: { url?: string; pick?: { tier?: "town" | "land" | "region" } }; townGallery?: { url?: string }[] } } | null)?.siteData;
+    const sd = (a.inputs as { siteData?: { name?: string; city?: string; townPhoto?: { url?: string; focusX?: number; focusY?: number; pick?: { tier?: "town" | "land" | "region" } }; townGallery?: { url?: string }[]; townStyle?: string } } | null)?.siteData;
     const proper = [sd?.name ?? "", sd?.city ?? ""].filter(Boolean);
     const town: TownUrls = {
       ...(sd?.townPhoto?.url ? { hero: sd.townPhoto.url } : {}),
       ...(sd?.townPhoto?.pick?.tier ? { heroTier: sd.townPhoto.pick.tier } : {}),
+      ...(sd?.townStyle === "mediterranean" ? { coast: true } : {}),
+      ...(typeof sd?.townPhoto?.focusX === "number" && typeof sd?.townPhoto?.focusY === "number" ? { heroFocus: { fx: sd.townPhoto.focusX, fy: sd.townPhoto.focusY } } : {}),
       gallery: (sd?.townGallery ?? []).map((t) => t.url).filter((u): u is string => typeof u === "string"),
       notTown: townHeroRefusalsOf(a.inputs),
     };

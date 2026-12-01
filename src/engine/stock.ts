@@ -55,6 +55,12 @@ export interface StockEntry {
   readonly md5: string;
   readonly dhash: string;
   readonly sourceDhash: string;
+  /**
+   * Brief hero-kopar-szikla-vis (2026-12-01, Vis: „egy kopár szikla” opened the page): the barren-hero rule's reason
+   * (media/heroRegions.ts — bare rock, a mountain face, no recognisable landscape), written by scripts/stock-hero-regions.mts.
+   * Such a landscape is never the base hero (it may still be the faded backdrop of the typographic hero).
+   */
+  readonly heroBarren?: string;
 }
 
 /** The gallery is filled up to this many photos (the old drop threshold was ≥6 own photos). */
@@ -410,8 +416,10 @@ function baseHeroPool(d: SiteData): StockEntry[] {
   const seed = stockSeedOf(d);
   const cat = landscapeCategory(d);
   const fallback: StockCategory[] = cat === "landscape-coast" || cat === "landscape-mountain" ? [] : ["landscape-village", "landscape-plain", "landscape-hills"];
-  const pool = [...ordered(seed, cat), ...fallback.filter((c) => c !== cat).flatMap((c) => ordered(seed, c))];
-  return pool.length ? pool : ordered(seed, "landscape-village");
+  // Brief hero-kopar-szikla-vis (2026-12-01): a landscape the barren-hero rule refused (StockEntry.heroBarren) never opens.
+  const fit = (es: StockEntry[]): StockEntry[] => es.filter((e) => !e.heroBarren);
+  const pool = fit([...ordered(seed, cat), ...fallback.filter((c) => c !== cat).flatMap((c) => ordered(seed, c))]);
+  return pool.length ? pool : fit(ordered(seed, "landscape-village"));
 }
 
 /**

@@ -27,7 +27,7 @@
 
 import { readFile } from "node:fs/promises";
 import { db } from "../src/db/client.js";
-import { gateBacklogOver, markDeadPhotoPlans, markWeakHeroPlans, REFRESH_MAX_GATE_BACKLOG, refreshStaleQueue, regateStaleQueue, replanUnfitQueue, syncNoEmailHolds } from "../src/generator/mockRefresh.js";
+import { gateBacklogOver, markBarrenHeroPlans, markDeadPhotoPlans, markWeakHeroPlans, REFRESH_MAX_GATE_BACKLOG, refreshStaleQueue, regateStaleQueue, replanUnfitQueue, syncNoEmailHolds } from "../src/generator/mockRefresh.js";
 import {
   cancelDispatch,
   DISPATCH_HOME_COUNTRY,
@@ -148,6 +148,12 @@ async function main(): Promise<void> {
       {
         const w = await markWeakHeroPlans(Math.min(HERO_BAR_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted)));
         if (w.weak || w.looked) console.log(`nyitókép-mérce: ${JSON.stringify(w)}`);
+      }
+      // Bare rock / a mountain face over a town strip (brief hero-kopar-szikla-vis, 12-01: Vis, Makarska): a waiting plan that
+      // opens on such a town picture or library landscape is marked once, the refresh below takes the next one. Up to a minute.
+      {
+        const b = await markBarrenHeroPlans(Math.min(HERO_BAR_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted)));
+        if (b.barren || b.looked) console.log(`kopár-szikla hős: ${JSON.stringify(b)}`);
       }
       // 0171 (brief 2026-12-01): a lead that told us its unit count / sent its own photos in its reply gets its plan
       // re-rendered with them (same link) — before the stock refresh, these are answers a person waits for. Up to 2 min.
