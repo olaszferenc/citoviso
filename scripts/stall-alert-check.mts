@@ -353,9 +353,12 @@ const down = {
 };
 // The streak's alert key is per Budapest DAY and this case walks T0 … T0 + 5 h: from the real clock
 // it crossed midnight between 20:00 and 21:00 Budapest and the „once a day” check went red for
-// every land (2026-11-30). Anchored at 10:00 UTC of a day not after now: never crosses midnight.
-const T0 = new Date(Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth(), NOW.getUTCDate(), 10));
-if (T0 > NOW) T0.setUTCDate(T0.getUTCDate() - 1);
+// every land (2026-11-30). It must also stay on NOW's Budapest day: the earlier cases already
+// claimed today's once-a-day keys (the API-key alert) — a T0 on yesterday (the 10:00 UTC anchor of
+// 2026-11-30, before 10:00 UTC) re-fired them and went red every morning (2026-12-01).
+// So: NOW, or 7 h earlier from 18:00 Budapest on — the same day, and T0 + 5 h before midnight.
+const BP_HOUR = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", hour: "2-digit", hourCycle: "h23" }).format(NOW));
+const T0 = BP_HOUR >= 18 ? new Date(NOW.getTime() - 7 * 3600_000) : new Date(NOW.getTime());
 let verdict: typeof down | { ok: true; problems: string[]; facts: string[] } = down;
 const deps3 = { ...deps, registrarReady: async () => verdict };
 await S.runStallWatch(T0, deps3);
