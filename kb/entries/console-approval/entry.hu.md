@@ -40,6 +40,9 @@ lista felül áll, alatta a kiválasztott lead.
   így a terv alján is egy koppintással döntesz. A sorban álló jelvény a lead honlapját mutatja:
   **„Van honlap”**, **„Elavult honlap”** vagy **„Nincs honlap”**. Ha a leadnek van talált honlapja, a
   jelvényre koppintva új lapon megnyílik, így a döntés előtt megnézheted, mit váltana ki az ajánlat.
+- **Telefonon** a lap a döntési sorral kezdődik, alatta rögtön az 1. terv tölti ki a képernyőt, így
+  görgetés nélkül döntesz. A **„Mehet”** után magától a következő lead nyílik. A lead adatai, a lista és a
+  szűrők a terv alatt vannak.
 - **A megkeresés szövege** (alapból összecsukva, a címére kattintva nyílik le): a levél tárgya és
   bekezdései, szerkeszthetően. Ha átírsz valamit, nyomd meg a **„Mentés”** gombot, mielőtt a
   **„Mehet”**-re koppintasz — a „Mehet” a szöveget nem menti el. Üresen hagyott mező = a gépi szöveg megy; ha már elmentettél saját szöveget, a **„Vissza a gépi szövegre”** gomb visszaállítja. Ha a mentés nem sikerül, piros

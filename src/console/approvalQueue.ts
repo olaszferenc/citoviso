@@ -462,6 +462,10 @@ a.aq-site:hover{box-shadow:inset 0 0 0 1px currentColor}
 .aq-msg small{display:block;text-align:right;font-size:.74rem;color:var(--citui-muted);margin-top:4px}
 .aq-note{font-size:.78rem;color:var(--citui-muted);margin-top:8px;line-height:1.45}
 @container (max-width:900px){.aq{grid-template-columns:1fr}.aq-list{max-height:320px;position:static}.aq-ns{grid-template-columns:1fr}.aq-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.aq-steps div:nth-child(3){border-left:0}.aq-frame{height:70vh;min-height:480px}}
+/* Owner 2026-12-01 „telefonon … ne kelljen állandóan görgetgetnem”: on a phone the page opens with the decision
+   row and right under it the first plan, filling the screen; the lead's details, the list and the page intro follow below. */
+@media (max-width:900px){.aq-page{display:flex;flex-direction:column}.aq-page>.aq{order:-1}}
+@container (max-width:900px){.aq-main{order:-1;display:flex;flex-direction:column}.aq-main>.aq-bar{order:-3;margin-top:0;padding:8px 10px}.aq-main>.aq-tabs{order:-2}.aq-main>.aq-view{order:-1;margin-bottom:10px}.aq-bar form{flex:1 1 0}.aq-bar .aq-btn{width:100%;padding:12px 10px}.aq-bar .aq-site{flex:1 1 100%;justify-content:center}.aq-frame{min-height:320px}}
 </style>`;
 
 /** Plan switch + width switch of the preview, and the list filters (client-side; the counts move with them). */
@@ -489,7 +493,17 @@ const SCRIPT = `<script>
   // The sticky „Mehet” row sits just below the console's sticky top menu, measured live (it wraps taller on phones).
   var topBar=document.querySelector('.con-top'), aqBar=document.querySelector('.aq-bar');
   function barTop(){ if(topBar && aqBar) aqBar.style.top=topBar.offsetHeight+'px'; }
-  barTop(); window.addEventListener('resize',barTop);
+  // On a phone the plan fills the rest of the screen under the decision row, so nothing needs scrolling to decide.
+  function fitFrame(){
+    if(!fr || !page) return;
+    if(page.offsetWidth>900){ fr.style.height=''; return; }
+    var top=fr.getBoundingClientRect().top+window.scrollY;
+    var bn=document.querySelector('.con-bnav'), below=bn && bn.offsetHeight ? bn.offsetHeight : 0;
+    fr.style.height=Math.max(320, window.innerHeight-top-below-8)+'px';
+  }
+  function layoutAll(){ barTop(); fitFrame(); }
+  layoutAll(); window.addEventListener('resize',layoutAll); window.addEventListener('load',layoutAll);
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(layoutAll);
   function going(){ if(page) page.classList.add('aq-going'); }
   document.querySelectorAll('.aq-act form').forEach(function(f){
     f.addEventListener('submit',function(){
