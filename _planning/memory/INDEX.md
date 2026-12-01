@@ -6,6 +6,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [2026-12-01_ujrakuldes_hurok_zarva.md](2026-12-01_ujrakuldes_hurok_zarva.md) — 2026-12-01 — Újraküldés-hurok zárva: egy lead, egy nap, egy hideg levél (citb9715c2c)
 - [2026-12-01_uj-terv-lead-sajat-adataival.md](2026-12-01_uj-terv-lead-sajat-adataival.md) — 2026-12-01 — Elakadt Poe-javaslat jelzése + új terv a lead saját egységszámával / képeivel
 - [2026-12-01_terv-elso-kepernyo-retegek.md](2026-12-01_terv-elso-kepernyo-retegek.md) — 2026-12-01 — A terv első képernyője szabad („Réteg: B”)
 - [2026-12-01_maps-galeria-lap-kapu.md](2026-12-01_maps-galeria-lap-kapu.md) — 2026-12-01 — Maps-galéria: a jóváhagyó lap csak lezárt galériával, keret-alj, szívverés (cit5e3262eb)

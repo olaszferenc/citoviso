@@ -2544,6 +2544,29 @@ export interface OutreachSendVariantTable {
   sent_at: Timestamp;
 }
 
+/**
+ * 0172: every cold letter that left, kept for good (the prospect's e-mail stamp is lifted when a letter did not
+ * arrive; this row stays). The one-letter-a-day guard, the one-resend rule and the DSN pairing read it
+ * (outreach/coldMailLog.ts).
+ */
+export interface ColdMailLogTable {
+  id: Generated<string>;
+  lead_id: string;
+  prospect_id: string;
+  /** recipientKey() of the address the letter went to. */
+  address_key: string;
+  /** The outgoing Message-ID (<…@…>); NULL until the send returns, and on backfilled rows. */
+  message_id: string | null;
+  /** Sent after an earlier letter of the same lead (a resend). */
+  resend: Generated<boolean>;
+  /** Defaults to now(); a plain Date / string on insert (the send claim's `now`). */
+  sent_at: ColumnType<Date, Date | string | undefined, Date | string>;
+  /** The permanent DSN that answered this letter (one DSN counts once). */
+  bounced_at: Timestamp | null;
+  bounce_status: string | null;
+  source: Generated<"send" | "backfill">;
+}
+
 /** 0143: one fetch of the cold letter's hero image (mail open without a pixel); no raw UA / IP. */
 export interface EmailOpenTable {
   id: Generated<string>;
@@ -2622,6 +2645,7 @@ export interface Database {
   fix_letter: FixLetterTable;
   outreach_variant: OutreachVariantTable;
   outreach_send_variant: OutreachSendVariantTable;
+  cold_mail_log: ColdMailLogTable;
   email_open: EmailOpenTable;
   subscription: SubscriptionTable;
   dunning_event: DunningEventTable;

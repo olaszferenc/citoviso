@@ -10,12 +10,12 @@
 // the contacted gate excepted for this row) with the prospect's recipient set to it. Without one,
 // the sent row says so in its note; nothing is guessed.
 import { db } from "../db/client.js";
-import { sql } from "kysely";
-import { recipientKey, recipientKeySql } from "../email/address.js";
+import { recipientKey } from "../email/address.js";
 import { isValidEmail, leadEmails, stripEmailLabel } from "../email/leadEmails.js";
 import { typoFixedAddress } from "../email/typoDomain.js";
 import { RESEND_NOTE_PREFIX, requeueResend } from "./autoDispatch.js";
 import type { Bounce } from "../replies/bounce.js";
+import { bounceLetter, bouncedAddressesOf, leadResendUsed, lettersForBounce, markLetterBounced, type BounceMatch } from "./coldMailLog.js";
 
 export const BOUNCE_NOTE_PREFIX = "VISSZAPATTANT";
 /**
@@ -153,22 +153,21 @@ export async function applySenderBlocks(blocks: readonly Bounce[], now: Date = n
   for (const b of blocks) {
     const key = recipientKey(b.address);
     if (!key) continue;
-    const ps = await db
-      .selectFrom("prospect")
-      .select(["id", "lead_id"])
-      .where("email_sent_at", "is not", null)
-      .where("email_sent_at", "<=", b.at)
-      .where("email_sent_at", ">=", new Date(b.at.getTime() - SENDER_BLOCK_MATCH_MS))
-      .where(sql<boolean>`${recipientKeySql("contact_email")} = ${key}`)
-      .execute();
-    for (const p of ps) {
-      if (done.has(p.lead_id)) continue;
-      done.add(p.lead_id);
-      const why = b.blockKind === "listing" ? `a címzett szervere feketelistán látja a küldő IP-t (${b.status})` : `a küldő szolgáltató spamnek minősítette (${b.status})`;
-      const r = await requeueResend(p.lead_id, "gép", `nem kézbesült: ${why}; ${b.address}`);
-      if (r.ok) requeued++;
-      else refused++;
+    // 2026-12-01: the DSN answers ITS OWN letter (coldMailLog.bounceLetter), once.
+    const letter = await claimBouncedLetter(b);
+    if (!letter) {
+      refused++;
+      continue;
     }
+    if (done.has(letter.leadId)) continue;
+    done.add(letter.leadId);
+    const why = b.blockKind === "listing" ? `a címzett szervere feketelistán látja a küldő IP-t (${b.status})` : `a küldő szolgáltató spamnek minősítette (${b.status})`;
+    // ONE resend per lead: when it was already used, the letter is taken back for good (held), not re-queued.
+    const r = (await leadResendUsed(letter.leadId))
+      ? await requeueResend(letter.leadId, "gép", why, { holdNote: finalHoldNote(why, b.address) })
+      : await requeueResend(letter.leadId, "gép", `nem kézbesült: ${why}; ${b.address}`);
+    if (r.ok) requeued++;
+    else refused++;
   }
 
   const freshFilters = filters.filter((b) => now.getTime() - b.at.getTime() <= SENDER_BLOCK_SWITCH_FRESH_MS);
@@ -261,7 +260,19 @@ export async function resendNotDelivered(prospectId: string, failed: string, why
   if (!p?.sentAt) return "refused";
   const row = await db.selectFrom("outreach_dispatch").select(["id", "status", "note"]).where("lead_id", "=", p.leadId).executeTakeFirst();
   if (!row || row.status !== "sent" || row.note?.startsWith(RESEND_NOTE_PREFIX)) return "refused";
-  const to = correctedAddress(failed, p.raw as Parameters<typeof leadEmails>[0], alsoFailed);
+  // ONE resend per lead (coordinator 2026-12-01, Nyugi-lak: .hu and .com both bounced and each was the
+  // other's „corrected” address — 131 letters): once the lead had its resend, the next failure is final.
+  if (await leadResendUsed(p.leadId)) {
+    const r = await requeueResend(p.leadId, "gép", why, { holdNote: finalHoldNote(why, failed) });
+    if (!r.ok) {
+      console.log(`[bounce-resend] ${p.leadId}: nem vesszük vissza — ${r.reason}`);
+      return "refused";
+    }
+    return "no-address";
+  }
+  // Every address of the lead that ever bounced is out, not only this batch's.
+  const everFailed = new Set([...alsoFailed, ...(await bouncedAddressesOf(p.leadId))]);
+  const to = correctedAddress(failed, p.raw as Parameters<typeof leadEmails>[0], everFailed);
   if (!to) {
     const r = await requeueResend(p.leadId, "gép", why, {
       holdNote: `${BOUNCE_NOTE_PREFIX} (${why}; ${failed}) — nem kézbesült, nem számít kiküldöttnek; a leadnek nincs másik használható e-mail-címe`,
@@ -294,21 +305,41 @@ export async function applyBounces(bounces: readonly Bounce[]): Promise<ResendOu
   for (const b of recipientBounces) {
     const key = recipientKey(b.address);
     if (!key) continue;
-    const ps = await db
-      .selectFrom("prospect")
-      .select(["id", "contact_email", "email_sent_at"])
-      .where("email_sent_at", "is not", null)
-      .where("email_sent_at", "<=", b.at)
-      // the DSN answers a letter of the last hours — never a much older one to the same address (a 14-day re-read)
-      .where("email_sent_at", ">=", new Date(b.at.getTime() - SENDER_BLOCK_MATCH_MS))
-      .where(sql<boolean>`${recipientKeySql("contact_email")} = ${key}`)
-      .execute();
-    for (const p of ps) {
-      const o = await resendNotDelivered(p.id, p.contact_email!, `visszapattant ${b.status}`, failedKeys);
-      if (o === "resent") resent++;
-      else if (o === "no-address") noAddress++;
-      else refused++;
+    // 2026-12-01: the DSN answers ITS OWN letter — by Message-ID, else the latest letter to the address of the
+    // last hours (never a much older one: a 14-day re-read) — and only while it is the lead's latest letter.
+    const letter = await claimBouncedLetter(b);
+    if (!letter) {
+      refused++;
+      continue;
     }
+    const p = await db.selectFrom("prospect").select(["id", "email_sent_at"]).where("id", "=", letter.prospectId).executeTakeFirst();
+    if (!p?.email_sent_at) {
+      refused++;
+      continue;
+    }
+    const o = await resendNotDelivered(p.id, b.address, `visszapattant ${b.status}`, failedKeys);
+    if (o === "resent") resent++;
+    else if (o === "no-address") noAddress++;
+    else refused++;
   }
   return { resent, noAddress, refused, ...(senderBlock ? { senderBlock } : {}) };
+}
+
+/** The held note of a letter whose one resend was already used: final „not delivered”. */
+export function finalHoldNote(why: string, address: string): string {
+  return `${BOUNCE_NOTE_PREFIX} (${why}; ${address}) — VÉGLEG nem kézbesült: a lead egyszeri újraküldése már elment, több levél nem megy; nem számít kiküldöttnek`;
+}
+
+/**
+ * The cold letter this DSN answers, stamped as bounced (one DSN counts once), or null: no such letter, its
+ * bounce already handled, or the lead was written to since (an old address's failure says nothing about a
+ * later letter that may well have arrived).
+ */
+async function claimBouncedLetter(b: Bounce): Promise<Extract<BounceMatch, { kind: "letter" }>["letter"] | null> {
+  const m = bounceLetter(await lettersForBounce(b), b);
+  if (m.kind !== "letter") {
+    if (m.kind === "superseded") console.log(`[bounce-resend] ${b.address} (${b.status}): a leadnek azóta későbbi levele ment — ez a DSN nem érinti`); // i18n-exempt: operátori napló
+    return null;
+  }
+  return (await markLetterBounced(m.letter.id, b.at, b.status)) ? m.letter : null;
 }

@@ -16,6 +16,7 @@
 // Pacing: ONE lead per tick (the timer fires every few minutes), a daily cap from the
 // `outreach_auto` setting, and the master switch in the same setting (off by default).
 
+import { DISPATCH_DAY_FREE_SQL, leadResendUsed } from "./coldMailLog.js";
 import { dispatchDeliveredSql, dispatchUndeliveredSql } from "./delivered.js";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -240,6 +241,10 @@ export async function requeueResend(
   if (!row) return { ok: false, reason: "nincs a kiküldési sorban" };
   if (row.status !== "sent") return { ok: false, reason: `a sor állapota ${row.status}, nem 'sent'` };
   if (row.note?.startsWith(RESEND_NOTE_PREFIX)) return { ok: false, reason: "már újraküldésre jelölve" };
+  // ONE resend per lead (coordinator 2026-12-01): the dispatch note is overwritten by the send, so the log
+  // (coldMailLog.ts, never lifted) says whether the lead already had it. Taking the letter back (holdNote) stays
+  // allowed — a failed resend is final „not delivered”, held.
+  if (!opts.holdNote && (await leadResendUsed(leadId))) return { ok: false, reason: "a lead egyszeri újraküldése már elment" };
   const p = await db
     .selectFrom("prospect")
     .select(["id", "email_sent_at", "sms_sent_at", "mms_sent_at", "sent_at", "unsubscribed_at", "status"])
@@ -583,6 +588,9 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
       .where(sql<boolean>`exists (select 1 from mock_artifact a where a.id = outreach_dispatch.artifact_id and ${MOCK_OWNER_APPROVED_SQL})`)
       // 0155: only the site classes the lead's country row picks (dispatch_sites).
       .where(DISPATCH_SITE_OK)
+      // 2026-12-01 (Nyugi-lak, 131 letters): a lead / address that got a cold letter within 24 hours stays queued,
+      // untouched, until the day has passed — the send's own guard (sendBatch) would refuse it and alert.
+      .where(DISPATCH_DAY_FREE_SQL)
       // ADR-0498: an approved test lead (the owner's own walk, to his own address) goes on the next tick, ahead of
       // the real queue — it takes no real lead's place in the day's cap, only one tick's turn.
       .orderBy(sql`(not exists (select 1 from lead tl where tl.id = outreach_dispatch.lead_id and ltrim(tl.name) like '[TESZT]%'))`)
@@ -672,6 +680,11 @@ async function dispatchOne(
 ): Promise<{ status: "sent" | "held" | "skipped"; note: string; prospectId?: string }> {
   // A RESEND row (requeueResend) is contacted by definition — its own lost letter is why it is
   // here — so only the twin half of the gate applies; everything downstream runs unchanged.
+  // ONE resend per lead (coordinator 2026-12-01): a queued resend row whose lead already had its resend (or two
+  // letters) is final „not delivered” — held, never sent again.
+  if (opts.resend && (await leadResendUsed(leadId))) {
+    return { status: "held", note: "VISSZAPATTANT — VÉGLEG nem kézbesült: a lead egyszeri újraküldése már elment, több levél nem megy; nem számít kiküldöttnek" };
+  }
   const contacted = await alreadyContacted(leadId, { ignoreOwnStamps: opts.resend === true });
   // A twin (another lead on the same contact got the outreach) is held: a person decides.
   if (contacted) return { status: contacted.twin ? "held" : "skipped", note: contacted.reason };

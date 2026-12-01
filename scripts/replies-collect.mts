@@ -128,7 +128,7 @@ interface IngestReply {
   mailboxes?: string[];
 }
 
-async function post(body: { items: Item[]; checked: string[]; answered?: { key: string; at: string }[]; samplesMark?: string | null; bounces?: { address: string; status: string; at: string; diagnostic: string | null }[] }): Promise<IngestReply> {
+async function post(body: { items: Item[]; checked: string[]; answered?: { key: string; at: string }[]; samplesMark?: string | null; bounces?: { address: string; status: string; at: string; diagnostic: string | null; messageId?: string | null }[] }): Promise<IngestReply> {
   if (DRY) {
     console.log(JSON.stringify(body, null, 2));
     return { accepted: body.items.map((i) => i.key), dropped: 0, answered: 0, needsSuggestion: [], needsTranslation: [], sentSamples: null, bounceRule: BOUNCE_RULE, replyRule: REPLY_RULE };
@@ -607,7 +607,7 @@ async function collectEmail(creds: ImapCreds, stateName: string, coldLane = fals
     const daemon = bHeads
       .filter((h) => /^(mailer-daemon|postmaster)@/i.test(parseMail(Buffer.concat([h.literals[0] ?? Buffer.alloc(0), Buffer.from("\r\n")])).from.address ?? ""))
       .map((h) => h.uid);
-    const bounces: { address: string; status: string; at: string; diagnostic: string | null }[] = [];
+    const bounces: { address: string; status: string; at: string; diagnostic: string | null; messageId?: string | null }[] = [];
     let heldBlocks = 0;
     for (const f of daemon.length ? await imap.uidFetch(daemon, "(UID INTERNALDATE BODY.PEEK[])") : []) {
       const at = parseInternalDate(f.internalDate) ?? new Date();
@@ -615,7 +615,7 @@ async function collectEmail(creds: ImapCreds, stateName: string, coldLane = fals
       // A sender block in the PLATFORM mailbox is neither the address's failure nor the cold lane's signal.
       if (b && b.senderBlock && !coldLane) console.log(`[replies-email] ${stateName}: feladó-oldali elutasítás (${b.status}) ${b.address} — nem a cím hibája, nem küldjük be`);
       else if (b && b.senderBlock && serverRule < BOUNCE_RULE) heldBlocks++;
-      else if (b) bounces.push({ address: b.address, status: b.status, at: b.at.toISOString(), diagnostic: b.diagnostic });
+      else if (b) bounces.push({ address: b.address, status: b.status, at: b.at.toISOString(), diagnostic: b.diagnostic, messageId: b.messageId ?? null });
     }
     if (heldBlocks) console.log(`[replies-email] ${stateName}: ${heldBlocks} feladó-oldali spam-elutasítás visszatartva — a szerver még nem ismeri a szabályt (deploy után újraolvassuk)`);
     // In batches: the ingest reads at most 500 per call, and a re-read of 14 days must not lose the newest.

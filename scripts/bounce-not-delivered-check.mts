@@ -53,8 +53,11 @@ console.log("② minden végleges visszapattanás visszaveszi a levelet");
   check("requeueResend: holdNote → status held, különben queued; a prospect email_sent_at mindkét esetben null",
     /opts\.holdNote\s*\?\s*\{ status: "held", note: opts\.holdNote/.test(ad) && /\.set\(\{ email_sent_at: null, \.\.\.\(onlyTouch \? \{ sent_at: null \} : \{\}\) \}\)/.test(ad));
   check("a napi számláló csak a 'sent' sort számolja (a visszavett nem)", /export async function sentToday\(\)[\s\S]{0,200}\.where\("status", "=", "sent"\)/.test(ad));
+  // 2026-12-01: the DSN is paired with its own letter in cold_mail_log (coldMailLog.bounceLetter) — Message-ID, else
+  // the address's letter of the last BOUNCE_MATCH_MS — and one DSN counts once (cold-once-check ③).
+  const cl = rd("../src/outreach/coldMailLog.ts");
   check("a DSN csak az utóbbi órák levelére illeszt (14 napos újraolvasás nem vesz vissza régi, kézbesült levelet)",
-    (br.match(/"email_sent_at", ">=", new Date\(b\.at\.getTime\(\) - SENDER_BLOCK_MATCH_MS\)/g) ?? []).length === 2);
+    (br.match(/await claimBouncedLetter\(b\)/g) ?? []).length === 2 && /b\.at\.getTime\(\) - l\.sentAt\.getTime\(\) <= BOUNCE_MATCH_MS/.test(cl) && /if \(hit\.bouncedAt\) return \{ kind: "already"/.test(cl));
 }
 
 console.log("③ feladó-tiltás: leállás + riasztás + vissza a sorba");
@@ -67,7 +70,7 @@ console.log("③ feladó-tiltás: leállás + riasztás + vissza a sorba");
   check("a régi (12 óránál idősebb) tiltás nem kapcsol le, a visszasorolás korhatár nélküli",
     /SENDER_BLOCK_SWITCH_FRESH_MS = 12 \* 3600_000/.test(br) && /const freshFilters = filters\.filter/.test(br));
   check("az érintett lead requeueResend-del vissza a sorba (queued, ÚJRAKÜLDÉS (nem kézbesült: …)) — mindkét esetben",
-    /await requeueResend\(p\.lead_id, "gép", `nem kézbesült: \$\{why\}; \$\{b\.address\}`\)/.test(br) && /for \(const b of blocks\)/.test(br));
+    /await requeueResend\(letter\.leadId, "gép", `nem kézbesült: \$\{why\}; \$\{b\.address\}`\)/.test(br) && /for \(const b of blocks\)/.test(br));
   check("a leállás oka: friss spam-ítélet AZONNAL, a feketelista csak a széles mintára",
     /const stopFor = freshFilters\.length \? "filter" : listingVerdict\?\.stop \? "listing" : null/.test(br));
   check("a riasztás megmondja az esetet (spam-ítélet / széles IP-lista / szűk IP-lista, ez utóbbi leállás nélkül, óránként egyszer)",

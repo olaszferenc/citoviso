@@ -34,6 +34,7 @@ import { markOwnViewLinks } from "../console/prospectPath.js";
 import { sql } from "kysely";
 import { LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWN_PHOTOS_OK_SQL, MOCK_TOWN_PICK_OK_SQL } from "./mockPhotoGate.js";
 import { recipientKey, recipientKeySql } from "../email/address.js";
+import { alertDayGuard, coldLettersFor, dayGuardReason, dropColdLetter, recordColdLetter, setLetterMessageId } from "./coldMailLog.js";
 import { db } from "../db/client.js";
 import { sharedContactBlocks } from "./sharedContactGate.js";
 import { DEFAULT_LANG } from "../i18n/lang.js";
@@ -863,6 +864,14 @@ export async function sendOutreachMail(
   const addressKey = recipientKey(p.contactEmail);
   const claimed = await db.transaction().execute(async (trx) => {
     await sql`select pg_advisory_xact_lock(hashtext(${addressKey}))`.execute(trx);
+    // ⛔⛔ ONE COLD LETTER A DAY (coordinator 2026-12-01, Nyugi-lak: 131 letters in 5 hours): the last point
+    // before sendMail. cold_mail_log is never lifted by the „not delivered” takeback, unlike email_sent_at,
+    // so a lead / an address that got a letter within 24 hours gets no second one by ANY path. Serialised per
+    // lead too (two addresses of one lead are two address locks). The owner's test lead is exempt.
+    await sql`select pg_advisory_xact_lock(hashtext(${`lead:${p.leadId}`}))`.execute(trx);
+    const letters = await coldLettersFor(p.leadId, addressKey, trx);
+    const dayBlock = testLead ? null : dayGuardReason(letters, p.leadId, addressKey, now);
+    if (dayBlock) return { won: false, reason: "day" as const, dayBlock };
     const already = await trx
       .selectFrom("prospect")
       .select("id")
@@ -894,8 +903,15 @@ export async function sendOutreachMail(
       .where("id", "=", prospectId)
       .where("email_sent_at", "is", null)
       .executeTakeFirst();
-    return { won: Boolean(r.numUpdatedRows), reason: "row" as const };
+    if (!r.numUpdatedRows) return { won: false, reason: "row" as const };
+    // The letter counts from here (coldMailLog.ts): a resend when the lead had a letter before.
+    const letterId = await recordColdLetter(trx, { leadId: p.leadId, prospectId, addressKey, resend: letters.some((l) => l.leadId === p.leadId), at: now });
+    return { won: true, reason: "row" as const, letterId };
   });
+  if (!claimed.won && claimed.reason === "day") {
+    await alertDayGuard({ leadId: p.leadId, leadName: p.leadName, address: p.contactEmail, reason: claimed.dayBlock ?? "" });
+    return { ...base, outcome: { kind: "skipped", reason: `napi egy-levél őr: ${claimed.dayBlock}` } }; // i18n-exempt: operátori ok
+  }
   if (!claimed.won) {
     return {
       ...base,
@@ -930,6 +946,7 @@ export async function sendOutreachMail(
 
   try {
     const result = await getEmailSender().send(msg);
+    if (claimed.letterId) await setLetterMessageId(claimed.letterId, result.id).catch((e) => console.error(`[cold-mail-log] Message-ID nem rögzült: ${(e as Error).message}`));
     // ADR-0286: the letter's percent binds — stamped once it is out, not at the first visit.
     // the correction letter names no price: no offer is bound by it
     if (!opts.fixLetter) await stampOutreachOffer(prospectId, draftOfferPercent(d.input));
@@ -940,6 +957,7 @@ export async function sendOutreachMail(
     // Send failed after the claim → best-effort revert so a later run retries: clear the
     // e-mail channel stamp, and only un-advance status if WE moved it to 'sent' (never touch a
     // further stage the buyer reached by viewing the link).
+    if (claimed.letterId) await dropColdLetter(claimed.letterId).catch(() => undefined);
     await db
       .updateTable("prospect")
       .set({ email_sent_at: null })

@@ -26,6 +26,12 @@ export interface Bounce {
    * using cbl.mailcore.net”) — one receiver's view of a shared IP, not a verdict on us.
    */
   readonly blockKind: SenderBlockKind | null;
+  /**
+   * The Message-ID of OUR letter the DSN returns (its text/rfc822-headers or message/rfc822 part), when given —
+   * never the DSN's own Message-ID. 2026-12-01: the server pairs the bounce with that very letter
+   * (outreach/coldMailLog.ts), so an old address's failure never marks a later, delivered letter.
+   */
+  readonly messageId?: string | null;
 }
 
 export type SenderBlockKind = "filter" | "listing";
@@ -69,5 +75,13 @@ export function parseBounce(raw: string, at: Date): Bounce | null {
   const diagRaw = /^Diagnostic-Code:[ \t]*(.*(?:\r?\n[ \t]+.*)*)/im.exec(raw)?.[1];
   const diagnostic = diagRaw ? diagRaw.replace(/\s+/g, " ").trim().slice(0, 300) || null : null;
   const blockKind = senderBlockKind(status, diagnostic);
-  return { address: rcpt.toLowerCase(), status, at, senderBlock: blockKind !== null, diagnostic, blockKind };
+  return { address: rcpt.toLowerCase(), status, at, senderBlock: blockKind !== null, diagnostic, blockKind, messageId: originalMessageId(raw) };
+}
+
+/** The returned original's Message-ID: the first one AFTER the returned-headers part starts, or null. */
+export function originalMessageId(raw: string): string | null {
+  const part = /^Content-Type:\s*(?:text\/rfc822-headers|message\/rfc822)\b/im.exec(raw);
+  if (!part) return null;
+  const m = /^Message-ID:[ \t]*(?:\r?\n[ \t]+)?(<[^<>\s]+@[^<>\s]+>)/im.exec(raw.slice(part.index + part[0].length));
+  return m ? m[1]!.slice(0, 300) : null;
 }

@@ -167,6 +167,8 @@ const EXCEPTIONS: Readonly<Record<string, string>> = {
   // ugyanaz a fajta belső üzemi levél, a címzett az app_setting.alert_email (a TULAJ),
   // vevőhöz vagy vendéghez ez a szöveg soha nem jut el.
   "src/outreach/ownCopyDigest.ts": "a tulaj belső másolat-összesítője a hideg levelekről (2026-11-30) — a címzett a tulaj (EMAIL_BCC), nem vevő",
+  // 2026-12-01 (ADR-XXXX): the one-letter-a-day guard's house alert and the operator notes / reasons of the cold-letter log.
+  "src/outreach/coldMailLog.ts": "operátori napló, kiküldési-sor jegyzet és ház-riasztás (napi egy-levél őr) — a címzett az operátor, a leadhez nem kerül",
   "src/console/houseAlert.ts": "belső tulaj-riasztás (időzítő / foglalási levél / webhook hiba) — a címzett az operátor, nem vevő",
   "src/console/paymentAlert.ts": "belső tulaj-riasztás (sikeres fizetés, ADR-0414) — a címzett az operátor, nem vevő",
   "src/billing/invoiceMirror.ts": "belső bizonylat-tükör (invoice → accounting_document, ADR-0414) — megjegyzés-szövege a konzol könyvelési sora, nem vevő-szöveg",
