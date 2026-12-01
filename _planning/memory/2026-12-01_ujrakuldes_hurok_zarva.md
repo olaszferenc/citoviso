@@ -1,6 +1,6 @@
 # 2026-12-01 — Újraküldés-hurok zárva: egy lead, egy nap, egy hideg levél (citb9715c2c)
 
-Brief: `~/rc-briefs/ujrakuldes-hurok-20261201.md` (koordinátor cit96bd8170). Döntés: ADR-XXXX (egy-lead-egy-nap…).
+Brief: `~/rc-briefs/ujrakuldes-hurok-20261201.md` (koordinátor cit96bd8170). Döntés: ADR-0532 (egy-lead-egy-nap…).
 
 ## Ok (élesen olvasva)
 - Nyugi-lak: a .hu ÉS a .com is 5.1.1. A .com DSN után a `correctedAddress` a lead másik címét (.hu) adta „javított címnek”

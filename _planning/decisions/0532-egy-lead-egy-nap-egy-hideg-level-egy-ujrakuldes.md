@@ -1,4 +1,4 @@
-## ADR-XXXX — Egy lead, egy nap, egy hideg levél; egy újraküldés; a DSN a saját levelére
+## ADR-0532 — Egy lead, egy nap, egy hideg levél; egy újraküldés; a DSN a saját levelére
 
 **Dátum:** 2026-12-01 · **Döntött:** koordinátor (cit96bd8170), brief `~/rc-briefs/ujrakuldes-hurok-20261201.md` ·
 **Kiegészíti:** ADR-0526 (napi keret, újraküldés elöl), a 2026-11-30-i „nem kézbesült = nem kiküldött” szabály
