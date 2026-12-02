@@ -26,12 +26,14 @@ import { sql } from "kysely";
 import { db } from "../src/db/client.js";
 import { CHAIN_WAIT_NOTES } from "../src/outreach/mockQaReview.js";
 import { isTestLeadName } from "../src/outreach/ownerTestPhone.js";
+import { FREEMAIL } from "../src/scraper/contactLedger.js";
 import {
   evidenceLeadFromRaw,
   findContactEvidence,
   httpFetcher,
   NAMED_MAILBOX_RULE,
   normEmail,
+  ownWebsite,
   RETRY_HOURS,
   type ContactEvidence,
   type Searcher,
@@ -43,6 +45,15 @@ const backfill = process.argv.includes("--backfill");
 const li = process.argv.indexOf("--limit");
 const LIMIT = li > 0 ? Number(process.argv[li + 1]) : Number(process.env.CONTACT_EVIDENCE_LIMIT ?? 40);
 const SEARCHES = Number(process.env.CONTACT_EVIDENCE_SEARCHES ?? 4);
+/**
+ * After this many looks at the same address without evidence the lead is HANDED BACK to the contact
+ * station's supply (futószalag rule 2, coordinator 2026-12-02 night): raw.contactEvidenceTried.handback
+ * = { at, reason, email }. The retry pass skips it (prod 2026-12-02: 40 retries a run verified 0–2 — the
+ * same search over the same address); cit97b73b2b's discoverer (scripts/contact-discover-run.mts) looks
+ * for ANOTHER address of the lodging, and a new address is judged by pass 1 at once. Never a final note:
+ * a new address, or a rule change (staleNamed), brings the lead back.
+ */
+const HANDBACK_AFTER = Number(process.env.CONTACT_EVIDENCE_HANDBACK_AFTER ?? 2);
 /** Pass 1's time budget: the unit's TimeoutStartSec is 900 s, pass 2 needs the rest. */
 const BACKFILL_SECS = Number(process.env.CONTACT_EVIDENCE_BACKFILL_SECS ?? 600);
 
@@ -64,6 +75,20 @@ interface Row {
   lat: number | null;
   lng: number | null;
   raw: Record<string, unknown>;
+}
+
+/** Why no evidence was found — for the supply's discoverer and the operator (Hungarian). */
+function handbackReason(lead: ReturnType<typeof evidenceLeadFromRaw>, searched: boolean): string {
+  const domain = lead.email.slice(lead.email.lastIndexOf("@") + 1);
+  const free = FREEMAIL.test(`@${domain}`);
+  const site = ownWebsite(lead.website);
+  const parts = [
+    `kontakt nem igazolt ${HANDBACK_AFTER} nézés után`,
+    free ? "ingyenes postafiók a szállás neve nélkül" : "saját domain, amit sem a honlap, sem a domain neve nem köt a szálláshoz",
+    site ? "a saját honlapon nem szerepel" : "nincs saját honlap (portál vagy semmi)",
+    searched ? "a nyílt weben sem található" : "webes keresés még nem volt",
+  ];
+  return parts.join("; ");
 }
 
 async function main(): Promise<void> {
@@ -93,6 +118,7 @@ async function main(): Promise<void> {
         await sql<Row>`select * from (${waiting}) w
           where coalesce(w.raw->'contactEvidenceTried'->>'email', '') = lower(btrim(w.raw->>'email'))
             and not ${staleNamed('w')}
+            and coalesce(w.raw->'contactEvidenceTried'->'handback'->>'email', '') <> lower(btrim(w.raw->>'email'))
             and ((w.raw->'contactEvidenceTried'->>'at')::timestamptz < now() - make_interval(hours => ${RETRY_HOURS})
                  or (${searchOn} and coalesce((w.raw->'contactEvidenceTried'->>'searched')::boolean, false) = false))
           order by (w.raw->'contactEvidenceTried'->>'at') asc
@@ -102,11 +128,14 @@ async function main(): Promise<void> {
   const fetchPage = httpFetcher();
   let searchesLeft = 0;
   let found = 0;
+  let handedBack = 0;
   let next = 0;
   const one = async (r: Row): Promise<void> => {
     const lead = evidenceLeadFromRaw(r.name, r.lat, r.lng, r.raw);
     const email = normEmail(lead.email);
-    const tried = r.raw.contactEvidenceTried as { email?: string; searched?: boolean } | undefined;
+    const tried = r.raw.contactEvidenceTried as
+      | { email?: string; searched?: boolean; looks?: number; handback?: { at: string; reason: string; email: string } }
+      | undefined;
     const searchedBefore = normEmail(tried?.email) === email && !!tried?.searched;
     // The open web once per address: a search that found nothing will not find it tomorrow either.
     let searched = false;
@@ -138,7 +167,24 @@ async function main(): Promise<void> {
           .execute();
       });
     } else {
-      const t = { email, at: new Date().toISOString(), searched: searched || searchedBefore, rule: NAMED_MAILBOX_RULE };
+      const nowIso = new Date().toISOString();
+      const sameAddress = normEmail(tried?.email) === email;
+      const looks = (sameAddress ? (tried?.looks ?? 1) : 0) + 1;
+      const keptHandback = sameAddress && normEmail(tried?.handback?.email) === email ? tried!.handback : undefined;
+      const handback =
+        keptHandback ??
+        (looks >= HANDBACK_AFTER
+          ? { at: nowIso, email, reason: handbackReason(lead, searched || searchedBefore) }
+          : undefined);
+      const t = {
+        email,
+        at: nowIso,
+        searched: searched || searchedBefore,
+        rule: NAMED_MAILBOX_RULE,
+        looks,
+        ...(handback ? { handback } : {}),
+      };
+      if (handback && !keptHandback) handedBack++;
       const old = r.raw.contactEvidence as { email?: string; kind?: string } | undefined;
       const takeBack = !!old && normEmail(old.email) === email;
       await db.transaction().execute(async (trx) => {
@@ -177,6 +223,7 @@ async function main(): Promise<void> {
   searchesLeft = searchOn ? SEARCHES : 0;
   for (const r of due) await one(r);
   console.log(`[contact-evidence] ismétlés: ${due.length} lead, ${found - found1} igazolt${dry ? " (dry: írás nélkül)" : ""}`);
+  console.log(`[contact-evidence] visszaküldve az utánpótlásnak (handback): ${handedBack}`);
   await db.destroy();
 }
 

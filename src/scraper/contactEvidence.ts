@@ -30,7 +30,7 @@ import { foldWord, lexList, allCountryLexicons } from "../countryLexicon.js";
 import { FREEMAIL, freemailRe } from "./contactLedger.js";
 import { foreignMailboxReason } from "./foreignMailbox.js";
 import { isBotWallUrl, isPortalHost, isPortalMailDomain } from "./qualify.js";
-import { haversineKm, placeKey } from "./settlementGazetteer.js";
+import { haversineKm, placeKey, settlementByKey } from "./settlementGazetteer.js";
 import type { ContactCandidate } from "./types.js";
 
 /** ② A portal page is the same lodging's when its point lies this close to the lead's pin. */
@@ -91,7 +91,16 @@ export interface EvidenceLead {
   readonly portalProfiles?: readonly PortalProfileLike[];
   readonly listings?: readonly { readonly url: string; readonly title?: string }[];
   readonly contactEvidence?: ContactEvidence | null;
+  /**
+   * The lead's own source object — the OSM object or the Maps card the lead was found as (raw.sources[0]:
+   * osm, google_places, magellan) — and the address THAT object carried (raw.scrapedContact.email).
+   */
+  readonly sourceKind?: string | null;
+  readonly sourceEmail?: string | null;
 }
+
+/** Source objects that ARE the lodging at its place: an address they carry is the lodging's own (① maps). */
+const OWN_SOURCE_OBJECTS = new Set(["osm", "google_places", "magellan"]);
 
 export const normEmail = (e: string | null | undefined): string => (e ?? "").trim().toLowerCase();
 
@@ -298,6 +307,11 @@ export function storedEvidence(lead: EvidenceLead, now: Date): ContactEvidence |
   // Apartmanok”) — that is also the lead's website is its own, even while that site does not load.
   const domain = e.slice(e.lastIndexOf("@") + 1);
   const label = domain.split(".")[0] ?? "";
+  // ① The lead's own OSM object / Maps card carries this very address (coordinator 2026-12-02 night;
+  //    prod: 365 HU OSM leads carried their address on the object, 361 of them unverified).
+  if (lead.sourceKind && OWN_SOURCE_OBJECTS.has(lead.sourceKind) && normEmail(lead.sourceEmail) === e) {
+    return { email: e, kind: "maps", at };
+  }
   if (ownSite && !FREEMAIL.test(`@${domain}`) && siteOf(domain) === ownSite && namesTheLodging(label, lead.name, lead.city) && hasLodgingWord(label)) {
     return { email: e, kind: "own_domain", url: own!, at };
   }
@@ -318,6 +332,62 @@ export function storedEvidence(lead: EvidenceLead, now: Date): ContactEvidence |
   }
   return null;
 }
+
+/**
+ * Does a mail domain's own label name THIS lodging — a word of its name (4+ letters, not a lodging or
+ * room-type word, not an everyday name word, not its town; a given name counts here, the domain is a
+ * registered name), or its whole name written together? egreskert.hu ← „Egres Kert Vendégház”,
+ * majorkatiszafured.hu ← „Majorka”; not ohb.hu, sztgnet.hu (an ISP's mail), not szoboszlo.com
+ * for „Apartman szoboszló” (the town).
+ */
+export function domainNamesLodging(
+  domain: string,
+  lead: { readonly name: string; readonly city?: string | null; readonly country?: string | null },
+  givenNameEnough = true,
+  everydayWhenNoOther = false,
+): boolean {
+  if (isStreetName(lead.name)) return false;
+  const site = siteOf(domain.toLowerCase());
+  const label = placeKey(site.split(".")[0] ?? "");
+  if (label.length < 4) return false;
+  const cityKey = lead.city ? placeKey(lead.city) : "";
+  const types = nameTypeWordSet();
+  const common = commonNameWordSet();
+  const bare = lead.name.split(/\s+[-–—|]\s+/)[0] ?? lead.name;
+  const words = foldWord(bare)
+    .split(/[^a-z0-9]+/)
+    .map(placeKey)
+    .filter((w) => w.length >= 4 && !types.has(w) && !common.has(w) && !cityKey.includes(w) && !/^[0-9]+$/.test(w))
+    // A settlement's name is no lodging's mark in a domain: cerovacke-spilje.hr is the Cerovac caves' site, not
+    // „Sobe-rooms-zimmer Cerovac”'s (prod 2026-12-02 measurement).
+    .filter((w) => !isSettlementWord(w, lead.country));
+  const given = givenNameSet();
+  if (words.some((w) => label.includes(w) && (givenNameEnough || !given.has(w)))) return true;
+  const joined = words.join("");
+  if (joined.length >= 6 && label.includes(joined)) return true;
+  // A name of everyday words only („Central Lodge” ← centralvendeghaz.hu): every such word in the label,
+  // only where a page read must still confirm the lodging and its town.
+  if (!everydayWhenNoOther || words.length > 0) return false;
+  const everyday = [
+    ...new Set(
+      foldWord(bare)
+        .split(/[^a-z0-9]+/)
+        .map(placeKey)
+        .filter((w) => w.length >= 4 && common.has(w) && !cityKey.includes(w)),
+    ),
+  ];
+  return everyday.length > 0 && everyday.every((w) => label.includes(w));
+}
+
+/** Is this word a settlement's name in the lead's country (or, the country unknown, in any with a lexicon)? */
+function isSettlementWord(w: string, country: string | null | undefined): boolean {
+  const own = (country ?? "").trim().toUpperCase();
+  const isos = own ? [own] : allCountryLexicons().map((l) => l.iso2);
+  return isos.some((iso) => !!settlementByKey(iso, w));
+}
+
+/** A fetched page with this little text is a script shell or a frame set: it vouches for nothing either way. */
+const THIN_PAGE_CHARS = 40;
 
 /** Does a text carry a lodging word (5+ letters — „haz” would match any „házhoz”)? */
 export function hasLodgingWord(text: string): boolean {
@@ -516,6 +586,43 @@ export async function findContactEvidence(
       //    its town (the address itself is shown as an image or behind a form there).
       if (lodgingNamed && townNamed && mailboxNamesLodging(e, lead)) return { email: e, kind: "named_site", url: base.href, at };
     }
+    // ① SAME DOMAIN (coordinator 2026-12-02 night: „a domain gyökér-egyezése is legyen bizonyíték”):
+    //    the address is on the own website's domain. A page with real text vouches when it speaks of
+    //    the lead's town or of lodging (a car dealer's molnar.hu does neither); a page that does not
+    //    load, or is a script shell, leaves it to the domain's name — it must name the lodging.
+    if (base) {
+      const domain = e.slice(e.lastIndexOf("@") + 1);
+      if (!FREEMAIL.test(`@${domain}`) && siteOf(domain) === siteOf(base.hostname.replace(/^www\./, ""))) {
+        const thin = !home || homeText.trim().length < THIN_PAGE_CHARS;
+        if (thin ? domainNamesLodging(domain, lead) : townNamed || hasLodgingWord(homeText)) {
+          return { email: e, kind: "own_domain", url: base.href, at };
+        }
+      }
+    }
+  }
+
+  // ① THE ADDRESS'S OWN DOMAIN AS THE SITE: when the stored website is a portal / missing / another
+  //    site, the address's own domain may be the lodging's site (recepcio@centralvendeghaz.hu, the
+  //    website a booking page). Read only for a domain that names the lodging (not an ISP's mail:
+  //    ohb.hu, sztgnet.hu …), and it vouches only when its home names the lodging AND the lead's town
+  //    (bfnp.hu is a national park's). A bare given name in the domain is not enough here: annagrandhotel.hu
+//    is not „Anna Vendégház”'s.
+  {
+    const domain = e.slice(e.lastIndexOf("@") + 1);
+    const mailSite = siteOf(domain);
+    const ownKey = own ? siteOf(hostOf(own)) : "";
+    if (!FREEMAIL.test(`@${domain}`) && !freemailRe(lead.country).test(`@${domain}`) && mailSite !== ownKey && domainNamesLodging(domain, lead, false, true)) {
+      for (const url of [`https://${mailSite}/`, `https://www.${mailSite}/`, `http://${mailSite}/`]) {
+        if (!ownWebsite(url)) break;
+        const page = await fetchPage(url);
+        if (!page) continue;
+        const text = pageText(page);
+        if (namesTheLodging(text, lead.name, lead.city, true) && namesTheTown(text, lead.city)) {
+          return { email: e, kind: "own_domain", url, at };
+        }
+        break;
+      }
+    }
   }
 
   // ② the same lodging's portal pages: matched profiles (name + place), then listings whose page
@@ -576,6 +683,11 @@ export function evidenceLeadFromRaw(name: string, lat: number | null, lng: numbe
     contacts: arr(raw.contacts),
     portalProfiles: arr(raw.portalProfiles),
     listings: arr(raw.listings),
+    sourceKind: Array.isArray(raw.sources) && typeof raw.sources[0] === "string" ? (raw.sources[0] as string) : null,
+    sourceEmail:
+      raw.scrapedContact && typeof raw.scrapedContact === "object"
+        ? (((raw.scrapedContact as Record<string, unknown>).email as string | null) ?? null)
+        : null,
   };
 }
 

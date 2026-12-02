@@ -46,6 +46,8 @@ import {
   hasContactEvidence,
   storedEvidence,
   ownWebsite,
+  domainNamesLodging,
+  evidenceLeadFromRaw,
   type EvidenceLead,
   type Fetcher,
   type Searcher,
@@ -211,6 +213,51 @@ if (!foreignMailboxReason("block@agneza-mail.hr", { name: "Vila Agneza", city: "
 if (ownWebsite(wall)) fails.push("a botvédelmi oldal saját honlapnak számít");
 if (storedEvidence({ name: "Vila Agneza Rogoznica", email: "vilaagnezarogoznica@gmail.com", city: "Rogoznica", country: "HR", contacts: [{ kind: "email", value: "vilaagnezarogoznica@gmail.com", source: "places", sourceUrl: wall, accepted: true }] }, now)) fails.push("a botvédelmi oldalról vett cím bizonyíték lett");
 
+// 4e. Domain and source-object evidence (coordinator 2026-12-02 night, prod: of 389 unproven waiting leads,
+//     19 had the own website's domain, 71 an own domain no one read; 441 leads carried their address on
+//     their own OSM object / Maps card).
+//   · same domain, the page does not load → the domain's name must name the lodging;
+const eg = "https://www.egreskert.hu/";
+if ((await findContactEvidence({ name: "Egres Kert Vendégház", email: "info@egreskert.hu", city: "Balinka", country: "HU", website: eg }, noPages, null, now))?.kind !== "own_domain") {
+  fails.push("a honlap domainjén álló cím (egreskert.hu) nem igazolt, ha a honlap nem tölt be");
+}
+const sz = "https://www.szoboszlo.com/";
+if (await findContactEvidence({ name: "Apartman szoboszló", email: "anita@szoboszlo.com", city: "Hajdúszoboszló", country: "HU", website: sz }, noPages, null, now)) {
+  fails.push("a település nevét viselő domain (szoboszlo.com) betöltés nélkül igazolt");
+}
+//   · same domain, a real page that speaks of lodging → own_domain (the town need not be named);
+const hb = "http://www.hostels.hu/";
+if ((await findContactEvidence({ name: "Hostel Bánki", email: "info@hostels.hu", city: "Budapest", country: "HU", website: hb }, pages({ [hb]: "<h1>Hostels in Budapest</h1> Olcsó szállás, hostel szobák, foglalás online, reggeli" }), null, now))?.kind !== "own_domain") {
+  fails.push("a honlap domainjén álló cím a szállásról szóló honlap mellett nem igazolt");
+}
+//   · the address's own domain read as the site: names the lodging AND the town → own_domain;
+const cv = "https://centralvendeghaz.hu/";
+const central = { name: "Central Lodge Székesfehérvár", email: "recepcio@centralvendeghaz.hu", city: "Székesfehérvár", country: "HU", website: "https://www.booking.com/hotel/hu/central-lodge.html" };
+if ((await findContactEvidence(central, pages({ [cv]: "<h1>Central Lodge</h1> Vendégház Székesfehérvár belvárosában" }), null, now))?.kind !== "own_domain") {
+  fails.push("a cím saját domainje (centralvendeghaz.hu), ami a szállást és a települést megnevezi, nem igazolt");
+}
+if (await findContactEvidence({ ...central, city: "Győr" }, pages({ [cv]: "<h1>Central Lodge</h1> Vendégház Székesfehérvár belvárosában" }), null, now)) {
+  fails.push("a cím domainje a település megnevezése nélkül is igazolt");
+}
+//   · not: an ISP's mail domain, a national park's, a bare given name (annagrandhotel.hu for „Anna Vendégház”);
+const visited: string[] = [];
+const spy: Fetcher = async (u) => { visited.push(u); return "<h1>Dublin Fogadó</h1> Szentgotthárd szállás"; };
+if (await findContactEvidence({ name: "Dublin Fogadó", email: "dublinhotel@sztgnet.hu", city: "Szentgotthárd", country: "HU" }, spy, null, now)) fails.push("az internetszolgáltató levelezőjén (sztgnet.hu) álló cím igazolt");
+if (visited.some((u) => u.includes("sztgnet"))) fails.push("a szolgáltatói levelező domainjét (sztgnet.hu) honlapként olvasta");
+const ag = "https://annagrandhotel.hu/";
+if (await findContactEvidence({ name: "Anna Vendégház", email: "reservation@annagrandhotel.hu", city: "Balatonfüred", country: "HU" }, pages({ [ag]: "<h1>Anna Grand Hotel</h1> Balatonfüred, szálloda" }), null, now)) {
+  fails.push("a csupasz keresztnevet viselő domain (annagrandhotel.hu) az „Anna Vendégház” címe lett");
+}
+if (!domainNamesLodging("majorkatiszafured.hu", { name: "Majorka - Two-Bedroom Apartment", city: "Tiszafüred" })) fails.push("a majorkatiszafured.hu nem viseli a „Majorka” nevet");
+if (domainNamesLodging("ohb.hu", { name: "Sporthotel 2002 Kft.", city: "Zalakaros" })) fails.push("az ohb.hu a szállás nevét viseli");
+if (domainNamesLodging("cerovacke-spilje.hr", { name: "Sobe-rooms-zimmer Cerovac", city: "Gračac", country: "HR" })) fails.push("a település nevét viselő domain (cerovacke-spilje.hr, a barlangok oldala) a szállás nevét viseli");
+//   · the lead's own OSM object / Maps card carried this very address → maps; another address → nothing.
+const osmLead = { name: "Napsugár Vendégház", email: "napsugar.kati@gmail.com", city: "Tihany", country: "HU", sourceKind: "osm", sourceEmail: "Napsugar.Kati@gmail.com " };
+if (storedEvidence(osmLead, now)?.kind !== "maps") fails.push("a lead saját OSM-objektumán álló cím nem igazolt");
+if (storedEvidence({ ...osmLead, email: "masik@gmail.com" }, now)) fails.push("a saját OSM-objektum egy MÁSIK címet is igazolt");
+if (storedEvidence({ ...osmLead, sourceKind: "inbound_request" }, now)) fails.push("nem forrás-objektumról (inbound_request) jött cím igazolt");
+if (evidenceLeadFromRaw("x", null, null, { email: "a@b.hu", sources: ["osm"], scrapedContact: { email: "a@b.hu" } }).sourceEmail !== "a@b.hu") fails.push("az evidenceLeadFromRaw nem adja át a forrás-objektum címét");
+
 // 4b. Not looked at = not held.
 if (contactUnproven({ email: "a@gmail.com", evidenceEmail: null, triedEmail: null })) fails.push("a még nem nézett lead kiesik a lapról (12-02: így lett 0 a lap)");
 if (contactUnproven({ email: "uj@gmail.com", evidenceEmail: null, triedEmail: "regi@gmail.com" })) fails.push("a megváltozott, még nem nézett cím kiesik a lapról");
@@ -238,13 +285,23 @@ if (
 }
 const runner = src("scripts/contact-evidence-run.mts");
 if (!/jsonb_set\(raw, '\{contactEvidence\}'/.test(runner) || !/findContactEvidence\(/.test(runner)) fails.push("a futtató nem írja a bizonyítékot");
+// Hand-back (futószalag rule 2): after HANDBACK_AFTER looks the lead goes to the supply with the address it
+// is about, and the retry pass skips it; a new address (pass 1) or a rule change brings it back.
+if (
+  !/HANDBACK_AFTER/.test(runner) ||
+  !/handback\?: \{ at: string; reason: string; email: string \}/.test(runner) ||
+  !/\{ at: nowIso, email, reason: handbackReason\(/.test(runner) ||
+  !/coalesce\(w\.raw->'contactEvidenceTried'->'handback'->>'email', ''\) <> lower\(btrim\(w\.raw->>'email'\)\)/.test(runner)
+) {
+  fails.push("a futtató nem küldi vissza az utánpótlásnak a sokadszor sikertelen leadet, vagy az újrapróba nem hagyja ki");
+}
 // The backfill pass: every never-looked-at lead, with no count limit.
 const pass1 = runner.slice(runner.indexOf("// Pass 1: never looked at"), runner.indexOf("// Pass 2: looked at"));
 if (!/contactEvidenceTried'->>'email', ''\) <> lower/.test(pass1) || /limit \$\{/.test(pass1)) fails.push("a futtató első köre nem az összes még nem nézett lead (backfill)");
 // A name-bearing mailbox judged by an older rule is judged again, and taken back when it no longer holds.
 if (!/staleNamed\('w'\)/.test(pass1) || !/raw - 'contactEvidence'/.test(runner)) fails.push("a futtató nem értékeli újra (és nem vonja vissza) a régi szabállyal mentett névviselő bizonyítékot");
 // …and a look without evidence by an older rule is looked at again (rule 3 loosened rule 2): the look carries its rule.
-if (!/contactEvidenceTried'->>'rule'/.test(runner) || !/rule: NAMED_MAILBOX_RULE \}/.test(runner)) fails.push("a régebbi szabállyal sikertelenül megnézett leadet a futtató nem nézi újra");
+if (!/contactEvidenceTried'->>'rule'/.test(runner) || !/rule: NAMED_MAILBOX_RULE[,\s}]/.test(runner)) fails.push("a régebbi szabállyal sikertelenül megnézett leadet a futtató nem nézi újra");
 if (namedMailboxEvidence({ name: "Pimpó Vendégház", email: "pimpovendeghaz@gmail.com", city: "Baj", country: "HU" }, now.toISOString())?.rule !== NAMED_MAILBOX_RULE) fails.push("a névviselő bizonyíték nem viseli a szabály változatát");
 if (!/"citoviso-contact-evidence\.timer": \{ "target": "prod" \}/.test(src("deploy/systemd/targets.json"))) fails.push("az időzítő nincs élesre jelölve (targets.json)");
 if (!/scripts\/contact-evidence-run\.mts/.test(src("deploy/systemd/citoviso-contact-evidence.service"))) fails.push("az egység nem a futtatót indítja");
