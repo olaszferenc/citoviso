@@ -1,5 +1,5 @@
 // GUARD: a lead reaches the owner's approval page only with POSITIVE evidence that its e-mail is THIS
-// lodging's, at THIS place (ADR-XXXX, coordinator 2026-12-02 — the owner's direction after a day of
+// lodging's, at THIS place (ADR-0539, coordinator 2026-12-02 — the owner's direction after a day of
 // per-report deny rules: Kocsér, Igar, Nemesbük, Várvölgy, Ecséd, Klára).
 // Run: npx tsx scripts/contact-evidence-check.mts   (no DB, no network: fake pages + source reading)
 //

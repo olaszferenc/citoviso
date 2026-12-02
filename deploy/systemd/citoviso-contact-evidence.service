@@ -1,10 +1,10 @@
 [Unit]
-# Pozitív kontakt-bizonyíték (ADR-XXXX, koordinátor 2026-12-02): a jóváhagyó lapra csak az a lead
+# Pozitív kontakt-bizonyíték (ADR-0539, koordinátor 2026-12-02): a jóváhagyó lapra csak az a lead
 # kerül, amelynek a címéről igazolt, hogy EHHEZ a szálláshoz tartozik, EZEN a helyen (saját honlap /
 # Maps, ugyanannak a szállásnak a portál-adatlapja, a nevét viselő cím a település oldalán). Ez az
 # egység keres bizonyítékot a még nem igazolt leadekre; amit talál, a leadre írja, és a lead magától
 # felkerül a lapra. Levelet nem küld.
-Description=Citoviso kontakt-bizonyíték keresése a jóváhagyásra váró leadekre (ADR-XXXX)
+Description=Citoviso kontakt-bizonyíték keresése a jóváhagyásra váró leadekre (ADR-0539)
 After=network-online.target
 Wants=network-online.target
 OnFailure=citoviso-alert@%n.service

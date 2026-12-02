@@ -1,4 +1,4 @@
-# 2026-12-02 — Pozitív kontakt-bizonyíték a jóváhagyó lapon (ADR-XXXX)
+# 2026-12-02 — Pozitív kontakt-bizonyíték a jóváhagyó lapon (ADR-0539)
 
 - **Kérés:** a koordinátor (`cit96bd8170`) a tulaj irányváltása nyomán kérte, hogy a tiltólisták helyett pozitív bizonyíték döntsön.
 - **Elvégezve:**

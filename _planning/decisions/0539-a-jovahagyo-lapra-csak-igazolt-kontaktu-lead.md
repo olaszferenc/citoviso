@@ -1,4 +1,4 @@
-## ADR-XXXX — A jóváhagyó lapra csak igazolt kontaktú lead kerül (pozitív bizonyíték a tiltólisták helyett)
+## ADR-0539 — A jóváhagyó lapra csak igazolt kontaktú lead kerül (pozitív bizonyíték a tiltólisták helyett)
 
 - **Dátum:** 2026-12-02
 - **Státusz:** elfogadva. A koordinátor (`cit96bd8170`) kérte a tulaj irányváltása nyomán („betelt a jelzésenkénti foltozással”); végrehajtó SUB: `cit74042cf5`.

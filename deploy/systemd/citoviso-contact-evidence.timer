@@ -1,5 +1,5 @@
 [Unit]
-Description=Citoviso kontakt-bizonyíték keresése, 20 percenként (ADR-XXXX)
+Description=Citoviso kontakt-bizonyíték keresése, 20 percenként (ADR-0539)
 
 [Timer]
 # Körönként legfeljebb CONTACT_EVIDENCE_LIMIT lead (alap 40) és CONTACT_EVIDENCE_SEARCHES webes

@@ -156,7 +156,7 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
     ...rows.rows.filter(
       (r) =>
         isTestLeadName(r.name) ||
-        // ADR-XXXX (coordinator 2026-12-02, the owner's direction): POSITIVE evidence that the address is
+        // ADR-0539 (coordinator 2026-12-02, the owner's direction): POSITIVE evidence that the address is
         // THIS lodging's, at THIS place (contactEvidence.ts) — no evidence = „kontakt nem igazolt”, not
         // offered; scripts/contact-evidence-run.mts keeps looking and a found source releases the lead.
         // The house's own fixtures on reserved test domains (RFC 2606/6761, undeliverable by definition) need none.
