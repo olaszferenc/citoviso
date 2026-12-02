@@ -38,7 +38,9 @@ A lap legfelső sora **azt** mondja meg, amit tudni akarsz. **Három** válasza 
    így a **Duplikátumok** lapon, és a küldés feloldódik; ha nem, javítsd a lead
    elérhetőségét. Ha a cím sok szálláson szerepel, az egy közvetítő vagy iroda címe —
    azt a lead saját elérhetőségére kell cserélni. Akkor is megáll, ha a cím nem a szállásé
-   (foglaló- vagy hirdetési portál, tourinform, panaszkezelő, adatvédelmi vagy minta-cím).
+   (foglaló- vagy hirdetési portál, tourinform, panaszkezelő, adatvédelmi vagy minta-cím, illetve önkormányzati
+   vagy állami hivatal címe). Akkor is, ha a lead neve csak egy település neve, vagy a városa messze esik a
+   térképi pontjától.
 
 Ez a sor ugyanazt futtatja le, amit a küldés-gomb — tehát amit itt olvasol, azt fogja a
 gomb is tenni.

@@ -169,7 +169,9 @@ van kapcsolva (az a saját számlázási adatainkat írná ide); a biztos védel
 - az **e-mail-címek** mindegyike érvényes cím legyen, és ugyanaz a postafiók csak egyszer
   szerepelhet (a kis- és nagybetű, valamint a `+` utáni címke nem számít). Nem menthető olyan cím,
   amely nem a szállás saját postafiókja: foglaló- vagy hirdetési portál címe, tourinform, no-reply,
-  panaszkezelő, adatvédelmi, visszaélés-bejelentő vagy minta-cím — ilyenkor a piros sávban
+  panaszkezelő, adatvédelmi, visszaélés-bejelentő vagy minta-cím, vagy egy hivatal címe (önkormányzat,
+  polgármesteri hivatal, jegyző, állami hivatal, a település saját domainje; ha a szállást a település
+  üzemelteti, a szállás saját postafiókja a település domainjén elfogadható, pl. kulcsoshaz@morahalom.hu) — ilyenkor a piros sávban
   „Nem menthető: …” áll. Keresd meg a szállás saját címét, vagy hagyd üresen a mezőt, mert a levél
   a portálhoz menne, nem a szállásadóhoz.
 
