@@ -1,6 +1,6 @@
 # Az ismétlődő stock alap hős kivezetve és szórva; sok település közös képe nem nyit — 2026-12-02
 
-SUB `cit1d37b0be`, koordinátor `cit96bd8170`. Döntés: ADR-XXXX (`_planning/decisions/XXXX-ismetlodo-stock-hos-kivezetve-kozos-kep-nem-nyit.md`).
+SUB `cit1d37b0be`, koordinátor `cit96bd8170`. Döntés: ADR-0541 (`_planning/decisions/XXXX-ismetlodo-stock-hos-kivezetve-kozos-kep-nem-nyit.md`).
 
 ## Kiváltó ok
 A tulaj a jóváhagyó lapon:

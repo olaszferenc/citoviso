@@ -88,7 +88,7 @@ export function stockLibrary(): readonly StockEntry[] {
 }
 
 /**
- * Is this LANDSCAPE file still in the library (12-02, ADR-XXXX: a landscape taken out of the manifest opens no page any more —
+ * Is this LANDSCAPE file still in the library (12-02, ADR-0541: a landscape taken out of the manifest opens no page any more —
  * the page that shows it is re-rendered with the next one)? Any other URL, or no library on disk: true (no claim).
  */
 export function stockLibraryHas(url: string | undefined | null): boolean {
@@ -421,7 +421,7 @@ function adriaticSide(lat: number, lon: number): boolean {
   return lat < 44.9 || (lon < 15.1 && lat < 45.6);
 }
 
-/** A landscape kind needs this many usable pictures to stand alone for the base hero (ADR-XXXX). */
+/** A landscape kind needs this many usable pictures to stand alone for the base hero (ADR-0541). */
 export const BASE_HERO_SPREAD_MIN = 4;
 /** The entries in the lead's own deterministic order (a seeded shuffle, the same lead → the same order). */
 function spreadBy(seed: string, es: StockEntry[]): StockEntry[] {
@@ -442,7 +442,7 @@ function baseHeroPool(d: SiteData): StockEntry[] {
   const fit = (es: StockEntry[]): StockEntry[] => es.filter((e) => !e.heroBarren);
   const own = fit(ordered(seed, cat));
   const rest = fit(fallback.filter((c) => c !== cat).flatMap((c) => ordered(seed, c)));
-  // 12-02 (owner, ADR-XXXX — ~40 % of the base-hero pages opened on two village pictures: after the barren rule the village
+  // 12-02 (owner, ADR-0541 — ~40 % of the base-hero pages opened on two village pictures: after the barren rule the village
   // pool held two, and every lead took the first of its own kind): a kind with fewer than BASE_HERO_SPREAD_MIN usable
   // landscapes is spread over its fallback kinds too, in the lead's own order — no one picture opens every page of a kind.
   const pool = own.length >= BASE_HERO_SPREAD_MIN || !rest.length ? [...own, ...rest] : spreadBy(seed, [...own, ...rest]);

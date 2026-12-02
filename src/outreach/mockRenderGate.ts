@@ -204,7 +204,7 @@ async function townPopulationOf(country: string | undefined, city: string | unde
   return r?.p != null && Number.isFinite(n) && n > 0 ? { population: n } : null;
 }
 
-/** A town hero that is a hero in SHARED_HERO_TOWNS or more towns' sets (owner 12-02, ADR-XXXX): url → why. */
+/** A town hero that is a hero in SHARED_HERO_TOWNS or more towns' sets (owner 12-02, ADR-0541): url → why. */
 async function sharedHeroRefusal(p: { url?: string; pageUrl?: string } | undefined): Promise<Record<string, string>> {
   if (typeof p?.url !== "string") return {};
   const n = await townsSharingHero(p.pageUrl);
@@ -895,7 +895,7 @@ export async function auditMockFile(
       // picture — „MINTA”-marked on the cover and moving (the still-hero rule above). Unmarked → never.
       const heroSlot = slots.find((sl) => sl.u === heroUrl && (sl.mod === "header#top" || sl.y < 10 || sl.cover));
       if (!heroSlot?.sample) findings.push({ code: "stock", detail: `jelöletlen mintakép a nyitóképen („MINTA” nélkül): ${fileOf(heroUrl)}`, url: heroUrl });
-      // 12-02 (owner, ADR-XXXX): a library landscape taken OUT of the library (the two that opened ~40 % of the base-hero pages
+      // 12-02 (owner, ADR-0541): a library landscape taken OUT of the library (the two that opened ~40 % of the base-hero pages
       // — a forest hillside, a thatched farmhouse with a sweep well) opens no page any more; the re-render takes the next one
       else if (!stockLibraryHas(heroUrl)) findings.push({ code: "stock", detail: `kivezetett tartalék tájkép a nyitókép (a készlet már nem tartalmazza): ${fileOf(heroUrl)}`, url: heroUrl });
       else if (heroBytes) {

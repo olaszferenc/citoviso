@@ -330,7 +330,7 @@ export async function markWeakHeroPlans(budgetMs: number, limit = HERO_BAR_BATCH
 export const BARREN_BATCH = 40;
 /** The hero-view rule's version on the waiting plans: 2 = + the scene flaws, the cable, the portrait strip, the library
  *  settlement, the city rule, the base hero after the bar (ADR-0534, 12-01). */
-// 3 (owner 12-02, ADR-XXXX): a town hero shared by SHARED_HERO_TOWNS+ towns' sets, and a base hero the library no longer holds
+// 3 (owner 12-02, ADR-0541): a town hero shared by SHARED_HERO_TOWNS+ towns' sets, and a base hero the library no longer holds
 export const BARREN_RULES = 3;
 
 /** A town picture's bytes at a CLIP-sized width (Commons: the 960 px thumbnail of the page's 1280 / 1920 px file). */
@@ -419,7 +419,7 @@ export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH
     let town = false;
     if (r.town) {
       const key = `${r.town}|${r.fx ?? ""}|${r.fy ?? ""}|${r.tier ?? ""}|${r.style ?? ""}`;
-      // ONE PICTURE, MANY TOWNS (owner 12-02, ADR-XXXX): a hero of SHARED_HERO_TOWNS+ towns' sets stands for none of them
+      // ONE PICTURE, MANY TOWNS (owner 12-02, ADR-0541): a hero of SHARED_HERO_TOWNS+ towns' sets stands for none of them
       const shared = await townsSharingHero(r.townPage ?? undefined);
       if (shared >= SHARED_HERO_TOWNS) memo.set(key, `${shared} különböző település közös nyitóképe — egyiknek sem jellemző`);
       if (!memo.has(key)) {
@@ -444,7 +444,7 @@ export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH
       const file = await baseHeroFileOf(r.path);
       if (!file) continue;
       why = barrenFiles.get(file) ?? null;
-      // 12-02 (owner, ADR-XXXX): a landscape taken out of the library (manifest „retired”) opens no page — re-rendered with the next
+      // 12-02 (owner, ADR-0541): a landscape taken out of the library (manifest „retired”) opens no page — re-rendered with the next
       if (!why && !libraryFiles.has(file)) why = "kivezetett tartalék tájkép (a készlet már nem tartalmazza)";
       // a CITY opens on a townscape, never on a library landscape (12-01, Split — the render gate's rule): the town is picked
       // again (the plan's town re-pick); with no townscape the gate holds the plan
@@ -743,7 +743,7 @@ export async function gateBacklogOver(cap: number): Promise<number> {
 /**
  * A row set aside for its OPENING PICTURE („FŐKÉP: …” — 12-02, the owner's „Vedd ki most azonnal élesről”: the rows whose base
  * hero was one of the two library pictures taken out were held by the coordinator with this note): the chain takes it on
- * again — the plan is marked, re-rendered with the next picture, and the gate decides (ADR-XXXX).
+ * again — the plan is marked, re-rendered with the next picture, and the gate decides (ADR-0541).
  */
 export const HERO_HOLD_PREFIX = "FŐKÉP:";
 const CHAIN_ROWS = (eb: any) =>

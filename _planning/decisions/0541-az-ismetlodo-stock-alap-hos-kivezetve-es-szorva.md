@@ -1,4 +1,4 @@
-## ADR-XXXX — Az ismétlődő stock alap hős kivezetve és szórva; sok település közös képe nem nyit; előbb a település
+## ADR-0541 — Az ismétlődő stock alap hős kivezetve és szórva; sok település közös képe nem nyit; előbb a település
 
 **Dátum:** 2026-12-02 · **Kérte:** a tulaj (12-02), koordinátor `cit96bd8170` · **Kapcsolódik:** ADR-0519 (alap hős), ADR-0533, ADR-0534
 
