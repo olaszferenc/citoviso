@@ -26,7 +26,6 @@ import { classifyPhotoUrl, ownHeroBarWhy, photoFocusX, photoKindAvailable } from
 import { barrenHeroWhy } from "../media/heroRegions.js";
 import { ownHeroWhy } from "../media/ownHeroFit.js";
 import { stockLibrary } from "../engine/stock.js";
-import { stockHeroesAtCap } from "../outreach/stockHeroShare.js";
 import { DEFAULT_MIN_OWN_PHOTOS, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { GALLERY_LATE_SQL } from "../outreach/galleryGate.js";
@@ -342,7 +341,7 @@ export const BARREN_BATCH = 40;
 /** The hero-view rule's version on the waiting plans: 2 = + the scene flaws, the cable, the portrait strip, the library
  *  settlement, the city rule, the base hero after the bar (ADR-0534, 12-01). */
 // 3 (owner 12-02, ADR-0541): a town hero shared by SHARED_HERO_TOWNS+ towns' sets, and a base hero the library no longer holds
-export const BARREN_RULES = 4;
+export const BARREN_RULES = 3;
 
 /** A town picture's bytes at a CLIP-sized width (Commons: the 960 px thumbnail of the page's 1280 / 1920 px file). */
 async function heroBytesOf(url: string): Promise<Buffer | null> {
@@ -388,7 +387,6 @@ export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH
     .select([
       "a.id as id",
       "a.path as path",
-      "a.lead_id as lead",
       sql<string | null>`a.inputs->'siteData'->'townPhoto'->>'url'`.as("town"),
       sql<string | null>`a.inputs->'siteData'->'townPhoto'->>'pageUrl'`.as("townPage"),
       sql<string | null>`a.inputs->'siteData'->'townPhoto'->>'focusX'`.as("fx"),
@@ -458,9 +456,6 @@ export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH
       why = barrenFiles.get(file) ?? null;
       // 12-02 (owner, ADR-0541): a landscape taken out of the library (manifest „retired”) opens no page — re-rendered with the next
       if (!why && !libraryFiles.has(file)) why = "kivezetett tartalék tájkép (a készlet már nem tartalmazza)";
-      // 12-02 (owner via the coordinator, ADR-0543): a landscape that opens STOCK_HERO_PLANS_MAX or more waiting plans opens
-      // none of them (outreach/stockHeroShare) — the re-render passes it to the pick as one to avoid
-      if (!why) why = (await stockHeroesAtCap(r.lead)).get(file) ?? null;
       // a CITY opens on a townscape, never on a library landscape (12-01, Split — the render gate's rule): the town is picked
       // again (the plan's town re-pick); with no townscape the gate holds the plan
       let pop = r.population != null ? Number(r.population) : 0;
@@ -823,10 +818,32 @@ export async function regateStaleQueue(
   budgetMs: number,
   limit = 40,
   opts: { readonly concurrency?: number } = {},
-): Promise<{ judged: number; held: number; released: number; relabeled: number; left: number; concurrency: number; ms: number; auditS?: number; cut?: boolean }> {
+): Promise<{ judged: number; held: number; released: number; relabeled: number; left: number; toJudge?: number; concurrency: number; ms: number; auditS?: number; cut?: boolean }> {
   const t0 = Date.now();
   if (!photoKindAvailable() || budgetMs <= 0) return { judged: 0, held: 0, released: 0, relabeled: 0, left: -1, concurrency: 0, ms: 0 };
-  const rows = await regateRows();
+  // 12-02 (coordinator, the owner's page empty — „az ítélet nélküli sorok előre, a drága lépések csak az ítélet után”):
+  // measured on prod 12-02 18:20–18:38: 12–19 verdicts a firing at concurrency 6 (an audit ~42 s) while the workers walked
+  // the page's already-judged rows in page order — each one a second-plan lookup, two verdict reads, the queue state and
+  // the chain check — before reaching the next plan with no verdict. One cheap pre-pass (the verdict reads only) puts the
+  // rows with a plan to judge first, in page order; the judged rows' note follow-up runs after them, in the same budget.
+  const all = await regateRows();
+  const pending: { r: (typeof all)[number]; alt: Awaited<ReturnType<typeof secondPlanOf>>; todo: boolean }[] = [];
+  // (16 rows at a time — the pool of database connections is shared with the dispatcher)
+  for (let i = 0; i < all.length; i += 16) {
+    pending.push(
+      ...(await Promise.all(
+        all.slice(i, i + 16).map(async (r) => {
+          if (!r.mainId) return { r, alt: null, todo: false };
+          const alt = await secondPlanOf(r.leadId, r.mainId).catch(() => null);
+          const todo = !(await currentVerdict(r.mainId)) || (alt ? !(await currentVerdict(alt.id)) : false);
+          return { r, alt, todo };
+        }),
+      )),
+    );
+  }
+  const altOf = new Map(pending.map((x) => [x.r.dispatchId, x.alt] as const));
+  const rows = [...pending.filter((x) => x.todo), ...pending.filter((x) => !x.todo)].map((x) => x.r);
+  const toJudge = pending.filter((x) => x.todo).length;
   // The budget counts from the step's START, the rows' query included (coordinator 11-27: the 10:38 UTC firing after the
   // deploy was killed by systemd at TimeoutStartSec=600 — the budget had started after the query, and a worker could still
   // begin a two-plan row at its end; the verdicts in flight were lost and the step's log line never came).
@@ -863,7 +880,7 @@ export async function regateStaleQueue(
   const room = () => Math.min(REGATE_ROOM_MAX_MS, Math.max(REGATE_RENDER_ROOM_MS, audits ? auditMs / audits : 0));
   const one = async (r: (typeof rows)[number]): Promise<void> => {
     if (!r.mainId || cut) return;
-    const alt = await secondPlanOf(r.leadId, r.mainId).catch(() => null);
+    const alt = altOf.has(r.dispatchId) ? altOf.get(r.dispatchId)! : await secondPlanOf(r.leadId, r.mainId).catch(() => null);
     const plans = [r.mainId, ...(alt ? [alt.id] : [])];
     const verdicts: (RenderGateResult | null)[] = [];
     for (const id of plans) {
@@ -941,7 +958,7 @@ export async function regateStaleQueue(
     (release as (() => void) | null)?.();
   }
   left += Math.max(0, rows.length - next);
-  return { judged, held, released, relabeled, left, concurrency, ms: Date.now() - t0, ...(audits ? { auditS: Math.round(auditMs / audits / 1000) } : {}), ...(cut ? { cut: true } : {}) };
+  return { judged, held, released, relabeled, left, toJudge, concurrency, ms: Date.now() - t0, ...(audits ? { auditS: Math.round(auditMs / audits / 1000) } : {}), ...(cut ? { cut: true } : {}) };
 }
 
 /**
@@ -961,7 +978,9 @@ export const REGATE_GRACE_MS = 15_000;
  */
 // cores − 2 (11-29: with the OCR worker pool — photoText.OCR_WORKERS — the audits no longer queue on one core; the box
 // idled at load 2–6 on 8 cores while 4 audits took ~170 s each). The memory floor below still cuts it.
-export const REGATE_CONCURRENCY_DEFAULT = Math.max(2, Math.min(8, os.cpus().length - 2));
+// 12-02: measured on prod (18:20–18:38) the step used ~1.5 of 8 cores at concurrency 6 (13.8 CPU-min in a 9-min firing,
+// 19.7 GB available) — the audits wait on the network and the OCR pool, not the CPU: one audit per core.
+export const REGATE_CONCURRENCY_DEFAULT = Math.max(2, Math.min(8, os.cpus().length));
 /** Below this much available memory (MB) one plan at a time — the dispatcher, the console and the scrapers come first. */
 export const REGATE_MIN_FREE_MB = 700;
 /** Each extra parallel audit needs about this much (MB): a context with two pages + its image buffers. */

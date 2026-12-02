@@ -440,7 +440,7 @@ function spreadBy(seed: string, es: StockEntry[]): StockEntry[] {
   return [...es].sort((a, b) => key(a) - key(b));
 }
 
-/** The base hero's landscape pool: the lead's own category first, then the general countryside — empty when the kind cannot spread. */
+/** The base hero's landscape pool: the lead's own category first, then the general countryside (none for a retired kind). */
 function baseHeroPool(d: SiteData): StockEntry[] {
   const seed = stockSeedOf(d);
   const cat = landscapeCategory(d);
@@ -454,14 +454,8 @@ function baseHeroPool(d: SiteData): StockEntry[] {
   // 12-02 (owner, ADR-0541 — ~40 % of the base-hero pages opened on two village pictures: after the barren rule the village
   // pool held two, and every lead took the first of its own kind): a kind with fewer than BASE_HERO_SPREAD_MIN usable
   // landscapes is spread over its fallback kinds too, in the lead's own order — no one picture opens every page of a kind.
-  // 12-02 (owner via the coordinator, ADR-0543 — every repeated stock hero off the page): a kind that cannot spread — fewer
-  // than BASE_HERO_SPREAD_MIN usable landscapes even with its fallback kinds — gives no base hero at all; such a lead with
-  // no town or region picture of its own stays off the owner's page (the render gate: no hero picture).
-  if (own.length + rest.length < BASE_HERO_SPREAD_MIN) return [];
-  const pool = own.length >= BASE_HERO_SPREAD_MIN ? [...own, ...rest] : spreadBy(seed, [...own, ...rest]);
-  // …and a landscape already opening the cap of waiting plans (outreach/stockHeroShare) is skipped: the next one, else none
-  const avoid = new Set(d.baseHeroAvoid ?? []);
-  return avoid.size ? pool.filter((e) => !avoid.has(e.file)) : pool;
+  const pool = own.length >= BASE_HERO_SPREAD_MIN || !rest.length ? [...own, ...rest] : spreadBy(seed, [...own, ...rest]);
+  return pool.length ? pool : fit(ordered(seed, "landscape-village"));
 }
 
 /**

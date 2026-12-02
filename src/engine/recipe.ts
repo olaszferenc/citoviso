@@ -461,11 +461,6 @@ export interface SiteData {
    */
   readonly ownHeroBelowBar?: boolean;
   /**
-   * Library landscapes the base hero may NOT take (owner 12-02, ADR-0543 — outreach/stockHeroShare: each already opens
-   * the cap of waiting plans). The generator fills it; the pick takes the next landscape of the kind, else none.
-   */
-  readonly baseHeroAvoid?: readonly string[];
-  /**
    * LOCAL gallery pictures of the town (beach, main square, sight, landscape — media/townPick.ts,
    * ADR-0479): free licence, credited like the town photo, shown in the MOCK's gallery after the own
    * photos and before the sample rooms. Persisted with the mock; never in `photos`, never a hero.

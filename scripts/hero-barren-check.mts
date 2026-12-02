@@ -119,16 +119,12 @@ check("a „FŐKÉP:” note-tal félretett sorokat a lánc újra felveszi", /HE
 check("létra: a kép nélküli várakozó tervek települése előbb válogatásra kerül", /kép nélküli várakozó tervek/.test(readFileSync("scripts/town-photo-gather.mts", "utf8")));
 {
   // the two pictures that opened ~40 % of the base-hero pages are out of the library; a thin kind spreads over its fallbacks
-  const { stockBaseHero, BASE_HERO_SPREAD_MIN } = await import("../src/engine/stock.js");
+  const { stockBaseHero } = await import("../src/engine/stock.js");
   const lib = (manifest.images ?? []).map((e) => e.file);
   check("készlet: a két ismétlődő alap hős (erdős domboldal, skanzen-tanya) kivezetve", !lib.some((f) => /cc812681ef6|c62a2dc45f6/.test(f)));
-  // 12-02 (owner via the coordinator, ADR-0543): every repeated stock hero off — the forest hill is a retired kind, a kind
-  // that cannot spread (< BASE_HERO_SPREAD_MIN usable, fallbacks included) gives no base hero, a spreading kind spreads
+  // 12-02 (owner via the coordinator, ADR-0543): the forest hill is a retired kind; a kind with enough pictures spreads
   const lead = (i: number, city: string, o: Record<string, unknown> = {}) => ({ name: `Teszt ${i}`, city, lang: "hu", photos: [], stockSeed: `lead-${i}`, place: { city, country: "HU" }, ...o }) as never;
   check("készlet: az erdős domb fajta kivezetve (egy képe sincs), a dombos lead más fajta képét sem kapja", !lib.some((f) => f.startsWith("landscape-hills/")) && stockBaseHero(lead(1, "Parád"), "x") === undefined && stockBaseHero(lead(2, "Felsőtárkány"), "x") === undefined);
-  const usable = (c: string) => (manifest.images ?? []).filter((e) => (e as { category?: string }).category === c && !(e as { heroBarren?: string }).heroBarren).length;
-  const village = Array.from({ length: 200 }, (_, i) => stockBaseHero(lead(i, `Falu${i}`), "x")).filter(Boolean).length;
-  check(`kevés kép: a falusi fajta tartalékkal együtt ${usable("landscape-village") + usable("landscape-plain")} használható képpel (< ${BASE_HERO_SPREAD_MIN}) nem ad alap hőst (mért: ${village} / 200)`, usable("landscape-village") + usable("landscape-plain") >= BASE_HERO_SPREAD_MIN || village === 0);
   const heroes = new Map<string, number>();
   for (let i = 0; i < 200; i++) {
     const h = stockBaseHero(lead(i, "Szántód"), "x");
@@ -136,13 +132,6 @@ check("létra: a kép nélküli várakozó tervek települése előbb válogatá
   }
   const top = Math.max(0, ...heroes.values());
   check(`alap hős szórása: 200 balatoni leadből egy kép legfeljebb 30 %-on (mért: ${top}, ${heroes.size} kép)`, heroes.size >= 4 && top <= 60);
-  const first = stockBaseHero(lead(7, "Szántód"), "x")!.url.replace(/^.*\/assets\/stock\//, "");
-  const next = stockBaseHero(lead(7, "Szántód", { baseHeroAvoid: [first] }), "x")?.url ?? "";
-  check("a várakozó tervek felső határán álló táj kimarad: a választó a következőt adja", Boolean(next) && !next.endsWith(first));
-  const share = readFileSync("src/outreach/stockHeroShare.ts", "utf8");
-  check(`ismétlődés: egy tájkép legfeljebb ${4} várakozó tervet nyit — választó, render-kapu, karbantartó`,
-    /STOCK_HERO_PLANS_MAX = 5;/.test(share) && /baseHeroAvoid: \[\.\.\.cap\.keys\(\)\]/.test(readFileSync("src/generator/generateEngine.ts", "utf8")) && /baseHeroFile: f/.test(readFileSync("src/generator/generateEngine.ts", "utf8"))
-      && /town\.stockCap\?\.\[stockLandscapeFile\(heroUrl\)/.test(gate) && /stockHeroesAtCap\(r\.lead\)/.test(ref) && /BARREN_RULES = 4;/.test(ref));
 }
 check("render-kapu: városnál nincs minta-táj, a minta-kép településsel bukik, színátmenet-nyitókép bukik", /town\.population >= CITY_POPULATION_MIN/.test(gate) && /\{ foreign: true \}/.test(gate) && /a nyitókép színátmenet/.test(gate));
 const curate = readFileSync("src/generator/photoCurate.ts", "utf8");

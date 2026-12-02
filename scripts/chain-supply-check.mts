@@ -87,7 +87,7 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   check("CHAIN_SUPPLY=off leállítja", !chainSupplyEnabled({ CHAIN_SUPPLY: "off" }) && chainSupplyEnabled({}));
   check("a párhuzamosság kevés szabad memórián 1", regateConcurrency({}, { freeMb: 100, availMb: REGATE_MIN_FREE_MB - 1 }) === 1);
   check("a párhuzamosság a szabad memóriához igazodik (egy mérés ~350 MB)", regateConcurrency({ RENDER_GATE_CONCURRENCY: "8" }, { freeMb: 0, availMb: REGATE_MIN_FREE_MB + 400 }) === 2);
-  check("a párhuzamosság szabad gépen magok − 2 (2–8; az OCR-készlettel, 11-29), a beállítás felülírja", REGATE_CONCURRENCY_DEFAULT === Math.max(2, Math.min(8, os.cpus().length - 2)) && regateConcurrency({}, { freeMb: 40000, availMb: 40000 }) === REGATE_CONCURRENCY_DEFAULT && regateConcurrency({ RENDER_GATE_CONCURRENCY: "3" }, { freeMb: 4000, availMb: 4000 }) === 3);
+  check("a párhuzamosság szabad gépen magonként egy (2–8; 12-02: élesen ~1,5 mag ment 8-ból 6 párhuzamossal), a beállítás felülírja", REGATE_CONCURRENCY_DEFAULT === Math.max(2, Math.min(8, os.cpus().length)) && regateConcurrency({}, { freeMb: 40000, availMb: 40000 }) === REGATE_CONCURRENCY_DEFAULT && regateConcurrency({ RENDER_GATE_CONCURRENCY: "3" }, { freeMb: 4000, availMb: 4000 }) === 3);
   check("a nehéz lépés (generálás) kevés memórián kimarad", !memoryHasRoom({ freeMb: 0, availMb: REGATE_MIN_FREE_MB - 1 }) && memoryHasRoom({ freeMb: 0, availMb: REGATE_MIN_FREE_MB }));
   const mr = read("../src/generator/mockRefresh.ts");
   check("⑧ félkész ajánlat elöl, az országok felváltásán belül (FAIR_ORDER: országon belül a lapon volt / félkész (bármely kapu-verzió), a mai passz, aztán a kor)", /partition by \$\{LEAD_COUNTRY_SQL\} order by \$\{OFFER_PROGRESS_SQL\} desc, \$\{sql`\(select \$\{HALF_DONE_SQL\}\)`\} desc, d\.queued_at/.test(mr) && /renderGate'->>'verdict' = 'pass' and \(hm\.inputs->'renderGate'->>'version'\)::int = \$\{RENDER_GATE_VERSION\}/.test(mr));
@@ -321,13 +321,14 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
       && landscapeCategory(base({ place: { city: "Makarska", country: "HR" }, geo: { lat: 43.3, lon: 17.0 } })) === "landscape-coast"
       && landscapeCategory(base({ place: { city: "Siófok", country: "HU" } })) === "landscape-balaton"
       && landscapeCategory(base({ place: { city: "Tiszafüred", country: "HU" } })) === "landscape-plain");
-  // spread: many leads of one kind get several different pictures; a kind that cannot spread (fewer than 4 usable pictures,
-  // fallback kinds included) gives NO base hero (12-02, owner via the coordinator, ADR-0543 — every repeated stock hero off)
+  // the re-judging step takes the rows with a plan to judge first (12-02, coordinator: the owner's page empty)
+  check("kapu-újramérés: az ítélet nélküli sorok előre, a már ítéltek jegyzet-követése utánuk", /const rows = \[\.\.\.pending\.filter\(\(x\) => x\.todo\), \.\.\.pending\.filter\(\(x\) => !x\.todo\)\]/.test(read("../src/generator/mockRefresh.ts")));
+  // spread: many leads of one kind get several different pictures, as far as the usable pool (fallback kinds included) reaches
   const usable = (c: string) => stockLibrary().filter((e) => e.category === c && !e.heroBarren).length;
   for (const [cat, o] of [["landscape-balaton", { place: { city: "Szántód", country: "HU" } }], ["landscape-coast", { townStyle: "mediterranean", place: { city: "Brela", country: "HR" } }], ["landscape-plain", { place: { city: "Tiszafüred", country: "HU" } }]] as const) {
     const pool = usable(cat) + (cat === "landscape-plain" ? usable("landscape-village") : 0);
     const got = new Set(Array.from({ length: 40 }, (_, i) => renderedHeroUrl(base({ ...o, stockSeed: `lead-${i}` })) ?? null));
-    check(`alap hős szórása (${cat}): 40 lead → ${[...got].filter(Boolean).length} különböző kép (használható, tartalékkal: ${pool}); 4 alatt nincs alap hős`, pool >= 4 ? got.size >= 4 && !got.has(null) : got.size === 1 && got.has(null));
+    check(`alap hős szórása (${cat}): 40 lead → ${[...got].filter(Boolean).length} különböző kép (használható, tartalékkal: ${pool}); legalább 4, ha van`, !got.has(null) && (pool >= 4 ? got.size >= 4 : got.size === pool));
   }
   const gen = read("../src/generator/generateEngine.ts");
   const gate = read("../src/outreach/mockRenderGate.ts");

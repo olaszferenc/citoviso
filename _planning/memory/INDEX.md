@@ -7,6 +7,7 @@
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
 - [2026-12-02_telepules-postafiokja-ingyenes-levelezon.md](2026-12-02_telepules-postafiokja-ingyenes-levelezon.md) — 2026-12-02 — A település postafiókja ingyenes levelezőn és a település honlapján (ADR-0536)
+- [2026-12-02_stock-tiltas-felfuggesztve.md](2026-12-02_stock-tiltas-felfuggesztve.md) — 2026-12-02 — A stock-tiltás felfüggesztve, a kapu-újramérés gyorsítva (ADR-XXXX)
 - [2026-12-02_stock-hos-kivezetve.md](2026-12-02_stock-hos-kivezetve.md) — Az ismétlődő stock alap hős kivezetve és szórva; sok település közös képe nem nyit — 2026-12-02
 - [2026-12-02_pozitiv-kontakt-bizonyitek.md](2026-12-02_pozitiv-kontakt-bizonyitek.md) — 2026-12-02 — Pozitív kontakt-bizonyíték a jóváhagyó lapon (ADR-0539)
 - [2026-12-02_kikuldesi-sor-ful.md](2026-12-02_kikuldesi-sor-ful.md) — 2026-12-02 — „Kiküldési sor” fül a jóváhagyó lapon (visszavonással)
