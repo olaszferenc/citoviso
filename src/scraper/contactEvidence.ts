@@ -18,7 +18,8 @@
 // The own website counts only when it names the lodging or its town (a lead's stored „website” can
 // be a stranger's); an address on that site's domain then counts as ① too.
 // No evidence („kontakt nem igazolt”: typed by a curator with no trace, a name-only match, another
-// town's lodging, …) → not on the page; the evidence runner (scripts/contact-evidence-run.mts, every
+// town's lodging, …) once the runner has looked → not on the page (a lead not looked at yet stays:
+// contactUnproven); the evidence runner (scripts/contact-evidence-run.mts, every
 // 20 minutes) keeps looking for a source, and a found one releases the lead by itself. The deny rules
 // stay the second line (foreignMailboxReason).
 //
@@ -69,6 +70,19 @@ export interface EvidenceLead {
 }
 
 export const normEmail = (e: string | null | undefined): string => (e ?? "").trim().toLowerCase();
+
+/**
+ * Does the approval page hold this lead back? Only when its CURRENT address was looked at by the
+ * evidence runner (raw.contactEvidenceTried) and no evidence was found. A lead not evaluated yet is
+ * NOT held: switching the gate on must never empty the page (prod 2026-12-02: the first deploy of
+ * this gate showed the owner 0 leads — no lead had evidence stored yet; the backfill runs after
+ * the deploy, scripts/contact-evidence-run.mts --backfill, and every lead it judges takes effect).
+ */
+export function contactUnproven(lead: { email?: string | null; evidenceEmail?: string | null; triedEmail?: string | null }): boolean {
+  const e = normEmail(lead.email);
+  if (!e || hasContactEvidence(lead)) return false;
+  return normEmail(lead.triedEmail) === e;
+}
 
 /** Is the stored evidence (raw.contactEvidence.email) for the lead's CURRENT address? */
 export function hasContactEvidence(lead: { email?: string | null; evidenceEmail?: string | null }): boolean {
@@ -370,6 +384,23 @@ export async function findContactEvidence(
     }
   }
   return null;
+}
+
+/** The evidence input of a stored lead row (name, pin and its raw JSON). */
+export function evidenceLeadFromRaw(name: string, lat: number | null, lng: number | null, raw: Record<string, unknown>): EvidenceLead {
+  const arr = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+  return {
+    name: (raw.name as string) || name,
+    email: normEmail(raw.email as string),
+    city: (raw.city as string) ?? null,
+    country: (raw.country as string) ?? null,
+    lat,
+    lng,
+    website: (raw.website as string) ?? null,
+    contacts: arr(raw.contacts),
+    portalProfiles: arr(raw.portalProfiles),
+    listings: arr(raw.listings),
+  };
 }
 
 /** A page fetcher with a timeout and a size cap (HTML/text only). */

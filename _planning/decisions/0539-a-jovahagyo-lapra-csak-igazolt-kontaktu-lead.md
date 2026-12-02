@@ -55,3 +55,11 @@ Mérés élesen: a lapra váró sorok kontaktjának 73%-át kurátor írta be, �
 - **Vak minta** (30 új, véletlen lap-lead, kereséssel): 22 marad, 8 kiesik.
   - A kiesőkből 2–3 valószínűleg jó (a szállás nevét viselő gmail, forrás nélkül): ez a hamis negatív, kb. 7–10%.
   - 2 helyesen kiesett rossz cím, 3 bizonytalan.
+
+## Javítás 2026-12-02 este — a nem kiértékelt lead nem esik ki
+
+Az első élesítés (9a09c88d) után a jóváhagyó lap élesen 0 leadet mutatott: a kapu minden leadet kizárt, amelyre még nem volt tárolt bizonyíték, és az éles DB-ben ilyen akkor szinte nem volt. A koordinátor visszagörgetett f396ea66-ra.
+
+- A lap csak azt a leadet tartja vissza, amelynek a JELENLEGI címét a futtató már megnézte, és nem talált bizonyítékot (`contactUnproven`). A még nem nézett lead a lapon marad.
+- A futtató minden köre a **backfill**-lel kezd: az összes még nem nézett lead, webes keresés nélkül, 8 párhuzamosan, időkerettel (`CONTACT_EVIDENCE_BACKFILL_SECS`, 600 s). A deploy GATE 6-ja indítja az időzítőt, így az első kör maga a backfill. Kézzel: `scripts/contact-evidence-run.mts --backfill`.
+- Mérés élesen, csak olvasva, a valódi `listPendingApprovals()`-szal (helyi kód, SSH-híd az éles DB-hez read-only tranzakcióval, a mock-fájlok mtime-jával): f396ea66 = 180 (HU 120, HR 60); 9a09c88d = 0 (az éles hibát pontosan visszaadja); a javítás a deploy pillanatában = 180.

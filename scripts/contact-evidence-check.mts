@@ -14,7 +14,10 @@
 //      named_web; the Klára case (klaravendeghazkisleta@ on a Kisléta page, lead in Somlóvásárhely) →
 //      nothing; a curator-typed office address without any source (jegyzo@kocser.hu) → nothing;
 //   4. evidence binds to the address: a changed e-mail has none;
-//   5. WIRING: listPendingApprovals filters on hasContactEvidence; the runner writes contactEvidence;
+//   4b. NOT LOOKED AT = NOT HELD (prod 2026-12-02: the first deploy held every lead with no stored
+//      evidence and the owner's page showed 0): contactUnproven only after the runner tried the
+//      CURRENT address; the runner's first pass is every never-looked-at lead (the backfill);
+//   5. WIRING: listPendingApprovals filters on contactUnproven; the runner writes contactEvidence;
 //      its timer is a prod timer and runs the runner.
 //
 // Mutation-verified (2026-12-02), each RED, restored → GREEN:
@@ -23,10 +26,12 @@
 //   · the own-site "names the lodging or its town" test dropped → the namesake's site red;
 //   · namesTheTown → true in the web step → Klára red;
 //   · the own-site "names the lodging or its town" test dropped → chevrolet@molnar.hu red;
-//   · the town-named-address rule (townNotLodgingMailbox) dropped → informaciospont.paks@ red.
+//   · the town-named-address rule (townNotLodgingMailbox) dropped → informaciospont.paks@ red;
+//   · contactUnproven without the "tried this address" test (= the 12-02 deploy) → 4b red.
 import { readFileSync } from "node:fs";
 import {
   findContactEvidence,
+  contactUnproven,
   hasContactEvidence,
   storedEvidence,
   type EvidenceLead,
@@ -138,15 +143,28 @@ if (paks) fails.push("a település információs pontjának címe (informaciosp
 if (hasContactEvidence({ email: "uj@gmail.com", evidenceEmail: "regi@gmail.com" })) fails.push("a megváltozott címre a régi bizonyíték érvényes maradt");
 if (!hasContactEvidence({ email: " Klara@Gmail.com ", evidenceEmail: "klara@gmail.com" })) fails.push("a bizonyíték a kis-/nagybetű miatt elveszett");
 
+// 4b. Not looked at = not held.
+if (contactUnproven({ email: "a@gmail.com", evidenceEmail: null, triedEmail: null })) fails.push("a még nem nézett lead kiesik a lapról (12-02: így lett 0 a lap)");
+if (contactUnproven({ email: "uj@gmail.com", evidenceEmail: null, triedEmail: "regi@gmail.com" })) fails.push("a megváltozott, még nem nézett cím kiesik a lapról");
+if (!contactUnproven({ email: "A@gmail.com ", evidenceEmail: null, triedEmail: "a@gmail.com" })) fails.push("a megnézett, bizonyíték nélküli cím a lapon maradt");
+if (contactUnproven({ email: "a@gmail.com", evidenceEmail: "a@gmail.com", triedEmail: "a@gmail.com" })) fails.push("az igazolt cím kiesik a lapról");
+
 // 5. Wiring.
 const src = (p: string): string => readFileSync(`${ROOT}${p}`, "utf8");
 const queue = src("src/console/approvalQueue.ts");
 const qBody = queue.slice(queue.indexOf("export async function listPendingApprovals"), queue.indexOf("// ── The waiting list, cached"));
-if (!/hasContactEvidence\(\{ email: r\.email, evidenceEmail: r\.evidence_email \}\)/.test(qBody) || !/raw->'contactEvidence'->>'email' as evidence_email/.test(qBody)) {
+if (
+  !/!contactUnproven\(\{ email: r\.email, evidenceEmail: r\.evidence_email, triedEmail: r\.tried_email \}\)/.test(qBody) ||
+  !/raw->'contactEvidence'->>'email' as evidence_email/.test(qBody) ||
+  !/raw->'contactEvidenceTried'->>'email' as tried_email/.test(qBody)
+) {
   fails.push("a jóváhagyó lap (listPendingApprovals) nem kéri a kontakt-bizonyítékot");
 }
 const runner = src("scripts/contact-evidence-run.mts");
 if (!/jsonb_set\(raw, '\{contactEvidence\}'/.test(runner) || !/findContactEvidence\(/.test(runner)) fails.push("a futtató nem írja a bizonyítékot");
+// The backfill pass: every never-looked-at lead, with no count limit.
+const pass1 = runner.slice(runner.indexOf("// Pass 1: never looked at"), runner.indexOf("// Pass 2: looked at"));
+if (!/contactEvidenceTried'->>'email', ''\) <> lower/.test(pass1) || /limit \$\{/.test(pass1)) fails.push("a futtató első köre nem az összes még nem nézett lead (backfill)");
 if (!/"citoviso-contact-evidence\.timer": \{ "target": "prod" \}/.test(src("deploy/systemd/targets.json"))) fails.push("az időzítő nincs élesre jelölve (targets.json)");
 if (!/scripts\/contact-evidence-run\.mts/.test(src("deploy/systemd/citoviso-contact-evidence.service"))) fails.push("az egység nem a futtatót indítja");
 

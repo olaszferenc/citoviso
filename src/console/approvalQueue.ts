@@ -37,7 +37,7 @@ import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL } from "../outreach/
 import { GALLERY_LATE_SQL, GALLERY_SETTLED_SQL, galleryFillTarget } from "../outreach/galleryGate.js";
 import { emailHoldsFor } from "../outreach/sharedContactGate.js";
 import { isTestLeadName } from "../outreach/ownerTestPhone.js";
-import { hasContactEvidence } from "../scraper/contactEvidence.js";
+import { contactUnproven } from "../scraper/contactEvidence.js";
 import { isReservedTestMailbox } from "../scraper/foreignMailbox.js";
 import { lodgingMatchHold } from "../scraper/lodgingMatch.js";
 import type { FixMarkCategory, FixMarkView } from "../outreach/fixMark.js";
@@ -106,9 +106,11 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
     lat: number | null;
     lng: number | null;
     evidence_email: string | null;
+    tried_email: string | null;
   }>`
     select d.lead_id, l.name, l.raw->>'city' as city, l.qualification, l.lat, l.lng,
            l.raw->'contactEvidence'->>'email' as evidence_email,
+           l.raw->'contactEvidenceTried'->>'email' as tried_email,
            l.raw->>'country' as country,
            (select sd.country from scrape_run sr join scraper_definition sd on sd.id = sr.scraper_definition_id
              where sr.id = l.scrape_run_id) as area_country,
@@ -159,8 +161,9 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
         // ADR-0539 (coordinator 2026-12-02, the owner's direction): POSITIVE evidence that the address is
         // THIS lodging's, at THIS place (contactEvidence.ts) — no evidence = „kontakt nem igazolt”, not
         // offered; scripts/contact-evidence-run.mts keeps looking and a found source releases the lead.
+        // Not looked at yet = NOT held (contactUnproven): the first deploy emptied the page, no evidence was stored.
         // The house's own fixtures on reserved test domains (RFC 2606/6761, undeliverable by definition) need none.
-        ((hasContactEvidence({ email: r.email, evidenceEmail: r.evidence_email }) || isReservedTestMailbox(r.email)) &&
+        ((!contactUnproven({ email: r.email, evidenceEmail: r.evidence_email, triedEmail: r.tried_email }) || isReservedTestMailbox(r.email)) &&
           !lodgingMatchHold({
           name: r.name,
           city: r.city,
