@@ -1,6 +1,6 @@
 /**
  * PORTÁL-JELENLÉT KERESÉSSEL — Szállás.hu / Airbnb / Booking, a kiküldési sor ELŐTT haladva, $0
- * (ADR-XXXX 4. pont, brief booking-port-l-20261202).
+ * (ADR-0538 4. pont, brief booking-port-l-20261202).
  *
  * MIÉRT: a Booking-jelenlét az oldaltérképből jön (portal-presence-booking.mts), de a Szállás.hu
  * oldaltérképe robotvédelem mögött van, az Airbnb címeiben pedig nincs név — ezekhez leadenként egy
