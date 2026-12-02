@@ -2602,6 +2602,14 @@ if [ -f scripts/holiday-source-check.mts ]; then
   echo "[pre-commit] holiday-source-check (ünnepnap-forrás: csak a forrás dátumai, ismeretlen ország üres)…"
   npx tsx scripts/holiday-source-check.mts
 fi
+# Portal presence (ADR-XXXX): the Booking sitemap matcher and the one reading of every stored big-portal signal.
+# Pure, no DB, no network, < 1 s; runs when the matcher, its scripts or the check itself change.
+if [ -f scripts/portal-presence-check.mts ] && \
+   changed_files | grep -qE '^(src/scraper/portalPresence\.ts|scripts/(portal-presence-check|portal-presence-booking|country-portal-rank)\.mts)$'; then
+  echo "[pre-commit] portal-presence-check (Booking-oldaltérkép párosító, portál-jel olvasás)…"
+  npx tsx scripts/portal-presence-check.mts --self-test >"$GATE_LOG" || gate_failed
+  npx tsx scripts/portal-presence-check.mts >"$GATE_LOG" || gate_failed
+fi
 # „Országok / Árazás” 4. fázis (0155): the dispatch rules live on the country row — the replaced code
 # constants and global app_setting keys are read nowhere any more, the auto-approve runs in the repo. Static, fast.
 if [ -f scripts/dispatch-settings-check.mts ]; then
