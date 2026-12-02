@@ -114,7 +114,7 @@ leadet mutatja.
 
 - **„Visszatérés”**: hányan jöttek 1 / 2 / 3 / 4+ alkalommal, és közülük hányan rendeltek
   („rendel: 29%”). Egy sávra kattintva lenyílik a leadek névsora (a legutóbb visszatérő elöl,
-  a látogatások számával és az utolsó látogatás idejével, a rendelőknél **„rendelt”** jellel);
+  a látogatások számával, az utolsó látogatás idejével és azzal, hogy összesen mennyi időt töltött a lapon, pl. „1 p 12 mp a lapon”; a rendelőknél **„rendelt”** jellel);
   a névre kattintva a lead riportja nyílik (mit csinált a mockon), a **„lead-lap”** link a lead
   adatlapjára visz, a **„Megkereső link megnyitása (nem számít kattintásnak)”** pedig új lapon azt a
   linket nyitja meg, amit a lead a levélben kapott — a megnyitásod nem számít látogatásnak. Alatta egy mondat az eszkalációs ajánlatról: hánynak jelent meg, hány
@@ -139,7 +139,7 @@ leadet mutatja.
   megoszlásával, alatta a táblázat: **„Kapta”** (hány lead kapta meg ezen a csatornán a linket),
   **„Megnyitotta innen”** (hány lead nyitotta meg innen), **„Arány”** (a kettő hányadosa; a
   „Nem eldönthető” sorban a megnyitók arányában, csillaggal), és asztali gépen **„Megnyitás”**
-  (a látogatások száma) és **„Alap”**. Egy sorra kattintva lenyílik a leadek névsora; a névre
+  (a látogatások száma) és **„Alap”**. Egy sorra kattintva lenyílik a leadek névsora (a megnyitások számával, az utolsó idejével és a lapon töltött idővel); a névre
   kattintva a lead riportja nyílik, és itt is ott a **„lead-lap”** és a **„Megkereső link megnyitása”** link. Egy lead több sorban is lehet: ha előbb az e-mailből, később
   az SMS-ből nyitott, mindkettőben ott van — ezért a sorok összege nagyobb lehet a cím melletti
   megnyitó-számnál; ez nem hiba. A névsorban a **„biztos”** címke azt jelzi, hogy a lead legalább

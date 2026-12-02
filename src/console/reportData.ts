@@ -211,6 +211,8 @@ export interface OpenSourceLead {
   readonly visits: number;
   readonly lastVisitAt: Date;
   readonly sure: boolean;
+  /** Seconds spent on the page over these visits (owner, 2026-12-02). */
+  readonly dwellSeconds: number;
 }
 
 export interface OpenSourceRow {
@@ -382,6 +384,8 @@ export interface ReturnLead {
   readonly visits: number;
   readonly lastVisitAt: Date | null;
   readonly ordered: boolean;
+  /** Seconds spent on the page over all visits (owner, 2026-12-02). */
+  readonly dwellSeconds: number;
   /** Which message's link opened the visits (owner, 2026-11-12): source → visit count, first-opened first. */
   readonly sources: readonly { readonly source: OpenSource; readonly visits: number }[];
 }
@@ -1096,6 +1100,7 @@ export function foldOpenSources(inRange: readonly ProspectFacts[]): OpenSourceRo
         visits: vs.length,
         lastVisitAt: vs[vs.length - 1]!.startedAt,
         sure: vs.some((v) => v.openSourceSure === true),
+        dwellSeconds: vs.reduce((a, v) => a + v.dwellSeconds, 0),
       });
     }
     leads.sort((a, b) => b.lastVisitAt.getTime() - a.lastVisitAt.getTime());
@@ -1826,7 +1831,7 @@ export function foldReport(
   const returns: ReturnRow[] = (["1", "2", "3", "4+"] as const).map((k) => {
     const g = openers.filter((p) => (k === "4+" ? p.visits.length >= 4 : p.visits.length === Number(k)));
     const leads: ReturnLead[] = g
-      .map((p) => ({ prospectId: p.id, leadId: p.leadId, leadName: p.leadName, visits: p.visits.length, lastVisitAt: lastVisitAt(p), ordered: p.orderedAt !== null, sources: visitSources(p.visits) }))
+      .map((p) => ({ prospectId: p.id, leadId: p.leadId, leadName: p.leadName, visits: p.visits.length, lastVisitAt: lastVisitAt(p), ordered: p.orderedAt !== null, dwellSeconds: p.visits.reduce((a, v) => a + v.dwellSeconds, 0), sources: visitSources(p.visits) }))
       .sort((a, b) => (b.lastVisitAt?.getTime() ?? 0) - (a.lastVisitAt?.getTime() ?? 0));
     return { visits: k, prospects: g.length, ordered: g.filter((p) => p.orderedAt).length, leads };
   });

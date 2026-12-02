@@ -617,6 +617,7 @@
 "{sum}, azonnal visszautalva":"konzol",
 "{szazalek}% kedvezménnyel":"admin",
 "{t}":"konzol",
+"{t} a lapon":"konzol",
 "{t} ára nincs mérve":"konzol",
 "{t} csomag":"konzol",
 "{t} hozzáadva — kérdezd le az árát, mielőtt kínálod.":"konzol",
