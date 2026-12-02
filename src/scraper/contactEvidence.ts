@@ -252,7 +252,7 @@ export function namesTheTown(text: string, city: string | null | undefined): boo
   return c.length >= 3 && placeKey(text).includes(c);
 }
 
-const hostOf = (u: string | null | undefined): string => {
+export const hostOf = (u: string | null | undefined): string => {
   try {
     return new URL(u ?? "").hostname.toLowerCase().replace(/^www\./, "");
   } catch {
@@ -260,7 +260,7 @@ const hostOf = (u: string | null | undefined): string => {
   }
 };
 /** The registrable part of a host (last two labels; co.uk-style three when the second is short). */
-const siteOf = (host: string): string => {
+export const siteOf = (host: string): string => {
   const l = host.split(".").filter(Boolean);
   if (l.length <= 2) return l.join(".");
   return (l[l.length - 2]!.length <= 3 ? l.slice(-3) : l.slice(-2)).join(".");
@@ -410,6 +410,21 @@ export function emailsOnPage(html: string): string[] {
   return [...out];
 }
 
+/**
+ * A third party's page text without the words of its own host name: the portal's brand is on every page of it, so it
+ * never names a lodging (dry run on prod 2026-12-02: „The Villa Adriatic” · Gradac was „named” by every page of
+ * croatian-adriatic.eu — the page was Villa Bosac's). Words of 4+ letters of the registrable domain are dropped.
+ */
+export function withoutHostWords(text: string, url: string): string {
+  // The registrable domain only: a per-lodging subdomain (napsugar-apartman-sarvar.booked.hu) does carry its name.
+  const words = siteOf(hostOf(url))
+    .split(/[.-]/)
+    .filter((w) => w.length >= 4 && !/^(html?|www\d*)$/.test(w));
+  if (!words.length) return text;
+  const re = new RegExp(`\\b(${words.map((w) => w.replace(/[^a-z0-9]/g, "")).filter(Boolean).join("|")})\\b`, "gi");
+  return text.replace(re, " ");
+}
+
 /** Plain text of a page (tags and scripts dropped) — what "the page names X" is read from. */
 export function pageText(html: string): string {
   return html
@@ -518,7 +533,7 @@ export async function findContactEvidence(
     seen.add(l.url);
     const page = await fetchPage(l.url);
     if (!page || !emailsOnPage(page).includes(e)) continue;
-    const text = pageText(page);
+    const text = withoutHostWords(pageText(page), l.url);
     if (namesTheLodging(text, lead.name, lead.city, true) && namesTheTown(text, lead.city)) return { email: e, kind: "portal", url: l.url, at };
   }
 
@@ -537,7 +552,7 @@ export async function findContactEvidence(
       seen.add(r.link);
       const page = await fetchPage(r.link);
       if (!page || !emailsOnPage(page).includes(e)) continue;
-      const text = pageText(page);
+      const text = withoutHostWords(pageText(page), r.link);
       if (!namesTheTown(text, lead.city)) continue;
       if (named || namesTheLodging(text, lead.name, lead.city, true)) {
         return { email: e, kind: named ? "named_web" : "portal", url: r.link, at };

@@ -3728,6 +3728,13 @@ if [ -f scripts/contact-evidence-check.mts ] && \
   echo "[pre-commit] contact-evidence-check (pozitív kontakt-bizonyíték)…"
   npx tsx scripts/contact-evidence-check.mts >"$GATE_LOG" || gate_failed
 fi
+# KONTAKT-FELFEDEZÉS A CÍM NÉLKÜLI LEADEKNEK (koordinátor 2026-12-02): a forrás mutatta címet csak a pozitív bizonyíték-kapu
+# igazolása után írjuk; katalógus nem saját honlap; közös cím nem íródik.
+if [ -f scripts/contact-discover-check.mts ] && \
+   changed_files | grep -qE '^src/scraper/(contactDiscover|contactEvidence|foreignMailbox|qualify)\.ts$|^scripts/contact-discover-(run|check)\.mts$|^deploy/systemd/citoviso-contact-evidence\.'; then
+  echo "[pre-commit] contact-discover-check (kontakt-felfedezés bizonyítékkal)…"
+  npx tsx scripts/contact-discover-check.mts >"$GATE_LOG" || gate_failed
+fi
 # TELEPÜLÉSNÉV AZ ORSZÁG NYELVÉN (2026-11-29): a más ország nyelvén olvasott (határon túli) lead települése és címe
 # OSM-ből az ország nyelvén; a szabály egy példányban (placeLanguage.ts — enrichGeo + a lánc telepules.py). Offline csonk.
 if [ -f scripts/place-language-check.mts ] && \

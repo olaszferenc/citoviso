@@ -1,0 +1,188 @@
+// GUARD: a lead with NO e-mail gets one only when a source shows it AND the positive-evidence gate (ADR-0539)
+// proves it is this lodging's, at this place (src/scraper/contactDiscover.ts; coordinator 2026-12-02, brief
+// „1772 e-mail nélküli lead”).
+// Run: npx tsx scripts/contact-discover-check.mts   (no DB, no network: fake pages + source reading)
+//
+// Asserts:
+//   1. the own website (naming the town) shows info@<its domain> → own_domain / own_site, written;
+//   2. two addresses on the own site: the one on the site's domain wins, the other is reported (alsoProven);
+//   3. a DIRECTORY is no own site: the website's registrable domain is several leads' website → its address is
+//      never proven by that site (tata.kornyeke.hu → info@kornyeke.hu);
+//   4. a portal / aggregator „website” (bluepillow) → its info@ is refused by the deny rules, never chosen;
+//   5. a same-lodging portal profile page shows a name-bearing gmail → proven; a namesake's profile (other town)
+//      is not read as a source;
+//   6. a ledger sighting refused earlier (accepted: false) is re-proven by the page, not taken as evidence;
+//      an office address on the own site of a town (jegyzo@) is refused;
+//   7. a site that names neither the lodging nor its town → nothing proven (the namesake's site);
+//   7b. a THIRD PARTY's address is never chosen (dry run on prod 2026-12-02): the portal's own address on its
+//      profile page (support@booked.net on x.booked.hu), the web agency's footer address on the own site
+//      (hello@vortexpms.com beside the lodging's gmail), another lodging's address on a portal page
+//      (info@chiantiapartments.hu for „Napsugár”);
+//   7c. a CATALOGUE entry is no own site: a deep page (path/query) on a domain without the lodging's name → its
+//      domain's address is the catalogue's (kulcsoshaz.hu/kulcsoshaz.php?sorszam=22003 → info@kulcsoshaz.hu);
+//      on such an entry a free mailbox without the lodging's name is the agency's (kartolinatravel.com/?…&objekt=405 →
+//      kartolinatravel@gmail.com), one with it stays;
+//      a phone number's digits glued before an address („185foglalas@” beside „foglalas@”) are dropped;
+//   7d. a portal's brand word is no name: „The Villa Adriatic” (Gradac) is not named by croatian-adriatic.eu's page of
+//      Villa Bosac, Gradac (withoutHostWords, contactEvidence.ts — the typed-address gate shares it); a per-lodging
+//      subdomain (maris-blace.example-portal.hr) still names its lodging;
+//   8. WIRING: the runner writes raw.email + raw.contactEvidence only while the lead has no address, drops an
+//      address found for two leads or carried by another lead, and the evidence unit runs it.
+//
+// Mutation-verified (2026-12-02), each RED, restored → GREEN:
+//   · discoverOwnSite without the directory test → 3 red;
+//   · discoverContact without foreignMailboxReason → 6 red (jegyzo@; the aggregator of 4 the gate refuses by itself);
+//   · candidates written without findContactEvidence (first candidate wins) → 7 red;
+//   · the domain tie-break removed → 1/2 red;
+//   · the runner's shared-address drop removed → 8 red;
+//   · thirdPartyMailbox → false → every 7b line red;
+//   · withoutHostWords → identity → 7d red;
+//   · isDeepPage → false → 7c catalogue red (both lines); the glued-digits filter removed → 7c digits red.
+import { readFileSync } from "node:fs";
+import type { EvidenceLead, Fetcher } from "../src/scraper/contactEvidence.js";
+import { directorySitesOf, discoverContact, discoverOwnSite } from "../src/scraper/contactDiscover.js";
+
+let fails = 0;
+const ok = (cond: boolean, msg: string): void => {
+  console.log(`${cond ? "✓" : "✗"} ${msg}`);
+  if (!cond) fails++;
+};
+const pages = (m: Record<string, string>): Fetcher => async (url) => m[url] ?? null;
+const now = new Date("2026-12-02T20:00:00Z");
+const none = new Set<string>();
+const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vendégház", email: null, city: "Tihany", country: "HU", lat: 46.91, lng: 17.89, ...o });
+
+// 1 + 2
+{
+  const lead = base({ website: "https://papoula.hu/" });
+  const r = await discoverContact(
+    lead,
+    pages({
+      "https://papoula.hu/": `<html><h1>Papoula Vendégház Tihany</h1><a href="/kapcsolat">Kapcsolat</a> papoula.tihany@gmail.com · info@papoula.hu</html>`,
+      "https://papoula.hu/kapcsolat": `<p>Írjon: info@papoula.hu</p>`,
+    }),
+    none,
+    now,
+  );
+  ok(r.chosen?.email === "info@papoula.hu", `1/2 az own site domainjén lévő cím nyer (kapott: ${r.chosen?.email} ${r.chosen?.evidence.kind})`);
+  ok(r.alsoProven.includes("papoula.tihany@gmail.com"), "2 a másik igazolt cím jelentve, nem írva");
+}
+// 3 directory
+{
+  const dirs = directorySitesOf([
+    { leadName: "Wagner Apartman Tata", website: "http://www.tata.kornyeke.hu/wagner-apartman-tata" },
+    { leadName: "Öreg-tó Panzió", website: "http://tata.kornyeke.hu/oreg-to" },
+    { leadName: "Gerecse Vendégház", website: "http://www.kornyeke.hu/gerecse" },
+  ]);
+  ok(dirs.has("kornyeke.hu"), "3 a több lead honlapjaként szereplő domain katalógus");
+  ok(discoverOwnSite("http://www.tata.kornyeke.hu/wagner-apartman-tata", dirs) === null, "3 katalógus nem saját honlap");
+  const lead = base({ name: "Wagner Apartman Tata", city: "Tata", website: "http://www.tata.kornyeke.hu/wagner-apartman-tata" });
+  const r = await discoverContact(lead, pages({ "http://www.tata.kornyeke.hu/wagner-apartman-tata": "<h1>Wagner Apartman Tata</h1> info@kornyeke.hu" }), dirs, now);
+  ok(r.chosen === null, `3 info@kornyeke.hu nem igazolt (kapott: ${r.chosen?.email})`);
+}
+// 4 aggregator website
+{
+  const url = "https://br.bluepillow.com/search/5accdd7b7c00cb17a4a8f36a?dest=bkng&cat=Apartment";
+  const lead = base({ name: "OKKER Apartman", city: "Gyula", website: url });
+  const r = await discoverContact(lead, pages({ [url]: "<h1>OKKER Apartman Gyula</h1> info@bluepillow.com" }), none, now);
+  ok(r.chosen === null, `4 aggregátor címe nem választható (kapott: ${r.chosen?.email})`);
+}
+// 5 portal profile
+{
+  const lead = base({
+    name: "Napfény Apartman",
+    city: "Bogács",
+    portalProfiles: [
+      { url: "https://portal.example/napfeny-bogacs", title: "Napfény Apartman Bogács", city: "Bogács" },
+      { url: "https://portal.example/napfeny-siofok", title: "Napfény Apartman Siófok", city: "Siófok" },
+    ],
+  });
+  const r = await discoverContact(
+    lead,
+    pages({
+      "https://portal.example/napfeny-bogacs": "<h1>Napfény Apartman — Bogács</h1> napfenyapartman.bogacs@gmail.com",
+      "https://portal.example/napfeny-siofok": "<h1>Napfény Apartman — Siófok</h1> napfeny.siofok@gmail.com",
+    }),
+    none,
+    now,
+  );
+  ok(r.chosen?.email === "napfenyapartman.bogacs@gmail.com", `5 az azonos szállás adatlapjáról igazolt (kapott: ${r.chosen?.email} ${r.chosen?.evidence.kind})`);
+  ok(!r.candidates.some((c) => c.email === "napfeny.siofok@gmail.com"), "5 a névrokon adatlapja nem forrás");
+}
+// 6 ledger re-proof + office address
+{
+  const lead = base({
+    name: "Rózsa Vendégház",
+    city: "Kocsér",
+    website: "https://rozsavendeghaz.hu/",
+    contacts: [
+      { kind: "email", value: "foglalas@rozsavendeghaz.hu", source: "own_site", accepted: false, rejectedReason: "régi szabály" },
+      { kind: "email", value: "jegyzo@kocser.hu", source: "web_snippet", accepted: false },
+    ],
+  });
+  const r = await discoverContact(lead, pages({ "https://rozsavendeghaz.hu/": "<h1>Rózsa Vendégház Kocsér</h1> foglalas@rozsavendeghaz.hu" }), none, now);
+  ok(r.chosen?.email === "foglalas@rozsavendeghaz.hu", `6 a napló elutasított sorát az oldal igazolja (kapott: ${r.chosen?.email})`);
+  ok(r.refused.some((x) => x.email === "jegyzo@kocser.hu") && r.chosen?.email !== "jegyzo@kocser.hu", "6 hivatali cím elutasítva");
+}
+// 7 namesake site
+{
+  const lead = base({ name: "Molnár Panzió", city: "Eger", website: "https://molnar.hu/" });
+  const r = await discoverContact(lead, pages({ "https://molnar.hu/": "<h1>Molnár Kft. — Chevrolet márkakereskedés Budapest</h1> chevrolet@molnar.hu" }), none, now);
+  ok(r.chosen === null, `7 névrokon oldaláról semmi (kapott: ${r.chosen?.email})`);
+}
+// 7b third parties
+{
+  const prof = "https://napsugar-apartman-sarvar.booked.hu/";
+  const lead = base({ name: "Napsugár Apartman", city: "Sárvár", portalProfiles: [{ url: prof, title: "Napsugár Apartman Sárvár", city: "Sárvár" }] });
+  const r = await discoverContact(lead, pages({ [prof]: "<h1>Napsugár Apartman — Sárvár</h1> Help: support@booked.net" }), none, now);
+  ok(r.chosen === null, `7b a portál saját címe a saját oldalán nem a szállásé (kapott: ${r.chosen?.email})`);
+  const lead2 = base({ name: "Family Apartman", city: "Eplény", website: "http://www.apartman-family.hu/" });
+  const r2 = await discoverContact(
+    lead2,
+    pages({ "http://www.apartman-family.hu/": "<h1>Family Apartman Eplény</h1> familyapartman.epleny@gmail.com · Foglalási rendszer: hello@vortexpms.com" }),
+    none,
+    now,
+  );
+  ok(r2.chosen?.email === "familyapartman.epleny@gmail.com" && !r2.alsoProven.includes("hello@vortexpms.com"), `7b az ügynökség lábléc-címe nem választható (kapott: ${r2.chosen?.email}, más: ${r2.alsoProven.join(",")})`);
+  const lst = "https://www.bfp.hu/accommodation/napsugar_apartman/";
+  const lead3 = base({ name: "Napsugár", city: "Balatonfüred", listings: [{ url: lst, title: "Napsugár apartman" }] });
+  const r3 = await discoverContact(lead3, pages({ [lst]: "<h1>Napsugár apartman, Balatonfüred</h1> info@chiantiapartments.hu" }), none, now);
+  ok(r3.chosen === null, `7b másik szállás címe a portál-oldalon nem választható (kapott: ${r3.chosen?.email})`);
+}
+// 7c catalogue entry + glued digits
+{
+  const url = "https://www.kulcsoshaz.hu/kulcsoshaz.php?sorszam=22003";
+  const lead = base({ name: "Somlyóvári Kulcsosház", city: "Tarján", website: url });
+  const r = await discoverContact(lead, pages({ [url]: "<h1>Somlyóvári Kulcsosház, Tarján</h1> info@kulcsoshaz.hu" }), none, now);
+  ok(r.chosen === null, `7c katalógus-bejegyzés címe nem a szállásé (kapott: ${r.chosen?.email})`);
+  const ag = "https://www.kartolinatravel.com/?l=en&ispis=smjestaj&objekt=405";
+  const leadA = base({ name: "Vacation House Bračuta", city: "Pučišća", country: "HR", website: ag });
+  const rA = await discoverContact(leadA, pages({ [ag]: "<h1>Vacation House Bračuta — Pučišća</h1> kartolinatravel@gmail.com · bracuta.pucisca@gmail.com" }), none, now);
+  ok(rA.chosen?.email === "bracuta.pucisca@gmail.com" && !rA.alsoProven.includes("kartolinatravel@gmail.com"), `7c katalógus-bejegyzésen az iroda gmailje nem választható (kapott: ${rA.chosen?.email}, más: ${rA.alsoProven.join(",")})`);
+  const lead2 = base({ name: "Korall Apartman", city: "Balatonfűzfő", website: "http://www.korallapartman.hu/" });
+  const r2 = await discoverContact(lead2, pages({ "http://www.korallapartman.hu/": "<h1>Korall Apartman Balatonfűzfő</h1> +36 30 123 4185foglalas@korallapartman.hu · foglalas@korallapartman.hu" }), none, now);
+  ok(r2.chosen?.email === "foglalas@korallapartman.hu" && !r2.candidates.some((c) => c.email.startsWith("4185")), `7c a ráragadt számjegyek nélküli cím marad (kapott: ${r2.chosen?.email})`);
+}
+// 7d portal brand word
+{
+  const lst = "https://www.croatian-adriatic.eu/accommodation/villa-bosac-gradac.html";
+  const lead = base({ name: "The Villa Adriatic", city: "Gradac", country: "HR", listings: [{ url: lst, title: "Villa Bosac" }] });
+  const r = await discoverContact(lead, pages({ [lst]: "<title>Croatian Adriatic</title><h1>Villa Bosac, Gradac</h1> jopeko@inet.hr" }), none, now);
+  ok(r.chosen === null, `7d a portál márkaszava nem nevezi meg a szállást (kapott: ${r.chosen?.email})`);
+  const sub = "https://maris-blace.adriaportal.hr/";
+  const lead2 = base({ name: "Apartman Maris", city: "Blace", country: "HR", listings: [{ url: sub, title: "Maris" }] });
+  const r2 = await discoverContact(lead2, pages({ [sub]: "<h1>Apartman Maris — Blace</h1> apartmanmaris3@gmail.com" }), none, now);
+  ok(r2.chosen?.email === "apartmanmaris3@gmail.com", `7d a szállásonkénti aldomain neve megmarad (kapott: ${r2.chosen?.email})`);
+}
+// 8 wiring
+{
+  const run = readFileSync(new URL("./contact-discover-run.mts", import.meta.url), "utf8");
+  ok(/'\{email\}'/.test(run) && /'\{contactEvidence\}'/.test(run), "8 a futtató raw.email + raw.contactEvidence-t ír");
+  ok(/not \$\{LEAD_HAS_EMAIL_SQL\}`\.execute\(trx\)/.test(run), "8 csak cím nélküli leadre ír");
+  ok(/count\.get\(c\.email\) \?\? 0\) > 1 \|\| taken\.has\(c\.email\)/.test(run), "8 közös / más leadé cím nem íródik");
+  const unit = readFileSync(new URL("../deploy/systemd/citoviso-contact-evidence.service", import.meta.url), "utf8");
+  ok(/ExecStart=.*scripts\/contact-discover-run\.mts/.test(unit), "8 az egység futtatja a felfedezőt");
+}
+
+console.log(fails ? `\n✗ contact-discover-check: ${fails} hiba` : "\n✓ contact-discover-check: minden rendben");
+process.exit(fails ? 1 : 0);

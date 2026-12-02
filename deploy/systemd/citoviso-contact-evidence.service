@@ -15,7 +15,10 @@ User=citoviso
 # A FŐ FÁBÓL fut, nem worktree-ből (ADR-0052).
 WorkingDirectory=/home/citoviso/citoviso
 ExecStart=/home/citoviso/citoviso/node_modules/.bin/tsx scripts/contact-evidence-run.mts
-TimeoutStartSec=900
+# A még cím nélküli, kész tervű leadek („TARTVA: e-mail-cím nélkül”) címet kapnak, ha egy forrásuk mutatja,
+# és a fenti bizonyíték-kapu igazolja (contactDiscover.ts, koordinátor 2026-12-02). Időkeret: 240 s.
+ExecStart=/home/citoviso/citoviso/node_modules/.bin/tsx scripts/contact-discover-run.mts
+TimeoutStartSec=1200
 CPUWeight=20
 Nice=10
 IOWeight=20
