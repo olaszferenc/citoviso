@@ -1,4 +1,4 @@
-# 2026-12-02 — A stock-tiltás felfüggesztve, a kapu-újramérés gyorsítva (ADR-XXXX)
+# 2026-12-02 — A stock-tiltás felfüggesztve, a kapu-újramérés gyorsítva (ADR-0544)
 
 **Szál:** `cit1d37b0be` · **Kérte:** a tulaj a koordinátoron (`cit96bd8170`) át
 

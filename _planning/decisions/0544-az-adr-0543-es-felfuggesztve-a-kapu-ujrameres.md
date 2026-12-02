@@ -1,4 +1,4 @@
-## ADR-XXXX — Az ADR-0543 ② és ③ felfüggesztve; a kapu-újramérés az ítélet nélküli sorokkal kezd
+## ADR-0544 — Az ADR-0543 ② és ③ felfüggesztve; a kapu-újramérés az ítélet nélküli sorokkal kezd
 
 **Dátum:** 2026-12-02 · **Szál:** `cit1d37b0be` · **Kérte:** a tulaj a koordinátoron (`cit96bd8170`) át
 

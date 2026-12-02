@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-stock-tiltas-felfuggesztve-kapu-ateresztes.md) — Az ADR-0543 ② és ③ felfüggesztve; a kapu-újramérés az ítélet nélküli sorokkal kezd
+- [ADR-0544](decisions/0544-az-adr-0543-es-felfuggesztve-a-kapu-ujrameres.md) — Az ADR-0543 ② és ③ felfüggesztve; a kapu-újramérés az ítélet nélküli sorokkal kezd
 - [ADR-0543](decisions/0543-az-erdos-domb-fajta-kivezetve-szorhatatlan.md) — Az erdős domb fajta kivezetve; szórhatatlan fajta nem ad alap hőst; egy tájkép legfeljebb 4 várakozó tervet nyit
 - [ADR-0542](decisions/0542-a-sajat-fokep-mobil-kivagasa-kozepen-marad.md) — A saját főkép mobil-kivágása középen marad, hacsak a közép nem üres
 - [ADR-0541](decisions/0541-az-ismetlodo-stock-alap-hos-kivezetve-es-szorva.md) — Az ismétlődő stock alap hős kivezetve és szórva; sok település közös képe nem nyit; előbb a település
