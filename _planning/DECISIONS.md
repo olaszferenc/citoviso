@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-hivatali-email-csak-telepulesnev-nem-szallas-egyezes.md) — Hivatali e-mail-cím nem szállás-kontakt; a puszta településnév és a pontjától messze eső város nem szállás-egyezés
 - [ADR-0534](decisions/0534-allo-kep-rossz-jelenet-vezetek-idegen-minta.md) — Álló kép, rossz jelenet, vezeték, idegen minta-település és városnál táj nem lehet főkép; a saját képre is
 - [ADR-0533](decisions/0533-kopar-szikla-es-hegyfal-nem-lehet-fokep-regio.md) — Kopár szikla és hegyfal nem lehet főkép: régió-arány három nézetben, minden forrásra
 - [ADR-0532](decisions/0532-egy-lead-egy-nap-egy-hideg-level-egy-ujrakuldes.md) — Egy lead, egy nap, egy hideg levél; egy újraküldés; a DSN a saját levelére

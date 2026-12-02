@@ -15,14 +15,18 @@
 // What counts (no legitimate counterexample — a lodging never answers these):
 //   ① a mailbox at a catalogued portal domain (qualify.ts, isPortalMailDomain);
 //   ② the part of the scrape-time filter that no lodging answers at (isNeverLodgingMailbox):
-//     tourist offices, no-reply, placeholders, role desks (abuse@, dpo@, complaint@ …). A town
-//     hall or a university is NOT refused here: either can run a hostel of its own.
+//     tourist offices, no-reply, placeholders, role desks (abuse@, dpo@, complaint@ …);
+//   ③ a town hall's or a state office's mailbox (publicBodyMailbox.ts, coordinator 2026-12-02:
+//     jegyzo@kocser.hu on „Kocsér”) — a hostel a town runs keeps its OWN mailbox on the town's
+//     domain (kulcsoshaz@morahalom.hu), the clerk's is not its contact. A university is still not
+//     refused here (a college hostel answers at its own faculty address).
 // A shared intermediary address that no catalogue knows yet is the shared-contact gate's
 // (sharedContactGate.ts): an address on another unreleased lead holds the send.
 
 import { normalizeEmail } from "../email/address.js";
 import { isNeverLodgingMailbox } from "./enrichWebSearch.js";
 import { isPortalMailDomain } from "./qualify.js";
+import { publicBodyMailboxReason } from "./publicBodyMailbox.js";
 
 const RESERVED_TEST_DOMAIN_RE = /(^|\.)example\.[a-z]+$|\.(invalid|test|example|localhost)$/;
 
@@ -32,8 +36,14 @@ export function isReservedTestMailbox(email: string | null | undefined): boolean
   return e.includes("@") && RESERVED_TEST_DOMAIN_RE.test(e.slice(e.lastIndexOf("@") + 1));
 }
 
-/** Why this address is not the lodging's own mailbox (Hungarian, operator-facing), or null. Pure. */
-export function foreignMailboxReason(email: string | null | undefined): string | null {
+/**
+ * Why this address is not the lodging's own mailbox (Hungarian, operator-facing), or null. Pure.
+ * `lead.name`: a lodging a town runs keeps its own mailbox on the town's domain (publicBodyMailbox.ts).
+ */
+export function foreignMailboxReason(
+  email: string | null | undefined,
+  lead?: { readonly name?: string | null },
+): string | null {
   const e = normalizeEmail(email);
   if (!e.includes("@")) return null;
   // Stray characters around the host are the scrape's (prod 2026-11-29: "info@hometogo.de\\" on 29 leads).
@@ -48,5 +58,5 @@ export function foreignMailboxReason(email: string | null | undefined): string |
   if (isNeverLodgingMailbox(e)) {
     return `a(z) ${e} nem a szállás saját postafiókja (tourinform, no-reply, panaszkezelő, adatvédelmi, visszaélés-bejelentő vagy minta-cím)`;
   }
-  return null;
+  return publicBodyMailboxReason(e, lead);
 }

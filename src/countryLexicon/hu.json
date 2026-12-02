@@ -210,5 +210,16 @@
     "szallas", "apartman", "apartmanok", "apartmanhaz", "vendeghaz", "vendeghazak",
     "panzio", "hotel", "haz", "villa", "kemping", "camping", "udulo", "tabor",
     "hely", "etterem", "vendeglo", "szoba", "szobak", "motel", "resort", "porta"
+  ],
+  "publicBodyMailLocalRegex": "polgarmester|jegyzo|onkormanyzat|hivatal|varoshaza|kozseghaza|^pmh|pmh[0-9]|polghiv",
+  "publicBodyMailDomainRegex": "(^|\\.)gov\\.hu$|onkormanyzat|polgarmesteri|phivatal|kozoshivatal|(^|\\.)police\\.hu$",
+  "lodgingMailboxWords": [
+    "szallas", "szallo", "szalloda", "szallashely", "vendeghaz", "panzio", "apartman", "hotel", "motel",
+    "hostel", "kemping", "camping", "kulcsoshaz", "turistahaz", "turistaszallo", "tabor", "udulo", "udules",
+    "zarandok", "kollegium", "ifiszallo", "vendegszoba", "fogado", "kuria", "kastely"
+  ],
+  "bareTownAdminWords": [
+    "kozseg", "nagykozseg", "varos", "falu", "telepules", "onkormanyzat", "onkormanyzata", "onkormanyzati",
+    "polgarmesteri", "hivatal", "hivatala", "kozseghaza", "varoshaza", "kozos", "kozpont", "centrum", "belvaros"
   ]
 }

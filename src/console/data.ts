@@ -964,10 +964,17 @@ export async function saveLeadEdits(
   edits: LeadEdits,
   now: Date,
 ): Promise<{ readonly ok: true } | { readonly ok: false; readonly problems: readonly string[] }> {
-  const verdict = checkLeadContact({ address: edits.address, country: edits.country, emails: edits.emails });
-  if (!verdict.ok) return { ok: false, problems: verdict.problems };
   const row = await db.selectFrom("lead").select(["raw", "name"]).where("id", "=", id).executeTakeFirst();
   if (!row) throw new Error(`no lead ${id}`);
+  // The lead's name (as it will be stored) lets a hostel a town runs keep its own mailbox on the
+  // town's domain (publicBodyMailbox.ts); the town clerk's mailbox is refused either way.
+  const verdict = checkLeadContact({
+    address: edits.address,
+    country: edits.country,
+    emails: edits.emails,
+    name: edits.name?.trim() || row.name,
+  });
+  if (!verdict.ok) return { ok: false, problems: verdict.problems };
   const raw = { ...((row.raw ?? {}) as Record<string, unknown>) };
 
   // One-time audit snapshot of what the scrape originally had (before any curator edit).

@@ -3705,6 +3705,14 @@ if [ -f scripts/foreign-mailbox-check.mts ] && \
   echo "[pre-commit] foreign-mailbox-check (idegen postafiók nem megy ki)…"
   npx tsx scripts/foreign-mailbox-check.mts >"$GATE_LOG" || gate_failed
 fi
+# HIVATALI CÍM ≠ SZÁLLÁS-KONTAKT, CSAK-TELEPÜLÉSNÉV ≠ SZÁLLÁS (koordinátor 2026-12-02, „Kocsér” ← jegyzo@kocser.hu):
+# önkormányzati/állami postafiók soha nem kontakt (a város saját szállásának saját címe igen), a puszta településnév
+# és a pontjától messze eső város nem kerül a jóváhagyó lapra és nem megy ki. Mért éles címeken + kontrollokon.
+if [ -f scripts/public-body-mailbox-check.mts ] && \
+   changed_files | grep -qE '^src/scraper/(publicBodyMailbox|lodgingMatch|settlementGazetteer|foreignMailbox|enrichWebSearch)\.ts$|^src/console/(approvalQueue|leadContactRules)\.ts$|^src/outreach/(sharedContactGate|sendBatch)\.ts$|^src/countryLexicon/|^scripts/public-body-mailbox-check\.mts$'; then
+  echo "[pre-commit] public-body-mailbox-check (hivatali cím, csak-településnév)…"
+  npx tsx scripts/public-body-mailbox-check.mts >"$GATE_LOG" || gate_failed
+fi
 # TELEPÜLÉSNÉV AZ ORSZÁG NYELVÉN (2026-11-29): a más ország nyelvén olvasott (határon túli) lead települése és címe
 # OSM-ből az ország nyelvén; a szabály egy példányban (placeLanguage.ts — enrichGeo + a lánc telepules.py). Offline csonk.
 if [ -f scripts/place-language-check.mts ] && \

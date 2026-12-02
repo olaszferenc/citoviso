@@ -40,7 +40,8 @@ import { sharedContactBlocks } from "./sharedContactGate.js";
 import { DEFAULT_LANG } from "../i18n/lang.js";
 import { collectFallbacks, ensureLanguagePack } from "../i18n/packs.js";
 import { config } from "../config.js";
-import { countryConfigSync } from "../country.js";
+import { countryConfigSync, countryOf } from "../country.js";
+import { lodgingMatchHold } from "../scraper/lodgingMatch.js";
 import { babelHoldReason, outreachWindowBlocksIn } from "./countryOutreach.js";
 import { alreadyCustomerBlocks } from "./customerGate.js";
 import { isTestLeadName } from "./ownerTestPhone.js";
@@ -338,6 +339,11 @@ export async function sendOutreachMail(
       "lead.name as leadName",
       "lead.contact_block_at as contactBlockAt",
       sql<string | null>`lead.raw->>'city'`.as("leadCity"),
+      "lead.lat as leadLat",
+      "lead.lng as leadLng",
+      sql<string | null>`lead.raw->>'country'`.as("leadCountry"),
+      sql<string | null>`(select sd.country from scrape_run sr join scraper_definition sd on sd.id = sr.scraper_definition_id
+                           where sr.id = lead.scrape_run_id)`.as("leadAreaCountry"),
     ])
     .where("prospect.id", "=", prospectId)
     .executeTakeFirst();
@@ -460,6 +466,20 @@ export async function sendOutreachMail(
   // pair same_owner or fixes the contact (sharedContactGate.ts).
   const shared = await sharedContactBlocks(p.leadId, "email", p.contactEmail, testLead);
   if (shared) return { ...base, outcome: { kind: "skipped", reason: shared } };
+
+  // LODGING-MATCH gate (coordinator 2026-12-02, „Kocsér” → jegyzo@kocser.hu): a lead whose name is only a
+  // town's, or whose city lies far from its own pin, is no lodging match — never mailed (lodgingMatch.ts; the
+  // approval page does not offer it either).
+  const matchHold = testLead
+    ? null
+    : lodgingMatchHold({
+        name: p.leadName,
+        city: p.leadCity,
+        country: countryOf({ country: p.leadCountry }, p.leadAreaCountry),
+        lat: p.leadLat,
+        lng: p.leadLng,
+      });
+  if (matchHold) return { ...base, outcome: { kind: "skipped", reason: matchHold } };
 
   // CURATOR SIGN-OFF gate (owner rule, 2026-08-06): a mock may be mailed ONLY after a HUMAN
   // curator approved its artifact (mock_artifact.status === 'approved', set via curateArtifact).

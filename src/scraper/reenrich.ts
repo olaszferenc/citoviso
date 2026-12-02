@@ -157,7 +157,7 @@ async function main(): Promise<void> {
     // A curator-saved address is exempt (ADR-0321 ③): the owner's gmail fails
     // isBusinessEmail and is still the right address.
     const scrubbed = before.map((l) =>
-      l.email && !isBusinessEmail(l.email) && !curatorOwnsEmail(l) ? { ...l, email: undefined } : l,
+      l.email && !isBusinessEmail(l.email, l.name) && !curatorOwnsEmail(l) ? { ...l, email: undefined } : l,
     );
     const withSearch = await enrichSiteSearch(
       scrubbed,

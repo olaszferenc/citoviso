@@ -130,6 +130,7 @@ const EXCEPTIONS: Readonly<Record<string, string>> = {
   // a views.ts-ben T()-vel készülnek — ez a fájl csak magát a leletet nevezi meg.
   "src/outreach/mockVerdictGate.ts": "őr-verdikt megnevezése/indoka — operátor/kurátor látja, a levélbe nem kerül",
   "src/outreach/sharedContactGate.ts": "közös-elérhetőség kapu indoka — az operátor látja a konzolon, a levélbe nem kerül",
+  "src/scraper/lodgingMatch.ts": "szállás-egyezés kapu indoka (csak-településnév / város messze a ponttól) — a küldés kihagyási oka, az operátor látja a konzolon, a levélbe nem kerül",
   "src/outreach/outreachCheck.ts": "§C-kapu indoklásai — operátori verdikt-szöveg",
   "src/generator/provenanceCheck.ts": "§A-kapu verdikt-indoklásai — operátor/kurátor látja",
   "src/scraper/persist.ts": "scrape-összegző a konzol futás-riportjában — operátor látja",

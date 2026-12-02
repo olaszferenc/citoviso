@@ -51,10 +51,10 @@ export function enrichContact(leads: QualifiedLead[], region?: Pick<Region, "cou
     // can carry a theme placeholder (the 2026-08-20 run pulled info@domainem.hu
     // off a webnode template) or an office address; mailing those is a bounce
     // or spam to a stranger. Until now this path was unfiltered.
-    const fromSite = l.assessment?.emails?.find((e) => isBusinessEmail(e));
+    const fromSite = l.assessment?.emails?.find((e) => isBusinessEmail(e, l.name));
     // A discovery address the own site shows in FULL is a truncated copy (a broken
     // OSM tag, 2026-10-08) — the site's form replaces it.
-    const siteBusiness = (l.assessment?.emails ?? []).filter((e) => isBusinessEmail(e));
+    const siteBusiness = (l.assessment?.emails ?? []).filter((e) => isBusinessEmail(e, l.name));
     const repaired = l.email ? fullerEmail(l.email, siteBusiness, l.website) : undefined;
     const email = repaired ?? fromSite;
     // Ledger: every address the own site carried, with the verdict. The ones we
@@ -65,8 +65,8 @@ export function enrichContact(leads: QualifiedLead[], region?: Pick<Region, "cou
       value: e,
       source: "own_site",
       sourceUrl: l.website,
-      accepted: isBusinessEmail(e),
-      rejectedReason: isBusinessEmail(e)
+      accepted: isBusinessEmail(e, l.name),
+      rejectedReason: isBusinessEmail(e, l.name)
         ? undefined
         : "nem üzleti cím (iroda / sablon / gépi)",
     }));

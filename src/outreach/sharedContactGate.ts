@@ -193,7 +193,7 @@ export async function emailHoldsFor(
     const k = keyOf("email", l.email ?? "");
     // Fixtures on reserved test domains share one address on purpose (approval-chain-e2e …).
     if (!k || k === normalizeEmail(ELEK_EMAIL) || isTestLeadName(l.name ?? "") || isReservedTestMailbox(k)) continue;
-    const foreign = foreignMailboxReason(k);
+    const foreign = foreignMailboxReason(k, { name: l.name });
     if (foreign) {
       out.set(l.leadId, foreign);
       continue;
@@ -317,7 +317,8 @@ export async function sharedContactBlocks(
   // Not the lodging's mailbox at all (a portal's, a role desk's — foreignMailbox.ts): held
   // whoever else carries it.
   if (kind === "email") {
-    const foreign = foreignMailboxReason(value);
+    const self = await db.selectFrom("lead").select("name").where("id", "=", leadId).executeTakeFirst();
+    const foreign = foreignMailboxReason(value, { name: self?.name });
     if (foreign) return `${foreign}. Add meg a lead saját elérhetőségét a Begyűjtött adatok panelen.`;
   }
 

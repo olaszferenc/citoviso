@@ -10,7 +10,8 @@
 //      abuse@, dpo-…@) and placeholders (pelda@, contact@mysite.com);
 //   2. negative controls stay the lodging's: own domains that only CONTAIN a catalogue word
 //      (kuckoszallashely.hu — the bare-word entry "szallashely" must not reach e-mail), freemail,
-//      a chain's own reservations desk, a municipality that runs a hostel (onkormanyzat@…);
+//      a chain's own reservations desk (a town hall's office mailbox — onkormanyzat@fuzer.hu, the
+//      control until 2026-12-02 — is refused since then: public-body-mailbox-check.mts);
 //   3. the curator's save refuses a foreign address with a reason (checkLeadContact), and keeps
 //      accepting an own one;
 //   4. a "website" on the portal's own subdomain no longer corroborates the portal's mailbox
@@ -58,7 +59,6 @@ const OWN: readonly string[] = [
   "info@kehidaszallashely.hu",
   "negyfenyopanzio@gmail.com",
   "reservations@bluesunhotels.com",
-  "onkormanyzat@fuzer.hu",
   "info@hotelszarvaskut.hu",
   "tomasek.p@seznam.cz",
   "kuci01@axelero.hu",
@@ -110,7 +110,7 @@ if (!isCorroboratedEmail("info@pelsowellness.hu", { name: "Pelso Wellness Hotel"
 
 const gate = readFileSync(`${ROOT}src/outreach/sharedContactGate.ts`, "utf8");
 const gateBody = gate.slice(gate.indexOf("export async function sharedContactBlocks"));
-if (!/foreignMailboxReason\(value\)/.test(gateBody.slice(0, 1500))) fails.push("a küldés-kapu (sharedContactBlocks) nem olvassa a szabályt");
+if (!/foreignMailboxReason\(value[,)]/.test(gateBody.slice(0, 1500))) fails.push("a küldés-kapu (sharedContactBlocks) nem olvassa a szabályt");
 const queue = readFileSync(`${ROOT}src/console/approvalQueue.ts`, "utf8");
 const FILTER_LINE = "if (mailHolds.size) rows.rows.splice(0, rows.rows.length, ...rows.rows.filter((r) => !mailHolds.has(r.lead_id)));";
 if (!/const mailHolds = await emailHoldsFor\(/.test(queue) || !queue.includes(FILTER_LINE)) {

@@ -36,6 +36,8 @@ import { cachedRenderGate, stockOkFor } from "../outreach/mockRenderGate.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL } from "../outreach/mockPhotoGate.js";
 import { GALLERY_LATE_SQL, GALLERY_SETTLED_SQL, galleryFillTarget } from "../outreach/galleryGate.js";
 import { emailHoldsFor } from "../outreach/sharedContactGate.js";
+import { isTestLeadName } from "../outreach/ownerTestPhone.js";
+import { lodgingMatchHold } from "../scraper/lodgingMatch.js";
 
 /** The dispatch note of a lead waiting for the owner (the colleague's pass writes it — mockQaReview.ts). */
 export { APPROVAL_PENDING_NOTE };
@@ -97,8 +99,10 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
     area_country: string | null;
     gallery_settled: boolean;
     gallery_late: boolean;
+    lat: number | null;
+    lng: number | null;
   }>`
-    select d.lead_id, l.name, l.raw->>'city' as city, l.qualification,
+    select d.lead_id, l.name, l.raw->>'city' as city, l.qualification, l.lat, l.lng,
            l.raw->>'country' as country,
            (select sd.country from scrape_run sr join scraper_definition sd on sd.id = sr.scraper_definition_id
              where sr.id = l.scrape_run_id) as area_country,
@@ -128,6 +132,23 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
   // portal's or role desk's mailbox, or one another unreleased lead also carries — is not offered.
   const mailHolds = await emailHoldsFor(rows.rows.map((r) => ({ leadId: r.lead_id, email: r.email, name: r.name })));
   if (mailHolds.size) rows.rows.splice(0, rows.rows.length, ...rows.rows.filter((r) => !mailHolds.has(r.lead_id)));
+  // Coordinator 2026-12-02 („Kocsér” → jegyzo@kocser.hu): a lead whose name is only a town's, or whose city lies
+  // far from its own pin, is no lodging match — not offered (lodgingMatch.ts; the sender holds it the same way).
+  rows.rows.splice(
+    0,
+    rows.rows.length,
+    ...rows.rows.filter(
+      (r) =>
+        isTestLeadName(r.name) ||
+        !lodgingMatchHold({
+          name: r.name,
+          city: r.city,
+          country: countryOf({ country: r.country }, r.area_country),
+          lat: r.lat,
+          lng: r.lng,
+        }),
+    ),
+  );
   // ORSZÁG-RÉTEG 3/5: a mobile of the lead's OWN country, and only where the country's row lets
   // the mobile pair go (the local modem; a foreign mobile-only lead is held, not offered).
   const mobileOf = (raw: string | null, cc: string | null): string | null => {

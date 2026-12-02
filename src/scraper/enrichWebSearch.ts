@@ -13,6 +13,7 @@ import { phoneTextRegexIn, splitPhonesIn, type PhoneRules } from "../text/phoneC
 import { FOREIGN_DOMAIN_REASON, freemailRe, mergeContacts } from "./contactLedger.js";
 import { matcherWords } from "./genericWords.js";
 import { classifyWebsite, isPortalMailDomain } from "./qualify.js";
+import { publicBodyMailboxReason } from "./publicBodyMailbox.js";
 import { webSearch, webSearchAvailable } from "./sources/webSearch.js";
 import type { ContactCandidate, PortalListing, QualifiedLead, Region } from "./types.js";
 
@@ -78,9 +79,17 @@ const ROLE_EMAIL_RE = /^(abuse|dpo|dpo-[a-z0-9-]+|privacy|gdpr|complaints?|legal
 // out of "hajas</strong>.bela@…" (2026-09-27, 2 live leads).
 const CUT_LOCAL_RE = /^\.|\.@|\.\.[^@]*@/;
 
-/** Is this address plausibly the business's own contact? (Reused by reenrich.) */
-export function isBusinessEmail(email: string): boolean {
-  return !PUBLIC_BODY_EMAIL_RE.test(email) && !isNeverLodgingMailbox(email);
+/**
+ * Is this address plausibly the business's own contact? (Reused by reenrich.) A town hall's or a
+ * state office's mailbox is not (publicBodyMailbox.ts, 2026-12-02); `leadName` lets a hostel a
+ * town runs keep its own mailbox on the town's domain.
+ */
+export function isBusinessEmail(email: string, leadName?: string | null): boolean {
+  return (
+    !PUBLIC_BODY_EMAIL_RE.test(email) &&
+    !isNeverLodgingMailbox(email) &&
+    !publicBodyMailboxReason(email, { name: leadName })
+  );
 }
 
 /**

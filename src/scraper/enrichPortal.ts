@@ -244,7 +244,7 @@ export async function enrichPortal(
       // (not an office/template/machine one) that is tied to THIS business.
       email:
         l.email ??
-        (email && isBusinessEmail(email) && isCorroboratedEmail(email, l, countryOf(l, region.country)) ? email : undefined),
+        (email && isBusinessEmail(email, l.name) && isCorroboratedEmail(email, l, countryOf(l, region.country)) ? email : undefined),
     };
   });
 }
