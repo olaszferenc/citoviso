@@ -38,6 +38,8 @@ import { GALLERY_LATE_SQL, GALLERY_SETTLED_SQL, galleryFillTarget } from "../out
 import { emailHoldsFor } from "../outreach/sharedContactGate.js";
 import { isTestLeadName } from "../outreach/ownerTestPhone.js";
 import { lodgingMatchHold } from "../scraper/lodgingMatch.js";
+import type { FixMarkCategory, FixMarkView } from "../outreach/fixMark.js";
+import { MARK_CSS, MARK_SCRIPT, fixButton, fixedBand, fixedPill, fixList, fixPanel, fixToast } from "./fixMarkViews.js";
 
 /** The dispatch note of a lead waiting for the owner (the colleague's pass writes it — mockQaReview.ts). */
 export { APPROVAL_PENDING_NOTE };
@@ -284,6 +286,16 @@ export async function cachedPendingApprovals(): Promise<readonly PendingApproval
   if (!pendingSnap) return refreshPending();
   if (Date.now() - pendingSnap.at > PENDING_FRESH_MS) void refreshPending().catch(() => undefined);
   return pendingSnap.items;
+}
+
+/** A lead left the page another way (the „Hibás” mark — fixMark.ts): off the snapshot at once, like a decision. */
+export function dropFromPending(leadId: string): void {
+  dropDecided(leadId);
+}
+
+/** A mark was taken back: the next read waits for a fresh list, so the lead is on the page again at once. */
+export function forgetPending(): void {
+  pendingSnap = null;
 }
 
 function dropDecided(leadId: string): void {
@@ -705,12 +717,14 @@ function chips(key: string, opts: readonly (readonly [string, string])[], lang: 
 }
 
 /** The two tabs of the page and the messenger state line above both. */
-function pageTop(tab: "wait" | "notseen" | "fix", waiting: number, notSeen: number, cfg: MessengerConfig, lang: string, fix: FixLetterCounts = { ready: 0, total: 0 }): string {
+function pageTop(tab: "wait" | "notseen" | "fix", waiting: number, notSeen: number, cfg: MessengerConfig, lang: string, fix: FixLetterCounts = { ready: 0, total: 0 }, marksOpen = -1): string {
   const tabs =
     `<nav class="aq-tabbar"><a href="/jovahagyas"${tab === "wait" ? ' class="on"' : ""}>${esc(T(lang, "Jóváhagyásra vár"))} <span class="n">${waiting}</span></a>` +
     // ADR-0508: the correction letter's tab — only while there is any (approved plan design-refs/console/javito-level)
     (fix.total || tab === "fix" ? `<a href="/jovahagyas?tab=javito"${tab === "fix" ? ' class="on"' : ""}>${esc(T(lang, "Javító levél"))} <span class="n${fix.ready ? " warn" : ""}">${fix.ready}</span></a>` : "") +
     // Owner 2026-11-25: „A messengeres rész kuka” — no messenger tab on the page (the route stays).
+    // „Hibás” marks (ADR-XXXX): a jump to the „Javítás alatt” list under the lead list
+    (tab === "wait" && marksOpen >= 0 ? `<a href="#hb-fix">${esc(T(lang, "Javítás alatt"))} <span class="n warn">${marksOpen}</span></a>` : "") +
     (tab === "notseen" ? `<a href="/jovahagyas?tab=nemnezte" class="on">${esc(T(lang, "Messengeren nem nézte meg"))} <span class="n${notSeen ? " warn" : ""}">${notSeen}</span></a>` : "") +
     `<span class="aq-help">${helpLink("console.approval")}</span></nav>`;
   const intro =
@@ -791,7 +805,20 @@ export function approvalPage(
   selected: string | null,
   flash: string,
   copyPanel = "",
-  ctx: { readonly cfg: MessengerConfig; readonly notSeen: number; readonly letter?: { readonly prospectId: string; readonly link: string } | null; readonly fix?: FixLetterCounts; readonly filter?: ApprovalFilter } = { cfg: { enabled: false, brake: null }, notSeen: 0 },
+  ctx: {
+    readonly cfg: MessengerConfig;
+    readonly notSeen: number;
+    readonly letter?: { readonly prospectId: string; readonly link: string } | null;
+    readonly fix?: FixLetterCounts;
+    readonly filter?: ApprovalFilter;
+    /** „Hibás” marks (ADR-XXXX, src/outreach/fixMark.ts): the „Javítás alatt” list, the leads back after a fix, the
+     *  selected plan's photos for the panel, the undo of the mark just made, and a refused mark's reason. */
+    readonly marks?: readonly FixMarkView[];
+    readonly fixed?: ReadonlyMap<string, { readonly categories: readonly FixMarkCategory[]; readonly rule: string | null }>;
+    readonly photos?: { readonly hero: string | null; readonly photos: readonly string[] };
+    readonly undo?: { readonly id: string; readonly name: string } | null;
+    readonly markErr?: string;
+  } = { cfg: { enabled: false, brake: null }, notSeen: 0 },
 ): string {
   const lang = consoleLang();
   const filt = ctx.filter ?? NO_APPROVAL_FILTER;
@@ -808,7 +835,7 @@ export function approvalPage(
     return i.channel.channel === "viber" && i.channel.step === 1 ? `${where} · ${i.channel.reason.replace(/^.*utoljára aktív: /, T(lang, "aktív") + ": ")}` : `${where} · ${site}`;
   };
   const row = (i: PendingApproval): string =>
-    `<a href="/jovahagyas?${esc(fq)}lead=${esc(i.leadId)}"${cur && i.leadId === cur.leadId ? ' class="on"' : ""} data-f data-grp="${groupOf(i)}" data-ch="${groupOf(i)}" data-site="${i.qualification === "no_site" ? "none" : "old"}" data-chk="${i.channel.channel === "check" ? "wait" : "done"}" data-alt="${i.altId ? "yes" : "no"}"${multi ? ` data-cc="${esc(i.country || "-")}"` : ""} data-s="${esc(`${i.name} ${i.city}`.toLowerCase())}"><b>${esc(i.name)}</b><small>${esc(sub(i))}</small>${contactBadges(i, lang)}</a>`;
+    `<a href="/jovahagyas?${esc(fq)}lead=${esc(i.leadId)}"${cur && i.leadId === cur.leadId ? ' class="on"' : ""} data-f data-grp="${groupOf(i)}" data-ch="${groupOf(i)}" data-site="${i.qualification === "no_site" ? "none" : "old"}" data-chk="${i.channel.channel === "check" ? "wait" : "done"}" data-alt="${i.altId ? "yes" : "no"}"${multi ? ` data-cc="${esc(i.country || "-")}"` : ""} data-s="${esc(`${i.name} ${i.city}`.toLowerCase())}"><b>${esc(i.name)}</b><small>${esc(sub(i))}</small>${contactBadges(i, lang)}${ctx.fixed?.has(i.leadId) ? `<span class="aq-badges">${fixedPill(lang)}</span>` : ""}</a>`;
   void APPROVAL_GROUPS;
   const _groups = APPROVAL_GROUPS.map((g) => {
     const its = items.filter((i) => groupOf(i) === g);
@@ -822,7 +849,7 @@ export function approvalPage(
     // Owner 2026-11-25: „A messengeres rész kuka” — no channel / messenger-check chips; every listed
     // lead has its second plan (secondPlan.ts), so that chip row went too.
     `<button type="button" class="aq-clear">${esc(T(lang, "Szűrők törlése"))}</button></div>`;
-  const left =
+  const nav =
     `<nav class="aq-list"><div class="aq-cnt">${esc(T(lang, "Jóváhagyásra vár"))}: ${items.length}${
       // ORSZÁG-RÉTEG 3/5: a multi-country queue counts per country (each has its own window and cap).
       multi ? ` <small class="aq-ccn">${countries.map((c) => `${esc(c || "?")} ${items.filter((i) => i.country === c).length}`).join(" · ")}</small>` : ""
@@ -830,12 +857,17 @@ export function approvalPage(
     }</div>${items.length ? filters : ""}${items.map(row).join("")}` +
     (items.length ? `<div class="aq-none" hidden>${esc(T(lang, "Nincs a szűrőnek megfelelő lead."))}</div>` : "") +
     `</nav>`;
-  const top = pageTop("wait", items.length, ctx.notSeen, ctx.cfg, lang, ctx.fix);
+  // The „Javítás alatt” list sits under the lead list (approved plan hibas-jeloles, A).
+  const marks = ctx.marks ?? [];
+  const left = `<div class="aq-side">${nav}${fixList(lang, marks)}</div>`;
+  const marksOpen = marks.length ? marks.filter((m) => m.status === "waiting" || m.status === "rule" || m.status === "requeued").length : -1;
+  const top = pageTop("wait", items.length, ctx.notSeen, ctx.cfg, lang, ctx.fix, marksOpen);
+  const toast = fixToast(lang, ctx.undo ?? null);
   const flashHtml = flash ? `<p class="aq-meta">${esc(flash)}</p>` : "";
   if (!cur) {
     return layout(
       T(lang, "Jóváhagyás"),
-      `${CSS}<div class="aq-page">${top}${flashHtml}<div class="aq">${left}<div class="aq-main"><div class="aq-empty">${esc(items.length ? T(lang, "Nincs a szűrőnek megfelelő lead.") : T(lang, "Nincs jóváhagyásra váró megkeresés."))}</div></div></div></div>${SCRIPT}`,
+      `${CSS}${MARK_CSS}<div class="aq-page">${top}${flashHtml}<div class="aq">${left}<div class="aq-main"><div class="aq-empty">${esc(items.length ? T(lang, "Nincs a szűrőnek megfelelő lead.") : T(lang, "Nincs jóváhagyásra váró megkeresés."))}</div></div></div></div>${toast}${SCRIPT}${MARK_SCRIPT}`,
       { active: "/jovahagyas" },
     );
   }
@@ -862,16 +894,19 @@ export function approvalPage(
     ` <a class="aq-search" href="https://www.google.com/search?q=${encodeURIComponent([cur.name, cur.city, cur.email].filter(Boolean).join(" "))}" target="_blank" rel="noopener">${ic("search", 13)}${esc(T(lang, "Keresés"))}</a>` +
     ` <small class="aq-sub"><a href="/lead/${esc(cur.leadId)}" target="_blank" rel="noopener">${esc(T(lang, "lead lapja"))}</a></small></h2>` +
     contactDataBadges(cur, lang) +
+    (ctx.fixed?.get(cur.leadId) ? fixedBand(lang, ctx.fixed.get(cur.leadId)!) : "") +
     `</div>` +
     // Owner 2026-11-25: „A messengeres rész kuka” — no channel ladder; the letter goes by e-mail.
     // Owner 2026-11-29: the decision row is sticky and carries the website badge.
-    `<div class="aq-act aq-bar">${form(true)}${form(false)}${siteBadge(cur, lang)}</div>`;
+    `<div class="aq-act aq-bar">${form(true)}${form(false)}${fixButton(lang)}${siteBadge(cur, lang)}</div>` +
+    // ADR-XXXX: the „Hibás” panel opens right under the decision row (approved plan hibas-jeloles, variant A)
+    fixPanel(lang, cur, ctx.photos ?? { hero: null, photos: [] }, filt, ctx.markErr ?? "");
   // The lead „Mehet” / „Nem mehet ki” opens next (the route's own pick: the one after it in the list).
   const shown = filteredApprovals(items, filt);
   const nextItem = shown[shown.findIndex((i) => i.leadId === cur.leadId) + 1] ?? null;
   const right =
     `<div class="aq-main"${nextItem ? ` data-next="${esc(nextItem.mainId)}"` : ""}>${head}${copyPanel}${tabs}<div class="aq-view"><iframe class="aq-frame" title="${esc(cur.name)}" data-main="${esc(cur.mainId)}" src="/mock/${esc(cur.mainId)}"></iframe></div></div>`;
-  return layout(T(lang, "Jóváhagyás"), `${CSS}<div class="aq-page"><div class="aq-prog" aria-hidden="true"></div>${top}${flashHtml}<div class="aq">${left}${right}</div></div>${SCRIPT}`, {
+  return layout(T(lang, "Jóváhagyás"), `${CSS}${MARK_CSS}<div class="aq-page"><div class="aq-prog" aria-hidden="true"></div>${top}${flashHtml}<div class="aq">${left}${right}</div></div>${toast}${SCRIPT}${MARK_SCRIPT}`, {
     active: "/jovahagyas",
   });
 }

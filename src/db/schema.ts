@@ -2567,6 +2567,28 @@ export interface ColdMailLogTable {
   source: Generated<"send" | "backfill">;
 }
 
+/** 0173: the owner's „Hibás” mark on a lead of the approval page (src/outreach/fixMark.ts). */
+export interface FixMarkTable {
+  id: Generated<string>;
+  lead_id: string;
+  artifact_id: string | null;
+  alt_artifact_id: string | null;
+  seen_in: Generated<"plan1" | "plan2" | "both" | "letter">;
+  /** FixMarkCategory[] (fixMark.ts) as JSON. */
+  categories: unknown;
+  free_text: Generated<string>;
+  status: Generated<"waiting" | "rule" | "requeued" | "excluded" | "done">;
+  rule_text: string | null;
+  outcome: string | null;
+  marked_by: string;
+  fixer: string | null;
+  prev_note: string | null;
+  created_at: Generated<Timestamp>;
+  taken_at: Timestamp | null;
+  requeued_at: Timestamp | null;
+  closed_at: Timestamp | null;
+}
+
 /** 0143: one fetch of the cold letter's hero image (mail open without a pixel); no raw UA / IP. */
 export interface EmailOpenTable {
   id: Generated<string>;
@@ -2646,6 +2668,7 @@ export interface Database {
   outreach_variant: OutreachVariantTable;
   outreach_send_variant: OutreachSendVariantTable;
   cold_mail_log: ColdMailLogTable;
+  fix_mark: FixMarkTable;
   email_open: EmailOpenTable;
   subscription: SubscriptionTable;
   dunning_event: DunningEventTable;

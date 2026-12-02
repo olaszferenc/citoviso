@@ -122,6 +122,8 @@ const VIEW_GROUPS = {
     // ADR-0430: the owner's approval page (/jovahagyas, two tabs: „Jóváhagyásra vár”,
     // „Messengeren nem nézte meg”) and its text panel render their labels HERE.
     "src/console/approvalQueue.ts",
+    // ADR-XXXX: the „Hibás” mark (button, panel, „Javítás alatt” list) on the approval page — its own view file.
+    "src/console/fixMarkViews.ts",
     "src/console/approvalCopy.ts",
     // A KÖVETETT ELŐNÉZET keretezése és jogi lábazata („Ez egy honlap-terv az Ön
     // szállásáról.”, „Miért kaptam?”, „Leiratkozás”). Nem az operátor KÉPERNYŐJE, de az

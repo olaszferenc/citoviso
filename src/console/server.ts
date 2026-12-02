@@ -2115,12 +2115,38 @@ async function handle(
     }
     // One draft build per lead, kept briefly; the next two leads are prepared meanwhile (owner 2026-11-28).
     const view = cur ? await approvalView(cur) : { panel: "", letter: null };
+    // ADR-XXXX „Hibás” marks: the „Javítás alatt” list, the leads back after a fix, the photos of the plan on show,
+    // the undo of the mark just made (?hb=<mark>) and a refused mark's reason (?hberr=none|other).
+    const { listFixMarks, fixedMarksFor, planPhotos } = await import("../outreach/fixMark.js");
+    const [marks, fixed, photos] = await Promise.all([
+      listFixMarks(new Set(items.map((i) => i.leadId))).catch(() => []),
+      fixedMarksFor(items.map((i) => i.leadId)).catch(() => new Map()),
+      cur ? planPhotos(cur.mainId).catch(() => ({ hero: null, photos: [] as string[] })) : Promise.resolve({ hero: null, photos: [] as string[] }),
+    ]);
+    const hb = url.searchParams.get("hb");
+    const undoMark = hb ? marks.find((m) => m.id === hb && m.status === "waiting") : undefined;
+    const hberr = url.searchParams.get("hberr");
     if (cur) {
       const shown = filteredApprovals(items, filter);
       const at = shown.findIndex((i) => i.leadId === cur.leadId);
       warmApprovalViews(shown.slice(at + 1, at + 3));
     }
-    return send(res, 200, approvalPage(items, cur?.leadId ?? null, url.searchParams.get("ok") ?? "", view.panel, { cfg, notSeen: notSeen.length, letter: view.letter, fix: fixCounts, filter }));
+    return send(
+      res,
+      200,
+      approvalPage(items, cur?.leadId ?? null, url.searchParams.get("ok") ?? "", view.panel, {
+        cfg,
+        notSeen: notSeen.length,
+        letter: view.letter,
+        fix: fixCounts,
+        filter,
+        marks,
+        fixed,
+        photos,
+        undo: undoMark ? { id: undoMark.id, name: undoMark.name } : null,
+        markErr: hberr === "none" || hberr === "other" ? hberr : "",
+      }),
+    );
   }
   // POST /jovahagyas/javito/:id (d=mehet|nem) — the owner's decision on a correction letter, then the next waiting one.
   {
@@ -2197,6 +2223,45 @@ async function handle(
       return redirect(res, `/jovahagyas?tab=nemnezte&${next ? `id=${next.outboxId}&` : ""}ok=${encodeURIComponent(r.message)}`);
     }
   }
+  // POST /jovahagyas/:lead/hibas — ADR-XXXX: the owner's „Hibás” mark (approved plan design-refs/console/hibas-jeloles):
+  // the lead leaves the page for the fixer session (src/outreach/fixMark.ts), the filtered list's next lead opens with
+  // an undo toast. A refused mark (no category / „Egyéb” without a note) comes back with the reason, the panel open.
+  {
+    const m = method === "POST" ? /^\/jovahagyas\/([0-9a-f-]{36})\/hibas$/i.exec(path) : null;
+    if (m) {
+      const op = await currentOperator(req);
+      if (!op) return redirect(res, "/login");
+      const form = await readBody(req);
+      const { checkFixMark, createFixMark, fixMarkFromForm } = await import("../outreach/fixMark.js");
+      const { dropFromPending } = await import("./approvalQueue.js");
+      const filter = approvalFilterOf(form);
+      const fq = approvalFilterQuery(filter);
+      const chk = checkFixMark(fixMarkFromForm(form));
+      if (!chk.ok) return redirect(res, `/jovahagyas?${fq}lead=${m[1]}&hberr=${chk.error === "other" ? "other" : "none"}`);
+      const before = await cachedPendingApprovals();
+      const id = await createFixMark(m[1]!, chk, op.displayName || op.username);
+      if (!id) return redirect(res, `/jovahagyas?${fq}ok=${encodeURIComponent(T(consoleLang(), "Ez a lead már nem vár jóváhagyásra."))}`);
+      dropFromPending(m[1]!);
+      const shown = filteredApprovals(before, filter);
+      const at = shown.findIndex((i) => i.leadId === m[1]);
+      const next = shown.filter((i) => i.leadId !== m[1])[Math.max(0, at)] ?? null;
+      return redirect(res, `/jovahagyas?${fq}${next ? `lead=${next.leadId}&` : ""}hb=${id}`);
+    }
+  }
+  // POST /jovahagyas/hibas/:mark/vissza — the owner takes a fresh mark back (a few seconds; the server allows FIX_MARK_UNDO_SECONDS).
+  {
+    const m = method === "POST" ? /^\/jovahagyas\/hibas\/([0-9a-f-]{36})\/vissza$/i.exec(path) : null;
+    if (m) {
+      const op = await currentOperator(req);
+      if (!op) return redirect(res, "/login");
+      const { undoFixMark } = await import("../outreach/fixMark.js");
+      const { forgetPending } = await import("./approvalQueue.js");
+      const r = await undoFixMark(m[1]!);
+      if (!r) return redirect(res, `/jovahagyas?ok=${encodeURIComponent(T(consoleLang(), "A jelölés már nem vonható vissza: a javító session felvette, vagy lejárt az idő."))}`);
+      forgetPending();
+      return redirect(res, `/jovahagyas?lead=${r.leadId}&ok=${encodeURIComponent(T(consoleLang(), "Visszavonva: a lead újra a lapon."))}`);
+    }
+  }
   // POST /jovahagyas/:lead/szoveg (a=save|reset) — the owner's own wording of this lead's first
   // outreach (copyOverride.ts). Refused → the page again, his text in the boxes, the reasons above.
   {
@@ -2238,6 +2303,11 @@ async function handle(
       const before = await cachedPendingApprovals();
       const idx = before.findIndex((i) => i.leadId === m[1]);
       const done = await decideApproval(m[1]!, approve, op.displayName || op.username);
+      // a lead back after a „Hibás” fix: the owner's new decision closes its mark (ADR-XXXX)
+      if (done) {
+        const { closeFixMarks } = await import("../outreach/fixMark.js");
+        await closeFixMarks(m[1]!).catch(() => undefined);
+      }
       // The page's filter came with the form (owner 2026-11-29): it stays, and the next lead is the filtered list's next.
       const filter = approvalFilterOf(form);
       const shown = filteredApprovals(before, filter);

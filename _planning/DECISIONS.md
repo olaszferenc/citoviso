@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-hibas-jeloles-a-jovahagyo-lapon-javito-szabaly-hurok.md) — „Hibás” jelölés a jóváhagyó lapon: a tulaj jelöl, a javító általános szabályt ír, a lead újratervezve visszajön
 - [ADR-0536](decisions/0536-a-telepules-postafiokja-ingyenes-levelezon-es-a.md) — A település postafiókja ingyenes levelezőn és a település honlapján szereplő cím sem szállás-kontakt
 - [ADR-0535](decisions/0535-hivatali-e-mail-cim-nem-szallas-kontakt-a.md) — Hivatali e-mail-cím nem szállás-kontakt; a puszta településnév és a pontjától messze eső város nem szállás-egyezés
 - [ADR-0534](decisions/0534-allo-kep-rossz-jelenet-vezetek-idegen-minta.md) — Álló kép, rossz jelenet, vezeték, idegen minta-település és városnál táj nem lehet főkép; a saját képre is

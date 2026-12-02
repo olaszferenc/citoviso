@@ -4,7 +4,7 @@ title: Jóváhagyás — mehet-e ki a megkeresés, és hol
 audience: operator
 category: lead-path
 anchors: console.approval
-updated: 2026-11-29
+updated: 2026-12-02
 ---
 
 A **„Jóváhagyás”** lapon döntöd el, hogy egy megkeresés kimehet-e a leadnek. A listán csak az a lead
@@ -36,7 +36,7 @@ kiválasztott lead áll (döntési sor és terv), a lista és a szűrők alatta.
   elérhetőségei jelvényként, benne az adattal. A megkeresés mindig e-mailben megy,
   országtól függetlenül. SMS, MMS és Viber nem megy ki, akkor sem, ha a leadnek van mobilszáma.
   Ezzel nincs teendőd — a „Mehet” az e-mailt engedi ki.
-- **A döntési sor** (a **„Mehet”** és a **„Nem mehet ki”** gomb) görgetéskor a felső menü alatt marad,
+- **A döntési sor** (a **„Mehet”**, a **„Nem mehet ki”** és a **„Hibás”** gomb) görgetéskor a felső menü alatt marad,
   így a terv alján is egy koppintással döntesz. A sorban álló jelvény a lead honlapját mutatja:
   **„Van honlap”**, **„Elavult honlap”** vagy **„Nincs honlap”**. Ha a leadnek van talált honlapja, a
   jelvényre koppintva új lapon megnyílik, így a döntés előtt megnézheted, mit váltana ki az ajánlat.
@@ -58,6 +58,51 @@ kiválasztott lead áll (döntési sor és terv), a lista és a szűrők alatta.
 - **„Megkereső link megnyitása (nem számít kattintásnak)”** — új lapon megnyitja azt az oldalt, amire
   a levél linkje visz (a „Levél” fül és ez a gomb akkor látszik, ha a levél elkészíthető). A te megnyitásod nem számít a lead kattintásának; a „Levél” nézetben lévő
   linkek ugyanígy.
+
+## „Hibás” — ha valami rossz a terven
+
+Ha a terven vagy a levélen hibát látsz (rossz főkép, idegen kép, nem ez a szállás, rossz e-mail-cím, hibás adat
+vagy szöveg, rossz nyelv, szétesett elrendezés), ne a **„Nem mehet ki”**-t nyomd, hanem a **„Hibás”** gombot a
+döntési sorban. A **„Nem mehet ki”** csak lezárja a leadet; a **„Hibás”** jelölésből a gép tanul: a javító
+kolléga **általános szabályt** ír belőle, ami minden hasonló leadre érvényes, nem csak erre az egyre.
+
+1. Koppints a **„Hibás”** gombra. A döntési sor alatt lenyílik a **„Mi a hiba?”** panel, a terv lejjebb csúszik.
+2. **„Hol látod?”**: **„1. terv”**, **„2. terv”**, **„Mindkét terv”** vagy **„Levél”**. Alapból az van kijelölve,
+   amelyik fület éppen nézed.
+3. **„Hiba-kategória”**: koppints egy vagy több kategóriára (**„Rossz főkép”**, **„Rossz / idegen képek”**,
+   **„Nem ez a szállás”**, **„Rossz e-mail / kontakt”**, **„Hibás név / cím / adat”**, **„Kitalált vagy hibás
+   szöveg”**, **„Rossz nyelv / ország”**, **„Megjelenés / elrendezés hibás”**, **„Egyéb”**). Minden kijelölt
+   kategória alatt megjelenik egy doboz:
+   - gyors okok, amelyekre rákoppinthatsz (például „felirat / tábla”, „portál-vízjel”, „csak településnév”);
+   - a **„Rossz főkép”**-nél a nyitókép, a **„Rossz / idegen képek”**-nél a terv összes képe: koppints a rossz
+     képre, piros keretet és X-et kap (a főkép alapból meg van jelölve, egy koppintás leveszi);
+   - a **„Rossz e-mail / kontakt”**-nál a lead e-mail-címe, alapból megjelölve (áthúzva);
+   - egy rövid megjegyzés mező. Az **„Egyéb”**-nél a megjegyzés kötelező.
+4. **„Bármi más (nem kötelező)”**: ide írhatod, mit vártál volna helyette.
+5. **„Javításra küldöm”**. Ha nincs kijelölt kategória, a panel piros sávval szól („Jelölj meg legalább egy
+   hiba-kategóriát.”); ha az **„Egyéb”** megjegyzése üres, azt kéri. A **„Mégse”**, a **„Bezár”** vagy az Esc
+   bezárja a panelt, nem ment semmit.
+
+Küldés után a lead lekerül a listáról, és a szűrt lista következő leadje nyílik meg. Alul 8 másodpercig sötét
+sáv áll: a szállás neve, mellette „javításra küldve”, és egy **„Visszavonás”** gomb. Ha mellényúltál, a **„Visszavonás”** visszateszi a
+leadet a lapra (amíg a javító fel nem vette, két percig a szerver is elfogadja).
+
+**„Javítás alatt”** — a bal oldali lista alatt (telefonon a lista alatt) látod a jelölt leadeket; a fülsorban a
+**„Javítás alatt”** fül melletti szám a még nyitott jelöléseket számolja, rákoppintva a listához ugrik. Minden
+sorban a szállás neve, mikor jelölted, a kategóriák, és egy négylépéses sáv:
+
+- **„vár”** — a javító kolléga még nem vette fel;
+- **„szabály készül”** — dolgozik rajta: a hibából általános szabályt ír, és azt új, eddig nem látott mintákon
+  ellenőrzi;
+- **„újragenerálva”** — a szabály kész, a lead (és minden más lead, amit a szabály érint) új tervet kap;
+- **„újra a lapon”** — az új terv átment a gépi ellenőrzésen, a lead visszakerült a jóváhagyásra várók közé.
+  A listában **„Javítva”** címkét visel, a fejlécében zöld sáv mutatja, mit jelöltél, és milyen szabály született
+  belőle. Ezen újra a **„Mehet”**, **„Nem mehet ki”** vagy **„Hibás”** gombbal döntesz.
+
+Ha a javító szerint nem a gép szabálya hibás, hanem a lead nem való ide (például nem szállás, vagy a neve csak
+egy település neve), a sor **„kizárva”** lesz: a lead nem kap levelet, és a sorra koppintva látod, hová került és
+miért. A sorra koppintva mindig lenyílnak a részletek (hol láttad, mit jelöltél, a megjegyzéseid, a szabály).
+Teendőd ezzel nincs: a javítás és az újragenerálás magától megy.
 
 ## „Javító levél”
 
