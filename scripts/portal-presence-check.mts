@@ -9,6 +9,8 @@
 //   ④ jel-olvasás: a Maps-weboldal / high adatlap = confirmed, ellenőrzött találat = strong, puszta
 //      találat = weak; portálonként a legerősebb; az „onBigPortal” csak medium-tól igaz
 //   ⑤ hoszt: címke szerint (danubiushotels.com ≠ hotels.com csapda), a booked.hu a Szállás.hu ikre
+//   ⑥ keresési találat: csak a portál ADATLAP-útvonala és csak a szállás nevével (a település- és
+//      kategórialap a nevet nem viseli → soha); név+település → high, név → medium
 //
 //   npx tsx scripts/portal-presence-check.mts
 //   npx tsx scripts/portal-presence-check.mts --self-test   (szándékosan rontott elvárásokkal → piros)
@@ -19,6 +21,7 @@ import {
   bookingSlug,
   bookingUrlOf,
   buildBookingIndex,
+  judgeSearchHit,
   matchBookingSlug,
   onBigPortal,
   parseBookingHotelUrl,
@@ -95,6 +98,17 @@ check("booking.com aldomain", bigPortalOfHost("secure.booking.com") === "booking
 check("booked.hu = szallas", bigPortalOfHost("x.booked.hu") === "szallas");
 check("airbnb országkód", bigPortalOfHost("www.airbnb.co.uk") === "airbnb");
 check("szallasbooking.hu nem a Szállás.hu", bigPortalOfHost("szallasbooking.hu") === null);
+
+console.log("⑥ keresési találat");
+check("Airbnb szoba, név+település → high", eq(judgeSearchHit({ link: "https://www.airbnb.hu/rooms/123456" }, { coverage: 1, townInText: true }), { portal: "airbnb", url: "https://www.airbnb.hu/rooms/123456", band: "high" }));
+check("Szállás.hu adatlap, csak név → medium", judgeSearchHit({ link: "https://szallas.hu/rozsa-vendeghaz-tokaj" }, { coverage: 0.8, townInText: false })?.band === "medium");
+check("booked.hu iker → szallas", judgeSearchHit({ link: "https://rozsa-vendeghaz-tokaj.booked.hu/" }, { coverage: 1, townInText: true })?.portal === "szallas");
+check("Booking városlap → null", judgeSearchHit({ link: "https://www.booking.com/city/hu/tokaj.hu.html" }, { coverage: 1, townInText: true }) === null);
+check("Airbnb településlap → null", judgeSearchHit({ link: "https://www.airbnb.hu/tokaj-hungary/stays" }, { coverage: 1, townInText: true }) === null);
+check("gyenge név → null", judgeSearchHit({ link: "https://www.booking.com/hotel/hu/rozsa.hu.html" }, { coverage: 0.4, townInText: true }) === null);
+check("fél név település nélkül → null", judgeSearchHit({ link: "https://www.booking.com/hotel/hu/rozsa.hu.html" }, { coverage: 0.5, townInText: false }) === null);
+check("nem nagy portál → null", judgeSearchHit({ link: "https://hovamenjek.hu/tokaj/rozsa" }, { coverage: 1, townInText: true }) === null);
+check("tárolt keresési jel olvasva", bigPortalPresence({ portalSearch: { hits: [{ portal: "airbnb", url: "https://www.airbnb.hu/rooms/1", band: "high" }] } }).get("airbnb")?.via === "search");
 
 if (SELF_TEST) {
   // Inverted run: every assertion must have turned red; one that stayed green proves nothing.

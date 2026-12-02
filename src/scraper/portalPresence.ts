@@ -38,7 +38,7 @@ export interface PresenceSignal {
   readonly portal: BigPortal;
   readonly strength: PresenceStrength;
   /** Where the signal came from: website | profile | listing | sitemap. */
-  readonly via: "website" | "profile" | "listing" | "sitemap";
+  readonly via: "website" | "profile" | "listing" | "sitemap" | "search";
   readonly url: string | null;
 }
 
@@ -75,7 +75,7 @@ const asArray = (v: unknown): readonly Record<string, unknown>[] =>
 /**
  * Every big-portal signal stored on a lead's raw, the strongest per portal. Reads:
  * raw.website (+ websiteStatus portal_only), raw.portalProfiles[] (matchBand), raw.listings[]
- * (verified), raw.portalPresence.<portal> (sitemap). Pure.
+ * (verified), raw.portalPresence.<portal> (sitemap), raw.portalSearch.hits[] (search). Pure.
  */
 export function bigPortalPresence(raw: Record<string, unknown> | null | undefined): ReadonlyMap<BigPortal, PresenceSignal> {
   const best = new Map<BigPortal, PresenceSignal>();
@@ -106,6 +106,12 @@ export function bigPortalPresence(raw: Record<string, unknown> | null | undefine
     if (!s || typeof s.url !== "string") continue;
     const strength: PresenceStrength = s.band === "high" ? "strong" : s.band === "medium" ? "medium" : "weak";
     offer({ portal, strength, via: "sitemap", url: s.url });
+  }
+  const search = raw.portalSearch && typeof raw.portalSearch === "object" ? (raw.portalSearch as { hits?: unknown }) : {};
+  for (const h of asArray(search.hits)) {
+    const portal = BIG_PORTALS.find((p) => p === h.portal);
+    if (!portal || typeof h.url !== "string") continue;
+    offer({ portal, strength: h.band === "high" ? "strong" : h.band === "medium" ? "medium" : "weak", via: "search", url: h.url });
   }
   return best;
 }
@@ -180,4 +186,49 @@ export function matchBookingSlug(
   if (t && n.includes(t) && nameShared <= 1) return { slug: n, band: "high" };
   const words = n.split("-").length;
   return { slug: n, band: nameShared <= 1 && words >= 2 ? "medium" : "ambiguous" };
+}
+
+// ── Search-hit judge ────────────────────────────────────────────────────────────────────────
+
+/** One stored search hit (raw.portalSearch.hits[]). */
+export interface SearchHit {
+  readonly portal: BigPortal;
+  readonly url: string;
+  readonly band: "high" | "medium";
+}
+
+/**
+ * Is one web-search result a big-portal listing OF THIS lead? The caller measures the name
+ * (`coverage` = nameCoverage of the lead's brand words in title+snippet, 0..1) and whether the
+ * lead's town appears in it — this stays pure. A portal's town/category page ("Szállások
+ * Tokajban") names the town only and never passes: the brand must be there.
+ *  - coverage ≥ 0.8 and the town named → high
+ *  - coverage ≥ 0.5 (and ≥ 0.8 without the town)   → medium
+ *  - anything less, or not a big portal, or a non-listing path → null
+ */
+export function judgeSearchHit(
+  result: { link: string },
+  m: { coverage: number; townInText: boolean },
+): SearchHit | null {
+  let u: URL;
+  try {
+    u = new URL(result.link);
+  } catch {
+    return null;
+  }
+  const portal = bigPortalOfHost(u.hostname);
+  if (!portal) return null;
+  const path = u.pathname.toLowerCase();
+  // Listing shapes only: a Booking hotel page, an Airbnb room, a Szállás.hu property (one slug
+  // under the root, never its search/list/city pages) or a booked.hu white-label property site.
+  const listing =
+    portal === "booking"
+      ? /^\/hotel\/[a-z]{2}\/[a-z0-9-]+/.test(path)
+      : portal === "airbnb"
+        ? /^\/rooms\/(plus\/)?\d+/.test(path)
+        : u.hostname.endsWith(".booked.hu") || /^\/[a-z0-9-]+-[a-z0-9-]+\/?$/.test(path);
+  if (!listing) return null;
+  if (m.coverage >= 0.8 && m.townInText) return { portal, url: result.link, band: "high" };
+  if (m.coverage >= 0.8 || (m.coverage >= 0.5 && m.townInText)) return { portal, url: result.link, band: "medium" };
+  return null;
 }

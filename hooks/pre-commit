@@ -2605,7 +2605,7 @@ fi
 # Portal presence (_planning/decisions/*-portal-jelenlet-booking-oldalterkep-*): the Booking sitemap matcher and the one reading of every stored big-portal signal.
 # Pure, no DB, no network, < 1 s; runs when the matcher, its scripts or the check itself change.
 if [ -f scripts/portal-presence-check.mts ] && \
-   changed_files | grep -qE '^(src/scraper/portalPresence\.ts|scripts/(portal-presence-check|portal-presence-booking|country-portal-rank)\.mts)$'; then
+   changed_files | grep -qE '^(src/scraper/portalPresence\.ts|scripts/(portal-presence-check|portal-presence-booking|portal-presence-search|country-portal-rank)\.mts)$'; then
   echo "[pre-commit] portal-presence-check (Booking-oldaltérkép párosító, portál-jel olvasás)…"
   npx tsx scripts/portal-presence-check.mts --self-test >"$GATE_LOG" || gate_failed
   npx tsx scripts/portal-presence-check.mts >"$GATE_LOG" || gate_failed
