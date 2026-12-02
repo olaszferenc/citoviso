@@ -74,3 +74,11 @@ A koordinátor kérésére (a minőségi kolléga mintái: mariasplace2@ → „
 - **Egy ország ingyenes levelezője (freemail.hu, citromail.hu, net.hr, t-com.hr …) csak annak az országnak a szállásán bizonyíték;** a világszintűek (gmail, yahoo, hotmail) mindenhol.
 - **A már elmentett névviselő bizonyíték újraértékelődik:** a bizonyíték viseli a szabály változatát (`rule`); a futtató backfill-köre a régebbi változattal mentetteket újra megítéli, és ami már nem áll meg, azt visszavonja (`raw - 'contactEvidence'`, `lead_provenance` „visszavonva”), a lead „kontakt nem igazolt” lesz.
 - **Mérés élesen, csak olvasva (7437e3eb mellett, a backfill után):** 954 váró leadből a névviselő elfogadás 517 → 342. A teljes állományon az elmentett 336 régi névviselő bizonyítékból 131-et vonna vissza, 205 marad. A jóváhagyó lap valódi `listPendingApprovals()`-szal mért 180 leadjéből 37 esik ki: HU 120 → 96, HR 60 → 47.
+
+## Kiegészítés 2026-12-02 este — utcanév mint név, apróhirdetési portálok
+
+A minőségi kolléga 18:17-es mintája (élesen, csak olvasva ellenőrizve, a mostani szabállyal mind a három kiesik; a két rés, amin átjuthattak volna, általánosan bezárva):
+- **Az utcanév nem szállásnév** (`isStreetName`): ha a név utca-szót visel (`chainKontaktStreetStopWords`: utca, út, tér, köz … ulica, cesta, trg, put, obala …), és szállás- vagy típusszót nem, akkor rá semmi nem illeszkedik („Dákó utca” ← ferenc.dako@h36.hu, egy azonos vezetéknevű magánszemélyé).
+- **Az apróhirdetési portálok portálok** (migráció 0174, additív): HR njuskalo.hr, index.hr, oglasnik.hr; HU jofogas.hu, ingatlan.com, maxapro.hu. A címük soha nem kontakt (`foreignMailboxReason` → `isPortalMailDomain`), az oldaluk soha nem saját honlap („Vila Agneza” ← block@njuskalo.hr).
+- **Más ország levelezője:** a libero.it nincs az ingyenes levelezők listáján, ezért szervezeti domainnek számít, és azon a név nem elég („Villa Rosa” ← villa-rosa.biz@libero.it); a gmail-kivétel nem terjed ki más ország levelezőire.
+- Mérés élesen, csak olvasva (e55dfd02 mellett): 934 váró leadből 3 neve utcanév, 1 címe apróhirdetési; bizonyítéka egyiknek sincs. A jóváhagyó lap a valódi `listPendingApprovals()`-szal 180 (HU 120, HR 60), ebből egy sem esik ki.

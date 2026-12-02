@@ -38,6 +38,8 @@ import {
   findContactEvidence,
   contactUnproven,
   namedMailboxEvidence,
+  isStreetName,
+  namesTheLodging,
   NAMED_MAILBOX_RULE,
   hasContactEvidence,
   storedEvidence,
@@ -183,6 +185,11 @@ if (nb("Zöld Liget Vendégház - Two-Bedroom House", "zoldligetvendeghaz@gmail.
 if (nb("Tisno Central apartments", "tisnocentral@gmail.com", "Tisno", "HR") !== "named_mailbox") fails.push("egy köznév a településsel (tisnocentral@) nem illeszkedik");
 if (nb("Golden vendégház", "goldenstarbull@gmail.com", "Balatonszabadi")) fails.push("egyetlen köznév település nélkül (goldenstarbull@) elég lett");
 
+// 4c. A street address as the name is no lodging's name (coordinator 2026-12-02: „Dákó utca” ← ferenc.dako@h36.hu).
+if (!isStreetName("Dákó utca") || !isStreetName("Ulica kralja Zvonimira 12")) fails.push("az utcanév szállásnévnek számít");
+if (isStreetName("Obala Apartments") || isStreetName("Napsor Vendégház") || isStreetName("Ház a Sor végén")) fails.push("szállásszót viselő név utcanévnek számít");
+if (namesTheLodging("ferenc.dako", "Dákó utca", "Kecskemét")) fails.push("a „Dákó utca” névre illeszkedett a ferenc.dako@ cím");
+
 // 4b. Not looked at = not held.
 if (contactUnproven({ email: "a@gmail.com", evidenceEmail: null, triedEmail: null })) fails.push("a még nem nézett lead kiesik a lapról (12-02: így lett 0 a lap)");
 if (contactUnproven({ email: "uj@gmail.com", evidenceEmail: null, triedEmail: "regi@gmail.com" })) fails.push("a megváltozott, még nem nézett cím kiesik a lapról");
@@ -191,6 +198,9 @@ if (contactUnproven({ email: "a@gmail.com", evidenceEmail: "a@gmail.com", triedE
 
 // 5. Wiring.
 const src = (p: string): string => readFileSync(`${ROOT}${p}`, "utf8");
+// Classified-ads portals (Njuškalo, Jófogás …) are portals: their address is never a contact (migration 0174).
+const mig = src("migrations/0174_classifieds_portal_domains.sql");
+for (const d of ["njuskalo.hr", "index.hr", "jofogas.hu", "ingatlan.com"]) if (!mig.includes(`"${d}"`)) fails.push(`az apróhirdetési portál (${d}) nincs a portál-listában`);
 const queue = src("src/console/approvalQueue.ts");
 const qBody = queue.slice(queue.indexOf("export async function listPendingApprovals"), queue.indexOf("// ── The waiting list, cached"));
 if (

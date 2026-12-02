@@ -143,8 +143,27 @@ function commonNameWordSet(): Set<string> {
   return s;
 }
 
+let streetCache: Set<string> | null = null;
+/**
+ * A „name” that is a street address — a street word (lexicon `chainKontaktStreetStopWords`: utca, út, tér,
+ * köz … ulica, cesta, trg, put, obala …) with no lodging word — is not a lodging's name, so nothing
+ * matches it (coordinator 2026-12-02: „Dákó utca” in Kecskemét ← ferenc.dako@h36.hu, a namesake
+ * person's address taken on the street's name).
+ */
+export function isStreetName(name: string): boolean {
+  if (!streetCache) {
+    streetCache = new Set<string>();
+    for (const l of allCountryLexicons()) for (const w of lexList(l.iso2, "chainKontaktStreetStopWords")) streetCache.add(placeKey(w));
+  }
+  const bare = name.split(/\s+[-–—|]\s+/)[0] ?? name;
+  const words = foldWord(bare).split(/[^a-z0-9]+/).map(placeKey).filter(Boolean);
+  const types = nameTypeWordSet();
+  return words.some((w) => streetCache!.has(w)) && !words.some((w) => types.has(w));
+}
+
 /** The words that identify THIS lodging: its name's words, minus lodging words, everyday name words and its own town. */
 export function distinctiveNameWords(name: string, city?: string | null): string[] {
+  if (isStreetName(name)) return [];
   const cityKey = city ? placeKey(city) : "";
   const lodging = nameTypeWordSet();
   const common = commonNameWordSet();
@@ -164,6 +183,7 @@ export function distinctiveNameWords(name: string, city?: string | null): string
  * word of a name — „Arany”, „Nature” — stands on any page.
  */
 export function namesTheLodging(text: string, name: string, city?: string | null, whole = false): boolean {
+  if (isStreetName(name)) return false;
   const t = placeKey(text);
   const words = distinctiveNameWords(name, city);
   const has = (w: string): boolean => t.includes(w) || (w.length >= 6 && w.endsWith("i") && t.includes(w.slice(0, -1)));
@@ -197,6 +217,7 @@ export function namesTheLodging(text: string, name: string, city?: string | null
  * „Apartmani Ljubica”.
  */
 export function nameWordsIn(text: string, name: string, city?: string | null): number {
+  if (isStreetName(name)) return 0;
   const t = placeKey(text);
   const cityKey = city ? placeKey(city) : "";
   const bare = name.split(/\s+[-–—|]\s+/)[0] ?? name;
