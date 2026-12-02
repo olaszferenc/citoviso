@@ -22,7 +22,8 @@
 //   · profileIsSameLodging without the place test → the far namesake's profile red;
 //   · the own-site "names the lodging or its town" test dropped → the namesake's site red;
 //   · namesTheTown → true in the web step → Klára red;
-//   · the own-site "names the lodging or its town" test dropped → chevrolet@molnar.hu red.
+//   · the own-site "names the lodging or its town" test dropped → chevrolet@molnar.hu red;
+//   · the town-named-address rule (townNotLodgingMailbox) dropped → informaciospont.paks@ red.
 import { readFileSync } from "node:fs";
 import {
   findContactEvidence,
@@ -122,6 +123,16 @@ const klara = await findContactEvidence(
 if (klara) fails.push("a kislétai névrokon címe (Klára) igazolt a somlóvásárhelyi leadre");
 const kocser = await findContactEvidence({ name: "Kocsér", email: "jegyzo@kocser.hu", city: "Nagybörzsöny", country: "HU" }, noPages, null, now);
 if (kocser) fails.push("forrásnyom nélküli (kurátor által beírt) cím igazolt");
+
+// The town's tourist point on a portal / web page naming the lodging: not the lodging's (prod: Paks).
+const paksPage = "https://web.example/p";
+const paks = await findContactEvidence(
+  { name: "Elnöki Szállás", email: "informaciospont.paks@gmail.com", city: "Paks", country: "HU", listings: [{ url: paksPage }] },
+  webPage(`Paks szállások — Elnöki Szállás, érdeklődni: informaciospont.paks@gmail.com`),
+  web(""),
+  now,
+);
+if (paks) fails.push("a település információs pontjának címe (informaciospont.paks@) egy harmadik fél oldaláról igazolt");
 
 // 4. Binds to the address.
 if (hasContactEvidence({ email: "uj@gmail.com", evidenceEmail: "regi@gmail.com" })) fails.push("a megváltozott címre a régi bizonyíték érvényes maradt");

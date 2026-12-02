@@ -8,8 +8,8 @@
   - a Klára-szabály második védvonalként (`mailboxTownMismatch.ts`);
   - őrök: `contact-evidence-check`, valamint a `public-body-mailbox-check` 9. pontja.
 - **Mérés (prod, olvasva):**
-  - HU: 512 sor, ebből 194 marad, 318 kiesik;
-  - HR: 188 sor, ebből 76 marad, 112 kiesik;
+  - HU: 512 sor, ebből 193 marad, 319 kiesik;
+  - HR: 188 sor, ebből 75 marad, 113 kiesik;
   - a keresés a kiesők kb. 40%-át visszahozza;
   - a vak minta hamis negatívja 2–3/30.
 - **Nyitott kérdések:**

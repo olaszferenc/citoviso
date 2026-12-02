@@ -34,8 +34,9 @@ Mérés élesen: a lapra váró sorok kontaktjának 73%-át kurátor írta be, �
    - A talált bizonyíték a leadre kerül: `raw.contactEvidence` + `lead_provenance` „contact_evidence”. Ezzel a lead magától felkerül a lapra.
    - A sikertelen próba helye a `raw.contactEvidenceTried`; 24 óra múlva jön újra sorra.
    - A webes keresésből címenként egy próba jár, körönként legfeljebb 4, mert a Brave-keret közös.
-3. **A bizonyíték a címhez kötött:** a megváltozott e-mailhez új bizonyíték kell.
-4. **A tiltószabályok maradnak** (ADR-0535/0536, `foreignMailboxReason`). Bekerült egy újabb tiltószabály is, második védvonalként: a cím egy másik település nevét viseli egy szállásszó mellett, a lead helyétől 35 km-en túl (`mailboxTownMismatch.ts`, a Klára-eset).
+3. **Harmadik fél oldala nem igazolhat olyan címet, amely a település nevét viseli, a szállásét nem** (`townNotLodgingMailbox`): az a hivatalé vagy a turisztikai ponté. Ilyen címet csak a szállás saját honlapja igazolhat (a 14:xx-es Paks-eset). Ez általános feltétel, nem szólista.
+4. **A bizonyíték a címhez kötött:** a megváltozott e-mailhez új bizonyíték kell.
+5. **A tiltószabályok maradnak** (ADR-0535/0536, `foreignMailboxReason`). Bekerült egy újabb tiltószabály is, második védvonalként: a cím egy másik település nevét viseli egy szállásszó mellett, a lead helyétől 35 km-en túl (`mailboxTownMismatch.ts`, a Klára-eset).
    - Hamis találatok ellen:
      - kell mellette szállásszó;
      - legalább 5 betűs név;
@@ -46,11 +47,11 @@ Mérés élesen: a lapra váró sorok kontaktjának 73%-át kurátor írta be, �
 ### Mérés élesen (2026-12-02, csak olvasva; a sorok a jóváhagyó lap láncában vártak; a lap többi szűrője előtt)
 | ország | „JÓVÁHAGYÁSRA VÁR” sorok | igazolt (marad) | nem igazolt (kiesik) |
 |---|---|---|---|
-| HU | 512 | 194 | 318 |
-| HR | 188 | 76 | 112 |
+| HU | 512 | 193 | 319 |
+| HR | 188 | 75 | 113 |
 
 - Webes keresés nélkül mérve. Egy 40-es mintán a keresés a kiesők 40%-át igazolta; az időzítő ezt fokozatosan pótolja.
-- A 12-02-i hat rossz címzett és a chevrolet@molnar.hu mind kiesik.
+- A 12-02-i hat rossz címzett, a chevrolet@molnar.hu és az informaciospont.paks@gmail.com (Elnöki Szállás · Paks, a település információs pontja) mind kiesik.
 - **Vak minta** (30 új, véletlen lap-lead, kereséssel): 22 marad, 8 kiesik.
   - A kiesőkből 2–3 valószínűleg jó (a szállás nevét viselő gmail, forrás nélkül): ez a hamis negatív, kb. 7–10%.
   - 2 helyesen kiesett rossz cím, 3 bizonytalan.

@@ -182,7 +182,7 @@ export function storedEvidence(lead: EvidenceLead, now: Date): ContactEvidence |
     }
   }
   for (const p of lead.portalProfiles ?? []) {
-    if (normEmail(p.email) === e && profileIsSameLodging(p, lead)) return { email: e, kind: "portal", ...(p.url ? { url: p.url } : {}), at };
+    if (normEmail(p.email) === e && profileIsSameLodging(p, lead) && !townNotLodgingMailbox(e, lead)) return { email: e, kind: "portal", ...(p.url ? { url: p.url } : {}), at };
   }
   return null;
 }
@@ -208,6 +208,16 @@ export function mailboxNamesLodging(email: string, lead: { readonly name: string
   const label = e.slice(e.indexOf("@") + 1).split(".")[0] ?? "";
   // The domain counts only with a lodging word beside the name: a surname domain (molnar.hu) is anyone's.
   return namesTheLodging(local, lead.name, lead.city) || (namesTheLodging(label, lead.name, lead.city) && hasLodgingWord(label));
+}
+
+/**
+ * A third party's page (portal, search hit) cannot vouch for an address that names the lead's TOWN
+ * but not the lodging: that is the town's office's or its tourist point's (prod 2026-12-02: „Elnöki
+ * Szállás · Paks” ← informaciospont.paks@gmail.com). Only the lodging's own site can.
+ */
+export function townNotLodgingMailbox(email: string, lead: { readonly name: string; readonly city?: string | null }): boolean {
+  const e = normEmail(email);
+  return namesTheTown(e.replace(/@.*/, ""), lead.city) && !mailboxNamesLodging(e, lead);
 }
 
 // ── Page reads (the runner) ────────────────────────────────────────────────────────────────────────
@@ -324,7 +334,8 @@ export async function findContactEvidence(
   }
 
   // ② the same lodging's portal pages: matched profiles (name + place), then listings whose page
-  //    names the lodging AND its town.
+  //    names the lodging AND its town. ②③ are third parties: not for a town-named address.
+  if (townNotLodgingMailbox(e, lead)) return null;
   const seen = new Set<string>();
   for (const p of lead.portalProfiles ?? []) {
     if (!p.url || seen.has(p.url) || !profileIsSameLodging(p, lead)) continue;
