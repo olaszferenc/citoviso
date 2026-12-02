@@ -9,6 +9,8 @@
 //
 //   npx tsx scripts/own-hero-bar-check.mts
 import { readFileSync } from "node:fs";
+import sharp from "sharp";
+import { HAZE_LC90_MIN, hazyHeroWhy, topLocalContrast } from "../src/media/ownHeroFit.js";
 import { ownHeroBarWhy, passesOwnHeroBar, type PhotoKind } from "../src/media/photoKind.js";
 
 let failures = 0;
@@ -83,8 +85,26 @@ check("várakozó tervek: egyszer megnézve, a tulaj lapja elöl; mérce alatt n
     && /markWeakHeroPlans[\s\S]{0,2000}orderBy\(sql`\$\{OFFER_PROGRESS_SQL\} desc`\)/.test(ref));
 check("render-kapu: a mérce alatti saját nyitókép bukás", /a saját nyitókép a nyitókép-mérce alatt/.test(gate) && /hv && ownHeroBarWhy\(hv\)/.test(gate));
 
+// ③ THE HAZY, FLAT PICTURE (owner's mark 12-02, ADR-XXXX): even the most contrasted parts are soft → it does not open the page.
+console.log("③ a fátyolos, lapos kép");
+const pic = async (amp: number): Promise<Buffer> => {
+  // a 512×384 grey picture: a mid-grey veil with a stripe pattern of the given amplitude (the texture a forest or a facade gives)
+  const w = 512;
+  const h = 384;
+  const px = Buffer.alloc(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px[y * w + x] = Math.max(0, Math.min(255, Math.round(140 + amp * Math.sin((x + 3 * y) / 3))));
+  return sharp(px, { raw: { width: w, height: h, channels: 1 } }).jpeg({ quality: 95 }).toBuffer();
+};
+const veiled = await pic(18);
+const crisp = await pic(80);
+check(`fátyolos (helyi kontraszt < ${HAZE_LC90_MIN}) → NEM, „fátyolos”`, /fátyolos/.test((await hazyHeroWhy(veiled)) ?? ""), await topLocalContrast(veiled));
+check("éles, kontrasztos → mehet", (await hazyHeroWhy(crisp)) === null, await topLocalContrast(crisp));
+const fit = readFileSync("src/media/ownHeroFit.ts", "utf8");
+check("a nézet-szabály a párát is kéri (ownHeroViewWhy → hazyHeroWhy), a gyorsítótár verziózott", /await hazyHeroWhy\(buf\)/.test(fit) && /OWN_HERO_VIEW_RULES = 2;/.test(fit) && /\$\{HAZE_LC90_MIN\}/.test(fit));
+check("a várakozó tervek újranézik (HERO_BAR_RULES 3)", /HERO_BAR_RULES = 3;/.test(readFileSync("src/generator/mockRefresh.ts", "utf8")));
+
 if (failures) {
   console.error(`\n⛔ own-hero-bar-check: ${failures} bukás.`);
   process.exit(1);
 }
-console.log("\n✅ own-hero-bar-check: saját kép csak kívülről, világosan, élesen nyit; különben a település képe vagy az alap hős.");
+console.log("\n✅ own-hero-bar-check: saját kép csak kívülről, világosan, élesen, fátyol nélkül nyit; különben a település képe vagy az alap hős.");
