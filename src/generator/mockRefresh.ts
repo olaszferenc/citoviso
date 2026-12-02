@@ -22,10 +22,11 @@ import { sql, type RawBuilder } from "kysely";
 import { db } from "../db/client.js";
 import type { Photo, Recipe, SiteData } from "../engine/recipe.js";
 import { gatePhotoOf } from "../engine/templates/gateOpening.js";
-import { classifyPhotoUrl, ownHeroBarWhy, photoFocusX, photoKindAvailable } from "../media/photoKind.js";
+import { classifyPhotoUrl, ownHeroBarWhy, passesOwnHeroBar, photoFocusX, photoKindAvailable } from "../media/photoKind.js";
 import { barrenHeroWhy } from "../media/heroRegions.js";
 import { ownHeroWhy } from "../media/ownHeroFit.js";
 import { ocrStats } from "../media/photoText.js";
+import { appealRank, appealWhy, heroAppeal } from "../media/heroAppeal.js";
 import { stockLibrary } from "../engine/stock.js";
 import { DEFAULT_MIN_OWN_PHOTOS, TOWN_HERO_FALLBACK, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
@@ -275,8 +276,12 @@ export async function markDeadPhotoPlans(budgetMs: number, limit = ALIVE_BATCH):
 export const HERO_BAR_BATCH = 60;
 /** The own-photo opening rule's version on the waiting plans: 2 = the bar + the hero views (ADR-0534, 12-01); 3 = + the
  *  hazy / flat picture (ownHeroFit.hazyHeroWhy, ADR-0540, 12-02); 4 = + the phone crop on the place (photoKind.photoFocusX
- *  v2, ADR-0542, 12-02): a plan whose stored focus is off the current one by REFOCUS_MIN is re-rendered. */
-export const HERO_BAR_RULES = 4;
+ *  v2, ADR-0542, 12-02): a plan whose stored focus is off the current one by REFOCUS_MIN is re-rendered; 5 = + the appeal
+ *  (media/heroAppeal, ADR-XXXX, 12-02): a dull / unattractive hero fails the bar, and a passing hero is redone when another
+ *  own photo of the plan passing the bar is more inviting by REPICK_MARGIN. */
+export const HERO_BAR_RULES = 5;
+/** How much more inviting (heroAppeal.appealRank) another own photo must be before a passing hero is redone. */
+export const REPICK_MARGIN = 0.5;
 /** How far (object-position x points) the stored phone-crop focus may sit from the current one before the plan is redone. */
 export const REFOCUS_MIN = 15;
 
@@ -293,7 +298,7 @@ export async function markWeakHeroPlans(budgetMs: number, limit = HERO_BAR_BATCH
     .selectFrom("outreach_dispatch as d")
     .innerJoin("mock_artifact as a", "a.lead_id", "d.lead_id")
     .innerJoin("lead as l", "l.id", "d.lead_id")
-    .select(["a.id as id", sql<string | null>`a.inputs->'siteData'->'photos'->0->>'url'`.as("hero"), sql<string | null>`a.inputs->'siteData'->'photos'->0->>'focusX'`.as("fx")])
+    .select(["a.id as id", sql<string | null>`a.inputs->'siteData'->'photos'->0->>'url'`.as("hero"), sql<string | null>`a.inputs->'siteData'->'photos'->0->>'focusX'`.as("fx"), sql<string[] | null>`jsonb_path_query_array(a.inputs->'siteData'->'photos', '$[*].url')`.as("urls"), ON_PAGE_UNMARKED_SQL.as("onPage")])
     .where("d.status", "in", ["queued", "held"])
     .where(CHAIN_ROWS)
     .where(sql<boolean>`a.status <> 'rejected'`)
@@ -327,6 +332,21 @@ export async function markWeakHeroPlans(budgetMs: number, limit = HERO_BAR_BATCH
       const was = r.fx != null && r.fx !== "" ? Number(r.fx) : 50;
       if (now != null && Number.isFinite(was) && Math.abs(now - was) >= REFOCUS_MIN) why = `rossz kivágás: a mobil-nézet fókusza ${was} → ${now}`;
     }
+    // A MORE INVITING OWN PHOTO WAITS (owner 12-02, „nagyon gagyi lett a főkép”): the hero passes, but another own photo of
+    // the plan passing the bar ranks higher by REPICK_MARGIN — re-rendered, the curation then opens with that one
+    if (!why) why = await betterOwnHeroWhy(r.hero, r.urls ?? []).catch(() => null);
+    // AN OFFER ON THE OWNER'S PAGE STAYS (coordinator 12-02, the hero-picker release): a re-render takes the plan off the
+    // page until the gate judges it again, so the appeal rule (a dull / unattractive hero, a more inviting own photo) does
+    // not mark a plan already on the page — it stays as it is until the owner decides; a „Hibás” mark re-plans it anyway.
+    // The older rules (dark, indoor, hazy, views, crop) mark as before.
+    if (why && r.onPage && isAppealWhy(why)) {
+      await db
+        .updateTable("mock_artifact")
+        .set({ inputs: sql`coalesce(inputs, '{}'::jsonb) || ${JSON.stringify({ heroBarCheckedAt: new Date().toISOString(), heroBarRules: HERO_BAR_RULES, heroRepickDeferred: why })}::jsonb` as never })
+        .where("id", "=", r.id)
+        .execute();
+      continue;
+    }
     const patch = why ? { weakOwnHero: why } : { heroBarCheckedAt: new Date().toISOString(), heroBarRules: HERO_BAR_RULES };
     if (why) weak++;
     await db
@@ -336,6 +356,34 @@ export async function markWeakHeroPlans(budgetMs: number, limit = HERO_BAR_BATCH
       .execute();
   }
   return { looked, weak };
+}
+
+/**
+ * The lead's offer is on the owner's approval page (its row waits for the owner's Mehet with an approved plan, as
+ * approvalQueue.listPendingApprovals reads it) and the owner has not marked it „Hibás” (fix_mark). Alias `d`.
+ */
+const ON_PAGE_UNMARKED_SQL = sql<boolean>`(d.status = 'held' and d.note in (${sql.join([...CHAIN_WAIT_NOTES])})
+  and exists (select 1 from mock_artifact pm where pm.id = d.artifact_id and pm.status = 'approved')
+  and not exists (select 1 from fix_mark fm where fm.lead_id = d.lead_id and fm.status in ('waiting', 'rule')))`;
+
+/** A reason of the appeal rule (heroAppeal.appealWhy, betterOwnHeroWhy) — the one an on-page offer is spared. */
+export function isAppealWhy(why: string): boolean {
+  return /^(gagyi, semmitmondó látvány|kevéssé vonzó fotó|van vonzóbb saját kép)/.test(why);
+}
+
+/** Why another own photo of the plan should open instead of `hero` (Hungarian, operator-facing), or null. */
+async function betterOwnHeroWhy(hero: string, urls: readonly string[]): Promise<string | null> {
+  const h = await heroAppeal(hero);
+  if (!h) return null;
+  const base = appealRank(h);
+  // the plan's first dozen photos (the curation's candidates sit up front), each cached per URL
+  for (const u of urls.slice(1, 13)) {
+    const a = await heroAppeal(u).catch(() => null);
+    if (!a || appealWhy(a) || appealRank(a) < base + REPICK_MARGIN) continue;
+    const v = await classifyPhotoUrl(u).catch(() => null);
+    if (v && passesOwnHeroBar(v)) return `van vonzóbb saját kép (${appealRank(a).toFixed(2)} > ${base.toFixed(2)})`;
+  }
+  return null;
 }
 
 /** How many waiting plans one firing looks at for a barren hero (a new town picture costs ~36 local CLIP runs). */

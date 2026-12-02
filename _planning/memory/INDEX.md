@@ -10,6 +10,7 @@
 - [2026-12-02_stock-tiltas-felfuggesztve.md](2026-12-02_stock-tiltas-felfuggesztve.md) — 2026-12-02 — A stock-tiltás felfüggesztve, a kapu-újramérés gyorsítva (ADR-0544)
 - [2026-12-02_stock-hos-kivezetve.md](2026-12-02_stock-hos-kivezetve.md) — Az ismétlődő stock alap hős kivezetve és szórva; sok település közös képe nem nyit — 2026-12-02
 - [2026-12-02_pozitiv-kontakt-bizonyitek.md](2026-12-02_pozitiv-kontakt-bizonyitek.md) — 2026-12-02 — Pozitív kontakt-bizonyíték a jóváhagyó lapon (ADR-0539)
+- [2026-12-02_nyitokep-vonzero.md](2026-12-02_nyitokep-vonzero.md) — 2026-12-02 · Nyitókép: a legvonzóbb saját fotó nyit (javító kolléga)
 - [2026-12-02_kikuldesi-sor-ful.md](2026-12-02_kikuldesi-sor-ful.md) — 2026-12-02 — „Kiküldési sor” fül a jóváhagyó lapon (visszavonással)
 - [2026-12-02_hivatali-email-csak-telepulesnev.md](2026-12-02_hivatali-email-csak-telepulesnev.md) — 2026-12-02 — Hivatali e-mail nem kontakt; a csak-településnév és a pontjától messze eső város nem egyezés (SUB `cit74042cf5`)
 - [2026-12-02_hibas-jeloles-javito-hurok.md](2026-12-02_hibas-jeloles-javito-hurok.md) — 2026-12-02 — „Hibás” jelölés a jóváhagyó lapon + javító-hurok (SUB `cit25c03ab6`)

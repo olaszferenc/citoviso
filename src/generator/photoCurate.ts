@@ -11,6 +11,7 @@
 //      generator fills is a slot the gate passes
 
 import { ownHeroViewWhy } from "../media/ownHeroFit.js";
+import { appealRank, heroAppeal } from "../media/heroAppeal.js";
 import { heroScore, ownHeroBarWhy, passesOwnHeroBar, bandScore, classifyPhotoUrl, fitsBand, fitsContact, fitsHero, fitsOpening, NOT_CARD_MASS, notCardMass, photoFocusX, isOffPagePhoto, isShowcase, withBestHeroFirst, withLetters, withShowcaseFirst, photoTextWhy, type PhotoKind } from "../media/photoKind.js";
 import { fingerprintAndDedupe } from "./photoHash.js";
 import { deadPhotoUrls } from "./photoAlive.js";
@@ -99,10 +100,26 @@ export async function curateMockPhotos<T extends { url: string }>(
     if (!viewWhy.has(p.url)) viewWhy.set(p.url, await ownHeroViewWhy(p.url).catch(() => null));
     return viewWhy.get(p.url) === null;
   };
+  // THE MOST INVITING ONE OPENS (owner 12-02, 24 „Rossz főkép” marks: „nagyon gagyi lett a főkép” — a street facade, a
+  // side wall over a lawn, an overgrown garden corner opened while a sunny terrace waited): the machine's photos passing
+  // the bar are ranked by their appeal (media/heroAppeal: the aesthetic score + the inviting-scene mass), not by the
+  // portal's order or the label mass; the first one passing every rule (passesAll, which includes the appeal bar) opens.
+  // The colleague's pin stays first when it passes. No appeal measured (no model) → heroScore, as before.
+  const colleaguePin = pinned !== machine;
+  const rank = new Map<string, number>();
+  const rankOf = async (p: T): Promise<number> => {
+    if (!rank.has(p.url)) {
+      const a = await heroAppeal(p.url).catch(() => null);
+      rank.set(p.url, a ? appealRank(a) : heroScore(kindAt(p)!));
+    }
+    return rank.get(p.url)!;
+  };
   let heroFirst = pinned;
-  if (pinned[0] && !(await passesAll(pinned[0]))) {
-    const byScore = pinned.filter((p) => p !== pinned[0] && passesOwnHeroBar(kindAt(p))).sort((a, b) => heroScore(kindAt(b)!) - heroScore(kindAt(a)!));
-    for (const p of byScore) {
+  if (pinned[0] && !(colleaguePin && (await passesAll(pinned[0])))) {
+    const bar = pinned.filter((p) => (!colleaguePin || p !== pinned[0]) && passesOwnHeroBar(kindAt(p)));
+    for (const p of bar) await rankOf(p);
+    const byAppeal = [...bar].sort((a, b) => rank.get(b.url)! - rank.get(a.url)!);
+    for (const p of byAppeal) {
       if (await passesAll(p)) {
         heroFirst = [p, ...pinned.filter((x) => x !== p)];
         break;

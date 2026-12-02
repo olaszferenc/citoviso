@@ -4,7 +4,8 @@
 //
 // One async rule the generator (photoCurate, townHero), the waiting-plan look (mockRefresh.markWeakHeroPlans) and the
 // render gate read: the bar on the classifier's verdict (photoKind.ownHeroBarWhy — outside, bright, sharp) and then the
-// picture as the guest sees it: not hazy / flat (hazyHeroWhy, 12-02), and in the three hero views (heroRegions.barrenHeroWhy,
+// picture as the guest sees it: not hazy / flat (hazyHeroWhy, 12-02), not a dull scene or an unattractive photograph
+// (heroAppeal.appealWhy, 12-02 — the owner's „nagyon gagyi lett a főkép”), and in the three hero views (heroRegions.barrenHeroWhy,
 // subject "own": a portrait strip, a scene flaw, a cable, bare rock). The verdict of the second part is cached per URL (the bytes behind a URL do not change
 // for our sources; the regions cache is by bytes anyway).
 import { createHash } from "node:crypto";
@@ -13,11 +14,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { barrenHeroWhy, FRAME_MIN, ROCK_MAX, SCENE_FLAW_MIN, WIRE_MIN, WIRE_TOP } from "./heroRegions.js";
 import { ownHeroBarWhy, photoKindAvailable, type PhotoKind } from "./photoKind.js";
+import { APPEAL_RULES, appealOfBuffer, appealWhy } from "./heroAppeal.js";
 import LABELS from "./heroSceneLabels.json" with { type: "json" };
 
 const CACHE_DIR = path.resolve(process.cwd(), "sites/_outreach-shots/_regions");
-/** Bump when the own-photo view rule changes: older cached verdicts are measured again. 2 = + the hazy / flat picture. */
-export const OWN_HERO_VIEW_RULES = 2;
+/**
+ * Bump when the own-photo view rule changes: older cached verdicts are measured again. 2 = + the hazy / flat picture;
+ * 3 = + the dull scene / unattractive photograph (heroAppeal).
+ */
+export const OWN_HERO_VIEW_RULES = 3;
 
 /**
  * THE HAZY, FLAT PICTURE (owner's „Hibás” mark on /jovahagyas 12-02, „Rossz főkép: homályos, sötét” — a 2006 telephoto of
@@ -68,7 +73,7 @@ export async function hazyHeroWhy(buf: Buffer): Promise<string | null> {
 }
 let key: string | null = null;
 function cacheFile(url: string): string {
-  key ??= createHash("sha256").update(JSON.stringify(LABELS)).update(`own-view-v${OWN_HERO_VIEW_RULES}|${HAZE_LC90_MIN}|${FRAME_MIN}|${SCENE_FLAW_MIN}|${WIRE_MIN}|${WIRE_TOP}|${ROCK_MAX}`).digest("hex").slice(0, 12);
+  key ??= createHash("sha256").update(JSON.stringify(LABELS)).update(`own-view-v${OWN_HERO_VIEW_RULES}|a${APPEAL_RULES}|${HAZE_LC90_MIN}|${FRAME_MIN}|${SCENE_FLAW_MIN}|${WIRE_MIN}|${WIRE_TOP}|${ROCK_MAX}`).digest("hex").slice(0, 12);
   return path.join(CACHE_DIR, `url-${createHash("sha256").update(url).digest("hex").slice(0, 32)}-${key}.json`);
 }
 
@@ -94,8 +99,8 @@ export async function ownHeroViewWhy(url: string, bytes?: Buffer): Promise<strin
   }
   const buf = bytes ?? (await bytesOf(url));
   if (!buf) return null;
-  // the haze first (local, no model needed), then the views
-  const why = (await hazyHeroWhy(buf)) ?? (await barrenHeroWhy(buf, "own").catch(() => undefined));
+  // the haze first (local, no model needed), then the appeal (one CLIP embedding), then the views
+  const why = (await hazyHeroWhy(buf)) ?? appealWhy(await appealOfBuffer(buf)) ?? (await barrenHeroWhy(buf, "own").catch(() => undefined));
   if (why === undefined) return null;
   // no model → barrenHeroWhy says null without measuring: cache only a real measurement (a verdict, or a pass with the model)
   if (why !== null || photoKindAvailable()) {

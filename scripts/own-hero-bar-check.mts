@@ -12,6 +12,9 @@ import { readFileSync } from "node:fs";
 import sharp from "sharp";
 import { HAZE_LC90_MIN, hazyHeroWhy, topLocalContrast } from "../src/media/ownHeroFit.js";
 import { focusXOfBuffer, ownHeroBarWhy, passesOwnHeroBar, type PhotoKind } from "../src/media/photoKind.js";
+import { APPEAL_AES_MIN, APPEAL_DULL_MAX, appealOfEmbedding, appealRank, appealWhy } from "../src/media/heroAppeal.js";
+import APPEAL_LABELS from "../src/media/heroAppealLabels.json" with { type: "json" };
+import { isAppealWhy } from "../src/generator/mockRefresh.js";
 
 let failures = 0;
 const check = (label: string, pass: boolean, detail?: unknown): void => {
@@ -73,7 +76,8 @@ const th = rd("../src/generator/townHero.ts");
 const od = rd("./outreach-dispatch.mts");
 check("válogatás: a mércén átmenő saját kép kerül előre, különben heroBelowBar (ítélet nélkül nincs állítás)",
   // 12-01 (ADR-0534): the bar AND the hero views (ownHeroFit.ownHeroViewWhy) — the best photo passing both goes first
-  /if \(pinned\[0\] && !\(await passesAll\(pinned\[0\]\)\)\)/.test(cur) && /if \(!passesOwnHeroBar\(kindAt\(p\)\)\) return false;/.test(cur) && /heroBelowBar: curated\.length > 0 && verdictOf\(curated\[0\]!\) != null && \(!passesOwnHeroBar\(heroOf\(curated\[0\]!\)\) \|\| heroView !== null\)/.test(cur));
+  // 12-02: the machine's photos are ranked by appeal first; the colleague's passing pin stays (/if (pinned[0] && !(colleaguePin …/)
+  /if \(pinned\[0\] && !\(colleaguePin && \(await passesAll\(pinned\[0\]\)\)\)\)/.test(cur) && /for \(const p of byAppeal\) \{\s*if \(await passesAll\(p\)\)/.test(cur) && /if \(!passesOwnHeroBar\(kindAt\(p\)\)\) return false;/.test(cur) && /heroBelowBar: curated\.length > 0 && verdictOf\(curated\[0\]!\) != null && \(!passesOwnHeroBar\(heroOf\(curated\[0\]!\)\) \|\| heroView !== null\)/.test(cur));
 check("generátor: mérce alatt a település képe, ha az sincs: alap hős (ownHeroBelowBar)",
   /\|\| photoSet\.heroBelowBar\) && !opts\.archetype/.test(gen) && /photoSet\.heroBelowBar && photos\.length > 0 && !townPhoto \? \{ ownHeroBelowBar: true \}/.test(gen));
 check("település-létra: a saját nyitókép a mércével marad (passesOwnHeroBar)", /ownHeroStays = Boolean\(v && passesOwnHeroBar\(v\)/.test(th));
@@ -100,7 +104,7 @@ const crisp = await pic(80);
 check(`fátyolos (helyi kontraszt < ${HAZE_LC90_MIN}) → NEM, „fátyolos”`, /fátyolos/.test((await hazyHeroWhy(veiled)) ?? ""), await topLocalContrast(veiled));
 check("éles, kontrasztos → mehet", (await hazyHeroWhy(crisp)) === null, await topLocalContrast(crisp));
 const fit = readFileSync("src/media/ownHeroFit.ts", "utf8");
-check("a nézet-szabály a párát is kéri (ownHeroViewWhy → hazyHeroWhy), a gyorsítótár verziózott", /await hazyHeroWhy\(buf\)/.test(fit) && /OWN_HERO_VIEW_RULES = 2;/.test(fit) && /\$\{HAZE_LC90_MIN\}/.test(fit));
+check("a nézet-szabály a párát is kéri (ownHeroViewWhy → hazyHeroWhy), a gyorsítótár verziózott", /await hazyHeroWhy\(buf\)/.test(fit) && /OWN_HERO_VIEW_RULES = [2-9];/.test(fit) && /\$\{HAZE_LC90_MIN\}/.test(fit));
 check("a várakozó tervek újranézik (HERO_BAR_RULES ≥ 3)", /HERO_BAR_RULES = [3-9];/.test(readFileSync("src/generator/mockRefresh.ts", "utf8")));
 
 // ④ THE PHONE CROP (owner's mark 12-02, Nyírfás Motel „rossz kivágás”, ADR-0542): the centre stays unless it is empty.
@@ -122,8 +126,29 @@ check("zsúfolt bal szél, részletes közép → középen marad (a fészer nem
 check("zsúfolt bal szél, üres közép → a kivágás a részlet felé megy", ((await focusXOfBuffer(await scene(90, 0))) ?? 50) < 50, await focusXOfBuffer(await scene(90, 0)));
 check("a várakozó tervek a régi fókuszt újraveszik (REFOCUS_MIN, photoFocusX v2)", /Math\.abs\(now - was\) >= REFOCUS_MIN/.test(readFileSync("src/generator/mockRefresh.ts", "utf8")) && /focus-v2\|/.test(readFileSync("src/media/photoKind.ts", "utf8")));
 
+// ⑤ THE APPEAL (owner 12-02: „nagyon gagyi lett a főkép”, 24 marks): a dull scene or an unattractive photograph never
+// opens; among the passing photos the most inviting one does (aesthetic + inviting-scene mass), not the portal's first.
+console.log("⑤ a vonzerő");
+const labelEmb = (label: string): number[] => (APPEAL_LABELS as unknown as { labels: { label: string; embed: number[] }[] }).labels.find((l) => l.label === label)!.embed;
+const wall = appealOfEmbedding(labelEmb("the plain wall of a house"));
+const terrace = appealOfEmbedding(labelEmb("a cozy terrace with garden furniture"));
+check(`„a ház csupasz fala” → gagyi jelenet (≥ ${APPEAL_DULL_MAX})`, wall.dull >= APPEAL_DULL_MAX && /gagyi/.test(appealWhy(wall) ?? ""), wall);
+check("„hangulatos terasz kerti bútorral” → nem gagyi", terrace.dull < APPEAL_DULL_MAX, terrace);
+check(`esztétika ${APPEAL_AES_MIN} alatt → NEM, „kevéssé vonzó”`, /kevéssé vonzó/.test(appealWhy({ aes: APPEAL_AES_MIN - 0.3, wow: 1, dull: 0, top: "x" }) ?? ""));
+check("esztétika a küszöbön, nem gagyi → mehet", appealWhy({ aes: APPEAL_AES_MIN + 0.1, wow: 1, dull: 0, top: "x" }) === null);
+check("nincs mérés (nincs modell) → nincs állítás", appealWhy(null) === null);
+check("a rangsor: jobb esztétika előbb, a hívogató jelenet fél súllyal", appealRank({ aes: 6.6, wow: 0, dull: 0, top: "" }) > appealRank({ aes: 6.2, wow: 0.6, dull: 0, top: "" }) && appealRank({ aes: 6.2, wow: 1, dull: 0, top: "" }) > appealRank({ aes: 6.4, wow: 0, dull: 0, top: "" }));
+const curate = readFileSync("src/generator/photoCurate.ts", "utf8");
+check("a nézet-szabály a vonzerőt is kéri (ownHeroViewWhy → appealWhy), a gyorsítótár verziózott", /appealWhy\(await appealOfBuffer\(buf\)\)/.test(fit) && /a\$\{APPEAL_RULES\}/.test(fit));
+check("a választó a vonzerő szerint rangsorol, a kolléga kézi választása marad", /appealRank\(a\)/.test(curate) && /colleaguePin/.test(curate) && !/byScore/.test(curate));
+check("a várakozó tervek újranézik (HERO_BAR_RULES ≥ 5)", /HERO_BAR_RULES = [5-9];/.test(readFileSync("src/generator/mockRefresh.ts", "utf8")));
+const mr = readFileSync("src/generator/mockRefresh.ts", "utf8");
+check("a tulaj lapján lévő ajánlatot a vonzerő-szabály nem veszi le (csak a jelölt / nem lapon lévő terv renderelődik újra)",
+  /if \(why && r\.onPage && isAppealWhy\(why\)\)/.test(mr) && /ON_PAGE_UNMARKED_SQL\.as\("onPage"\)/.test(mr) && /fix_mark fm/.test(mr));
+check("vonzerő-okok felismerése (a régi szabályok okai nem)", isAppealWhy("gagyi, semmitmondó látvány (x; 0.95 ≥ 0.8)") && isAppealWhy("kevéssé vonzó fotó (esztétika 4.20 < 4.5)") && isAppealWhy("van vonzóbb saját kép (6.80 > 6.10)") && !isAppealWhy("sötét (fényerő 70)") && !isAppealWhy("rossz kivágás: a mobil-nézet fókusza 20 → 50"));
+
 if (failures) {
   console.error(`\n⛔ own-hero-bar-check: ${failures} bukás.`);
   process.exit(1);
 }
-console.log("\n✅ own-hero-bar-check: saját kép csak kívülről, világosan, élesen, fátyol nélkül nyit; különben a település képe vagy az alap hős.");
+console.log("\n✅ own-hero-bar-check: saját kép csak kívülről, világosan, élesen, fátyol nélkül, vonzó látványként nyit, a legvonzóbb előbb; különben a település képe vagy az alap hős.");
