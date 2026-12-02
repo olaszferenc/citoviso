@@ -314,6 +314,21 @@ export async function cancelDispatch(leadId: string, by: string, reason: string)
 }
 
 /**
+ * Owner 2026-12-02 („a kiküldési sorban is, ami még nem kiküldött, azt lehessen visszavonni”): take an
+ * approved row off the queue before the dispatcher claims it. Only `queued` is touched — a claimed row is
+ * `sending`, so the withdrawal and the send can never both happen.
+ */
+export async function withdrawQueued(leadId: string, by: string): Promise<boolean> {
+  const r = await db
+    .updateTable("outreach_dispatch")
+    .set({ status: "cancelled", note: `visszavonta ${by}: kiküldési sor (jóváhagyó lap)` })
+    .where("lead_id", "=", leadId)
+    .where("status", "=", "queued")
+    .executeTakeFirst();
+  return Number(r.numUpdatedRows) > 0;
+}
+
+/**
  * Why this lead must not get a FIRST contact anymore, or null. `twin`: the lead itself was not
  * contacted, but a lead sharing its e-mail or phone was (one owner, one outreach) → held.
  */

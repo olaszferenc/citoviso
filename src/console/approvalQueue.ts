@@ -30,6 +30,7 @@ import {
 
 import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, LEAD_HAS_EMAIL_SQL, mockFileMtime, qaReviewState, recordOwnerApproval } from "../outreach/mockQaReview.js";
 import { planChainPassed, secondPlanOf } from "../outreach/secondPlan.js";
+import { RESEND_NOTE_PREFIX } from "../outreach/autoDispatch.js";
 import { ownViewHref } from "./prospectPath.js";
 import type { FixLetterCounts, FixLetterView } from "../outreach/fixLetter.js";
 import { cachedRenderGate, stockOkFor } from "../outreach/mockRenderGate.js";
@@ -729,9 +730,11 @@ function chips(key: string, opts: readonly (readonly [string, string])[], lang: 
 }
 
 /** The two tabs of the page and the messenger state line above both. */
-function pageTop(tab: "wait" | "notseen" | "fix", waiting: number, notSeen: number, cfg: MessengerConfig, lang: string, fix: FixLetterCounts = { ready: 0, total: 0 }, marksOpen = -1): string {
+function pageTop(tab: "wait" | "notseen" | "fix" | "queue", waiting: number, notSeen: number, cfg: MessengerConfig, lang: string, fix: FixLetterCounts = { ready: 0, total: 0 }, marksOpen = -1, queued = -1): string {
   const tabs =
     `<nav class="aq-tabbar"><a href="/jovahagyas"${tab === "wait" ? ' class="on"' : ""}>${esc(T(lang, "Jóváhagyásra vár"))} <span class="n">${waiting}</span></a>` +
+    // Owner 2026-12-02: the approved, not yet sent leads — each can be withdrawn before the dispatcher takes it.
+    (queued >= 0 || tab === "queue" ? `<a href="/jovahagyas?tab=sor"${tab === "queue" ? ' class="on"' : ""}>${esc(T(lang, "Kiküldési sor"))} <span class="n">${Math.max(queued, 0)}</span></a>` : "") +
     // ADR-0508: the correction letter's tab — only while there is any (approved plan design-refs/console/javito-level)
     (fix.total || tab === "fix" ? `<a href="/jovahagyas?tab=javito"${tab === "fix" ? ' class="on"' : ""}>${esc(T(lang, "Javító levél"))} <span class="n${fix.ready ? " warn" : ""}">${fix.ready}</span></a>` : "") +
     // Owner 2026-11-25: „A messengeres rész kuka” — no messenger tab on the page (the route stays).
@@ -752,8 +755,14 @@ function pageTop(tab: "wait" | "notseen" | "fix", waiting: number, notSeen: numb
       ? T(lang, "Messenger-út: a fék leállította ({why}) — minden MMS + SMS-ben megy, együtt.", { why: cfg.brake.reason })
       : T(lang, "Messenger-út: kikapcsolva — minden MMS + SMS-ben megy, együtt.");
   return (
-    `${tabs}<p class="aq-intro">${esc(tab === "wait" ? T(lang, "Itt döntöd el, mehet-e ki a megkeresés. Csak az a megkeresés van itt, amelynek mindkét terve átment a gépi kapun.") : intro)}</p>` +
-    (tab === "wait" || tab === "fix" ? "" : `<div class="aq-state${on ? "" : " off"}"><span class="dot"></span><span>${esc(state)}</span><a href="/">${esc(T(lang, "Irányítópult"))}</a></div>`)
+    `${tabs}<p class="aq-intro">${esc(
+      tab === "wait"
+        ? T(lang, "Itt döntöd el, mehet-e ki a megkeresés. Csak az a megkeresés van itt, amelynek mindkét terve átment a gépi kapun.")
+        : tab === "queue"
+          ? T(lang, "Amit jóváhagytál, és még nem ment ki. Az automata a küldési ablakban viszi sorra (hétköznap 8–17, országonkénti napi kerettel). Ami még itt van, visszavonható: akkor nem megy ki.")
+          : intro,
+    )}</p>` +
+    (tab === "wait" || tab === "fix" || tab === "queue" ? "" : `<div class="aq-state${on ? "" : " off"}"><span class="dot"></span><span>${esc(state)}</span><a href="/">${esc(T(lang, "Irányítópult"))}</a></div>`)
   );
 }
 
@@ -830,6 +839,8 @@ export function approvalPage(
     readonly photos?: { readonly hero: string | null; readonly photos: readonly string[] };
     readonly undo?: { readonly id: string; readonly name: string } | null;
     readonly markErr?: string;
+    /** The „Kiküldési sor” tab's count (approved, not yet sent); -1 / absent = tab hidden. */
+    readonly queued?: number;
   } = { cfg: { enabled: false, brake: null }, notSeen: 0 },
 ): string {
   const lang = consoleLang();
@@ -873,7 +884,7 @@ export function approvalPage(
   const marks = ctx.marks ?? [];
   const left = `<div class="aq-side">${nav}${fixList(lang, marks)}</div>`;
   const marksOpen = marks.length ? marks.filter((m) => m.status === "waiting" || m.status === "rule" || m.status === "requeued").length : -1;
-  const top = pageTop("wait", items.length, ctx.notSeen, ctx.cfg, lang, ctx.fix, marksOpen);
+  const top = pageTop("wait", items.length, ctx.notSeen, ctx.cfg, lang, ctx.fix, marksOpen, ctx.queued ?? -1);
   const toast = fixToast(lang, ctx.undo ?? null);
   const flashHtml = flash ? `<p class="aq-meta">${esc(flash)}</p>` : "";
   if (!cur) {
@@ -951,7 +962,7 @@ export function notSeenPage(
   items: readonly NotSeenItem[],
   selected: string | null,
   flash: string,
-  ctx: { readonly cfg: MessengerConfig; readonly waiting: number },
+  ctx: { readonly cfg: MessengerConfig; readonly waiting: number; readonly queued?: number },
   now: Date = new Date(),
 ): string {
   const lang = consoleLang();
@@ -983,7 +994,7 @@ export function notSeenPage(
     `<nav class="aq-list"><div class="aq-cnt">${esc(T(lang, "{n}+ napja nem nézte meg", { n: NOT_SEEN_AFTER_DAYS }))}: ${items.length}</div>${filters}${items.map(row).join("")}` +
     (items.length ? `<div class="aq-none" hidden>${esc(T(lang, "Nincs a szűrőnek megfelelő lead."))}</div>` : "") +
     `</nav>`;
-  const top = pageTop("notseen", ctx.waiting, items.length, ctx.cfg, lang);
+  const top = pageTop("notseen", ctx.waiting, items.length, ctx.cfg, lang, undefined, -1, ctx.queued ?? -1);
   const flashHtml = flash ? `<p class="aq-meta">${esc(flash)}</p>` : "";
   if (!cur) {
     return layout(
@@ -1125,11 +1136,12 @@ export function fixLetterPage(
     readonly counts: FixLetterCounts;
     readonly letter: { readonly subject: string; readonly body: string; readonly from: string; readonly to: string } | null;
     readonly reviewed: boolean;
+    readonly queued?: number;
   },
 ): string {
   const lang = consoleLang();
   const cur = items.find((i) => i.id === selected) ?? items.find((i) => i.status === "ready") ?? items[0] ?? null;
-  const top = pageTop("fix", ctx.waiting, ctx.notSeen, ctx.cfg, lang, ctx.counts);
+  const top = pageTop("fix", ctx.waiting, ctx.notSeen, ctx.cfg, lang, ctx.counts, -1, ctx.queued ?? -1);
   const flashHtml = flash ? `<p class="aq-meta">${esc(flash)}</p>` : "";
   const row = (f: FixLetterView): string =>
     `<a href="/jovahagyas?tab=javito&amp;id=${esc(f.id)}"${cur && cur.id === f.id ? ' class="on"' : ""}><span><b>${esc(f.name)}</b>` +
@@ -1197,6 +1209,111 @@ export function fixLetterPage(
     : "";
   const right = `<div class="aq-main">${head}${sw}<div class="fx-cmp">${side("old")}${side("new")}</div>${letter}</div>`;
   return layout(T(lang, "Jóváhagyás"), `${CSS}${FIX_CSS}<div class="aq-page">${top}${flashHtml}<div class="aq">${left}${right}</div></div>${FIX_SCRIPT}`, {
+    active: "/jovahagyas",
+  });
+}
+
+// ── „Kiküldési sor” tab (owner 2026-12-02): approved, not yet sent — each row can be withdrawn ──
+
+export type QueuedDispatch = {
+  readonly leadId: string;
+  readonly name: string;
+  readonly city: string;
+  /** ISO-2 from the lead's own field or its scrape area; "" = unknown. */
+  readonly country: string;
+  readonly email: string;
+  readonly artifactId: string;
+  readonly queuedAt: Date;
+  /** The row's note: who approved it (or why it was put back on the queue). */
+  readonly note: string;
+  /** A lost letter put back for one resend (RESEND_NOTE_PREFIX). */
+  readonly resend: boolean;
+};
+
+/** Every row the dispatcher has not taken yet (status queued); a row being sent is `sending` and is not listed. */
+export async function listDispatchQueue(): Promise<QueuedDispatch[]> {
+  const rows = await sql<{
+    lead_id: string;
+    name: string;
+    city: string | null;
+    country: string | null;
+    area_country: string | null;
+    email: string | null;
+    artifact_id: string;
+    queued_at: Date;
+    note: string | null;
+  }>`
+    select d.lead_id, l.name, l.raw->>'city' as city, l.raw->>'country' as country,
+           (select sd.country from scrape_run sr join scraper_definition sd on sd.id = sr.scraper_definition_id
+             where sr.id = l.scrape_run_id) as area_country,
+           l.raw->>'email' as email, d.artifact_id, d.queued_at, d.note
+      from outreach_dispatch d
+      join lead l on l.id = d.lead_id
+     where d.status = 'queued'
+     order by (coalesce(d.note, '') not like ${`${RESEND_NOTE_PREFIX}%`}), d.queued_at, d.id
+  `.execute(db);
+  return rows.rows.map((r) => ({
+    leadId: r.lead_id,
+    name: r.name,
+    city: r.city ?? "",
+    country: countryOf({ country: r.country }, r.area_country) ?? "",
+    email: r.email ?? "",
+    artifactId: r.artifact_id,
+    queuedAt: new Date(r.queued_at),
+    note: r.note ?? "",
+    resend: (r.note ?? "").startsWith(RESEND_NOTE_PREFIX),
+  }));
+}
+
+/** The tab's count. */
+export async function dispatchQueueCount(): Promise<number> {
+  const r = await db
+    .selectFrom("outreach_dispatch")
+    .select((eb) => eb.fn.countAll<string>().as("n"))
+    .where("status", "=", "queued")
+    .executeTakeFirst();
+  return Number(r?.n ?? 0);
+}
+
+export function dispatchQueuePage(
+  items: readonly QueuedDispatch[],
+  selected: string | null,
+  flash: string,
+  ctx: { readonly cfg: MessengerConfig; readonly waiting: number; readonly notSeen: number; readonly fix: FixLetterCounts },
+): string {
+  const lang = consoleLang();
+  const cur = items.find((i) => i.leadId === selected) ?? items[0] ?? null;
+  const top = pageTop("queue", ctx.waiting, ctx.notSeen, ctx.cfg, lang, ctx.fix, -1, items.length);
+  const flashHtml = flash ? `<p class="aq-meta">${esc(flash)}</p>` : "";
+  const countries = [...new Set(items.map((i) => i.country))].sort();
+  const multi = countries.length > 1;
+  const where = (i: QueuedDispatch): string => (multi ? `${i.country || "?"} · ${i.city}` : i.city);
+  const row = (i: QueuedDispatch): string =>
+    `<a href="/jovahagyas?tab=sor&amp;lead=${esc(i.leadId)}"${cur && cur.leadId === i.leadId ? ' class="on"' : ""}><span><b>${esc(i.name)}</b>` +
+    `<small>${esc(where(i))}</small><small>${esc(T(lang, "sorba került: {d}", { d: shortTime(i.queuedAt) }))}</small></span>` +
+    (i.resend ? `<span class="aq-pill wait">${esc(T(lang, "újraküldés"))}</span>` : "") +
+    `</a>`;
+  const left =
+    `<nav class="aq-list fx-list"><div class="aq-cnt">${esc(T(lang, "Kiküldési sor"))}: ${items.length}${
+      multi ? ` <small class="aq-ccn">${countries.map((c) => `${esc(c || "?")} ${items.filter((i) => i.country === c).length}`).join(" · ")}</small>` : ""
+    }</div>${items.map(row).join("")}</nav>`;
+  if (!cur) {
+    return layout(T(lang, "Jóváhagyás"), `${CSS}${FIX_CSS}<div class="aq-page">${top}${flashHtml}<div class="aq">${left}<div class="aq-main"><div class="aq-empty">${esc(T(lang, "A kiküldési sor üres: minden jóváhagyott megkeresés kiment."))}</div></div></div></div>`, { active: "/jovahagyas" });
+  }
+  const head =
+    `<div class="aq-head"><h2>${esc(cur.name)}${cur.city ? ` <span class="aq-city">· ${esc(cur.city)}</span>` : ""}` +
+    ` <small class="aq-sub"><a href="/lead/${esc(cur.leadId)}" target="_blank" rel="noopener">${esc(T(lang, "lead lapja"))}</a></small></h2>` +
+    `<div class="aq-badges aq-badges--data">${cur.email ? `<span class="aq-pill aq-data">${ic("mail", 12)}${esc(cur.email)}</span>` : ""}` +
+    `<span class="aq-pill">${esc(T(lang, "sorba került: {d}", { d: shortTime(cur.queuedAt) }))}</span>` +
+    (cur.resend ? `<span class="aq-pill wait">${esc(T(lang, "újraküldés"))}</span>` : "") +
+    `</div>` +
+    `<div class="aq-act"><form method="post" action="/jovahagyas/sor/${esc(cur.leadId)}" onsubmit="return confirm(this.dataset.q)" data-q="${esc(T(lang, "Visszavonod? {name} nem kap megkeresést.", { name: cur.name }))}">` +
+    `<button class="aq-btn aq-no">${esc(T(lang, "Visszavonás"))}</button></form>` +
+    `<span class="aq-meta">${esc(T(lang, "Visszavonás után nem megy ki; a lead lapján később újra sorba tehető."))}</span></div>` +
+    (cur.note ? `<div class="aq-meta">${esc(cur.note)}</div>` : "") +
+    `</div>`;
+  const right = `<div class="aq-main">${head}<div class="fx-side new show"><div class="fx-view"><iframe class="fx-frame" title="${esc(cur.name)}" src="/mock/${esc(cur.artifactId)}"></iframe></div></div></div>`;
+  return layout(T(lang, "Jóváhagyás"), `${CSS}${FIX_CSS}<div class="aq-page">${top}${flashHtml}<div class="aq">${left}${right}</div></div>`, {
     active: "/jovahagyas",
   });
 }

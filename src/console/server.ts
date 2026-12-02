@@ -2089,7 +2089,13 @@ async function handle(
     if (!op) return redirect(res, "/login");
     const { getMessengerConfig, notSeenList } = await import("../mms/messenger.js");
     const { fixLetterCounts } = await import("../outreach/fixLetter.js");
-    const [items, notSeen, cfg, fixCounts] = await Promise.all([cachedPendingApprovals(), notSeenList(), getMessengerConfig(), fixLetterCounts()]);
+    const { dispatchQueueCount, listDispatchQueue, dispatchQueuePage } = await import("./approvalQueue.js");
+    const [items, notSeen, cfg, fixCounts, queued] = await Promise.all([cachedPendingApprovals(), notSeenList(), getMessengerConfig(), fixLetterCounts(), dispatchQueueCount()]);
+    // Owner 2026-12-02: the „Kiküldési sor” tab — approved, not yet sent, each withdrawable.
+    if (url.searchParams.get("tab") === "sor") {
+      const queue = await listDispatchQueue();
+      return send(res, 200, dispatchQueuePage(queue, url.searchParams.get("lead"), url.searchParams.get("ok") ?? "", { cfg, waiting: items.length, notSeen: notSeen.length, fix: fixCounts }));
+    }
     // ADR-0508: the correction letter's tab (approved plan design-refs/console/javito-level)
     if (url.searchParams.get("tab") === "javito") {
       const { listFixLetters, fixLetterPreview, planReviewed } = await import("../outreach/fixLetter.js");
@@ -2099,10 +2105,10 @@ async function handle(
       const cur = fixes.find((f) => f.id === sel) ?? fixes.find((f) => f.status === "ready") ?? fixes[0] ?? null;
       const letter = cur?.prospectId ? await fixLetterPreview(cur.prospectId).catch(() => null) : null;
       const reviewed = await planReviewed(cur?.newPlans[0]?.id ?? null);
-      return send(res, 200, fixLetterPage(fixes, cur?.id ?? null, url.searchParams.get("ok") ?? "", { cfg, waiting: items.length, notSeen: notSeen.length, counts: fixCounts, letter, reviewed }));
+      return send(res, 200, fixLetterPage(fixes, cur?.id ?? null, url.searchParams.get("ok") ?? "", { cfg, waiting: items.length, notSeen: notSeen.length, counts: fixCounts, letter, reviewed, queued }));
     }
     if (url.searchParams.get("tab") === "nemnezte") {
-      return send(res, 200, notSeenPage(notSeen, url.searchParams.get("id"), url.searchParams.get("ok") ?? "", { cfg, waiting: items.length }));
+      return send(res, 200, notSeenPage(notSeen, url.searchParams.get("id"), url.searchParams.get("ok") ?? "", { cfg, waiting: items.length, queued }));
     }
     // The list filter rides in the URL (owner 2026-11-29): the lead on the right is one the filtered list shows.
     const filter = approvalFilterOf(url.searchParams);
@@ -2145,8 +2151,30 @@ async function handle(
         photos,
         undo: undoMark ? { id: undoMark.id, name: undoMark.name } : null,
         markErr: hberr === "none" || hberr === "other" ? hberr : "",
+        queued,
       }),
     );
+  }
+  // POST /jovahagyas/sor/:lead — owner 2026-12-02: withdraw an approved, not yet sent lead from the dispatch queue.
+  {
+    const m = method === "POST" ? /^\/jovahagyas\/sor\/([0-9a-f-]{36})$/i.exec(path) : null;
+    if (m) {
+      const op = await currentOperator(req);
+      if (!op) return redirect(res, "/login");
+      const { withdrawQueued } = await import("../outreach/autoDispatch.js");
+      const { listDispatchQueue } = await import("./approvalQueue.js");
+      const leadId = m[1]!;
+      const before = await listDispatchQueue();
+      const at = before.findIndex((i) => i.leadId === leadId);
+      const ok = await withdrawQueued(leadId, op.displayName || op.username || "operátor");
+      if (ok) await logLeadActivity({ leadId, tab: "ls-outreach", action: "dispatch.withdraw", actor: operatorActor(op) });
+      const name = at >= 0 ? before[at]!.name : "";
+      const next = before.filter((i) => i.leadId !== leadId)[Math.max(at, 0)];
+      const flash = ok
+        ? T(consoleLang(), "Visszavonva: {name} nem kap megkeresést.", { name })
+        : T(consoleLang(), "Már nem vonható vissza: az automata közben elvitte, vagy már nincs a sorban.");
+      return redirect(res, `/jovahagyas?tab=sor&${next ? `lead=${next.leadId}&` : ""}ok=${encodeURIComponent(flash)}`);
+    }
   }
   // POST /jovahagyas/javito/:id (d=mehet|nem) — the owner's decision on a correction letter, then the next waiting one.
   {
