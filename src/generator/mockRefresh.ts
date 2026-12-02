@@ -32,7 +32,7 @@ import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { GALLERY_LATE_SQL } from "../outreach/galleryGate.js";
 import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, mockFileMtime, qaReviewState } from "../outreach/mockQaReview.js";
 import { planChainPassed, secondPlanOf } from "../outreach/secondPlan.js";
-import { cachedRenderGate, RENDER_GATE_VERSION, renderGateFor, stockOkFor, type RenderGateResult } from "../outreach/mockRenderGate.js";
+import { auditPhaseStats, cachedRenderGate, RENDER_GATE_VERSION, renderGateFor, stockOkFor, type RenderGateResult } from "../outreach/mockRenderGate.js";
 import { acquireRenderSlot } from "../outreach/heroShot.js";
 import { DEPTH_TEMPLATES, withDepthArm } from "./depthArm.js";
 import { persistMockLanguage, renderMockMeasured } from "./mockLanguage.js";
@@ -820,7 +820,7 @@ export async function regateStaleQueue(
   budgetMs: number,
   limit = 40,
   opts: { readonly concurrency?: number } = {},
-): Promise<{ judged: number; held: number; released: number; relabeled: number; left: number; toJudge?: number; concurrency: number; ms: number; auditS?: number; auditMaxS?: number; done?: number; cut?: boolean; cutInFlight?: number; prepS?: number; ocr?: ReturnType<typeof ocrStats> }> {
+): Promise<{ judged: number; held: number; released: number; relabeled: number; left: number; toJudge?: number; concurrency: number; ms: number; auditS?: number; auditMaxS?: number; done?: number; cut?: boolean; cutInFlight?: number; prepS?: number; ocr?: ReturnType<typeof ocrStats>; phaseS?: Record<string, number> }> {
   const t0 = Date.now();
   if (!photoKindAvailable() || budgetMs <= 0) return { judged: 0, held: 0, released: 0, relabeled: 0, left: -1, concurrency: 0, ms: 0 };
   // 12-02 (coordinator, the owner's page empty — „az ítélet nélküli sorok előre, a drága lépések csak az ítélet után”):
@@ -845,6 +845,7 @@ export async function regateStaleQueue(
   }
   const prepS = Math.round((Date.now() - t0) / 1000);
   ocrStats(true);
+  auditPhaseStats(true);
   const altOf = new Map(pending.map((x) => [x.r.dispatchId, x.alt] as const));
   const rows = [...pending.filter((x) => x.todo), ...pending.filter((x) => !x.todo)].map((x) => x.r);
   const toJudge = pending.filter((x) => x.todo).length;
@@ -974,7 +975,7 @@ export async function regateStaleQueue(
     judged, held, released, relabeled, left, toJudge, concurrency, ms: Date.now() - t0,
     ...(audits ? { auditS: Math.round(auditMs / audits / 1000), auditMaxS: Math.round(auditMax / 1000), done: audits } : {}),
     ...(cut ? { cut: true, cutInFlight } : {}),
-    prepS, ocr: ocrStats(),
+    prepS, ocr: ocrStats(), phaseS: auditPhaseStats(),
   };
 }
 

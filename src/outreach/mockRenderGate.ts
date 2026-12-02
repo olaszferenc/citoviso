@@ -527,6 +527,19 @@ function sameStockFile(a: string, b: string): boolean {
   return key(a) === key(b);
 }
 
+/**
+ * WHERE AN AUDIT'S TIME GOES (12-02, the re-judging step: 13–15 verdicts a firing with 8 in parallel, ~1 core used, the
+ * OCR pool idle, the model ~0.1 s a photo on prod): the seconds spent since the previous mark, summed per phase — the page
+ * load (images fetched host by host), the first screen, the scroll walk, the desktop load, the hero and the slot / gallery
+ * verdicts. The step logs it per firing and resets it. Each mark names the phase it ENDS; „slot” / „photo” are the per-picture verdicts (each iteration ends the previous one).
+ */
+const PHASES = new Map<string, number>();
+export function auditPhaseStats(reset = false): Record<string, number> {
+  const out = Object.fromEntries([...PHASES].map(([k, v]) => [k, Math.round(v / 1000)]));
+  if (reset) PHASES.clear();
+  return out;
+}
+
 export async function auditMockFile(
   mockAbs: string,
   town: TownUrls = { gallery: [] },
@@ -545,6 +558,13 @@ export async function auditMockFile(
     readonly depthTemplate?: boolean;
   } = {},
 ): Promise<Omit<RenderGateResult, "mtime" | "at" | "version">> {
+  // the measurement (12-02): the time since the previous mark, summed per phase over the firing (auditPhaseStats)
+  let phaseAt = performance.now();
+  const phase = (k: string): void => {
+    const now = performance.now();
+    PHASES.set(k, (PHASES.get(k) ?? 0) + (now - phaseAt));
+    phaseAt = now;
+  };
   const isTown = (u: string): boolean => (town.hero != null && sizelessPhotoKey(u) === sizelessPhotoKey(town.hero)) || town.gallery.some((g) => sizelessPhotoKey(g) === sizelessPhotoKey(u));
   const photos = createPhotoCache();
   const bodies = new Map<string, Buffer>();
@@ -660,11 +680,13 @@ export async function auditMockFile(
         return route.continue();
       }
     });
+    phase("setup");
     await page.goto(`file://${mockAbs}`, { waitUntil: "networkidle", timeout: 60000 });
     // The first screen exactly as it opens (the hero's fitted headline can reflow after a scroll).
     await page.waitForTimeout(1200);
     opening = (await page.evaluate(MEASURE_JS)) as PageMeasure;
     // The hero's CONTENT, not only its presence: the top of the first screen, as pixels.
+    phase("load");
     const top = await page.screenshot({ clip: { x: 0, y: 0, width: VIEWPORT.width, height: Math.round(VIEWPORT.height * 0.6) } });
     const g = await sharp(top).greyscale().raw().toBuffer();
     let light = 0;
@@ -710,6 +732,7 @@ export async function auditMockFile(
       await page.evaluate(`window.scrollTo(0, ${y})`);
       await page.waitForTimeout(120);
     }
+    phase("firstScreen");
     await networkQuiet(60000);
     // THE BARS THAT APPEAR ONLY BELOW THE HERO (ADR-0500 ⑦): the phone's bottom booking bar turns on once the hero has
     // scrolled away (cit-mobbar--on), so at the top it is hidden and its text was never measured (Jaja, Hullám: the
@@ -722,6 +745,7 @@ export async function auditMockFile(
     // the map box carries its map frame (a real browser loads it — primitives.mapEmbed is eager); a box without one is empty
     if (await page.$(".cit-map-box")) mapBlank = !(await page.$(".cit-map-box iframe[src]"));
     await page.evaluate("window.scrollTo(0, 0)");
+    phase("scroll");
     await page.waitForTimeout(300);
     const walkedTop = (await page.evaluate(MEASURE_JS)) as PageMeasure;
     const walked: PageMeasure = { ...walkedTop, lowContrast: [...(walkedTop.lowContrast ?? []), ...(midway.lowContrast ?? [])] };
@@ -740,6 +764,7 @@ export async function auditMockFile(
       "(function(){function set(){document.documentElement.setAttribute('data-cit-no-intro','');document.documentElement.setAttribute('data-cit-no-motion','');}if(document.documentElement){set();return;}new MutationObserver(function(_m,o){if(document.documentElement){set();o.disconnect();}}).observe(document,{childList:true});})();",
     );
     await desk.route("**/*", (route) => (route.request().resourceType() === "image" || /^https:\/\/(?:maps\.google\.com|www\.google\.com\/maps)\//.test(route.request().url()) ? route.abort() : route.continue()));
+    phase("deskSetup");
     await desk.goto(`file://${mockAbs}`, { waitUntil: "networkidle", timeout: 60000 });
     await desk.waitForTimeout(1200);
     measure = { ...measure, desktopBrokenWords: ((await desk.evaluate(MEASURE_JS)) as PageMeasure).brokenWords.slice(0, 5) };
@@ -878,6 +903,7 @@ export async function auditMockFile(
     } else if (heroUrl && heroBytes && isTown(heroUrl)) {
       // The TOWN's picture opens the page (plan kepnelkuli-hero, ADR-0479): re-judged with the very rule
       // that picked it (media/townPick.ts) — a vehicle, an interior, a road, a dusk field never opens.
+      phase("desktop");
       const tv = await judgeTownPicture(await townJudgeBytes(heroUrl, heroBytes), town.heroTier ?? "town", true);
       const marks = await photoOverlayLabels(heroUrl, heroBytes).catch(() => [] as string[]);
       if (marks.length) findings.push({ code: "subject", detail: `feliratos település-nyitókép (${marks.slice(0, 2).join(" ")}): ${fileOf(heroUrl)}`, url: heroUrl });
@@ -911,6 +937,7 @@ export async function auditMockFile(
         }
       }
     } else if (heroUrl && heroBytes) {
+      phase("desktop");
       const hv = await judgePhoto(heroUrl, heroBytes);
       // Brief hero-kopar-szikla-vis (2026-12-01): an own photo that passes every other rule is still no hero when bare rock
       // takes the frame (a cliff, a boulder, a stone wall) — measured only then (~36 local CLIP runs).
@@ -953,6 +980,7 @@ export async function auditMockFile(
     // frame before the hero fades in, and gate-opening's leaves carry their own photo — a toilet or a
     // bathtub there opens the page just as a bathtub hero would (Pirkadat, Mia). Read from the page
     // itself (the intro's SHOTS list, the leaf <img>), judged with the same local classifier.
+    phase("hero");
     const html = await readFile(mockAbs, "utf8").catch(() => "");
     // A STILL HERO ON A MOVING-HERO TEMPLATE (owner rule 11-26: the moving cover is a must; 11-29 the approval page:
     // 259 of 623 plans opened still — the depth arm read photos[0], not the town picture the page shows). The page's
@@ -1029,6 +1057,7 @@ export async function auditMockFile(
         else if (tv && !tv.ok) findings.push({ code: "subject", detail: `a sávban lévő helyi kép elbukik a településkép-szabályon (${tv.reason}): ${fileOf(u)}`, url: u });
         continue;
       }
+      phase("slot");
       const v = await judgePhoto(u, b);
       const label = v?.label ?? "nincs ítélet";
       if (photoTextOff(v)) {
@@ -1062,6 +1091,7 @@ export async function auditMockFile(
         else if (await townPictureShowsPerson(u, b)) findings.push({ code: "subject", detail: `a helyi kép fő tárgya ember: ${fileOf(u)}`, url: u });
         continue;
       }
+      phase("photo");
       const v = await judgePhoto(u, b);
       if (isOffPagePhoto(v, u === heroUrl)) {
         findings.push({
