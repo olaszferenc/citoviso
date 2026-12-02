@@ -1,6 +1,6 @@
 # 2026-12-02 · Cím nélküli kész tervű leadek — kontakt-felfedezés bizonyítékkal (cit97b73b2b)
 
-Brief: `~/rc-briefs/email-nelkuli-1772-20261202.md` (koordinátor `cit96bd8170`). Döntés: ADR-XXXX.
+Brief: `~/rc-briefs/email-nelkuli-1772-20261202.md` (koordinátor `cit96bd8170`). Döntés: ADR-0545.
 
 ## Elvégezve
 - Éles mérés (csak olvasva): 1772 TARTVA sor, bontás országra, honlapra, telefonra, portálra; a repón kívüli kontaktkereső utolsó ítélete leadenként (out/*/run-*/<id8>.json).

@@ -1,4 +1,4 @@
-## ADR-XXXX — A cím nélküli, kész tervű lead címet kap, ha egy forrása mutatja, és a bizonyíték-kapu igazolja
+## ADR-0545 — A cím nélküli, kész tervű lead címet kap, ha egy forrása mutatja, és a bizonyíték-kapu igazolja
 
 - **Dátum:** 2026-12-02
 - **Státusz:** elfogadva. Kérte: a koordinátor (`cit96bd8170`, brief `email-nelkuli-1772-20261202.md`). Végrehajtotta: `cit97b73b2b`.
