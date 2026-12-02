@@ -1,4 +1,4 @@
-## ADR-XXXX — A település postafiókja ingyenes levelezőn és a település honlapján szereplő cím sem szállás-kontakt
+## ADR-0536 — A település postafiókja ingyenes levelezőn és a település honlapján szereplő cím sem szállás-kontakt
 
 - **Dátum:** 2026-12-02
 - **Státusz:** elfogadva (koordinátor `cit96bd8170`, a minőségi kolléga `cit4155cc10` második jelzése; SUB `cit74042cf5`)

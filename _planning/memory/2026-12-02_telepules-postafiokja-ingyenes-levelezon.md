@@ -1,4 +1,4 @@
-# 2026-12-02 — A település postafiókja ingyenes levelezőn és a település honlapján (ADR-XXXX)
+# 2026-12-02 — A település postafiókja ingyenes levelezőn és a település honlapján (ADR-0536)
 
 - **Kérés:** koordinátor `cit96bd8170` (a minőségi kolléga második jelzése: igarphiv@gmail.com, nemesbuk8371@gmail.com, varvolgy@t-online.hu).
 - **Elvégezve:**
