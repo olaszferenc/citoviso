@@ -11,6 +11,12 @@
 // An address proven for two leads of this run, or carried by another lead already, is written to neither.
 // Sends nothing, searches nothing (no paid source: pages only).
 //
+// HANDBACK (futószalag rule 2, the gate's session cit74042cf5, 2026-12-02 night): a lead whose address the evidence
+// runner looked at twice without evidence carries raw.contactEvidenceTried.handback = {at, reason, email}. It is
+// picked too (not tried by this rule since the handback); the current address is never chosen, and a proven OTHER
+// address replaces it only while raw.email is still the handed-back one; the old one goes to the contact ledger
+// (accepted: false, „nem igazolt, helyette …”).
+//
 // Usage: npx tsx scripts/contact-discover-run.mts [--dry] [--limit N] [--secs S]
 //        [--from-file rows.json]   (a dry run over exported rows: [{id,name,lat,lng,raw}], no DB)
 //        [--out results.jsonl]     (one line per lead: the verdict, candidates, evidence)
@@ -42,6 +48,13 @@ interface Row {
   raw: Record<string, unknown>;
 }
 
+/** The handed-back address of a lead (the gate's handback, still the lead's current address), or null. */
+function handbackOf(row: Row): string | null {
+  const t = row.raw.contactEvidenceTried as { handback?: { email?: string } } | undefined;
+  const hb = normEmail(t?.handback?.email);
+  return hb && hb === normEmail(row.raw.email as string) ? hb : null;
+}
+
 async function main(): Promise<void> {
   const dbm = fromFile ? null : await import("../src/db/client.js");
   const db = dbm?.db ?? null;
@@ -55,7 +68,12 @@ async function main(): Promise<void> {
     taken = new Set(f.taken.map(normEmail));
   } else {
     rows = (
-      await sql<Row>`select distinct on (l.id) l.id, l.name, l.lat, l.lng, l.raw
+      await sql<Row>`select l.id, l.name, l.lat, l.lng, l.raw from lead l
+         where l.contact_block_at is null
+           and l.raw->'contactEvidenceTried'->'handback'->>'email' = lower(btrim(l.raw->>'email'))
+           and coalesce(l.raw->'contactDiscoverTried'->>'at', '') < (l.raw->'contactEvidenceTried'->'handback'->>'at')
+        union all
+        select * from (select distinct on (l.id) l.id, l.name, l.lat, l.lng, l.raw
           from outreach_dispatch d join lead l on l.id = d.lead_id
          where d.status = 'held' and d.note = ${NO_EMAIL_HOLD_NOTE}
            and not ${LEAD_HAS_EMAIL_SQL}
@@ -63,7 +81,7 @@ async function main(): Promise<void> {
                 or (l.raw->'contactDiscoverTried'->>'at')::timestamptz < now() - make_interval(days => ${DISCOVER_RETRY_DAYS})
                 or (coalesce((l.raw->'contactDiscoverTried'->>'fetchFailures')::int, 0) > 0
                     and (l.raw->'contactDiscoverTried'->>'at')::timestamptz < now() - make_interval(hours => ${FETCH_RETRY_HOURS})))
-         order by l.id`.execute(db!)
+         order by l.id) t`.execute(db!)
     ).rows;
     // never tried first, then the oldest try
     rows.sort((a, b) => String((a.raw.contactDiscoverTried as { at?: string } | undefined)?.at ?? "").localeCompare(String((b.raw.contactDiscoverTried as { at?: string } | undefined)?.at ?? "")));
@@ -92,7 +110,8 @@ async function main(): Promise<void> {
         const lead = evidenceLeadFromRaw(row.name, row.lat, row.lng, row.raw);
         let res: DiscoverResult;
         try {
-          res = await discoverContact({ ...lead, email: null }, fetchPage, directorySites, new Date());
+          const hb = handbackOf(row);
+          res = await discoverContact({ ...lead, email: null }, fetchPage, directorySites, new Date(), hb ? new Set([hb]) : new Set());
         } catch (e) {
           console.error(`hiba ${row.id.slice(0, 8)}: ${(e as Error).message}`);
           continue;
@@ -127,12 +146,18 @@ async function main(): Promise<void> {
     if (c && !isShared) {
       written++;
       const entry = { kind: "email", value: c.email, source: c.seen.seenIn.replace(/^contacts:/, ""), ...(c.evidence.url ? { sourceUrl: c.evidence.url } : {}), accepted: true, firstSeen: at.slice(0, 10) };
+      const hb = handbackOf(row);
+      const entries = hb
+        ? [entry, { kind: "email", value: hb, source: "contact_evidence", accepted: false, rejectedReason: `nem igazolt (a kapu visszaküldte), helyette ${c.email}`, firstSeen: at.slice(0, 10) }]
+        : [entry];
       await db.transaction().execute(async (trx) => {
-        // Only while the lead still has no address (a curator or the finder may have written one meanwhile).
+        // Only while the lead still has no address — or, handed back, still the handed-back one (a curator or the
+        // finder may have written another meanwhile).
+        const guard = hb ? sql`lower(btrim(l.raw->>'email')) = ${hb}` : sql`not ${LEAD_HAS_EMAIL_SQL}`;
         const u = await sql`update lead l set raw = jsonb_set(jsonb_set(jsonb_set(raw - 'contactDiscoverTried', '{email}', to_jsonb(${c.email}::text)),
                     '{contactEvidence}', ${JSON.stringify(c.evidence)}::jsonb),
-                    '{contacts}', (case when jsonb_typeof(raw->'contacts') = 'array' then raw->'contacts' else '[]'::jsonb end) || ${JSON.stringify([entry])}::jsonb)
-              where l.id = ${row.id} and not ${LEAD_HAS_EMAIL_SQL}`.execute(trx);
+                    '{contacts}', (case when jsonb_typeof(raw->'contacts') = 'array' then raw->'contacts' else '[]'::jsonb end) || ${JSON.stringify(entries)}::jsonb)
+              where l.id = ${row.id} and ${guard}`.execute(trx);
         if (!Number(u.numAffectedRows ?? 0)) return;
         await trx
           .insertInto("lead_provenance")

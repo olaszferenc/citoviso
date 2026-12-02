@@ -195,6 +195,8 @@ export async function discoverContact(
   fetchPage: Fetcher,
   directorySites: ReadonlySet<string>,
   now: Date,
+  /** Addresses never to choose (a handed-back lead's current, unproven address — the gate's handback). */
+  exclude: ReadonlySet<string> = new Set(),
 ): Promise<DiscoverResult> {
   let fetchFailures = 0;
   const fetchOnce = memoFetcher(async (url) => {
@@ -207,6 +209,7 @@ export async function discoverContact(
   const candidates: DiscoverCandidate[] = [];
   for (const c of all) {
     const reason = foreignMailboxReason(c.email, { name: lead.name, city: lead.city, country: lead.country, lat: lead.lat, lng: lead.lng, website: lead.website });
+    if (exclude.has(c.email)) continue;
     if (reason) refused.push({ email: c.email, reason });
     else if (candidates.length < MAX_CANDIDATES) candidates.push(c);
   }

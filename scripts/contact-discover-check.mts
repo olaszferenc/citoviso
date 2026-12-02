@@ -26,6 +26,7 @@
 //   7d. a portal's brand word is no name: „The Villa Adriatic” (Gradac) is not named by croatian-adriatic.eu's page of
 //      Villa Bosac, Gradac (withoutHostWords, contactEvidence.ts — the typed-address gate shares it); a per-lodging
 //      subdomain (maris-blace.example-portal.hr) still names its lodging;
+//   7e. HANDBACK: the gate's handed-back address is never chosen again; another proven address is;
 //   8. WIRING: the runner writes raw.email + raw.contactEvidence only while the lead has no address, drops an
 //      address found for two leads or carried by another lead, and the evidence unit runs it.
 //
@@ -174,11 +175,18 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
   const r2 = await discoverContact(lead2, pages({ [sub]: "<h1>Apartman Maris — Blace</h1> apartmanmaris3@gmail.com" }), none, now);
   ok(r2.chosen?.email === "apartmanmaris3@gmail.com", `7d a szállásonkénti aldomain neve megmarad (kapott: ${r2.chosen?.email})`);
 }
+// 7e handback exclude
+{
+  const lead = base({ name: "Papoula Vendégház", website: "https://papoula.hu/" });
+  const r = await discoverContact(lead, pages({ "https://papoula.hu/": "<h1>Papoula Vendégház Tihany</h1> info@papoula.hu · papoula.tihany@gmail.com" }), none, now, new Set(["info@papoula.hu"]));
+  ok(r.chosen?.email === "papoula.tihany@gmail.com" && !r.candidates.some((c) => c.email === "info@papoula.hu"), `7e a visszaküldött cím nem választható, másik igazolt igen (kapott: ${r.chosen?.email})`);
+}
 // 8 wiring
 {
   const run = readFileSync(new URL("./contact-discover-run.mts", import.meta.url), "utf8");
   ok(/'\{email\}'/.test(run) && /'\{contactEvidence\}'/.test(run), "8 a futtató raw.email + raw.contactEvidence-t ír");
-  ok(/not \$\{LEAD_HAS_EMAIL_SQL\}`\.execute\(trx\)/.test(run), "8 csak cím nélküli leadre ír");
+  ok(/const guard = hb \? sql`lower\(btrim\(l\.raw->>'email'\)\) = \$\{hb\}` : sql`not \$\{LEAD_HAS_EMAIL_SQL\}`/.test(run) && /where l\.id = \$\{row\.id\} and \$\{guard\}/.test(run), "8 csak cím nélküli (vagy még a visszaküldött címet viselő) leadre ír");
+  ok(/contactEvidenceTried'->'handback'->>'email' = lower\(btrim\(l\.raw->>'email'\)\)/.test(run), "8 a kapu visszaküldött leadjeit is felveszi (handback)");
   ok(/count\.get\(c\.email\) \?\? 0\) > 1 \|\| taken\.has\(c\.email\)/.test(run), "8 közös / más leadé cím nem íródik");
   const unit = readFileSync(new URL("../deploy/systemd/citoviso-contact-evidence.service", import.meta.url), "utf8");
   ok(/ExecStart=.*scripts\/contact-discover-run\.mts/.test(unit), "8 az egység futtatja a felfedezőt");

@@ -63,3 +63,20 @@
   - A fő ok: az 1029 honlap nélküli leadnél nincs olyan forrás, amely e-mailt mutatna.
   - A portálok (booking, szallas.hu, bluepillow) nem mutatnak címet.
   - A repón kívüli kereső webes keresése jelenleg üres („minden webes keresés üres / hibás” minden leadnél, 12-02 este).
+
+## Kiegészítés 2026-12-02 éjjel — a kapu visszaküldött leadjei, és a Yandex mint HR-kereső
+
+- **Handback** (futószalag 2. szabály; a kapu sessionje `cit74042cf5`, ef3131ee): ha a bizonyíték-futtató kétszer sikertelenül nézte meg a lead címét, a leadre `raw.contactEvidenceTried.handback = {at, reason, email}` kerül.
+  - A felfedező ezeket a leadeket is felveszi, ha a handback óta nem nézte őket.
+  - A visszaküldött címet soha nem választja újra (`discoverContact(…, exclude)`).
+  - Egy másik igazolt cím csak akkor lép a helyére, ha a lead címe még mindig a visszaküldött cím.
+  - A régi cím a kontakt-naplóba kerül: `accepted: false`, „nem igazolt (a kapu visszaküldte), helyette …”.
+- **HR webes kereső** (`src/countryLexicon/hr.json` `chainKontaktSearchEngines`): a sorrend mostantól Yandex → Startpage → Qwant. A repón kívüli kereső-modul (`uj-lanc/kontakt/kereso.mjs`) kapott egy `yandex` motort.
+  - Mérés 2026-12-02 23:00 és 23:40 között erről a gépről: 40 HR lead-név keresés motoronként, ~30 s tempóval.
+    - Yandex: 40/40, blokk nincs, 39 találatos, releváns.
+    - Startpage: 14 lead után blokk.
+    - Qwant|HR: halottnak jelölve.
+    - Mojeek: azonnal 403.
+    - DuckDuckGo html: ~13 keresésenként ellenőrzés, ~90 után tartósan.
+  - Az `&lang=` paraméterre a Yandex captchát ad, ezért nincs benne.
+  - Mellékhatás, szándékos: a forrás-bélyeg változik, ezért a kontaktkereső a HR-leadeket újra kiválasztja („új forrás”). Ezeket eddig blokkoló keresővel nézte.
