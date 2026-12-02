@@ -3721,7 +3721,7 @@ if [ -f scripts/public-body-mailbox-check.mts ] && \
   echo "[pre-commit] public-body-mailbox-check (hivatali cím, csak-településnév)…"
   npx tsx scripts/public-body-mailbox-check.mts >"$GATE_LOG" || gate_failed
 fi
-# POZITÍV KONTAKT-BIZONYÍTÉK (ADR-XXXX, koordinátor 2026-12-02): a jóváhagyó lapra csak igazolt kontaktú lead kerül
+# POZITÍV KONTAKT-BIZONYÍTÉK (_planning/decisions/*-pozitiv-kontakt-bizonyitek-*, koordinátor 2026-12-02): a jóváhagyó lapra csak igazolt kontaktú lead kerül
 # (saját honlap/Maps, ugyanannak a szállásnak a portál-adatlapja, a nevét viselő cím a település oldalán).
 if [ -f scripts/contact-evidence-check.mts ] && \
    changed_files | grep -qE '^src/scraper/(contactEvidence|qualify)\.ts$|^src/console/approvalQueue\.ts$|^scripts/contact-evidence-(run|check)\.mts$|^deploy/systemd/citoviso-contact-evidence\.'; then
