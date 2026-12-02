@@ -3,6 +3,7 @@ import { leadCountryConfig, type CountryConfig } from "../country.js";
 import { isMobileRawIn, type PhoneRules } from "../text/phoneCountry.js";
 import { mergeContacts } from "./contactLedger.js";
 import { isBusinessEmail } from "./enrichWebSearch.js";
+import { isBotWallUrl } from "./qualify.js";
 import type { ContactCandidate, ContactChannel, QualifiedLead, Region } from "./types.js";
 
 // Contact qualification. Our outreach is an automated, clickable-link model, so
@@ -51,16 +52,19 @@ export function enrichContact(leads: QualifiedLead[], region?: Pick<Region, "cou
     // can carry a theme placeholder (the 2026-08-20 run pulled info@domainem.hu
     // off a webnode template) or an office address; mailing those is a bounce
     // or spam to a stranger. Until now this path was unfiltered.
-    const fromSite = l.assessment?.emails?.find((e) => isBusinessEmail(e, l.name));
+    // A bot-protection page saved as the website (isBotWallUrl) carries no one's address: nothing is read off it
+    // (prod 2026-12-02: block@njuskalo.hr, a perfdrive URL parameter, ledgered as „own_site”).
+    const siteEmails = isBotWallUrl(l.website) ? [] : (l.assessment?.emails ?? []);
+    const fromSite = siteEmails.find((e) => isBusinessEmail(e, l.name));
     // A discovery address the own site shows in FULL is a truncated copy (a broken
     // OSM tag, 2026-10-08) — the site's form replaces it.
-    const siteBusiness = (l.assessment?.emails ?? []).filter((e) => isBusinessEmail(e, l.name));
+    const siteBusiness = siteEmails.filter((e) => isBusinessEmail(e, l.name));
     const repaired = l.email ? fullerEmail(l.email, siteBusiness, l.website) : undefined;
     const email = repaired ?? fromSite;
     // Ledger: every address the own site carried, with the verdict. The ones we
     // skip here are exactly the interesting ones (template placeholders, office
     // addresses) — dropping them silently is what made the filters unauditable.
-    const seen = (l.assessment?.emails ?? []).map((e) => ({
+    const seen = siteEmails.map((e) => ({
       kind: "email" as const,
       value: e,
       source: "own_site",

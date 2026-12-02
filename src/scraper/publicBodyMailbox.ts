@@ -53,6 +53,8 @@ export interface MailboxLead {
   readonly country?: string | null;
   readonly lat?: number | null;
   readonly lng?: number | null;
+  /** The lead's stored website: an address read off a bot wall's URL is no contact (foreignMailboxReason). */
+  readonly website?: string | null;
 }
 
 /** State bodies everywhere: *.gov and *.gov.<cc>. */

@@ -190,6 +190,8 @@ export async function emailHoldsFor(
     readonly country?: string | null;
     readonly lat?: number | null;
     readonly lng?: number | null;
+    /** The stored website: an address read off a bot wall's URL is no contact (foreignMailboxReason). */
+    readonly website?: string | null;
   }[],
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
@@ -324,7 +326,14 @@ export async function sharedContactBlocks(
   if (kind === "email") {
     const self = await db
       .selectFrom("lead")
-      .select(["name", "lat", "lng", sql<string | null>`raw->>'city'`.as("city"), sql<string | null>`raw->>'country'`.as("country")])
+      .select([
+        "name",
+        "lat",
+        "lng",
+        sql<string | null>`raw->>'city'`.as("city"),
+        sql<string | null>`raw->>'country'`.as("country"),
+        sql<string | null>`raw->>'website'`.as("website"),
+      ])
       .where("id", "=", leadId)
       .executeTakeFirst();
     const foreign = foreignMailboxReason(value, self ?? undefined);

@@ -32,7 +32,9 @@
 //   · namedMailboxEvidence without foreignMailboxReason → Klára red;
 //   · distinctiveNameWords without the nameCommonWords filter → mariasplace2@ / villasweetdreams5@ red;
 //   · namedMailboxEvidence without the two-words-or-town test → ljubica@ / galamb1970@ red;
-//   · namedMailboxEvidence without the provider-country test → ivanamarija@freemail.hu red.
+//   · namedMailboxEvidence without the provider-country test → ivanamarija@freemail.hu red;
+//   · isStreetName not read by namesTheLodging → „Dákó utca” red;
+//   · isBotWallUrl → false → every 4d line red.
 import { readFileSync } from "node:fs";
 import {
   findContactEvidence,
@@ -43,10 +45,13 @@ import {
   NAMED_MAILBOX_RULE,
   hasContactEvidence,
   storedEvidence,
+  ownWebsite,
   type EvidenceLead,
   type Fetcher,
   type Searcher,
 } from "../src/scraper/contactEvidence.js";
+import { foreignMailboxReason } from "../src/scraper/foreignMailbox.js";
+import { classifyWebsite, isBotWallUrl } from "../src/scraper/qualify.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
@@ -190,6 +195,18 @@ if (!isStreetName("Dákó utca") || !isStreetName("Ulica kralja Zvonimira 12")) 
 if (isStreetName("Obala Apartments") || isStreetName("Napsor Vendégház") || isStreetName("Ház a Sor végén")) fails.push("szállásszót viselő név utcanévnek számít");
 if (namesTheLodging("ferenc.dako", "Dákó utca", "Kecskemét")) fails.push("a „Dákó utca” névre illeszkedett a ferenc.dako@ cím");
 
+// 4d. A bot wall (perfdrive, datadome, cloudflare challenge, /sorry/ …) is no website, and an address read off it
+//     is no contact and no evidence (coordinator 2026-12-02: „Vila Agneza” ← block@njuskalo.hr via perfdrive).
+const wall = "https://validate.perfdrive.com/9423d1/?ssa=d6ff&ssc=http%3A%2F%2Fwww.njuskalo.hr%2Fprivatni-smjestaj%2Fvila-agneza&ssk=block@njuskalo.hr";
+for (const u of [wall, "https://geo.captcha-delivery.com/captcha/?initialCid=x", "https://example.hr/cdn-cgi/challenge-platform/h/b/orchestrate", "https://www.google.com/sorry/index?continue=x"]) {
+  if (!isBotWallUrl(u)) fails.push(`a botvédelmi oldal nem ismerszik fel: ${u}`);
+  if (classifyWebsite(u) !== "none") fails.push(`a botvédelmi oldal honlapnak számít: ${u}`);
+}
+for (const u of ["https://villa-agneza.hr/", "https://www.apartmani-captain.hr/kontakt", "https://sorry-apartments.com/"]) if (isBotWallUrl(u)) fails.push(`rendes oldal botvédelminek számít: ${u}`);
+if (!foreignMailboxReason("block@agneza-mail.hr", { name: "Vila Agneza", city: "Sveti Filip i Jakov", country: "HR", website: wall.replace("block@njuskalo.hr", "block@agneza-mail.hr") })) fails.push("a botvédelmi oldal URL-jéből vett cím kontaktnak számít");
+if (ownWebsite(wall)) fails.push("a botvédelmi oldal saját honlapnak számít");
+if (storedEvidence({ name: "Vila Agneza Rogoznica", email: "vilaagnezarogoznica@gmail.com", city: "Rogoznica", country: "HR", contacts: [{ kind: "email", value: "vilaagnezarogoznica@gmail.com", source: "places", sourceUrl: wall, accepted: true }] }, now)) fails.push("a botvédelmi oldalról vett cím bizonyíték lett");
+
 // 4b. Not looked at = not held.
 if (contactUnproven({ email: "a@gmail.com", evidenceEmail: null, triedEmail: null })) fails.push("a még nem nézett lead kiesik a lapról (12-02: így lett 0 a lap)");
 if (contactUnproven({ email: "uj@gmail.com", evidenceEmail: null, triedEmail: "regi@gmail.com" })) fails.push("a megváltozott, még nem nézett cím kiesik a lapról");
@@ -198,6 +215,11 @@ if (contactUnproven({ email: "a@gmail.com", evidenceEmail: "a@gmail.com", triedE
 
 // 5. Wiring.
 const src = (p: string): string => readFileSync(`${ROOT}${p}`, "utf8");
+// The two places a wall entered by (the repo's own presence probe and own-site contact reader) skip it.
+const presenceSrc = src("src/scraper/enrichPresence.ts");
+if (!/if \(isBotWallUrl\(r\.finalUrl\)\) continue;/.test(presenceSrc)) fails.push("a honlap-kereső (enrichPresence) a botvédelmi oldalra vivő átirányítást honlapnak veszi");
+const contactSrc = src("src/scraper/enrichContact.ts");
+if (!/const siteEmails = isBotWallUrl\(l\.website\) \? \[\]/.test(contactSrc) || /l\.assessment\?\.emails\?\.find|\(l\.assessment\?\.emails \?\? \[\]\)\.(map|filter)/.test(contactSrc)) fails.push("a saját-oldal kontaktolvasó (enrichContact) botvédelmi oldalról is vesz címet");
 // Classified-ads portals (Njuškalo, Jófogás …) are portals: their address is never a contact (migration 0174).
 const mig = src("migrations/0174_classifieds_portal_domains.sql");
 for (const d of ["njuskalo.hr", "index.hr", "jofogas.hu", "ingatlan.com"]) if (!mig.includes(`"${d}"`)) fails.push(`az apróhirdetési portál (${d}) nincs a portál-listában`);

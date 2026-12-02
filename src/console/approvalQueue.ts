@@ -148,6 +148,7 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
       country: countryOf({ country: r.country }, r.area_country),
       lat: r.lat,
       lng: r.lng,
+      website: r.website,
     })),
   );
   if (mailHolds.size) rows.rows.splice(0, rows.rows.length, ...rows.rows.filter((r) => !mailHolds.has(r.lead_id)));

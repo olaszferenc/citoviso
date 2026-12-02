@@ -29,7 +29,7 @@
 import { foldWord, lexList, allCountryLexicons } from "../countryLexicon.js";
 import { FREEMAIL, freemailRe } from "./contactLedger.js";
 import { foreignMailboxReason } from "./foreignMailbox.js";
-import { isPortalHost, isPortalMailDomain } from "./qualify.js";
+import { isBotWallUrl, isPortalHost, isPortalMailDomain } from "./qualify.js";
 import { haversineKm, placeKey } from "./settlementGazetteer.js";
 import type { ContactCandidate } from "./types.js";
 
@@ -255,7 +255,8 @@ const siteOf = (host: string): string => {
 /** The lodging's own website (not a portal, not a search/redirect page), or null. */
 export function ownWebsite(website: string | null | undefined): string | null {
   const h = hostOf(website);
-  if (!h || isPortalHost(website!) || isPortalMailDomain(h)) return null;
+  // A bot-protection page saved as the website is no one's site (isBotWallUrl, prod 2026-12-02: perfdrive).
+  if (!h || isPortalHost(website!) || isPortalMailDomain(h) || isBotWallUrl(website)) return null;
   return website!;
 }
 
@@ -288,6 +289,8 @@ export function storedEvidence(lead: EvidenceLead, now: Date): ContactEvidence |
   }
   for (const c of lead.contacts ?? []) {
     if (c.kind !== "email" || normEmail(c.value) !== e || !c.accepted) continue;
+    // Read off a bot-protection page: never evidence (isBotWallUrl).
+    if (isBotWallUrl(c.sourceUrl) || isBotWallUrl(c.source)) continue;
     if (c.source === "places") return { email: e, kind: "maps", at };
     // A ledger sighting on the "own site" counts by itself only for an address carrying the lodging's
     // name: the stored website can be a stranger's (chevrolet@molnar.hu was ledgered own_site for
@@ -361,7 +364,7 @@ export function namedMailboxEvidence(lead: EvidenceLead, at: string): ContactEvi
   const text = free ? e.slice(0, i) : `${e.slice(0, i)} ${label}`;
   const n = nameWordsIn(text, lead.name, lead.city);
   if (n < 2 && !(n >= 1 && namesTheTown(text, lead.city))) return null;
-  if (foreignMailboxReason(e, { name: lead.name, city: lead.city ?? null, country: lead.country ?? null, lat: lead.lat ?? null, lng: lead.lng ?? null })) return null;
+  if (foreignMailboxReason(e, { name: lead.name, city: lead.city ?? null, country: lead.country ?? null, lat: lead.lat ?? null, lng: lead.lng ?? null, website: lead.website ?? null })) return null;
   return { email: e, kind: "named_mailbox", at, rule: NAMED_MAILBOX_RULE };
 }
 

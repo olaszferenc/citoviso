@@ -190,6 +190,40 @@ export function isPortalHost(url: string): boolean {
 // site builder and stays out of this list.
 const FILE_LINK_HOSTS = ["drive.google.com", "docs.google.com", "dropbox.com", "onedrive.live.com"];
 
+// BOT WALLS / CAPTCHA CHALLENGES (coordinator 2026-12-02): a scraper redirected to a bot-protection page saves THAT
+// page's address — prod: „Vila Agneza”'s website was validate.perfdrive.com/…?ssc=…njuskalo.hr…&ssk=block@njuskalo.hr,
+// and the URL's own parameter gave the lead its „contact”. Such a page is never anyone's website, and nothing read off
+// it is a contact (foreignMailboxReason, contactEvidence). Cross-border vendors, not a country's: kept here.
+const BOT_WALL_HOSTS = [
+  "perfdrive.com",
+  "captcha-delivery.com",
+  "datadome.co",
+  "challenges.cloudflare.com",
+  "hcaptcha.com",
+  "perimeterx.net",
+  "px-cdn.net",
+  "px-captcha.com",
+  "arkoselabs.com",
+  "funcaptcha.com",
+  "kasada.io",
+  "imperva.com",
+];
+const BOT_WALL_PATH_RE = /\/cdn-cgi\/challenge-platform|\/sorry\/|\/_incapsula_resource|\/captcha(\/|\.|\?|$)|[?&]__cf_chl_/i;
+
+/** Is this URL a bot-protection / captcha challenge page (never a website, never a contact source)? Pure. */
+export function isBotWallUrl(url: string | null | undefined): boolean {
+  const raw = (url ?? "").trim();
+  if (!raw) return false;
+  let u: URL;
+  try {
+    u = new URL(/^[a-z]+:\/\//i.test(raw) ? raw : `https://${raw}`);
+  } catch {
+    return false;
+  }
+  const host = u.hostname.toLowerCase().replace(/^www\./, "");
+  return BOT_WALL_HOSTS.some((h) => host === h || host.endsWith(`.${h}`)) || BOT_WALL_PATH_RE.test(`${u.pathname}${u.search}`);
+}
+
 // URL SHORTENERS / redirectors: the host says nothing about whose page it is — the
 // redirect TARGET does. classifyWebsite cannot fetch (it is pure), so callers that
 // can follow redirects do so first (resolveShortLink in requalify-websites.mts);
@@ -323,6 +357,7 @@ export function classifyWebsite(website?: string): WebsiteStatus {
   const url = website.toLowerCase();
   const host = hostOfUrl(url);
   if (host && hostMatches(host, FILE_LINK_HOSTS)) return "none";
+  if (isBotWallUrl(website)) return "none";
   if (isPortalHost(url)) return "portal_only";
   return "has_own";
 }

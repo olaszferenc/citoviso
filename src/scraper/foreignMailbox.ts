@@ -25,7 +25,7 @@
 
 import { normalizeEmail } from "../email/address.js";
 import { isNeverLodgingMailbox } from "./enrichWebSearch.js";
-import { isPortalMailDomain } from "./qualify.js";
+import { isBotWallUrl, isPortalMailDomain } from "./qualify.js";
 import { otherTownMailboxReason } from "./mailboxTownMismatch.js";
 import { publicBodyMailboxReason, type MailboxLead } from "./publicBodyMailbox.js";
 
@@ -35,6 +35,14 @@ const RESERVED_TEST_DOMAIN_RE = /(^|\.)example\.[a-z]+$|\.(invalid|test|example|
 export function isReservedTestMailbox(email: string | null | undefined): boolean {
   const e = normalizeEmail(email);
   return e.includes("@") && RESERVED_TEST_DOMAIN_RE.test(e.slice(e.lastIndexOf("@") + 1));
+}
+
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
 }
 
 /**
@@ -55,6 +63,11 @@ export function foreignMailboxReason(
   if (RESERVED_TEST_DOMAIN_RE.test(domain)) return null;
   if (isPortalMailDomain(domain)) {
     return `a(z) ${e} egy foglaló- vagy hirdetési portál címe (${domain}), nem a szállásé — a levél a portálhoz menne`;
+  }
+  // Read off a bot wall: the lead's „website” is a bot-protection page and the address sits in its URL (prod
+  // 2026-12-02: validate.perfdrive.com/…&ssk=block@njuskalo.hr on „Vila Agneza”) — the vendor's, no one's contact.
+  if (lead?.website && isBotWallUrl(lead.website) && safeDecode(lead.website).toLowerCase().includes(e)) {
+    return `a(z) ${e} egy botvédelmi (captcha) oldal címéből származik, nem a szállás postafiókja`;
   }
   if (isNeverLodgingMailbox(e)) {
     return `a(z) ${e} nem a szállás saját postafiókja (tourinform, no-reply, panaszkezelő, adatvédelmi, visszaélés-bejelentő vagy minta-cím)`;

@@ -1,6 +1,6 @@
 import { config } from "../config.js";
 import { leadCountryConfig } from "../country.js";
-import { classifyWebsite } from "./qualify.js";
+import { classifyWebsite, isBotWallUrl } from "./qualify.js";
 import { matcherWords } from "./genericWords.js";
 import { PORTAL_USER_AGENT } from "./sources/portals/politeness.js";
 import type { QualifiedLead, Region } from "./types.js";
@@ -376,6 +376,9 @@ async function probeLead(
   for (const url of urlCandidates(lead.name, region, loc.ownSiteTlds, loc.iso2)) {
     const r = await fetchHtml(url);
     if (!r || isAffiliateRedirect(url, r.finalUrl)) continue;
+    // Redirected to a bot-protection / captcha page (prod 2026-12-02: validate.perfdrive.com saved as „Vila
+    // Agneza”'s website): the wall is no one's site, and its URL parameters are not a contact.
+    if (isBotWallUrl(r.finalUrl)) continue;
     if (await verifyOrRender(lead.name, terms, r, loc.browserLocale, loc.iso2)) return r.finalUrl;
   }
   return null;
