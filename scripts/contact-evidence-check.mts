@@ -27,11 +27,14 @@
 //   · namesTheTown → true in the web step → Klára red;
 //   · the own-site "names the lodging or its town" test dropped → chevrolet@molnar.hu red;
 //   · the town-named-address rule (townNotLodgingMailbox) dropped → informaciospont.paks@ red;
-//   · contactUnproven without the "tried this address" test (= the 12-02 deploy) → 4b red.
+//   · contactUnproven without the "tried this address" test (= the 12-02 deploy) → 4b red;
+//   · namedMailboxEvidence without the free-provider / lodging-domain test → bfnp.hu red;
+//   · namedMailboxEvidence without foreignMailboxReason → Klára red.
 import { readFileSync } from "node:fs";
 import {
   findContactEvidence,
   contactUnproven,
+  namedMailboxEvidence,
   hasContactEvidence,
   storedEvidence,
   type EvidenceLead,
@@ -110,14 +113,16 @@ const namesake = await findContactEvidence(
 if (namesake) fails.push("egy névrokon (más szállás, más település) honlapja igazolt");
 const listing = "https://szallas.example/klara";
 const lst = (html: string) =>
-  findContactEvidence({ ...base, email: "klara.somlo@gmail.com", listings: [{ url: listing, title: "Klára" }] }, pages({ [listing]: html }), null, now);
-if ((await lst(`<h1>Klára Vendégház</h1> Somlóvásárhely — klara.somlo@gmail.com`))?.kind !== "portal") fails.push("a szállás portál-oldala (név + település) nem igazolt");
-if (await lst(`<h1>Klára Vendégház</h1> Kisléta — klara.somlo@gmail.com`)) fails.push("a portál-oldal más településsel igazolt");
+  // An organisation's domain: the name-bearing mailbox rule (④) does not cover it, so this measures ②.
+  findContactEvidence({ ...base, email: "klara@somlo-tura.hu", listings: [{ url: listing, title: "Klára" }] }, pages({ [listing]: html }), null, now);
+if ((await lst(`<h1>Klára Vendégház</h1> Somlóvásárhely — klara@somlo-tura.hu`))?.kind !== "portal") fails.push("a szállás portál-oldala (név + település) nem igazolt");
+if (await lst(`<h1>Klára Vendégház</h1> Kisléta — klara@somlo-tura.hu`)) fails.push("a portál-oldal más településsel igazolt");
 
 // 3. The open web.
 const web = (html: string): Searcher => async () => [{ link: "https://web.example/p", title: "", snippet: "" }];
 const webPage = (html: string): Fetcher => async (u) => (u === "https://web.example/p" ? html : null);
-const named = await findContactEvidence({ ...base, email: "klaravendeghaz@gmail.com" }, webPage(`Somlóvásárhely szállások: klaravendeghaz@gmail.com`), web(""), now);
+// An organisation's domain (④ does not cover it), so this measures ③ on the open web.
+const named = await findContactEvidence({ ...base, email: "klaravendeghaz@somlo-tura.hu" }, webPage(`Somlóvásárhely szállások: klaravendeghaz@somlo-tura.hu`), web(""), now);
 if (named?.kind !== "named_web") fails.push("a szállás nevét viselő cím a település oldalán nem igazolt");
 const klara = await findContactEvidence(
   { ...base, email: "klaravendeghazkisleta@gmail.com" },
@@ -142,6 +147,20 @@ if (paks) fails.push("a település információs pontjának címe (informaciosp
 // 4. Binds to the address.
 if (hasContactEvidence({ email: "uj@gmail.com", evidenceEmail: "regi@gmail.com" })) fails.push("a megváltozott címre a régi bizonyíték érvényes maradt");
 if (!hasContactEvidence({ email: " Klara@Gmail.com ", evidenceEmail: "klara@gmail.com" })) fails.push("a bizonyíték a kis-/nagybetű miatt elveszett");
+
+// 4a. ④ The name-bearing mailbox (coordinator 2026-12-02, B with the tightening): on a free provider's or
+//     a lodging-named domain, past every deny rule — enough with no page; an organisation's domain never.
+const nb = (name: string, email: string, city: string, country = "HU"): string | null =>
+  namedMailboxEvidence({ name, email, city, country }, now.toISOString())?.kind ?? null;
+if (nb("BorászPorta", "boraszporta@gmail.com", "Eger") !== "named_mailbox") fails.push("a szállás nevét viselő gmail (boraszporta@) nem elég");
+if (nb("Galamb Vendégház", "galambvendeghaz@freemail.hu", "Vonyarcvashegy") !== "named_mailbox") fails.push("a szállás nevét viselő freemail nem elég");
+if (nb("Belezúg-Lak", "belezuglak@belezuglak.hu", "Pécs") !== "named_mailbox") fails.push("a szállás nevét viselő saját domain nem elég");
+if (nb("Tapolcai Barlang Apartman", "tavasbarlang@bfnp.hu", "Tapolca")) fails.push("szervezeti domain (bfnp.hu) a név miatt elég lett");
+if (nb("Klára Vendégház", "klaravendeghazkisleta@gmail.com", "Somlóvásárhely")) fails.push("a másik település szállásának gmailje (Klára) a név miatt elég lett");
+if (nb("Elnöki Szállás", "informaciospont.paks@gmail.com", "Paks")) fails.push("a település információs pontja a név miatt elég lett");
+if (nb("Estella Villa", "villa.blanka.rogoznica@gmail.com", "Rogoznica", "HR")) fails.push("egy MÁSIK szállás neve (villa.blanka.rogoznica@) elég lett az Estella Villára");
+if (nb("Apartmani Vekic", "giuseppe.hvar1@gmail.com", "Zaostrog", "HR")) fails.push("más hely, más név (giuseppe.hvar1@) elég lett az Apartmani Vekicre");
+if (nb("Molnár panzió", "chevrolet@molnar.hu", "Szeged")) fails.push("chevrolet@molnar.hu a név miatt elég lett");
 
 // 4b. Not looked at = not held.
 if (contactUnproven({ email: "a@gmail.com", evidenceEmail: null, triedEmail: null })) fails.push("a még nem nézett lead kiesik a lapról (12-02: így lett 0 a lap)");

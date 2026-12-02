@@ -28,6 +28,7 @@
 // when the runner last looked without success (it retries after RETRY_HOURS).
 import { foldWord, lexList, allCountryLexicons } from "../countryLexicon.js";
 import { FREEMAIL } from "./contactLedger.js";
+import { foreignMailboxReason } from "./foreignMailbox.js";
 import { isPortalHost, isPortalMailDomain } from "./qualify.js";
 import { haversineKm, placeKey } from "./settlementGazetteer.js";
 import type { ContactCandidate } from "./types.js";
@@ -37,7 +38,7 @@ export const SAME_PLACE_KM = 1;
 /** The runner looks again for an unproven lead after this many hours. */
 export const RETRY_HOURS = 24;
 
-export type EvidenceKind = "own_site" | "own_domain" | "named_site" | "maps" | "portal" | "named_web";
+export type EvidenceKind = "own_site" | "own_domain" | "named_site" | "maps" | "portal" | "named_web" | "named_mailbox";
 
 export interface ContactEvidence {
   readonly email: string;
@@ -234,6 +235,26 @@ export function townNotLodgingMailbox(email: string, lead: { readonly name: stri
   return namesTheTown(e.replace(/@.*/, ""), lead.city) && !mailboxNamesLodging(e, lead);
 }
 
+/**
+ * ④ The address itself carries the lodging's name, on a mailbox nobody else owns that name on — a free
+ * provider's (gmail, freemail, citromail, t-online, net.hr …) or a domain that itself names the lodging
+ * — and no deny rule (foreignMailboxReason: town office, tourist point, another town's lodging, role
+ * address) speaks against it. Coordinator 2026-12-02 (decision B with the tightening): without it the
+ * page lost ~2/3 of its leads, mostly the owners' own name-bearing gmail boxes with no page on the web
+ * (blind sample: boraszporta@, belezuglak@); an ORGANISATION's domain is never enough for the name
+ * (tavasbarlang@bfnp.hu — the national park's — on „Tapolcai Barlang Apartman”). No network.
+ */
+export function namedMailboxEvidence(lead: EvidenceLead, at: string): ContactEvidence | null {
+  const e = normEmail(lead.email);
+  const i = e.lastIndexOf("@");
+  if (i <= 0 || !mailboxNamesLodging(e, lead)) return null;
+  const domain = e.slice(i + 1);
+  const label = domain.split(".")[0] ?? "";
+  if (!FREEMAIL.test(`@${domain}`) && !namesTheLodging(label, lead.name, lead.city)) return null;
+  if (foreignMailboxReason(e, { name: lead.name, city: lead.city ?? null, country: lead.country ?? null, lat: lead.lat ?? null, lng: lead.lng ?? null })) return null;
+  return { email: e, kind: "named_mailbox", at };
+}
+
 // ── Page reads (the runner) ────────────────────────────────────────────────────────────────────────
 
 const EMAIL_RE = /[a-z0-9][a-z0-9._%+-]{0,63}@[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?(?:\.[a-z0-9-]{1,63})*\.[a-z]{2,24}/gi;
@@ -365,6 +386,11 @@ export async function findContactEvidence(
     const text = pageText(page);
     if (namesTheLodging(text, lead.name, lead.city, true) && namesTheTown(text, lead.city)) return { email: e, kind: "portal", url: l.url, at };
   }
+
+  // ④ the address carries the lodging's name on a free provider's or the lodging-named domain (no search
+  //    spent on it).
+  const namedBox = namedMailboxEvidence(lead, at);
+  if (namedBox) return namedBox;
 
   // ③ the open web: a page showing the address that names the lodging and its town. An address that
   //    carries the lodging's name needs only the town on that page.
