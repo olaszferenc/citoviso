@@ -12,6 +12,7 @@
 - [2026-12-02_hivatali-email-csak-telepulesnev.md](2026-12-02_hivatali-email-csak-telepulesnev.md) — 2026-12-02 — Hivatali e-mail nem kontakt; a csak-településnév és a pontjától messze eső város nem egyezés (SUB `cit74042cf5`)
 - [2026-12-02_hibas-jeloles-javito-hurok.md](2026-12-02_hibas-jeloles-javito-hurok.md) — 2026-12-02 — „Hibás” jelölés a jóváhagyó lapon + javító-hurok (SUB `cit25c03ab6`)
 - [2026-12-02_fatyolos-sajat-nyitokep.md](2026-12-02_fatyolos-sajat-nyitokep.md) — 2026-12-02 — Javító kolléga: fátyolos, lapos saját nyitókép (ADR-0540)
+- [2026-12-02_appartman-versenytars-osszehasonlitas.md](2026-12-02_appartman-versenytars-osszehasonlitas.md) — Appartman.hu versenytárs-elemzés — szolgáltatás, ár, referencia-oldalak, ügymenet (2026-12-02)
 - [2026-12-01_ujrakuldes_hurok_zarva.md](2026-12-01_ujrakuldes_hurok_zarva.md) — 2026-12-01 — Újraküldés-hurok zárva: egy lead, egy nap, egy hideg levél (citb9715c2c)
 - [2026-12-01_uj-terv-lead-sajat-adataival.md](2026-12-01_uj-terv-lead-sajat-adataival.md) — 2026-12-01 — Elakadt Poe-javaslat jelzése + új terv a lead saját egységszámával / képeivel
 - [2026-12-01_terv-elso-kepernyo-retegek.md](2026-12-01_terv-elso-kepernyo-retegek.md) — 2026-12-01 — A terv első képernyője szabad („Réteg: B”)
