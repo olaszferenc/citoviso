@@ -945,7 +945,7 @@ export async function attachSecondPlan(
 export const ATTACH_DIFFERENT_INPUTS_PREFIX = "a második terv nem csatolható (different-inputs)";
 
 /**
- * ADR-XXXX (12-02): the rows the send held for „different-inputs” before the one-photo-set rule (console/data.samePhotoPool)
+ * ADR-0546 (12-02): the rows the send held for „different-inputs” before the one-photo-set rule (console/data.samePhotoPool)
  * go back on the send queue — ONLY with the owner's yes on BOTH current files (ownerApprovalBlock: his Mehet, the file he
  * saw), and only when the pair is one photo set now. Measured on prod 12-02: 55 such rows, every one approved by the owner.
  * Anything else stays as it is (no approval is made here — the owner's Mehet is the only one).
@@ -967,7 +967,7 @@ export async function releaseAttachHolds(): Promise<{ released: number; kept: nu
     if (plans.length !== 2 || !samePhotoPool(plans.map((p) => photoKeysOf(p.inputs) ?? []))) { kept++; continue; }
     const u = await db
       .updateTable("outreach_dispatch")
-      .set({ status: "queued", note: "tulaj jóváhagyta (jóváhagyó lap) · a második terv egy fotókészletből (ADR-XXXX) — újra a sorban" })
+      .set({ status: "queued", note: "tulaj jóváhagyta (jóváhagyó lap) · a második terv egy fotókészletből (ADR-0546) — újra a sorban" })
       .where("id", "=", r.id)
       .where("status", "=", "held")
       .where("note", "like", `${ATTACH_DIFFERENT_INPUTS_PREFIX}%`)

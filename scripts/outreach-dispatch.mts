@@ -133,7 +133,7 @@ async function main(): Promise<void> {
         const ne = await syncNoEmailHolds();
         if (ne.held || ne.released) console.log(`e-mail nélküli sorok: ${JSON.stringify(ne)}`);
       }
-      // ADR-XXXX: an owner-approved letter held only because the gate's re-try left its two plans one picture apart
+      // ADR-0546: an owner-approved letter held only because the gate's re-try left its two plans one picture apart
       // goes back on the send queue (one photo set — console/data.samePhotoPool; the owner's yes on both files). SQL + a stat.
       {
         const { releaseAttachHolds } = await import("../src/outreach/autoDispatch.js");

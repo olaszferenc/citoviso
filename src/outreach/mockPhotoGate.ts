@@ -81,7 +81,7 @@ export const TOWN_HERO_FALLBACK = "own-hero";
  *  town step (TOWN_HERO_FALLBACK) and the opening bar (owner 11-30, Galagonya — generateEngine / refreshMock), which until
  *  12-02 left no mark. Measured on prod 12-02: 26 of the 356 rows waiting for the owner's page (18 HR, 8 HU) held here by
  *  the missing mark alone, and the re-plan step re-planned such leads the own way into the same town hero again.
- *  Both ways now mark the picture; the mark is no longer required (ADR-XXXX). */
+ *  Both ways now mark the picture; the mark is no longer required (ADR-0546). */
 export const MOCK_OWN_PHOTOS_OK_SQL = sql<boolean>`(
   jsonb_typeof(a.inputs->'siteData'->'photos') = 'array'
   and jsonb_array_length(a.inputs->'siteData'->'photos') >= ${LEAD_MIN_OWN_PHOTOS_SQL}

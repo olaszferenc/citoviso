@@ -2031,7 +2031,7 @@ export function photoKeysOf(inputs: unknown): string[] | null {
 
 /**
  * „Ugyanazokból a képekből” (§B.17): the plans are drawn from ONE photo set — the widest plan's set holds every picture of
- * the others. ADR-XXXX (12-02): byte-equal sets were required, and the render gate's re-try takes its failed pictures off
+ * the others. ADR-0546 (12-02): byte-equal sets were required, and the render gate's re-try takes its failed pictures off
  * the ONE plan it judged, so 55 owner-approved letters (measured on prod 12-02: in 51 the one plan a strict subset of the
  * other) were held at the send for good. A picture only one plan shows is not allowed; a picture one plan left out is.
  */

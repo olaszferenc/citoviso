@@ -1,4 +1,4 @@
-## ADR-XXXX — Áteresztés: településképes nyitó a saját képek fölött, egy fotókészlet = részhalmaz, lánc-hiba újrapróbája generátor-verziónként
+## ADR-0546 — Áteresztés: településképes nyitó a saját képek fölött, egy fotókészlet = részhalmaz, lánc-hiba újrapróbája generátor-verziónként
 
 Dátum: 2026-12-02 · Kontextus: a tulaj lapján 38 jóváhagyható (tulaj: „miért van csak 18 jóváhagyandóm???”), brief `atbocsatas-napi150-20261202`.
 

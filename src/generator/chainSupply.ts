@@ -248,7 +248,7 @@ const REGEN_NO_PAIR_PREFIX = "lánc-utánpótlás: kép és településkép nél
 export const regenTriedMark = (): string => `[gen ${MOCK_HEROFIX_STAMP}]`;
 
 /**
- * A FAILED REGENERATION IS TRIED AGAIN ONCE PER GENERATOR VERSION (ADR-XXXX, 12-02 — the owner's page had 38 offers): the
+ * A FAILED REGENERATION IS TRIED AGAIN ONCE PER GENERATOR VERSION (ADR-0546, 12-02 — the owner's page had 38 offers): the
  * failure note took a row out of the loop for good, so a later generator that can make its plans never got it. Measured on
  * prod 12-02: 70 rows held since 11-27 morning with „Kapunyitás: nincs a nyitóképtől eltérő témájú kép” — the Névből növő
  * fallback (generatePlan) and the town / base hero came the same afternoon and later. A row whose note lacks the CURRENT
@@ -440,7 +440,7 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
   const heroFailed = gate.findings.some((f) => f.code === "contrast" || (f.url && heroKey && sizelessPhotoKey(f.url) === heroKey) || /nyitókép/.test(f.detail));
   // HR tölcsér (11-29): the town hero as the last way — once a plan, never on a page that already opens with the town
   const townTried = plans.some((p) => p.id === plan.id && gateRetryOf(p.inputs)?.step === "town") || Boolean(sdNow?.townPhoto);
-  // …and when the failed pictures would take the own photos under the minimum (ADR-XXXX, 12-02: 54 rows held „a hibás
+  // …and when the failed pictures would take the own photos under the minimum (ADR-0546, 12-02: 54 rows held „a hibás
   // képek nélkül kevés saját kép marad” — the town way was looked up only for a failed HERO, so a failed gallery photo on a
   // 5–6-photo lead had no way left): the page becomes the town-picture page of the <N branch, as for a failed hero
   const failedKeys = new Set(gate.findings.map((f) => f.url).filter((u): u is string => typeof u === "string" && /^https?:/i.test(u)).map((u) => sizelessPhotoKey(u)));
