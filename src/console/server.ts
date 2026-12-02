@@ -2115,7 +2115,7 @@ async function handle(
     }
     // One draft build per lead, kept briefly; the next two leads are prepared meanwhile (owner 2026-11-28).
     const view = cur ? await approvalView(cur) : { panel: "", letter: null };
-    // ADR-XXXX „Hibás” marks: the „Javítás alatt” list, the leads back after a fix, the photos of the plan on show,
+    // ADR-0537 „Hibás” marks: the „Javítás alatt” list, the leads back after a fix, the photos of the plan on show,
     // the undo of the mark just made (?hb=<mark>) and a refused mark's reason (?hberr=none|other).
     const { listFixMarks, fixedMarksFor, planPhotos } = await import("../outreach/fixMark.js");
     const [marks, fixed, photos] = await Promise.all([
@@ -2223,7 +2223,7 @@ async function handle(
       return redirect(res, `/jovahagyas?tab=nemnezte&${next ? `id=${next.outboxId}&` : ""}ok=${encodeURIComponent(r.message)}`);
     }
   }
-  // POST /jovahagyas/:lead/hibas — ADR-XXXX: the owner's „Hibás” mark (approved plan design-refs/console/hibas-jeloles):
+  // POST /jovahagyas/:lead/hibas — ADR-0537: the owner's „Hibás” mark (approved plan design-refs/console/hibas-jeloles):
   // the lead leaves the page for the fixer session (src/outreach/fixMark.ts), the filtered list's next lead opens with
   // an undo toast. A refused mark (no category / „Egyéb” without a note) comes back with the reason, the panel open.
   {
@@ -2303,7 +2303,7 @@ async function handle(
       const before = await cachedPendingApprovals();
       const idx = before.findIndex((i) => i.leadId === m[1]);
       const done = await decideApproval(m[1]!, approve, op.displayName || op.username);
-      // a lead back after a „Hibás” fix: the owner's new decision closes its mark (ADR-XXXX)
+      // a lead back after a „Hibás” fix: the owner's new decision closes its mark (ADR-0537)
       if (done) {
         const { closeFixMarks } = await import("../outreach/fixMark.js");
         await closeFixMarks(m[1]!).catch(() => undefined);

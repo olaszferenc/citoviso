@@ -1,4 +1,4 @@
-// THE FIXER'S TOOL for the owner's „Hibás” marks (ADR-XXXX; the loop: src/outreach/fixMark.ts).
+// THE FIXER'S TOOL for the owner's „Hibás” marks (ADR-0537; the loop: src/outreach/fixMark.ts).
 //
 // The dedicated fixer session reads the open marks as packages, writes a GENERAL rule for each fault kind
 // (CLAUDE.md §2c: never a lead-specific fix — no hand edit of a lead, no photo swap; proven blind on ≥20 unseen

@@ -6,7 +6,7 @@ a javaslat maradt (9 kategória, „Hol látod?” sor, 8 mp-es visszavonás, �
 csak összehasonlításra maradt benne). Képek: `terv-desktop-panel.png`, `terv-mobil-panel.png`,
 `terv-desktop-kuldes-utan.png`.
 **Megvalósítás:** `src/console/fixMarkViews.ts` (felület), `src/outreach/fixMark.ts` (adat + hurok),
-`scripts/fix-marks.mts` (a javító eszköze), `migrations/0173_fix_mark.sql`, ADR-XXXX.
+`scripts/fix-marks.mts` (a javító eszköze), `migrations/0173_fix_mark.sql`, ADR-0537.
 
 ## Mit KÖT a terv (elvárt viselkedés, nem stílus-javaslat)
 

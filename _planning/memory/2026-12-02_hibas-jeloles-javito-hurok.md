@@ -1,6 +1,6 @@
 # 2026-12-02 — „Hibás” jelölés a jóváhagyó lapon + javító-hurok (SUB `cit25c03ab6`)
 
-Koordinátor: `cit96bd8170`, brief `~/rc-briefs/hibas-gomb-mock-20261202.md`. Terv: `assets/design-refs/console/hibas-jeloles/` (A változat, a tulaj jóváhagyta). Döntés: ADR-XXXX (`_planning/decisions/XXXX-hibas-jeloles-a-jovahagyo-lapon-javito-szabaly-hurok.md`).
+Koordinátor: `cit96bd8170`, brief `~/rc-briefs/hibas-gomb-mock-20261202.md`. Terv: `assets/design-refs/console/hibas-jeloles/` (A változat, a tulaj jóváhagyta). Döntés: ADR-0537 (`_planning/decisions/XXXX-hibas-jeloles-a-jovahagyo-lapon-javito-szabaly-hurok.md`).
 
 ## Elvégezve
 - §2b mock (A/B változat egy fájlban, valós minta-adat), ui-shot + Playwright; a tulaj az A-t választotta.

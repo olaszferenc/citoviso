@@ -723,7 +723,7 @@ function pageTop(tab: "wait" | "notseen" | "fix", waiting: number, notSeen: numb
     // ADR-0508: the correction letter's tab — only while there is any (approved plan design-refs/console/javito-level)
     (fix.total || tab === "fix" ? `<a href="/jovahagyas?tab=javito"${tab === "fix" ? ' class="on"' : ""}>${esc(T(lang, "Javító levél"))} <span class="n${fix.ready ? " warn" : ""}">${fix.ready}</span></a>` : "") +
     // Owner 2026-11-25: „A messengeres rész kuka” — no messenger tab on the page (the route stays).
-    // „Hibás” marks (ADR-XXXX): a jump to the „Javítás alatt” list under the lead list
+    // „Hibás” marks (ADR-0537): a jump to the „Javítás alatt” list under the lead list
     (tab === "wait" && marksOpen >= 0 ? `<a href="#hb-fix">${esc(T(lang, "Javítás alatt"))} <span class="n warn">${marksOpen}</span></a>` : "") +
     (tab === "notseen" ? `<a href="/jovahagyas?tab=nemnezte" class="on">${esc(T(lang, "Messengeren nem nézte meg"))} <span class="n${notSeen ? " warn" : ""}">${notSeen}</span></a>` : "") +
     `<span class="aq-help">${helpLink("console.approval")}</span></nav>`;
@@ -811,7 +811,7 @@ export function approvalPage(
     readonly letter?: { readonly prospectId: string; readonly link: string } | null;
     readonly fix?: FixLetterCounts;
     readonly filter?: ApprovalFilter;
-    /** „Hibás” marks (ADR-XXXX, src/outreach/fixMark.ts): the „Javítás alatt” list, the leads back after a fix, the
+    /** „Hibás” marks (ADR-0537, src/outreach/fixMark.ts): the „Javítás alatt” list, the leads back after a fix, the
      *  selected plan's photos for the panel, the undo of the mark just made, and a refused mark's reason. */
     readonly marks?: readonly FixMarkView[];
     readonly fixed?: ReadonlyMap<string, { readonly categories: readonly FixMarkCategory[]; readonly rule: string | null }>;
@@ -899,7 +899,7 @@ export function approvalPage(
     // Owner 2026-11-25: „A messengeres rész kuka” — no channel ladder; the letter goes by e-mail.
     // Owner 2026-11-29: the decision row is sticky and carries the website badge.
     `<div class="aq-act aq-bar">${form(true)}${form(false)}${fixButton(lang)}${siteBadge(cur, lang)}</div>` +
-    // ADR-XXXX: the „Hibás” panel opens right under the decision row (approved plan hibas-jeloles, variant A)
+    // ADR-0537: the „Hibás” panel opens right under the decision row (approved plan hibas-jeloles, variant A)
     fixPanel(lang, cur, ctx.photos ?? { hero: null, photos: [] }, filt, ctx.markErr ?? "");
   // The lead „Mehet” / „Nem mehet ki” opens next (the route's own pick: the one after it in the list).
   const shown = filteredApprovals(items, filt);

@@ -1,4 +1,4 @@
-## ADR-XXXX — „Hibás” jelölés a jóváhagyó lapon: a tulaj jelöl, a javító általános szabályt ír, a lead újratervezve visszajön
+## ADR-0537 — „Hibás” jelölés a jóváhagyó lapon: a tulaj jelöl, a javító általános szabályt ír, a lead újratervezve visszajön
 
 - **Dátum:** 2026-12-02
 - **Státusz:** elfogadva (tulaj 12-02: „Igen, mehet a terv.”, majd „A) Lenyíló kell.”; koordinátor `cit96bd8170`, brief `hibas-gomb-mock-20261202.md`; SUB `cit25c03ab6`)
