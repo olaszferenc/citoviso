@@ -170,7 +170,7 @@ van kapcsolva (az a saját számlázási adatainkat írná ide); a biztos védel
   szerepelhet (a kis- és nagybetű, valamint a `+` utáni címke nem számít). Nem menthető olyan cím,
   amely nem a szállás saját postafiókja: foglaló- vagy hirdetési portál címe, tourinform, no-reply,
   panaszkezelő, adatvédelmi, visszaélés-bejelentő vagy minta-cím, vagy egy hivatal címe (önkormányzat,
-  polgármesteri hivatal, jegyző, állami hivatal, a település saját domainje, ingyenes levelezőn a település nevéből álló cím hivatali rövidítéssel vagy irányítószámmal, vagy a település honlapján közölt cím; ha a szállást a település
+  polgármesteri hivatal, jegyző, állami hivatal, a település saját domainje, ingyenes levelezőn a település nevéből álló cím hivatali rövidítéssel vagy irányítószámmal, vagy a település honlapján közölt cím, vagy egy másik, messzi település szállásának címe (névrokon szállásé); ha a szállást a település
   üzemelteti, a szállás saját postafiókja a település domainjén elfogadható, pl. kulcsoshaz@morahalom.hu) — ilyenkor a piros sávban
   „Nem menthető: …” áll. Keresd meg a szállás saját címét, vagy hagyd üresen a mezőt, mert a levél
   a portálhoz menne, nem a szállásadóhoz.
