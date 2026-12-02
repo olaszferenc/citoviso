@@ -1,6 +1,6 @@
 # 2026-12-02 — Hivatali e-mail nem kontakt; a csak-településnév és a pontjától messze eső város nem egyezés (SUB `cit74042cf5`)
 
-Koordinátor: `cit96bd8170`, brief `~/rc-briefs/hivatali-email-nem-kontakt-20261202.md`. Döntés: ADR-XXXX (`_planning/decisions/XXXX-hivatali-email-csak-telepulesnev-nem-szallas-egyezes.md`).
+Koordinátor: `cit96bd8170`, brief `~/rc-briefs/hivatali-email-nem-kontakt-20261202.md`. Döntés: ADR-0535 (`_planning/decisions/XXXX-hivatali-email-csak-telepulesnev-nem-szallas-egyezes.md`).
 
 ## Elvégezve
 - Diagnózis élesen (olvasva): a „Kocsér” (`1dd93031`) nevét a Magellan-felderítés hozta a Maps-ből (11-16). A `jegyzo@kocser.hu` címet Neo írta be kurátorként 11-25-én, és a mentés a 11-29-es „városháza futtathat hostelt” kivétel miatt átengedte.

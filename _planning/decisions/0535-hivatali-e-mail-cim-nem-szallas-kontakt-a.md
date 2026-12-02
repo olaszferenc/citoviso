@@ -1,4 +1,4 @@
-## ADR-XXXX — Hivatali e-mail-cím nem szállás-kontakt; a puszta településnév és a pontjától messze eső város nem szállás-egyezés
+## ADR-0535 — Hivatali e-mail-cím nem szállás-kontakt; a puszta településnév és a pontjától messze eső város nem szállás-egyezés
 
 - **Dátum:** 2026-12-02
 - **Státusz:** elfogadva (koordinátor `cit96bd8170`, brief `hivatali-email-nem-kontakt-20261202.md`; minőségi kolléga `cit4155cc10` jelzése; SUB `cit74042cf5`)
