@@ -1,4 +1,4 @@
-## ADR-XXXX — Futószalag: hét állomás, állomásonként egy gazda, mérő szkript
+## ADR-0547 — Futószalag: hét állomás, állomásonként egy gazda, mérő szkript
 
 - **Dátum:** 2026-12-02
 - **Státusz:** elfogadva. A tulaj jóváhagyta 2026-12-02 este („Igen”, brief `~/rc-briefs/futoszalag-20261202.md`). Kérte: a koordinátor (`cit96bd8170`). Végrehajtotta: `cita715e15a` (mérőlap-kolléga).

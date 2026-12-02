@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-futoszalag-allomasok-gazdak-meroszkript.md) — Futószalag: hét állomás, állomásonként egy gazda, mérő szkript
+- [ADR-0547](decisions/0547-futoszalag-het-allomas-allomasonkent-egy-gazda.md) — Futószalag: hét állomás, állomásonként egy gazda, mérő szkript
 - [ADR-0546](decisions/0546-ateresztes-telepuleskepes-nyito-a-sajat-kepek.md) — Áteresztés: településképes nyitó a saját képek fölött, egy fotókészlet = részhalmaz, lánc-hiba újrapróbája generátor-verziónként
 - [ADR-0545](decisions/0545-a-cim-nelkuli-kesz-tervu-lead-cimet-kap-ha-egy.md) — A cím nélküli, kész tervű lead címet kap, ha egy forrása mutatja, és a bizonyíték-kapu igazolja
 - [ADR-0544](decisions/0544-az-adr-0543-es-felfuggesztve-a-kapu-ujrameres.md) — Az ADR-0543 ② és ③ felfüggesztve; a kapu-újramérés az ítélet nélküli sorokkal kezd

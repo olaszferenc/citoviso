@@ -1,4 +1,4 @@
-// Futószalag mérőlap (ADR-XXXX) — per station of the production line: waiting (queue), arrived
+// Futószalag mérőlap (ADR-0547) — per station of the production line: waiting (queue), arrived
 // today, moved on today, sent back today (by reason), stuck (> 24 h without a move), and the
 // station's daily target. Station 6 is the REAL listPendingApprovals() per country (not a copied
 // SQL); station 7 is today's send per country against its daily cap (dispatchStatus()).
@@ -40,7 +40,7 @@ const { countryConfigSync } = await import("../src/country.js");
 const ARGS = new Set(process.argv.slice(2));
 const JSON_ONLY = ARGS.has("--json");
 const STUCK_LIST = ARGS.has("--stuck-list");
-/** The common goal (ADR-XXXX rule 1): ≥150 approvable plans on the owner's page every morning. */
+/** The common goal (ADR-0547 rule 1): ≥150 approvable plans on the owner's page every morning. */
 const DAY_TARGET = 150;
 const STUCK_MS = 24 * 3600_000;
 const HOUSE_TZ = "Europe/Budapest";
