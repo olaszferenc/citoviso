@@ -34,8 +34,9 @@ import { curateArtifact } from "../console/data.js";
 import { OWNER_ALLOWED_TEMPLATES } from "../engine/templates.js";
 import { sizelessPhotoKey } from "../engine/samePicture.js";
 import { enqueueDispatch } from "../outreach/autoDispatch.js";
-import { DEFAULT_MIN_OWN_PHOTOS, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, MOCK_CURRENT_GENERATOR_SQL, MOCK_MIN_GENERATED_AT, recordUsablePhotos, TOWN_HERO_FALLBACK } from "../outreach/mockPhotoGate.js";
+import { DEFAULT_MIN_OWN_PHOTOS, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, MOCK_CURRENT_GENERATOR_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT, recordUsablePhotos, TOWN_HERO_FALLBACK } from "../outreach/mockPhotoGate.js";
 import { CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, QA_HOLD_PREFIX, QA_WAIT_NOTE } from "../outreach/mockQaReview.js";
+import { TOWN_PICK_VERSION } from "../media/townPick.js";
 import { cachedRenderGate, RENDER_GATE_VERSION, type RenderGateResult, type RenderFindingCode } from "../outreach/mockRenderGate.js";
 import { copyHashOf, recordReview, reviewOf, reviewStateOf } from "../outreach/mockVerdictGate.js";
 import { secondPlanOf } from "../outreach/secondPlan.js";
@@ -240,9 +241,36 @@ async function regeneratePlans(leadId: string, mainId: string, dispatchId: strin
   return { leadId, ok: true, note: `újragenerálva: ${newMain.template} + ${newAlt.template}`, mainId: newMain.id, altId: newAlt.id };
 }
 
+/** The note prefix of a row whose regeneration threw (no gate photo, a closed place …) or could make no second plan. */
+export const REGEN_FAIL_PREFIX = "lánc-utánpótlás: az újragenerálás hibára futott —";
+const REGEN_NO_PAIR_PREFIX = "lánc-utánpótlás: kép és településkép nélkül";
+/** The generator version a failed regeneration was tried with, carried in its note. */
+export const regenTriedMark = (): string => `[gen ${MOCK_HEROFIX_STAMP}]`;
+
+/**
+ * A FAILED REGENERATION IS TRIED AGAIN ONCE PER GENERATOR VERSION (ADR-XXXX, 12-02 — the owner's page had 38 offers): the
+ * failure note took a row out of the loop for good, so a later generator that can make its plans never got it. Measured on
+ * prod 12-02: 70 rows held since 11-27 morning with „Kapunyitás: nincs a nyitóképtől eltérő témájú kép” — the Névből növő
+ * fallback (generatePlan) and the town / base hero came the same afternoon and later. A row whose note lacks the CURRENT
+ * generator mark goes back to the waiting note (this step's own queue); a new failure writes the mark, so the same
+ * generator never tries it twice (never every five minutes).
+ */
+export async function releaseFailedRegenerations(): Promise<number> {
+  const mark = regenTriedMark();
+  const u = await db
+    .updateTable("outreach_dispatch")
+    .set({ note: QA_WAIT_NOTE })
+    .where("status", "=", "held")
+    .where((eb) => eb.or([eb("note", "like", `${REGEN_FAIL_PREFIX}%`), eb("note", "like", `${REGEN_NO_PAIR_PREFIX}%`)]))
+    .where("note", "not like", `%${mark}%`)
+    .executeTakeFirst();
+  return Number(u.numUpdatedRows ?? 0);
+}
+
 /** ① The timer's step: the oldest-generator waiting rows, a budget at a time — a half-done offer first, then own photos, the town pages last. */
-export async function regenerateOldQueue(budgetMs: number, limit = 20): Promise<{ done: number; failed: number; left: number }> {
+export async function regenerateOldQueue(budgetMs: number, limit = 20): Promise<{ done: number; failed: number; left: number; released: number }> {
   const started = Date.now();
+  const released = await releaseFailedRegenerations();
   const base = db
     .selectFrom("outreach_dispatch as d")
     .innerJoin("mock_artifact as a", "a.id", "d.artifact_id")
@@ -268,19 +296,19 @@ export async function regenerateOldQueue(budgetMs: number, limit = 20): Promise<
       else {
         failed++;
         // Not a machine step any more: the row leaves the loop with the reason (a writer has to give it words).
-        await db.updateTable("outreach_dispatch").set({ status: "held", note: `lánc-utánpótlás: ${o.note}`.slice(0, 500) }).where("id", "=", r.id).where("status", "in", ["queued", "held"]).execute();
+        await db.updateTable("outreach_dispatch").set({ status: "held", note: `lánc-utánpótlás: ${o.note}`.slice(0, 480) + ` ${regenTriedMark()}` }).where("id", "=", r.id).where("status", "in", ["queued", "held"]).execute();
       }
       console.log(`  ${o.ok ? "↻" : "⚠️"} ${o.leadId.slice(0, 8)} ${o.note}`); // i18n-exempt: operator log
     } catch (e) {
       failed++;
       // Out of the loop with the reason: a generation that throws (no gate photo, a closed place, a country without a
       // layer row) throws again next firing — never regenerate the same lead every five minutes.
-      await db.updateTable("outreach_dispatch").set({ status: "held", note: `lánc-utánpótlás: az újragenerálás hibára futott — ${(e as Error).message}`.slice(0, 500) }).where("id", "=", r.id).where("status", "in", ["queued", "held"]).execute();
+      await db.updateTable("outreach_dispatch").set({ status: "held", note: `${REGEN_FAIL_PREFIX} ${(e as Error).message}`.slice(0, 480) + ` ${regenTriedMark()}` }).where("id", "=", r.id).where("status", "in", ["queued", "held"]).execute();
       console.warn(`  ⚠️ újragenerálás ${r.id.slice(0, 8)}: ${(e as Error).message.slice(0, 200)}`); // i18n-exempt: operator log
     }
   }
   const left = await base.select(db.fn.countAll().as("n")).executeTakeFirst();
-  return { done, failed, left: Number(left?.n ?? 0) };
+  return { done, failed, left: Number(left?.n ?? 0), released };
 }
 
 /** ③ Ready mocks without a dispatch row → a held row with the chain-wait note (enqueueDispatch's refusals stand). */
@@ -412,7 +440,12 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
   const heroFailed = gate.findings.some((f) => f.code === "contrast" || (f.url && heroKey && sizelessPhotoKey(f.url) === heroKey) || /nyitókép/.test(f.detail));
   // HR tölcsér (11-29): the town hero as the last way — once a plan, never on a page that already opens with the town
   const townTried = plans.some((p) => p.id === plan.id && gateRetryOf(p.inputs)?.step === "town") || Boolean(sdNow?.townPhoto);
-  const town = !townTried && heroFailed ? await townHeroFor(plan.lead_id) : null;
+  // …and when the failed pictures would take the own photos under the minimum (ADR-XXXX, 12-02: 54 rows held „a hibás
+  // képek nélkül kevés saját kép marad” — the town way was looked up only for a failed HERO, so a failed gallery photo on a
+  // 5–6-photo lead had no way left): the page becomes the town-picture page of the <N branch, as for a failed hero
+  const failedKeys = new Set(gate.findings.map((f) => f.url).filter((u): u is string => typeof u === "string" && /^https?:/i.test(u)).map((u) => sizelessPhotoKey(u)));
+  const thinsOut = nowPhotos.length >= DEFAULT_MIN_OWN_PHOTOS && nowPhotos.filter((p) => !failedKeys.has(sizelessPhotoKey(p.url))).length < DEFAULT_MIN_OWN_PHOTOS;
+  const town = !townTried && (heroFailed || thinsOut) ? await townHeroFor(plan.lead_id) : null;
   const plan5 = retryPlanFor(gate, {
     planPhoto: own?.step === "photos" ? own.n : 0,
     lead: leadTries,
@@ -430,7 +463,10 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
     const drop = new Set(step.exclude.map((u) => sizelessPhotoKey(u)));
     const keep = now.filter((p) => !drop.has(sizelessPhotoKey(p.url))).length;
     // (11-29) no template left → the town way: the lead's usable count is what is left, the town picture opens the page
-    if (now.length >= DEFAULT_MIN_OWN_PHOTOS && keep < DEFAULT_MIN_OWN_PHOTOS)
+    // A page that already opens with the town's current judged picture IS the <N branch's page: the pictures leave, the
+    // usable count is recorded below (the photo rule then reads it the town way) — no hold.
+    const townPage = (sdNow?.townPhoto as { pick?: { version?: number } } | undefined)?.pick?.version === TOWN_PICK_VERSION;
+    if (now.length >= DEFAULT_MIN_OWN_PHOTOS && keep < DEFAULT_MIN_OWN_PHOTOS && !townPage)
       step = freeTemplate ? { step: "template" } : town ? { step: "town" } : { step: "hold", reason: "a hibás képek nélkül kevés saját kép marad" };
     // a town page whose town hero is out and no other judged town picture is left cannot be re-allotted
     const sdIn = (plan.inputs as { siteData?: { townPhoto?: { url: string }; townGallery?: { url: string }[] } } | null)?.siteData;
@@ -476,6 +512,8 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
     // the faint hero accent is switched in the same render (11-29: it always came with a hero subject finding, and the
     // switch ran only when every finding was fixable — 5 HR rows were never tried)
     if (plan5.accent && sd) (sd as Record<string, unknown>).heroAccentTone = plan5.accent === "hero-accent-dark" ? "dark" : "light";
+    // fewer than the minimum own photos left on a town-picture page: that is the lead's usable count from now on
+    if (sd && nowPhotos.length >= DEFAULT_MIN_OWN_PHOTOS && (sd.photos ?? []).length < DEFAULT_MIN_OWN_PHOTOS) await recordUsablePhotos(plan.lead_id, (sd.photos ?? []).length);
     const excluded = [...new Set([...(own?.excluded ?? []), ...plan5.exclude])];
     inputs.gateRetry = { n: (own?.step === "photos" ? own.n : 0) + 1, step: "photos", at: new Date().toISOString(), codes, excluded } satisfies GateRetry;
     await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup") });

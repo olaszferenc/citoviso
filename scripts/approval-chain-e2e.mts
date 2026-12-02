@@ -150,7 +150,9 @@ check("a mock 6 saját képet mutat, településkép nélkül → átmegy, bárm
   const setTown = (t: Record<string, unknown>) => db.updateTable("mock_artifact").set({ inputs: sql`jsonb_set(inputs, '{siteData,townPhoto}', ${JSON.stringify(t)}::jsonb)` as never }).where("id", "=", fbMain).execute();
   const pick = { version: TOWN_PICK_VERSION, threshold: TOWN_PICK_THRESHOLD, tier: "town" };
   await setTown({ url: "https://example.invalid/town.jpg", pick });
-  check("≥5 saját kép + településkép-nyitókép jelölés NÉLKÜL → nem megy át (a Zsejka-szabály marad)", !(await photosOk(fbMain)));
+  // ADR-XXXX (12-02): over ≥ min own photos only the „own photos failed as the hero” ways put a town hero (the retry, the
+  // opening bar); the own photos are on the page, so the mark is no longer required (the Zsejka rule is the photo-less page)
+  check("≥5 saját kép + mai bélyegű településkép-nyitókép jelölés nélkül is átmegy (nyitókép-mérce útja; a saját képek a lapon)", await photosOk(fbMain));
   await setTown({ url: "https://example.invalid/town.jpg", pick, fallback: TOWN_HERO_FALLBACK });
   check("≥5 saját kép + az újrapróba településképes nyitóképe (fallback, mai választó-bélyeg) → átmegy", await photosOk(fbMain));
   await setTown({ url: "https://example.invalid/town.jpg", pick: { ...pick, version: -1 }, fallback: TOWN_HERO_FALLBACK });

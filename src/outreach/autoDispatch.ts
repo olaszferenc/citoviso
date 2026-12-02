@@ -23,7 +23,7 @@ import path from "node:path";
 import { sql } from "kysely";
 import { db } from "../db/client.js";
 import { getSetting, setSetting } from "../console/appSettings.js";
-import { createProspect, setProspectVariants } from "../console/data.js";
+import { createProspect, photoKeysOf, samePhotoPool, setProspectVariants } from "../console/data.js";
 import { logLeadActivity, SYSTEM_ACTOR } from "../console/leadActivity.js";
 import { assessMockPhotos, photoAcksOf, photoGateBlocks } from "./mockPhotoHealth.js";
 import { ackCoversVerdicts, blockingVerdicts, hasPendingReview, verdictAckOf } from "./mockVerdictGate.js";
@@ -939,6 +939,42 @@ export async function attachSecondPlan(
         ? "a láncot megjárt második tervből hiányzik a szobamodul — más sablonú, szobamodulos terv kell"
         : "nincs második terv, ami végigjárta a láncot (frissítés → gépi kapu → minőségi kolléga)",
   };
+}
+
+/** The note prefix of a row the send held because its second plan's photo set was not the main plan's. */
+export const ATTACH_DIFFERENT_INPUTS_PREFIX = "a második terv nem csatolható (different-inputs)";
+
+/**
+ * ADR-XXXX (12-02): the rows the send held for „different-inputs” before the one-photo-set rule (console/data.samePhotoPool)
+ * go back on the send queue — ONLY with the owner's yes on BOTH current files (ownerApprovalBlock: his Mehet, the file he
+ * saw), and only when the pair is one photo set now. Measured on prod 12-02: 55 such rows, every one approved by the owner.
+ * Anything else stays as it is (no approval is made here — the owner's Mehet is the only one).
+ */
+export async function releaseAttachHolds(): Promise<{ released: number; kept: number }> {
+  const rows = await db
+    .selectFrom("outreach_dispatch")
+    .select(["id", "lead_id", "artifact_id"])
+    .where("status", "=", "held")
+    .where("note", "like", `${ATTACH_DIFFERENT_INPUTS_PREFIX}%`)
+    .execute();
+  let released = 0;
+  let kept = 0;
+  for (const r of rows) {
+    if (!r.artifact_id) { kept++; continue; }
+    const alt = await secondPlanOf(r.lead_id, r.artifact_id);
+    if (!alt || (await ownerApprovalBlock(r.artifact_id)) || (await ownerApprovalBlock(alt.id))) { kept++; continue; }
+    const plans = await db.selectFrom("mock_artifact").select("inputs").where("id", "in", [r.artifact_id, alt.id]).execute();
+    if (plans.length !== 2 || !samePhotoPool(plans.map((p) => photoKeysOf(p.inputs) ?? []))) { kept++; continue; }
+    const u = await db
+      .updateTable("outreach_dispatch")
+      .set({ status: "queued", note: "tulaj jóváhagyta (jóváhagyó lap) · a második terv egy fotókészletből (ADR-XXXX) — újra a sorban" })
+      .where("id", "=", r.id)
+      .where("status", "=", "held")
+      .where("note", "like", `${ATTACH_DIFFERENT_INPUTS_PREFIX}%`)
+      .executeTakeFirst();
+    released += Number(u.numUpdatedRows ?? 0);
+  }
+  return { released, kept };
 }
 
 /**

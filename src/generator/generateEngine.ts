@@ -51,7 +51,7 @@ import { getHeroPin } from "./heroOverride.js";
 import { GATE_OPENING, gatePhotoOf } from "../engine/templates/gateOpening.js";
 import { townPhotosForMock } from "./townHero.js";
 import { hasBaseHeroLibrary } from "../engine/stock.js";
-import { DEFAULT_MIN_OWN_PHOTOS, MOCK_HEROFIX_STAMP, recordUsablePhotos } from "../outreach/mockPhotoGate.js";
+import { DEFAULT_MIN_OWN_PHOTOS, MOCK_HEROFIX_STAMP, recordUsablePhotos, TOWN_HERO_FALLBACK } from "../outreach/mockPhotoGate.js";
 import { WORDMARK_GROW } from "../engine/templates/wordmarkGrow.js";
 import { isGoogleRatingUrl, reviewsUrlFor } from "../reviews/placeRating.js";
 import {
@@ -762,7 +762,11 @@ async function generateEngineMockInner(
     ...(ownerPlan?.units ? { ownerUnits: ownerPlan.units } : {}),
     // The seed of the mock's deterministic stock-illustration pick (engine/stock.ts).
     stockSeed: leadId,
-    ...(townPhoto ? { townPhoto } : {}),
+    // Over ≥ min own photos the town hero is the opening bar's way (the own photos failed as the opening picture): marked
+    // like the retry's town step (mockPhotoGate.TOWN_HERO_FALLBACK), so a re-pick never offers the own photos as the hero again.
+    ...(townPhoto
+      ? { townPhoto: photos.length >= (countryConfigSync(leadCountry)?.dispatch.minOwnPhotos ?? DEFAULT_MIN_OWN_PHOTOS) ? Object.assign({}, townPhoto, { fallback: TOWN_HERO_FALLBACK }) : townPhoto }
+      : {}),
     ...(photoSet.heroBelowBar && photos.length > 0 && !townPhoto ? { ownHeroBelowBar: true } : {}),
     ...(town?.gallery.length ? { townGallery: town.gallery } : {}),
     ...(town?.style ? { townStyle: town.style } : {}),

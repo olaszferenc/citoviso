@@ -49,6 +49,7 @@ import { logLeadActivity, OWNER_ACTOR } from "./leadActivity.js";
 import { CLIENT_FILTERS, isClientFilter, loadLeadClients, passesClientFilter, trialNoLogin, type ClientFilter, type ClientKind } from "./leadClient.js";
 import { isEngineArtifact } from "../conversion/provision.js";
 import type { OpenVia } from "../outreach/openVia.js";
+import { sizelessPhotoKey } from "../engine/samePicture.js";
 
 /** timestamptz comes back as a Date at runtime; normalize to ISO for the views. */
 function toIso(v: unknown): string {
@@ -2021,6 +2022,26 @@ function photoSetOf(inputs: unknown): string | null {
     .join("\n");
 }
 
+/** The sizeless keys of a plan's own photos (engine/samePicture.sizelessPhotoKey: one picture in two sizes is one). */
+export function photoKeysOf(inputs: unknown): string[] | null {
+  const photos = ((inputs ?? {}) as { siteData?: { photos?: unknown } }).siteData?.photos;
+  if (!Array.isArray(photos)) return null;
+  return photos.map((ph) => sizelessPhotoKey(ph && typeof ph === "object" ? String((ph as { url?: unknown }).url ?? "") : ""));
+}
+
+/**
+ * „Ugyanazokból a képekből” (§B.17): the plans are drawn from ONE photo set — the widest plan's set holds every picture of
+ * the others. ADR-XXXX (12-02): byte-equal sets were required, and the render gate's re-try takes its failed pictures off
+ * the ONE plan it judged, so 55 owner-approved letters (measured on prod 12-02: in 51 the one plan a strict subset of the
+ * other) were held at the send for good. A picture only one plan shows is not allowed; a picture one plan left out is.
+ */
+export function samePhotoPool(sets: readonly (readonly string[])[]): boolean {
+  if (!sets.length) return true;
+  const widest = sets.reduce((a, b) => (new Set(b).size > new Set(a).size ? b : a));
+  const pool = new Set(widest);
+  return sets.every((s) => s.every((k) => pool.has(k)));
+}
+
 /**
  * Attach (or clear) the alternative plans of a tracked link, replacing what was there.
  *
@@ -2090,7 +2111,7 @@ export async function setProspectVariants(
         return { ok: false as const, reason: "look-unknown" as const };
       }
       if (new Set(looks).size !== looks.length) return { ok: false as const, reason: "same-look" as const };
-      if (new Set(photos).size !== 1) return { ok: false as const, reason: "different-inputs" as const };
+      if (!samePhotoPool(all.map((r) => photoKeysOf(r.inputs) ?? []))) return { ok: false as const, reason: "different-inputs" as const };
     }
     await trx.deleteFrom("prospect_variant").where("prospect_id", "=", prospectId).execute();
     if (artifactIds.length) {

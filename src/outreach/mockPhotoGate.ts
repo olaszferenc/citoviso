@@ -74,14 +74,19 @@ export async function recordUsablePhotos(leadId: string, n: number): Promise<voi
 export const TOWN_HERO_FALLBACK = "own-hero";
 
 /** The mock itself holds at least the country's minimum of the lodging's photos and no town
- *  photo hero — or the town hero of the retry's last way (TOWN_HERO_FALLBACK, current picker stamp, the country's
- *  town switch open). Table aliases `a` = mock_artifact, `l` = its lead. */
+ *  photo hero — or a town hero over those own photos (current picker stamp, the country's town switch open).
+ *  Table aliases `a` = mock_artifact, `l` = its lead.
+ *  The own photos are ON the page, so this is never the Zsejka case (11-24: a page WITHOUT the lodging's photos). A town
+ *  hero over ≥ min own photos comes from two ways only, both „the own photos failed as the opening picture”: the retry's
+ *  town step (TOWN_HERO_FALLBACK) and the opening bar (owner 11-30, Galagonya — generateEngine / refreshMock), which until
+ *  12-02 left no mark. Measured on prod 12-02: 26 of the 356 rows waiting for the owner's page (18 HR, 8 HU) held here by
+ *  the missing mark alone, and the re-plan step re-planned such leads the own way into the same town hero again.
+ *  Both ways now mark the picture; the mark is no longer required (ADR-XXXX). */
 export const MOCK_OWN_PHOTOS_OK_SQL = sql<boolean>`(
   jsonb_typeof(a.inputs->'siteData'->'photos') = 'array'
   and jsonb_array_length(a.inputs->'siteData'->'photos') >= ${LEAD_MIN_OWN_PHOTOS_SQL}
   and (a.inputs->'siteData'->'townPhoto' is null
-       or (a.inputs->'siteData'->'townPhoto'->>'fallback' = ${TOWN_HERO_FALLBACK}
-           and a.inputs->'siteData'->'townPhoto'->'pick'->>'version' = ${String(TOWN_PICK_VERSION)}
+       or (a.inputs->'siteData'->'townPhoto'->'pick'->>'version' = ${String(TOWN_PICK_VERSION)}
            and a.inputs->'siteData'->'townPhoto'->'pick'->>'threshold' = ${TOWN_PICK_THRESHOLD}
            and ${LEAD_TOWN_MODE_SQL})))`;
 
