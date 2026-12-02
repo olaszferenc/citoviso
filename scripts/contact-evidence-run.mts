@@ -4,7 +4,9 @@
 // Picks the leads whose plan waits in the approval chain (outreach_dispatch held with a chain-wait
 // note, the plan approved, an e-mail on the lead) and whose CURRENT e-mail has no evidence yet, in two
 // passes:
-//   1. BACKFILL — every lead never looked at for its current address, no web search, 8 at a time, no
+//   1. BACKFILL — every lead never looked at for its current address, and every lead whose stored
+//      evidence is a name-bearing mailbox judged by an older rule (NAMED_MAILBOX_RULE; taken back when
+//      it no longer holds), no web search, 8 at a time, no
 //      count limit (a time budget, BACKFILL_SECS; the next run goes on). The approval page holds a lead
 //      back only once it was looked at (contactUnproven), so this pass is what switches the gate on, lead
 //      by lead — prod 2026-12-02: the first deploy held every lead with no stored evidence, the page
@@ -28,6 +30,7 @@ import {
   evidenceLeadFromRaw,
   findContactEvidence,
   httpFetcher,
+  NAMED_MAILBOX_RULE,
   normEmail,
   RETRY_HOURS,
   type ContactEvidence,
@@ -42,6 +45,12 @@ const LIMIT = li > 0 ? Number(process.argv[li + 1]) : Number(process.env.CONTACT
 const SEARCHES = Number(process.env.CONTACT_EVIDENCE_SEARCHES ?? 4);
 /** Pass 1's time budget: the unit's TimeoutStartSec is 900 s, pass 2 needs the rest. */
 const BACKFILL_SECS = Number(process.env.CONTACT_EVIDENCE_BACKFILL_SECS ?? 600);
+
+/** The stored evidence is a name-bearing mailbox judged by an older rule (SQL, on alias `a`). */
+const staleNamed = (a: string) =>
+  sql`(coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind', '') = 'named_mailbox'
+       and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'rule')::int, 1) < ${NAMED_MAILBOX_RULE}
+       and ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email')))`;
 
 interface Row {
   id: string;
@@ -61,12 +70,15 @@ async function main(): Promise<void> {
          where d.status = 'held' and d.note in (${sql.join(CHAIN_WAIT_NOTES)})
            and a.status = 'approved'
            and coalesce(btrim(l.raw->>'email'), '') <> ''
-           and coalesce(l.raw->'contactEvidence'->>'email', '') <> lower(btrim(l.raw->>'email'))
+           and (coalesce(l.raw->'contactEvidence'->>'email', '') <> lower(btrim(l.raw->>'email'))
+                or ${staleNamed('l')})
          order by l.id`;
-  // Pass 1: never looked at for the current address.
+  // Pass 1: never looked at for the current address, or a name-bearing mailbox judged by an older rule.
   const fresh = (
     await sql<Row>`select * from (${waiting}) w
-      where coalesce(w.raw->'contactEvidenceTried'->>'email', '') <> lower(btrim(w.raw->>'email'))`.execute(db)
+      where coalesce(w.raw->'contactEvidenceTried'->>'email', '') <> lower(btrim(w.raw->>'email'))
+         or ${staleNamed('w')}
+      order by ${staleNamed('w')} asc`.execute(db)
   ).rows.filter((r) => !isTestLeadName(r.name));
   // Pass 2: looked at, due again.
   const due = backfill
@@ -74,6 +86,7 @@ async function main(): Promise<void> {
     : (
         await sql<Row>`select * from (${waiting}) w
           where coalesce(w.raw->'contactEvidenceTried'->>'email', '') = lower(btrim(w.raw->>'email'))
+            and not ${staleNamed('w')}
             and ((w.raw->'contactEvidenceTried'->>'at')::timestamptz < now() - make_interval(hours => ${RETRY_HOURS})
                  or (${searchOn} and coalesce((w.raw->'contactEvidenceTried'->>'searched')::boolean, false) = false))
           order by (w.raw->'contactEvidenceTried'->>'at') asc
@@ -101,9 +114,9 @@ async function main(): Promise<void> {
         : null;
     const ev: ContactEvidence | null = await findContactEvidence(lead, fetchPage, search, new Date());
     console.log(`${ev ? "✅ igazolt" : "· nincs bizonyíték"} ${r.id.slice(0, 8)} ${lead.name} (${lead.city ?? "-"}) ${email}${ev ? ` — ${ev.kind} ${ev.url ?? ""}` : searched ? " (webes kereséssel)" : ""}`);
+    if (ev) found++;
     if (dry) return;
     if (ev) {
-      found++;
       await db.transaction().execute(async (trx) => {
         await sql`update lead set raw = jsonb_set(raw, '{contactEvidence}', ${JSON.stringify(ev)}::jsonb) where id = ${r.id}`.execute(trx);
         await trx
@@ -120,7 +133,25 @@ async function main(): Promise<void> {
       });
     } else {
       const t = { email, at: new Date().toISOString(), searched: searched || searchedBefore };
-      await sql`update lead set raw = jsonb_set(raw, '{contactEvidenceTried}', ${JSON.stringify(t)}::jsonb) where id = ${r.id}`.execute(db);
+      const old = r.raw.contactEvidence as { email?: string; kind?: string } | undefined;
+      const takeBack = !!old && normEmail(old.email) === email;
+      await db.transaction().execute(async (trx) => {
+        // A stored evidence that the current rule no longer bears is taken back: the lead is „kontakt nem igazolt”.
+        await sql`update lead set raw = jsonb_set(raw - 'contactEvidence', '{contactEvidenceTried}', ${JSON.stringify(t)}::jsonb) where id = ${r.id}`.execute(trx);
+        if (takeBack) {
+          await trx
+            .insertInto("lead_provenance")
+            .values({
+              lead_id: r.id,
+              field: "contact_evidence",
+              value: `${email} — visszavonva (${old?.kind ?? "?"}, a szabály ${NAMED_MAILBOX_RULE}. változata nem igazolja)`,
+              source: "contact_evidence",
+              matched_entity: null,
+              confidence: null,
+            })
+            .execute();
+        }
+      });
     }
   };
   // Pass 1: no search, 8 at a time, within the time budget.
@@ -135,7 +166,7 @@ async function main(): Promise<void> {
     }),
   );
   const found1 = found;
-  console.log(`[contact-evidence] backfill: ${done1}/${fresh.length} még nem nézett lead, ${found1} igazolt${done1 < fresh.length ? " (időkeret, a következő kör folytatja)" : ""}`);
+  console.log(`[contact-evidence] backfill: ${done1}/${fresh.length} nem nézett vagy újraértékelendő lead, ${found1} igazolt${done1 < fresh.length ? " (időkeret, a következő kör folytatja)" : ""}`);
   // Pass 2: one at a time, the run's web searches.
   searchesLeft = searchOn ? SEARCHES : 0;
   for (const r of due) await one(r);

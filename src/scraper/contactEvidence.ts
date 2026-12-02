@@ -27,7 +27,7 @@
 // THAT address (a changed e-mail needs new evidence); raw.contactEvidenceTried = { email, at } —
 // when the runner last looked without success (it retries after RETRY_HOURS).
 import { foldWord, lexList, allCountryLexicons } from "../countryLexicon.js";
-import { FREEMAIL } from "./contactLedger.js";
+import { FREEMAIL, freemailRe } from "./contactLedger.js";
 import { foreignMailboxReason } from "./foreignMailbox.js";
 import { isPortalHost, isPortalMailDomain } from "./qualify.js";
 import { haversineKm, placeKey } from "./settlementGazetteer.js";
@@ -45,7 +45,16 @@ export interface ContactEvidence {
   readonly kind: EvidenceKind;
   readonly url?: string;
   readonly at: string;
+  /** named_mailbox only: the rule version it was judged by (NAMED_MAILBOX_RULE). */
+  readonly rule?: number;
 }
+
+/**
+ * The name-bearing-mailbox rule's version. Evidence of kind named_mailbox judged by an older one is
+ * judged again by the runner (and taken back when it no longer holds): 1 = the name alone (12-02 B),
+ * 2 = everyday words never alone, two name words or one with the town, the provider's country.
+ */
+export const NAMED_MAILBOX_RULE = 2;
 
 export interface PortalProfileLike {
   readonly url?: string;
@@ -104,16 +113,47 @@ function lodgingWordSet(): Set<string> {
   return s;
 }
 
-/** The words that identify THIS lodging: its name's words, minus lodging words and its own town. */
+let nameTypeCache: Set<string> | null = null;
+/**
+ * The lodging and room-type words of a NAME (lexicon `nameTypeWords`: apartmanok, apartmani, lodge,
+ * suite, studio, bedroom, zimmer, sobe …) together with the lodging words: never a name's own word.
+ * Only for reading names — an address's „is this about lodging” test (hasLodgingWord) keeps its own list.
+ */
+function nameTypeWordSet(): Set<string> {
+  if (nameTypeCache) return nameTypeCache;
+  const s = new Set(lodgingWordSet());
+  for (const l of allCountryLexicons()) for (const w of lexList(l.iso2, "nameTypeWords")) s.add(placeKey(w));
+  nameTypeCache = s;
+  return s;
+}
+
+let commonCache: Set<string> | null = null;
+/**
+ * The everyday words of lodging names, every country's (lexicon `nameCommonWords`: place, sweet, home,
+ * holiday, sunny, view, garden … HU arany, napfény, csendes … HR more, sunce, plava, stari … DE haus,
+ * sonne, blick …). A name's word of these is never its only distinctive word: measured on prod
+ * 2026-12-02, mariasplace2@ was taken for „Loyal Hidden Place” on „place” and villasweetdreams5@ for
+ * „Villa Sweet Holiday” on „sweet”. A name made of such words only is matched on the whole name.
+ */
+function commonNameWordSet(): Set<string> {
+  if (commonCache) return commonCache;
+  const s = new Set<string>();
+  for (const l of allCountryLexicons()) for (const w of lexList(l.iso2, "nameCommonWords")) s.add(placeKey(w));
+  commonCache = s;
+  return s;
+}
+
+/** The words that identify THIS lodging: its name's words, minus lodging words, everyday name words and its own town. */
 export function distinctiveNameWords(name: string, city?: string | null): string[] {
   const cityKey = city ? placeKey(city) : "";
-  const lodging = lodgingWordSet();
+  const lodging = nameTypeWordSet();
+  const common = commonNameWordSet();
   return [
     ...new Set(
       foldWord(name)
         .split(/[^a-z0-9]+/)
         .map(placeKey)
-        .filter((w) => w.length >= 4 && !lodging.has(w) && w !== cityKey && !/^[0-9]+$/.test(w)),
+        .filter((w) => w.length >= 4 && !lodging.has(w) && !common.has(w) && w !== cityKey && !/^[0-9]+$/.test(w)),
     ),
   ];
 }
@@ -128,8 +168,47 @@ export function namesTheLodging(text: string, name: string, city?: string | null
   const words = distinctiveNameWords(name, city);
   const has = (w: string): boolean => t.includes(w) || (w.length >= 6 && w.endsWith("i") && t.includes(w.slice(0, -1)));
   if (words.length) return whole ? words.slice(0, 3).every(has) : words.some(has);
-  const joined = placeKey(name);
-  return joined.length >= 6 && t.includes(joined);
+  // A name of everyday words only („Zöld Liget Vendégház”, „City Gardens Apartmanok Debrecen”): the
+  // name itself, without a portal's room-type suffix („ - Two-Bedroom House”), or EVERY everyday word of
+  // it, two or more of them, or one together with the lead's town (prod 2026-12-02: zoldligetvendeghaz@,
+  // tisnocentral@ — the lodgings' own — would else have been lost; villasweetdreams5@ for „Villa Sweet
+  // Holiday” still is not: „holiday” is missing).
+  const bare = name.split(/\s+[-–—|]\s+/)[0] ?? name;
+  const joined = placeKey(bare);
+  if (joined.length >= 6 && t.includes(joined)) return true;
+  const cityKey = city ? placeKey(city) : "";
+  const lodging = nameTypeWordSet();
+  const everyday = [
+    ...new Set(
+      foldWord(bare)
+        .split(/[^a-z0-9]+/)
+        .map(placeKey)
+        .filter((w) => w.length >= 4 && !lodging.has(w) && w !== cityKey && !/^[0-9]+$/.test(w)),
+    ),
+  ];
+  if (!everyday.length || !everyday.every(has)) return false;
+  return everyday.length >= 2 || namesTheTown(text, city);
+}
+
+/**
+ * How many words of the name — without its own town and a portal's room-type suffix („ - Two-Bedroom
+ * House”), three letters or more — a text carries. The name's own lodging word counts too when the
+ * text repeats it: pimpovendeghaz@ carries the whole „Pimpó Vendégház”, ljubica@ one bare word of
+ * „Apartmani Ljubica”.
+ */
+export function nameWordsIn(text: string, name: string, city?: string | null): number {
+  const t = placeKey(text);
+  const cityKey = city ? placeKey(city) : "";
+  const bare = name.split(/\s+[-–—|]\s+/)[0] ?? name;
+  const words = [
+    ...new Set(
+      foldWord(bare)
+        .split(/[^a-z0-9]+/)
+        .map(placeKey)
+        .filter((w) => w.length >= 3 && w !== cityKey && !/^[0-9]+$/.test(w)),
+    ),
+  ];
+  return words.filter((w) => t.includes(w) || (w.length >= 6 && w.endsWith("i") && t.includes(w.slice(0, -1)))).length;
 }
 
 /** Does a text name the lead's town? */
@@ -250,9 +329,19 @@ export function namedMailboxEvidence(lead: EvidenceLead, at: string): ContactEvi
   if (i <= 0 || !mailboxNamesLodging(e, lead)) return null;
   const domain = e.slice(i + 1);
   const label = domain.split(".")[0] ?? "";
-  if (!FREEMAIL.test(`@${domain}`) && !namesTheLodging(label, lead.name, lead.city)) return null;
+  const free = FREEMAIL.test(`@${domain}`);
+  // A COUNTRY's free provider (freemail.hu, net.hr) is that country's people's: on a lodging of another
+  // country it is not the lodging's own (coordinator 2026-12-02: „Apartmani Ljubica” in Baćina, HR ←
+  // ljubica@freemail.hu). A worldwide one (gmail, yahoo, hotmail) is in every country's list.
+  if (free && lead.country && !freemailRe(lead.country).test(`@${domain}`)) return null;
+  if (!free && !namesTheLodging(label, lead.name, lead.city)) return null;
+  // TWO words of the name in the address (its own lodging word counts: pimpovendeghaz@), or one beside the
+  // lead's town: a single bare first name or everyday word is anyone's (ljubica@ — coordinator 2026-12-02).
+  const text = free ? e.slice(0, i) : `${e.slice(0, i)} ${label}`;
+  const n = nameWordsIn(text, lead.name, lead.city);
+  if (n < 2 && !(n >= 1 && namesTheTown(text, lead.city))) return null;
   if (foreignMailboxReason(e, { name: lead.name, city: lead.city ?? null, country: lead.country ?? null, lat: lead.lat ?? null, lng: lead.lng ?? null })) return null;
-  return { email: e, kind: "named_mailbox", at };
+  return { email: e, kind: "named_mailbox", at, rule: NAMED_MAILBOX_RULE };
 }
 
 // ── Page reads (the runner) ────────────────────────────────────────────────────────────────────────

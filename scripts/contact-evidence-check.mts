@@ -29,12 +29,16 @@
 //   · the town-named-address rule (townNotLodgingMailbox) dropped → informaciospont.paks@ red;
 //   · contactUnproven without the "tried this address" test (= the 12-02 deploy) → 4b red;
 //   · namedMailboxEvidence without the free-provider / lodging-domain test → bfnp.hu red;
-//   · namedMailboxEvidence without foreignMailboxReason → Klára red.
+//   · namedMailboxEvidence without foreignMailboxReason → Klára red;
+//   · distinctiveNameWords without the nameCommonWords filter → mariasplace2@ / villasweetdreams5@ red;
+//   · namedMailboxEvidence without the two-words-or-town test → ljubica@ / galamb1970@ red;
+//   · namedMailboxEvidence without the provider-country test → ivanamarija@freemail.hu red.
 import { readFileSync } from "node:fs";
 import {
   findContactEvidence,
   contactUnproven,
   namedMailboxEvidence,
+  NAMED_MAILBOX_RULE,
   hasContactEvidence,
   storedEvidence,
   type EvidenceLead,
@@ -152,15 +156,32 @@ if (!hasContactEvidence({ email: " Klara@Gmail.com ", evidenceEmail: "klara@gmai
 //     a lodging-named domain, past every deny rule — enough with no page; an organisation's domain never.
 const nb = (name: string, email: string, city: string, country = "HU"): string | null =>
   namedMailboxEvidence({ name, email, city, country }, now.toISOString())?.kind ?? null;
-if (nb("BorászPorta", "boraszporta@gmail.com", "Eger") !== "named_mailbox") fails.push("a szállás nevét viselő gmail (boraszporta@) nem elég");
-if (nb("Galamb Vendégház", "galambvendeghaz@freemail.hu", "Vonyarcvashegy") !== "named_mailbox") fails.push("a szállás nevét viselő freemail nem elég");
-if (nb("Belezúg-Lak", "belezuglak@belezuglak.hu", "Pécs") !== "named_mailbox") fails.push("a szállás nevét viselő saját domain nem elég");
+if (nb("Börzsöny Aranya Vendégház", "borzsonyaranya29@gmail.com", "Nagybörzsöny") !== "named_mailbox") fails.push("a szállás nevét (két szavát) viselő gmail nem elég");
+if (nb("Kakasszéki Öko Tanya", "kakasszeki.okotanya@freemail.hu", "Székkutas") !== "named_mailbox") fails.push("a szállás nevét viselő hazai freemail nem elég");
+if (nb("Szilva Kert Vendégház", "info@szilvakertvendeghaz.hu", "Pécs") !== "named_mailbox") fails.push("a szállás nevét viselő saját domain nem elég");
+if (nb("Kistó Panzió", "kistopanzio.orfu@gmail.com", "Orfű") !== "named_mailbox") fails.push("egy névszó a településsel (kistopanzio.orfu@) nem elég");
+// One own word with no town: a first name or an everyday word is anyone's (coordinator 2026-12-02).
+if (nb("Apartmani Ljubica", "ljubica@gmail.com", "Baćina", "HR")) fails.push("egyetlen keresztnév (ljubica@) elég lett");
+if (nb("Galamb Vendégház", "galamb1970@gmail.com", "Vonyarcvashegy")) fails.push("egyetlen köznév (galamb1970@) település nélkül elég lett");
+if (nb("Pimpó Vendégház", "pimpovendeghaz@gmail.com", "Baj") !== "named_mailbox") fails.push("a teljes név (pimpovendeghaz@: név + a neve szállásszava) nem elég");
+// Another country's free provider (freemail.hu on a Croatian lodging) is not the lodging's.
+if (nb("Kuća Ivana Marija", "ivanamarija@freemail.hu", "Zadar", "HR")) fails.push("más ország ingyenes levelezője (freemail.hu egy horvát szálláson) elég lett");
+if (nb("Kuća Ivana Marija", "ivanamarija@gmail.com", "Zadar", "HR") !== "named_mailbox") fails.push("a gmail országfüggetlen, mégsem elég");
 if (nb("Tapolcai Barlang Apartman", "tavasbarlang@bfnp.hu", "Tapolca")) fails.push("szervezeti domain (bfnp.hu) a név miatt elég lett");
 if (nb("Klára Vendégház", "klaravendeghazkisleta@gmail.com", "Somlóvásárhely")) fails.push("a másik település szállásának gmailje (Klára) a név miatt elég lett");
 if (nb("Elnöki Szállás", "informaciospont.paks@gmail.com", "Paks")) fails.push("a település információs pontja a név miatt elég lett");
 if (nb("Estella Villa", "villa.blanka.rogoznica@gmail.com", "Rogoznica", "HR")) fails.push("egy MÁSIK szállás neve (villa.blanka.rogoznica@) elég lett az Estella Villára");
 if (nb("Apartmani Vekic", "giuseppe.hvar1@gmail.com", "Zaostrog", "HR")) fails.push("más hely, más név (giuseppe.hvar1@) elég lett az Apartmani Vekicre");
 if (nb("Molnár panzió", "chevrolet@molnar.hu", "Szeged")) fails.push("chevrolet@molnar.hu a név miatt elég lett");
+// An everyday word of the name is never its only match (lexicon nameCommonWords; prod 2026-12-02).
+if (nb("Loyal Hidden Place", "mariasplace2@gmail.com", "Korčula", "HR")) fails.push("a „place” köznév egyedül elég lett (mariasplace2@ → Loyal Hidden Place)");
+if (nb("Villa Sweet Holiday Slime", "villasweetdreams5@gmail.com", "Slime", "HR")) fails.push("a „sweet” köznév egyedül elég lett (villasweetdreams5@ → Villa Sweet Holiday)");
+if (nb("Sunny Garden Apartman", "sunnygardenapartman@gmail.com", "Siófok") !== "named_mailbox") fails.push("a csupa köznévből álló név a teljes névvel sem illeszkedik");
+if (nb("Loyal Hidden Place", "loyalhiddenplace@gmail.com", "Korčula", "HR") !== "named_mailbox") fails.push("a köznév mellett álló sajátos szó (loyal) nem illeszkedik");
+// A name of everyday words only: every one of them, two or more, or one with the town; no room-type suffix.
+if (nb("Zöld Liget Vendégház - Two-Bedroom House", "zoldligetvendeghaz@gmail.com", "Balatonfenyves") !== "named_mailbox") fails.push("a csupa köznévből álló név (Zöld Liget) a szobatípus-utótag miatt nem illeszkedik");
+if (nb("Tisno Central apartments", "tisnocentral@gmail.com", "Tisno", "HR") !== "named_mailbox") fails.push("egy köznév a településsel (tisnocentral@) nem illeszkedik");
+if (nb("Golden vendégház", "goldenstarbull@gmail.com", "Balatonszabadi")) fails.push("egyetlen köznév település nélkül (goldenstarbull@) elég lett");
 
 // 4b. Not looked at = not held.
 if (contactUnproven({ email: "a@gmail.com", evidenceEmail: null, triedEmail: null })) fails.push("a még nem nézett lead kiesik a lapról (12-02: így lett 0 a lap)");
@@ -184,6 +205,9 @@ if (!/jsonb_set\(raw, '\{contactEvidence\}'/.test(runner) || !/findContactEviden
 // The backfill pass: every never-looked-at lead, with no count limit.
 const pass1 = runner.slice(runner.indexOf("// Pass 1: never looked at"), runner.indexOf("// Pass 2: looked at"));
 if (!/contactEvidenceTried'->>'email', ''\) <> lower/.test(pass1) || /limit \$\{/.test(pass1)) fails.push("a futtató első köre nem az összes még nem nézett lead (backfill)");
+// A name-bearing mailbox judged by an older rule is judged again, and taken back when it no longer holds.
+if (!/staleNamed\('w'\)/.test(pass1) || !/raw - 'contactEvidence'/.test(runner)) fails.push("a futtató nem értékeli újra (és nem vonja vissza) a régi szabállyal mentett névviselő bizonyítékot");
+if (namedMailboxEvidence({ name: "Pimpó Vendégház", email: "pimpovendeghaz@gmail.com", city: "Baj", country: "HU" }, now.toISOString())?.rule !== NAMED_MAILBOX_RULE) fails.push("a névviselő bizonyíték nem viseli a szabály változatát");
 if (!/"citoviso-contact-evidence\.timer": \{ "target": "prod" \}/.test(src("deploy/systemd/targets.json"))) fails.push("az időzítő nincs élesre jelölve (targets.json)");
 if (!/scripts\/contact-evidence-run\.mts/.test(src("deploy/systemd/citoviso-contact-evidence.service"))) fails.push("az egység nem a futtatót indítja");
 
