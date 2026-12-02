@@ -104,6 +104,15 @@ egy település neve), a sor **„kizárva”** lesz: a lead nem kap levelet, é
 miért. A sorra koppintva mindig lenyílnak a részletek (hol láttad, mit jelöltél, a megjegyzéseid, a szabály).
 Teendőd ezzel nincs: a javítás és az újragenerálás magától megy.
 
+## „Kiküldési sor”
+
+Ezen a fülön azokat a megkereséseket látod, amelyeket már jóváhagytál (**„Mehet”**), de még nem mentek ki. A fül melletti szám mutatja, hányan várnak. Az automata a küldési ablakban, hétköznap, országonként a napi kerettel viszi őket sorra, a régebben jóváhagyottal kezdve. Ha több ország van a sorban, a lista tetején országonként is látod a darabszámot.
+
+- **A listában** minden sorban a szállás neve, a települése és az, hogy mikor került sorba („sorba került:” és az időpont). Az **„újraküldés”** címkés sor egy elveszett levél egyszeri újraküldése; ezek elöl állnak.
+- **Jobb oldalt** a kiválasztott lead e-mail-címe és a terve látszik; a **„lead lapja”** link a lead adatlapját nyitja meg.
+- **„Visszavonás”**: ha mégsem akarod, hogy a megkeresés kimenjen, ezzel kiveszed a sorból. A lap előbb rákérdez („Visszavonod? … nem kap megkeresést.”). Utána a lead nem kap levelet, és a következő sor nyílik meg. Ha az automata közben már elvitte, a lap ezt írja ki: „Már nem vonható vissza: az automata közben elvitte, vagy már nincs a sorban.” Ilyenkor a levél már kiment, vagy épp megy.
+- Ha a fül üres („A kiküldési sor üres: minden jóváhagyott megkeresés kiment.”), minden jóváhagyott megkeresés kiment.
+
 ## „Javító levél”
 
 Ez a fül csak akkor látszik, ha van javító levél. A régi településkép-választó november 13. és 23. között néhány
