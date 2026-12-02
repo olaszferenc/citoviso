@@ -22,7 +22,7 @@ import { sql, type RawBuilder } from "kysely";
 import { db } from "../db/client.js";
 import type { Photo, Recipe, SiteData } from "../engine/recipe.js";
 import { gatePhotoOf } from "../engine/templates/gateOpening.js";
-import { classifyPhotoUrl, ownHeroBarWhy, photoKindAvailable } from "../media/photoKind.js";
+import { classifyPhotoUrl, ownHeroBarWhy, photoFocusX, photoKindAvailable } from "../media/photoKind.js";
 import { barrenHeroWhy } from "../media/heroRegions.js";
 import { ownHeroWhy } from "../media/ownHeroFit.js";
 import { stockLibrary } from "../engine/stock.js";
@@ -272,8 +272,11 @@ export async function markDeadPhotoPlans(budgetMs: number, limit = ALIVE_BATCH):
 /** How many waiting plans one firing looks at for the opening bar (the verdicts are cached per URL: ~0.6 s a new photo). */
 export const HERO_BAR_BATCH = 60;
 /** The own-photo opening rule's version on the waiting plans: 2 = the bar + the hero views (ADR-0534, 12-01); 3 = + the
- *  hazy / flat picture (ownHeroFit.hazyHeroWhy, ADR-0540, 12-02). */
-export const HERO_BAR_RULES = 3;
+ *  hazy / flat picture (ownHeroFit.hazyHeroWhy, ADR-0540, 12-02); 4 = + the phone crop on the place (photoKind.photoFocusX
+ *  v2, ADR-XXXX, 12-02): a plan whose stored focus is off the current one by REFOCUS_MIN is re-rendered. */
+export const HERO_BAR_RULES = 4;
+/** How far (object-position x points) the stored phone-crop focus may sit from the current one before the plan is redone. */
+export const REFOCUS_MIN = 15;
 
 /**
  * THE OPENING BAR ON THE WAITING PLANS (owner 11-30, coordinator: Galagonya Vendégház — a dark, lace-curtained room opened
@@ -288,7 +291,7 @@ export async function markWeakHeroPlans(budgetMs: number, limit = HERO_BAR_BATCH
     .selectFrom("outreach_dispatch as d")
     .innerJoin("mock_artifact as a", "a.lead_id", "d.lead_id")
     .innerJoin("lead as l", "l.id", "d.lead_id")
-    .select(["a.id as id", sql<string | null>`a.inputs->'siteData'->'photos'->0->>'url'`.as("hero")])
+    .select(["a.id as id", sql<string | null>`a.inputs->'siteData'->'photos'->0->>'url'`.as("hero"), sql<string | null>`a.inputs->'siteData'->'photos'->0->>'focusX'`.as("fx")])
     .where("d.status", "in", ["queued", "held"])
     .where(CHAIN_ROWS)
     .where(sql<boolean>`a.status <> 'rejected'`)
@@ -314,7 +317,14 @@ export async function markWeakHeroPlans(budgetMs: number, limit = HERO_BAR_BATCH
     if (!v) continue; // no verdict (no model, unreadable image): no claim, looked at again next time
     looked++;
     // the whole own-photo rule (media/ownHeroFit: the bar, then the hero views — owner 12-01, ADR-0534)
-    const why = await ownHeroWhy(r.hero, v).catch(() => ownHeroBarWhy(v));
+    let why = await ownHeroWhy(r.hero, v).catch(() => ownHeroBarWhy(v));
+    // THE PHONE CROP ON THE PLACE (owner's mark 12-02, Nyírfás Motel „rossz kivágás”): the hero passes, but the page was
+    // cut at an older focus (the busiest edge, a shed) — re-rendered at the current one (the refresh re-curates the focus)
+    if (!why) {
+      const now = await photoFocusX(r.hero).catch(() => null);
+      const was = r.fx != null && r.fx !== "" ? Number(r.fx) : 50;
+      if (now != null && Number.isFinite(was) && Math.abs(now - was) >= REFOCUS_MIN) why = `rossz kivágás: a mobil-nézet fókusza ${was} → ${now}`;
+    }
     const patch = why ? { weakOwnHero: why } : { heroBarCheckedAt: new Date().toISOString(), heroBarRules: HERO_BAR_RULES };
     if (why) weak++;
     await db

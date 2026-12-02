@@ -11,7 +11,7 @@
 import { readFileSync } from "node:fs";
 import sharp from "sharp";
 import { HAZE_LC90_MIN, hazyHeroWhy, topLocalContrast } from "../src/media/ownHeroFit.js";
-import { ownHeroBarWhy, passesOwnHeroBar, type PhotoKind } from "../src/media/photoKind.js";
+import { focusXOfBuffer, ownHeroBarWhy, passesOwnHeroBar, type PhotoKind } from "../src/media/photoKind.js";
 
 let failures = 0;
 const check = (label: string, pass: boolean, detail?: unknown): void => {
@@ -101,7 +101,26 @@ check(`fátyolos (helyi kontraszt < ${HAZE_LC90_MIN}) → NEM, „fátyolos”`,
 check("éles, kontrasztos → mehet", (await hazyHeroWhy(crisp)) === null, await topLocalContrast(crisp));
 const fit = readFileSync("src/media/ownHeroFit.ts", "utf8");
 check("a nézet-szabály a párát is kéri (ownHeroViewWhy → hazyHeroWhy), a gyorsítótár verziózott", /await hazyHeroWhy\(buf\)/.test(fit) && /OWN_HERO_VIEW_RULES = 2;/.test(fit) && /\$\{HAZE_LC90_MIN\}/.test(fit));
-check("a várakozó tervek újranézik (HERO_BAR_RULES 3)", /HERO_BAR_RULES = 3;/.test(readFileSync("src/generator/mockRefresh.ts", "utf8")));
+check("a várakozó tervek újranézik (HERO_BAR_RULES ≥ 3)", /HERO_BAR_RULES = [3-9];/.test(readFileSync("src/generator/mockRefresh.ts", "utf8")));
+
+// ④ THE PHONE CROP (owner's mark 12-02, Nyírfás Motel „rossz kivágás”, ADR-XXXX): the centre stays unless it is empty.
+console.log("④ a mobil-kivágás");
+const scene = async (left: number, centre: number): Promise<Buffer> => {
+  // a 1200×900 picture: stripes of amplitude `left` on the left fifth, `centre` in the middle fifth, flat elsewhere
+  const w = 1200;
+  const h = 900;
+  const px = Buffer.alloc(w * h, 140);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const amp = x < w / 5 ? left : x >= (2 * w) / 5 && x < (3 * w) / 5 ? centre : 0;
+      if (amp) px[y * w + x] = Math.max(0, Math.min(255, Math.round(140 + amp * Math.sin((x + y) / 2))));
+    }
+  }
+  return sharp(px, { raw: { width: w, height: h, channels: 1 } }).png().toBuffer();
+};
+check("zsúfolt bal szél, részletes közép → középen marad (a fészer nem viszi el)", (await focusXOfBuffer(await scene(90, 85))) === 50, await focusXOfBuffer(await scene(90, 85)));
+check("zsúfolt bal szél, üres közép → a kivágás a részlet felé megy", ((await focusXOfBuffer(await scene(90, 0))) ?? 50) < 50, await focusXOfBuffer(await scene(90, 0)));
+check("a várakozó tervek a régi fókuszt újraveszik (REFOCUS_MIN, photoFocusX v2)", /Math\.abs\(now - was\) >= REFOCUS_MIN/.test(readFileSync("src/generator/mockRefresh.ts", "utf8")) && /focus-v2\|/.test(readFileSync("src/media/photoKind.ts", "utf8")));
 
 if (failures) {
   console.error(`\n⛔ own-hero-bar-check: ${failures} bukás.`);

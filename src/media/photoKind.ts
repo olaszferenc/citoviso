@@ -696,11 +696,12 @@ function withBestHeroFirstByScore<T>(photos: readonly T[], kinds: readonly (Phot
  * Where a PORTRAIT crop of this photo should sit (0–100, CSS background-position x %), for the
  * full-bleed hero on a phone (11-26, quality colleague: the parallax hero cut the chosen wow photo
  * to a shed wall / a dark corner on mobile). Local and deterministic: the column window of a
- * 390×844 crop with the most edge detail (gradient energy), lightly pulled to the centre.
- * Cached on disk per URL. null = not measurable (then the template keeps `center`).
+ * 390×844 crop with the most edge detail (gradient energy), lightly pulled to the centre — v2 (owner's „Hibás” mark 12-02,
+ * „Rossz főkép: rossz kivágás”, Nyírfás Motel: the cluttered shed at the left edge out-scored the pool in the middle):
+ * ONLY when the centre window is clearly empty (FOCUS_CENTRE_EMPTY); else the centre stays. Cached on disk per URL. null = not measurable (then the template keeps `center`).
  */
 export async function photoFocusX(url: string): Promise<number | null> {
-  const key = createHash("sha1").update(`focus-v1|${url}`).digest("hex");
+  const key = createHash("sha1").update(`focus-v2|${url}`).digest("hex");
   const file = path.join(CACHE_DIR, `${key}.json`);
   try {
     return (JSON.parse(await readFile(file, "utf8")) as { x: number | null }).x;
@@ -747,6 +748,14 @@ export async function photoOverlayLabels(url: string, bytes?: Buffer, deep = tru
   return l;
 }
 
+/**
+ * The centre window keeps the crop unless its edge detail is below this share of the busiest window's (an empty wall, a
+ * blank sky). Measured 12-02 on 39 waiting own heroes: the windows the old rule moved to held 63–82 % of the best window's
+ * detail in the centre — never an empty centre — and the moved crops were mostly worse (a pillar, a tree trunk, a parasol
+ * pole, the shed of the marked photo, 79 %); a blind 2nd sample below.
+ */
+export const FOCUS_CENTRE_EMPTY = 0.65;
+
 export async function focusXOfBuffer(buf: Buffer): Promise<number | null> {
   const g = await sharp(buf).rotate().greyscale().resize(128, 128, { fit: "inside" }).raw().toBuffer({ resolveWithObject: true });
   const { width: w, height: h } = g.info;
@@ -762,6 +771,15 @@ export async function focusXOfBuffer(buf: Buffer): Promise<number | null> {
   }
   const total = col.reduce((a, v) => a + v, 0) || 1;
   const span = w - winW;
+  const energy = (s0: number): number => {
+    let e = 0;
+    for (let k = s0; k < s0 + winW; k++) e += col[k]!;
+    return e;
+  };
+  let most = 0;
+  for (let s0 = 0; s0 <= span; s0++) most = Math.max(most, energy(s0));
+  // the centre stays unless it is clearly empty (v2, 12-02)
+  if (most > 0 && energy(Math.round(span / 2)) >= FOCUS_CENTRE_EMPTY * most) return 50;
   let best = Math.round(span / 2);
   let bestScore = -Infinity;
   for (let s = 0; s <= span; s++) {
