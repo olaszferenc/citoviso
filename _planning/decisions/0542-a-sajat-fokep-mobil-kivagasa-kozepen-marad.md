@@ -1,4 +1,4 @@
-## ADR-XXXX — A saját főkép mobil-kivágása középen marad, hacsak a közép nem üres
+## ADR-0542 — A saját főkép mobil-kivágása középen marad, hacsak a közép nem üres
 
 **Dátum:** 2026-12-02 · **Kérte:** a tulaj „Hibás” jelölése a jóváhagyó lapon (e3602f1e, Nyírfás Motel, „Rossz főkép: rossz kivágás”), koordinátor `cit96bd8170`, javító kolléga `cit36a0a5b8` (ADR-0537 hurok) · **Előzmény:** 11-26 fókuszpont (photoKind.photoFocusX), ADR-0540
 

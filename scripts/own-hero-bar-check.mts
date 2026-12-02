@@ -103,7 +103,7 @@ const fit = readFileSync("src/media/ownHeroFit.ts", "utf8");
 check("a nézet-szabály a párát is kéri (ownHeroViewWhy → hazyHeroWhy), a gyorsítótár verziózott", /await hazyHeroWhy\(buf\)/.test(fit) && /OWN_HERO_VIEW_RULES = 2;/.test(fit) && /\$\{HAZE_LC90_MIN\}/.test(fit));
 check("a várakozó tervek újranézik (HERO_BAR_RULES ≥ 3)", /HERO_BAR_RULES = [3-9];/.test(readFileSync("src/generator/mockRefresh.ts", "utf8")));
 
-// ④ THE PHONE CROP (owner's mark 12-02, Nyírfás Motel „rossz kivágás”, ADR-XXXX): the centre stays unless it is empty.
+// ④ THE PHONE CROP (owner's mark 12-02, Nyírfás Motel „rossz kivágás”, ADR-0542): the centre stays unless it is empty.
 console.log("④ a mobil-kivágás");
 const scene = async (left: number, centre: number): Promise<Buffer> => {
   // a 1200×900 picture: stripes of amplitude `left` on the left fifth, `centre` in the middle fifth, flat elsewhere

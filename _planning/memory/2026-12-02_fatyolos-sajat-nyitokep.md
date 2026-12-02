@@ -9,4 +9,4 @@
 ## Folytatás (12-02 este)
 - A 11 jelölés lezárva (rule + requeue), miután élesre került a 7437e3eb (ADR-0539/0540/0541). A 10 tartalék-tájképeshez a 211 --also lead is ment.
 - Új jelölések: 08e01c43 (Egyed, Mindszentkálla), a9980744 (Luan, Vis), 89297049 (Portina, Baćina), 4d33adbe (Sike, Felsőtárkány). Mind tartalék tájkép, amely ≥3 település hőse, ezt az ADR-0541 fedi, ezért rule + requeue, új szabály nem kellett.
-- e3602f1e (Nyírfás Motel, „rossz kivágás”): új szabály ADR-XXXX (mobil-kivágás középen, hacsak a közép nem üres). Vak mérés: 33 eltérő kivágás, 10 jobb / 21 azonos / 2 rosszabb.
+- e3602f1e (Nyírfás Motel, „rossz kivágás”): új szabály ADR-0542 (mobil-kivágás középen, hacsak a közép nem üres). Vak mérés: 33 eltérő kivágás, 10 jobb / 21 azonos / 2 rosszabb.
