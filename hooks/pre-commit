@@ -2602,7 +2602,7 @@ if [ -f scripts/holiday-source-check.mts ]; then
   echo "[pre-commit] holiday-source-check (ünnepnap-forrás: csak a forrás dátumai, ismeretlen ország üres)…"
   npx tsx scripts/holiday-source-check.mts
 fi
-# Portal presence (ADR-XXXX): the Booking sitemap matcher and the one reading of every stored big-portal signal.
+# Portal presence (_planning/decisions/*-portal-jelenlet-booking-oldalterkep-*): the Booking sitemap matcher and the one reading of every stored big-portal signal.
 # Pure, no DB, no network, < 1 s; runs when the matcher, its scripts or the check itself change.
 if [ -f scripts/portal-presence-check.mts ] && \
    changed_files | grep -qE '^(src/scraper/portalPresence\.ts|scripts/(portal-presence-check|portal-presence-booking|country-portal-rank)\.mts)$'; then
