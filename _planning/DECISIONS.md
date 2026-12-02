@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-erdos-domb-kivezetve-ismetlodo-stock-tajkep-nem-nyit.md) — Az erdős domb fajta kivezetve; szórhatatlan fajta nem ad alap hőst; egy tájkép legfeljebb 4 várakozó tervet nyit
 - [ADR-0542](decisions/0542-a-sajat-fokep-mobil-kivagasa-kozepen-marad.md) — A saját főkép mobil-kivágása középen marad, hacsak a közép nem üres
 - [ADR-0541](decisions/0541-az-ismetlodo-stock-alap-hos-kivezetve-es-szorva.md) — Az ismétlődő stock alap hős kivezetve és szórva; sok település közös képe nem nyit; előbb a település
 - [ADR-0540](decisions/0540-fatyolos-lapos-sajat-kep-nem-lehet-nyitokep.md) — Fátyolos, lapos saját kép nem lehet nyitókép (helyi kontraszt)

@@ -50,6 +50,7 @@ import { acquireRenderSlot } from "./heroShot.js";
 import { classifyPhotoBuffer, peopleMass, PEOPLE_OFF_PAGE, fitsBand, fitsContact, fitsHero, ownHeroBarWhy, fitsOpening, isOffPagePhoto, isRoomHero, photoKindAvailable, photoOverlayLabels, photoTextOff, photoTextWhy, withLetters, type PhotoKind } from "../media/photoKind.js";
 import { createPhotoCache } from "./photoCache.js";
 import { STOCK_PREFIX, stockLibraryHas, stockUrl } from "../engine/stock.js";
+import { stockHeroesAtCap, stockLandscapeFile } from "./stockHeroShare.js";
 import { CITY_POPULATION_MIN, judgeTownPicture } from "../media/townPick.js";
 import { barrenHeroWhy } from "../media/heroRegions.js";
 import { townHeroRefusal, type TownHeroLike } from "../media/townCurated.js";
@@ -188,6 +189,8 @@ export interface TownUrls {
   readonly gallery: readonly string[];
   /** The town pictures that must not open the page (not the town itself — townCurated.townHeroRefusal): url → why. */
   readonly notTown?: Readonly<Record<string, string>>;
+  /** Library landscapes at the waiting-plan cap without this page (outreach/stockHeroShare, ADR-XXXX): file → why. */
+  readonly stockCap?: Readonly<Record<string, string>>;
 }
 
 /** The town's population from its picture set (town_photo_set.stats.population — the picker stores Wikidata P1082). */
@@ -898,6 +901,9 @@ export async function auditMockFile(
       // 12-02 (owner, ADR-0541): a library landscape taken OUT of the library (the two that opened ~40 % of the base-hero pages
       // — a forest hillside, a thatched farmhouse with a sweep well) opens no page any more; the re-render takes the next one
       else if (!stockLibraryHas(heroUrl)) findings.push({ code: "stock", detail: `kivezetett tartalék tájkép a nyitókép (a készlet már nem tartalmazza): ${fileOf(heroUrl)}`, url: heroUrl });
+      // 12-02 (owner via the coordinator, ADR-XXXX — „szórás ide vagy oda, a tulaj az ismétlődést látja”): a landscape that
+      // opens STOCK_HERO_PLANS_MAX or more waiting plans opens none of them
+      else if (town.stockCap?.[stockLandscapeFile(heroUrl) ?? ""]) findings.push({ code: "stock", detail: `${town.stockCap[stockLandscapeFile(heroUrl)!]}: ${fileOf(heroUrl)}`, url: heroUrl });
       else if (heroBytes) {
         // Brief hero-kopar-szikla-vis (2026-12-01, Vis: a barren karst hilltop opened the page): the base hero shows a
         // landscape a guest recognises the area by — never bare rock or a rock-and-sky frame.
@@ -1149,7 +1155,7 @@ export async function stockOkFor(artifactId: string): Promise<boolean> {
  * A render failure is a FAIL ("render"), never a pass.
  */
 export async function renderGateFor(artifactId: string, opts: { readonly browser?: Browser } = {}): Promise<RenderGateResult> {
-  const a = await db.selectFrom("mock_artifact").select(["path", "inputs"]).where("id", "=", artifactId).executeTakeFirst();
+  const a = await db.selectFrom("mock_artifact").select(["path", "inputs", "lead_id"]).where("id", "=", artifactId).executeTakeFirst();
   const now = new Date().toISOString();
   if (!a?.path) {
     return { version: RENDER_GATE_VERSION, mtime: 0, at: now, verdict: "fail", slots: 0, findings: [{ code: "render", detail: "a mockhoz nincs fájl" }] };
@@ -1176,6 +1182,7 @@ export async function renderGateFor(artifactId: string, opts: { readonly browser
       ...(typeof sd?.townPhoto?.focusX === "number" && typeof sd?.townPhoto?.focusY === "number" ? { heroFocus: { fx: sd.townPhoto.focusX, fy: sd.townPhoto.focusY } } : {}),
       gallery: (sd?.townGallery ?? []).map((t) => t.url).filter((u): u is string => typeof u === "string"),
       notTown: { ...townHeroRefusalsOf(a.inputs), ...(await sharedHeroRefusal(sd?.townPhoto)) },
+      ...(sd?.townPhoto ? {} : { stockCap: Object.fromEntries(await stockHeroesAtCap(String(a.lead_id)).catch(() => new Map<string, string>())) }),
     };
     const depthTemplate = config.depthHero === "all" && DEPTH_TEMPLATES.has(planTemplateOf(a.inputs) ?? "");
     const r = await auditMockFile(mockAbs, town, { stockOk, proper, depthTemplate, ...(opts.browser ? { browser: opts.browser } : {}) });

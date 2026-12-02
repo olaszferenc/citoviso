@@ -306,7 +306,8 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   let okAll = true;
   const why: string[] = [];
   for (const t of ["parallax", "wordmark-grow", "gate-opening"]) {
-    const sd = base({});
+    // (a Balaton village: the kinds that cannot spread give no base hero since 12-02, ADR-XXXX)
+    const sd = base({ place: { city: "Szántód", country: "HU" } });
     const hero = renderedHeroUrl(sd) ?? "";
     const html = renderSite(rec(t), sd, { phase: "mock" });
     const marked = new RegExp(`data-cit-sample="1"[^>]*(?:src="|background-image:url\\(')${hero.replace(/[.]/g, "\\.")}`).test(html);
@@ -320,14 +321,13 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
       && landscapeCategory(base({ place: { city: "Makarska", country: "HR" }, geo: { lat: 43.3, lon: 17.0 } })) === "landscape-coast"
       && landscapeCategory(base({ place: { city: "Siófok", country: "HU" } })) === "landscape-balaton"
       && landscapeCategory(base({ place: { city: "Tiszafüred", country: "HU" } })) === "landscape-plain");
-  // spread: many leads of one kind get several different pictures (as far as the pool reaches)
-  for (const [cat, o] of [["landscape-coast", { townStyle: "mediterranean", place: { city: "Brela", country: "HR" } }], ["landscape-plain", { place: { city: "Tiszafüred", country: "HU" } }]] as const) {
-    // the pictures the barren-hero rule leaves for the base hero (stock.heroBarren, brief hero-kopar-szikla-vis 12-01)
-    const pool = stockLibrary().filter((e) => e.category === cat && !e.heroBarren).length;
-    const got = new Set(Array.from({ length: 40 }, (_, i) => renderedHeroUrl(base({ ...o, stockSeed: `lead-${i}` }))));
-    // 12-02 (ADR-0541): a kind with fewer than 4 usable pictures spreads over its fallback kinds (the coast has none)
-    const spreads = cat !== "landscape-coast" && cat !== "landscape-mountain";
-    check(`alap hős szórása (${cat}): 40 lead → ${got.size} különböző kép (a tárban ${pool}); legalább 4, ha van — kevés saját képnél a tartalék fajtákkal együtt`, pool >= 4 || spreads ? got.size >= 4 : got.size === pool && pool > 0);
+  // spread: many leads of one kind get several different pictures; a kind that cannot spread (fewer than 4 usable pictures,
+  // fallback kinds included) gives NO base hero (12-02, owner via the coordinator, ADR-XXXX — every repeated stock hero off)
+  const usable = (c: string) => stockLibrary().filter((e) => e.category === c && !e.heroBarren).length;
+  for (const [cat, o] of [["landscape-balaton", { place: { city: "Szántód", country: "HU" } }], ["landscape-coast", { townStyle: "mediterranean", place: { city: "Brela", country: "HR" } }], ["landscape-plain", { place: { city: "Tiszafüred", country: "HU" } }]] as const) {
+    const pool = usable(cat) + (cat === "landscape-plain" ? usable("landscape-village") : 0);
+    const got = new Set(Array.from({ length: 40 }, (_, i) => renderedHeroUrl(base({ ...o, stockSeed: `lead-${i}` })) ?? null));
+    check(`alap hős szórása (${cat}): 40 lead → ${[...got].filter(Boolean).length} különböző kép (használható, tartalékkal: ${pool}); 4 alatt nincs alap hős`, pool >= 4 ? got.size >= 4 && !got.has(null) : got.size === 1 && got.has(null));
   }
   const gen = read("../src/generator/generateEngine.ts");
   const gate = read("../src/outreach/mockRenderGate.ts");

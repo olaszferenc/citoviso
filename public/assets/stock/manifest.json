@@ -1025,90 +1025,6 @@
       "bytes": 209342
     },
     {
-      "file": "landscape-hills/landscape-hills-168066.jpg",
-      "category": "landscape-hills",
-      "sourceUrl": "https://images.pexels.com/photos/168066/pexels-photo-168066.jpeg?auto=compress&cs=tinysrgb&w=2400",
-      "pageUrl": "https://www.pexels.com/photo/green-tree-coated-mountain-under-white-and-blue-cloudy-sky-at-daytime-168066/",
-      "author": "Rudolf Jakkel",
-      "authorUrl": "https://www.pexels.com/@jakkel/",
-      "license": "Pexels License (free for commercial use, no attribution required)",
-      "licenseUrl": "https://www.pexels.com/license/",
-      "md5": "b3aadaa5f04798165231a5faf8373e73",
-      "dhash": "070f0e1f3f07350f",
-      "sourceDhash": "070f0e1f3f07350f",
-      "bytes": 179028
-    },
-    {
-      "file": "landscape-hills/landscape-hills-32578076.jpg",
-      "category": "landscape-hills",
-      "sourceUrl": "https://images.pexels.com/photos/32578076/pexels-photo-32578076.jpeg?auto=compress&cs=tinysrgb&w=2400",
-      "pageUrl": "https://www.pexels.com/photo/scenic-rural-landscape-of-nagygorbo-hungary-32578076/",
-      "author": "Barnabas Davoti",
-      "authorUrl": "https://www.pexels.com/@barnabas-davoti-31615494/",
-      "license": "Pexels License (free for commercial use, no attribution required)",
-      "licenseUrl": "https://www.pexels.com/license/",
-      "md5": "e917905a9fa1b1948ffce32fa3576981",
-      "dhash": "0f2f4f9f0f07c367",
-      "sourceDhash": "0f2f4f9f0f07c367",
-      "bytes": 208392
-    },
-    {
-      "file": "landscape-hills/landscape-hills-25225795.jpg",
-      "category": "landscape-hills",
-      "sourceUrl": "https://images.pexels.com/photos/25225795/pexels-photo-25225795.jpeg?auto=compress&cs=tinysrgb&w=2400",
-      "pageUrl": "https://www.pexels.com/photo/landscape-of-hills-and-forest-25225795/",
-      "author": "Alina Rossoshanska",
-      "authorUrl": "https://www.pexels.com/@alina-rossoshanska-338724645/",
-      "license": "Pexels License (free for commercial use, no attribution required)",
-      "licenseUrl": "https://www.pexels.com/license/",
-      "md5": "cb6c733172e3e491f3cfd1ee9abf879e",
-      "dhash": "070719330738e187",
-      "sourceDhash": "070719330738e187",
-      "bytes": 161278
-    },
-    {
-      "file": "landscape-hills/landscape-hills-18312864.jpg",
-      "category": "landscape-hills",
-      "sourceUrl": "https://images.pexels.com/photos/18312864/pexels-photo-18312864.jpeg?auto=compress&cs=tinysrgb&w=2400",
-      "pageUrl": "https://www.pexels.com/photo/landscape-with-forested-hills-18312864/",
-      "author": "neslihan ໒꒱",
-      "authorUrl": "https://www.pexels.com/@neslihan-97164342/",
-      "license": "Pexels License (free for commercial use, no attribution required)",
-      "licenseUrl": "https://www.pexels.com/license/",
-      "md5": "d54549c6bd023d1d10383d1edd7428aa",
-      "dhash": "0e1818cfc1388049",
-      "sourceDhash": "0e1818cfc1388049",
-      "bytes": 159988
-    },
-    {
-      "file": "landscape-hills/landscape-hills-c4b09432653.jpg",
-      "category": "landscape-hills",
-      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/0/0c/H%C3%A1romhuta%2C_%C3%93huta_l%C3%A1tk%C3%A9pe.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
-      "pageUrl": "https://commons.wikimedia.org/wiki/File:H%C3%A1romhuta,_%C3%93huta_l%C3%A1tk%C3%A9pe.JPG",
-      "author": "Zerind",
-      "authorUrl": null,
-      "license": "CC0",
-      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
-      "md5": "ec56e65241c9b8f817fac071a936ff6c",
-      "dhash": "8080201019464e2e",
-      "sourceDhash": "8080201019464e2e",
-      "bytes": 190198
-    },
-    {
-      "file": "landscape-hills/landscape-hills-cc0456f6677.jpg",
-      "category": "landscape-hills",
-      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/4/49/H%C3%A1romhuta%2C_P%C3%A1los-forr%C3%A1s_01.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
-      "pageUrl": "https://commons.wikimedia.org/wiki/File:H%C3%A1romhuta,_P%C3%A1los-forr%C3%A1s_01.JPG",
-      "author": "Zerind",
-      "authorUrl": null,
-      "license": "CC0",
-      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
-      "md5": "34fb5ded16484ffa0c985f50184c102b",
-      "dhash": "1b7f6b1e7a7b3f67",
-      "sourceDhash": "1b7f6b1e7a7b3f65",
-      "bytes": 184124
-    },
-    {
       "file": "landscape-plain/landscape-plain-1095831.jpg",
       "category": "landscape-plain",
       "sourceUrl": "https://images.pexels.com/photos/1095831/pexels-photo-1095831.jpeg?auto=compress&cs=tinysrgb&w=2400",
@@ -1726,6 +1642,42 @@
       "dhash": "43d3898106ae214c",
       "file": "landscape-village/landscape-village-cc812681ef6.jpg",
       "why": "2026-12-02 tulaj: ~40 % alap hős egy képen, sehova nem illik (erdős domboldal / skanzen-tanya gémeskúttal)"
+    },
+    {
+      "md5": "b3aadaa5f04798165231a5faf8373e73",
+      "dhash": "070f0e1f3f07350f",
+      "file": "landscape-hills/landscape-hills-168066.jpg",
+      "why": "2026-12-02 tulaj: az erdős domb fajta kivezetve („Ebből a típusból is ez már a sokadik. Vedd ki!” — Parád, Felsőtárkány)"
+    },
+    {
+      "md5": "e917905a9fa1b1948ffce32fa3576981",
+      "dhash": "0f2f4f9f0f07c367",
+      "file": "landscape-hills/landscape-hills-32578076.jpg",
+      "why": "2026-12-02 tulaj: az erdős domb fajta kivezetve („Ebből a típusból is ez már a sokadik. Vedd ki!” — Parád, Felsőtárkány)"
+    },
+    {
+      "md5": "cb6c733172e3e491f3cfd1ee9abf879e",
+      "dhash": "070719330738e187",
+      "file": "landscape-hills/landscape-hills-25225795.jpg",
+      "why": "2026-12-02 tulaj: az erdős domb fajta kivezetve („Ebből a típusból is ez már a sokadik. Vedd ki!” — Parád, Felsőtárkány)"
+    },
+    {
+      "md5": "d54549c6bd023d1d10383d1edd7428aa",
+      "dhash": "0e1818cfc1388049",
+      "file": "landscape-hills/landscape-hills-18312864.jpg",
+      "why": "2026-12-02 tulaj: az erdős domb fajta kivezetve („Ebből a típusból is ez már a sokadik. Vedd ki!” — Parád, Felsőtárkány)"
+    },
+    {
+      "md5": "ec56e65241c9b8f817fac071a936ff6c",
+      "dhash": "8080201019464e2e",
+      "file": "landscape-hills/landscape-hills-c4b09432653.jpg",
+      "why": "2026-12-02 tulaj: az erdős domb fajta kivezetve („Ebből a típusból is ez már a sokadik. Vedd ki!” — Parád, Felsőtárkány)"
+    },
+    {
+      "md5": "34fb5ded16484ffa0c985f50184c102b",
+      "dhash": "1b7f6b1e7a7b3f67",
+      "file": "landscape-hills/landscape-hills-cc0456f6677.jpg",
+      "why": "2026-12-02 tulaj: az erdős domb fajta kivezetve („Ebből a típusból is ez már a sokadik. Vedd ki!” — Parád, Felsőtárkány)"
     }
   ]
 }

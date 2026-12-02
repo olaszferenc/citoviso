@@ -30,7 +30,9 @@ import {
   isStockBytes,
   isStockDhash,
   isStockPhoto,
+  RETIRED_KINDS,
   landscapeCategory,
+  stockBaseHero,
   stockGallery,
   stockGalleryCategories,
   stockLibrary,
@@ -121,12 +123,14 @@ console.log("① library + manifest");
 const lib = stockLibrary();
 check("a manifest legalább 70 képet sorol", lib.length >= 70, lib.length);
 const cats = new Set(lib.map((e) => e.category));
-for (const c of ["bedroom-rustic", "bedroom-modern", "bathroom", "kitchen", "living", "terrace", "breakfast", "landscape-balaton", "landscape-hills", "landscape-plain", "landscape-village", "landscape-coast", "landscape-mountain"])
+for (const c of ["bedroom-rustic", "bedroom-modern", "bathroom", "kitchen", "living", "terrace", "breakfast", "landscape-balaton", "landscape-plain", "landscape-village", "landscape-coast", "landscape-mountain"])
   check(`kategória megvan: ${c}`, cats.has(c as never));
 const manifest = JSON.parse(readFileSync("public/assets/stock/manifest.json", "utf8")).images as { file: string; author: string | null; license: string; sourceUrl: string; bytes: number }[];
 // Pexels, or (ADR-0519, the base-hero landscapes) Wikimedia Commons — CC0 / public domain only, with the file page
 check("minden képnek van szerzője, licence és forrás-URL-je (Pexels, vagy Commons csak CC0 / közkincs)", manifest.every((e) => e.author && e.license && (e.sourceUrl.startsWith("https://images.pexels.com/")
   || (e.sourceUrl.startsWith("https://upload.wikimedia.org/") && /^(CC0|Public domain)/i.test(e.license) && /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/.test((e as { pageUrl?: string }).pageUrl ?? "")))));
+// 12-02 (owner, ADR-XXXX): the forest hill is a retired kind — none of its pictures in the library, none on disk
+check("az erdős domb fajta kivezetve: egy képe sincs a könyvtárban", RETIRED_KINDS.has("landscape-hills") && !lib.some((e) => e.category === "landscape-hills") && !manifest.some((e) => e.file.startsWith("landscape-hills/")));
 check("minden kép ≤ 260 KB", manifest.every((e) => e.bytes <= 260_000), manifest.filter((e) => e.bytes > 260_000).map((e) => e.file));
 
 console.log("② style / categories / region");
@@ -137,6 +141,7 @@ check("reggeli-kép CSAK forrás-jelre", !stockGalleryCategories(lead(1), true).
 check("„házi reggeli” → reggeli-kép jöhet", stockGalleryCategories(lead(1, { highlights: ["Házi reggeli a tornácon"] }), true).includes("breakfast"));
 check("saját hálókép van → a galéria nem kér stock hálót", !stockGalleryCategories(lead(1), false).some((c) => c.startsWith("bedroom")));
 check("Köveskál → hegyvidék", landscapeCategory(lead(0)) === "landscape-hills");
+check("hegyvidéki lead (Köveskál): nincs alap hős — más fajta tájképe sem lép a kivezetett domb helyére", stockBaseHero(lead(0), "x") === undefined);
 check("Balatonfüred → Balaton", landscapeCategory(lead(0, { place: { city: "Balatonfüred" } })) === "landscape-balaton");
 check("Hortobágy → alföld", landscapeCategory(lead(0, { place: { city: "Hortobágy" } })) === "landscape-plain");
 check("ismeretlen falu → általános vidék", landscapeCategory(lead(0, { place: { city: "Kisapáti" } })) === "landscape-village");
@@ -187,8 +192,9 @@ console.log("⑤ own photos lead the gallery (galleryOrder templates)");
 
 console.log("⑥ no own photo, no town picture → the BASE HERO (owner 2026-11-29, ADR-0519): a landscape of the kind, „MINTA”, no empty about frame");
 {
-  const html = renderSite(recipe("wordmark-grow"), lead(0), { phase: "mock" });
-  check("alap hős: a nyitókép a táj könyvtári képe (Köveskál → dombvidék), MINTA-jelöléssel", /data-cit-hero-img data-cit-sample="1" src="\/assets\/stock\/landscape-hills\//.test(html));
+  // (Szántód — the Balaton; the hills are retired, a kind that cannot spread gives no base hero since 12-02, ADR-XXXX)
+  const html = renderSite(recipe("wordmark-grow"), lead(0, { place: { city: "Szántód" } }), { phase: "mock" });
+  check("alap hős: a nyitókép a táj könyvtári képe (Szántód → Balaton), MINTA-jelöléssel", /data-cit-hero-img data-cit-sample="1" src="\/assets\/stock\/landscape-balaton\//.test(html));
   check("az alap hős tájkép, nem belső tér", !/data-cit-hero-img[^>]*src="\/assets\/stock\/(?:bedroom|bathroom|kitchen|living|terrace|breakfast)/.test(html));
   check("a név a heróban", /<h1[^>]*>[\s\S]{0,200}Nyugalom Vendégház/.test(html));
   check("nincs „rólunk” kép: az alap hős csak nyitókép (nem kerül más képhelyre)", !/class="w-fig"[^>]*>[\s\S]{0,200}\/assets\/stock\/landscape-/.test(html));

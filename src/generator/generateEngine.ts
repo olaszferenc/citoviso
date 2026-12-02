@@ -50,7 +50,8 @@ import { curateMockPhotos } from "./photoCurate.js";
 import { getHeroPin } from "./heroOverride.js";
 import { GATE_OPENING, gatePhotoOf } from "../engine/templates/gateOpening.js";
 import { townPhotosForMock } from "./townHero.js";
-import { hasBaseHeroLibrary } from "../engine/stock.js";
+import { hasBaseHeroLibrary, stockBaseHero } from "../engine/stock.js";
+import { forgetStockHeroLeads, stockHeroesAtCap, stockLandscapeFile } from "../outreach/stockHeroShare.js";
 import { DEFAULT_MIN_OWN_PHOTOS, MOCK_HEROFIX_STAMP, recordUsablePhotos } from "../outreach/mockPhotoGate.js";
 import { WORDMARK_GROW } from "../engine/templates/wordmarkGrow.js";
 import { isGoogleRatingUrl, reviewsUrlFor } from "../reviews/placeRating.js";
@@ -775,6 +776,12 @@ async function generateEngineMockInner(
     throw new Error("Kapunyitás: nincs a nyitóképtől eltérő témájú kép — a tervet elutasítottam, nem generáltam."); // i18n-exempt: operator-facing generation error (console)
   }
   let siteData: SiteData = gatePick ? { ...baseSiteData, gatePhoto: gatePick } : baseSiteData;
+  // 12-02 (owner via the coordinator, ADR-XXXX): a library landscape already opening the cap of waiting plans is not the base
+  // hero again (outreach/stockHeroShare) — the pick takes the next one of the kind, else none (the gate holds the page).
+  if (!townPhoto && leadId) {
+    const cap = await stockHeroesAtCap(leadId).catch(() => new Map<string, string>());
+    if (cap.size) siteData = { ...siteData, baseHeroAvoid: [...cap.keys()] };
+  }
 
   // ADR-0027 template-first: with photos (the hero's fuel) the mock renders through the
   // COMPLETE reference-fidelity art template. The composition path remains for the no-photo
@@ -938,6 +945,11 @@ async function generateEngineMockInner(
       // photo rule's base-hero branch reads this mark (mockPhotoGate.MOCK_TOWN_PICK_OK_SQL), so a photo-less plan that
       // never tried the town route (a lead counted ≥5 at plan time) is re-planned, not sent with a library landscape.
       ...(baseHero ? { baseHero: true } : {}),
+      // …and the landscape it opens on (outreach/stockHeroShare counts the waiting plans per file)
+      ...(() => {
+        const f = !townPhoto && (baseHero || siteData.ownHeroBelowBar) ? stockLandscapeFile(stockBaseHero(siteData, "")?.url) : null;
+        return f ? { baseHeroFile: f } : {};
+      })(),
       // `inputs` is not an archive — `rerender-mock.mts` RE-RENDERS from it (ADR-0143 ①).
       // Persisting the key under the `region` NAME field would resurrect the scrape key on
       // the next re-render, which is the exact loop that ADR closed. `regionId` keeps the
@@ -1025,6 +1037,8 @@ async function generateEngineMockInner(
       ...(opts.curatorPrompt ? { curatorPrompt: opts.curatorPrompt } : {}),
     },
   });
+  // the next plan counts this one too (outreach/stockHeroShare's cached tally)
+  forgetStockHeroLeads();
 
   return {
     artifactId,

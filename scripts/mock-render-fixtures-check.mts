@@ -26,6 +26,7 @@ import { DEFAULT_MIN_OWN_PHOTOS } from "../src/outreach/mockPhotoGate.js";
 import { gatePhotoOf } from "../src/engine/templates/gateOpening.js";
 import { photoKindAvailable } from "../src/media/photoKind.js";
 import { auditMockFile } from "../src/outreach/mockRenderGate.js";
+import { stockBaseHero } from "../src/engine/stock.js";
 
 interface Fixture {
   readonly id: string;
@@ -71,6 +72,13 @@ try {
       if (c.heroBelowBar && !siteData.townPhoto) {
         siteData = { ...siteData, ownHeroBelowBar: true };
         heroNote += `  (alap hős: ${c.heroBarWhy})`;
+        // …and a kind with no spreadable library landscape gives no base hero (12-02, owner via the coordinator, ADR-XXXX):
+        // the render gate holds such a plan — it never goes out, not a code failure
+        if (!stockBaseHero(siteData, "x")) {
+          skipped++;
+          console.log(`⏭  ${f.tpl.padEnd(13)} ${f.name}  — egyik saját kép sem nyithat (${c.heroBarWhy}), településkép nincs a mintában, a fajtának nincs szórható tartalék tájképe: kiesik a kiküldésből`);
+          continue;
+        }
       }
       // Fewer good own photos than the send chain asks for → this lead never goes out (the chain's
       // MOCK_OWN_PHOTOS_OK_SQL holds it): not a code failure, said out loud (2026-11-25: bathrooms off

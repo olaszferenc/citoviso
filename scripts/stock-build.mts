@@ -26,6 +26,7 @@ import path from "node:path";
 import sharp from "sharp";
 
 import { dHashFromBuffer } from "../src/generator/photoHash.js";
+import { RETIRED_KINDS } from "../src/engine/stock.js";
 import { markBarrenLandscapes } from "./stock-hero-regions.mjs";
 
 const ROOT = path.resolve(process.cwd(), "public/assets/stock");
@@ -111,6 +112,11 @@ const previous: StockManifestEntry[] = existsSync(MANIFEST)
   ? (JSON.parse(readFileSync(MANIFEST, "utf8")).images as StockManifestEntry[])
   : [];
 const prevByFile = new Map(previous.map((e) => [e.file, e]));
+// 12-02 (owner, ADR-XXXX): a retired picture (manifest `retired[].file`) and a retired kind (stock.RETIRED_KINDS — the
+// forest hillside) never come back with a rebuild: they are skipped before the download.
+const retiredFiles = new Set(
+  existsSync(MANIFEST) ? (((JSON.parse(readFileSync(MANIFEST, "utf8")).retired as { file?: string }[] | undefined) ?? []).map((r) => r.file).filter(Boolean) as string[]) : [],
+);
 
 async function encode(img: sharp.Sharp): Promise<Buffer> {
   let out = Buffer.alloc(0);
@@ -124,6 +130,7 @@ async function encode(img: sharp.Sharp): Promise<Buffer> {
 const entries: StockManifestEntry[] = [];
 const categories = [...new Set([...Object.keys(SELECTION), ...Object.keys(COMMONS)])];
 for (const category of categories) {
+  if (RETIRED_KINDS.has(category as never)) continue;
   // --commons-only: the Pexels files of the category stay as built (no re-download), only the Commons list is (re)built
   const ids = commonsOnly ? [] : SELECTION[category] ?? [];
   if (commonsOnly && (!only || only === category)) entries.push(...previous.filter((e) => e.category === category && !e.pageUrl.includes("commons.wikimedia.org")));
@@ -134,6 +141,7 @@ for (const category of categories) {
   mkdirSync(path.join(ROOT, category), { recursive: true });
   for (const id of ids) {
     const file = `${category}/${category}-${id}.jpg`;
+    if (retiredFiles.has(file)) continue;
     const sourceUrl = `https://images.pexels.com/photos/${id}/pexels-photo-${id}.jpeg?auto=compress&cs=tinysrgb&w=2400`;
     const res = await fetch(sourceUrl);
     if (!res.ok) throw new Error(`${file}: ${res.status} ${sourceUrl}`);
@@ -165,6 +173,7 @@ for (const category of categories) {
     console.log(`${file}  ${(out.length / 1024).toFixed(0)} KB  ${author ?? "—"}`);
   }
   for (const title of COMMONS[category] ?? []) {
+    if (retiredFiles.has(`${category}/${category}-c${createHash("sha1").update(title).digest("hex").slice(0, 10)}.jpg`)) continue;
     const api =
       `https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=2400` +
       `&titles=${encodeURIComponent(`File:${title}`)}`;

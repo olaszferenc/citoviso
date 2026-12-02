@@ -26,6 +26,7 @@ import { classifyPhotoUrl, ownHeroBarWhy, photoFocusX, photoKindAvailable } from
 import { barrenHeroWhy } from "../media/heroRegions.js";
 import { ownHeroWhy } from "../media/ownHeroFit.js";
 import { stockLibrary } from "../engine/stock.js";
+import { stockHeroesAtCap } from "../outreach/stockHeroShare.js";
 import { DEFAULT_MIN_OWN_PHOTOS, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { GALLERY_LATE_SQL } from "../outreach/galleryGate.js";
@@ -341,7 +342,7 @@ export const BARREN_BATCH = 40;
 /** The hero-view rule's version on the waiting plans: 2 = + the scene flaws, the cable, the portrait strip, the library
  *  settlement, the city rule, the base hero after the bar (ADR-0534, 12-01). */
 // 3 (owner 12-02, ADR-0541): a town hero shared by SHARED_HERO_TOWNS+ towns' sets, and a base hero the library no longer holds
-export const BARREN_RULES = 3;
+export const BARREN_RULES = 4;
 
 /** A town picture's bytes at a CLIP-sized width (Commons: the 960 px thumbnail of the page's 1280 / 1920 px file). */
 async function heroBytesOf(url: string): Promise<Buffer | null> {
@@ -387,6 +388,7 @@ export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH
     .select([
       "a.id as id",
       "a.path as path",
+      "a.lead_id as lead",
       sql<string | null>`a.inputs->'siteData'->'townPhoto'->>'url'`.as("town"),
       sql<string | null>`a.inputs->'siteData'->'townPhoto'->>'pageUrl'`.as("townPage"),
       sql<string | null>`a.inputs->'siteData'->'townPhoto'->>'focusX'`.as("fx"),
@@ -456,6 +458,9 @@ export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH
       why = barrenFiles.get(file) ?? null;
       // 12-02 (owner, ADR-0541): a landscape taken out of the library (manifest „retired”) opens no page — re-rendered with the next
       if (!why && !libraryFiles.has(file)) why = "kivezetett tartalék tájkép (a készlet már nem tartalmazza)";
+      // 12-02 (owner via the coordinator, ADR-XXXX): a landscape that opens STOCK_HERO_PLANS_MAX or more waiting plans opens
+      // none of them (outreach/stockHeroShare) — the re-render passes it to the pick as one to avoid
+      if (!why) why = (await stockHeroesAtCap(r.lead)).get(file) ?? null;
       // a CITY opens on a townscape, never on a library landscape (12-01, Split — the render gate's rule): the town is picked
       // again (the plan's town re-pick); with no townscape the gate holds the plan
       let pop = r.population != null ? Number(r.population) : 0;

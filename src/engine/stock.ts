@@ -63,6 +63,13 @@ export interface StockEntry {
   readonly heroBarren?: string;
 }
 
+/**
+ * RETIRED LANDSCAPE KINDS (owner 12-02, ADR-XXXX — Parád, Felsőtárkány: „Ebből a típusból is ez már a sokadik. Vedd ki!”;
+ * the coordinator set aside 42 waiting plans on a forest-hill stock hero): the kind opens no page at all — its pictures are
+ * out of the library, and a lead of the kind takes no other kind's landscape either. With no town or region picture of
+ * its own such a lead stays off the owner's page (the render gate: no hero picture) rather than open on a stock hill.
+ */
+export const RETIRED_KINDS: ReadonlySet<StockCategory> = new Set<StockCategory>(["landscape-hills"]);
 /** The gallery is filled up to this many photos (the old drop threshold was ≥6 own photos). */
 export const STOCK_GALLERY_MIN = 6;
 
@@ -78,7 +85,7 @@ export function stockLibrary(): readonly StockEntry[] {
       images?: StockEntry[];
       retired?: { md5: string; dhash: string }[];
     };
-    cache = raw.images ?? [];
+    cache = (raw.images ?? []).filter((e) => !RETIRED_KINDS.has(e.category));
     retiredCache = raw.retired ?? [];
   } catch {
     // No library on disk (a stripped checkout): nothing is filled, nothing breaks.
@@ -433,11 +440,13 @@ function spreadBy(seed: string, es: StockEntry[]): StockEntry[] {
   return [...es].sort((a, b) => key(a) - key(b));
 }
 
-/** The base hero's landscape pool: the lead's own category first, then the general countryside (never empty if any exist). */
+/** The base hero's landscape pool: the lead's own category first, then the general countryside — empty when the kind cannot spread. */
 function baseHeroPool(d: SiteData): StockEntry[] {
   const seed = stockSeedOf(d);
   const cat = landscapeCategory(d);
-  const fallback: StockCategory[] = cat === "landscape-coast" || cat === "landscape-mountain" ? [] : ["landscape-village", "landscape-plain", "landscape-hills"];
+  // a retired kind (the forest hill, ADR-XXXX): no landscape at all — never another kind's picture in its place
+  if (RETIRED_KINDS.has(cat)) return [];
+  const fallback: StockCategory[] = cat === "landscape-coast" || cat === "landscape-mountain" ? [] : (["landscape-village", "landscape-plain"] as StockCategory[]);
   // Brief hero-kopar-szikla-vis (2026-12-01): a landscape the barren-hero rule refused (StockEntry.heroBarren) never opens.
   const fit = (es: StockEntry[]): StockEntry[] => es.filter((e) => !e.heroBarren);
   const own = fit(ordered(seed, cat));
@@ -445,8 +454,14 @@ function baseHeroPool(d: SiteData): StockEntry[] {
   // 12-02 (owner, ADR-0541 — ~40 % of the base-hero pages opened on two village pictures: after the barren rule the village
   // pool held two, and every lead took the first of its own kind): a kind with fewer than BASE_HERO_SPREAD_MIN usable
   // landscapes is spread over its fallback kinds too, in the lead's own order — no one picture opens every page of a kind.
-  const pool = own.length >= BASE_HERO_SPREAD_MIN || !rest.length ? [...own, ...rest] : spreadBy(seed, [...own, ...rest]);
-  return pool.length ? pool : fit(ordered(seed, "landscape-village"));
+  // 12-02 (owner via the coordinator, ADR-XXXX — every repeated stock hero off the page): a kind that cannot spread — fewer
+  // than BASE_HERO_SPREAD_MIN usable landscapes even with its fallback kinds — gives no base hero at all; such a lead with
+  // no town or region picture of its own stays off the owner's page (the render gate: no hero picture).
+  if (own.length + rest.length < BASE_HERO_SPREAD_MIN) return [];
+  const pool = own.length >= BASE_HERO_SPREAD_MIN ? [...own, ...rest] : spreadBy(seed, [...own, ...rest]);
+  // …and a landscape already opening the cap of waiting plans (outreach/stockHeroShare) is skipped: the next one, else none
+  const avoid = new Set(d.baseHeroAvoid ?? []);
+  return avoid.size ? pool.filter((e) => !avoid.has(e.file)) : pool;
 }
 
 /**
@@ -470,11 +485,8 @@ export function stockBaseHero(d: SiteData, alt: string): Photo | undefined {
 export function stockHeroBackdrop(d: SiteData, alt: string): Photo | undefined {
   const cat = landscapeCategory(d);
   const seed = stockSeedOf(d);
-  // The general countryside: village first, then plain and hills — whichever the seed picks.
-  const pool =
-    cat === "landscape-village"
-      ? [...ordered(seed, "landscape-village"), ...ordered(seed, "landscape-plain"), ...ordered(seed, "landscape-hills")]
-      : ordered(seed, cat);
+  // The general countryside: village first, then plain — whichever the seed picks (the hills are retired, ADR-XXXX).
+  const pool = cat === "landscape-village" ? [...ordered(seed, "landscape-village"), ...ordered(seed, "landscape-plain")] : ordered(seed, cat);
   const e = pool[0];
   return e ? toPhoto(e, alt) : undefined;
 }

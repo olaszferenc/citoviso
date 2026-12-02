@@ -43,10 +43,13 @@ check("ítélet nélkül → NEM (nincs állítás: a kurátor nem dönt helyett
 console.log("②a a megjelenítés (render.renderedHeroUrl — a mozgó nyitókép is ebből készül)");
 {
   const { renderedHeroUrl } = await import("../src/engine/render.js");
-  const base = { name: "Teszt Vendégház", city: "Bogyoszló", lang: "hu", photos: [{ url: "https://example.com/szoba.jpg", alt: "szoba" }], stockSeed: "own-hero-bar" } as never;
+  const base = { name: "Teszt Vendégház", city: "Szántód", lang: "hu", place: { city: "Szántód", country: "HU" }, photos: [{ url: "https://example.com/szoba.jpg", alt: "szoba" }], stockSeed: "own-hero-bar" } as never;
   check("mérce feletti saját kép → a saját kép nyit", renderedHeroUrl(base) === "https://example.com/szoba.jpg", renderedHeroUrl(base));
   const below = renderedHeroUrl({ ...(base as object), ownHeroBelowBar: true } as never);
   check("mérce alatt, településkép nélkül → az alap hős (stock táj) nyit", typeof below === "string" && below.startsWith("/assets/stock/landscape-"), below);
+  // 12-02 (ADR-XXXX): a kind with no spreadable library landscape (a plain village) gives no base hero — the render gate holds it
+  const village = renderedHeroUrl({ ...(base as object), city: "Bogyoszló", place: { city: "Bogyoszló", country: "HU" }, ownHeroBelowBar: true } as never);
+  check("mérce alatt, településkép nélkül, szórható tartalék tájkép nélkül (falu) → nincs alap hős", !String(village ?? "").startsWith("/assets/stock/"), village);
   const town = renderedHeroUrl({ ...(base as object), ownHeroBelowBar: true, townPhoto: { url: "https://upload.wikimedia.org/t.jpg" } } as never);
   check("mérce alatt, településképpel → a település képe nyit", town === "https://upload.wikimedia.org/t.jpg", town);
 }
