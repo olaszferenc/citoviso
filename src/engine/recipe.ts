@@ -461,7 +461,7 @@ export interface SiteData {
    */
   readonly ownHeroBelowBar?: boolean;
   /**
-   * Library landscapes the base hero may NOT take (owner 12-02, ADR-XXXX — outreach/stockHeroShare: each already opens
+   * Library landscapes the base hero may NOT take (owner 12-02, ADR-0543 — outreach/stockHeroShare: each already opens
    * the cap of waiting plans). The generator fills it; the pick takes the next landscape of the kind, else none.
    */
   readonly baseHeroAvoid?: readonly string[];

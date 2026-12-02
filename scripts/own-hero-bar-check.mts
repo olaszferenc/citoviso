@@ -47,7 +47,7 @@ console.log("②a a megjelenítés (render.renderedHeroUrl — a mozgó nyitók�
   check("mérce feletti saját kép → a saját kép nyit", renderedHeroUrl(base) === "https://example.com/szoba.jpg", renderedHeroUrl(base));
   const below = renderedHeroUrl({ ...(base as object), ownHeroBelowBar: true } as never);
   check("mérce alatt, településkép nélkül → az alap hős (stock táj) nyit", typeof below === "string" && below.startsWith("/assets/stock/landscape-"), below);
-  // 12-02 (ADR-XXXX): a kind with no spreadable library landscape (a plain village) gives no base hero — the render gate holds it
+  // 12-02 (ADR-0543): a kind with no spreadable library landscape (a plain village) gives no base hero — the render gate holds it
   const village = renderedHeroUrl({ ...(base as object), city: "Bogyoszló", place: { city: "Bogyoszló", country: "HU" }, ownHeroBelowBar: true } as never);
   check("mérce alatt, településkép nélkül, szórható tartalék tájkép nélkül (falu) → nincs alap hős", !String(village ?? "").startsWith("/assets/stock/"), village);
   const town = renderedHeroUrl({ ...(base as object), ownHeroBelowBar: true, townPhoto: { url: "https://upload.wikimedia.org/t.jpg" } } as never);

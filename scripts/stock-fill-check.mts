@@ -129,7 +129,7 @@ const manifest = JSON.parse(readFileSync("public/assets/stock/manifest.json", "u
 // Pexels, or (ADR-0519, the base-hero landscapes) Wikimedia Commons — CC0 / public domain only, with the file page
 check("minden képnek van szerzője, licence és forrás-URL-je (Pexels, vagy Commons csak CC0 / közkincs)", manifest.every((e) => e.author && e.license && (e.sourceUrl.startsWith("https://images.pexels.com/")
   || (e.sourceUrl.startsWith("https://upload.wikimedia.org/") && /^(CC0|Public domain)/i.test(e.license) && /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/.test((e as { pageUrl?: string }).pageUrl ?? "")))));
-// 12-02 (owner, ADR-XXXX): the forest hill is a retired kind — none of its pictures in the library, none on disk
+// 12-02 (owner, ADR-0543): the forest hill is a retired kind — none of its pictures in the library, none on disk
 check("az erdős domb fajta kivezetve: egy képe sincs a könyvtárban", RETIRED_KINDS.has("landscape-hills") && !lib.some((e) => e.category === "landscape-hills") && !manifest.some((e) => e.file.startsWith("landscape-hills/")));
 check("minden kép ≤ 260 KB", manifest.every((e) => e.bytes <= 260_000), manifest.filter((e) => e.bytes > 260_000).map((e) => e.file));
 
@@ -192,7 +192,7 @@ console.log("⑤ own photos lead the gallery (galleryOrder templates)");
 
 console.log("⑥ no own photo, no town picture → the BASE HERO (owner 2026-11-29, ADR-0519): a landscape of the kind, „MINTA”, no empty about frame");
 {
-  // (Szántód — the Balaton; the hills are retired, a kind that cannot spread gives no base hero since 12-02, ADR-XXXX)
+  // (Szántód — the Balaton; the hills are retired, a kind that cannot spread gives no base hero since 12-02, ADR-0543)
   const html = renderSite(recipe("wordmark-grow"), lead(0, { place: { city: "Szántód" } }), { phase: "mock" });
   check("alap hős: a nyitókép a táj könyvtári képe (Szántód → Balaton), MINTA-jelöléssel", /data-cit-hero-img data-cit-sample="1" src="\/assets\/stock\/landscape-balaton\//.test(html));
   check("az alap hős tájkép, nem belső tér", !/data-cit-hero-img[^>]*src="\/assets\/stock\/(?:bedroom|bathroom|kitchen|living|terrace|breakfast)/.test(html));

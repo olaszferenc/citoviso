@@ -1,4 +1,4 @@
-# 2026-12-02 — Az erdős domb kivezetve, ismétlődő stock tájkép nem nyit (ADR-XXXX)
+# 2026-12-02 — Az erdős domb kivezetve, ismétlődő stock tájkép nem nyit (ADR-0543)
 
 **Szál:** `cit1d37b0be` · **Kérte:** a tulaj a koordinátoron (`cit96bd8170`) át
 

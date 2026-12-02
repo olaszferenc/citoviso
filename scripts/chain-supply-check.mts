@@ -306,7 +306,7 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   let okAll = true;
   const why: string[] = [];
   for (const t of ["parallax", "wordmark-grow", "gate-opening"]) {
-    // (a Balaton village: the kinds that cannot spread give no base hero since 12-02, ADR-XXXX)
+    // (a Balaton village: the kinds that cannot spread give no base hero since 12-02, ADR-0543)
     const sd = base({ place: { city: "Szántód", country: "HU" } });
     const hero = renderedHeroUrl(sd) ?? "";
     const html = renderSite(rec(t), sd, { phase: "mock" });
@@ -322,7 +322,7 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
       && landscapeCategory(base({ place: { city: "Siófok", country: "HU" } })) === "landscape-balaton"
       && landscapeCategory(base({ place: { city: "Tiszafüred", country: "HU" } })) === "landscape-plain");
   // spread: many leads of one kind get several different pictures; a kind that cannot spread (fewer than 4 usable pictures,
-  // fallback kinds included) gives NO base hero (12-02, owner via the coordinator, ADR-XXXX — every repeated stock hero off)
+  // fallback kinds included) gives NO base hero (12-02, owner via the coordinator, ADR-0543 — every repeated stock hero off)
   const usable = (c: string) => stockLibrary().filter((e) => e.category === c && !e.heroBarren).length;
   for (const [cat, o] of [["landscape-balaton", { place: { city: "Szántód", country: "HU" } }], ["landscape-coast", { townStyle: "mediterranean", place: { city: "Brela", country: "HR" } }], ["landscape-plain", { place: { city: "Tiszafüred", country: "HU" } }]] as const) {
     const pool = usable(cat) + (cat === "landscape-plain" ? usable("landscape-village") : 0);

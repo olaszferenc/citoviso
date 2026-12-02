@@ -776,7 +776,7 @@ async function generateEngineMockInner(
     throw new Error("Kapunyitás: nincs a nyitóképtől eltérő témájú kép — a tervet elutasítottam, nem generáltam."); // i18n-exempt: operator-facing generation error (console)
   }
   let siteData: SiteData = gatePick ? { ...baseSiteData, gatePhoto: gatePick } : baseSiteData;
-  // 12-02 (owner via the coordinator, ADR-XXXX): a library landscape already opening the cap of waiting plans is not the base
+  // 12-02 (owner via the coordinator, ADR-0543): a library landscape already opening the cap of waiting plans is not the base
   // hero again (outreach/stockHeroShare) — the pick takes the next one of the kind, else none (the gate holds the page).
   if (!townPhoto && leadId) {
     const cap = await stockHeroesAtCap(leadId).catch(() => new Map<string, string>());

@@ -72,7 +72,7 @@ try {
       if (c.heroBelowBar && !siteData.townPhoto) {
         siteData = { ...siteData, ownHeroBelowBar: true };
         heroNote += `  (alap hős: ${c.heroBarWhy})`;
-        // …and a kind with no spreadable library landscape gives no base hero (12-02, owner via the coordinator, ADR-XXXX):
+        // …and a kind with no spreadable library landscape gives no base hero (12-02, owner via the coordinator, ADR-0543):
         // the render gate holds such a plan — it never goes out, not a code failure
         if (!stockBaseHero(siteData, "x")) {
           skipped++;

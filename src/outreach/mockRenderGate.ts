@@ -189,7 +189,7 @@ export interface TownUrls {
   readonly gallery: readonly string[];
   /** The town pictures that must not open the page (not the town itself — townCurated.townHeroRefusal): url → why. */
   readonly notTown?: Readonly<Record<string, string>>;
-  /** Library landscapes at the waiting-plan cap without this page (outreach/stockHeroShare, ADR-XXXX): file → why. */
+  /** Library landscapes at the waiting-plan cap without this page (outreach/stockHeroShare, ADR-0543): file → why. */
   readonly stockCap?: Readonly<Record<string, string>>;
 }
 
@@ -901,7 +901,7 @@ export async function auditMockFile(
       // 12-02 (owner, ADR-0541): a library landscape taken OUT of the library (the two that opened ~40 % of the base-hero pages
       // — a forest hillside, a thatched farmhouse with a sweep well) opens no page any more; the re-render takes the next one
       else if (!stockLibraryHas(heroUrl)) findings.push({ code: "stock", detail: `kivezetett tartalék tájkép a nyitókép (a készlet már nem tartalmazza): ${fileOf(heroUrl)}`, url: heroUrl });
-      // 12-02 (owner via the coordinator, ADR-XXXX — „szórás ide vagy oda, a tulaj az ismétlődést látja”): a landscape that
+      // 12-02 (owner via the coordinator, ADR-0543 — „szórás ide vagy oda, a tulaj az ismétlődést látja”): a landscape that
       // opens STOCK_HERO_PLANS_MAX or more waiting plans opens none of them
       else if (town.stockCap?.[stockLandscapeFile(heroUrl) ?? ""]) findings.push({ code: "stock", detail: `${town.stockCap[stockLandscapeFile(heroUrl)!]}: ${fileOf(heroUrl)}`, url: heroUrl });
       else if (heroBytes) {

@@ -122,7 +122,7 @@ check("létra: a kép nélküli várakozó tervek települése előbb válogatá
   const { stockBaseHero, BASE_HERO_SPREAD_MIN } = await import("../src/engine/stock.js");
   const lib = (manifest.images ?? []).map((e) => e.file);
   check("készlet: a két ismétlődő alap hős (erdős domboldal, skanzen-tanya) kivezetve", !lib.some((f) => /cc812681ef6|c62a2dc45f6/.test(f)));
-  // 12-02 (owner via the coordinator, ADR-XXXX): every repeated stock hero off — the forest hill is a retired kind, a kind
+  // 12-02 (owner via the coordinator, ADR-0543): every repeated stock hero off — the forest hill is a retired kind, a kind
   // that cannot spread (< BASE_HERO_SPREAD_MIN usable, fallbacks included) gives no base hero, a spreading kind spreads
   const lead = (i: number, city: string, o: Record<string, unknown> = {}) => ({ name: `Teszt ${i}`, city, lang: "hu", photos: [], stockSeed: `lead-${i}`, place: { city, country: "HU" }, ...o }) as never;
   check("készlet: az erdős domb fajta kivezetve (egy képe sincs), a dombos lead más fajta képét sem kapja", !lib.some((f) => f.startsWith("landscape-hills/")) && stockBaseHero(lead(1, "Parád"), "x") === undefined && stockBaseHero(lead(2, "Felsőtárkány"), "x") === undefined);

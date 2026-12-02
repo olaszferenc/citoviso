@@ -458,7 +458,7 @@ export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH
       why = barrenFiles.get(file) ?? null;
       // 12-02 (owner, ADR-0541): a landscape taken out of the library (manifest „retired”) opens no page — re-rendered with the next
       if (!why && !libraryFiles.has(file)) why = "kivezetett tartalék tájkép (a készlet már nem tartalmazza)";
-      // 12-02 (owner via the coordinator, ADR-XXXX): a landscape that opens STOCK_HERO_PLANS_MAX or more waiting plans opens
+      // 12-02 (owner via the coordinator, ADR-0543): a landscape that opens STOCK_HERO_PLANS_MAX or more waiting plans opens
       // none of them (outreach/stockHeroShare) — the re-render passes it to the pick as one to avoid
       if (!why) why = (await stockHeroesAtCap(r.lead)).get(file) ?? null;
       // a CITY opens on a townscape, never on a library landscape (12-01, Split — the render gate's rule): the town is picked

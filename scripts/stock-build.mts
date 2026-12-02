@@ -112,7 +112,7 @@ const previous: StockManifestEntry[] = existsSync(MANIFEST)
   ? (JSON.parse(readFileSync(MANIFEST, "utf8")).images as StockManifestEntry[])
   : [];
 const prevByFile = new Map(previous.map((e) => [e.file, e]));
-// 12-02 (owner, ADR-XXXX): a retired picture (manifest `retired[].file`) and a retired kind (stock.RETIRED_KINDS — the
+// 12-02 (owner, ADR-0543): a retired picture (manifest `retired[].file`) and a retired kind (stock.RETIRED_KINDS — the
 // forest hillside) never come back with a rebuild: they are skipped before the download.
 const retiredFiles = new Set(
   existsSync(MANIFEST) ? (((JSON.parse(readFileSync(MANIFEST, "utf8")).retired as { file?: string }[] | undefined) ?? []).map((r) => r.file).filter(Boolean) as string[]) : [],

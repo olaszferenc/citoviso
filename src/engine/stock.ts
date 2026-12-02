@@ -64,7 +64,7 @@ export interface StockEntry {
 }
 
 /**
- * RETIRED LANDSCAPE KINDS (owner 12-02, ADR-XXXX — Parád, Felsőtárkány: „Ebből a típusból is ez már a sokadik. Vedd ki!”;
+ * RETIRED LANDSCAPE KINDS (owner 12-02, ADR-0543 — Parád, Felsőtárkány: „Ebből a típusból is ez már a sokadik. Vedd ki!”;
  * the coordinator set aside 42 waiting plans on a forest-hill stock hero): the kind opens no page at all — its pictures are
  * out of the library, and a lead of the kind takes no other kind's landscape either. With no town or region picture of
  * its own such a lead stays off the owner's page (the render gate: no hero picture) rather than open on a stock hill.
@@ -444,7 +444,7 @@ function spreadBy(seed: string, es: StockEntry[]): StockEntry[] {
 function baseHeroPool(d: SiteData): StockEntry[] {
   const seed = stockSeedOf(d);
   const cat = landscapeCategory(d);
-  // a retired kind (the forest hill, ADR-XXXX): no landscape at all — never another kind's picture in its place
+  // a retired kind (the forest hill, ADR-0543): no landscape at all — never another kind's picture in its place
   if (RETIRED_KINDS.has(cat)) return [];
   const fallback: StockCategory[] = cat === "landscape-coast" || cat === "landscape-mountain" ? [] : (["landscape-village", "landscape-plain"] as StockCategory[]);
   // Brief hero-kopar-szikla-vis (2026-12-01): a landscape the barren-hero rule refused (StockEntry.heroBarren) never opens.
@@ -454,7 +454,7 @@ function baseHeroPool(d: SiteData): StockEntry[] {
   // 12-02 (owner, ADR-0541 — ~40 % of the base-hero pages opened on two village pictures: after the barren rule the village
   // pool held two, and every lead took the first of its own kind): a kind with fewer than BASE_HERO_SPREAD_MIN usable
   // landscapes is spread over its fallback kinds too, in the lead's own order — no one picture opens every page of a kind.
-  // 12-02 (owner via the coordinator, ADR-XXXX — every repeated stock hero off the page): a kind that cannot spread — fewer
+  // 12-02 (owner via the coordinator, ADR-0543 — every repeated stock hero off the page): a kind that cannot spread — fewer
   // than BASE_HERO_SPREAD_MIN usable landscapes even with its fallback kinds — gives no base hero at all; such a lead with
   // no town or region picture of its own stays off the owner's page (the render gate: no hero picture).
   if (own.length + rest.length < BASE_HERO_SPREAD_MIN) return [];
@@ -485,7 +485,7 @@ export function stockBaseHero(d: SiteData, alt: string): Photo | undefined {
 export function stockHeroBackdrop(d: SiteData, alt: string): Photo | undefined {
   const cat = landscapeCategory(d);
   const seed = stockSeedOf(d);
-  // The general countryside: village first, then plain — whichever the seed picks (the hills are retired, ADR-XXXX).
+  // The general countryside: village first, then plain — whichever the seed picks (the hills are retired, ADR-0543).
   const pool = cat === "landscape-village" ? [...ordered(seed, "landscape-village"), ...ordered(seed, "landscape-plain")] : ordered(seed, cat);
   const e = pool[0];
   return e ? toPhoto(e, alt) : undefined;

@@ -1,4 +1,4 @@
-// ONE LIBRARY LANDSCAPE, MANY WAITING PLANS (owner 12-02 via coordinator cit96bd8170, ADR-XXXX — after the forest hill the
+// ONE LIBRARY LANDSCAPE, MANY WAITING PLANS (owner 12-02 via coordinator cit96bd8170, ADR-0543 — after the forest hill the
 // owner said yes to taking EVERY repeated stock landscape hero off the approval page: „szórás ide vagy oda, a tulaj az
 // ismétlődést látja”). A library landscape that opens STOCK_HERO_PLANS_MAX or more waiting plans opens none of them:
 //   · the generator (generateEngine) passes the files already at the cap to the base-hero pick (SiteData.baseHeroAvoid) —

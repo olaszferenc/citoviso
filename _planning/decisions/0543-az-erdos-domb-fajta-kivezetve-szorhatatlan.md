@@ -1,4 +1,4 @@
-## ADR-XXXX — Az erdős domb fajta kivezetve; szórhatatlan fajta nem ad alap hőst; egy tájkép legfeljebb 4 várakozó tervet nyit
+## ADR-0543 — Az erdős domb fajta kivezetve; szórhatatlan fajta nem ad alap hőst; egy tájkép legfeljebb 4 várakozó tervet nyit
 
 **Dátum:** 2026-12-02 · **Szál:** `cit1d37b0be` · **Kérte:** a tulaj a koordinátoron (`cit96bd8170`) át · **Előzmény:** ADR-0519, ADR-0534, ADR-0541
 
