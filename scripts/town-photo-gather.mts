@@ -107,6 +107,24 @@ if (leadsFile) {
   }
 }
 
+// THE TOWN BEFORE ANY FALLBACK (coordinator 12-02, the fixer cit36a0a5b8's measurement: 62 of 262 waiting base-hero leads had
+// NO town set — the town way was never tried, still a library landscape opened their page): the leads of the waiting plans
+// that have neither an own photo nor a town picture go into this run too, their towns are picked first, and a new set marks
+// those plans for the re-pick (townRepickDue → mockRefresh) — a library landscape never opens a page (mockPhotoGate).
+if (leadsFile) {
+  try {
+    const bare = psql(`select coalesce(string_agg(distinct a.lead_id::text, ' '), '') from mock_artifact a
+        where a.status <> 'rejected' and a.inputs->'siteData'->'townPhoto' is null
+          and coalesce(jsonb_array_length(case when jsonb_typeof(a.inputs->'siteData'->'photos') = 'array' then a.inputs->'siteData'->'photos' end), 0) = 0
+          and exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and d.status in ('queued', 'held'));`)
+      .split(/\s+/)
+      .filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+    ids = [...new Set([...ids, ...bare])];
+  } catch (e) {
+    console.warn(`a kép nélküli várakozó tervek leadjei nem olvashatók: ${(e as Error).message.slice(0, 160)}`); // i18n-exempt: operator log
+  }
+}
+
 interface LeadRow {
   id: string;
   city: string;
@@ -277,7 +295,15 @@ for (const t of todo) {
       console.log(`🚨 RIASZTÁS ${t.city} (${t.country}): forrás nem válaszolt (${r.stats.sourceError}) — nem mentve, a következő körben újra`); // i18n-exempt: operator log
       continue;
     }
-    psql(townSetUpsertSql(townSetValues({ city: t.city, country: t.country, lat: t.lat, lon: t.lon }, r, "chain")));
+    // a new set: the town's waiting plans without an own photo or a town picture take it (townRepickDue → mockRefresh)
+    psql(
+      townSetUpsertSql(townSetValues({ city: t.city, country: t.country, lat: t.lat, lon: t.lon }, r, "chain")) +
+        (r.heroes.length
+          ? `\nupdate mock_artifact a set inputs = a.inputs || '{"townRepickDue": true}'::jsonb
+               where a.status <> 'rejected' and a.lead_id in (${t.ids.map((i) => `'${i}'`).join(",")})
+                 and a.inputs->'siteData'->'townPhoto' is null;`
+          : ""),
+    );
     sum.towns++;
     if (r.heroes.length) sum.good++;
     else {

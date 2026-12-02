@@ -62,7 +62,7 @@ check("gyenge minőség (<0,40) → ki", townVerdict(S({ q: 0.3 }), "town") !== 
   check("tár olvasása: a távoli tájkép és a megyekép a galériából is kiesik", !only.gallery.some((p) => p.url === "https://x/far.jpg") && !only.gallery.some((p) => p.url === B) && only.gallery.some((p) => p.url === "https://x/g.jpg"));
   check("render-kapu: a lap bemenetéből a hibás nyitókép jelölve", townHeroRefusalsOf({ siteData: { city: "Tiszaújváros", townPhoto: { url: B, pick: { tier: "region" } } } })[B] !== undefined);
   const gate = src("src/outreach/mockRenderGate.ts");
-  check("render-kapu: a régi „pass” elévül, ha a nyitókép nem a település (bekötve)", /\(g\.townHeroRule \?\? 0\) < TOWN_RULE_STAMP && Object\.keys\(townHeroRefusalsOf\(inputs\)\)\.length/.test(gate) && /notTown: townHeroRefusalsOf\(a\.inputs\)/.test(gate));
+  check("render-kapu: a régi „pass” elévül, ha a nyitókép nem a település (bekötve)", /\(g\.townHeroRule \?\? 0\) < TOWN_RULE_STAMP && Object\.keys\(townHeroRefusalsOf\(inputs\)\)\.length/.test(gate) && /notTown: \{ \.\.\.townHeroRefusalsOf\(a\.inputs\), \.\.\.\(await sharedHeroRefusal\(sd\?\.townPhoto\)\) \}/.test(gate));
   check("választó: a bíró elé csak a települést mutató kép kerül (bekötve)", /heroSized\(a\)[^\n]*!townHeroRefusal\(/.test(src("src/media/townPick.ts")));
   check("lánc: újraosztáskor csak a települést mutató kép léphet nyitóképnek (bekötve)", /const next = pickFrom\(fresh\) \?\? pickFrom\(sd\.townGallery\)/.test(src("src/generator/chainSupply.ts")));
   check("tár olvasása bekötve (townHeroesOnly)", /townHeroesOnly\(stored, stored\.city\)/.test(src("src/media/townPhotoSet.ts")));

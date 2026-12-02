@@ -23,6 +23,22 @@ import { LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL } from "../outreach/mockPh
 import { bestTier, curatedTown, mergeCurated, townHeroesOnly } from "./townCurated.js";
 import { pickTownPhotos, TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION, type TownPick, type TownPickResult, type TownStyle } from "./townPick.js";
 
+/**
+ * ONE PICTURE, MANY TOWNS (owner 12-02, coordinator: Boldogkő Castle opened 10 towns, a view of Vela Luka 5): a picture that is
+ * a hero in at least this many DIFFERENT towns' sets stands for none of them — it is not characteristic of the town.
+ */
+export const SHARED_HERO_TOWNS = 3;
+
+/** In how many different towns' sets the picture (its Commons page URL) is a hero — barren-marked entries counted too. */
+export async function townsSharingHero(pageUrl: string | undefined): Promise<number> {
+  if (!pageUrl) return 0;
+  const r = await sql<{ n: string }>`select count(distinct (t.country, t.city_key))::text as n
+      from town_photo_set t, jsonb_array_elements(t.heroes) h where h->>'pageUrl' = ${pageUrl}`
+    .execute(db)
+    .catch(() => null);
+  return Number(r?.rows[0]?.n ?? 0) || 0;
+}
+
 export type TownSetTrigger = "scrape" | "generate" | "backfill" | "chain";
 
 export interface TownPhotoSetRow {

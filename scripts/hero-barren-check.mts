@@ -113,6 +113,23 @@ const build = readFileSync("scripts/stock-build.mts", "utf8");
 check("választó: a bíró előtt mér, a kopár jelölt „gyenge” bíró nélkül", /barrenHeroWhy\(big,[\s\S]{0,400}barren\.set\(i, why\)[\s\S]{0,200}continue;[\s\S]{0,1200}judgeTownCandidates\(/.test(pick) && /verdict: "gyenge", reason: why/.test(pick));
 check("bíró: megkapja a teljes asztali képernyő vágatát és a hegy / szikla szabályt", /SCREEN_VIEW: HeroView = \{ key: "wide", w: 1280, h: 800/.test(crop) && /screen: await cropAt\(buf, SCREEN_VIEW/.test(crop) && /asztali képernyő:/.test(judge) && /hegy, hegyoldal vagy sziklafal uralja/.test(judge) && /Kopár, alaktalan sziklafelület/.test(judge));
 check("render-kapu: település-, alap- és saját hőst is mér, verzió ≥ 22", /a település-nyitókép \$\{why\}/.test(gate) && /az alap hős \$\{why\}/.test(gate) && /barrenHeroWhy\(heroBytes, "own"\)/.test(gate) && Number(/RENDER_GATE_VERSION = (\d+);/.exec(gate)?.[1]) >= 22 && /heroFocus: \{ fx: sd\.townPhoto\.focusX/.test(gate));
+check("render-kapu: ≥ 3 település közös hőse bukik; kivezetett tartalék tájkép bukik (tulaj 12-02)", /sharedHeroRefusal\(sd\?\.townPhoto\)/.test(gate) && /else if \(!stockLibraryHas\(heroUrl\)\)/.test(gate));
+check("közös hős: ≥ 3 település készletében hős → egyiknek sem; a karbantartó leveszi", /SHARED_HERO_TOWNS = 3;/.test(readFileSync("src/media/townPhotoSet.ts", "utf8")) && /townsSharingHero\(r\.townPage/.test(ref) && /BARREN_RULES = 3;/.test(ref) && /!libraryFiles\.has\(file\)/.test(ref));
+check("a „FŐKÉP:” note-tal félretett sorokat a lánc újra felveszi", /HERO_HOLD_PREFIX = "FŐKÉP:";/.test(ref) && /eb\("d\.note", "like", `\$\{HERO_HOLD_PREFIX\}%`\)/.test(ref));
+check("létra: a kép nélküli várakozó tervek települése előbb válogatásra kerül", /kép nélküli várakozó tervek/.test(readFileSync("scripts/town-photo-gather.mts", "utf8")));
+{
+  // the two pictures that opened ~40 % of the base-hero pages are out of the library; a thin kind spreads over its fallbacks
+  const { stockBaseHero, BASE_HERO_SPREAD_MIN } = await import("../src/engine/stock.js");
+  const lib = (manifest.images ?? []).map((e) => e.file);
+  check("készlet: a két ismétlődő alap hős (erdős domboldal, skanzen-tanya) kivezetve", !lib.some((f) => /cc812681ef6|c62a2dc45f6/.test(f)));
+  const heroes = new Map<string, number>();
+  for (let i = 0; i < 200; i++) {
+    const h = stockBaseHero({ name: `Teszt ${i}`, city: `Falu${i}`, lang: "hu", photos: [], stockSeed: `lead-${i}`, place: { city: `Falu${i}`, country: "HU" } } as never, "x");
+    if (h) heroes.set(h.url, (heroes.get(h.url) ?? 0) + 1);
+  }
+  const top = Math.max(0, ...heroes.values());
+  check(`alap hős szórása: 200 falusi leadből egy kép legfeljebb 30 %-on (mért: ${top}, ${heroes.size} kép; küszöb ${BASE_HERO_SPREAD_MIN})`, heroes.size >= 3 && top <= 60);
+}
 check("render-kapu: városnál nincs minta-táj, a minta-kép településsel bukik, színátmenet-nyitókép bukik", /town\.population >= CITY_POPULATION_MIN/.test(gate) && /\{ foreign: true \}/.test(gate) && /a nyitókép színátmenet/.test(gate));
 const curate = readFileSync("src/generator/photoCurate.ts", "utf8");
 const townHero = readFileSync("src/generator/townHero.ts", "utf8");

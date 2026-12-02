@@ -1198,34 +1198,6 @@
       "heroBarren": "műtárgy vagy közmű uralja (víztorony, szobor, oszlop) (asztali sáv: 71%)"
     },
     {
-      "file": "landscape-village/landscape-village-c62a2dc45f6.jpg",
-      "category": "landscape-village",
-      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/8/84/SZENTENDRE-SKANZEN004.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
-      "pageUrl": "https://commons.wikimedia.org/wiki/File:SZENTENDRE-SKANZEN004.JPG",
-      "author": "Pe-Jo",
-      "authorUrl": null,
-      "license": "CC0",
-      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
-      "md5": "74a14609eeaddc11ba86d998ec7a2f17",
-      "dhash": "7cf962c692eccd62",
-      "sourceDhash": "7cf962c696eccd62",
-      "bytes": 186370
-    },
-    {
-      "file": "landscape-village/landscape-village-cc812681ef6.jpg",
-      "category": "landscape-village",
-      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/d/d4/Vineyard_in_Hrvatsko_Zagorje_2013.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
-      "pageUrl": "https://commons.wikimedia.org/wiki/File:Vineyard_in_Hrvatsko_Zagorje_2013.jpg",
-      "author": "Ratipok",
-      "authorUrl": null,
-      "license": "CC0",
-      "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
-      "md5": "6b9dd4fbe17f0b6155b89d7333cd1993",
-      "dhash": "43d3898106ae214c",
-      "sourceDhash": "43d3898106ae214c",
-      "bytes": 203114
-    },
-    {
       "file": "landscape-coast/landscape-coast-c7bf098f622.jpg",
       "category": "landscape-coast",
       "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/6/62/Antipaxos_island_from_sea_20210603.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
@@ -1742,6 +1714,18 @@
     {
       "md5": "faef490da4be76f75a92ee4ef1aba9d0",
       "dhash": "3533132b2b2d2571"
+    },
+    {
+      "md5": "74a14609eeaddc11ba86d998ec7a2f17",
+      "dhash": "7cf962c692eccd62",
+      "file": "landscape-village/landscape-village-c62a2dc45f6.jpg",
+      "why": "2026-12-02 tulaj: ~40 % alap hős egy képen, sehova nem illik (erdős domboldal / skanzen-tanya gémeskúttal)"
+    },
+    {
+      "md5": "6b9dd4fbe17f0b6155b89d7333cd1993",
+      "dhash": "43d3898106ae214c",
+      "file": "landscape-village/landscape-village-cc812681ef6.jpg",
+      "why": "2026-12-02 tulaj: ~40 % alap hős egy képen, sehova nem illik (erdős domboldal / skanzen-tanya gémeskúttal)"
     }
   ]
 }

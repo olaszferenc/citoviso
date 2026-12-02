@@ -49,11 +49,11 @@ import { PORTAL_USER_AGENT } from "../scraper/sources/portals/politeness.js";
 import { acquireRenderSlot } from "./heroShot.js";
 import { classifyPhotoBuffer, peopleMass, PEOPLE_OFF_PAGE, fitsBand, fitsContact, fitsHero, ownHeroBarWhy, fitsOpening, isOffPagePhoto, isRoomHero, photoKindAvailable, photoOverlayLabels, photoTextOff, photoTextWhy, withLetters, type PhotoKind } from "../media/photoKind.js";
 import { createPhotoCache } from "./photoCache.js";
-import { STOCK_PREFIX, stockUrl } from "../engine/stock.js";
+import { STOCK_PREFIX, stockLibraryHas, stockUrl } from "../engine/stock.js";
 import { CITY_POPULATION_MIN, judgeTownPicture } from "../media/townPick.js";
 import { barrenHeroWhy } from "../media/heroRegions.js";
 import { townHeroRefusal, type TownHeroLike } from "../media/townCurated.js";
-import { townName } from "../media/townPhotoSet.js";
+import { SHARED_HERO_TOWNS, townName, townsSharingHero } from "../media/townPhotoSet.js";
 import { TEXT_MIN_CONTRAST } from "../engine/palette.js";
 import { headingKey } from "../text/headingKey.js";
 
@@ -202,6 +202,13 @@ async function townPopulationOf(country: string | undefined, city: string | unde
     .catch(() => undefined);
   const n = Number(r?.p);
   return r?.p != null && Number.isFinite(n) && n > 0 ? { population: n } : null;
+}
+
+/** A town hero that is a hero in SHARED_HERO_TOWNS or more towns' sets (owner 12-02, ADR-XXXX): url → why. */
+async function sharedHeroRefusal(p: { url?: string; pageUrl?: string } | undefined): Promise<Record<string, string>> {
+  if (typeof p?.url !== "string") return {};
+  const n = await townsSharingHero(p.pageUrl);
+  return n >= SHARED_HERO_TOWNS ? { [p.url]: `${n} különböző település közös nyitóképe — egyiknek sem jellemző` } : {};
 }
 
 /** The town-picture rule a verdict was judged by: 1 = the hero shows the town (11-29), 2 = the gallery too + people. */
@@ -888,6 +895,9 @@ export async function auditMockFile(
       // picture — „MINTA”-marked on the cover and moving (the still-hero rule above). Unmarked → never.
       const heroSlot = slots.find((sl) => sl.u === heroUrl && (sl.mod === "header#top" || sl.y < 10 || sl.cover));
       if (!heroSlot?.sample) findings.push({ code: "stock", detail: `jelöletlen mintakép a nyitóképen („MINTA” nélkül): ${fileOf(heroUrl)}`, url: heroUrl });
+      // 12-02 (owner, ADR-XXXX): a library landscape taken OUT of the library (the two that opened ~40 % of the base-hero pages
+      // — a forest hillside, a thatched farmhouse with a sweep well) opens no page any more; the re-render takes the next one
+      else if (!stockLibraryHas(heroUrl)) findings.push({ code: "stock", detail: `kivezetett tartalék tájkép a nyitókép (a készlet már nem tartalmazza): ${fileOf(heroUrl)}`, url: heroUrl });
       else if (heroBytes) {
         // Brief hero-kopar-szikla-vis (2026-12-01, Vis: a barren karst hilltop opened the page): the base hero shows a
         // landscape a guest recognises the area by — never bare rock or a rock-and-sky frame.
@@ -1165,7 +1175,7 @@ export async function renderGateFor(artifactId: string, opts: { readonly browser
       ...((await townPopulationOf(sd?.place?.country, sd?.place?.city)) ?? {}),
       ...(typeof sd?.townPhoto?.focusX === "number" && typeof sd?.townPhoto?.focusY === "number" ? { heroFocus: { fx: sd.townPhoto.focusX, fy: sd.townPhoto.focusY } } : {}),
       gallery: (sd?.townGallery ?? []).map((t) => t.url).filter((u): u is string => typeof u === "string"),
-      notTown: townHeroRefusalsOf(a.inputs),
+      notTown: { ...townHeroRefusalsOf(a.inputs), ...(await sharedHeroRefusal(sd?.townPhoto)) },
     };
     const depthTemplate = config.depthHero === "all" && DEPTH_TEMPLATES.has(planTemplateOf(a.inputs) ?? "");
     const r = await auditMockFile(mockAbs, town, { stockOk, proper, depthTemplate, ...(opts.browser ? { browser: opts.browser } : {}) });

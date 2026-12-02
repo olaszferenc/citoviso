@@ -43,6 +43,7 @@ import { townPhotosForMock } from "./townHero.js";
 import { loadLead } from "./persist.js";
 import { countryConfigSync, countryOfLead } from "../country.js";
 import { CITY_POPULATION_MIN, TOWN_PICK_VERSION, wikidataPopulation } from "../media/townPick.js";
+import { SHARED_HERO_TOWNS, townsSharingHero } from "../media/townPhotoSet.js";
 import { accentFromPhotoUrls } from "../media/photoAccent.js";
 
 export interface RefreshRow {
@@ -329,7 +330,8 @@ export async function markWeakHeroPlans(budgetMs: number, limit = HERO_BAR_BATCH
 export const BARREN_BATCH = 40;
 /** The hero-view rule's version on the waiting plans: 2 = + the scene flaws, the cable, the portrait strip, the library
  *  settlement, the city rule, the base hero after the bar (ADR-0534, 12-01). */
-export const BARREN_RULES = 2;
+// 3 (owner 12-02, ADR-XXXX): a town hero shared by SHARED_HERO_TOWNS+ towns' sets, and a base hero the library no longer holds
+export const BARREN_RULES = 3;
 
 /** A town picture's bytes at a CLIP-sized width (Commons: the 960 px thumbnail of the page's 1280 / 1920 px file). */
 async function heroBytesOf(url: string): Promise<Buffer | null> {
@@ -376,6 +378,7 @@ export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH
       "a.id as id",
       "a.path as path",
       sql<string | null>`a.inputs->'siteData'->'townPhoto'->>'url'`.as("town"),
+      sql<string | null>`a.inputs->'siteData'->'townPhoto'->>'pageUrl'`.as("townPage"),
       sql<string | null>`a.inputs->'siteData'->'townPhoto'->>'focusX'`.as("fx"),
       sql<string | null>`a.inputs->'siteData'->'townPhoto'->>'focusY'`.as("fy"),
       sql<string | null>`a.inputs->'siteData'->'townPhoto'->'pick'->>'tier'`.as("tier"),
@@ -406,6 +409,7 @@ export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH
     .execute();
   const started = Date.now();
   const barrenFiles = new Map(stockLibrary().filter((e) => e.heroBarren).map((e) => [e.file, e.heroBarren!] as const));
+  const libraryFiles = new Set(stockLibrary().map((e) => e.file));
   const memo = new Map<string, string | null>();
   let looked = 0;
   let barren = 0;
@@ -415,6 +419,9 @@ export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH
     let town = false;
     if (r.town) {
       const key = `${r.town}|${r.fx ?? ""}|${r.fy ?? ""}|${r.tier ?? ""}|${r.style ?? ""}`;
+      // ONE PICTURE, MANY TOWNS (owner 12-02, ADR-XXXX): a hero of SHARED_HERO_TOWNS+ towns' sets stands for none of them
+      const shared = await townsSharingHero(r.townPage ?? undefined);
+      if (shared >= SHARED_HERO_TOWNS) memo.set(key, `${shared} különböző település közös nyitóképe — egyiknek sem jellemző`);
       if (!memo.has(key)) {
         const b = await heroBytesOf(r.town);
         if (!b) continue; // unreadable now: no claim, looked at again next time
@@ -437,6 +444,8 @@ export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH
       const file = await baseHeroFileOf(r.path);
       if (!file) continue;
       why = barrenFiles.get(file) ?? null;
+      // 12-02 (owner, ADR-XXXX): a landscape taken out of the library (manifest „retired”) opens no page — re-rendered with the next
+      if (!why && !libraryFiles.has(file)) why = "kivezetett tartalék tájkép (a készlet már nem tartalmazza)";
       // a CITY opens on a townscape, never on a library landscape (12-01, Split — the render gate's rule): the town is picked
       // again (the plan's town re-pick); with no townscape the gate holds the plan
       let pop = r.population != null ? Number(r.population) : 0;
@@ -731,12 +740,19 @@ export async function gateBacklogOver(cap: number): Promise<number> {
 }
 
 /** The waiting rows the refresh / re-gate / re-plan steps work on (alias `d`). */
+/**
+ * A row set aside for its OPENING PICTURE („FŐKÉP: …” — 12-02, the owner's „Vedd ki most azonnal élesről”: the rows whose base
+ * hero was one of the two library pictures taken out were held by the coordinator with this note): the chain takes it on
+ * again — the plan is marked, re-rendered with the next picture, and the gate decides (ADR-XXXX).
+ */
+export const HERO_HOLD_PREFIX = "FŐKÉP:";
 const CHAIN_ROWS = (eb: any) =>
   eb.or([
     eb("d.status", "=", "queued"),
     eb("d.note", "in", [...CHAIN_WAIT_NOTES]),
     eb("d.note", "like", `${QA_HOLD_PREFIX}%`),
     eb("d.note", "like", `${GATE_HOLD_PREFIX}%`),
+    eb("d.note", "like", `${HERO_HOLD_PREFIX}%`),
   ]);
 
 /** The cached verdict of a plan's CURRENT file (rule version, mtime and stock rule), null when there is none. */

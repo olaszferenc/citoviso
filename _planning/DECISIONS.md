@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-ismetlodo-stock-hos-kivezetve-kozos-kep-nem-nyit.md) — Az ismétlődő stock alap hős kivezetve és szórva; sok település közös képe nem nyit; előbb a település
 - [ADR-0540](decisions/0540-fatyolos-lapos-sajat-kep-nem-lehet-nyitokep.md) — Fátyolos, lapos saját kép nem lehet nyitókép (helyi kontraszt)
 - [ADR-0539](decisions/0539-a-jovahagyo-lapra-csak-igazolt-kontaktu-lead.md) — A jóváhagyó lapra csak igazolt kontaktú lead kerül (pozitív bizonyíték a tiltólisták helyett)
 - [ADR-0538](decisions/0538-portal-jelenlet-minden-leadre-booking.md) — Portál-jelenlét minden leadre: Booking-oldaltérkép ($0) és országonkénti helyi-portál rangsor
