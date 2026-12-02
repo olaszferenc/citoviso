@@ -27,7 +27,7 @@ import { createProspect, photoKeysOf, samePhotoPool, setProspectVariants } from 
 import { logLeadActivity, SYSTEM_ACTOR } from "../console/leadActivity.js";
 import { assessMockPhotos, photoAcksOf, photoGateBlocks } from "./mockPhotoHealth.js";
 import { ackCoversVerdicts, blockingVerdicts, hasPendingReview, verdictAckOf } from "./mockVerdictGate.js";
-import { sendOutreachMail } from "./sendBatch.js";
+import { isEmailSuppressed, sendOutreachMail } from "./sendBatch.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL } from "./mockPhotoGate.js";
 import { MOCK_OWNER_APPROVED_SQL, ownerApprovalBlock, qaBlockReason, qaReviewState } from "./mockQaReview.js";
 import { dailyCapFor, outreachWindowBlocksIn } from "./countryOutreach.js";
@@ -35,7 +35,10 @@ import { planChainPassed, secondPlanBlock, secondPlanOf } from "./secondPlan.js"
 import { emailLabelSuspect, leadEmails, outreachPrefill } from "../email/leadEmails.js";
 import { ownCopySuspect } from "./ownCopyViews.js";
 import { typoFixIfUndeliverable } from "../email/typoDomain.js";
-import { sharedContactBlocks, twinAlreadyContacted } from "./sharedContactGate.js";
+import { emailHoldsFor, sharedContactBlocks, twinAlreadyContacted } from "./sharedContactGate.js";
+import { contactUnproven } from "../scraper/contactEvidence.js";
+import { isReservedTestMailbox } from "../scraper/foreignMailbox.js";
+import { lodgingMatchHold } from "../scraper/lodgingMatch.js";
 import { isAllowlistedTestNumber } from "./sendOutreachSms.js";
 import { isTestLeadName, ownerTestPhoneExempt } from "./ownerTestPhone.js";
 import { normalizePhoneIn } from "../text/phoneCountry.js";
@@ -948,6 +951,9 @@ export const ATTACH_DIFFERENT_INPUTS_PREFIX = "a második terv nem csatolható (
  * ADR-0546 (12-02): the rows the send held for „different-inputs” before the one-photo-set rule (console/data.samePhotoPool)
  * go back on the send queue — ONLY with the owner's yes on BOTH current files (ownerApprovalBlock: his Mehet, the file he
  * saw), and only when the pair is one photo set now. Measured on prod 12-02: 55 such rows, every one approved by the owner.
+ * …and only when it passes TODAY's pre-send gates (coordinator 12-02): no „ne keressük” mark (a rejecter, never again),
+ * no unsubscribed address, no held mailbox (portal / role desk / public body / a twin's — sharedContactGate.emailHoldsFor),
+ * the contact proven (ADR-0539) and the lodging match (lodgingMatch). Measured on prod 12-02: all 53 pass.
  * Anything else stays as it is (no approval is made here — the owner's Mehet is the only one).
  */
 export async function releaseAttachHolds(): Promise<{ released: number; kept: number }> {
@@ -959,8 +965,29 @@ export async function releaseAttachHolds(): Promise<{ released: number; kept: nu
     .execute();
   let released = 0;
   let kept = 0;
+  const leads = rows.length
+    ? await sql<{ id: string; name: string; city: string | null; lat: number | null; lng: number | null; email: string | null; website: string | null; country: string | null; area_country: string | null; ev: string | null; tried: string | null; blocked: boolean }>`
+        select l.id, l.name, l.raw->>'city' as city, l.lat, l.lng, l.raw->>'email' as email, l.raw->>'website' as website,
+               l.raw->>'country' as country,
+               (select sd.country from scrape_run sr join scraper_definition sd on sd.id = sr.scraper_definition_id where sr.id = l.scrape_run_id) as area_country,
+               l.raw->'contactEvidence'->>'email' as ev, l.raw->'contactEvidenceTried'->>'email' as tried,
+               (l.contact_block_at is not null) as blocked
+          from lead l where l.id in (${sql.join(rows.map((r) => r.lead_id))})`.execute(db)
+    : { rows: [] };
+  const leadOf = new Map(leads.rows.map((l) => [l.id, l]));
+  const ccOf = (l: { country: string | null; area_country: string | null }) => countryOf({ country: l.country }, l.area_country);
+  const mailHolds = await emailHoldsFor(
+    leads.rows.map((l) => ({ leadId: l.id, email: l.email, name: l.name, city: l.city, country: ccOf(l), lat: l.lat, lng: l.lng, website: l.website })),
+  );
+  const sendGateOk = async (leadId: string): Promise<boolean> => {
+    const l = leadOf.get(leadId);
+    if (!l || l.blocked || !l.email || mailHolds.has(leadId)) return false;
+    if (await isEmailSuppressed(l.email)) return false;
+    if (contactUnproven({ email: l.email, evidenceEmail: l.ev, triedEmail: l.tried }) && !isReservedTestMailbox(l.email)) return false;
+    return !lodgingMatchHold({ name: l.name, city: l.city, country: ccOf(l), lat: l.lat, lng: l.lng });
+  };
   for (const r of rows) {
-    if (!r.artifact_id) { kept++; continue; }
+    if (!r.artifact_id || !(await sendGateOk(r.lead_id))) { kept++; continue; }
     const alt = await secondPlanOf(r.lead_id, r.artifact_id);
     if (!alt || (await ownerApprovalBlock(r.artifact_id)) || (await ownerApprovalBlock(alt.id))) { kept++; continue; }
     const plans = await db.selectFrom("mock_artifact").select("inputs").where("id", "in", [r.artifact_id, alt.id]).execute();

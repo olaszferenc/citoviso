@@ -126,6 +126,11 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   const page = `<section><h2 data-cit-copy="features.title">Ami nálunk vár</h2></section><section><p class="t-eyebrow">Kiemelt</p>\n<h2>Ami nálunk vár</h2></section><section><h2>Ami  nálunk VÁR!</h2></section><h2>Árak</h2>`;
   const out = withUniqueSectionHeadings(page);
   check("a későbbi azonos szakaszcím a szakasz saját felcímét kapja (Anikó: „Ami nálunk vár” → „Kiemelt”), a felcím nem áll kétszer", /<h2>Kiemelt<\/h2>/.test(out) && !/t-eyebrow">Kiemelt/.test(out) && (out.match(/Ami nálunk vár/gi) ?? []).length === 1 && /<h2>Árak<\/h2>/.test(out));
+  {
+    // ADR-0546 ⑤ (12-02): the same statement in other words — the render gate's repeatsText — is a repeat too
+    const hr = withUniqueSectionHeadings(`<section><p class="t-eyebrow">O nama</p><h2>Što nudi apartman</h2></section><section><p class="t-eyebrow">Usluge</p><h2>Što nudimo</h2></section><h2>Lokacija</h2>`, ["Apartman Ivana", "Split"]);
+    check("más szavakkal ugyanaz a cím (a kapu repeatsText-je: „Što nudi apartman” ↔ „Što nudimo”) → a későbbi a felcímét kapja; a különböző címek maradnak", /<h2>Usluge<\/h2>/.test(hr) && !/Što nudimo/.test(hr) && /<h2>Lokacija<\/h2>/.test(hr));
+  }
   check("normalizált egyezés (kis/nagybetű, írásjel, szóköz)", headingKey("Ami  nálunk VÁR!") === headingKey("Ami nálunk vár"));
   check("a generátor a közös befejező lépésben futtatja (minden sablon)", /const noted = withUniqueSectionHeadings\(withLongWordBreak\(/.test(read("../src/engine/render.ts")));
   check("a kapu két azonos h2-t ismétlésnek vesz, modultól függetlenül", /két szakasz ugyanazzal a címmel/.test(read("../src/outreach/mockRenderGate.ts")) && /tag: el\.classList\.contains\("t-quote"\) \? "caption" : el\.tagName\.toLowerCase\(\)/.test(read("../src/outreach/mockRenderGate.ts")));

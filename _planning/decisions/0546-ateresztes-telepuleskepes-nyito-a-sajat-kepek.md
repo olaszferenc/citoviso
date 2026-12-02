@@ -11,5 +11,8 @@ JÓVÁHAGYÁSRA VÁR 356 sor → a lapon 38. Kumulált kiesés: fotó-kapu 134, 
 3. **Lánc-hiba újrapróbája:** a „lánc-utánpótlás: az újragenerálás hibára futott” / „mindkét terv …” sor generátor-verziónként (MOCK_HEROFIX_STAMP) egyszer visszakerül az újragenerálásba; az új hiba a jegyzetbe írja a bélyeget. Mérve: 70 sor 11-27 reggel óta állt (a Kapunyitás → Névből növő tartalék aznap délután jött).
 4. **Kevés saját kép marad:** ha a bukott képek kivétele a minimum alá vinné a saját képeket, a létra a településképes utat akkor is megnézi, ha nem a nyitókép bukott; ha a lap már mai településképpel nyit, a képek kimennek és a mért szám rögzül (nincs tartás). Mérve: 54 sor.
 
+5. **Ismétlődő szakaszcím (12-02, 2. csomag):** a generátor egyedi-cím lépése (`withUniqueSectionHeadings`) ugyanazt a tő-átfedést (`repeatsText`, a szállás- és településnév nélkül) is ismétlésnek veszi, amit a render-kapu; a későbbi cím a szakasz felcímét kapja, vagy lekerül. Mérve: ~30 sor (főleg HR „Što nudi apartman” ↔ „Što nudimo”) bukott a kapun minden újrapróba után.
+6. **A visszaengedett levél a MAI küldés-előtti kapukon is átmegy** (koordinátor 12-02): „ne keressük” jel, leiratkozott cím, e-mail-tartás (portál / hivatali / iker), kontakt-bizonyíték (ADR-0539), lodgingMatch. Ami ma nem menne át, marad. Mérve: 53/53 átmegy.
+
 ### Nem érintett
 Kontakt-kapu (cit74042cf5), render-kapu áteresztése / ítélet nélküli sorok (cit1d37b0be), hős-választó.

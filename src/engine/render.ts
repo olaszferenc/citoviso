@@ -909,19 +909,22 @@ function withoutRepeatedLines(recipe: Recipe, data: SiteData): { recipe: Recipe;
  * page, every template: the LATER <h2> whose text equals an earlier one takes its section's own label (the eyebrow
  * right above it, which then leaves — it would stand twice), or leaves the page when the section has none.
  */
-export function withUniqueSectionHeadings(html: string): string {
-  const seen = new Set<string>();
+export function withUniqueSectionHeadings(html: string, proper: readonly string[] = []): string {
+  const seen: string[] = [];
+  // the same statement in other words is a repeat too — the render gate's own rule (textOverlap.repeatsText; ADR-0546 ⑤,
+  // 12-02: ~30 HR rows held „Što nudi apartman” ↔ „Što nudimo” after every re-try, the pass compared the exact text only)
+  const taken = (key: string): boolean => seen.some((k) => k === key || repeatsText(k, key, proper));
   return html.replace(
     /(<p class="[^"]*eyebrow[^"]*"[^>]*>([\s\S]{1,80}?)<\/p>\s*)?<h2(\b[^>]*)>([\s\S]*?)<\/h2>/g,
     (m, eyebrowBlock: string | undefined, eyebrowText: string | undefined, attrs: string, inner: string) => {
       const key = headingKey(inner);
-      if (!key || !seen.has(key)) {
-        if (key) seen.add(key);
+      if (!key || !taken(key)) {
+        if (key) seen.push(key);
         return m;
       }
       const label = eyebrowText ? headingKey(eyebrowText) : "";
-      if (label && !seen.has(label)) {
-        seen.add(label);
+      if (label && !taken(label)) {
+        seen.push(label);
         return `<h2${attrs}>${eyebrowText!.trim()}</h2>`;
       }
       return eyebrowBlock ?? "";
@@ -1176,7 +1179,7 @@ export function renderSite(
     // sample pictures and the town photo the mock showed stay on the trial / live page too, with
     // the same sample note and licence credit, until the owner's own photos replace them.
     // ADR-0500 ⑨: two sections never carry one heading (every template, on the final page)
-    const noted = withUniqueSectionHeadings(withLongWordBreak(localizedGeneratedAlts(phase === "mock" ? withMockNotes(stripTenantLegalLinks(out), data) : withMockNotes(out, data), data)));
+    const noted = withUniqueSectionHeadings(withLongWordBreak(localizedGeneratedAlts(phase === "mock" ? withMockNotes(stripTenantLegalLinks(out), data) : withMockNotes(out, data), data)), [data.name, data.place?.city ?? ""].filter(Boolean));
     // ORSZÁG-RÉTEG 3/6: a Cyrillic/Greek page gets fonts that carry its script (fontScripts.ts);
     // a Latin-script page — the Hungarian mock — is returned untouched.
     return localizeFonts(noted, data.lang);

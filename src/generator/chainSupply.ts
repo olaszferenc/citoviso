@@ -75,6 +75,9 @@ export function boxHasRoom(): boolean {
 const WAITING_SQL = sql<boolean>`(d.status in ('queued', 'held') and (d.status = 'queued' or d.note in (${sql.join([...CHAIN_WAIT_NOTES])})
   or d.note like ${`${QA_HOLD_PREFIX}%`} or d.note like ${`${GATE_HOLD_PREFIX}%`}))`;
 
+/** The generator's repeat-aware heading pass (render.withUniqueSectionHeadings, ADR-0546 ⑤): a plan marked with it was rendered with it. */
+export const HEADING_RULE_STAMP = "2026-12-02-heading-repeat";
+
 interface GateRetry {
   readonly n: number;
   readonly step: "photos" | "template" | "town";
@@ -456,6 +459,15 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
     accentTried: Boolean(sdNow?.heroAccentTone),
   });
   const codes = [...new Set(gate.findings.map((f) => f.code))];
+  // ADR-0546 ⑤ (12-02): a „repeat” finding on a plan rendered before the generator's repeat-aware heading pass is
+  // re-rendered ONCE with it (same words, same photos) before any other way — measured on prod: 20 of 40 held repeat rows
+  // lose the repeat this way. The mark keeps it to one render per plan.
+  if (codes.includes("repeat") && (plan.inputs as { headingRule?: string } | null)?.headingRule !== HEADING_RULE_STAMP) {
+    const inputs = { ...structuredClone((plan.inputs ?? {}) as Record<string, unknown>), headingRule: HEADING_RULE_STAMP };
+    await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup") });
+    await db.updateTable("outreach_dispatch").set({ status: "held", note: QA_WAIT_NOTE }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
+    return "újrarenderelve az ismétlés-tudatos címlépéssel";
+  }
   let step = plan5;
   if (step.step === "photos") {
     // A lead with its own photos must keep the country's minimum on the page, else the photo rule holds it forever.
