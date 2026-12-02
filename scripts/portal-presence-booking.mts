@@ -1,5 +1,5 @@
 /**
- * BOOKING-JELENLÉT A NYILVÁNOS OLDALTÉRKÉPBŐL — minden leadre, $0 (ADR-XXXX, brief booking-port-l-20261202).
+ * BOOKING-JELENLÉT A NYILVÁNOS OLDALTÉRKÉPBŐL — minden leadre, $0 (ADR-0538, brief booking-port-l-20261202).
  *
  * MIÉRT: a hideg levél ugyanaz a Bookingon/Szállás.hu-n élő szállásadónak és annak, akinek nincs online
  * csatornája; a portálos félelme más („miért váltsam le, ami működik?”). A portál-jelenlétet eddig csak

@@ -1,4 +1,4 @@
-## ADR-XXXX — Portál-jelenlét minden leadre: Booking-oldaltérkép ($0) és országonkénti helyi-portál rangsor
+## ADR-0538 — Portál-jelenlét minden leadre: Booking-oldaltérkép ($0) és országonkénti helyi-portál rangsor
 
 - **Dátum:** 2026-12-02
 - **Státusz:** elfogadva (tulaj 2026-12-02: „Az egyessel kezdjük… mehet a folyamat”; session `citbc5ac2c7`, brief `booking-port-l-20261202-100953.md`) · **Élesítés:** NINCS (élesi `--go` csak külön tulaj-engedéllyel)

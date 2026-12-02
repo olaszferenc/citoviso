@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-portal-jelenlet-booking-oldalterkep-orszag-portal-rangsor.md) — Portál-jelenlét minden leadre: Booking-oldaltérkép ($0) és országonkénti helyi-portál rangsor
+- [ADR-0538](decisions/0538-portal-jelenlet-minden-leadre-booking.md) — Portál-jelenlét minden leadre: Booking-oldaltérkép ($0) és országonkénti helyi-portál rangsor
 - [ADR-0537](decisions/0537-hibas-jeloles-a-jovahagyo-lapon-a-tulaj-jelol-a.md) — „Hibás” jelölés a jóváhagyó lapon: a tulaj jelöl, a javító általános szabályt ír, a lead újratervezve visszajön
 - [ADR-0536](decisions/0536-a-telepules-postafiokja-ingyenes-levelezon-es-a.md) — A település postafiókja ingyenes levelezőn és a település honlapján szereplő cím sem szállás-kontakt
 - [ADR-0535](decisions/0535-hivatali-e-mail-cim-nem-szallas-kontakt-a.md) — Hivatali e-mail-cím nem szállás-kontakt; a puszta településnév és a pontjától messze eső város nem szállás-egyezés

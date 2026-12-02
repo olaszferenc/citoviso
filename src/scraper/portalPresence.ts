@@ -1,4 +1,4 @@
-// PORTAL PRESENCE — "is this lodging listed on a big portal?" (ADR-XXXX, brief booking-port-l-20261202).
+// PORTAL PRESENCE — "is this lodging listed on a big portal?" (ADR-0538, brief booking-port-l-20261202).
 //
 // WHY: the cold letter is the same for a lodging that lives off Booking/Szállás.hu/Airbnb and for
 // one that has no online channel at all, although the first one's fear is different ("why would I

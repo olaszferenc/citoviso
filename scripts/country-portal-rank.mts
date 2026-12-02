@@ -1,5 +1,5 @@
 /**
- * ORSZÁG-INDÍTÁS: MELYIK A LEGHASZNÁLATOSABB HELYI PORTÁL? (ADR-XXXX, tulaj 2026-12-02: „ha egy új országot
+ * ORSZÁG-INDÍTÁS: MELYIK A LEGHASZNÁLATOSABB HELYI PORTÁL? (ADR-0538, tulaj 2026-12-02: „ha egy új országot
  * indítunk, meg tudjuk határozni, melyek az adott országban leghasználatosabb portálok a nemzetköziken kívül”)
  *
  * MIÉRT: a portál-jelenlét (melyik szállás él portálról) a megkeresés új vetülete; a nagy nemzetközi

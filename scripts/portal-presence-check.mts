@@ -1,4 +1,4 @@
-// portal-presence-check — a portál-jelenlét tiszta logikája (ADR-XXXX): a Booking-oldaltérkép párosítója
+// portal-presence-check — a portál-jelenlét tiszta logikája (ADR-0538): a Booking-oldaltérkép párosítója
 // és a tárolt jelek egységes olvasása. DB és hálózat nélkül, < 1 s.
 //
 // Amit állít (mind mért hibaosztály a 2026-12-02-i mérésből):
