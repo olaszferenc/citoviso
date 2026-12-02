@@ -633,6 +633,7 @@
  "{sum}, azonnal visszautalva": "{sum}, refunded immediately",
  "{szazalek}% kedvezménnyel": "with {szazalek}% off",
  "{t}": "{t}",
+ "{t} a lapon": "{t} on the page",
  "{t} ára nincs mérve": "{t} price not available",
  "{t} csomag": "{t} package",
  "{t} hozzáadva — kérdezd le az árát, mielőtt kínálod.": "{t} added — check its price before offering it.",
