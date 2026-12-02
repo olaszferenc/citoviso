@@ -52,9 +52,23 @@ export interface ContactEvidence {
 /**
  * The name-bearing-mailbox rule's version. Evidence of kind named_mailbox judged by an older one is
  * judged again by the runner (and taken back when it no longer holds): 1 = the name alone (12-02 B),
- * 2 = everyday words never alone, two name words or one with the town, the provider's country.
+ * 2 = everyday words never alone, two name words or one with the town, the provider's country;
+ * 3 = (coordinator 2026-12-02 evening: 175 of 252 waiting leads were held, the owner had nothing to approve)
+ *     ONE distinctive word of the name is enough too — not an everyday word, not a lodging/room-type word,
+ *     4 letters or more, not a bare given name (lexicon `givenNames` + `chainKontaktGivenNames`).
+ * A lead held by an older version (raw.contactEvidenceTried.rule) is looked at again by the runner as well.
  */
-export const NAMED_MAILBOX_RULE = 2;
+export const NAMED_MAILBOX_RULE = 3;
+
+let givenCache: Set<string> | null = null;
+/** Given names, every country's (a bare first name in a mailbox is anyone's: ljubica@, laurabanyasz95@). */
+function givenNameSet(): Set<string> {
+  if (givenCache) return givenCache;
+  const s = new Set<string>();
+  for (const l of allCountryLexicons()) for (const k of ["givenNames", "chainKontaktGivenNames"]) for (const w of lexList(l.iso2, k)) s.add(placeKey(w));
+  givenCache = s;
+  return s;
+}
 
 export interface PortalProfileLike {
   readonly url?: string;
@@ -363,7 +377,15 @@ export function namedMailboxEvidence(lead: EvidenceLead, at: string): ContactEvi
   // lead's town: a single bare first name or everyday word is anyone's (ljubica@ — coordinator 2026-12-02).
   const text = free ? e.slice(0, i) : `${e.slice(0, i)} ${label}`;
   const n = nameWordsIn(text, lead.name, lead.city);
-  if (n < 2 && !(n >= 1 && namesTheTown(text, lead.city))) return null;
+  // One distinctive word (not everyday, not a lodging word, 4+ letters, not a bare given name) is enough
+  // on its own (rule 3); otherwise two words of the name (its lodging word counts: pimpovendeghaz@), or
+  // one beside the lead's town.
+  const t = placeKey(text);
+  const given = givenNameSet();
+  const distinct = distinctiveNameWords(lead.name, lead.city).filter(
+    (w) => !given.has(w) && (t.includes(w) || (w.length >= 6 && w.endsWith("i") && t.includes(w.slice(0, -1)))),
+  );
+  if (!distinct.length && n < 2 && !(n >= 1 && namesTheTown(text, lead.city))) return null;
   if (foreignMailboxReason(e, { name: lead.name, city: lead.city ?? null, country: lead.country ?? null, lat: lead.lat ?? null, lng: lead.lng ?? null, website: lead.website ?? null })) return null;
   return { email: e, kind: "named_mailbox", at, rule: NAMED_MAILBOX_RULE };
 }

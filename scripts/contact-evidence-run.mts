@@ -46,11 +46,17 @@ const SEARCHES = Number(process.env.CONTACT_EVIDENCE_SEARCHES ?? 4);
 /** Pass 1's time budget: the unit's TimeoutStartSec is 900 s, pass 2 needs the rest. */
 const BACKFILL_SECS = Number(process.env.CONTACT_EVIDENCE_BACKFILL_SECS ?? 600);
 
-/** The stored evidence is a name-bearing mailbox judged by an older rule (SQL, on alias `a`). */
+/**
+ * Judged by an older name-bearing-mailbox rule (SQL, on alias `a`): a stored named_mailbox evidence (it may no
+ * longer hold), or a look without evidence (it may hold now — rule 3 loosened rule 2, which had taken back 135).
+ */
 const staleNamed = (a: string) =>
-  sql`(coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind', '') = 'named_mailbox'
-       and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'rule')::int, 1) < ${NAMED_MAILBOX_RULE}
-       and ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email')))`;
+  sql`((coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind', '') = 'named_mailbox'
+        and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'rule')::int, 1) < ${NAMED_MAILBOX_RULE}
+        and ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email')))
+    or (coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email', '') <> lower(btrim(${sql.ref(`${a}.raw`)}->>'email'))
+        and ${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email'))
+        and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'rule')::int, 1) < ${NAMED_MAILBOX_RULE}))`;
 
 interface Row {
   id: string;
@@ -132,7 +138,7 @@ async function main(): Promise<void> {
           .execute();
       });
     } else {
-      const t = { email, at: new Date().toISOString(), searched: searched || searchedBefore };
+      const t = { email, at: new Date().toISOString(), searched: searched || searchedBefore, rule: NAMED_MAILBOX_RULE };
       const old = r.raw.contactEvidence as { email?: string; kind?: string } | undefined;
       const takeBack = !!old && normEmail(old.email) === email;
       await db.transaction().execute(async (trx) => {

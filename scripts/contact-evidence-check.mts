@@ -31,7 +31,7 @@
 //   · namedMailboxEvidence without the free-provider / lodging-domain test → bfnp.hu red;
 //   · namedMailboxEvidence without foreignMailboxReason → Klára red;
 //   · distinctiveNameWords without the nameCommonWords filter → mariasplace2@ / villasweetdreams5@ red;
-//   · namedMailboxEvidence without the two-words-or-town test → ljubica@ / galamb1970@ red;
+//   · namedMailboxEvidence without the two-words-or-town test → ljubica@ / laurabanyasz95@ red;
 //   · namedMailboxEvidence without the provider-country test → ivanamarija@freemail.hu red;
 //   · isStreetName not read by namesTheLodging → „Dákó utca” red;
 //   · isBotWallUrl → false → every 4d line red.
@@ -169,7 +169,11 @@ if (nb("Szilva Kert Vendégház", "info@szilvakertvendeghaz.hu", "Pécs") !== "n
 if (nb("Kistó Panzió", "kistopanzio.orfu@gmail.com", "Orfű") !== "named_mailbox") fails.push("egy névszó a településsel (kistopanzio.orfu@) nem elég");
 // One own word with no town: a first name or an everyday word is anyone's (coordinator 2026-12-02).
 if (nb("Apartmani Ljubica", "ljubica@gmail.com", "Baćina", "HR")) fails.push("egyetlen keresztnév (ljubica@) elég lett");
-if (nb("Galamb Vendégház", "galamb1970@gmail.com", "Vonyarcvashegy")) fails.push("egyetlen köznév (galamb1970@) település nélkül elég lett");
+// Rule 3: ONE distinctive word is enough (not everyday, not a lodging word, 4+ letters, not a bare given name).
+if (nb("Galamb Vendégház", "galamb1970@gmail.com", "Vonyarcvashegy") !== "named_mailbox") fails.push("egy megkülönböztető névszó (galamb1970@) nem elég");
+if (nb("Laura apartman", "laurabanyasz95@gmail.com", "Balatonmáriafürdő")) fails.push("csupasz keresztnév (laurabanyasz95@) elég lett");
+if (nb("Bella Apartman", "bellapizzahb@gmail.com", "Szeged")) fails.push("csupasz keresztnév (bellapizzahb@) elég lett");
+if (nb("Viola Apartman", "viola.apartman@gmail.com", "Siófok") !== "named_mailbox") fails.push("keresztnév + a név szállásszava (viola.apartman@) nem elég");
 if (nb("Pimpó Vendégház", "pimpovendeghaz@gmail.com", "Baj") !== "named_mailbox") fails.push("a teljes név (pimpovendeghaz@: név + a neve szállásszava) nem elég");
 // Another country's free provider (freemail.hu on a Croatian lodging) is not the lodging's.
 if (nb("Kuća Ivana Marija", "ivanamarija@freemail.hu", "Zadar", "HR")) fails.push("más ország ingyenes levelezője (freemail.hu egy horvát szálláson) elég lett");
@@ -239,6 +243,8 @@ const pass1 = runner.slice(runner.indexOf("// Pass 1: never looked at"), runner.
 if (!/contactEvidenceTried'->>'email', ''\) <> lower/.test(pass1) || /limit \$\{/.test(pass1)) fails.push("a futtató első köre nem az összes még nem nézett lead (backfill)");
 // A name-bearing mailbox judged by an older rule is judged again, and taken back when it no longer holds.
 if (!/staleNamed\('w'\)/.test(pass1) || !/raw - 'contactEvidence'/.test(runner)) fails.push("a futtató nem értékeli újra (és nem vonja vissza) a régi szabállyal mentett névviselő bizonyítékot");
+// …and a look without evidence by an older rule is looked at again (rule 3 loosened rule 2): the look carries its rule.
+if (!/contactEvidenceTried'->>'rule'/.test(runner) || !/rule: NAMED_MAILBOX_RULE \}/.test(runner)) fails.push("a régebbi szabállyal sikertelenül megnézett leadet a futtató nem nézi újra");
 if (namedMailboxEvidence({ name: "Pimpó Vendégház", email: "pimpovendeghaz@gmail.com", city: "Baj", country: "HU" }, now.toISOString())?.rule !== NAMED_MAILBOX_RULE) fails.push("a névviselő bizonyíték nem viseli a szabály változatát");
 if (!/"citoviso-contact-evidence\.timer": \{ "target": "prod" \}/.test(src("deploy/systemd/targets.json"))) fails.push("az időzítő nincs élesre jelölve (targets.json)");
 if (!/scripts\/contact-evidence-run\.mts/.test(src("deploy/systemd/citoviso-contact-evidence.service"))) fails.push("az egység nem a futtatót indítja");
