@@ -67,6 +67,10 @@ export interface LeadContactInput {
   readonly emails?: readonly string[];
   /** The lead's name — a hostel a town runs keeps its own mailbox on the town's domain. */
   readonly name?: string;
+  /** The lead's place — a town-named free mailbox of its own village is the town's (publicBodyMailbox ④). */
+  readonly city?: string | null;
+  readonly lat?: number | null;
+  readonly lng?: number | null;
 }
 
 export interface LeadContactVerdict {
@@ -117,7 +121,13 @@ export function checkLeadContact(input: LeadContactInput): LeadContactVerdict {
     // A mailbox that is not the lodging's — a portal's, a tourist office's, a role desk's
     // (foreignMailbox.ts, owner 2026-11-29). No lodging answers there, so it is never stored.
     for (const addr of v.emails) {
-      const why = foreignMailboxReason(addr, { name: input.name });
+      const why = foreignMailboxReason(addr, {
+        name: input.name,
+        city: input.city,
+        country: input.country,
+        lat: input.lat,
+        lng: input.lng,
+      });
       if (why) problems.push(`Nem menthető: ${why}. Keresd meg a szállás saját e-mail-címét, vagy hagyd üresen.`);
     }
     emails = v.emails;

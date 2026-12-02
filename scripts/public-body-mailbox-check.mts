@@ -25,12 +25,19 @@
 //      and the cold sender (sendOutreachMail) read lodgingMatchHold; the send gate and the curator save
 //      pass the lead's name.
 //
+//   8. (second report, 2026-12-02) the town's mailbox at a free provider — the town's name ± office
+//      abbreviation ± postcode, on the lead's own place (igarphiv@, nemesbuk8371@, varvolgy@) — refused;
+//      first names / far namesakes / a year or counter / a lodging's own address kept; the address the
+//      town's own website publishes (townOfficeMailboxes/<cc>.json) refused, its data file present.
 // Mutation-verified (2026-12-02), each RED, restored → GREEN:
 //   · publicBodyMailboxReason call removed from foreignMailbox.ts → ① red;
 //   · the lodging-word exemption removed (namesLodging → false) → ② hostel controls red;
 //   · settlementOfDomain returning null → titkarsag@harkany.hu / info@baskavoda.hr red;
 //   · the lodgingMatchHold filter removed from approvalQueue.ts → wiring red;
 //   · CITY_PIN_MAX_KM raised to 400 → Aggtelek red.
+//   (second report) · the town-website lookup (⑤) off → ⑤ red; the free-mailbox rule (④) off → igarphiv/varvolgy
+//   red; the own-place condition dropped → kokeny1949@ red; the postcode condition dropped → harkany11@ red;
+//   the -i stem of the lead's name dropped → kakasvar@ („Kakasvári Vendégház”) red.
 
 import { readFileSync } from "node:fs";
 import { allCountryLexicons, lexList, lexString } from "../src/countryLexicon.js";
@@ -137,6 +144,61 @@ if (cityFarFromPin({ name: "x", city: "Korčula", country: "HR", lat: 42.952, ln
 if (cityFarFromPin({ name: "x", city: "Nincsilyenfalva", country: "HU", lat: 47, lng: 19 })) fails.push("ismeretlen várost ítélt meg");
 if (lodgingMatchHold({ name: "Hotel Visegrád", city: "Visegrád", country: "HU", lat: 47.785, lng: 18.97 })) fails.push("Hotel Visegrád a saját városában tartva");
 
+// 8. The town's mailbox at a free provider (coordinator 2026-12-02, second report; measured prod values).
+type Place = { name: string; city: string; country: string; lat?: number; lng?: number };
+const FREE_OFFICE: readonly (readonly [string, Place])[] = [
+  ["igarphiv@gmail.com", { name: "little forest", city: "Igar", country: "HU" }],
+  ["nemesbuk8371@gmail.com", { name: "The Bird of Happiness", city: "Nemesbük", country: "HU" }],
+  ["varvolgy@t-online.hu", { name: "Várvölgy Házikó", city: "Várvölgy", country: "HU" }],
+  ["csehionk@gmail.com", { name: "Egercsehi Üdülő", city: "Fonyód", country: "HU" }],
+  ["phbenk@gmail.com", { name: "Huncut Kúria", city: "Benk", country: "HU" }],
+  ["ecsed.ph@gmail.com", { name: "Ecséd Orgona utca 21", city: "Ecséd", country: "HU" }],
+  ["verpeletonk@t-online.hu", { name: "Mosoly Ildi", city: "Verpelét", country: "HU" }],
+  ["komarna@net.hr", { name: "Apartmani Galeb", city: "Komarna", country: "HR" }],
+  ["opcinatucepi@gmail.com", { name: "Apartmani Ivo", city: "Makarska", country: "HR" }],
+  // City misspelt, the pin in the village (OWN_PLACE_KM).
+  ["nemesbuk8371@gmail.com", { name: "The Bird of Happiness", city: "Keszthely", country: "HU", lat: 46.8095, lng: 17.1606 }],
+];
+const FREE_PERSON: readonly (readonly [string, Place])[] = [
+  ["davor1304@gmail.com", { name: "Apartmani Maršić", city: "Gradac", country: "HR" }],
+  ["kokeny1949@gmail.com", { name: "Fehér Hintó", city: "Miskolc", country: "HU" }],
+  ["egyed66@gmail.com", { name: "Egyed Apartman", city: "Mindszentkálla", country: "HU" }],
+  ["harkany11@gmail.com", { name: "Attila Apartman", city: "Harkány", country: "HU" }],
+  ["velaluka07@gmail.com", { name: "Apartment Vjeka", city: "Vela Luka", country: "HR" }],
+  ["zamardipanzio@gmail.com", { name: "Krisztina vendégház", city: "Zamárdi", country: "HU" }],
+  ["negyfenyopanzio@gmail.com", { name: "Négyfenyő Panzió", city: "Nagyvisnyó", country: "HU" }],
+  // A town name at the lead's OWN domain is not a free mailbox.
+  ["varvolgy@varvolgyhaziko.hu", { name: "Várvölgy Házikó", city: "Várvölgy", country: "HU" }],
+  // Listed on the village's website, but the lodging's own (measured: sent to it, prod 557a9d6b).
+  ["kakasvar@gmail.com", { name: "Kakasvári Vendégház", city: "Gömörszőlős", country: "HU" }],
+];
+for (const [e, lead] of FREE_OFFICE) if (!foreignMailboxReason(e, lead)) fails.push(`ingyenes hivatali cím nem lett kizárva: ${e} („${lead.name}”, ${lead.city})`);
+for (const [e, lead] of FREE_PERSON) {
+  const why = foreignMailboxReason(e, lead);
+  if (why) fails.push(`magánszemély / szállás címe hivatalinak jelölve: ${e} („${lead.name}”, ${lead.city}) — ${why}`);
+}
+if (foreignMailboxReason("varvolgy@t-online.hu", { name: "Várvölgy Házikó", city: "Budapest", country: "HU" })) {
+  fails.push("távoli lead a falu nevére szóló gmail-címmel (rövidítés nélkül) hivatalinak számított");
+}
+const savedFree = checkLeadContact({ emails: ["varvolgy@t-online.hu"], name: "Várvölgy Házikó", city: "Várvölgy" });
+if (savedFree.ok) fails.push("a kurátori mentés elfogadta a varvolgy@t-online.hu címet a várvölgyi leadre");
+// ⑤ The address the town's own website publishes (data file per country).
+for (const l of allCountryLexicons()) {
+  const f = `${ROOT}src/countryLexicon/townOfficeMailboxes/${l.iso2.toLowerCase()}.json`;
+  let data: { iso2: string; mailboxes: Record<string, string> } | null = null;
+  try {
+    data = JSON.parse(readFileSync(f, "utf8"));
+  } catch {
+    fails.push(`${l.iso2}: nincs a települések honlapjáról gyűjtött címlista (${f.slice(ROOT.length)})`);
+    continue;
+  }
+  const entries = Object.entries(data!.mailboxes);
+  if (entries.length < 100) fails.push(`${l.iso2}: a települési címlista gyanúsan rövid (${entries.length})`);
+  const free = entries.find(([e]) => /@gmail\./.test(e) && !foreignMailboxReason(e.replace(/@.*/, "@example-town-not-listed.hu")));
+  if (free && !foreignMailboxReason(free[0], { name: "Vendégház" })) fails.push(`${l.iso2}: a település honlapján szereplő ${free[0]} nem lett kizárva`);
+}
+if (foreignMailboxReason("kissmariavendeghaz@gmail.com", { name: "Kiss Mária Vendégház" })) fails.push("egy szállás gmail-címe hivatalinak számított");
+
 // 6. Every country lexicon has its data.
 for (const l of allCountryLexicons()) {
   if (!hasGazetteer(l.iso2)) fails.push(`${l.iso2}: nincs településlista (src/countryLexicon/settlements/${l.iso2.toLowerCase()}.json)`);
@@ -154,8 +216,15 @@ const send = src("src/outreach/sendBatch.ts");
 const sBody = send.slice(send.indexOf("export async function sendOutreachMail"));
 if (!/lodgingMatchHold\(\{/.test(sBody.slice(0, 12000))) fails.push("a hideg küldés (sendOutreachMail) nem olvassa a szállás-egyezés kaput");
 const gate = src("src/outreach/sharedContactGate.ts");
-if (!/foreignMailboxReason\(value, \{ name: self\?\.name \}\)/.test(gate)) fails.push("a küldés-kapu nem adja át a lead nevét");
-if (!/foreignMailboxReason\(addr, \{ name: input\.name \}\)/.test(src("src/console/leadContactRules.ts"))) fails.push("a kurátori mentés nem adja át a lead nevét");
+if (!/foreignMailboxReason\(value, self \?\? undefined\)/.test(gate) || !/raw->>'city'`\.as\("city"\)/.test(gate)) {
+  fails.push("a küldés-kapu nem adja át a lead nevét és helyét");
+}
+if (!/foreignMailboxReason\(k, l\)/.test(gate)) fails.push("a jóváhagyó lap e-mail-kapuja (emailHoldsFor) nem adja át a lead helyét");
+const holdsCall = qBody.slice(qBody.indexOf("await emailHoldsFor("), qBody.indexOf("await emailHoldsFor(") + 400);
+if (!/city: r\.city,/.test(holdsCall) || !/lat: r\.lat,/.test(holdsCall)) fails.push("a jóváhagyó lap nem adja át a lead helyét az e-mail-kapunak");
+const rules = src("src/console/leadContactRules.ts");
+if (!/foreignMailboxReason\(addr, \{\s*name: input\.name,\s*city: input\.city,/.test(rules)) fails.push("a kurátori mentés nem adja át a lead nevét és helyét");
+if (!/city: \(row\.raw as \{ city\?: string \| null \} \| null\)\?\.city/.test(src("src/console/data.ts"))) fails.push("a kurátori mentés (saveLeadEdits) nem adja át a lead városát");
 
 if (fails.length) {
   console.error(`[public-body-mailbox-check] PIROS (${fails.length}):\n  · ${fails.join("\n  · ")}`);

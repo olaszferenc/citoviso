@@ -964,7 +964,7 @@ export async function saveLeadEdits(
   edits: LeadEdits,
   now: Date,
 ): Promise<{ readonly ok: true } | { readonly ok: false; readonly problems: readonly string[] }> {
-  const row = await db.selectFrom("lead").select(["raw", "name"]).where("id", "=", id).executeTakeFirst();
+  const row = await db.selectFrom("lead").select(["raw", "name", "lat", "lng"]).where("id", "=", id).executeTakeFirst();
   if (!row) throw new Error(`no lead ${id}`);
   // The lead's name (as it will be stored) lets a hostel a town runs keep its own mailbox on the
   // town's domain (publicBodyMailbox.ts); the town clerk's mailbox is refused either way.
@@ -973,6 +973,10 @@ export async function saveLeadEdits(
     country: edits.country,
     emails: edits.emails,
     name: edits.name?.trim() || row.name,
+    // The lead's place: a town-named free mailbox of its own village is the town's (publicBodyMailbox ④).
+    city: (row.raw as { city?: string | null } | null)?.city ?? null,
+    lat: row.lat,
+    lng: row.lng,
   });
   if (!verdict.ok) return { ok: false, problems: verdict.problems };
   const raw = { ...((row.raw ?? {}) as Record<string, unknown>) };

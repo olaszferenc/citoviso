@@ -20,10 +20,40 @@
 //     the lead's own name (deakkuria@kehidakustany.hu for „Deák-kúria”). A town CAN run a hostel
 //     (the 2026-11-29 reason this was left out of foreignMailbox.ts): then the hostel's own mailbox
 //     is its contact, the town clerk's is not.
+//   ④ (coordinator 2026-12-02, second report: igarphiv@gmail.com, nemesbuk8371@gmail.com,
+//     varvolgy@t-online.hu on lodging leads, typed in by a curator) the town's mailbox at a FREE or ISP
+//     provider (gmail, freemail, t-online, net.hr … — the countries' `freemailLabels`): the local part
+//     is a settlement's name and nothing else but
+//       · an office abbreviation (lexicon `publicBodyMailAbbrevs`: phiv, pmh, onk, ph …; opcina, opc …)
+//         → the office's, wherever the lead is (csehionk@, phbenk@, ecsed.ph@);
+//       · a postcode (the country's `chainPostcodeRegex`) or nothing → the office's when that town is
+//         the lead's OWN place (its city, or its pin within OWN_PLACE_KM) — nemesbuk8371@ on a lead in
+//         Nemesbük, varvolgy@ in Várvölgy; a namesake far away is a person (davor1304@, kokeny1949@,
+//         egyed66@ — measured: every "far" hit without an abbreviation was a first name or surname).
+//     A town-named private mailbox of a real guesthouse is held with them: doubtful = not mailed.
+//   ⑤ the address is published on a settlement's OWN website — home or contact page (data file
+//     src/countryLexicon/townOfficeMailboxes/<iso2>.json, scripts/town-office-mailboxes-build.mts) —
+//     unless it names a lodging (as ③): igarphiv@gmail.com stands on igar.hu beside hivatal@igar.hu.
 // This supersedes the 2026-11-29 exemption of `onkormanyzat@…` (foreign-mailbox-check fixture
 // onkormanyzat@fuzer.hu): that is the office's mailbox, ① above.
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { allCountryLexicons, foldWord, lexList, lexString } from "../countryLexicon.js";
-import { placeKey, settlementByKey } from "./settlementGazetteer.js";
+import { FREEMAIL } from "./contactLedger.js";
+import { nearestKm, placeKey, settlementByKey, type Settlement } from "./settlementGazetteer.js";
+
+/** ④ The town is the lead's own place when its pin lies this close (a city typo, a hamlet's pin). */
+export const OWN_PLACE_KM = 10;
+
+/** What the rules know of the lead the address belongs to — every field optional. */
+export interface MailboxLead {
+  readonly name?: string | null;
+  readonly city?: string | null;
+  readonly country?: string | null;
+  readonly lat?: number | null;
+  readonly lng?: number | null;
+}
 
 /** State bodies everywhere: *.gov and *.gov.<cc>. */
 const GOV_DOMAIN_RE = /(^|\.)gov(\.[a-z]{2})?$/;
@@ -34,7 +64,15 @@ interface Patterns {
   readonly lodgingWords: readonly string[];
   /** ccTLD → ISO-2 of the countries that have a lexicon. */
   readonly tldCountry: ReadonlyMap<string, string>;
+  /** ④ office abbreviations (folded), longest first. */
+  readonly abbrevs: readonly string[];
+  /** ④ a whole digit run that is a postcode of that country. */
+  readonly postcode: ReadonlyMap<string, RegExp>;
+  /** ⑤ address → the settlement whose own website publishes it. */
+  readonly townSiteMail: ReadonlyMap<string, string>;
 }
+
+const TOWN_MAIL_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "countryLexicon", "townOfficeMailboxes");
 
 let patterns: Patterns | null = null;
 function compiled(): Patterns {
@@ -43,7 +81,19 @@ function compiled(): Patterns {
   const domain: RegExp[] = [];
   const words = new Set<string>();
   const tldCountry = new Map<string, string>();
+  const abbrevs = new Set<string>();
+  const postcode = new Map<string, RegExp>();
+  const townSiteMail = new Map<string, string>();
   for (const l of allCountryLexicons()) {
+    for (const a of lexList(l.iso2, "publicBodyMailAbbrevs")) abbrevs.add(placeKey(a));
+    const pc = lexString(l.iso2, "chainPostcodeRegex");
+    if (pc) postcode.set(l.iso2, new RegExp(`^(?:${pc})$`));
+    const file = join(TOWN_MAIL_DIR, `${l.iso2.toLowerCase()}.json`);
+    if (existsSync(file)) {
+      const raw = JSON.parse(readFileSync(file, "utf8")) as { iso2: string; mailboxes: Record<string, string> };
+      if (raw.iso2 !== l.iso2) throw new Error(`[publicBodyMailbox] ${file}: iso2 "${raw.iso2}" ≠ ${l.iso2}`);
+      for (const [e, town] of Object.entries(raw.mailboxes)) if (!townSiteMail.has(e)) townSiteMail.set(e, town);
+    }
     const lr = lexString(l.iso2, "publicBodyMailLocalRegex");
     const dr = lexString(l.iso2, "publicBodyMailDomainRegex");
     if (lr) local.push(new RegExp(lr, "i"));
@@ -51,7 +101,15 @@ function compiled(): Patterns {
     for (const w of lexList(l.iso2, "lodgingMailboxWords")) words.add(foldWord(w));
     tldCountry.set(l.iso2.toLowerCase(), l.iso2);
   }
-  patterns = { local, domain, lodgingWords: [...words], tldCountry };
+  patterns = {
+    local,
+    domain,
+    lodgingWords: [...words],
+    tldCountry,
+    abbrevs: [...abbrevs].filter(Boolean).sort((a, b) => b.length - a.length),
+    postcode,
+    townSiteMail,
+  };
   return patterns;
 }
 
@@ -74,21 +132,70 @@ function namesLodging(localPart: string, leadName: string | null | undefined, do
   if (!leadName) return false;
   // A word of the lead's name that is not the town itself ("Meggyes Vendégház" ← meggyes@nyirmeggyes.hu
   // is the village's mailbox, not the house's).
-  const words = foldWord(leadName).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !domainKey.includes(w));
+  // A place-adjective counts by its stem too: „Kakasvári Vendégház” ← kakasvar@ (the -i of the name).
+  const words = foldWord(leadName)
+    .split(/[^a-z0-9]+/)
+    .flatMap((w) => (w.length >= 6 && w.endsWith("i") ? [w, w.slice(0, -1)] : [w]))
+    .filter((w) => w.length >= 4 && !domainKey.includes(w));
   if (words.some((w) => lp.includes(w))) return true;
   // A two-word name written together: „Deák-kúria” → deakkuria@.
   const joined = placeKey(leadName);
   return joined.length >= 6 && !domainKey.includes(joined) && lp.includes(joined);
 }
 
+/** The countries whose gazetteer a town word is looked up in: the lead's first, then every one. */
+function townCountries(lead: MailboxLead | undefined): string[] {
+  const all = allCountryLexicons().map((l) => l.iso2);
+  const own = (lead?.country ?? "").trim().toUpperCase();
+  return all.includes(own) ? [own, ...all.filter((c) => c !== own)] : all;
+}
+
+/**
+ * ④ The settlement a free-provider local part is made of — its name, ± an office abbreviation at
+ * either end, ± a postcode — or null. `abbrev`: an office abbreviation was part of it.
+ */
+export function townOfLocalPart(
+  localPart: string,
+  lead?: MailboxLead,
+): { readonly town: Settlement; readonly country: string; readonly abbrev: boolean } | null {
+  const p = compiled();
+  let k = placeKey(localPart);
+  const digits = k.match(/[0-9]+/g) ?? [];
+  if (digits.length > 1) return null;
+  k = k.replace(/[0-9]+/g, "");
+  let abbrev = false;
+  for (let round = 0; round < 3; round++) {
+    if (k.length >= 4) {
+      for (const cc of townCountries(lead)) {
+        const s = settlementByKey(cc, k);
+        if (!s) continue;
+        // Digits must be that country's postcode (a year, a house number or a counter is a person's).
+        if (digits.length && !p.postcode.get(cc)?.test(digits[0]!)) continue;
+        return { town: s, country: cc, abbrev };
+      }
+    }
+    const a = p.abbrevs.find((x) => (k.endsWith(x) || k.startsWith(x)) && k.length - x.length >= 4);
+    if (!a) return null;
+    k = k.endsWith(a) ? k.slice(0, -a.length) : k.slice(a.length);
+    abbrev = true;
+  }
+  return null;
+}
+
+/** ④ Is this settlement the lead's own place — its city, or its pin within OWN_PLACE_KM? */
+function isOwnPlace(town: Settlement, lead: MailboxLead | undefined): boolean {
+  if (!lead) return false;
+  if (lead.city && placeKey(lead.city) === placeKey(town.name)) return true;
+  const { lat, lng } = lead;
+  return lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng) && nearestKm(town, [lat, lng]) <= OWN_PLACE_KM;
+}
+
 /**
  * Why this address is a municipality's or a state office's mailbox (Hungarian, operator-facing), or
- * null. Pure. `lead.name` lets a lodging run by a town keep its own mailbox on the town's domain.
+ * null. Pure. `lead.name` lets a lodging run by a town keep its own mailbox on the town's domain;
+ * `lead.city` / pin tell a town-named free mailbox of the lead's own village (④).
  */
-export function publicBodyMailboxReason(
-  email: string | null | undefined,
-  lead?: { readonly name?: string | null },
-): string | null {
+export function publicBodyMailboxReason(email: string | null | undefined, lead?: MailboxLead): string | null {
   const e = (email ?? "").trim().toLowerCase();
   const at = e.lastIndexOf("@");
   if (at <= 0) return null;
@@ -105,6 +212,16 @@ export function publicBodyMailboxReason(
   const town = settlementOfDomain(domain);
   if (town && !namesLodging(localPart, lead?.name, placeKey(domain))) {
     return `a(z) ${e} ${town} település saját domainjén van (${domain}): a hivatal postafiókja, nem a szállásé`;
+  }
+  const siteTown = p.townSiteMail.get(`${localPart}@${domain}`);
+  if (siteTown && !namesLodging(localPart, lead?.name, placeKey(siteTown))) {
+    return `a(z) ${e} ${siteTown} település saját honlapján szerepel: a hivatal postafiókja, nem a szállásé`;
+  }
+  if (FREEMAIL.test(`@${domain}`) && !namesLodging(localPart, null, "")) {
+    const t = townOfLocalPart(localPart, lead);
+    if (t && (t.abbrev || isOwnPlace(t.town, lead))) {
+      return `a(z) ${e} ${t.town.name} település nevére szóló ingyenes postafiók${t.abbrev ? " hivatali rövidítéssel" : ""} — kétes, valószínűleg a hivatalé, nem a szállásé`;
+    }
   }
   return null;
 }

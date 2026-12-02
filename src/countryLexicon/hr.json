@@ -179,6 +179,7 @@
   "portalTownIndexes": ["https://www.apartmanija.hr/apartmani/{town}"],
   "publicBodyMailLocalRegex": "^(opcina|grad|gradonacelni(k|ca)|nacelni(k|ca)|procelni(k|ca)|pisarnica|gradska[._-]?uprava)$|^opcina[._-]",
   "publicBodyMailDomainRegex": "(^|\\.)gov\\.hr$|(^|\\.)opcina[a-z0-9-]*\\.hr$|(^|\\.)grad-[a-z0-9-]+\\.hr$|gradska-uprava|(^|\\.)mup\\.hr$",
+  "publicBodyMailAbbrevs": ["opcina", "opc", "grad", "ured", "uprava", "nacelnik", "pisarnica", "gradskauprava"],
   "lodgingMailboxWords": [
     "smjestaj", "apartman", "apartmani", "apartments", "hotel", "hostel", "motel", "kamp", "camping", "pansion",
     "sobe", "rooms", "vila", "villa", "odmaraliste", "kuca", "holiday"

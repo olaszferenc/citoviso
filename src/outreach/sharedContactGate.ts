@@ -185,6 +185,11 @@ export async function emailHoldsFor(
     readonly leadId: string;
     readonly email: string | null;
     readonly name?: string | null;
+    /** The lead's place — a town-named free mailbox of its own village is the town's (publicBodyMailbox ④). */
+    readonly city?: string | null;
+    readonly country?: string | null;
+    readonly lat?: number | null;
+    readonly lng?: number | null;
   }[],
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
@@ -193,7 +198,7 @@ export async function emailHoldsFor(
     const k = keyOf("email", l.email ?? "");
     // Fixtures on reserved test domains share one address on purpose (approval-chain-e2e …).
     if (!k || k === normalizeEmail(ELEK_EMAIL) || isTestLeadName(l.name ?? "") || isReservedTestMailbox(k)) continue;
-    const foreign = foreignMailboxReason(k, { name: l.name });
+    const foreign = foreignMailboxReason(k, l);
     if (foreign) {
       out.set(l.leadId, foreign);
       continue;
@@ -317,8 +322,12 @@ export async function sharedContactBlocks(
   // Not the lodging's mailbox at all (a portal's, a role desk's — foreignMailbox.ts): held
   // whoever else carries it.
   if (kind === "email") {
-    const self = await db.selectFrom("lead").select("name").where("id", "=", leadId).executeTakeFirst();
-    const foreign = foreignMailboxReason(value, { name: self?.name });
+    const self = await db
+      .selectFrom("lead")
+      .select(["name", "lat", "lng", sql<string | null>`raw->>'city'`.as("city"), sql<string | null>`raw->>'country'`.as("country")])
+      .where("id", "=", leadId)
+      .executeTakeFirst();
+    const foreign = foreignMailboxReason(value, self ?? undefined);
     if (foreign) return `${foreign}. Add meg a lead saját elérhetőségét a Begyűjtött adatok panelen.`;
   }
 

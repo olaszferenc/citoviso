@@ -130,7 +130,17 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
   // Owner 2026-11-29 („szemre láthatóan nem jó e-mail cím van egy kiküldendő mockhoz beállítva”,
   // Négyfenyő panzió ← info@bedsandhotels.com): a lead whose letter the send gate would hold — a
   // portal's or role desk's mailbox, or one another unreleased lead also carries — is not offered.
-  const mailHolds = await emailHoldsFor(rows.rows.map((r) => ({ leadId: r.lead_id, email: r.email, name: r.name })));
+  const mailHolds = await emailHoldsFor(
+    rows.rows.map((r) => ({
+      leadId: r.lead_id,
+      email: r.email,
+      name: r.name,
+      city: r.city,
+      country: countryOf({ country: r.country }, r.area_country),
+      lat: r.lat,
+      lng: r.lng,
+    })),
+  );
   if (mailHolds.size) rows.rows.splice(0, rows.rows.length, ...rows.rows.filter((r) => !mailHolds.has(r.lead_id)));
   // Coordinator 2026-12-02 („Kocsér” → jegyzo@kocser.hu): a lead whose name is only a town's, or whose city lies
   // far from its own pin, is no lodging match — not offered (lodgingMatch.ts; the sender holds it the same way).

@@ -26,7 +26,7 @@
 import { normalizeEmail } from "../email/address.js";
 import { isNeverLodgingMailbox } from "./enrichWebSearch.js";
 import { isPortalMailDomain } from "./qualify.js";
-import { publicBodyMailboxReason } from "./publicBodyMailbox.js";
+import { publicBodyMailboxReason, type MailboxLead } from "./publicBodyMailbox.js";
 
 const RESERVED_TEST_DOMAIN_RE = /(^|\.)example\.[a-z]+$|\.(invalid|test|example|localhost)$/;
 
@@ -42,7 +42,7 @@ export function isReservedTestMailbox(email: string | null | undefined): boolean
  */
 export function foreignMailboxReason(
   email: string | null | undefined,
-  lead?: { readonly name?: string | null },
+  lead?: MailboxLead,
 ): string | null {
   const e = normalizeEmail(email);
   if (!e.includes("@")) return null;
