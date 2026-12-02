@@ -271,7 +271,7 @@ export async function markDeadPhotoPlans(budgetMs: number, limit = ALIVE_BATCH):
 /** How many waiting plans one firing looks at for the opening bar (the verdicts are cached per URL: ~0.6 s a new photo). */
 export const HERO_BAR_BATCH = 60;
 /** The own-photo opening rule's version on the waiting plans: 2 = the bar + the hero views (ADR-0534, 12-01); 3 = + the
- *  hazy / flat picture (ownHeroFit.hazyHeroWhy, ADR-XXXX, 12-02). */
+ *  hazy / flat picture (ownHeroFit.hazyHeroWhy, ADR-0540, 12-02). */
 export const HERO_BAR_RULES = 3;
 
 /**

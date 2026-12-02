@@ -85,7 +85,7 @@ check("várakozó tervek: egyszer megnézve, a tulaj lapja elöl; mérce alatt n
     && /markWeakHeroPlans[\s\S]{0,2000}orderBy\(sql`\$\{OFFER_PROGRESS_SQL\} desc`\)/.test(ref));
 check("render-kapu: a mérce alatti saját nyitókép bukás", /a saját nyitókép a nyitókép-mérce alatt/.test(gate) && /hv && ownHeroBarWhy\(hv\)/.test(gate));
 
-// ③ THE HAZY, FLAT PICTURE (owner's mark 12-02, ADR-XXXX): even the most contrasted parts are soft → it does not open the page.
+// ③ THE HAZY, FLAT PICTURE (owner's mark 12-02, ADR-0540): even the most contrasted parts are soft → it does not open the page.
 console.log("③ a fátyolos, lapos kép");
 const pic = async (amp: number): Promise<Buffer> => {
   // a 512×384 grey picture: a mid-grey veil with a stripe pattern of the given amplitude (the texture a forest or a facade gives)

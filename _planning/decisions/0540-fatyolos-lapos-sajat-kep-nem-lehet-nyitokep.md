@@ -1,4 +1,4 @@
-## ADR-XXXX — Fátyolos, lapos saját kép nem lehet nyitókép (helyi kontraszt)
+## ADR-0540 — Fátyolos, lapos saját kép nem lehet nyitókép (helyi kontraszt)
 
 **Dátum:** 2026-12-02 · **Kérte:** a tulaj „Hibás” jelölése a jóváhagyó lapon (5e8c03e7, „Rossz főkép: homályos, sötét”), koordinátor `cit96bd8170`, javító kolléga `cit36a0a5b8` (ADR-0537 hurok) · **Előzmény:** ADR-0534 (saját kép nézet-szabálya)
 
