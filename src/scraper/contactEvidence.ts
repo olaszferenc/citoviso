@@ -1,0 +1,381 @@
+// POSITIVE EVIDENCE THAT THE CONTACT IS THIS LODGING'S, AT THIS PLACE (coordinator 2026-12-02, the
+// owner's direction after a day of per-report patches: „a tiltólisták helyett pozitív bizonyíték”).
+//
+// Until now a lead reached the owner's approval page when its e-mail failed none of the deny rules
+// (portal, office, role desk, shared … — foreignMailbox.ts). Every quality report of 12-02 (Kocsér,
+// Igar, Nemesbük, Várvölgy, Ecséd, Klára) was an address no rule had foreseen. Now the page asks the
+// opposite question: is there EVIDENCE that this address belongs to this lodging at this place? At
+// least one of:
+//   ① OWN SITE / MAPS — the address stands on the lodging's own website (its home or contact pages),
+//     or its domain IS that website's domain, or our contact ledger saw it there or on the Maps card;
+//   ② SAME LODGING'S PORTAL PAGE — it stands on a portal page of the SAME lodging: the page names
+//     the lodging (a distinctive word of its name) AND its place matches (the profile's town is the
+//     lead's, or its point lies within SAME_PLACE_KM of the lead's pin; for a page without a point:
+//     the page names the lead's town);
+//   ③ NAMED + PLACED — the address carries the lodging's name and a source names the lead's town:
+//     the lodging's own website (naming the lodging and its town — the address may be an image
+//     there), or a page where the open web shows the address (found by searching the exact address).
+// The own website counts only when it names the lodging or its town (a lead's stored „website” can
+// be a stranger's); an address on that site's domain then counts as ① too.
+// No evidence („kontakt nem igazolt”: typed by a curator with no trace, a name-only match, another
+// town's lodging, …) → not on the page; the evidence runner (scripts/contact-evidence-run.mts, every
+// 20 minutes) keeps looking for a source, and a found one releases the lead by itself. The deny rules
+// stay the second line (foreignMailboxReason).
+//
+// The verdict is stored on the lead: raw.contactEvidence = { email, kind, url, at } — valid only for
+// THAT address (a changed e-mail needs new evidence); raw.contactEvidenceTried = { email, at } —
+// when the runner last looked without success (it retries after RETRY_HOURS).
+import { foldWord, lexList, allCountryLexicons } from "../countryLexicon.js";
+import { FREEMAIL } from "./contactLedger.js";
+import { isPortalHost, isPortalMailDomain } from "./qualify.js";
+import { haversineKm, placeKey } from "./settlementGazetteer.js";
+import type { ContactCandidate } from "./types.js";
+
+/** ② A portal page is the same lodging's when its point lies this close to the lead's pin. */
+export const SAME_PLACE_KM = 1;
+/** The runner looks again for an unproven lead after this many hours. */
+export const RETRY_HOURS = 24;
+
+export type EvidenceKind = "own_site" | "own_domain" | "named_site" | "maps" | "portal" | "named_web";
+
+export interface ContactEvidence {
+  readonly email: string;
+  readonly kind: EvidenceKind;
+  readonly url?: string;
+  readonly at: string;
+}
+
+export interface PortalProfileLike {
+  readonly url?: string;
+  readonly title?: string;
+  readonly city?: string;
+  readonly lat?: number;
+  readonly lon?: number;
+  readonly email?: string | null;
+}
+
+export interface EvidenceLead {
+  readonly name: string;
+  readonly email: string | null | undefined;
+  readonly city?: string | null;
+  readonly country?: string | null;
+  readonly lat?: number | null;
+  readonly lng?: number | null;
+  readonly website?: string | null;
+  readonly contacts?: readonly ContactCandidate[];
+  readonly portalProfiles?: readonly PortalProfileLike[];
+  readonly listings?: readonly { readonly url: string; readonly title?: string }[];
+  readonly contactEvidence?: ContactEvidence | null;
+}
+
+export const normEmail = (e: string | null | undefined): string => (e ?? "").trim().toLowerCase();
+
+/** Is the stored evidence (raw.contactEvidence.email) for the lead's CURRENT address? */
+export function hasContactEvidence(lead: { email?: string | null; evidenceEmail?: string | null }): boolean {
+  const e = normEmail(lead.email);
+  return !!e && normEmail(lead.evidenceEmail) === e;
+}
+
+let lodgingCache: Set<string> | null = null;
+function lodgingWordSet(): Set<string> {
+  if (lodgingCache) return lodgingCache;
+  const s = new Set<string>();
+  for (const l of allCountryLexicons()) {
+    for (const k of ["typeWords", "portalTypeWords", "lodgingMailboxWords", "bareTownAdminWords"]) {
+      for (const w of lexList(l.iso2, k)) s.add(placeKey(w));
+    }
+  }
+  lodgingCache = s;
+  return s;
+}
+
+/** The words that identify THIS lodging: its name's words, minus lodging words and its own town. */
+export function distinctiveNameWords(name: string, city?: string | null): string[] {
+  const cityKey = city ? placeKey(city) : "";
+  const lodging = lodgingWordSet();
+  return [
+    ...new Set(
+      foldWord(name)
+        .split(/[^a-z0-9]+/)
+        .map(placeKey)
+        .filter((w) => w.length >= 4 && !lodging.has(w) && w !== cityKey && !/^[0-9]+$/.test(w)),
+    ),
+  ];
+}
+
+/**
+ * Does a text name this lodging — a distinctive word of its name, or the whole name? `whole`: a long
+ * page (a portal list, a news page) must carry EVERY distinctive word (up to three): one everyday
+ * word of a name — „Arany”, „Nature” — stands on any page.
+ */
+export function namesTheLodging(text: string, name: string, city?: string | null, whole = false): boolean {
+  const t = placeKey(text);
+  const words = distinctiveNameWords(name, city);
+  const has = (w: string): boolean => t.includes(w) || (w.length >= 6 && w.endsWith("i") && t.includes(w.slice(0, -1)));
+  if (words.length) return whole ? words.slice(0, 3).every(has) : words.some(has);
+  const joined = placeKey(name);
+  return joined.length >= 6 && t.includes(joined);
+}
+
+/** Does a text name the lead's town? */
+export function namesTheTown(text: string, city: string | null | undefined): boolean {
+  const c = city ? placeKey(city) : "";
+  return c.length >= 3 && placeKey(text).includes(c);
+}
+
+const hostOf = (u: string | null | undefined): string => {
+  try {
+    return new URL(u ?? "").hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+};
+/** The registrable part of a host (last two labels; co.uk-style three when the second is short). */
+const siteOf = (host: string): string => {
+  const l = host.split(".").filter(Boolean);
+  if (l.length <= 2) return l.join(".");
+  return (l[l.length - 2]!.length <= 3 ? l.slice(-3) : l.slice(-2)).join(".");
+};
+
+/** The lodging's own website (not a portal, not a search/redirect page), or null. */
+export function ownWebsite(website: string | null | undefined): string | null {
+  const h = hostOf(website);
+  if (!h || isPortalHost(website!) || isPortalMailDomain(h)) return null;
+  return website!;
+}
+
+/** ② Is this portal profile the SAME lodging at the SAME place? */
+export function profileIsSameLodging(p: PortalProfileLike, lead: EvidenceLead): boolean {
+  if (!p.title || !namesTheLodging(p.title, lead.name, lead.city)) return false;
+  if (p.city && lead.city && placeKey(p.city) === placeKey(lead.city)) return true;
+  if (p.lat != null && p.lon != null && lead.lat != null && lead.lng != null) {
+    return haversineKm([p.lat, p.lon], [lead.lat, lead.lng]) <= SAME_PLACE_KM;
+  }
+  return false;
+}
+
+/**
+ * Evidence that needs no page read: the ledger saw the address on the own site / the Maps card, its
+ * domain is the own website's, or a matched portal profile carries it. Pure.
+ */
+export function storedEvidence(lead: EvidenceLead, now: Date): ContactEvidence | null {
+  const e = normEmail(lead.email);
+  if (!e.includes("@")) return null;
+  const at = now.toISOString();
+  const own = ownWebsite(lead.website);
+  const ownSite = own ? siteOf(hostOf(own)) : "";
+  // A domain named after the lodging — its name AND a lodging word (hederapartman.hu for „HÉDER
+  // Apartmanok”) — that is also the lead's website is its own, even while that site does not load.
+  const domain = e.slice(e.lastIndexOf("@") + 1);
+  const label = domain.split(".")[0] ?? "";
+  if (ownSite && !FREEMAIL.test(`@${domain}`) && siteOf(domain) === ownSite && namesTheLodging(label, lead.name, lead.city) && hasLodgingWord(label)) {
+    return { email: e, kind: "own_domain", url: own!, at };
+  }
+  for (const c of lead.contacts ?? []) {
+    if (c.kind !== "email" || normEmail(c.value) !== e || !c.accepted) continue;
+    if (c.source === "places") return { email: e, kind: "maps", at };
+    // A ledger sighting on the "own site" counts by itself only for an address carrying the lodging's
+    // name: the stored website can be a stranger's (chevrolet@molnar.hu was ledgered own_site for
+    // „Molnár panzió”); any other is re-read by the runner (findContactEvidence ①).
+    if ((c.source === "own_site" || (ownSite && c.sourceUrl && siteOf(hostOf(c.sourceUrl)) === ownSite)) && mailboxNamesLodging(e, lead)) {
+      return { email: e, kind: "own_site", ...(c.sourceUrl ? { url: c.sourceUrl } : {}), at };
+    }
+  }
+  for (const p of lead.portalProfiles ?? []) {
+    if (normEmail(p.email) === e && profileIsSameLodging(p, lead)) return { email: e, kind: "portal", ...(p.url ? { url: p.url } : {}), at };
+  }
+  return null;
+}
+
+/** Does a text carry a lodging word (5+ letters — „haz” would match any „házhoz”)? */
+export function hasLodgingWord(text: string): boolean {
+  const t = placeKey(text);
+  for (const l of allCountryLexicons()) {
+    for (const k of ["typeWords", "portalTypeWords", "lodgingMailboxWords"]) {
+      for (const w of lexList(l.iso2, k)) {
+        const p = placeKey(w);
+        if (p.length >= 5 && t.includes(p)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/** Does the address carry the lodging's distinctive name — its local part, or its domain with a lodging word? */
+export function mailboxNamesLodging(email: string, lead: { readonly name: string; readonly city?: string | null }): boolean {
+  const e = normEmail(email);
+  const local = e.slice(0, e.indexOf("@"));
+  const label = e.slice(e.indexOf("@") + 1).split(".")[0] ?? "";
+  // The domain counts only with a lodging word beside the name: a surname domain (molnar.hu) is anyone's.
+  return namesTheLodging(local, lead.name, lead.city) || (namesTheLodging(label, lead.name, lead.city) && hasLodgingWord(label));
+}
+
+// ── Page reads (the runner) ────────────────────────────────────────────────────────────────────────
+
+const EMAIL_RE = /[a-z0-9][a-z0-9._%+-]{0,63}@[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?(?:\.[a-z0-9-]{1,63})*\.[a-z]{2,24}/gi;
+const ASSET_RE = /\.(png|jpe?g|gif|webp|svg|css|js)$/i;
+
+/** The addresses on a page, de-obfuscated (&#64;, (kukac), [at], %40). */
+export function emailsOnPage(html: string): string[] {
+  const text = html
+    .replace(/&#0*64;|&#x0*40;|&commat;/gi, "@")
+    .replace(/&#0*46;|&#x0*2e;/gi, ".")
+    .replace(/\s*[([{]\s*(kukac|at|et)\s*[)\]}]\s*/gi, "@")
+    .replace(/%40/g, "@");
+  const out = new Set<string>();
+  for (const m of text.matchAll(EMAIL_RE)) {
+    const e = m[0].toLowerCase().replace(/^[._%+-]+/, "");
+    if (!ASSET_RE.test(e)) out.add(e);
+  }
+  return [...out];
+}
+
+/** Plain text of a page (tags and scripts dropped) — what "the page names X" is read from. */
+export function pageText(html: string): string {
+  return html
+    .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ");
+}
+
+const CONTACT_LINK_WORDS =
+  /kapcsolat|elerhetoseg|elérhetőség|impresszum|kontakt|contact|about|rolunk|rólunk|foglal|booking|reserv|rezerv|o-nama/i;
+
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+/** Same-site links that look like a contact / booking page (at most `max`). */
+export function contactLinks(html: string, base: URL, max = 4): string[] {
+  const out: string[] = [];
+  for (const m of html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"'#]+)["'][^>]*>([\s\S]{0,200}?)<\/a>/gi)) {
+    const href = m[1]!;
+    const text = m[2]!.replace(/<[^>]+>/g, " ");
+    if (!CONTACT_LINK_WORDS.test(safeDecode(href)) && !CONTACT_LINK_WORDS.test(text)) continue;
+    let u: URL;
+    try {
+      u = new URL(href, base);
+    } catch {
+      continue;
+    }
+    if (!/^https?:$/.test(u.protocol) || siteOf(u.hostname.replace(/^www\./, "")) !== siteOf(base.hostname.replace(/^www\./, ""))) continue;
+    u.hash = "";
+    if (!out.includes(u.href) && u.href !== base.href) out.push(u.href);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+export type Fetcher = (url: string) => Promise<string | null>;
+export type Searcher = (query: string, lang: string) => Promise<readonly { link: string; title: string; snippet: string }[]>;
+
+/**
+ * Look for evidence: stored first, then the own website, the same lodging's portal pages, and —
+ * when a searcher is given — the open web for the exact address. Null = not proven (yet).
+ */
+export async function findContactEvidence(
+  lead: EvidenceLead,
+  fetchPage: Fetcher,
+  search: Searcher | null,
+  now: Date,
+): Promise<ContactEvidence | null> {
+  const stored = storedEvidence(lead, now);
+  if (stored) return stored;
+  const e = normEmail(lead.email);
+  if (!e.includes("@")) return null;
+  const at = now.toISOString();
+
+  // ① the own website: home + contact pages.
+  const own = ownWebsite(lead.website);
+  if (own) {
+    let base: URL | null = null;
+    try {
+      base = new URL(own);
+    } catch {
+      base = null;
+    }
+    const home = base ? await fetchPage(base.href) : null;
+    // The site must be THIS lodging's: it names the lodging or its town (a namesake's site is not;
+    // measured 2026-12-02: a lead's „website” molnar.hu was a car dealer's, chevrolet@molnar.hu).
+    const homeText = home ? pageText(home) : "";
+    const lodgingNamed = !!home && namesTheLodging(homeText, lead.name, lead.city, true);
+    const townNamed = !!home && namesTheTown(homeText, lead.city);
+    // The name alone is not enough when it is a surname („Molnár panzió” ← molnar.hu, Molnár Kft.):
+    // then the page must also speak of lodging.
+    if (home && base && (townNamed || (lodgingNamed && hasLodgingWord(homeText)))) {
+      if (emailsOnPage(home).includes(e)) return { email: e, kind: "own_site", url: base.href, at };
+      const domain = e.slice(e.lastIndexOf("@") + 1);
+      if (!FREEMAIL.test(`@${domain}`) && siteOf(domain) === siteOf(base.hostname.replace(/^www\./, ""))) {
+        return { email: e, kind: "own_domain", url: base.href, at };
+      }
+      for (const link of contactLinks(home, base)) {
+        const page = await fetchPage(link);
+        if (page && emailsOnPage(page).includes(e)) return { email: e, kind: "own_site", url: link, at };
+      }
+      // ③ on the own site: the address carries the lodging's name and the site names the lodging AND
+      //    its town (the address itself is shown as an image or behind a form there).
+      if (lodgingNamed && townNamed && mailboxNamesLodging(e, lead)) return { email: e, kind: "named_site", url: base.href, at };
+    }
+  }
+
+  // ② the same lodging's portal pages: matched profiles (name + place), then listings whose page
+  //    names the lodging AND its town.
+  const seen = new Set<string>();
+  for (const p of lead.portalProfiles ?? []) {
+    if (!p.url || seen.has(p.url) || !profileIsSameLodging(p, lead)) continue;
+    seen.add(p.url);
+    const page = await fetchPage(p.url);
+    if (page && emailsOnPage(page).includes(e)) return { email: e, kind: "portal", url: p.url, at };
+  }
+  for (const l of (lead.listings ?? []).slice(0, 6)) {
+    if (seen.has(l.url)) continue;
+    seen.add(l.url);
+    const page = await fetchPage(l.url);
+    if (!page || !emailsOnPage(page).includes(e)) continue;
+    const text = pageText(page);
+    if (namesTheLodging(text, lead.name, lead.city, true) && namesTheTown(text, lead.city)) return { email: e, kind: "portal", url: l.url, at };
+  }
+
+  // ③ the open web: a page showing the address that names the lodging and its town. An address that
+  //    carries the lodging's name needs only the town on that page.
+  if (search) {
+    const named = mailboxNamesLodging(e, lead);
+    const results = await search(`"${e}"`, (lead.country ?? "hu").toLowerCase());
+    for (const r of results.slice(0, 5)) {
+      if (seen.has(r.link)) continue;
+      seen.add(r.link);
+      const page = await fetchPage(r.link);
+      if (!page || !emailsOnPage(page).includes(e)) continue;
+      const text = pageText(page);
+      if (!namesTheTown(text, lead.city)) continue;
+      if (named || namesTheLodging(text, lead.name, lead.city, true)) {
+        return { email: e, kind: named ? "named_web" : "portal", url: r.link, at };
+      }
+    }
+  }
+  return null;
+}
+
+/** A page fetcher with a timeout and a size cap (HTML/text only). */
+export function httpFetcher(timeoutMs = 12_000): Fetcher {
+  return async (url) => {
+    try {
+      const r = await fetch(url, {
+        headers: { "user-agent": "Mozilla/5.0 (X11; Linux x86_64) citoviso-contact-evidence/1.0", accept: "text/html,*/*" },
+        redirect: "follow",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!r.ok) return null;
+      const ct = r.headers.get("content-type") ?? "";
+      if (ct && !/html|text/i.test(ct)) return null;
+      return (await r.text()).slice(0, 2_000_000);
+    } catch {
+      return null;
+    }
+  };
+}

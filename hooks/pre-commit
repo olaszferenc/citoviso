@@ -3717,9 +3717,16 @@ fi
 # önkormányzati/állami postafiók soha nem kontakt (a város saját szállásának saját címe igen), a puszta településnév
 # és a pontjától messze eső város nem kerül a jóváhagyó lapra és nem megy ki. Mért éles címeken + kontrollokon.
 if [ -f scripts/public-body-mailbox-check.mts ] && \
-   changed_files | grep -qE '^src/scraper/(publicBodyMailbox|lodgingMatch|settlementGazetteer|foreignMailbox|enrichWebSearch)\.ts$|^src/console/(approvalQueue|leadContactRules)\.ts$|^src/outreach/(sharedContactGate|sendBatch)\.ts$|^src/countryLexicon/|^scripts/public-body-mailbox-check\.mts$'; then
+   changed_files | grep -qE '^src/scraper/(publicBodyMailbox|mailboxTownMismatch|lodgingMatch|settlementGazetteer|foreignMailbox|enrichWebSearch)\.ts$|^src/console/(approvalQueue|leadContactRules)\.ts$|^src/outreach/(sharedContactGate|sendBatch)\.ts$|^src/countryLexicon/|^scripts/public-body-mailbox-check\.mts$'; then
   echo "[pre-commit] public-body-mailbox-check (hivatali cím, csak-településnév)…"
   npx tsx scripts/public-body-mailbox-check.mts >"$GATE_LOG" || gate_failed
+fi
+# POZITÍV KONTAKT-BIZONYÍTÉK (ADR-XXXX, koordinátor 2026-12-02): a jóváhagyó lapra csak igazolt kontaktú lead kerül
+# (saját honlap/Maps, ugyanannak a szállásnak a portál-adatlapja, a nevét viselő cím a település oldalán).
+if [ -f scripts/contact-evidence-check.mts ] && \
+   changed_files | grep -qE '^src/scraper/(contactEvidence|qualify)\.ts$|^src/console/approvalQueue\.ts$|^scripts/contact-evidence-(run|check)\.mts$|^deploy/systemd/citoviso-contact-evidence\.'; then
+  echo "[pre-commit] contact-evidence-check (pozitív kontakt-bizonyíték)…"
+  npx tsx scripts/contact-evidence-check.mts >"$GATE_LOG" || gate_failed
 fi
 # TELEPÜLÉSNÉV AZ ORSZÁG NYELVÉN (2026-11-29): a más ország nyelvén olvasott (határon túli) lead települése és címe
 # OSM-ből az ország nyelvén; a szabály egy példányban (placeLanguage.ts — enrichGeo + a lánc telepules.py). Offline csonk.

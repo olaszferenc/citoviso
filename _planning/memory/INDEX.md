@@ -7,6 +7,7 @@
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
 - [2026-12-02_telepules-postafiokja-ingyenes-levelezon.md](2026-12-02_telepules-postafiokja-ingyenes-levelezon.md) — 2026-12-02 — A település postafiókja ingyenes levelezőn és a település honlapján (ADR-0536)
+- [2026-12-02_pozitiv-kontakt-bizonyitek.md](2026-12-02_pozitiv-kontakt-bizonyitek.md) — 2026-12-02 — Pozitív kontakt-bizonyíték a jóváhagyó lapon (ADR-XXXX)
 - [2026-12-02_hivatali-email-csak-telepulesnev.md](2026-12-02_hivatali-email-csak-telepulesnev.md) — 2026-12-02 — Hivatali e-mail nem kontakt; a csak-településnév és a pontjától messze eső város nem egyezés (SUB `cit74042cf5`)
 - [2026-12-02_hibas-jeloles-javito-hurok.md](2026-12-02_hibas-jeloles-javito-hurok.md) — 2026-12-02 — „Hibás” jelölés a jóváhagyó lapon + javító-hurok (SUB `cit25c03ab6`)
 - [2026-12-01_ujrakuldes_hurok_zarva.md](2026-12-01_ujrakuldes_hurok_zarva.md) — 2026-12-01 — Újraküldés-hurok zárva: egy lead, egy nap, egy hideg levél (citb9715c2c)

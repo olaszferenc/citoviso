@@ -26,6 +26,7 @@
 import { normalizeEmail } from "../email/address.js";
 import { isNeverLodgingMailbox } from "./enrichWebSearch.js";
 import { isPortalMailDomain } from "./qualify.js";
+import { otherTownMailboxReason } from "./mailboxTownMismatch.js";
 import { publicBodyMailboxReason, type MailboxLead } from "./publicBodyMailbox.js";
 
 const RESERVED_TEST_DOMAIN_RE = /(^|\.)example\.[a-z]+$|\.(invalid|test|example|localhost)$/;
@@ -58,5 +59,6 @@ export function foreignMailboxReason(
   if (isNeverLodgingMailbox(e)) {
     return `a(z) ${e} nem a szállás saját postafiókja (tourinform, no-reply, panaszkezelő, adatvédelmi, visszaélés-bejelentő vagy minta-cím)`;
   }
-  return publicBodyMailboxReason(e, lead);
+  // A lodging address naming another place far from the lead — a namesake's (mailboxTownMismatch.ts).
+  return publicBodyMailboxReason(e, lead) ?? otherTownMailboxReason(e, lead);
 }

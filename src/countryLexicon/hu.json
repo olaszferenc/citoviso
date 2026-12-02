@@ -214,6 +214,8 @@
   "publicBodyMailLocalRegex": "polgarmester|jegyzo|onkormanyzat|hivatal|varoshaza|kozseghaza|^pmh|pmh[0-9]|polghiv",
   "publicBodyMailDomainRegex": "(^|\\.)gov\\.hu$|onkormanyzat|polgarmesteri|phivatal|kozoshivatal|(^|\\.)police\\.hu$",
   "publicBodyMailAbbrevs": ["phiv", "pmhiv", "pmh", "ph", "polghiv", "hivatal", "onkormanyzat", "onkorm", "onk", "jegyzo", "titkarsag", "kozseghaza", "varoshaza", "kozoshivatal"],
+  "landscapeWords": ["balaton", "matra", "bukk", "tisza", "duna", "zemplen", "orseg", "pilis", "hegyhat", "bakony", "hortobagy", "koros", "mecsek", "tokaj", "badacsony", "velence"],
+  "commonPlaceWords": ["udvar", "lovas", "liget", "szarvas", "patak", "gyula", "szabolcs", "erzsebet", "csaszar", "timar", "marina", "fenyves", "kertes", "tanya", "major", "puszta", "halom", "barna", "kovacs", "varalja", "kisfalu"],
   "lodgingMailboxWords": [
     "szallas", "szallo", "szalloda", "szallashely", "vendeghaz", "panzio", "apartman", "hotel", "motel",
     "hostel", "kemping", "camping", "kulcsoshaz", "turistahaz", "turistaszallo", "tabor", "udulo", "udules",

@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-pozitiv-kontakt-bizonyitek-a-joovahagyo-lapra.md) — A jóváhagyó lapra csak igazolt kontaktú lead kerül (pozitív bizonyíték a tiltólisták helyett)
 - [ADR-0538](decisions/0538-portal-jelenlet-minden-leadre-booking.md) — Portál-jelenlét minden leadre: Booking-oldaltérkép ($0) és országonkénti helyi-portál rangsor
 - [ADR-0537](decisions/0537-hibas-jeloles-a-jovahagyo-lapon-a-tulaj-jelol-a.md) — „Hibás” jelölés a jóváhagyó lapon: a tulaj jelöl, a javító általános szabályt ír, a lead újratervezve visszajön
 - [ADR-0536](decisions/0536-a-telepules-postafiokja-ingyenes-levelezon-es-a.md) — A település postafiókja ingyenes levelezőn és a település honlapján szereplő cím sem szállás-kontakt

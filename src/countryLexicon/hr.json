@@ -180,6 +180,8 @@
   "publicBodyMailLocalRegex": "^(opcina|grad|gradonacelni(k|ca)|nacelni(k|ca)|procelni(k|ca)|pisarnica|gradska[._-]?uprava)$|^opcina[._-]",
   "publicBodyMailDomainRegex": "(^|\\.)gov\\.hr$|(^|\\.)opcina[a-z0-9-]*\\.hr$|(^|\\.)grad-[a-z0-9-]+\\.hr$|gradska-uprava|(^|\\.)mup\\.hr$",
   "publicBodyMailAbbrevs": ["opcina", "opc", "grad", "ured", "uprava", "nacelnik", "pisarnica", "gradskauprava"],
+  "landscapeWords": ["jadran", "dalmacija", "istra", "kvarner", "zagorje", "slavonija", "riviera", "makarska riviera"],
+  "commonPlaceWords": ["marina", "gorica", "borje", "slavica", "bojana", "stipan", "davor", "karla", "luka", "polje", "draga", "uvala", "plaza", "more", "sunce"],
   "lodgingMailboxWords": [
     "smjestaj", "apartman", "apartmani", "apartments", "hotel", "hostel", "motel", "kamp", "camping", "pansion",
     "sobe", "rooms", "vila", "villa", "odmaraliste", "kuca", "holiday"

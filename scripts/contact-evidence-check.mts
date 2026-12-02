@@ -1,0 +1,146 @@
+// GUARD: a lead reaches the owner's approval page only with POSITIVE evidence that its e-mail is THIS
+// lodging's, at THIS place (ADR-XXXX, coordinator 2026-12-02 — the owner's direction after a day of
+// per-report deny rules: Kocsér, Igar, Nemesbük, Várvölgy, Ecséd, Klára).
+// Run: npx tsx scripts/contact-evidence-check.mts   (no DB, no network: fake pages + source reading)
+//
+// Asserts:
+//   1. stored evidence: the address's domain is the own website's; the ledger saw it on the own site or
+//      the Maps card; a portal profile of the SAME lodging (name + town / ≤1 km) carries it — and not:
+//      a freemail address beside a website, a rejected sighting, a namesake's profile far away;
+//   2. page reads: the own website (naming the lodging or its town) shows it → own_site; a namesake's
+//      site that names neither → nothing; a listing page that shows it and names the lodging AND its
+//      town → portal, one that does not name the town → nothing;
+//   3. the open web: the address carries the lodging's name and a page showing it names the town →
+//      named_web; the Klára case (klaravendeghazkisleta@ on a Kisléta page, lead in Somlóvásárhely) →
+//      nothing; a curator-typed office address without any source (jegyzo@kocser.hu) → nothing;
+//   4. evidence binds to the address: a changed e-mail has none;
+//   5. WIRING: listPendingApprovals filters on hasContactEvidence; the runner writes contactEvidence;
+//      its timer is a prod timer and runs the runner.
+//
+// Mutation-verified (2026-12-02), each RED, restored → GREEN:
+//   · the evidence filter removed from approvalQueue.ts → wiring red;
+//   · profileIsSameLodging without the place test → the far namesake's profile red;
+//   · the own-site "names the lodging or its town" test dropped → the namesake's site red;
+//   · namesTheTown → true in the web step → Klára red;
+//   · the own-site "names the lodging or its town" test dropped → chevrolet@molnar.hu red.
+import { readFileSync } from "node:fs";
+import {
+  findContactEvidence,
+  hasContactEvidence,
+  storedEvidence,
+  type EvidenceLead,
+  type Fetcher,
+  type Searcher,
+} from "../src/scraper/contactEvidence.js";
+
+const ROOT = new URL("..", import.meta.url).pathname;
+const fails: string[] = [];
+const now = new Date("2026-12-02T15:00:00Z");
+const pages = (m: Record<string, string>): Fetcher => async (u) => m[u] ?? null;
+const noPages: Fetcher = async () => null;
+const base: EvidenceLead = { name: "Klára Vendégház", email: "", city: "Somlóvásárhely", country: "HU", lat: 47.1167, lng: 17.3667 };
+
+// 1. Stored.
+const kh = "https://www.klaravendeghaz.hu/";
+if ((await findContactEvidence({ ...base, email: "info@klaravendeghaz.hu", website: kh }, pages({ [kh]: "<h1>Klára Vendégház Somlóvásárhely</h1>" }), null, now))?.kind !== "own_domain") {
+  fails.push("a saját honlap domainjén álló cím nem igazolt");
+}
+// A stranger's site stored as the lead's website (prod: molnar.hu, a car dealer's, chevrolet@molnar.hu).
+if (storedEvidence({ name: "HÉDER Apartmanok", email: "apartman1@hederapartman.hu", city: "Balatonfenyves", country: "HU", website: "http://hederapartman.hu/" }, now)?.kind !== "own_domain") {
+  fails.push("a szállásról elnevezett saját domain (hederapartman.hu) nem igazolt");
+}
+const mh = "https://molnar.hu/";
+if (await findContactEvidence({ name: "Molnár panzió", email: "chevrolet@molnar.hu", city: "Kemence", country: "HU", website: mh }, pages({ [mh]: "<h1>Molnár Kft.</h1> Családi vállalkozásunkat Molnár János alapította — márkaszerviz, Budapest" }), null, now)) {
+  fails.push("idegen honlap domainjén álló cím igazolt (chevrolet@molnar.hu)");
+}
+// ③ on the own site: the address carries the name, the site names the lodging and the town.
+const mc = "https://manci-apartman-siofok.webnode.hu/";
+const manci = { name: "Manci Apartman", email: "manci.apartman@t-online.hu", city: "Siófok", country: "HU", website: mc };
+if ((await findContactEvidence(manci, pages({ [mc]: "<h1>Manci Apartman</h1> Siófok, Petőfi sétány" }), null, now))?.kind !== "named_site") {
+  fails.push("a szállás nevét viselő cím a saját (szállást és települést megnevező) honlap mellett nem igazolt");
+}
+if (await findContactEvidence({ ...manci, email: "kovacs.bela@t-online.hu" }, pages({ [mc]: "<h1>Manci Apartman</h1> Siófok" }), null, now)) {
+  fails.push("névtelen magáncím a honlap mellett igazolt");
+}
+if (storedEvidence({ ...base, email: "klara@gmail.com", website: "https://www.klaravendeghaz.hu/" }, now)) fails.push("ingyenes cím a honlap mellett igazoltnak számított");
+if (storedEvidence({ ...base, email: "info@booking.com", website: "https://www.booking.com/hotel/hu/klara.html" }, now)) fails.push("portál-domain saját honlapnak számított");
+const ledger = (accepted: boolean, source: string): EvidenceLead => ({
+  ...base,
+  email: "klara.somlo@gmail.com",
+  contacts: [{ kind: "email", value: "klara.somlo@gmail.com", source, accepted }],
+});
+if (storedEvidence(ledger(true, "own_site"), now)?.kind !== "own_site") fails.push("a kontakt-napló saját-honlapos találata nem igazolt");
+if (storedEvidence(ledger(true, "places"), now)?.kind !== "maps") fails.push("a Maps-kártya címe nem igazolt");
+if (storedEvidence(ledger(false, "own_site"), now)) fails.push("elutasított napló-bejegyzés igazolt");
+if (storedEvidence({ name: "Molnár panzió", email: "chevrolet@molnar.hu", city: "Kemence", country: "HU", website: "https://molnar.hu/", contacts: [{ kind: "email", value: "chevrolet@molnar.hu", source: "own_site", accepted: true }] }, now)) {
+  fails.push("a napló „saját honlapos” bejegyzése egy idegen honlapról magában igazolt (chevrolet@molnar.hu)");
+}
+const profile = (title: string, city: string, lat: number, lon: number): EvidenceLead => ({
+  ...base,
+  email: "klara.somlo@gmail.com",
+  portalProfiles: [{ url: "https://portal.example/klara", title, city, lat, lon, email: "klara.somlo@gmail.com" }],
+});
+if (storedEvidence(profile("Klára Vendégház – Somlóvásárhely", "Somlóvásárhely", 47.1168, 17.3668), now)?.kind !== "portal") {
+  fails.push("ugyanannak a szállásnak a portál-adatlapja nem igazolt");
+}
+if (storedEvidence(profile("Klára Vendégház", "Kisléta", 47.85, 22.17), now)) fails.push("a távoli névrokon portál-adatlapja igazolt");
+if (storedEvidence(profile("Napfény Apartman", "Somlóvásárhely", 47.1168, 17.3668), now)) fails.push("más szállás adatlapja igazolt");
+
+// 2. Page reads.
+const site = "https://klara-somlo.hu/";
+const own = await findContactEvidence(
+  { ...base, email: "foglalas@gmail.com", website: site },
+  pages({ [site]: `<h1>Klára Vendégház</h1><p>Somlóvásárhely, Fő u. 1.</p><a href="/kapcsolat">Kapcsolat</a>`, [`${site}kapcsolat`]: `<p>foglalas (kukac) gmail.com</p>` }),
+  null,
+  now,
+);
+if (own?.kind !== "own_site") fails.push(`a saját honlap kapcsolat-oldalán álló cím nem igazolt (${JSON.stringify(own)})`);
+const namesake = await findContactEvidence(
+  { ...base, email: "foglalas@gmail.com", website: site },
+  pages({ [site]: `<h1>Rózsa Panzió</h1><p>Kisléta</p><p>foglalas@gmail.com</p>` }),
+  null,
+  now,
+);
+if (namesake) fails.push("egy névrokon (más szállás, más település) honlapja igazolt");
+const listing = "https://szallas.example/klara";
+const lst = (html: string) =>
+  findContactEvidence({ ...base, email: "klara.somlo@gmail.com", listings: [{ url: listing, title: "Klára" }] }, pages({ [listing]: html }), null, now);
+if ((await lst(`<h1>Klára Vendégház</h1> Somlóvásárhely — klara.somlo@gmail.com`))?.kind !== "portal") fails.push("a szállás portál-oldala (név + település) nem igazolt");
+if (await lst(`<h1>Klára Vendégház</h1> Kisléta — klara.somlo@gmail.com`)) fails.push("a portál-oldal más településsel igazolt");
+
+// 3. The open web.
+const web = (html: string): Searcher => async () => [{ link: "https://web.example/p", title: "", snippet: "" }];
+const webPage = (html: string): Fetcher => async (u) => (u === "https://web.example/p" ? html : null);
+const named = await findContactEvidence({ ...base, email: "klaravendeghaz@gmail.com" }, webPage(`Somlóvásárhely szállások: klaravendeghaz@gmail.com`), web(""), now);
+if (named?.kind !== "named_web") fails.push("a szállás nevét viselő cím a település oldalán nem igazolt");
+const klara = await findContactEvidence(
+  { ...base, email: "klaravendeghazkisleta@gmail.com" },
+  webPage(`Klára Vendégház Kisléta, Petőfi u. 2 — klaravendeghazkisleta@gmail.com`),
+  web(""),
+  now,
+);
+if (klara) fails.push("a kislétai névrokon címe (Klára) igazolt a somlóvásárhelyi leadre");
+const kocser = await findContactEvidence({ name: "Kocsér", email: "jegyzo@kocser.hu", city: "Nagybörzsöny", country: "HU" }, noPages, null, now);
+if (kocser) fails.push("forrásnyom nélküli (kurátor által beírt) cím igazolt");
+
+// 4. Binds to the address.
+if (hasContactEvidence({ email: "uj@gmail.com", evidenceEmail: "regi@gmail.com" })) fails.push("a megváltozott címre a régi bizonyíték érvényes maradt");
+if (!hasContactEvidence({ email: " Klara@Gmail.com ", evidenceEmail: "klara@gmail.com" })) fails.push("a bizonyíték a kis-/nagybetű miatt elveszett");
+
+// 5. Wiring.
+const src = (p: string): string => readFileSync(`${ROOT}${p}`, "utf8");
+const queue = src("src/console/approvalQueue.ts");
+const qBody = queue.slice(queue.indexOf("export async function listPendingApprovals"), queue.indexOf("// ── The waiting list, cached"));
+if (!/hasContactEvidence\(\{ email: r\.email, evidenceEmail: r\.evidence_email \}\)/.test(qBody) || !/raw->'contactEvidence'->>'email' as evidence_email/.test(qBody)) {
+  fails.push("a jóváhagyó lap (listPendingApprovals) nem kéri a kontakt-bizonyítékot");
+}
+const runner = src("scripts/contact-evidence-run.mts");
+if (!/jsonb_set\(raw, '\{contactEvidence\}'/.test(runner) || !/findContactEvidence\(/.test(runner)) fails.push("a futtató nem írja a bizonyítékot");
+if (!/"citoviso-contact-evidence\.timer": \{ "target": "prod" \}/.test(src("deploy/systemd/targets.json"))) fails.push("az időzítő nincs élesre jelölve (targets.json)");
+if (!/scripts\/contact-evidence-run\.mts/.test(src("deploy/systemd/citoviso-contact-evidence.service"))) fails.push("az egység nem a futtatót indítja");
+
+if (fails.length) {
+  console.error(`[contact-evidence-check] PIROS (${fails.length}):\n  · ${fails.join("\n  · ")}`);
+  process.exit(1);
+}
+console.log("[contact-evidence-check] zöld: tárolt, honlap, portál, web, címhez kötés, bekötés");

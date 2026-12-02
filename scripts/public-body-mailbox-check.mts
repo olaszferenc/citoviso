@@ -29,6 +29,9 @@
 //      abbreviation ± postcode, on the lead's own place (igarphiv@, nemesbuk8371@, varvolgy@) — refused;
 //      first names / far namesakes / a year or counter / a lodging's own address kept; the address the
 //      town's own website publishes (townOfficeMailboxes/<cc>.json) refused, its data file present.
+//   9. (14:17 sample) a lodging address naming another settlement beyond OTHER_TOWN_OWN_KM refused
+//      (klaravendeghazkisleta@ for Somlóvásárhely); the own compound place, the lake, a riviera town, a
+//      common word, a person's name, a lead without a place kept.
 // Mutation-verified (2026-12-02), each RED, restored → GREEN:
 //   · publicBodyMailboxReason call removed from foreignMailbox.ts → ① red;
 //   · the lodging-word exemption removed (namesLodging → false) → ② hostel controls red;
@@ -38,6 +41,9 @@
 //   (second report) · the town-website lookup (⑤) off → ⑤ red; the free-mailbox rule (④) off → igarphiv/varvolgy
 //   red; the own-place condition dropped → kokeny1949@ red; the postcode condition dropped → harkany11@ red;
 //   the -i stem of the lead's name dropped → kakasvar@ („Kakasvári Vendégház”) red.
+//   (14:17 sample) · the distance test off → Klára red; the "lodging word must be there" guard dropped →
+//   kokeny1949@ red; the own-compound-place guard dropped → karosrelaxapartman@ red; the landscape /
+//   common-word lists ignored → billegeri.lovastanya@ red; OTHER_TOWN_OWN_KM 10 → makarska.holidayhome@ red.
 
 import { readFileSync } from "node:fs";
 import { allCountryLexicons, lexList, lexString } from "../src/countryLexicon.js";
@@ -199,6 +205,37 @@ for (const l of allCountryLexicons()) {
 }
 if (foreignMailboxReason("kissmariavendeghaz@gmail.com", { name: "Kiss Mária Vendégház" })) fails.push("egy szállás gmail-címe hivatalinak számított");
 
+// 9. A lodging address naming ANOTHER place (coordinator 2026-12-02, 14:17 sample: „Klára Vendégház” in
+//    Somlóvásárhely ← klaravendeghazkisleta@gmail.com, the Kisléta namesake ~350 km away).
+const OTHER_TOWN: readonly (readonly [string, Place])[] = [
+  ["klaravendeghazkisleta@gmail.com", { name: "Klára Vendégház", city: "Somlóvásárhely", country: "HU", lat: 47.1167, lng: 17.3667 }],
+  ["borokaapartmanlenti@gmail.com", { name: "Boróka Apartman", city: "Miskolc", country: "HU" }],
+  ["info@juharapartmankoszeg.hu", { name: "Juhar Apartman", city: "Balatongyörök", country: "HU" }],
+  ["house.sara.opatija@gmail.com", { name: "Holiday House Sara", city: "Zadar", country: "HR" }],
+];
+const SAME_TOWN: readonly (readonly [string, Place])[] = [
+  // The lead's own compound place, the lake, a riviera town nearby, a common word, a person.
+  ["karosrelaxapartman@gmail.com", { name: "Relax Apartment House Zalakaros", city: "Zalakaros", country: "HU" }],
+  ["pitypangtarkany@gmail.com", { name: "Pitypang Apartman", city: "Felsőtárkány", country: "HU" }],
+  ["kathypanzio.balaton@gmail.com", { name: "Kathy Panzió", city: "Balatongyörök", country: "HU" }],
+  ["makarska.holidayhome@gmail.com", { name: "Apartmani Kadijević", city: "Drašnice", country: "HR" }],
+  ["info@zadarvillas.com", { name: "Villa Carrara", city: "Pakoštane", country: "HR" }],
+  ["billegeri.lovastanya@gmail.com", { name: "Billegéri Présház", city: "Felsőpáhok", country: "HU" }],
+  ["gyula.karika@freemail.hu", { name: "Karika Vendégház", city: "Hajdúszoboszló", country: "HU" }],
+  ["hevizi.apartman@gmail.com", { name: "Hévízi Apartman", city: "Keszthely", country: "HU" }],
+  ["klaravendeghazkisleta@gmail.com", { name: "Klára Vendégház", city: "Kisléta", country: "HU" }],
+  // No place on the lead: not judged.
+  ["klaravendeghazkisleta@gmail.com", { name: "Klára Vendégház", city: "", country: "HU" }],
+];
+for (const [e, lead] of OTHER_TOWN) if (!foreignMailboxReason(e, lead)) fails.push(`másik település szállásának címe nem lett kizárva: ${e} („${lead.name}”, ${lead.city})`);
+for (const [e, lead] of SAME_TOWN) {
+  const why = foreignMailboxReason(e, lead);
+  if (why) fails.push(`a lead saját környékének címe idegennek számított: ${e} („${lead.name}”, ${lead.city}) — ${why}`);
+}
+for (const l of allCountryLexicons()) {
+  for (const k of ["landscapeWords", "commonPlaceWords"]) if (!lexList(l.iso2, k).length) fails.push(`${l.iso2}: hiányzó szótárkulcs ${k}`);
+}
+
 // 6. Every country lexicon has its data.
 for (const l of allCountryLexicons()) {
   if (!hasGazetteer(l.iso2)) fails.push(`${l.iso2}: nincs településlista (src/countryLexicon/settlements/${l.iso2.toLowerCase()}.json)`);
@@ -208,7 +245,9 @@ for (const l of allCountryLexicons()) {
 
 // 7. Wiring.
 const src = (p: string): string => readFileSync(`${ROOT}${p}`, "utf8");
-if (!/return publicBodyMailboxReason\(e, lead\);/.test(src("src/scraper/foreignMailbox.ts"))) fails.push("a foreignMailboxReason nem olvassa a hivatali szabályt");
+if (!/return publicBodyMailboxReason\(e, lead\) \?\? otherTownMailboxReason\(e, lead\);/.test(src("src/scraper/foreignMailbox.ts"))) {
+  fails.push("a foreignMailboxReason nem olvassa a hivatali és a más-település szabályt");
+}
 const queue = src("src/console/approvalQueue.ts");
 const qBody = queue.slice(queue.indexOf("export async function listPendingApprovals"), queue.indexOf("// ── The waiting list, cached"));
 if (!/!lodgingMatchHold\(\{/.test(qBody)) fails.push("a jóváhagyó lap (listPendingApprovals) nem szűr a szállás-egyezésre");

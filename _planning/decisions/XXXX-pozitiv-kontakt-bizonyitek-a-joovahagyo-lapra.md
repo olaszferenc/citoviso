@@ -1,0 +1,56 @@
+## ADR-XXXX — A jóváhagyó lapra csak igazolt kontaktú lead kerül (pozitív bizonyíték a tiltólisták helyett)
+
+- **Dátum:** 2026-12-02
+- **Státusz:** elfogadva. A koordinátor (`cit96bd8170`) kérte a tulaj irányváltása nyomán („betelt a jelzésenkénti foltozással”); végrehajtó SUB: `cit74042cf5`.
+- **Kiegészíti:** ADR-0535 és ADR-0536. Ezek tiltószabályai második védvonalként maradnak.
+- **Érinti:**
+  - új: `src/scraper/contactEvidence.ts`, `scripts/contact-evidence-run.mts`, `deploy/systemd/citoviso-contact-evidence.{service,timer}`, `scripts/contact-evidence-check.mts`, `src/scraper/mailboxTownMismatch.ts`;
+  - módosul: `src/console/approvalQueue.ts`, `src/scraper/qualify.ts` (az `isPortalHost` exportja), `deploy/systemd/targets.json`, `hooks/pre-commit`, `src/scraper/foreignMailbox.ts`, `src/countryLexicon/{hu,hr}.json` (`landscapeWords`, `commonPlaceWords`).
+
+### A jelzés
+A 12-02-i minőségi jelzések mind olyan címek voltak, amelyekre egyetlen tiltószabály sem számított:
+- Kocsér ← jegyzo@kocser.hu
+- Igar ← igarphiv@gmail.com
+- Nemesbük ← nemesbuk8371@gmail.com
+- Várvölgy ← varvolgy@t-online.hu
+- Ecséd ← ecsed.ph@gmail.com
+- Klára Vendégház (Somlóvásárhely) ← klaravendeghazkisleta@gmail.com, egy kislétai névrokoné
+
+Mérés élesen: a lapra váró sorok kontaktjának 73%-át kurátor írta be, és a lead nem rögzíti, honnan.
+
+### Döntés
+1. **A lapra csak bizonyítottan ehhez a szálláshoz, ezen a helyen tartozó cím kerül** (`listPendingApprovals` → `hasContactEvidence`). Legalább egy bizonyíték kell a következők közül:
+   - **① saját honlap vagy Maps-kártya:**
+     - a cím a szállás saját honlapjának nyitó- vagy kapcsolat-oldalán áll; a honlap csak akkor számít a szállásénak, ha a települést nevezi meg, vagy a szállás nevét egy szállásszóval együtt;
+     - a cím domainje a honlapé;
+     - a domain a szállás nevét és egy szállásszót visel (hederapartman.hu);
+     - a kontakt-napló a Maps-kártyán látta;
+   - **② ugyanannak a szállásnak a portál-adatlapja:** az adatlap a szállás nevét viseli, és a települése vagy ≤ 1 km-es pontja egyezik a leadével; adatlistánál az oldal a szállást és a települést is megnevezi;
+   - **③ a nevét viselő cím, és a forrás ugyanerre a településre mutat:**
+     - a szállás saját honlapja megnevezi a szállást és a települést is (a cím ott képként vagy űrlap mögött állhat);
+     - vagy a pontos címre keresve talált oldal mutatja a címet és megnevezi a települést.
+2. **Kontakt nem igazolt:** az a lead, amelyre nincs bizonyíték, nem kerül a lapra. Ide tartozik a forrásnyom nélküli kurátori beírás, a csak névegyezés és a más település szállásáé.
+   - A `citoviso-contact-evidence.timer` (20 percenként, élesen) újraolvassa a forrásokat.
+   - A talált bizonyíték a leadre kerül: `raw.contactEvidence` + `lead_provenance` „contact_evidence”. Ezzel a lead magától felkerül a lapra.
+   - A sikertelen próba helye a `raw.contactEvidenceTried`; 24 óra múlva jön újra sorra.
+   - A webes keresésből címenként egy próba jár, körönként legfeljebb 4, mert a Brave-keret közös.
+3. **A bizonyíték a címhez kötött:** a megváltozott e-mailhez új bizonyíték kell.
+4. **A tiltószabályok maradnak** (ADR-0535/0536, `foreignMailboxReason`). Bekerült egy újabb tiltószabály is, második védvonalként: a cím egy másik település nevét viseli egy szállásszó mellett, a lead helyétől 35 km-en túl (`mailboxTownMismatch.ts`, a Klára-eset).
+   - Hamis találatok ellen:
+     - kell mellette szállásszó;
+     - legalább 5 betűs név;
+     - nem tájnév és nem közszó (`landscapeWords`, `commonPlaceWords`);
+     - nem a lead összetett településnevének része.
+   - Mért élesen: 25 lead, ebből 2 a lapon, 6 már kiment.
+
+### Mérés élesen (2026-12-02, csak olvasva; a sorok a jóváhagyó lap láncában vártak; a lap többi szűrője előtt)
+| ország | „JÓVÁHAGYÁSRA VÁR” sorok | igazolt (marad) | nem igazolt (kiesik) |
+|---|---|---|---|
+| HU | 512 | 194 | 318 |
+| HR | 188 | 76 | 112 |
+
+- Webes keresés nélkül mérve. Egy 40-es mintán a keresés a kiesők 40%-át igazolta; az időzítő ezt fokozatosan pótolja.
+- A 12-02-i hat rossz címzett és a chevrolet@molnar.hu mind kiesik.
+- **Vak minta** (30 új, véletlen lap-lead, kereséssel): 22 marad, 8 kiesik.
+  - A kiesőkből 2–3 valószínűleg jó (a szállás nevét viselő gmail, forrás nélkül): ez a hamis negatív, kb. 7–10%.
+  - 2 helyesen kiesett rossz cím, 3 bizonytalan.

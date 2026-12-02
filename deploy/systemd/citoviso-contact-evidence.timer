@@ -1,0 +1,13 @@
+[Unit]
+Description=Citoviso kontakt-bizonyíték keresése, 20 percenként (ADR-XXXX)
+
+[Timer]
+# Körönként legfeljebb CONTACT_EVIDENCE_LIMIT lead (alap 40) és CONTACT_EVIDENCE_SEARCHES webes
+# keresés (alap 4 — a Brave-keret a kontaktkeresővel közös); egy igazolatlan lead RETRY_HOURS
+# (24 óra) múlva kerül újra sorra.
+OnBootSec=5min
+OnCalendar=*:7/20
+AccuracySec=60s
+
+[Install]
+WantedBy=timers.target

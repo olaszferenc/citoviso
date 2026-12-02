@@ -155,7 +155,7 @@ export function isPortalMailDomain(rawDomain: string): boolean {
   });
 }
 
-function isPortalHost(url: string): boolean {
+export function isPortalHost(url: string): boolean {
   let host: string;
   let pathname: string;
   try {
