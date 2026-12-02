@@ -106,6 +106,18 @@ for (const [e, name] of OWN) {
   if (why) fails.push(`a szállás saját címe hivatalinak jelölve: ${e} („${name}”) — ${why}`);
 }
 
+// 2b. An office subdomain is a civil servant's work mailbox, whatever the local part says — even
+//     one that echoes the lodging's name (timario.szi@ph.pecs.hu for „Tímár 18 Apartman”).
+const OFFICE_SUBDOMAIN: readonly (readonly [string, Place])[] = [
+  ["timario.szi@ph.pecs.hu", { name: "Tímár 18 Apartman", city: "Pécs", country: "HU" }],
+  ["kovacs.janos@pmh.szeged.hu", { name: "Kovács Vendégház", city: "Szeged", country: "HU" }],
+  ["apartman@phiv.kocser.hu", { name: "Kocséri Apartman", city: "Kocsér", country: "HU" }],
+  ["marija@grad.zadar.hr", { name: "Apartmani Marija", city: "Zadar", country: "HR" }],
+];
+for (const [e, lead] of OFFICE_SUBDOMAIN) {
+  if (!foreignMailboxReason(e, lead)) fails.push(`hivatali aldomain címe nem lett kizárva: ${e} („${lead.name}”)`);
+}
+
 // 3. The curator's save and the scrape filter.
 const refused = checkLeadContact({ emails: ["jegyzo@kocser.hu"], name: "Kocsér" });
 if (refused.ok || !refused.problems.some((p) => p.includes("jegyzo@kocser.hu"))) fails.push("a kurátori mentés elfogadta a jegyzo@kocser.hu címet");

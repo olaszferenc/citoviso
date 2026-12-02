@@ -145,6 +145,22 @@ function namesLodging(localPart: string, leadName: string | null | undefined, do
   return joined.length >= 6 && !domainKey.includes(joined) && lp.includes(joined);
 }
 
+/**
+ * A subdomain label (left of the registrable name) that is an office abbreviation, on a
+ * settlement's own domain (ph.pecs.hu, grad.zadar.hr), or null. The settlement condition keeps an
+ * organisation's own titkarsag.<org>.hu out of it.
+ */
+export function officeSubdomainLabel(domain: string): string | null {
+  const labels = domain.toLowerCase().split(".").filter(Boolean);
+  if (labels.length < 3 || !settlementOfDomain(domain)) return null;
+  const abbrevs = new Set(compiled().abbrevs);
+  for (const l of labels.slice(0, -2)) {
+    const k = placeKey(l);
+    if (k && abbrevs.has(k)) return l;
+  }
+  return null;
+}
+
 /** The countries whose gazetteer a town word is looked up in: the lead's first, then every one. */
 function townCountries(lead: MailboxLead | undefined): string[] {
   const all = allCountryLexicons().map((l) => l.iso2);
@@ -210,6 +226,13 @@ export function publicBodyMailboxReason(email: string | null | undefined, lead?:
   }
   if (GOV_DOMAIN_RE.test(domain) || p.domain.some((re) => re.test(domain))) {
     return `a(z) ${e} állami vagy önkormányzati domainen van (${domain}), nem a szállás saját postafiókja`;
+  }
+  // An office subdomain (ph.pecs.hu, pmh.szeged.hu, grad.<x>.hr) is the office's mail server:
+  // its addresses are civil servants' work mailboxes, so a personal or lodging-like local part
+  // (timario.szi@ph.pecs.hu for „Tímár 18 Apartman”) never makes it the lodging's.
+  const officeLabel = officeSubdomainLabel(domain);
+  if (officeLabel) {
+    return `a(z) ${e} egy hivatal levelezőszerverén van (${domain}, „${officeLabel}” aldomain): köztisztviselő munkahelyi címe, nem a szállásé`;
   }
   const town = settlementOfDomain(domain);
   if (town && !namesLodging(localPart, lead?.name, placeKey(domain))) {
