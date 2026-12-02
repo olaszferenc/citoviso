@@ -69,6 +69,17 @@ function newWorker(): Promise<Worker> {
     return w;
   })();
 }
+/**
+ * What the OCR pool did (12-02, the re-judging step's measurement — coordinator: „mérd, mi a szűk”): the jobs, the time
+ * spent inside them (a job queued behind another on the same worker counts its wait too), the pool size and the most jobs
+ * in flight at once. The step logs it per firing and resets it.
+ */
+const stats = { jobs: 0, ms: 0, peak: 0, queued: 0 };
+export function ocrStats(reset = false): { jobs: number; s: number; pool: number; peak: number; queued: number } {
+  const out = { jobs: stats.jobs, s: Math.round(stats.ms / 1000), pool: pool.length, peak: stats.peak, queued: stats.queued };
+  if (reset) Object.assign(stats, { jobs: 0, ms: 0, peak: 0, queued: 0 });
+  return out;
+}
 /** Run `fn` on the least busy OCR worker (a new one while the pool is below OCR_WORKERS and all are busy). */
 async function withWorker<T>(fn: (w: Worker) => Promise<T>): Promise<T> {
   let slot = pool.find((x) => x.inflight === 0);
@@ -77,11 +88,16 @@ async function withWorker<T>(fn: (w: Worker) => Promise<T>): Promise<T> {
     pool.push(slot);
   }
   slot ??= pool.reduce((a, b) => (b.inflight < a.inflight ? b : a));
+  if (slot.inflight > 0) stats.queued++;
   slot.inflight++;
+  stats.jobs++;
+  stats.peak = Math.max(stats.peak, pool.reduce((n, x) => n + x.inflight, 0));
+  const t = Date.now();
   try {
     return await fn(await slot.w);
   } finally {
     slot.inflight--;
+    stats.ms += Date.now() - t;
   }
 }
 

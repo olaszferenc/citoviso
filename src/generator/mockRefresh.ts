@@ -25,6 +25,7 @@ import { gatePhotoOf } from "../engine/templates/gateOpening.js";
 import { classifyPhotoUrl, ownHeroBarWhy, photoFocusX, photoKindAvailable } from "../media/photoKind.js";
 import { barrenHeroWhy } from "../media/heroRegions.js";
 import { ownHeroWhy } from "../media/ownHeroFit.js";
+import { ocrStats } from "../media/photoText.js";
 import { stockLibrary } from "../engine/stock.js";
 import { DEFAULT_MIN_OWN_PHOTOS, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
@@ -818,7 +819,7 @@ export async function regateStaleQueue(
   budgetMs: number,
   limit = 40,
   opts: { readonly concurrency?: number } = {},
-): Promise<{ judged: number; held: number; released: number; relabeled: number; left: number; toJudge?: number; concurrency: number; ms: number; auditS?: number; cut?: boolean }> {
+): Promise<{ judged: number; held: number; released: number; relabeled: number; left: number; toJudge?: number; concurrency: number; ms: number; auditS?: number; auditMaxS?: number; done?: number; cut?: boolean; cutInFlight?: number; prepS?: number; ocr?: ReturnType<typeof ocrStats> }> {
   const t0 = Date.now();
   if (!photoKindAvailable() || budgetMs <= 0) return { judged: 0, held: 0, released: 0, relabeled: 0, left: -1, concurrency: 0, ms: 0 };
   // 12-02 (coordinator, the owner's page empty — „az ítélet nélküli sorok előre, a drága lépések csak az ítélet után”):
@@ -841,6 +842,8 @@ export async function regateStaleQueue(
       )),
     );
   }
+  const prepS = Math.round((Date.now() - t0) / 1000);
+  ocrStats(true);
   const altOf = new Map(pending.map((x) => [x.r.dispatchId, x.alt] as const));
   const rows = [...pending.filter((x) => x.todo), ...pending.filter((x) => !x.todo)].map((x) => x.r);
   const toJudge = pending.filter((x) => x.todo).length;
@@ -877,6 +880,10 @@ export async function regateStaleQueue(
   // REGATE_RENDER_ROOM_MS, at most REGATE_ROOM_MAX_MS.
   let audits = 0;
   let auditMs = 0;
+  // the measurement (12-02): the longest finished audit, and the audits still running when the deadline cut the step
+  let auditMax = 0;
+  let inFlight = 0;
+  let cutInFlight = 0;
   const room = () => Math.min(REGATE_ROOM_MAX_MS, Math.max(REGATE_RENDER_ROOM_MS, audits ? auditMs / audits : 0));
   const one = async (r: (typeof rows)[number]): Promise<void> => {
     if (!r.mainId || cut) return;
@@ -889,10 +896,13 @@ export async function regateStaleQueue(
       if (!v && Date.now() - started + room() <= budgetMs && judged < limit) {
         judged++;
         const t = Date.now();
+        inFlight++;
         await renderGateFor(id, { browser: await sharedBrowser() }).catch(() => undefined);
+        inFlight--;
         if (!cut) {
           audits++;
           auditMs += Date.now() - t;
+          auditMax = Math.max(auditMax, Date.now() - t);
         }
         // A crashed render is not stored (renderGateFor) — unknown, judged again next firing.
         v = await currentVerdict(id);
@@ -931,6 +941,7 @@ export async function regateStaleQueue(
   let deadline: ReturnType<typeof setTimeout> | undefined;
   const timeUp = new Promise<void>((resolve) => {
     deadline = setTimeout(() => {
+      cutInFlight = inFlight;
       cut = true;
       resolve();
     }, Math.max(0, budgetMs + REGATE_GRACE_MS - (Date.now() - started)));
@@ -958,7 +969,12 @@ export async function regateStaleQueue(
     (release as (() => void) | null)?.();
   }
   left += Math.max(0, rows.length - next);
-  return { judged, held, released, relabeled, left, toJudge, concurrency, ms: Date.now() - t0, ...(audits ? { auditS: Math.round(auditMs / audits / 1000) } : {}), ...(cut ? { cut: true } : {}) };
+  return {
+    judged, held, released, relabeled, left, toJudge, concurrency, ms: Date.now() - t0,
+    ...(audits ? { auditS: Math.round(auditMs / audits / 1000), auditMaxS: Math.round(auditMax / 1000), done: audits } : {}),
+    ...(cut ? { cut: true, cutInFlight } : {}),
+    prepS, ocr: ocrStats(),
+  };
 }
 
 /**
