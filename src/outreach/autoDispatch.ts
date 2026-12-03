@@ -29,7 +29,7 @@ import { assessMockPhotos, photoAcksOf, photoGateBlocks } from "./mockPhotoHealt
 import { ackCoversVerdicts, blockingVerdicts, hasPendingReview, verdictAckOf } from "./mockVerdictGate.js";
 import { isEmailSuppressed, sendOutreachMail } from "./sendBatch.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL } from "./mockPhotoGate.js";
-import { MOCK_OWNER_APPROVED_SQL, ownerApprovalBlock, qaBlockReason, qaReviewState } from "./mockQaReview.js";
+import { MOCK_OWNER_APPROVED_SQL, QA_WAIT_NOTE, ownerApprovalBlock, qaBlockReason, qaReviewState } from "./mockQaReview.js";
 import { dailyCapFor, outreachWindowBlocksIn } from "./countryOutreach.js";
 import { planChainPassed, secondPlanBlock, secondPlanOf } from "./secondPlan.js";
 import { emailLabelSuspect, leadEmails, outreachPrefill } from "../email/leadEmails.js";
@@ -1004,6 +1004,85 @@ export async function releaseAttachHolds(): Promise<{ released: number; kept: nu
     released += Number(u.numUpdatedRows ?? 0);
   }
   return { released, kept };
+}
+
+/** A resend held for the owner's separate decision (the 11-27 Gmail-spam round: „TARTVA: újraküldés (…) — csak a tulaj külön döntésére”). */
+export const RESEND_DECISION_HOLD_PREFIX = "TARTVA: újraküldés";
+/** The same hold, ruled out for good by ADR-XXXX (a reason after the dash); never released again. */
+export const RESEND_DECISION_EXCLUDED_PREFIX = "TARTVA: újraküldés kizárva";
+
+/**
+ * Why a held resend may NOT get its second letter (ADR-XXXX, owner 2026-12-03 08:23: „Igen, kapjanak második
+ * levelet, ha nincs kockázat”), or null. Measured from code, never by hand: a reply, an opt-out (any prospect of
+ * the lead or the address itself), a Poe „elutasító / nem érintett” reply, the lead's „ne keressük” mark, a
+ * bounced letter, the lead's one resend already used (ADR-0532), an order, or ANY visit to its mock after its
+ * first letter (the owner's own unmarked copy excepted) — a visitor saw the letter, so it was no spam case.
+ */
+export async function resendDecisionExclusion(leadId: string): Promise<string | null> {
+  const lead = await db.selectFrom("lead").select(["contact_block_at", "lifecycle_status", sql<string | null>`raw->>'email'`.as("email")]).where("id", "=", leadId).executeTakeFirst();
+  if (!lead) return "a lead nem létezik";
+  if (lead.contact_block_at) return "„ne keressük” jel";
+  if (lead.lifecycle_status === "disqualified") return "kizárt lead";
+  if (!lead.email) return "nincs e-mail-címe";
+  if (await isEmailSuppressed(lead.email)) return "leiratkozott";
+  const prospects = await db.selectFrom("prospect").select(["id", "status", "unsubscribed_at"]).where("lead_id", "=", leadId).execute();
+  if (prospects.some((p) => p.unsubscribed_at)) return "leiratkozott";
+  if (prospects.some((p) => p.status === "order_intent" || p.status === "converted")) return "rendelés";
+  const reply = await db.selectFrom("outreach_reply").select("id").where("lead_id", "=", leadId).executeTakeFirst();
+  if (reply) return "válaszolt";
+  const letters = await db.selectFrom("cold_mail_log").select(["sent_at", "bounced_at"]).where("lead_id", "=", leadId).orderBy("sent_at").execute();
+  if (!letters.length) return "nincs kiküldött levele";
+  if (letters.some((l) => l.bounced_at != null)) return "visszapattant";
+  if (await leadResendUsed(leadId)) return "az egyszeri újraküldés már elment";
+  const first = new Date(letters[0]!.sent_at as Date | string);
+  if (prospects.length) {
+    const views = await db
+      .selectFrom("mock_view")
+      .select(["os", "browser", "referrer_host", "open_via", "started_at"])
+      .where("prospect_id", "in", prospects.map((p) => p.id))
+      .where((eb) => eb.or([eb("device", "is", null), eb("device", "<>", "bot")]))
+      .execute();
+    const seen = views.some((v) => {
+      const at = new Date(v.started_at as unknown as Date | string);
+      return at.getTime() >= first.getTime() && !ownCopySuspect({ ...v, started_at: at }, first);
+    });
+    if (seen) return "megnyitotta a tervet / a linkre kattintott";
+  }
+  return null;
+}
+
+/**
+ * ADR-XXXX: a resend held for the owner's decision is no longer parked. Ruled out (resendDecisionExclusion) → held for
+ * good with the reason; otherwise it joins the chain as a FRESH offer (QA_WAIT_NOTE): plan refresh, contact proof,
+ * contradiction, render gate, then the owner's page — it goes out only on his Mehet. Its prospect stamp was lifted
+ * by requeueResend, so the send path takes it as a new letter, and cold_mail_log marks it `resend` (the lead had a
+ * letter before), which also spends the lead's one resend (ADR-0532).
+ */
+export async function releaseResendDecisionHolds(): Promise<{ released: number; excluded: number }> {
+  const rows = await db
+    .selectFrom("outreach_dispatch")
+    .select(["id", "lead_id"])
+    .where("status", "=", "held")
+    .where("note", "like", `${RESEND_DECISION_HOLD_PREFIX}%`)
+    .where("note", "not like", `${RESEND_DECISION_EXCLUDED_PREFIX}%`)
+    .execute();
+  let released = 0;
+  let excluded = 0;
+  for (const r of rows) {
+    const why = await resendDecisionExclusion(r.lead_id);
+    const u = await db
+      .updateTable("outreach_dispatch")
+      .set({ note: why ? `${RESEND_DECISION_EXCLUDED_PREFIX} — ${why}` : QA_WAIT_NOTE })
+      .where("id", "=", r.id)
+      .where("status", "=", "held")
+      .where("note", "like", `${RESEND_DECISION_HOLD_PREFIX}%`)
+      .where("note", "not like", `${RESEND_DECISION_EXCLUDED_PREFIX}%`)
+      .executeTakeFirst();
+    if (!Number(u.numUpdatedRows ?? 0)) continue;
+    if (why) excluded++;
+    else released++;
+  }
+  return { released, excluded };
 }
 
 /**

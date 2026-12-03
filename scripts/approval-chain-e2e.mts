@@ -546,6 +546,34 @@ console.log("⑥ a tulaj Mehet-je áll");
   check("törött kép a jóváhagyott terven: már nem aktuális (a frissítés újrarendereli)", !f2.cur, JSON.stringify(f2));
 }
 
+// ⑦ ADR-XXXX (owner 2026-12-03): a resend held for the owner's decision goes to the chain as a fresh offer, unless measured out
+{
+  const { releaseResendDecisionHolds } = await import("../src/outreach/autoDispatch.js");
+  const HOLD = "TARTVA: újraküldés (Gmail-spam ablak e2e) — csak a tulaj külön döntésére (11-27)";
+  const sentAt = new Date(Date.now() - 10 * 86400_000);
+  const resendLead = async (name: string, o: { letter?: boolean; bounced?: boolean; view?: boolean }) => {
+    const id = await lead(name, cc2, { portalPhotos: 8 }, { email: `${name.replace(/\W/g, "").toLowerCase()}${stamp}@x.example` });
+    const m = await plan(id, { template: "parallax", photos: 8 });
+    await row(id, m, HOLD);
+    const pr = await db.insertInto("prospect").values({ lead_id: id, token: `rs-${stamp}-${id.slice(0, 8)}`, contact_email: `${name.replace(/\W/g, "").toLowerCase()}${stamp}@x.example` } as never).returning("id").executeTakeFirstOrThrow();
+    if (o.letter !== false)
+      await db.insertInto("cold_mail_log").values({ lead_id: id, prospect_id: pr.id, address_key: `k-${id}`, resend: false, sent_at: sentAt, bounced_at: o.bounced ? new Date(sentAt.getTime() + 60_000) : null } as never).execute();
+    if (o.view) await db.insertInto("mock_view").values({ prospect_id: pr.id, started_at: new Date(sentAt.getTime() + 3600_000) } as never).execute();
+    return id;
+  };
+  const clean = await resendLead("Spam Tiszta", {});
+  const bounced = await resendLead("Spam Visszapattant", { bounced: true });
+  const viewed = await resendLead("Spam Megnézte", { view: true });
+  const noLetter = await resendLead("Spam Levél Nélkül", { letter: false });
+  const r = await releaseResendDecisionHolds();
+  check("újraküldés-tartás, kizárás nélkül: a láncba megy friss ajánlatként (gépi kapura vár)", (await noteOf(clean)) === QA_WAIT_NOTE, await noteOf(clean));
+  check("újraküldés-tartás, visszapattant: kizárva okkal", /kizárva — visszapattant/.test(await noteOf(bounced)), await noteOf(bounced));
+  check("újraküldés-tartás, a tervet megnyitotta: kizárva (látta, nem spam-eset)", /kizárva — megnyitotta/.test(await noteOf(viewed)), await noteOf(viewed));
+  check("újraküldés-tartás, levél nélkül: kizárva", /kizárva — nincs kiküldött levele/.test(await noteOf(noLetter)), await noteOf(noLetter));
+  const again = await releaseResendDecisionHolds();
+  check("a kizárt sor nem kerül újra elő", again.released === 0 && again.excluded === 0 && r.released >= 1, JSON.stringify({ r, again }));
+}
+
 await parent.drop();
 await db.destroy();
 console.log(fails ? `\n✗ ${fails} hiba` : "\n✓ minden ellenőrzés zöld");

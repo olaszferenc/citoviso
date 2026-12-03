@@ -140,6 +140,12 @@ async function main(): Promise<void> {
         const ah = await releaseAttachHolds();
         if (ah.released) console.log(`második terv újracsatolható, vissza a sorba: ${JSON.stringify(ah)}`);
       }
+      // ADR-XXXX (owner 2026-12-03): a resend held for the owner's decision goes to his page as a fresh offer, or is ruled out with its reason.
+      {
+        const { releaseResendDecisionHolds } = await import("../src/outreach/autoDispatch.js");
+        const rd = await releaseResendDecisionHolds();
+        if (rd.released || rd.excluded) console.log(`újraküldés a tulaj lapjára: ${JSON.stringify(rd)}`);
+      }
       {
         const p = await replanUnfitQueue();
         if (p.replanned || p.setAside || p.measured || p.released) console.log(`újratervezés: ${JSON.stringify(p)}`);
