@@ -473,6 +473,67 @@ export const WITHDRAWAL_NOTICE_V1: readonly LegalSection[] = [
 ];
 
 /**
+ * VENDÉG-GARANCIA FELTÉTELEI (ADR-XXXX, tulaj 2026-12-03) — a SEPARATE document, not an ÁSZF chapter: the ÁSZF
+ * version is part of LEGAL_PACK_BASE, and bumping it would make every foreign pack stale (the live HR market would
+ * shut until Bábel re-translates). This document lives only where the country offers the guarantee
+ * (country.guarantee_months > 0); a foreign pack must carry it only there (legalPack.ts legalSources).
+ * Parametric: {MONTHS} and {FREE_MONTHS} are the country's numbers (the HU page prints them; a country page keeps
+ * them as `{{months}}` / `{{freeMonths}}` translation placeholders). Deterministic, §H.22 — Hungarian only now.
+ * The owner's words it encodes: „mi mérjük … ha a rendszer azt mutatja hogy: elküldték az érdeklődést / foglalást” ·
+ * „Nem jóváírás kell, hanem x darab hónap ingyen”.
+ * ⚠️ NOT LAWYER-REVIEWED (like the ÁSZF).
+ */
+export const GUARANTEE_TERMS_VERSION = "1.0";
+export const GUARANTEE_TERMS_EFFECTIVE_FROM = "2026-12-03";
+export const GUARANTEE_TERMS_V1: readonly LegalSection[] = [
+  {
+    heading: "1. A garancia", // i18n-exempt: legal pack (§H.22)
+    body: [
+      "Ha a fizetős előfizetés első napjától számított {MONTHS} hónap (garancia-idő) alatt a Megrendelő " +
+        "honlapján egyetlen vendég sem küld foglalási kérést vagy érdeklődést, a Szolgáltató a következő " +
+        "{FREE_MONTHS} hónapra nem számláz előfizetési díjat.",
+    ],
+  },
+  {
+    heading: "2. A mérés", // i18n-exempt: legal pack (§H.22)
+    body: [
+      "A vendég-megkeresést a Szolgáltató rendszere méri. A garancia teljesül, ha a rendszer szerint a " +
+        "garancia-idő alatt legalább egy vendég elküldte a honlapon az érdeklődést vagy a foglalási kérést.",
+      "A mérés csak a honlapon elküldött érdeklődést és foglalási kérést számolja; a más úton (telefonon, " +
+        "e-mailben, foglalási portálon) érkező megkeresés nem számít bele.",
+    ],
+  },
+  {
+    heading: "3. Az ingyen hónapok", // i18n-exempt: legal pack (§H.22)
+    body: [
+      "Ha a garancia nem teljesül, a garancia-idő vége utáni első megújuláskor az előfizetés {FREE_MONTHS} " +
+        "hónappal díj nélkül meghosszabbodik: erre az időszakra a Szolgáltató nem állít ki díjbekérőt és nem " +
+        "terheli a bankkártyát. Ez nem jóváírás és nem visszatérítés, hanem díjmentes időszak.",
+      "Éves előfizetésnél az ingyen hónapok a már kifizetett év után következnek. Az ingyen időszak után az " +
+        "előfizetés a díjszabás szerinti díjjal folytatódik. Az ingyen hónapokról a Szolgáltató e-mailben " +
+        "értesíti a Megrendelőt.",
+    ],
+  },
+  {
+    heading: "4. Kit illet meg", // i18n-exempt: legal pack (§H.22)
+    body: [
+      "A garancia azt a Megrendelőt illeti meg, akinek a szállása olyan országban van, ahol a Szolgáltató a " +
+        "fizetős előfizetés kezdetekor garanciát vállalt. Az akkor érvényes számok kötnek: a Szolgáltató " +
+        "későbbi változtatása a már megkezdett előfizetést nem érinti.",
+      "A garancia előfizetőnként egyszer jár. Ha az előfizetés a garancia-idő vége utáni első megújulás előtt " +
+        "megszűnik (lemondás vagy díjtartozás miatt), a garancia nem jár.",
+    ],
+  },
+  {
+    heading: "5. Viszony az ÁSZF-hez", // i18n-exempt: legal pack (§H.22)
+    body: [
+      "A jelen feltételek az Általános Szerződési Feltételeket egészítik ki; amit nem szabályoznak, arra az " +
+        "ÁSZF az irányadó.",
+    ],
+  },
+];
+
+/**
  * Data-processing terms (GDPR 28. cikk) — annex to the ÁSZF. This is the one the
  * ADR-0056 audit found most often skipped: on the TENANT's site the visitor's
  * data (booking/enquiry forms) is controlled by the tenant, and WE process it.

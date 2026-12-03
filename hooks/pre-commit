@@ -4368,6 +4368,16 @@ if [ -f scripts/template-photos-check.mts ] && \
   echo "[pre-commit] template-photos-check (portál sablon-/slider-/bannerkép nem a szállásé)…"
   npx tsx scripts/template-photos-check.mts >"$GATE_LOG" || gate_failed
 fi
+# --- guarantee-check (tulaj 2026-12-03; az ADR a scripts/guarantee-check.mts fejlécében): a közvetlen-vendég garancia — ablak a fizetős kezdettől,
+#     0 megkeresés → ingyen hónapok (nem jóváírás), 1 → nincs, egyszer tenantonként, kikapcsolt ország → semmi; a
+#     számlázás az árazás előtt kérdezi, az előfizetés csak születéskor veszi fel, a feltétel külön dokumentum (az
+#     ÁSZF-verzió nem mozdul). Tiszta függvény + forrás-olvasás, adatbázis nélkül, ~2 mp.
+#     ⚠️ ÖN-TRIGGER: a minta az ŐR SAJÁT fájlját is tartalmazza (guard-wiring-check ②).
+if [ -f scripts/guarantee-check.mts ] && \
+   changed_files | grep -qE '^src/(guarantee|guaranteeRules|legal|legalPack|countryDispatch)\.ts$|^src/payment/(billing|subscription)\.ts$|^src/trial/retention\.ts$|^migrations/0176_guest_guarantee\.sql$|^scripts/guarantee-check\.mts$'; then
+  echo "[pre-commit] guarantee-check (vendég-garancia: ablak, ingyen hónapok, egyszeriség)…"
+  npx tsx scripts/guarantee-check.mts >"$GATE_LOG" || gate_failed
+fi
 # Every gate above was only RECORDED in parallel mode — here they run (see the header).
 gate_flush
 echo "[pre-commit] ✅ minden kapu zöld"

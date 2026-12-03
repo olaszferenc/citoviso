@@ -75,6 +75,11 @@ export interface CountryConfig {
   // and the mailboxes of its earlier names (still read for replies). countryMailbox.ts reads them.
   readonly senderMailbox: string | null;
   readonly senderMailboxOld: readonly string[];
+  // Garancia (0176, ADR-XXXX, tulaj 2026-12-03): within `guaranteeMonths` months of the paid subscription's start at
+  // least one guest contact must reach the site, else `guaranteeFreeMonths` months are not billed (0 = off).
+  // src/guarantee.ts reads them; the „Kiküldés” tab edits them (countryDispatch.ts).
+  readonly guaranteeMonths: number;
+  readonly guaranteeFreeMonths: number;
 }
 
 /** The dispatch rules of a country (0155). Defaults = the behaviour before the columns existed. */
@@ -166,6 +171,11 @@ type Row = Record<(typeof COLUMNS)[number], unknown>;
 const strList = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 
+const nonNegInt = (v: unknown): number => {
+  const n = Number(v ?? 0);
+  return Number.isInteger(n) && n > 0 ? n : 0;
+};
+
 function toConfig(r: Row): CountryConfig {
   const kw = (r.search_keywords ?? {}) as Record<string, unknown>;
   return {
@@ -213,6 +223,9 @@ function toConfig(r: Row): CountryConfig {
       ? ((r as Record<string, unknown>).sender_mailbox as string).trim().toLowerCase()
       : null,
     senderMailboxOld: strList((r as Record<string, unknown>).sender_mailbox_old).map((a) => a.trim().toLowerCase()).filter(Boolean),
+    // A DB before 0176 has no columns → 0 = no guarantee (fail closed: nothing is promised).
+    guaranteeMonths: nonNegInt((r as Record<string, unknown>).guarantee_months),
+    guaranteeFreeMonths: nonNegInt((r as Record<string, unknown>).guarantee_free_months),
   };
 }
 

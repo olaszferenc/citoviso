@@ -322,6 +322,8 @@ const LEGAL_PATHS = new Set([
   "/aszf",
   "/elallas",
   "/adatfeldolgozas",
+  // ADR-XXXX: the guest-guarantee terms (linked from the checkout and the free-months letter).
+  "/garancia",
 ]);
 
 /**
@@ -4549,6 +4551,11 @@ async function handle(
   // resolves to a relative /aszf, and the prospect opens it from /configure/.
   if (method === "GET" && path === "/impresszum") return send(res, 200, impresszumPage());
   if (method === "GET" && path === "/aszf") return send(res, 200, aszfPage());
+  // ADR-XXXX: the guest-guarantee terms — 404 where the country (HU here) offers no guarantee.
+  if (method === "GET" && path === "/garancia") {
+    const own = await serveOwnLegalPage(path, url.searchParams);
+    if (own) return send(res, own.status, own.html);
+  }
   if (method === "GET" && path === "/elallas") return send(res, 200, elallasPage());
   if (method === "GET" && path === "/adatfeldolgozas") {
     return send(res, 200, adatfeldolgozasPage());

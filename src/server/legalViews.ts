@@ -15,6 +15,9 @@ import {
   ASZF_V1,
   ASZF_VERSION,
   DPA_V1,
+  GUARANTEE_TERMS_EFFECTIVE_FROM,
+  GUARANTEE_TERMS_V1,
+  GUARANTEE_TERMS_VERSION,
   legalLocalFor,
   WITHDRAWAL_NOTICE_V1,
   type LegalSection,
@@ -161,6 +164,34 @@ export function elallasPage(pack?: LegalPack): string {
   return legalPage("Elállási tájékoztató", intro, WITHDRAWAL_NOTICE_V1);
 }
 
+/**
+ * Vendég-garancia feltételei (ADR-XXXX) — `months` / `freeMonths` are the country's numbers (the HU page) or the
+ * `{{months}}` / `{{freeMonths}}` placeholders (a country page and its translation units).
+ */
+function garanciaHtml(months: string, freeMonths: string): string {
+  const intro =
+    `<p class="mut">Verzió ${esc(GUARANTEE_TERMS_VERSION)} · hatályos ${esc(GUARANTEE_TERMS_EFFECTIVE_FROM)} napjától. ` +
+    `A Szolgáltató adatait az <a href="/impresszum">Impresszum</a> tartalmazza.</p>` +
+    `<p>A jelen feltételek a Citoviso honlap-előfizetéshez vállalt vendég-garanciát szabályozzák, és az ` +
+    `<a href="/aszf">ÁSZF</a> kiegészítését képezik.</p>`;
+  const sections = GUARANTEE_TERMS_V1.map((sec) => ({
+    heading: sec.heading,
+    body: sec.body.map((p) => p.replaceAll("{MONTHS}", months).replaceAll("{FREE_MONTHS}", freeMonths)),
+  }));
+  return legalPage("Vendég-garancia feltételei", intro, sections);
+}
+
+/**
+ * The guarantee terms page of a country that offers the guarantee (`terms` = its numbers; the caller returns 404
+ * where it does not). Hungarian, or in a country's pack (a gap throws — no Hungarian fallback).
+ */
+export function garanciaPage(terms: { readonly windowMonths: number; readonly freeMonths: number }, pack?: LegalPack): string {
+  if (!pack || pack.home) return garanciaHtml(String(terms.windowMonths), String(terms.freeMonths));
+  const html = runWithConsoleLang(() => garanciaHtml(LEGAL_PLACEHOLDER("months"), LEGAL_PLACEHOLDER("freeMonths")));
+  const values = { ...entityValues(), months: String(terms.windowMonths), freeMonths: String(terms.freeMonths) };
+  return withCountryLinks(translateLegalHtml(html, pack, values), pack.country);
+}
+
 /** Data-processing terms (GDPR 28.) — annex to the ÁSZF. */
 export function adatfeldolgozasPage(pack?: LegalPack): string {
   if (pack && !pack.home) return countryPage(pack, () => adatfeldolgozasPage());
@@ -229,8 +260,10 @@ export function privacyPageFor(pack?: LegalPack): string {
  * The translation units of our own legal pages for a country — what its pack must carry.
  * Rendered exactly as `countryPage` renders them (placeholder facts, Hungarian console).
  */
-export async function ownLegalPageSources(country: string): Promise<[LegalDoc, string][]> {
+export async function ownLegalPageSources(country: string, guarantee = false): Promise<[LegalDoc, string][]> {
   const pages: [LegalDoc, () => string][] = [
+    // ADR-XXXX: the guarantee terms only where the country offers the guarantee (legalPack.ts legalSources).
+    ...(guarantee ? [["guarantee", () => garanciaHtml(LEGAL_PLACEHOLDER("months"), LEGAL_PLACEHOLDER("freeMonths"))] as [LegalDoc, () => string]] : []),
     ["own_imprint", () => impresszumHtml(placeholderEntity())],
     ["aszf", () => aszfHtml(placeholderEntity(), LEGAL_PLACEHOLDER("supportEmail"), country)],
     ["withdrawal", () => elallasPage()],
@@ -246,7 +279,7 @@ export async function ownLegalPageSources(country: string): Promise<[LegalDoc, s
 }
 
 /** The paths of our own legal pages (both servers serve them; the checkout lives on the console). */
-const OWN_LEGAL_PATHS = new Set(["/impresszum", "/aszf", "/elallas", "/adatfeldolgozas", "/adatvedelem", "/privacy"]);
+const OWN_LEGAL_PATHS = new Set(["/impresszum", "/aszf", "/elallas", "/adatfeldolgozas", "/adatvedelem", "/privacy", "/garancia"]);
 
 /**
  * Serve one of our own legal pages — the Hungarian one as before, or with `?c=<CC>` the same
@@ -269,9 +302,18 @@ export async function serveOwnLegalPage(
     if (!p) return { status: 404, html: "404" };
     pack = p;
   }
+  // ADR-XXXX: the guarantee terms exist only in a country that offers the guarantee (HU without `?c=`).
+  let terms: { windowMonths: number; freeMonths: number } | null = null;
+  if (pathname === "/garancia") {
+    const { countryConfig } = await import("../country.js");
+    const { guaranteeTermsOf } = await import("../guaranteeRules.js");
+    terms = guaranteeTermsOf(await countryConfig(c || "HU"));
+    if (!terms) return { status: 404, html: "404" };
+  }
   try {
     const html =
-      pathname === "/impresszum" ? impresszumPage(pack)
+      terms ? garanciaPage(terms, pack)
+      : pathname === "/impresszum" ? impresszumPage(pack)
       : pathname === "/aszf" ? aszfPage(pack)
       : pathname === "/elallas" ? elallasPage(pack)
       : pathname === "/adatfeldolgozas" ? adatfeldolgozasPage(pack)

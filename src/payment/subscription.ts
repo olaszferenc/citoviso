@@ -143,7 +143,7 @@ export async function ensureSubscriptionForOrder(
   const trialLastDay = trial ? isoDayIn(new Date(trial.trial_until as unknown as string), tz) : null;
   const startDay =
     trialLastDay && trialLastDay >= isoDayIn(anchor, tz) ? addIsoDays(trialLastDay, 1) : null;
-  await db
+  const born = await db
     .insertInto("subscription")
     .values(
       startDay
@@ -168,7 +168,15 @@ export async function ensureSubscriptionForOrder(
           },
     )
     .onConflict((oc) => oc.column("tenant_id").doNothing())
-    .execute();
+    .returning("id")
+    .executeTakeFirst();
+  // ADR-XXXX (tulaj 2026-12-03): the paid subscription's BIRTH fixes the direct-guest guarantee its country offers
+  // now — only then (a later upsell of an older subscriber does not enrol it); one per tenant, a failure is logged
+  // and never blocks the payment.
+  if (born) {
+    const { enrollGuarantee } = await import("../guarantee.js");
+    await enrollGuarantee(tenantId);
+  }
   // ADR-0342: the first real payment ends a free trial — the subscription just born
   // (anchor = this payment's day) takes over; the expiry job never touches it again.
   await db

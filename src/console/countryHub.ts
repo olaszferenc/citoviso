@@ -19,6 +19,7 @@ import { catalogCountries, countryNameIn } from "../countryCatalog.js";
 import { alreadyAdded } from "../countryLifecycle.js";
 import { providerAccepts, walletGap } from "../payment/providers.js";
 import { jsonForScript } from "../text/jsonForScript.js";
+import { GUARANTEE_FREE_MONTHS_MAX, GUARANTEE_MONTHS_MAX } from "../countryDispatch.js";
 import { esc, helpLink, layout } from "./views.js";
 
 export type HubTab = "country" | "price" | "out";
@@ -478,6 +479,11 @@ export function outreachTab(row: CountryOverviewRow, o: OutreachInfo): string {
     <p class="cty-small cty-mut">${esc(T(lang, "A személyes levél feladója, aláírása és a szövegben szereplő név. Az ország adatainál írod át (Megkeresés › Feladó neve)."))} <a href="${esc(`/countries?iso=${encodeURIComponent(iso)}&step=outreach`)}">${esc(T(lang, "Ország adatai ›"))}</a></p>
     ${!row.entry.home && !o.effectiveSender ? `<p class="cty-notice cty-notice--bad" id="out-sendwarn">${esc(T(lang, "Nincs saját feladónév — ebben az országban a kiküldés nem kapcsolható be, és levél sem megy ki. A magyar név külföldi levélbe soha nem kerül."))}</p>` : ""}
     ${decides(lang, T(lang, "egy közös név minden országban (a horvát indulásig a magyar név ment ki)"), true)}</div>
+  <div class="cty-panel hub-card" id="out-8"><h3>${esc(T(lang, "8. Vendég-garancia"))}</h3>
+    <label class="hub-inl"><input type="number" name="guaranteeMonths" min="0" max="${GUARANTEE_MONTHS_MAX}" value="${d.guaranteeMonths}" class="hub-num-in"> ${esc(T(lang, "hónap alatt kell legalább egy vendég-megkeresés (foglalási kérés vagy érdeklődés a honlapon)"))}</label>
+    <label class="hub-inl"><input type="number" name="guaranteeFreeMonths" min="0" max="${GUARANTEE_FREE_MONTHS_MAX}" value="${d.guaranteeFreeMonths}" class="hub-num-in"> ${esc(T(lang, "hónap ingyen, ha nem jött (nem számlázunk, utána a normál díj megy)"))}</label>${err("guarantee")}
+    <p class="cty-small cty-mut">${esc(T(lang, "0 és 0 = ebben az országban nincs garancia. Az idő a fizetős előfizetés első napjától indul; a megkeresést a rendszer méri. Egy előfizető egyszer kaphatja, és a vásárláskor érvényes számok kötik."))} ${d.guaranteeMonths > 0 ? `<a href="${esc(iso === "HU" ? "/garancia" : `/garancia?c=${encodeURIComponent(iso)}`)}" target="_blank" rel="noopener">${esc(T(lang, "A garancia feltételei ›"))}</a>` : ""}</p>
+    ${decides(lang, T(lang, "nem volt garancia; tulaj 2026-12-03: országonként állítható idő és ingyen hónap"), true)}</div>
   </div>
   <div class="hub-savebar" id="out-bar" hidden><span id="out-dirty"></span>
     <a class="cty-btn cty-btn--sm ghost" href="${esc(`/countries?iso=${encodeURIComponent(iso)}&tab=out`)}">${esc(T(lang, "Visszaállítás"))}</a>

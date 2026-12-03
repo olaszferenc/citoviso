@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-kozvetlen-vendeg-garancia-orszagonkent-ingyen-honapok.md) — Közvetlen-vendég garancia: országonként állítható idő és ingyen hónapok, a mi mérésünk szerint
 - [ADR-0559](decisions/0559-a-c-portalos-level-a-kiserlet-motorban-body.md) — A „C” portálos levél a kísérlet-motorban (body_style `kereses`), és a portál-jelölés a jóváhagyó lapon
 - [ADR-0558](decisions/0558-az-alap-hos-tajegyseghez-kotott-konyvtari.md) — Az alap-hős tájegységhez kötött: könyvtári tájkép csak a lead saját tájegységében nyit; törölt helyi fájl = halott kép; szürke, fátyolos vagy gyenge tájkép nem nyit
 - [ADR-0557](decisions/0557-teli-demo-minden-egyseg-ablak-tele-a-keves.md) — Teli-demó: minden egység-ablak tele, a kevés saját képes terv is mehet

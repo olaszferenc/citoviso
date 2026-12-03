@@ -22,6 +22,7 @@ import { db } from "../db/client.js";
 import { getEmailSender } from "../email/sender.js";
 import {
   buildFinalWarningSmsText,
+  buildGuaranteeFreeMonthsEmail,
   buildRenewalChargeEmail,
   buildRenewalFinalWarningEmail,
   buildRenewalPreNoticeEmail,
@@ -52,6 +53,7 @@ import { applyOffer, bestActiveCouponForTenant } from "./offers.js";
 import { testChargeForTenant } from "./testCharge.js";
 import { payEntryUrl } from "./payEntryUrl.js";
 import { phoneChannelAllowed, phoneChannelRefusal } from "../sms/countryChannel.js";
+import { guaranteeTermsUrl, markGuaranteeNotified, takeGuaranteeFreePeriod, type GuaranteeFreePeriod } from "../guarantee.js";
 
 type DunningStep = "pre_notice" | "charge" | "reminder" | "final_warning" | "freeze" | "cancel";
 
@@ -300,6 +302,18 @@ async function findOrCreateRenewalOrder(
     // An already-minted order is the truth for ITS cycle (an armed switch does
     // not rewrite it — it lands on the next mint; see setPendingBillingPeriod).
     return { id: existing.id, price: existing.price ?? 0, period: existing.billing_period };
+  }
+
+  // ADR-XXXX (tulaj 2026-12-03): the direct-guest guarantee. The first renewal after the guarantee window decides
+  // it (our measurement: booking request / enquiry on the site); when no guest came, THIS period runs free for the
+  // country's free months — the period advances with no order and no charge (not a credit), and the owner is told.
+  // An already-minted order (above) stays the truth for its cycle.
+  const free = await takeGuaranteeFreePeriod(sub.tenantId, isoDate(periodStart), new Date());
+  if (free) {
+    await notifyGuaranteeFree(sub, free).catch((e) =>
+      console.error(`[billing] ${sub.displayName}: garancia-értesítő HIBA:`, (e as Error).message), // i18n-exempt: operátori napló
+    );
+    return null;
   }
 
   const moduleIds = await renewableModuleIds(sub.tenantId);
@@ -674,6 +688,33 @@ async function advanceOne(
 }
 
 /** Build + send the step's e-mail (and the T+7 SMS twin); record what fired. */
+/** ADR-XXXX: the free-months letter (once — tenant_guarantee.notified_at), logged with the tenant's messages. */
+async function notifyGuaranteeFree(sub: SubRow, free: GuaranteeFreePeriod): Promise<void> {
+  const recipients = await billingEmails(sub.tenantId);
+  if (!recipients.length) {
+    console.error(`[billing] ${sub.displayName}: nincs értesítési cím — a garancia ingyen hónapjai CSAK naplózva`); // i18n-exempt: operátori napló
+    return;
+  }
+  const lang = await prepareMailLang(await langForTenant(sub.tenantId));
+  for (const to of recipients) {
+    const msg = buildGuaranteeFreeMonthsEmail({
+      to,
+      siteName: sub.displayName,
+      lang,
+      windowStart: free.windowStart,
+      windowEnd: free.windowEnd,
+      months: free.months,
+      freeFrom: free.from,
+      freeUntil: free.until,
+      termsUrl: guaranteeTermsUrl(free.country),
+    });
+    await getEmailSender().send(msg);
+    await logTenantMessage({ tenantId: sub.tenantId, channel: "email", kind: "invoice", subject: msg.subject, bodyText: msg.text, recipient: to });
+  }
+  await markGuaranteeNotified(sub.tenantId, new Date());
+  console.log(`[billing] garancia: ${free.months} ingyen hónap (${free.from} – ${free.until}) → ${sub.displayName} · ${recipients.join(", ")}`); // i18n-exempt: operátori napló
+}
+
 async function notify(
   sub: SubRow,
   order: { id: string; price: number; period: "monthly" | "annual" },

@@ -19,17 +19,31 @@ import { T } from "./i18n/mail.js";
 import { LEAD_OWN_PHOTOS_SQL } from "./outreach/mockPhotoGate.js";
 import { countrySenderName, SENDER_HOME_COUNTRY } from "./outreach/countrySender.js";
 
-/** What the tab edits: the dispatch rules plus the three existing row columns it owns (quota, window). */
+/** What the tab edits: the dispatch rules plus the existing row columns it owns (quota, window, guarantee). */
 export interface DispatchDraft extends CountryDispatch {
   readonly dailyQuota: number;
   readonly sendWindowFrom: number;
   readonly sendWindowTo: number;
+  /** 0176 (ADR-XXXX): the direct-guest guarantee the offer makes in this country (0 = none). */
+  readonly guaranteeMonths: number;
+  readonly guaranteeFreeMonths: number;
 }
 
-export type DispatchErrors = Partial<Record<"minOwnPhotos" | "sites" | "channels" | "dailyQuota" | "window" | "weekdays" | "nonOpener" | "rules" | "senderName", string>>;
+/** The admin's bounds of the guarantee (the 0176 CHECKs say the same). */
+export const GUARANTEE_MONTHS_MAX = 36;
+export const GUARANTEE_FREE_MONTHS_MAX = 24;
+
+export type DispatchErrors = Partial<Record<"minOwnPhotos" | "sites" | "channels" | "dailyQuota" | "window" | "weekdays" | "nonOpener" | "rules" | "senderName" | "guarantee", string>>;
 
 export function draftOfConfig(c: CountryConfig): DispatchDraft {
-  return { ...c.dispatch, dailyQuota: c.dailyQuota, sendWindowFrom: c.sendWindowFrom, sendWindowTo: c.sendWindowTo };
+  return {
+    ...c.dispatch,
+    dailyQuota: c.dailyQuota,
+    sendWindowFrom: c.sendWindowFrom,
+    sendWindowTo: c.sendWindowTo,
+    guaranteeMonths: c.guaranteeMonths,
+    guaranteeFreeMonths: c.guaranteeFreeMonths,
+  };
 }
 
 const int = (v: string | null, def: number): number => (v !== null && /^-?\d+$/.test(v.trim()) ? Number(v.trim()) : v === null ? def : NaN);
@@ -60,6 +74,8 @@ export function draftFromDispatchForm(form: URLSearchParams, base: DispatchDraft
     dailyQuota: int(form.get("dailyQuota"), base.dailyQuota),
     sendWindowFrom: int(form.get("windowFrom"), base.sendWindowFrom),
     sendWindowTo: int(form.get("windowTo"), base.sendWindowTo),
+    guaranteeMonths: int(form.get("guaranteeMonths"), base.guaranteeMonths),
+    guaranteeFreeMonths: int(form.get("guaranteeFreeMonths"), base.guaranteeFreeMonths),
   };
 }
 
@@ -86,6 +102,13 @@ export function validateDispatch(d: DispatchDraft, cfg: CountryConfig, lang = "h
   }
   // ADR-0529 (coordinator 2026-11-30): a missing country mailbox does NOT block the switch — the letter goes from
   // the lane's box meanwhile (sender.ts resolveSendFrom), the readiness is yellow and the house is alerted.
+  // ADR-XXXX (tulaj 2026-12-03): the guarantee is on (both numbers > 0) or off (both 0) — a window without free
+  // months, or free months without a window, promises nothing the terms page could state.
+  if (
+    !Number.isInteger(d.guaranteeMonths) || d.guaranteeMonths < 0 || d.guaranteeMonths > GUARANTEE_MONTHS_MAX ||
+    !Number.isInteger(d.guaranteeFreeMonths) || d.guaranteeFreeMonths < 0 || d.guaranteeFreeMonths > GUARANTEE_FREE_MONTHS_MAX
+  ) e.guarantee = T(lang, "Az idő 0 és {a}, az ingyen hónap 0 és {b} közötti egész szám.", { a: GUARANTEE_MONTHS_MAX, b: GUARANTEE_FREE_MONTHS_MAX });
+  else if ((d.guaranteeMonths > 0) !== (d.guaranteeFreeMonths > 0)) e.guarantee = T(lang, "Mindkettő 0 (nincs garancia), vagy mindkettő legalább 1.");
   if (!d.rules.noMailNoSend) e.rules = T(lang, "Az „e-mail cím nélkül nem küldünk” szabály nem kapcsolható ki: a kiküldőben nincs mobil-ág (tulaj 2026-11-20).");
   return e;
 }
@@ -151,6 +174,8 @@ export function dispatchChanges(a: DispatchDraft, b: DispatchDraft, lang = "hu")
     [T(lang, "Nem-nyitó késleltetés (nap)"), String(a.nonOpener.days), String(b.nonOpener.days)],
     [T(lang, "Nem-nyitó napi keret"), String(a.nonOpener.dailyCap), String(b.nonOpener.dailyCap)],
     [T(lang, "Eszkalációs levél"), onOff(a.escalationFollowup), onOff(b.escalationFollowup)],
+    [T(lang, "Garancia: ennyi hónap alatt"), String(a.guaranteeMonths), String(b.guaranteeMonths)],
+    [T(lang, "Garancia: ingyen hónap"), String(a.guaranteeFreeMonths), String(b.guaranteeFreeMonths)],
   ];
   return rows.filter(([, x, y]) => x !== y).map(([label, from, to]) => ({ label, from, to }));
 }
@@ -176,6 +201,8 @@ export async function saveDispatch(iso: string, d: DispatchDraft): Promise<void>
       daily_quota: d.dailyQuota,
       send_window_from: d.sendWindowFrom,
       send_window_to: d.sendWindowTo,
+      guarantee_months: d.guaranteeMonths,
+      guarantee_free_months: d.guaranteeFreeMonths,
       updated_at: new Date(),
     })
     .where("iso2", "=", iso)

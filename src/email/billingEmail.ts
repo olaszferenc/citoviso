@@ -92,6 +92,43 @@ export function buildRenewalPreNoticeEmail(
   });
 }
 
+/**
+ * ADR-XXXX (tulaj 2026-12-03): the direct-guest guarantee did not hold — within the guarantee window the system
+ * measured no guest booking request or enquiry on the site, so the next `months` months are not billed. Not a
+ * credit: no amount, no invoice, the period simply runs free; the normal fee resumes on `freeUntil`.
+ */
+export function buildGuaranteeFreeMonthsEmail(input: {
+  readonly to: string;
+  readonly siteName: string;
+  readonly lang?: string;
+  /** Guarantee window, ISO days [windowStart, windowEnd). */
+  readonly windowStart: string;
+  readonly windowEnd: string;
+  readonly months: number;
+  /** The free period, ISO days [freeFrom, freeUntil). */
+  readonly freeFrom: string;
+  readonly freeUntil: string;
+  /** The terms page (absolute URL). */
+  readonly termsUrl: string;
+}): EmailMessage {
+  const { to, siteName, lang } = input;
+  const subject = T(lang, "{n} hónap ingyen — vendég-garancia · {site}", { n: input.months, site: siteName });
+  const lines = [
+    T(lang, "A {from} – {to} időszakban rendszerünk egyetlen vendég-megkeresést sem mért a honlapján (sem foglalási kérést, sem érdeklődést).", {
+      from: formatDay(input.windowStart, lang),
+      to: formatDay(input.windowEnd, lang),
+    }),
+    T(lang, "Ahogy a vendég-garancia ígéri, a következő {n} hónapot mi álljuk: a {from} – {to} időszakra nem számlázunk, és nincs teendője.", {
+      n: input.months,
+      from: formatDay(input.freeFrom, lang),
+      to: formatDay(input.freeUntil, lang),
+    }),
+    T(lang, "Utána előfizetése a megszokott díjjal folytatódik; a következő megújulás előtt a szokásos értesítőt küldjük."),
+    T(lang, "A garancia feltételei: {url}", { url: input.termsUrl }),
+  ];
+  return billingMail({ to, lang, subject, siteName, text: lines.join("\n\n") + "\n", lines });
+}
+
 export interface BillingChargeMail extends BillingMailBase {
   readonly payUrl: string;
   /** ISO dates of the covered period. */

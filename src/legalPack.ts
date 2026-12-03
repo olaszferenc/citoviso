@@ -75,6 +75,7 @@ export const LEGAL_DOCS = [
   "cookie", // the payment-provider cookie bar
   "outreach_notice", // the letter's legal line + the tracked page's legal sentences
   "unsubscribe", // the unsubscribe confirmation and done page
+  "guarantee", // ADR-XXXX: the guest-guarantee terms — ONLY where the country offers the guarantee
 ] as const;
 export type LegalDoc = (typeof LEGAL_DOCS)[number];
 
@@ -163,10 +164,25 @@ function stringSources(): [LegalDoc, string][] {
 /** A page-unit source: the renderers register them (dynamic import — no cycle, no DB). */
 type PageSourceFn = (country: string) => Promise<[LegalDoc, string][]>;
 
-async function pageSources(country: string): Promise<[LegalDoc, string][]> {
+async function pageSources(country: string, guarantee: boolean): Promise<[LegalDoc, string][]> {
   const own = await import("./server/legalViews.js");
   const tenant = await import("./engine/legalPages.js");
-  return [...(await own.ownLegalPageSources(country)), ...tenant.tenantLegalPageSources(country)];
+  return [...(await own.ownLegalPageSources(country, guarantee)), ...tenant.tenantLegalPageSources(country)];
+}
+
+/**
+ * ADR-XXXX: does the country offer the guest guarantee (country.guarantee_months > 0)? Only then must its pack carry
+ * the guarantee terms — a country without it is not held shut for a document it never publishes. No country layer
+ * (a pure script without the database) → false.
+ */
+async function guaranteeOffered(country: string): Promise<boolean> {
+  try {
+    const { countryConfig } = await import("./country.js");
+    const { guaranteeTermsOf } = await import("./guaranteeRules.js");
+    return guaranteeTermsOf(await countryConfig(country)) !== null;
+  } catch {
+    return false;
+  }
 }
 export type { PageSourceFn };
 
@@ -178,15 +194,18 @@ let sourceCache: Map<string, Map<string, LegalDoc>> | null = null;
  */
 export async function legalSources(country: string): Promise<ReadonlyMap<string, LegalDoc>> {
   const cc = cc2(country);
+  const guarantee = cc !== HOME_LEGAL_COUNTRY && (await guaranteeOffered(cc));
+  // The admin may switch the guarantee on or off while a process runs: the key carries it.
+  const key = guarantee ? `${cc}+guarantee` : cc;
   sourceCache ??= new Map();
-  const hit = sourceCache.get(cc);
+  const hit = sourceCache.get(key);
   if (hit) return hit;
   const m = new Map<string, LegalDoc>();
-  for (const [doc, hu] of [...stringSources(), ...(await pageSources(cc))]) {
+  for (const [doc, hu] of [...stringSources(), ...(await pageSources(cc, guarantee))]) {
     const k = normUnit(hu);
     if (k && !m.has(k)) m.set(k, doc);
   }
-  sourceCache.set(cc, m);
+  sourceCache.set(key, m);
   return m;
 }
 
