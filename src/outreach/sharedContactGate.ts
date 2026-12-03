@@ -398,31 +398,12 @@ export async function twinAlreadyContacted(
   raw: QualifiedLead,
   /** The query executor — a guard passes its rolled-back transaction. */
   q: Pick<typeof db, "selectFrom"> = db,
+  /** The contacted leads, loaded once by a caller that measures many leads (contactedLeads()); default: read here. */
+  preloaded?: ContactedLead[],
 ): Promise<string | null> {
   const mine = new Set([...[...contactKeysOf(raw, "email")].map((k) => `e:${k}`), ...[...contactKeysOf(raw, "phone")].map((k) => `p:${k}`)]);
   if (!mine.size) return null;
-  const sent = await q
-    .selectFrom("prospect")
-    .innerJoin("lead", "lead.id", "prospect.lead_id")
-    // Only the contact fields of raw: the whole raw (portal profiles, photos) of every contacted
-    // lead would be tens of MB per claim (prod ran out of memory on 2026-10-27).
-    .select([
-      "lead.id as id",
-      "lead.name as name",
-      sql<QualifiedLead>`jsonb_build_object('email', lead.raw->'email', 'otherEmails', lead.raw->'otherEmails', 'phone', lead.raw->'phone', 'contacts', lead.raw->'contacts', 'emailCuratedAt', lead.raw->'emailCuratedAt')`.as("raw"),
-      "prospect.contact_email as email",
-      "prospect.created_at as createdAt",
-    ])
-    .where("lead.id", "!=", leadId)
-    .where((eb) =>
-      eb.or([
-        eb("prospect.sent_at", "is not", null),
-        eb("prospect.email_sent_at", "is not", null),
-        eb("prospect.mms_sent_at", "is not", null),
-        eb("prospect.sms_sent_at", "is not", null),
-      ]),
-    )
-    .execute();
+  const sent = (preloaded ?? (await contactedLeads(q))).filter((s) => s.id !== leadId);
   // ADR-0498: the owner's own test leads all carry HIS address — one earlier "[TESZT]" walk must not hold
   // the next one (the same exemption as ownerTestPhone.ts). A REAL lead on the same contact still holds it.
   const self = await q.selectFrom("lead").select("name").where("id", "=", leadId).executeTakeFirst();
@@ -439,4 +420,32 @@ export async function twinAlreadyContacted(
     if (theirs.some((k) => mine.has(k))) return `TARTVA iker: a közös kontaktra már ment megkeresés (${s.name})`;
   }
   return null;
+}
+
+/** A lead that already got an outreach, with only its contact fields (twinAlreadyContacted). */
+export type ContactedLead = { id: string; name: string; raw: unknown; email: string | null; createdAt: unknown };
+
+/** Every lead that already got an outreach (a prospect with any send stamp) — one read for many twin measures. */
+export async function contactedLeads(q: Pick<typeof db, "selectFrom"> = db): Promise<ContactedLead[]> {
+  return (await q
+    .selectFrom("prospect")
+    .innerJoin("lead", "lead.id", "prospect.lead_id")
+    // Only the contact fields of raw: the whole raw (portal profiles, photos) of every contacted
+    // lead would be tens of MB per claim (prod ran out of memory on 2026-10-27).
+    .select([
+      "lead.id as id",
+      "lead.name as name",
+      sql<QualifiedLead>`jsonb_build_object('email', lead.raw->'email', 'otherEmails', lead.raw->'otherEmails', 'phone', lead.raw->'phone', 'contacts', lead.raw->'contacts', 'emailCuratedAt', lead.raw->'emailCuratedAt')`.as("raw"),
+      "prospect.contact_email as email",
+      "prospect.created_at as createdAt",
+    ])
+    .where((eb) =>
+      eb.or([
+        eb("prospect.sent_at", "is not", null),
+        eb("prospect.email_sent_at", "is not", null),
+        eb("prospect.mms_sent_at", "is not", null),
+        eb("prospect.sms_sent_at", "is not", null),
+      ]),
+    )
+    .execute()) as ContactedLead[];
 }

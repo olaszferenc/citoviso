@@ -570,6 +570,19 @@ console.log("⑥ a tulaj Mehet-je áll");
   check("újraküldés-tartás, visszapattant: kizárva okkal", /kizárva — visszapattant/.test(await noteOf(bounced)), await noteOf(bounced));
   check("újraküldés-tartás, a tervet megnyitotta: kizárva (látta, nem spam-eset)", /kizárva — megnyitotta/.test(await noteOf(viewed)), await noteOf(viewed));
   check("újraküldés-tartás, levél nélkül: kizárva", /kizárva — nincs kiküldött levele/.test(await noteOf(noLetter)), await noteOf(noLetter));
+  // the twin hold is measured again (ADR-XXXX): no twin today → back to the chain; a real twin keeps it
+  const { releaseStaleTwinHolds } = await import("../src/outreach/autoDispatch.js");
+  const TWIN = "TARTVA iker: a közös kontaktra már ment megkeresés (e2e)";
+  const shared = `iker${stamp}@x.example`;
+  const contactedTwin = await lead("Iker Már Megkeresett", cc2, { portalPhotos: 8 }, { email: shared });
+  await db.insertInto("prospect").values({ lead_id: contactedTwin, token: `tw-${stamp}`, contact_email: shared, email_sent_at: new Date() } as never).execute();
+  const realTwin = await lead("Iker Valódi", cc2, { portalPhotos: 8 }, { email: shared });
+  await row(realTwin, await plan(realTwin, { template: "parallax", photos: 8 }), TWIN);
+  const staleTwin = await lead("Iker Elavult", cc2, { portalPhotos: 8 }, { email: `sajat${stamp}@x.example` });
+  await row(staleTwin, await plan(staleTwin, { template: "parallax", photos: 8 }), TWIN);
+  await releaseStaleTwinHolds();
+  check("iker-tartás, ma nincs iker: vissza a láncba (gépi kapura vár)", (await noteOf(staleTwin)) === QA_WAIT_NOTE, await noteOf(staleTwin));
+  check("iker-tartás, valódi iker: marad", (await noteOf(realTwin)) === TWIN, await noteOf(realTwin));
   const again = await releaseResendDecisionHolds();
   check("a kizárt sor nem kerül újra elő", again.released === 0 && again.excluded === 0 && r.released >= 1, JSON.stringify({ r, again }));
 }

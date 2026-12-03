@@ -23,3 +23,13 @@
 
 ### Ellenőrzés
 `scripts/approval-chain-e2e.mts` ⑦: a kizárás nélküli sor a láncba megy, a visszapattant, a megnyitott és a levél nélküli sor okkal kizárva, a kizárt sor nem kerül újra elő.
+
+### Ugyanez az elv: az iker-tartás újramérése (koordinátor, 2026-12-03)
+A „TARTVA iker: a közös kontaktra már ment megkeresés (…)” tartást eddig egyszer mérte a gép, a soron kívüli felvételkor, és utána senki nem mérte újra. Élesen 12-03-án a 98 „Tamás Apartmanház” iker-sorból 84-nél már nem volt iker: egy portál-oldal (freecancellations.com) idegen címei kerültek „saját honlap” kontaktként a Tamás-leadre. Ezt a forrás-oldalon a kontakt-állomás javítja.
+
+**Szabály:** a karbantartás minden körben újraméri a tartást ugyanazzal a szabállyal (`releaseStaleTwinHolds` → `twinAlreadyContacted`, a megkeresett leadeket egyszer olvassa be: `contactedLeads`).
+- Ha ma nincs iker, a sor visszamegy a láncba (`QA_WAIT_NOTE`). E-mail nélkül az e-mail-nélküli tartás veszi át (`syncNoEmailHolds`), a többit a lánc kapui és a tulaj Mehet-je döntik el, a küldés pedig a felvételkor még egyszer méri az ikret.
+- Valódi iker esetén a sor marad.
+
+**Mérés (12-03):** 139 iker-sorból 84-nél ma nincs iker (69 e-mail nélküli, 15 e-mailes), 55 valódi iker marad.
+**Ellenőrzés:** `scripts/approval-chain-e2e.mts` ⑦: az elavult iker-tartás a láncba megy, a valódi iker marad.

@@ -140,6 +140,12 @@ async function main(): Promise<void> {
         const ah = await releaseAttachHolds();
         if (ah.released) console.log(`második terv újracsatolható, vissza a sorba: ${JSON.stringify(ah)}`);
       }
+      // ADR-XXXX: a twin hold measured once at the claim is measured again; no twin today → back to the chain.
+      {
+        const { releaseStaleTwinHolds } = await import("../src/outreach/autoDispatch.js");
+        const tw = await releaseStaleTwinHolds();
+        if (tw.released) console.log(`iker-tartás újramérve, vissza a láncba: ${JSON.stringify(tw)}`);
+      }
       // ADR-XXXX (owner 2026-12-03): a resend held for the owner's decision goes to his page as a fresh offer, or is ruled out with its reason.
       {
         const { releaseResendDecisionHolds } = await import("../src/outreach/autoDispatch.js");

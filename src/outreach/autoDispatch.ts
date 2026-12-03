@@ -35,7 +35,7 @@ import { planChainPassed, secondPlanBlock, secondPlanOf } from "./secondPlan.js"
 import { emailLabelSuspect, leadEmails, outreachPrefill } from "../email/leadEmails.js";
 import { ownCopySuspect } from "./ownCopyViews.js";
 import { typoFixIfUndeliverable } from "../email/typoDomain.js";
-import { emailHoldsFor, sharedContactBlocks, twinAlreadyContacted } from "./sharedContactGate.js";
+import { contactedLeads, emailHoldsFor, sharedContactBlocks, twinAlreadyContacted } from "./sharedContactGate.js";
 import { contactUnproven, contradictionHold } from "../scraper/contactEvidence.js";
 import { isReservedTestMailbox } from "../scraper/foreignMailbox.js";
 import { lodgingMatchHold } from "../scraper/lodgingMatch.js";
@@ -1083,6 +1083,44 @@ export async function releaseResendDecisionHolds(): Promise<{ released: number; 
     else released++;
   }
   return { released, excluded };
+}
+
+/** The twin hold's note (alreadyContacted → twinAlreadyContacted). */
+export const TWIN_HOLD_PREFIX = "TARTVA iker:";
+
+/**
+ * ADR-XXXX (twin re-measure, coordinator 2026-12-03): a „TARTVA iker” hold was measured ONCE, when the row was claimed,
+ * and nothing measured it again — live on 12-03, 84 of the 98 rows held on „Tamás Apartmanház” had no twin any
+ * more (a portal page's foreign addresses had been taken as that lead's own contacts). Every firing the hold is
+ * measured again with the same rule; a row whose lead has no twin today goes back to the chain (QA_WAIT_NOTE): the
+ * no-e-mail sweep (syncNoEmailHolds) parks it if it has no address, the chain's gates and the owner's Mehet decide
+ * the rest, and the send path measures the twin once more at the claim.
+ */
+export async function releaseStaleTwinHolds(): Promise<{ released: number; kept: number }> {
+  const rows = await db
+    .selectFrom("outreach_dispatch as d")
+    .innerJoin("lead as l", "l.id", "d.lead_id")
+    // Only the contact fields (and the country, for the phone plan) — the whole raw of every held lead is not needed.
+    .select(["d.id", "d.lead_id", sql<QualifiedLead>`jsonb_build_object('email', l.raw->'email', 'otherEmails', l.raw->'otherEmails', 'phone', l.raw->'phone', 'contacts', l.raw->'contacts', 'country', l.raw->'country')`.as("raw")])
+    .where("d.status", "=", "held")
+    .where("d.note", "like", `${TWIN_HOLD_PREFIX}%`)
+    .execute();
+  let released = 0;
+  let kept = 0;
+  const contacted = rows.length ? await contactedLeads() : [];
+  for (const r of rows) {
+    const raw = (typeof r.raw === "string" ? JSON.parse(r.raw) : r.raw) as QualifiedLead;
+    if (await twinAlreadyContacted(r.lead_id, raw, db, contacted)) { kept++; continue; }
+    const u = await db
+      .updateTable("outreach_dispatch")
+      .set({ note: QA_WAIT_NOTE })
+      .where("id", "=", r.id)
+      .where("status", "=", "held")
+      .where("note", "like", `${TWIN_HOLD_PREFIX}%`)
+      .executeTakeFirst();
+    released += Number(u.numUpdatedRows ?? 0);
+  }
+  return { released, kept };
 }
 
 /**
