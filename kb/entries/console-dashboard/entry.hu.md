@@ -220,7 +220,7 @@ jelvényként; 0-nál eltűnik.
   engedte ki), alatta a **„Nem kézbesült (nem számít bele)”** sor mutatja a számukat. Ezek a
   levelek nem megkeresések: a nagy számban, a tölcsérben és a napi keretben sem szerepelnek, ezért
   a kiküldöttek száma kisebb lehet annál, ahány levelet a gép elindított. Ha a leadnek van másik
-  e-mail-címe, a gép magától újraküldi a levelet, és a sikeres újraküldés már beleszámít. A sor
+  e-mail-címe, a gép magától újraküldi a levelet, és a sikeres újraküldés már beleszámít. Ha a levelet a fogadó szerver nem a cím, hanem a mi levelezőszolgáltatónk IP-címe miatt utasította el (tiltólista), a gép naponta egyszer újrapróbálja ugyanarra a címre; ez nem számít a lead egyetlen újraküldésének. A sor
   csak akkor látszik, ha legalább egy ilyen levél van, és nem kattintható.
 
 **„Figyelmet kér”** — a kártyák alatti lista azt sorolja, ami MA teendőt jelenthet; minden sor a
