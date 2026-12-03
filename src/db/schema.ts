@@ -1079,14 +1079,14 @@ export interface CountryTable {
   sender_mailbox: Generated<string | null>;
   /** 0169: the mailboxes of earlier names — still read by the replies collector. */
   sender_mailbox_old: Generated<string[]>;
-  /** 0176 (ADR-XXXX): the direct-guest guarantee — within this many months at least one guest contact must come
+  /** 0176 (ADR-0560): the direct-guest guarantee — within this many months at least one guest contact must come
    *  (0 = no guarantee in the country), else this many months are not billed. */
   guarantee_months: Generated<number>;
   guarantee_free_months: Generated<number>;
   updated_at: Generated<Date>;
 }
 
-/** 0176 (ADR-XXXX): one per tenant — the direct-guest guarantee the paid subscription was born with (the country's
+/** 0176 (ADR-0560): one per tenant — the direct-guest guarantee the paid subscription was born with (the country's
  *  values and the terms version then), the measurement's decision and the free months the renewal applied. */
 export interface TenantGuaranteeTable {
   id: Generated<string>;

@@ -364,7 +364,7 @@ export function draftAsConfig(r: CountryDraft): CountryConfig {
     // 0169: the mailbox is not edited on the form — the provisioning writes it (countryMailbox.ts).
     senderMailbox: countryConfigSync(r.iso2)?.senderMailbox ?? null,
     senderMailboxOld: countryConfigSync(r.iso2)?.senderMailboxOld ?? [],
-    // 0176 (ADR-XXXX): the guarantee is edited on the „Kiküldés” tab, not here — the stored row's (a new row: off).
+    // 0176 (ADR-0560): the guarantee is edited on the „Kiküldés” tab, not here — the stored row's (a new row: off).
     guaranteeMonths: countryConfigSync(r.iso2)?.guaranteeMonths ?? 0,
     guaranteeFreeMonths: countryConfigSync(r.iso2)?.guaranteeFreeMonths ?? 0,
   };

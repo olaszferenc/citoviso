@@ -1,4 +1,4 @@
-## ADR-XXXX — Közvetlen-vendég garancia: országonként állítható idő és ingyen hónapok, a mi mérésünk szerint
+## ADR-0560 — Közvetlen-vendég garancia: országonként állítható idő és ingyen hónapok, a mi mérésünk szerint
 
 **Dátum:** 2026-12-03 · **Döntött:** a tulaj (a koordinátoron, a `citbc5ac2c7` sessionön át) · **Épít rá:** ADR-0556 (a közvetlen vendég mérése: `site_guest_contact`)
 

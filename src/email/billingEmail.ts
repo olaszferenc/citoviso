@@ -93,7 +93,7 @@ export function buildRenewalPreNoticeEmail(
 }
 
 /**
- * ADR-XXXX (tulaj 2026-12-03): the direct-guest guarantee did not hold — within the guarantee window the system
+ * ADR-0560 (tulaj 2026-12-03): the direct-guest guarantee did not hold — within the guarantee window the system
  * measured no guest booking request or enquiry on the site, so the next `months` months are not billed. Not a
  * credit: no amount, no invoice, the period simply runs free; the normal fee resumes on `freeUntil`.
  */

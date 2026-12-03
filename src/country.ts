@@ -75,7 +75,7 @@ export interface CountryConfig {
   // and the mailboxes of its earlier names (still read for replies). countryMailbox.ts reads them.
   readonly senderMailbox: string | null;
   readonly senderMailboxOld: readonly string[];
-  // Garancia (0176, ADR-XXXX, tulaj 2026-12-03): within `guaranteeMonths` months of the paid subscription's start at
+  // Garancia (0176, ADR-0560, tulaj 2026-12-03): within `guaranteeMonths` months of the paid subscription's start at
   // least one guest contact must reach the site, else `guaranteeFreeMonths` months are not billed (0 = off).
   // src/guarantee.ts reads them; the „Kiküldés” tab edits them (countryDispatch.ts).
   readonly guaranteeMonths: number;

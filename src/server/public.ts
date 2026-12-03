@@ -4898,7 +4898,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     // Legal document layer (ADR-0056).
     if (pathname === "/impresszum") return send(res, 200, impresszumPage());
     if (pathname === "/aszf") return send(res, 200, aszfPage());
-    // ADR-XXXX: the guest-guarantee terms (HU, or `?c=<CC>` in that country's pack) — 404 where none is offered.
+    // ADR-0560: the guest-guarantee terms (HU, or `?c=<CC>` in that country's pack) — 404 where none is offered.
     if (pathname === "/garancia") {
       const own = await serveOwnLegalPage(pathname, new URL(req.url ?? "/", "http://x").searchParams);
       if (own) return send(res, own.status, own.html);

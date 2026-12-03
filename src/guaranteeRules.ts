@@ -1,4 +1,4 @@
-// KÖZVETLEN-VENDÉG GARANCIA — the PURE rules (ADR-XXXX). No database, no I/O: src/guarantee.ts runs them on the
+// KÖZVETLEN-VENDÉG GARANCIA — the PURE rules (ADR-0560). No database, no I/O: src/guarantee.ts runs them on the
 // stored rows, scripts/guarantee-check.mts --self-test checks them.
 
 /**

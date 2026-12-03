@@ -1,4 +1,4 @@
-// KÖZVETLEN-VENDÉG GARANCIA végpróba (ADR-XXXX) — SAJÁT scratch adatbázison (a közös dev-DB-hez nem nyúl):
+// KÖZVETLEN-VENDÉG GARANCIA végpróba (ADR-0560) — SAJÁT scratch adatbázison (a közös dev-DB-hez nem nyúl):
 //   npx tsx scripts/guarantee-e2e.mts
 //
 // ① a 0176 alapértékei (HU 6/6, más ország 0/0); ② a fizetős előfizetés SZÜLETÉSE rögzíti a garanciát (a régi

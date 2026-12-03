@@ -24,7 +24,7 @@ export interface DispatchDraft extends CountryDispatch {
   readonly dailyQuota: number;
   readonly sendWindowFrom: number;
   readonly sendWindowTo: number;
-  /** 0176 (ADR-XXXX): the direct-guest guarantee the offer makes in this country (0 = none). */
+  /** 0176 (ADR-0560): the direct-guest guarantee the offer makes in this country (0 = none). */
   readonly guaranteeMonths: number;
   readonly guaranteeFreeMonths: number;
 }
@@ -102,7 +102,7 @@ export function validateDispatch(d: DispatchDraft, cfg: CountryConfig, lang = "h
   }
   // ADR-0529 (coordinator 2026-11-30): a missing country mailbox does NOT block the switch — the letter goes from
   // the lane's box meanwhile (sender.ts resolveSendFrom), the readiness is yellow and the house is alerted.
-  // ADR-XXXX (tulaj 2026-12-03): the guarantee is on (both numbers > 0) or off (both 0) — a window without free
+  // ADR-0560 (tulaj 2026-12-03): the guarantee is on (both numbers > 0) or off (both 0) — a window without free
   // months, or free months without a window, promises nothing the terms page could state.
   if (
     !Number.isInteger(d.guaranteeMonths) || d.guaranteeMonths < 0 || d.guaranteeMonths > GUARANTEE_MONTHS_MAX ||

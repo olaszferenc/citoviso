@@ -1,4 +1,4 @@
--- 0176 KÖZVETLEN-VENDÉG GARANCIA (tulaj 2026-12-03, ADR-XXXX; a mérés: ADR-0556):
+-- 0176 KÖZVETLEN-VENDÉG GARANCIA (tulaj 2026-12-03, ADR-0560; a mérés: ADR-0556):
 --   „ha egy év alatt nem kap direkt foglalást, akkor a következő 4 hónapot mi álljuk” ·
 --   „mind a kettő ország adminban lehessen állítani adott országhoz: mennyi idő alatt, és mennyi az ingyen hónap” ·
 --   „ÁSZF: mi mérjük. ha a rendszer azt mutatja hogy: elküldték az érdeklődést / foglalást” ·

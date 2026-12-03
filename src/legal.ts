@@ -473,7 +473,7 @@ export const WITHDRAWAL_NOTICE_V1: readonly LegalSection[] = [
 ];
 
 /**
- * VENDÉG-GARANCIA FELTÉTELEI (ADR-XXXX, tulaj 2026-12-03) — a SEPARATE document, not an ÁSZF chapter: the ÁSZF
+ * VENDÉG-GARANCIA FELTÉTELEI (ADR-0560, tulaj 2026-12-03) — a SEPARATE document, not an ÁSZF chapter: the ÁSZF
  * version is part of LEGAL_PACK_BASE, and bumping it would make every foreign pack stale (the live HR market would
  * shut until Bábel re-translates). This document lives only where the country offers the guarantee
  * (country.guarantee_months > 0); a foreign pack must carry it only there (legalPack.ts legalSources).

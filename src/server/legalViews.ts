@@ -165,7 +165,7 @@ export function elallasPage(pack?: LegalPack): string {
 }
 
 /**
- * Vendég-garancia feltételei (ADR-XXXX) — `months` / `freeMonths` are the country's numbers (the HU page) or the
+ * Vendég-garancia feltételei (ADR-0560) — `months` / `freeMonths` are the country's numbers (the HU page) or the
  * `{{months}}` / `{{freeMonths}}` placeholders (a country page and its translation units).
  */
 function garanciaHtml(months: string, freeMonths: string): string {
@@ -262,7 +262,7 @@ export function privacyPageFor(pack?: LegalPack): string {
  */
 export async function ownLegalPageSources(country: string, guarantee = false): Promise<[LegalDoc, string][]> {
   const pages: [LegalDoc, () => string][] = [
-    // ADR-XXXX: the guarantee terms only where the country offers the guarantee (legalPack.ts legalSources).
+    // ADR-0560: the guarantee terms only where the country offers the guarantee (legalPack.ts legalSources).
     ...(guarantee ? [["guarantee", () => garanciaHtml(LEGAL_PLACEHOLDER("months"), LEGAL_PLACEHOLDER("freeMonths"))] as [LegalDoc, () => string]] : []),
     ["own_imprint", () => impresszumHtml(placeholderEntity())],
     ["aszf", () => aszfHtml(placeholderEntity(), LEGAL_PLACEHOLDER("supportEmail"), country)],
@@ -302,7 +302,7 @@ export async function serveOwnLegalPage(
     if (!p) return { status: 404, html: "404" };
     pack = p;
   }
-  // ADR-XXXX: the guarantee terms exist only in a country that offers the guarantee (HU without `?c=`).
+  // ADR-0560: the guarantee terms exist only in a country that offers the guarantee (HU without `?c=`).
   let terms: { windowMonths: number; freeMonths: number } | null = null;
   if (pathname === "/garancia") {
     const { countryConfig } = await import("../country.js");

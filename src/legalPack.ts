@@ -75,7 +75,7 @@ export const LEGAL_DOCS = [
   "cookie", // the payment-provider cookie bar
   "outreach_notice", // the letter's legal line + the tracked page's legal sentences
   "unsubscribe", // the unsubscribe confirmation and done page
-  "guarantee", // ADR-XXXX: the guest-guarantee terms — ONLY where the country offers the guarantee
+  "guarantee", // ADR-0560: the guest-guarantee terms — ONLY where the country offers the guarantee
 ] as const;
 export type LegalDoc = (typeof LEGAL_DOCS)[number];
 
@@ -171,7 +171,7 @@ async function pageSources(country: string, guarantee: boolean): Promise<[LegalD
 }
 
 /**
- * ADR-XXXX: does the country offer the guest guarantee (country.guarantee_months > 0)? Only then must its pack carry
+ * ADR-0560: does the country offer the guest guarantee (country.guarantee_months > 0)? Only then must its pack carry
  * the guarantee terms — a country without it is not held shut for a document it never publishes. No country layer
  * (a pure script without the database) → false.
  */

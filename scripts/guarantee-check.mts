@@ -1,4 +1,4 @@
-// KÖZVETLEN-VENDÉG GARANCIA kapu (ADR-XXXX, tulaj 2026-12-03).
+// KÖZVETLEN-VENDÉG GARANCIA kapu (ADR-0560, tulaj 2026-12-03).
 //
 //   npx tsx scripts/guarantee-check.mts --self-test   → the pure rules only (no database)
 //   npx tsx scripts/guarantee-check.mts               → the pure rules + the wiring in the source (no database)

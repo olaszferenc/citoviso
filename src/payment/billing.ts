@@ -304,7 +304,7 @@ async function findOrCreateRenewalOrder(
     return { id: existing.id, price: existing.price ?? 0, period: existing.billing_period };
   }
 
-  // ADR-XXXX (tulaj 2026-12-03): the direct-guest guarantee. The first renewal after the guarantee window decides
+  // ADR-0560 (tulaj 2026-12-03): the direct-guest guarantee. The first renewal after the guarantee window decides
   // it (our measurement: booking request / enquiry on the site); when no guest came, THIS period runs free for the
   // country's free months — the period advances with no order and no charge (not a credit), and the owner is told.
   // An already-minted order (above) stays the truth for its cycle.
@@ -688,7 +688,7 @@ async function advanceOne(
 }
 
 /** Build + send the step's e-mail (and the T+7 SMS twin); record what fired. */
-/** ADR-XXXX: the free-months letter (once — tenant_guarantee.notified_at), logged with the tenant's messages. */
+/** ADR-0560: the free-months letter (once — tenant_guarantee.notified_at), logged with the tenant's messages. */
 async function notifyGuaranteeFree(sub: SubRow, free: GuaranteeFreePeriod): Promise<void> {
   const recipients = await billingEmails(sub.tenantId);
   if (!recipients.length) {

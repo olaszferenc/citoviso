@@ -222,7 +222,7 @@ export const PURGE_TABLES: readonly { readonly table: string; readonly where: st
   { table: "module_entitlement", where: "tenant_id = $1" },
   // ADR-0515 (0165): the 7-day module tries — tenant data, gone with the tenant.
   { table: "module_try", where: "tenant_id = $1" },
-  // ADR-XXXX (0176): the direct-guest guarantee is born with a PAID subscription, which the blockers refuse —
+  // ADR-0560 (0176): the direct-guest guarantee is born with a PAID subscription, which the blockers refuse —
   // listed so the cascade stays counted, not because a purge is expected to meet one.
   { table: "tenant_guarantee", where: "tenant_id = $1" },
   // ADR-0407: the owner's own admin activity (Próba riport) goes with the tenant.

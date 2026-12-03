@@ -170,7 +170,7 @@ export async function ensureSubscriptionForOrder(
     .onConflict((oc) => oc.column("tenant_id").doNothing())
     .returning("id")
     .executeTakeFirst();
-  // ADR-XXXX (tulaj 2026-12-03): the paid subscription's BIRTH fixes the direct-guest guarantee its country offers
+  // ADR-0560 (tulaj 2026-12-03): the paid subscription's BIRTH fixes the direct-guest guarantee its country offers
   // now — only then (a later upsell of an older subscriber does not enrol it); one per tenant, a failure is logged
   // and never blocks the payment.
   if (born) {
