@@ -61,6 +61,10 @@ export interface StockEntry {
    * Such a landscape is never the base hero (it may still be the faded backdrop of the typographic hero).
    */
   readonly heroBarren?: string;
+  /** The landscape unit the picture shows and its place (12-03 — set by scripts/stock-build.mts; absent = unknown place). */
+  readonly region?: string;
+  readonly lat?: number;
+  readonly lon?: number;
 }
 
 /**
@@ -102,6 +106,18 @@ export function stockLibraryHas(url: string | undefined | null): boolean {
   const m = typeof url === "string" ? /(landscape-[a-z]+\/landscape-[a-z]+-[0-9a-f]+\.jpe?g)/.exec(url) : null;
   const lib = stockLibrary();
   return !m || !lib.length || lib.some((e) => e.file === m[1]);
+}
+
+/**
+ * Does this library LANDSCAPE carry its place (StockEntry.region + lat/lon — 12-03, owner: „ez egy nagyon komoly strukturális
+ * hiba”, a hill picture opened a Tisza-side town hundreds of km away)? A landscape of unknown place may open no page. Any other
+ * URL: true (no claim).
+ */
+export function stockLandscapePlaced(url: string | undefined | null): boolean {
+  const m = typeof url === "string" ? /(landscape-[a-z]+\/landscape-[a-z]+-[0-9a-f]+\.jpe?g)/.exec(url) : null;
+  if (!m) return true;
+  const e = stockLibrary().find((x) => x.file === m[1]);
+  return !!e && !!e.region && e.lat != null && e.lon != null;
 }
 
 /** Does this URL point into the stock library (relative, absolute, or proxied) — or the styled one? */

@@ -50,7 +50,7 @@ import { PORTAL_USER_AGENT } from "../scraper/sources/portals/politeness.js";
 import { acquireRenderSlot } from "./heroShot.js";
 import { classifyPhotoBuffer, peopleMass, PEOPLE_OFF_PAGE, fitsBand, fitsContact, fitsHero, ownHeroBarWhy, fitsOpening, isOffPagePhoto, isRoomHero, photoKindAvailable, photoOverlayLabels, photoTextOff, photoTextWhy, withLetters, type PhotoKind } from "../media/photoKind.js";
 import { createPhotoCache } from "./photoCache.js";
-import { STOCK_PREFIX, stockLibraryHas, stockUrl } from "../engine/stock.js";
+import { STOCK_PREFIX, stockLandscapePlaced, stockLibraryHas, stockUrl } from "../engine/stock.js";
 import { CITY_POPULATION_MIN, judgeTownPicture } from "../media/townPick.js";
 import { barrenHeroWhy } from "../media/heroRegions.js";
 import { townHeroRefusal, type TownHeroLike } from "../media/townCurated.js";
@@ -72,7 +72,8 @@ import { headingKey } from "../text/headingKey.js";
 //    facade, a construction site, garbage, a water tower / statue), a cable across the view never opens (heroRegions); a
 //    library picture showing a settlement is no base hero; a city opens on a townscape, never on a library landscape; a page
 //    with no hero picture (a gradient cover) never goes out.
-export const RENDER_GATE_VERSION = 22;
+// 23 (12-03, owner via the coordinator): a library landscape of unknown place (no region tag) never opens (stockLandscapePlaced).
+export const RENDER_GATE_VERSION = 23;
 /**
  * The tallest ink-free vertical run a phone page may have (CSS px at 390). Above it a whole band rendered empty
  * (a background that never painted, a section whose content is missing — the §B no-JS empty-band case). The
@@ -936,6 +937,10 @@ export async function auditMockFile(
       // 12-02 (owner, ADR-0541): a library landscape taken OUT of the library (the two that opened ~40 % of the base-hero pages
       // — a forest hillside, a thatched farmhouse with a sweep well) opens no page any more; the re-render takes the next one
       else if (!stockLibraryHas(heroUrl)) findings.push({ code: "stock", detail: `kivezetett tartalék tájkép a nyitókép (a készlet már nem tartalmazza): ${fileOf(heroUrl)}`, url: heroUrl });
+      // 12-03 (owner via the coordinator — Beregi, Tiszaújváros; Villa Bonavia, Gornje Sitno: library landscapes from far away,
+      // „ez egy nagyon komoly strukturális hiba”): a library landscape whose place is unknown never opens a page — the plan waits
+      // off the page until its landscape-unit picture (or a town picture) is there
+      else if (!stockLandscapePlaced(heroUrl)) findings.push({ code: "subject", detail: `könyvtári tájkép, régió-címke nélkül (ismeretlen hely): ${fileOf(heroUrl)}`, url: heroUrl });
       else if (heroBytes) {
         // Brief hero-kopar-szikla-vis (2026-12-01, Vis: a barren karst hilltop opened the page): the base hero shows a
         // landscape a guest recognises the area by — never bare rock or a rock-and-sky frame.

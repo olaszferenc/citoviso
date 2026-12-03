@@ -26,7 +26,7 @@ import { DEFAULT_MIN_OWN_PHOTOS } from "../src/outreach/mockPhotoGate.js";
 import { gatePhotoOf } from "../src/engine/templates/gateOpening.js";
 import { photoKindAvailable } from "../src/media/photoKind.js";
 import { auditMockFile } from "../src/outreach/mockRenderGate.js";
-import { stockBaseHero } from "../src/engine/stock.js";
+import { stockBaseHero, stockLandscapePlaced } from "../src/engine/stock.js";
 
 interface Fixture {
   readonly id: string;
@@ -74,7 +74,14 @@ try {
         heroNote += `  (alap hős: ${c.heroBarWhy})`;
         // …and a kind with no spreadable library landscape gives no base hero (12-02, owner via the coordinator, ADR-0543):
         // the render gate holds such a plan — it never goes out, not a code failure
-        if (!stockBaseHero(siteData, "x")) {
+        // …and since 12-03 a library landscape of unknown place opens no page (the render gate: no region tag) — the plan waits
+        const bh = stockBaseHero(siteData, "x");
+        if (bh && !stockLandscapePlaced(bh.url)) {
+          skipped++;
+          console.log(`⏭  ${f.tpl.padEnd(13)} ${f.name}  — egyik saját kép sem nyithat (${c.heroBarWhy}), az alap hős helye ismeretlen (régió-címke nélkül): képre vár`);
+          continue;
+        }
+        if (!bh) {
           skipped++;
           console.log(`⏭  ${f.tpl.padEnd(13)} ${f.name}  — egyik saját kép sem nyithat (${c.heroBarWhy}), településkép nincs a mintában, a fajtának nincs szórható tartalék tájképe: kiesik a kiküldésből`);
           continue;

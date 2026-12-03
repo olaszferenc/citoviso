@@ -133,6 +133,7 @@ check("létra: a kép nélküli várakozó tervek települése előbb válogatá
   const top = Math.max(0, ...heroes.values());
   check(`alap hős szórása: 200 balatoni leadből egy kép legfeljebb 30 %-on (mért: ${top}, ${heroes.size} kép)`, heroes.size >= 4 && top <= 60);
 }
+check("render-kapu: helye nélküli könyvtári tájkép nem nyit (régió-címke nélkül bukik, 12-03)", /else if \(!stockLandscapePlaced\(heroUrl\)\)/.test(gate) && Number(/RENDER_GATE_VERSION = (\d+);/.exec(gate)?.[1]) >= 23);
 check("render-kapu: városnál nincs minta-táj, a minta-kép településsel bukik, színátmenet-nyitókép bukik", /town\.population >= CITY_POPULATION_MIN/.test(gate) && /\{ foreign: true \}/.test(gate) && /a nyitókép színátmenet/.test(gate));
 const curate = readFileSync("src/generator/photoCurate.ts", "utf8");
 const townHero = readFileSync("src/generator/townHero.ts", "utf8");
