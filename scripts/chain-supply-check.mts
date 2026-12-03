@@ -301,6 +301,8 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   check("halott kép: a frissítő a halottas és az alap hősös tervet is elviszi (képszámtól függetlenül), a létra: élő saját → település → alap hős",
     /REFRESHABLE_PHOTO_SQL = sql<boolean>`[\s\S]{0,200}\? 'deadPhotos'/.test(ref) && (ref.match(/\.where\(REFRESHABLE_PHOTO_SQL\)/g) ?? []).length === 2
       && /Array\.isArray\(inputs\.deadPhotos\)[\s\S]{0,400}recordUsablePhotos\([\s\S]{0,800}townPhotosForMock\(/.test(ref));
+  check("teli-demó (ADR-0557): a frissítő a teli bélyeg előtti tervet képszámtól függetlenül elviszi",
+    /REFRESHABLE_PHOTO_SQL = sql<boolean>`[\s\S]{0,120}or coalesce\(\$\{MOCK_ROOMS_STALE_SQL\}, false\)/.test(ref));
   // the plan query runs (dev DB): budget 1 ms, no photo fetched
   const { markDeadPhotoPlans } = await import("../src/generator/mockRefresh.js");
   const q = await markDeadPhotoPlans(1, 1).then((r) => r, (e: Error) => e);

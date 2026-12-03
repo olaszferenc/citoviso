@@ -611,8 +611,13 @@ const PAIR_REPICK_DUE_SQL = sql<boolean>`(not ${MOCK_OWNER_KEPT_SQL} and exists 
  * or a town picture (qafix7) — and since 11-29 night also a plan with a DEAD photo (inputs.deadPhotos: its re-render
  * walks the ladder — the next live own photo, the town's pictures, the base hero; before, a few-photo plan whose
  * photos died was never taken) and a BASE-HERO plan (inputs.baseHero, ADR-0519: a stamp bump must not strand it).
+ * Since 12-03 (ADR-0557, owner yes on the 133 few-photo plans) also any plan rendered before the teli-demó stamp,
+ * whatever its photo count: the full re-render fills its windows with marked illustrations and the page's photo rule
+ * lets it through (MOCK_FULL_DEMO_SQL); the hero walks the same ladder (own → town → base hero) and the gate judges it.
+ * Measured 12-03 23:5x on prod: 11 waiting few-photo plans without a town picture were never re-rendered.
  */
 export const REFRESHABLE_PHOTO_SQL = sql<boolean>`(${LEAD_OWN_PHOTOS_SQL} >= ${LEAD_MIN_OWN_PHOTOS_SQL}
+  or coalesce(${MOCK_ROOMS_STALE_SQL}, false)
   or a.inputs->'siteData'->'townPhoto' is not null
   or coalesce(a.inputs, '{}'::jsonb) ? 'deadPhotos'
   or coalesce(a.inputs, '{}'::jsonb) ? 'weakOwnHero'
