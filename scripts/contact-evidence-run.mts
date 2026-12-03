@@ -28,6 +28,7 @@ import { CHAIN_WAIT_NOTES } from "../src/outreach/mockQaReview.js";
 import { isTestLeadName } from "../src/outreach/ownerTestPhone.js";
 import { FREEMAIL } from "../src/scraper/contactLedger.js";
 import {
+  CONTRA_RULE,
   contradictingMailbox,
   evidenceLeadFromRaw,
   findContactEvidence,
@@ -71,6 +72,13 @@ const staleNamed = (a: string) =>
         and ${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email'))
         and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'rule')::int, 1) < ${NAMED_MAILBOX_RULE}))`;
 
+// A contradicting address's portal evidence judged by an older contradiction rule (CONTRA_RULE): judged again in
+// pass 1 (kept only for a contradicting address — the JS filter below; a page naming the OTHER lodging no longer counts).
+const staleContra = (a: string) =>
+  sql`(coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind', '') = 'portal'
+        and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'contraRule')::int, 1) < ${CONTRA_RULE}
+        and ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email')))`;
+
 interface Row {
   id: string;
   name: string;
@@ -104,15 +112,22 @@ async function main(): Promise<void> {
            and a.status = 'approved'
            and coalesce(btrim(l.raw->>'email'), '') <> ''
            and (coalesce(l.raw->'contactEvidence'->>'email', '') <> lower(btrim(l.raw->>'email'))
-                or ${staleNamed('l')})
+                or ${staleNamed('l')} or ${staleContra('l')})
          order by l.id`;
   // Pass 1: never looked at for the current address, or a name-bearing mailbox judged by an older rule.
   const fresh = (
     await sql<Row>`select * from (${waiting}) w
       where coalesce(w.raw->'contactEvidenceTried'->>'email', '') <> lower(btrim(w.raw->>'email'))
          or ${staleNamed('w')}
+         or ${staleContra('w')}
       order by ${staleNamed('w')} asc`.execute(db)
-  ).rows.filter((r) => !isTestLeadName(r.name));
+  ).rows.filter((r) => !isTestLeadName(r.name)).filter((r) => {
+    // Only the contradicting addresses' stale portal evidence comes back (staleContra); any other stays.
+    const ev = r.raw.contactEvidence as { email?: string; kind?: string; contraRule?: number } | undefined;
+    const onlyContra =
+      !!ev && normEmail(ev.email) === normEmail(r.raw.email as string) && ev.kind === "portal" && Number(ev.contraRule ?? 1) < CONTRA_RULE;
+    return !onlyContra || !!contradictingMailbox(r.raw.email as string, { name: (r.raw.name as string) || r.name, city: r.raw.city as string, country: r.raw.country as string });
+  });
   // Pass 2: looked at, due again.
   const due = backfill
     ? []
@@ -120,6 +135,7 @@ async function main(): Promise<void> {
         await sql<Row>`select * from (${waiting}) w
           where coalesce(w.raw->'contactEvidenceTried'->>'email', '') = lower(btrim(w.raw->>'email'))
             and not ${staleNamed('w')}
+            and not ${staleContra('w')}
             and (
               -- not handed back: due by age, or not searched yet;
               (coalesce(w.raw->'contactEvidenceTried'->'handback'->>'email', '') <> lower(btrim(w.raw->>'email'))
@@ -210,7 +226,7 @@ async function main(): Promise<void> {
             .values({
               lead_id: r.id,
               field: "contact_evidence",
-              value: `${email} — visszavonva (${old?.kind ?? "?"}, a szabály ${NAMED_MAILBOX_RULE}. változata nem igazolja)`,
+              value: `${email} — visszavonva (${old?.kind ?? "?"}, a szabály ${old?.kind === "portal" ? `ellentmondó-cím ${CONTRA_RULE}.` : `${NAMED_MAILBOX_RULE}.`} változata nem igazolja)`,
               source: "contact_evidence",
               matched_entity: null,
               confidence: null,

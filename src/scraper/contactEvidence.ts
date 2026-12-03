@@ -47,6 +47,22 @@ export interface ContactEvidence {
   readonly at: string;
   /** named_mailbox only: the rule version it was judged by (NAMED_MAILBOX_RULE). */
   readonly rule?: number;
+  /** A contradicting address's evidence only: the contradiction rule it was judged by (CONTRA_RULE). */
+  readonly contraRule?: number;
+}
+
+/**
+ * The contradicting-mailbox rule's version (contradictingMailbox). A contradicting address's portal evidence
+ * judged by an older one is not believed by the gates and is judged again by the runner: 1 = any page that
+ * shows the address and names the lodging; 2 = (coordinator 2026-12-03: „Apartmani Mia Šolta” ←
+ * apartmanikazimir@ verified off visitsolta.com's „Apartmani Kažimir” page, which named the island „Šolta”)
+ * a page or profile that names the address's OTHER lodging is that lodging's, never this lead's.
+ */
+export const CONTRA_RULE = 2;
+
+/** Does this text name the other lodging a contradicting address carries (its foreign token)? */
+function namesForeign(text: string | null | undefined, foreign: string): boolean {
+  return foldWord(text ?? "").replace(/[^a-z0-9]+/g, "").includes(foreign);
 }
 
 /**
@@ -327,7 +343,9 @@ export function storedEvidence(lead: EvidenceLead, now: Date): ContactEvidence |
       return { email: e, kind: "own_site", ...(c.sourceUrl ? { url: c.sourceUrl } : {}), at };
     }
   }
+  const foreign = contradictingMailbox(e, lead);
   for (const p of lead.portalProfiles ?? []) {
+    if (foreign && namesForeign(p.title, foreign)) continue;
     if (normEmail(p.email) === e && profileIsSameLodging(p, lead) && !townNotLodgingMailbox(e, lead)) return { email: e, kind: "portal", ...(p.url ? { url: p.url } : {}), at };
   }
   return null;
@@ -465,9 +483,18 @@ export function contradictingMailbox(
   if (!peeled.some((p) => p.typed)) return null;
   for (let i = 0; i < segments.length; i++) {
     const tok = peeled[i]!.core;
-    if (tok.length < 4 || fn.has(tok) || given.has(tok) || typeSet.has(tok)) continue;
-    // A given name the type word's letters ran into (apartman|ilona read as apartmani|lona).
-    if ([...given].some((g) => g.length >= 4 && g.includes(tok) && segments[i]!.includes(g))) continue;
+    // A shortened or nicknamed word of the lead's own name (arany ← „Aranytó”, zsofi ← „Zsófia”) is no other lodging.
+    if (tok.length >= 4 && nameWords.some((w) => !typeSet.has(w) && w.length >= 4 && (w.startsWith(tok) || tok.startsWith(w)))) continue;
+    if (tok.length < 4 || fn.has(tok) || typeSet.has(tok)) {
+      // A short core can still be a given name the type word's letters ran into (apartman|ilona read as apartmani|lona).
+      const g = [...given].find((g) => g.length >= 4 && g !== tok && g.includes(tok) && segments[i]!.includes(g) && !cityKey.includes(g));
+      if (g && tok.length >= 3 && !fn.has(tok)) return g;
+      continue;
+    }
+    // A given name beside a type word is a lodging's name too (coordinator 2026-12-03: apartmanikazimir@ —
+    // „Apartmani Kazimir”); the bare given name (kazimir.horvat@) never got here: no type word.
+    const g = [...given].find((g) => g.length >= 4 && g !== tok && g.includes(tok) && segments[i]!.includes(g));
+    if (g) return g;
     if (cityKey && (cityKey.includes(tok) || tok.includes(cityKey))) continue;
     if (isSettlementWord(tok, lead.country)) continue;
     return tok;
@@ -488,11 +515,16 @@ const SOURCE_TIED_KINDS: ReadonlySet<string> = new Set(["own_site", "own_domain"
 export function contradictionHold(
   email: string | null | undefined,
   lead: { readonly name: string; readonly city?: string | null; readonly country?: string | null },
-  evidence: { readonly email?: string | null; readonly kind?: string | null } | null | undefined,
+  evidence:
+    | { readonly email?: string | null; readonly kind?: string | null; readonly contraRule?: number | string | null }
+    | null
+    | undefined,
 ): string | null {
   const foreign = contradictingMailbox(email, lead);
   if (!foreign) return null;
-  if (evidence && normEmail(evidence.email) === normEmail(email) && SOURCE_TIED_KINDS.has(evidence.kind ?? "")) return null;
+  // A third party's page (portal) counts only when judged by the current contradiction rule (CONTRA_RULE).
+  const current = evidence?.kind !== "portal" || Number(evidence?.contraRule ?? 1) >= CONTRA_RULE;
+  if (evidence && normEmail(evidence.email) === normEmail(email) && SOURCE_TIED_KINDS.has(evidence.kind ?? "") && current) return null;
   return `a(z) ${normEmail(email)} egy másik szállás nevét viseli („${foreign}”), és semmilyen forrás nem köti ehhez a szálláshoz — másik címet keresünk`;
 }
 
@@ -659,6 +691,17 @@ export async function findContactEvidence(
   search: Searcher | null,
   now: Date,
 ): Promise<ContactEvidence | null> {
+  const ev = await findEvidence(lead, fetchPage, search, now);
+  // A contradicting address's evidence carries the rule it was judged by (the gates believe only the current one).
+  return ev && contradictingMailbox(ev.email, lead) ? { ...ev, contraRule: CONTRA_RULE } : ev;
+}
+
+async function findEvidence(
+  lead: EvidenceLead,
+  fetchPage: Fetcher,
+  search: Searcher | null,
+  now: Date,
+): Promise<ContactEvidence | null> {
   const stored = storedEvidence(lead, now);
   if (stored) return stored;
   const e = normEmail(lead.email);
@@ -745,8 +788,10 @@ export async function findContactEvidence(
   const seen = new Set<string>();
   for (const p of lead.portalProfiles ?? []) {
     if (!p.url || seen.has(p.url) || !profileIsSameLodging(p, lead)) continue;
+    if (contra && namesForeign(p.title, contra)) continue;
     seen.add(p.url);
     const page = await fetchPage(p.url);
+    if (page && contra && namesForeign(pageText(page), contra)) continue;
     if (page && emailsOnPage(page).includes(e)) return { email: e, kind: "portal", url: p.url, at };
   }
   for (const l of (lead.listings ?? []).slice(0, 6)) {
@@ -755,6 +800,8 @@ export async function findContactEvidence(
     const page = await fetchPage(l.url);
     if (!page || !emailsOnPage(page).includes(e)) continue;
     const text = withoutHostWords(pageText(page), l.url);
+    // A page naming the address's OTHER lodging is that lodging's (CONTRA_RULE 2).
+    if (contra && namesForeign(text, contra)) continue;
     if (namesTheLodging(text, lead.name, lead.city, true) && namesTheTown(text, lead.city)) return { email: e, kind: "portal", url: l.url, at };
   }
 
@@ -775,6 +822,7 @@ export async function findContactEvidence(
       if (!page || !emailsOnPage(page).includes(e)) continue;
       const text = withoutHostWords(pageText(page), r.link);
       if (!namesTheTown(text, lead.city)) continue;
+      if (contra && namesForeign(text, contra)) continue;
       if (named || namesTheLodging(text, lead.name, lead.city, true)) {
         return { email: e, kind: named ? "named_web" : "portal", url: r.link, at };
       }

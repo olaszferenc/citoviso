@@ -109,11 +109,13 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
     lng: number | null;
     evidence_email: string | null;
     evidence_kind: string | null;
+    evidence_contra: string | null;
     tried_email: string | null;
   }>`
     select d.lead_id, l.name, l.raw->>'city' as city, l.qualification, l.lat, l.lng,
            l.raw->'contactEvidence'->>'email' as evidence_email,
            l.raw->'contactEvidence'->>'kind' as evidence_kind,
+           l.raw->'contactEvidence'->>'contraRule' as evidence_contra,
            l.raw->'contactEvidenceTried'->>'email' as tried_email,
            l.raw->>'country' as country,
            (select sd.country from scrape_run sr join scraper_definition sd on sd.id = sr.scraper_definition_id
@@ -170,7 +172,7 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
         // The house's own fixtures on reserved test domains (RFC 2606/6761, undeliverable by definition) need none.
         // A free mailbox carrying ANOTHER lodging's name needs source-tied evidence, looked at or not (contradictionHold).
         ((!contactUnproven({ email: r.email, evidenceEmail: r.evidence_email, triedEmail: r.tried_email }) || isReservedTestMailbox(r.email)) &&
-          !contradictionHold(r.email, { name: r.name, city: r.city, country: countryOf({ country: r.country }, r.area_country) }, { email: r.evidence_email, kind: r.evidence_kind }) &&
+          !contradictionHold(r.email, { name: r.name, city: r.city, country: countryOf({ country: r.country }, r.area_country) }, { email: r.evidence_email, kind: r.evidence_kind, contraRule: r.evidence_contra }) &&
           !lodgingMatchHold({
           name: r.name,
           city: r.city,

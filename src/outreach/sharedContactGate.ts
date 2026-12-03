@@ -338,6 +338,7 @@ export async function sharedContactBlocks(
         sql<string | null>`raw->>'website'`.as("website"),
         sql<string | null>`raw->'contactEvidence'->>'email'`.as("evidence_email"),
         sql<string | null>`raw->'contactEvidence'->>'kind'`.as("evidence_kind"),
+        sql<string | null>`raw->'contactEvidence'->>'contraRule'`.as("evidence_contra"),
       ])
       .where("id", "=", leadId)
       .executeTakeFirst();
@@ -345,7 +346,7 @@ export async function sharedContactBlocks(
     if (foreign) return `${foreign}. Add meg a lead saját elérhetőségét a Begyűjtött adatok panelen.`;
     // A free mailbox carrying ANOTHER lodging's name, with no source tying it to this lead (ADR-0539,
     // contradictionHold): not sent — also a row the evidence runner never judged (an owner-approved queue row).
-    const contra = self ? contradictionHold(value, self, { email: self.evidence_email, kind: self.evidence_kind }) : null;
+    const contra = self ? contradictionHold(value, self, { email: self.evidence_email, kind: self.evidence_kind, contraRule: self.evidence_contra }) : null;
     if (contra) return `${contra}.`;
   }
 

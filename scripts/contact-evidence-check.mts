@@ -48,6 +48,7 @@ import {
   ownWebsite,
   domainNamesLodging,
   evidenceLeadFromRaw,
+  CONTRA_RULE,
   contradictingMailbox,
   contradictionHold,
   type EvidenceLead,
@@ -269,13 +270,20 @@ for (const [e, lead] of [
   ["kucamazzini@gmail.com", { name: "Lika holiday home Mazini", city: "Mazin", country: "HR" }],
   ["marszelinavilla@gmail.com", { name: "Gondalapos 65 vendégház", city: "Békésszentandrás", country: "HU" }],
   ["cactus.apartment@gmail.com", { name: "Agave Suites Szeged", city: "Szeged", country: "HU" }],
+  // A given name beside a type word is a lodging name too (coordinator 2026-12-03).
+  ["apartmanikazimir@gmail.com", { name: "Apartmani Mia Šolta", city: "Nečujam", country: "HR" }],
+  ["apartmanilona@gmail.com", { name: "Hajdúszoboszlói Apartmanok", city: "Hajdúszoboszló", country: "HU" }],
+  ["laciapartman.zalakaros@gmail.com", { name: "Bíró Apartman", city: "Zalakaros", country: "HU" }],
 ] as const) if (!contradictingMailbox(e, lead)) fails.push(`ellentmondó cím nem ismerszik fel: ${e} („${lead.name}”)`);
 for (const [e, lead] of [
   ["apartmani.tonko330kneze@gmail.com", { name: "Apartmani Tonko", city: "Korčula", country: "HR" }],
   ["luxapartments.gyoparos@gmail.com", { name: "Lux apartments", city: "Orosháza", country: "HU" }],
   ["siopenthouse22@gmail.com", { name: "Penthouse Apartman", city: "Hajdúszoboszló", country: "HU" }],
-  ["apartmanilona@gmail.com", { name: "Hajdúszoboszlói Apartmanok", city: "Hajdúszoboszló", country: "HU" }],
-  ["laciapartman.zalakaros@gmail.com", { name: "Bíró Apartman", city: "Zalakaros", country: "HU" }],
+  ["aranyapartman.info@gmail.com", { name: "Aranytó Apartman", city: "Siófok", country: "HU" }],
+  ["zsofiszallas@gmail.com", { name: "Zsófia Vendégház", city: "Jászszentandrás", country: "HU" }],
+  ["kazimir.horvat@gmail.com", { name: "Apartmani Mia Šolta", city: "Nečujam", country: "HR" }],
+  ["apartmanikazimir@gmail.com", { name: "Apartmani Kažimir", city: "Nečujam", country: "HR" }],
+  ["laciapartman.zalakaros@gmail.com", { name: "Laci Apartman", city: "Zalakaros", country: "HU" }],
   ["freerooms.tata@gmail.com", { name: "Wagner Apartman", city: "Tata", country: "HU" }],
   ["csobaiistvancsaba@gmail.com", { name: "Still Panzió", city: "Kisvárda", country: "HU" }],
   ["info@ruttkaivendeghaz.hu", nadins],
@@ -284,6 +292,18 @@ for (const [e, lead] of [
 if (!contradictionHold("ruttkaivendeghaz@gmail.com", nadins, null)) fails.push("a kapu a meg nem nézett ellentmondó címet átengedi");
 if (contradictionHold("ruttkaivendeghaz@gmail.com", nadins, { email: "ruttkaivendeghaz@gmail.com", kind: "own_site" })) fails.push("a saját honlapon álló ellentmondó cím is tartva");
 if (!contradictionHold("ruttkaivendeghaz@gmail.com", nadins, { email: "ruttkaivendeghaz@gmail.com", kind: "named_web" })) fails.push("névegyezés-bizonyíték (named_web) átengedi az ellentmondó címet");
+//   · CONTRA_RULE 2: a page naming the address's OTHER lodging is that lodging's („Apartmani Kažimir” on visitsolta.com
+//     verified apartmanikazimir@ for „Apartmani Mia Šolta” — the island „Šolta” named it); old portal evidence is not believed.
+{
+  const mia = { name: "Apartmani Mia Šolta", city: "Nečujam", country: "HR", lat: null, lng: null, website: null, email: "apartmanikazimir@gmail.com" } as unknown as EvidenceLead;
+  const vs = "https://visitsolta.com/en/accommodation/317";
+  const viaWeb = await findContactEvidence(mia, pages({ [vs]: "Discover Šolta · Apartmani Kažimir · Ulica zašćitka 17 Nečujam apartmanikazimir@gmail.com" }), async () => [{ title: "Apartmani Kažimir", link: vs, snippet: "" }], now);
+  if (viaWeb) fails.push(`a másik szállás oldala igazolta az ellentmondó címet (${viaWeb.kind})`);
+  const own = await findContactEvidence({ ...mia, website: "https://apartmani-mia.hr/" } as EvidenceLead, pages({ "https://apartmani-mia.hr/": "Apartmani Mia Nečujam Šolta apartmanikazimir@gmail.com" }), null, now);
+  if (own?.kind !== "own_site" || own.contraRule !== CONTRA_RULE) fails.push("a saját honlap nem igazolja az ellentmondó címet, vagy nincs rajta a szabály-változat");
+  if (!contradictionHold(mia.email, mia, { email: mia.email, kind: "portal" })) fails.push("a régi szabállyal talált portál-bizonyíték átengedi az ellentmondó címet");
+  if (contradictionHold(mia.email, mia, { email: mia.email, kind: "portal", contraRule: CONTRA_RULE })) fails.push("a mostani szabállyal talált portál-bizonyíték nem engedi át");
+}
 //   · no name-match evidence for it: the own site names the lodging and the town, the address is not on it.
 const ns = "https://nadins.hu/";
 if (await findContactEvidence({ ...nadins, email: "ruttkaivendeghaz@gmail.com", website: ns }, pages({ [ns]: "<h1>Nadins Guesthouse</h1> Székesfehérvár vendégház" }), null, now)) fails.push("az ellentmondó cím névegyezésből igazolt");
@@ -341,6 +361,10 @@ for (const [file, re] of [
   ["src/outreach/autoDispatch.ts", /if \(contradictionHold\(l\.email,/],
   ["src/outreach/sharedContactGate.ts", /const contra = self \? contradictionHold\(value, self,/],
   ["scripts/contact-evidence-run.mts", /const foreignName = contradictingMailbox\(email, lead\)/],
+  ["scripts/contact-evidence-run.mts", /or \$\{staleContra\('w'\)\}/],
+  ["src/console/approvalQueue.ts", /contraRule: r\.evidence_contra/],
+  ["src/outreach/autoDispatch.ts", /contraRule: l\.ev_contra/],
+  ["src/outreach/sharedContactGate.ts", /contraRule: self\.evidence_contra/],
   // Hand-back only after the address had its web search; a handed-back, never-searched lead still gets it, first.
   ["scripts/contact-evidence-run.mts", /looks >= HANDBACK_AFTER && \(searched \|\| searchedBefore \|\| !searchOn\)/],
   ["scripts/contact-evidence-run.mts", /or \(\$\{searchOn\} and coalesce\(\(w\.raw->'contactEvidenceTried'->>'searched'\)::boolean, false\) = false\)\)\n/],
