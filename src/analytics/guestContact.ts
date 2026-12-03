@@ -1,4 +1,4 @@
-// DIRECT-GUEST MEASURE ① (tulaj 2026-12-03, ADR-0550): every guest booking request / enquiry on a live site, with
+// DIRECT-GUEST MEASURE ① (tulaj 2026-12-03, ADR-0552): every guest booking request / enquiry on a live site, with
 // WHERE the guest came from. "Előbb magunknak mérni": before the cold letter promises that a guest finds the
 // lodging on Google instead of the portal, we count it on our own sites.
 //

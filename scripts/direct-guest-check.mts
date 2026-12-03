@@ -1,4 +1,4 @@
-// direct-guest-check — a közvetlen vendég mérése (ADR-0550, tulaj 2026-12-03 „előbb magunknak mérni”). DB és hálózat nélkül.
+// direct-guest-check — a közvetlen vendég mérése (ADR-0552, tulaj 2026-12-03 „előbb magunknak mérni”). DB és hálózat nélkül.
 //
 // Amit állít:
 //   ① forrás: a látogató MAI első külső hivatkozója (Google, Facebook…); az oldal saját hosztja (www-vel vagy

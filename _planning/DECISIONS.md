@@ -20,8 +20,8 @@
 - [ADR-0554](decisions/0554-a-felderites-soha-nem-all-a-kontakt-bemenetet.md) — A felderítés soha nem áll: a Kontakt bemenetét tölti, nincs darabszám-cél
 - [ADR-0553](decisions/0553-a-szallas-helyisegek-adat-nelkul-bemutato.md) — A szállás → helyiségek: adat nélkül bemutató kártyák, csak egyben kiadó
 - [ADR-0552](decisions/0552-a-tulaj-keresere-levett-sor-csak-a-levetel-utan.md) — A tulaj kérésére levett sor csak a levétel után újrarenderelt tervvel jön vissza a lapra
+- [ADR-0552](decisions/0552-kozvetlen-vendeg-merese-honnan-jon-a-foglalas.md) — Közvetlen vendég mérése: honnan jön a foglalás, mit keresnek a Google-ben, és ki áll elöl a „név + település” keresésre
 - [ADR-0551](decisions/0551-a-tulaj-dontesere-tartott-ujrakuldes-friss.md) — A tulaj döntésére tartott újraküldés friss ajánlatként a lapra kerül, vagy mért okkal kizárva
-- [ADR-0550](decisions/0550-kozvetlen-vendeg-merese-honnan-jon-a-foglalas.md) — Közvetlen vendég mérése: honnan jön a foglalás, mit keresnek a Google-ben, és ki áll elöl a „név + település” keresésre
 - [ADR-0550](decisions/0550-ures-nyitokep-a-nem-toltodo-kep-a-render-kapu.md) — Üres nyitókép: a nem töltődő kép a render-kapu bukása, a hiányzó helyi kép elavulttá teszi a passt
 - [ADR-0549](decisions/0549-a-tulaj-mehet-je-all-jovahagyott-tervet-csak.md) — A tulaj Mehet-je áll: jóváhagyott tervet csak törött kép renderel újra
 - [ADR-0548](decisions/0548-a-nyitokep-a-legvonzobb-sajat-foto-nem-a-portal.md) — A nyitókép a legvonzóbb saját fotó, nem a portál első képe; a gagyi jelenet nem nyit
