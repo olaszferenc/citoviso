@@ -197,7 +197,7 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   const od = read("./outreach-dispatch.mts");
   check("kapu-kapacitás: a mock-frissítés a kapu SAJÁT során fékez (gateBacklogOver, nem a frissítést is számoló gateWorkBacklog), > 30 tervnél csak a lap és a félkész sorai",
     /const gateQueue = await gateBacklogOver\(REFRESH_MAX_GATE_BACKLOG\);\s*const pageOnly = gateQueue > REFRESH_MAX_GATE_BACKLOG;\s*const r = await refreshStaleQueue\(budget, undefined, \{ pageOnly \}\);/.test(od) &&
-      /export const REFRESH_MAX_GATE_BACKLOG = 30;/.test(mr) && /\$if\(page, \(q\) => q\.where\(sql<boolean>`\(\$\{TOWN_PICK_STALE_SQL\} or \$\{OFFER_PROGRESS_SQL\} >= 1\)`\)\)/.test(mr));
+      /export const REFRESH_MAX_GATE_BACKLOG = 30;/.test(mr) && /\$if\(page, \(q\) => q\.where\(sql<boolean>`\(\$\{TOWN_PICK_STALE_SQL\} or \$\{OFFER_PROGRESS_SQL\} >= 1( or \$\{ROOMS_HELD_SQL\})?\)`\)\)/.test(mr));
   check("kapu-kapacitás: a kapu és a frissítés sorrendje: előbb a szint (lapon volt → félkész → többi), azon belül az országok felváltva",
     /export const PAGE_FIRST_ORDER = \(tier: RawBuilder<unknown>\) =>\s*sql`\$\{tier\} desc, row_number\(\) over \(partition by \$\{LEAD_COUNTRY_SQL\}, \$\{tier\}/.test(mr) && /\.orderBy\(PAGE_FIRST_ORDER\(OFFER_PROGRESS_SQL\)\)\s*\.execute\(\);\s*\}/.test(mr));
   check("kapu-kapacitás: az új audit indításának helye a futás MÉRT átlag-auditja (60–150 s), nem fix 60 s; a lépés kiírja (auditS)",

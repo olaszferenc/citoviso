@@ -162,6 +162,19 @@ export const ownerApprovalLiveOf = (t: string) => sql<boolean>`((${sql.raw(t)}.i
 export const MOCK_OWNER_KEPT_SQL = sql<boolean>`(${ownerApprovalLiveOf("a")}
   and not (coalesce(a.inputs, '{}'::jsonb) ? 'deadPhotos'))`;
 
+/**
+ * THE ROOMS RULE (owner 12-03, „fürdőszoba foglalható????? NEM MÁR!!!! … legyen rá szabály és újra sorba”): a plan with no
+ * real room list (inputs.siteData.rooms empty — its rooms are the mock's samples) rendered before the rule
+ * (templateKit.spaceRooms: spaces shown, the whole place the one unit) is re-rendered by the refresh (refreshMock writes
+ * inputs.roomsRuleAt; a fresh plan carries it from generateEngine). NOT part of MOCK_CURRENT_GENERATOR_SQL on purpose
+ * (coordinator 12-03): a plan still on the owner's page stays there with its old file until the chain gets to it; the
+ * owner's live Mehet stands (ADR-0549). `MOCK_ROOMS_STALE_SQL` (alias `a`) = due for the rooms re-render.
+ */
+export const MOCK_ROOMS_RULE_STAMP = "2026-12-03-szallas1";
+export const MOCK_ROOMS_STALE_SQL = sql<boolean>`(coalesce(jsonb_array_length(case when jsonb_typeof(a.inputs->'siteData'->'rooms') = 'array'
+    then a.inputs->'siteData'->'rooms' end), 0) = 0
+  and coalesce(a.inputs->>'roomsRuleAt', '') < ${MOCK_ROOMS_RULE_STAMP}
+  and not ${MOCK_OWNER_KEPT_SQL})`;
 export const MOCK_CURRENT_GENERATOR_SQL = sql<boolean>`(${MOCK_OWNER_KEPT_SQL} or (a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz
   and not (coalesce(a.inputs, '{}'::jsonb) ? 'deadPhotos')
   and not (coalesce(a.inputs, '{}'::jsonb) ? 'weakOwnHero')

@@ -8,7 +8,7 @@ import { SAMPLE_ROOMS } from "./primitives.js";
 import type { Photo, Recipe, RenderPhase, Room, SectionCopy, SiteData } from "./recipe.js";
 import { amenityIconSvg } from "./amenityIcon.js";
 import { honestStars } from "./rating.js";
-import { isStockPhoto, stockCardPhoto, stockRoomPhotos, townCardKinds, type CardKind } from "./stock.js";
+import { isStockPhoto, stockCardPhoto, stockRoomPhotos, type CardKind } from "./stock.js";
 import { isSamePicture, sizelessPhotoKey } from "./samePicture.js";
 // Copy hooks for the preview editor (ADR-0323) — every template marks the copy it shows.
 import { copyHook } from "./copyFields.js";
@@ -103,6 +103,8 @@ export function copyOf(recipe: Recipe, kind: string): SectionCopy {
  * az „egész szállás" egység a modell alapja).
  */
 function hasSeveralRooms(d: SiteData): boolean {
+  // Spaces of one lodging let only as a whole (spaceRooms) are no rooms to choose from: the section is „A szállás”.
+  if (showsSpaces(d)) return false;
   // With the whole place split into its own band, even ONE remaining card is a room,
   // not "A szállás" — the place as a whole is the band below it.
   return (d.rooms?.length ?? 0) > 1 || Boolean(d.wholeBand);
@@ -261,35 +263,152 @@ export function sampleRooms(d: SiteData): readonly Room[] {
       ...(card.description ? { description: T(d, "Minta-leírás: ide kerül a szoba bemutatása a saját szavaival — hangulat, elrendezés, kilátás, kinek ajánlja. Az éles oldalon ezt Ön írja meg és cseréli.") } : {}),
       ...(card.note ? { note: T(d, "Ide kerül a szoba neve és rövid leírása.") } : {}),
       amenities: [],
+      // The source states these units (names, a count, their kind) — they may be booked as units (render gate).
+      ...(names || numbered || (d.sampleUnitKind && !whole) || (d.sampleRoomCount ?? 0) > 1 ? { stated: true } : {}),
     };
   });
   // One card stands for the whole place or a kind — any inside photo fits it.
   const pick = (i: number): Photo | undefined => (n === 1 ? photos.single : photos.cards[i]);
-  // THE TOWN PAGE (plan kepnelkuli-hero, coordinator 2026-11-25: „tele kell lennie képpel”): no own photo
-  // but the town's pictures, nothing stated about the units → three MINTA cards by KIND (bedroom,
-  // bathroom, terrace / kitchen / living room), each its own sample picture. The names are kinds of
-  // space every lodging has or the source signals (stockGalleryCategories), never a count of rooms.
-  const ownCount = d.photos.filter((p) => !isStockPhoto(p) && p.url !== d.townPhoto?.url).length;
-  if (d.stock?.cards && ownCount === 0 && (d.townPhoto || d.townGallery?.length) && !names && !whole && n === 1) {
-    const label: Record<CardKind, string> = {
-      bedroom: T(d, "Hálószoba"),
-      bathroom: T(d, "Fürdőszoba"),
-      terrace: T(d, "Terasz"),
-      kitchen: T(d, "Konyha"),
-      living: T(d, "Nappali"),
-    };
-    return townCardKinds(d).map((kind, i) => {
-      const proto = base[0]!;
-      const name = label[kind];
-      const photo = stockCardPhoto(d, kind, T(d, "Illusztráció — {name}", { name }));
-      return { ...proto, name, ...(i > 0 ? { description: undefined } : {}), ...(photo ? { photo } : {}) } as Room;
-    });
-  }
   const own = base.map((r, i) => {
     const photo = d.photos.length ? pick(i) : undefined;
     return photo ? { ...r, photo: { ...photo, alt: T(d, "Minta — {name}", { name: r.name }) } } : r;
   });
   return withStockCards(d, own);
+}
+
+/**
+ * Does no source say the lodging lets SEPARATE units? (owner 12-03, Zöldsziget: „fürdőszoba foglalható????? NEM MÁR!!!!
+ * HA NINCSENEK KÜLÖN KIADÓ SZOBÁK AKKOR LEHESSEN ÉS KELL IS KÜLÖN SZOBÁKAT FELTÖLTENI DE … NEM KÜLÖN FOGLALHATÓ CSAK
+ * EGYBEN KIADHATÓ.”) No real room list, no owner count, no unit name or count in the prose, no stated kind of units
+ * (or the source says it is let as a whole) → the mock shows the lodging's SPACES (spaceRooms), let only as one.
+ */
+export function mockUnitsUnknown(d: SiteData): boolean {
+  if (d.rooms?.length) return false;
+  if (d.ownerUnits && d.ownerUnits.count > 1) return false;
+  if (d.sampleRoomNames?.length) return false;
+  if ((d.sampleRoomCount ?? 0) > 1) return false;
+  return !d.sampleUnitKind || d.sampleUnitKind === "whole";
+}
+
+const SPACE_KINDS: readonly CardKind[] = ["bedroom", "living", "kitchen", "bathroom", "terrace"];
+
+/**
+ * The MOCK's rooms of a lodging whose units no source states (mockUnitsUnknown) — plan
+ * assets/design-refs/tenant-site/szallas-helyisegek/ (owner 12-02 „a fő kategória nem az, hogy apartman, hanem hogy a
+ * szállás”, approved 12-03): the classic spaces — bedroom, living room, kitchen, bathroom, terrace — each a PRESENTATION
+ * card (picture, one general line, typical equipment under the MINTA heading; no „Foglalás”), and the whole place as the
+ * ONE bookable unit, let only as one (the existing ADR-0257 model: wholeOnly band, „Csak egyben kiadó”). No count, no m²,
+ * no price, no head count is stated anywhere (§B.17). The picture: the lodging's own photo of that kind of space when the
+ * vision verdict says so (never the hero), else a marked stock illustration of the kind.
+ */
+export function spaceRooms(d: SiteData): Room[] {
+  const label: Record<CardKind, string> = {
+    bedroom: T(d, "Hálószoba"),
+    living: T(d, "Nappali"),
+    kitchen: T(d, "Konyha"),
+    bathroom: T(d, "Fürdőszoba"),
+    terrace: T(d, "Terasz"),
+  };
+  // A page in another language shows the line only once Bábel translated it (a Hungarian sentence on a Croatian page
+  // would hold the plan at the language gate) — the card stands with its picture and name meanwhile.
+  const HU = { lang: "hu" } as const;
+  const translatedOnly = (t: string, hu: string): string | undefined => ((d.lang ?? "hu") !== "hu" && t === hu ? undefined : t);
+  const line: Record<CardKind, string | undefined> = {
+    bedroom: translatedOnly(T(d, "Nyugodt hálótér a pihenéshez — ide kerül az ágyak és az elrendezés leírása."), T(HU, "Nyugodt hálótér a pihenéshez — ide kerül az ágyak és az elrendezés leírása.")),
+    living: translatedOnly(T(d, "Közös tér a beszélgetéshez, a pihenéshez és az esti társasághoz."), T(HU, "Közös tér a beszélgetéshez, a pihenéshez és az esti társasághoz.")),
+    kitchen: translatedOnly(T(d, "Konyha a saját étkezésekhez — ide kerül, mit talál benne a vendég."), T(HU, "Konyha a saját étkezésekhez — ide kerül, mit talál benne a vendég.")),
+    bathroom: translatedOnly(T(d, "Fürdőszoba — ide kerül a zuhany vagy kád, és amit a vendég készen talál."), T(HU, "Fürdőszoba — ide kerül a zuhany vagy kád, és amit a vendég készen talál.")),
+    terrace: translatedOnly(T(d, "Szabadtéri pihenőhely a reggeli kávéhoz és az esti beszélgetésekhez."), T(HU, "Szabadtéri pihenőhely a reggeli kávéhoz és az esti beszélgetésekhez.")),
+  };
+  // Catalogue labels (tenant/amenityCatalog.ts) — translated with the catalogue, iconed by amenityIconSvg.
+  const kit: Record<CardKind, readonly string[]> = {
+    bedroom: [T(d, "Törölköző, ágynemű"), T(d, "Fűtés")],
+    living: [T(d, "Síkképernyős TV"), T(d, "Ingyenes Wi‑Fi")],
+    kitchen: [T(d, "Hűtőszekrény"), T(d, "Kávéfőző"), T(d, "Vízforraló"), T(d, "Mikrohullámú sütő")],
+    bathroom: [T(d, "Zuhanyzó"), T(d, "Hajszárító")],
+    terrace: [T(d, "Napozóágy, kerti bútor"), T(d, "Grillezési lehetőség")],
+  };
+  const hero = d.photos[0]?.url;
+  const used = new Set<string>(hero ? [hero] : []);
+  const own = (kind: CardKind): Photo | undefined => {
+    const fits = (p: Photo): boolean => {
+      if (used.has(p.url) || isStockPhoto(p) || p.notCard || p.url === d.townPhoto?.url) return false;
+      if (kind === "bedroom") return p.bedroom === true;
+      if (kind === "bathroom") return p.subject === "bathroom";
+      if (kind === "kitchen") return p.subject === "dining";
+      if (kind === "living") return p.lounge === true && p.bedroom !== true;
+      // The terrace wears a sample picture: the lodging's garden / pool shot is the contact slot's scene (contactPhotoOf).
+      return false;
+    };
+    const p = d.photos.find(fits);
+    if (p) used.add(p.url);
+    return p;
+  };
+  const spaces: Room[] = SPACE_KINDS.map((kind) => {
+    const name = label[kind];
+    const mine = own(kind);
+    const photo = mine
+      ? { ...mine, alt: T(d, "Minta — {name}", { name }) }
+      : stockCardPhoto(d, kind, T(d, "Illusztráció — {name}", { name }));
+    return {
+      name,
+      ...(line[kind] ? { note: line[kind], description: line[kind] } : {}),
+      amenities: kit[kind].map((label) => ({ label })),
+      sample: true,
+      presentation: true,
+      space: true,
+      ...(photo ? { photo } : {}),
+    } as Room;
+  });
+  const whole: Room = {
+    name: T(d, "Az egész szállás"),
+    sample: true,
+    wholeProperty: true,
+    wholeOnly: true,
+  };
+  return [...spaces, whole];
+}
+
+/** A unit name that is a SPACE of a lodging, not a unit of its own (a portal listing's „Konyha”, marketCheck kitchen→Konyha). */
+const SPACE_NAME = /^(?:konyha|konyhasarok|teakonyha|f\u00fcrd\u0151szoba|f\u00fcrd\u0151|nappali|\u00e9tkez\u0151|terasz|erk\u00e9ly|kert|h\u00e1l\u00f3szoba)(?:\s+\d+)?$/iu;
+
+/**
+ * MOCK: a REAL unit named as a space („Konyha” from a portal listing — coordinator 12-03, measured by cit36a0a5b8) is shown,
+ * never booked: a presentation card. Nothing bookable left → the whole place is the one unit, let only as one (as spaceRooms).
+ */
+export function withSpaceNamedUnits(d: SiteData): readonly Room[] {
+  const rooms = d.rooms ?? [];
+  const isSpace = (r: Room): boolean => !r.wholeProperty && !r.space && SPACE_NAME.test(r.name.trim());
+  if (!rooms.some(isSpace)) return rooms;
+  const out: Room[] = rooms.map((r) => (isSpace(r) ? { ...r, presentation: true, space: true } : r));
+  if (out.some((r) => !r.presentation)) return out;
+  return [...out, { name: T(d, "Az egész szállás"), sample: true, wholeProperty: true, wholeOnly: true }];
+}
+
+/** Are the page's rooms the spaces of one lodging let only as a whole (spaceRooms)? */
+export function showsSpaces(d: Pick<SiteData, "rooms" | "wholeBand">): boolean {
+  return (d.rooms ?? []).some((r) => r.space === true);
+}
+
+/** Are the page's rooms all samples (none of them the lodging's real unit)? */
+export function roomsAreSample(d: Pick<SiteData, "rooms">): boolean {
+  return !d.rooms?.length || d.rooms.every((r) => r.sample === true);
+}
+
+/**
+ * The units a guest can BOOK — the booking widget's and the price table's list. A presentation card is never one;
+ * a house let only as one (wholeOnly band) is the single unit. Without presentation cards: the rooms, as before.
+ */
+export function bookableUnits(d: SiteData): readonly Room[] {
+  const rooms = d.rooms?.length ? d.rooms : sampleRooms(d);
+  if (d.wholeBand?.wholeOnly) return [d.wholeBand];
+  const units = rooms.filter((r) => !r.presentation);
+  return units.length ? units : d.wholeBand ? [d.wholeBand] : rooms;
+}
+
+/** The room count a page may STATE („3 szoba”): the source's count, else the real (non-sample) units — never a space. */
+export function statedRoomCount(d: Pick<SiteData, "rooms" | "sampleRoomCount">): number {
+  return d.sampleRoomCount ?? (d.rooms ?? []).filter((r) => !r.sample).length;
 }
 
 /** The cards of an owner-stated unit count (SiteData.ownerUnits): numbered, the lead's photo or a sample one. */
@@ -306,6 +425,7 @@ function ownerUnitRooms(d: SiteData, u: NonNullable<SiteData["ownerUnits"]>): Ro
       ...(card.description ? { description: T(d, "Minta-leírás: ide kerül a szoba bemutatása a saját szavaival — hangulat, elrendezés, kilátás, kinek ajánlja. Az éles oldalon ezt Ön írja meg és cseréli.") } : {}),
       ...(card.note ? { note: T(d, "Ide kerül a szoba neve és rövid leírása.") } : {}),
       amenities: [],
+      stated: true,
       // the lead's own photo of THIS unit: no „Minta” in its alt — it is the real unit
       ...(own ? { photo: { ...own, alt: name } } : {}),
     };
@@ -867,6 +987,8 @@ export function roomShell(d: SiteData, r: Room, i: number, cls: string, inner: s
     // popover says so and books the HOUSE, not this room.
     (r.presentation ? ` data-cit-room-show="1"` : "") +
     (r.sample ? ` data-cit-room-sample="1"` : "") +
+    // the source states this sample unit (a name, a count, a kind) — the render gate lets it be booked
+    (r.sample && r.stated ? ` data-cit-room-stated="1"` : "") +
     // A kártya „Foglalás"-a ebből tudja meg, MELYIK egységre ugrik le.
     (r.unitId ? ` data-cit-room-unit="${esc(r.unitId)}"` : "") +
     // ⛔ NO aria-label. The shell CONTAINS the room's name and capacity, so that text
@@ -880,7 +1002,11 @@ export function roomShell(d: SiteData, r: Room, i: number, cls: string, inner: s
   // part of the house — without it an unpriced card with no button reads as a gap.
   // It goes INTO the card's last text block when there is one (measured on aurora: appended
   // after it, the line sat outside the card's padding, flush to the edge).
-  const part = `<span class="cit-room__part">${T(d, "A ház része — a házzal együtt foglalható.")}</span>`;
+  // A space card (spaceRooms) carries its one general line on the card itself — the owner wants the section „feltöltve
+  // képekkel, leírással” — before the „part of the house” line.
+  const part =
+    (r.space && r.note ? `<span class="cit-room__note">${esc(r.note)}</span>` : "") +
+    `<span class="cit-room__part">${T(d, "A ház része — a házzal együtt foglalható.")}</span>`;
   const trimmed = inner.trimEnd();
   const body = !r.presentation
     ? inner

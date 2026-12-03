@@ -17,7 +17,7 @@ import { localizeFonts } from "./fontScripts.js";
 import { TEMPLATES } from "./templates.js";
 import { amenityIconSvg } from "./amenityIcon.js";
 import { MODULE_SLOTS, moduleSectionGroups, wholeBandBlock } from "./moduleSections.js";
-import { copyOf, esc, firstSentence, galleryPhotos, hasOwnBedroomPhoto, heroPhoto, roomsForMock, roomTypeName, sampleRooms, T } from "./templateKit.js";
+import { copyOf, esc, firstSentence, galleryPhotos, hasOwnBedroomPhoto, heroPhoto, mockUnitsUnknown, roomsAreSample, roomsForMock, roomTypeName, sampleRooms, showsSpaces, spaceRooms, T, withSpaceNamedUnits } from "./templateKit.js";
 import { isStockPhoto, stockBaseHero, stockGallery, stockHeroBackdrop, stockUrl, styledStockLibrary } from "./stock.js";
 import { addressWithCity, addressWithoutOwnCountry } from "./displayAddress.js";
 import { withoutFilenameAlts } from "./photoCaption.js";
@@ -464,7 +464,7 @@ function stampSampleRoomPhotos(html: string, data: SiteData, phase: RenderPhase)
   let out = html;
   // Covers both branches: numbered samples AND real rooms wearing a borrowed photo. The VALUE
   // tells them apart — the fact gate cuts a sample room's card, never a real room's (OP3-1).
-  const kind = data.rooms?.length ? "borrowed" : "sample";
+  const kind = roomsAreSample(data) ? "sample" : "borrowed";
   // A sample card may now stand WITHOUT a photo (no bedroom photo known, 2026-10-27), and five
   // templates marked their sample rooms only through that photo's stamp — the fact gate then
   // read „Minta-leírás …” as page text. The rooms module itself carries the sample mark.
@@ -810,7 +810,8 @@ function injectWholeBand(html: string, data: SiteData, phase: RenderPhase): stri
   }
   if (end < 0) return html;
   const band = wholeBandBlock(data, phase, { slot: true });
-  return data.wholeBand.wholeOnly
+  // The spaces' whole place closes the section (plan szallas-helyisegek: first the spaces, then the one offer).
+  return data.wholeBand.wholeOnly && !showsSpaces(data)
     ? html.slice(0, open) + band + html.slice(open)
     : html.slice(0, end) + band + html.slice(end);
 }
@@ -954,6 +955,22 @@ function withNeutralGalleryHeading(recipe: Recipe, data: SiteData): Recipe {
     changed = true;
     const { title: _t, eyebrow: _e, accent: _a, ...rest } = s.copy ?? {};
     return { ...s, copy: { ...rest, title: neutral } };
+  });
+  return changed ? { ...recipe, sections } : recipe;
+}
+
+/**
+ * The spaces of a house let only as one (templateKit.spaceRooms) stand under „A szállás” in EVERY template: the writer's
+ * rooms heading („Szobáink”, „Apartmanjaink”) and its lead would promise units to choose from. One place, all templates.
+ */
+function withSpacesHeading(recipe: Recipe, data: SiteData): Recipe {
+  const title = T(data, "A szállás");
+  let changed = false;
+  const sections = recipe.sections.map((s) => {
+    if (s.kind !== "rooms") return s;
+    changed = true;
+    const { title: _t, eyebrow: _e, accent: _a, lead: _l, ...rest } = s.copy ?? {};
+    return { ...s, copy: { ...rest, title } };
   });
   return changed ? { ...recipe, sections } : recipe;
 }
@@ -1285,7 +1302,21 @@ export function renderSite(
   ({ recipe, data } = withoutRepeatedLines(recipe, data));
   // ADR-0059 ③ on the mock: real-but-photoless rooms borrow a gallery photo (marked),
   // so no card is left as a bare icon panel next to a page full of real imagery.
+  // Owner 12-03 (Zöldsziget, „fürdőszoba foglalható? NEM MÁR!”): no source states separate units → the mock shows the
+  // lodging's SPACES as presentation cards and the whole place as the one bookable unit, let only as one (spaceRooms) —
+  // materialised HERE, once, so every template, the booking widget and the price table read the same list.
+  if (phase === "mock" && mockUnitsUnknown(data)) {
+    data = { ...data, rooms: spaceRooms(data) };
+    recipe = withSpacesHeading(recipe, data);
+  }
   if (phase === "mock" && data.rooms?.length) data = { ...data, rooms: roomsForMock(data) };
+  if (phase === "mock" && data.rooms?.length) {
+    const rooms = withSpaceNamedUnits(data);
+    if (rooms !== data.rooms) {
+      data = { ...data, rooms: [...rooms] };
+      recipe = withSpacesHeading(recipe, data);
+    }
+  }
   // ADR-0027 template-first: a recipe naming an art template renders through the COMPLETE
   // reference-fidelity page template — in BOTH phases (mock=live). Unknown id → composition.
   if (recipe.template && TEMPLATES[recipe.template]) {

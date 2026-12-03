@@ -332,7 +332,11 @@ check("a kiemelt sor képe a szövegéhez illik (ROW_LABELS), nem illőnél ninc
   {
     const photos = [1, 2, 3, 4, 5, 6].map((n) => ({ url: `https://z.test/${n}.jpg`, alt: "z", provenance: "portal", kindLabel: "the outside of a house", subject: "exterior", bedroom: false }));
     const html = renderSite({ template: "parallax", skin: "", archetype: "", sections: [] } as never, { name: "H", intro: "x.", tagline: "x", contact: { phone: "+36 30 111 2222" }, photos, highlights: [] } as unknown as SD, { phase: "mock" });
-    check("5+ saját fotó, nincs hálókép: a szobakártya vízjeles MINTA-illusztrációt kap (tulaj 11-26), a galériában stock nincs", (html.match(/\/assets\/stock\//g) ?? []).length === 1 && /data-cit-module="rooms"/.test(html));
+    // 12-03 (szallas-helyisegek): no unit data → the five space cards, each a MINTA illustration where no own photo of the
+    // space exists; the stock stays on the room cards (one per card), never in the gallery.
+    const stockN = (html.match(/\/assets\/stock\//g) ?? []).length;
+    const roomsPart = html.slice(html.indexOf('data-cit-module="rooms"'));
+    check("5+ saját fotó, nincs hálókép: a szoba-/helyiségkártya vízjeles MINTA-illusztrációt kap (tulaj 11-26, 12-03), a galériában stock nincs", stockN >= 1 && stockN <= 5 && (roomsPart.match(/\/assets\/stock\//g) ?? []).length === stockN && /data-cit-module="rooms"/.test(html));
   }
 }
 

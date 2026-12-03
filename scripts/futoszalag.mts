@@ -30,7 +30,7 @@ const { LEAD_COUNTRY_SQL } = await import("../src/db/leadCountrySql.js");
 const Q = await import("../src/outreach/mockQaReview.js");
 const { GALLERY_SETTLED_SQL, GALLERY_READ_SQL, GALLERY_NOT_APPLICABLE_SQL, GALLERY_LATE_SQL } = await import("../src/outreach/galleryGate.js");
 const { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL } = await import("../src/outreach/mockPhotoGate.js");
-const { HERO_HOLD_PREFIX } = await import("../src/generator/mockRefresh.js");
+const { HERO_HOLD_PREFIX, ROOMS_HOLD_PREFIX } = await import("../src/generator/mockRefresh.js");
 const { FIX_MARK_HOLD_NOTE } = await import("../src/outreach/fixMark.js");
 const { UNDELIVERED_NOTE_PREFIX } = await import("../src/outreach/delivered.js");
 const { dispatchStatus } = await import("../src/outreach/autoDispatch.js");
@@ -198,7 +198,7 @@ const rows = (
 const since = (r: Row): Date => (r.last_attempt_at && r.last_attempt_at > r.queued_at ? r.last_attempt_at : r.queued_at);
 const startsAny = (n: string, ps: readonly string[]): boolean => ps.some((p) => n.startsWith(p));
 const CHAIN = new Set(Q.CHAIN_WAIT_NOTES);
-const PLAN_NOTES = [Q.REPLAN_NOTE, HERO_HOLD_PREFIX, "lánc-utánpótlás:", "a második terv", "nincs második terv", "2. terv", Q.QA_HOLD_PREFIX, "kép-kapu:", "TARTVA (tartott-javítás)"];
+const PLAN_NOTES = [Q.REPLAN_NOTE, HERO_HOLD_PREFIX, ROOMS_HOLD_PREFIX, "lánc-utánpótlás:", "a második terv", "nincs második terv", "2. terv", Q.QA_HOLD_PREFIX, "kép-kapu:", "TARTVA (tartott-javítás)"];
 
 for (const r of rows) {
   const note = r.note ?? "";

@@ -19,7 +19,7 @@
 
 import { calendarSyncPortals, countryConfigSync } from "../country.js";
 import type { RenderPhase, SiteData } from "./recipe.js";
-import { T, ctaLabel, esc, roomDetails, roomHint, roomShell, sampleRooms } from "./templateKit.js";
+import { T, bookableUnits, ctaLabel, esc, roomDetails, roomHint, roomsAreSample, roomShell, sampleRooms, showsSpaces } from "./templateKit.js";
 import { amenityIconSvg, catalogueIdFor, catalogueLabel, STANDARD_FACILITY_FILL } from "./amenityIcon.js";
 import { matchIcon } from "./icons.js";
 import { sampleAmenityItems } from "./sampleFromSource.js";
@@ -637,7 +637,8 @@ function pricingSampleBlock(d: SiteData): string {
     `<th>${esc(COL_RATE)}</th></tr></thead><tbody>${rows}</tbody></table>`;
   // The sample shows the per-room switcher too — with several rooms that IS the
   // feature being sold, and the lead has to see it working (ADR-0015/0061).
-  const units = d.rooms?.length ? d.rooms : sampleRooms(d);
+  // Only what a guest can book (bookableUnits): a presentation card — a space of a house let only as one — has no price.
+  const units = bookableUnits(d);
   const blocks =
     units.length > 1
       ? units
@@ -958,6 +959,7 @@ export function wholeBandBlock(
   const n = d.rooms?.length ?? 0;
   const mode = r.wholeOnly ? "main" : "band";
   const main = mode === "main";
+  const spaces = showsSpaces(d);
   const canAsk = Boolean(d.contact.email || d.contact.phone);
   const priced = Boolean(r.price);
   // ADR-0257 (contract whole-only ⑧): "main" — the house is the ONLY offer. The label says
@@ -965,11 +967,14 @@ export function wholeBandBlock(
   const inner =
     `<p class="cit-wholeband__brow">${main ? T(d, "Csak egyben kiadó") : T(d, "Egyben is kiadó")}</p>` +
     `<p class="cit-wholeband__t">${esc(r.name)}</p>` +
-    `<p class="cit-wholeband__all">${
-      main
-        ? T(d, "Az egész ház az Önöké: {n} szoba.", { n })
-        : T(d, "Mind a {n} egység egyben — csak az Önök társaságáé.", { n })
-    }</p>` +
+    // The spaces of a house no source counts (spaceRooms) are no „N szoba” — no count is stated (§B.17).
+    (spaces
+      ? ""
+      : `<p class="cit-wholeband__all">${
+          main
+            ? T(d, "Az egész ház az Önöké: {n} szoba.", { n })
+            : T(d, "Mind a {n} egység egyben — csak az Önök társaságáé.", { n })
+        }</p>`) +
     (r.capacity ? `<p class="cit-wholeband__cap">${esc(r.capacity)}</p>` : "") +
     (priced
       ? `<p class="cit-wholeband__price">${esc(r.price!)}</p>`
@@ -992,7 +997,7 @@ export function wholeBandBlock(
   return (
     `<div class="cit-wholeband" data-cit-whole-mode="${mode}"` +
     // The popover's capacity line reads this: the sentence, not a made-up head count.
-    ` data-cit-whole-all="${esc(main ? T(d, "{n} szoba, egyben", { n }) : T(d, "Mind a {n} egység egyben", { n }))}"` +
+    ` data-cit-whole-all="${esc(spaces ? T(d, "Csak egyben kiadó") : main ? T(d, "{n} szoba, egyben", { n }) : T(d, "Mind a {n} egység egyben", { n }))}"` +
     (opts.slot ? ` data-cit-module="rooms"` : "") +
     `><div class="cit-wholeband__in">` +
     roomShell(d, r, idx, "cit-wholeband__txt", inner) +
@@ -1100,13 +1105,14 @@ function roomsBlock(d: SiteData, phase: RenderPhase = "live"): string {
     `<section class="cit-modsec" data-cit-module="rooms">` +
     // ADR-0257 (contract whole-only A): "main" — the house leads, its rooms follow under
     // their own sub-heading, so the guest reads the offer first and then what is in it.
-    `<div class="cit-modsec__in"><h2>${d.wholeBand?.wholeOnly ? T(d, "A ház és a szobái") : T(d, "Szobák, apartmanok")}</h2>` +
+    // Spaces (spaceRooms): „A szállás”, its spaces, then the one offer — the whole place, let only as one.
+    `<div class="cit-modsec__in"><h2>${showsSpaces(d) ? T(d, "A szállás") : d.wholeBand?.wholeOnly ? T(d, "A ház és a szobái") : T(d, "Szobák, apartmanok")}</h2>` +
     // "band" follows the rooms; "main" (ADR-0257: the house is the only offer) leads them.
-    (d.wholeBand?.wholeOnly
+    (d.wholeBand?.wholeOnly && !showsSpaces(d)
       ? wholeBandBlock(d, phase) + `<h3 class="cit-modsec__sub">${T(d, "A ház szobái")}</h3>`
       : "") +
     `<ul class="cit-modsec__grid" style="list-style:none;margin:0;padding:0">${cards}</ul>` +
-    (d.wholeBand && !d.wholeBand.wholeOnly ? wholeBandBlock(d, phase) : "") +
+    (d.wholeBand && (!d.wholeBand.wholeOnly || showsSpaces(d)) ? wholeBandBlock(d, phase) : "") +
     `</div></section>`
   );
 }
@@ -1382,7 +1388,7 @@ function bookingSectionBlock(d: SiteData, opts: { sample?: boolean } = {}): stri
   const phone = d.contact.phone ?? "";
   const demoUnits = b
     ? null
-    : (d.rooms?.length ? d.rooms : sampleRooms(d)).map((r, i) => {
+    : bookableUnits(d).map((r, i) => {
         const cap = /^\d+/.exec(r.capacity ?? "");
         return { id: `minta-${i + 1}`, name: r.name, ...(cap ? { capacity: Number(cap[0]) } : {}) };
       });
@@ -1471,7 +1477,9 @@ export function moduleSectionGroups(
       opts.roomsAlreadyShown
         ? ""
         : d.rooms?.length
-          ? roomsBlock(d, opts.demo ? "mock" : "live")
+          ? roomsAreSample(d) && opts.demo
+            ? asSample(roomsBlock(d, "mock"), d, T(d, "Minta — ide az Ön szobái, fotói és árai kerülnek."))
+            : roomsBlock(d, opts.demo ? "mock" : "live")
           : s.has("rooms")
             ? ((rs) =>
                 // ⑱ the sample rooms block always stands; picture-less cards wear a marked stock bedroom (withStockCards)

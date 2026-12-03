@@ -15,7 +15,7 @@ import type { Recipe, RenderPhase, SiteData } from "../recipe.js";
 import { photoCaption } from "../photoCaption.js";
 import { renderSeoHead, seoTitle } from "../seo.js";
 import { renderSkinFontLinks, renderSkinVars, SKINS } from "../skins.js";
-import { accented, bookingSlot, centredModsecCss, copyHook, copyOf, esc, firstSentence, galleryPhotos, hasBookingSurface, HERO_FIT_CSS, heroFit, highlightHook, honestStarCount, hookPick, mastheadCss, mastheadHtml, MOBCTA_CSS, mobCtaStat, photoFill, roomDetails, roomHint, roomsFor, roomsHeading, roomShell, roomsLabel, T, type ArtTemplate, type MastheadLink } from "../templateKit.js";
+import { roomsAreSample, accented, bookingSlot, centredModsecCss, copyHook, copyOf, esc, firstSentence, galleryPhotos, hasBookingSurface, HERO_FIT_CSS, heroFit, highlightHook, honestStarCount, hookPick, mastheadCss, mastheadHtml, MOBCTA_CSS, mobCtaStat, photoFill, roomDetails, roomHint, roomsFor, roomsHeading, roomShell, roomsLabel, T, type ArtTemplate, type MastheadLink } from "../templateKit.js";
 
 const ARTDECO_CSS = `
   *{margin:0;padding:0;box-sizing:border-box}
@@ -254,7 +254,7 @@ function renderArtdeco(recipe: Recipe, data: SiteData, phase: RenderPhase): stri
   // §B.17 phase gate: real → render; none → MOCK sample (marked), LIVE dropped. NEVER a
   // fabricated number — the mock's "1928 / 84 rooms" facts stay out unless data carries them.
   const roomsData = roomsFor(data, phase);
-  const roomsSample = !(data.rooms && data.rooms.length);
+  const roomsSample = roomsAreSample(data);
   const reviewsData = data.reviews?.length ? data.reviews : null;
   const reviewsSample = !(data.reviews && data.reviews.length);
   const faqsData = data.faqs?.length ? data.faqs : phase === "mock" ? SAMPLE_FAQS : null;

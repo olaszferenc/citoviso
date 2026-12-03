@@ -237,6 +237,14 @@ export interface Room {
   /** ADR-0257 — a room shown for PRESENTATION only (the place is let only as one): no
    *  price, no "Foglalás" — its button is "Részletek", and the popover books the house. */
   readonly presentation?: boolean;
+  /** MOCK only (owner 12-03, „fürdőszoba foglalható? NEM MÁR!”): a SPACE of a lodging no source says lets separate
+   *  units — bedroom, living room, kitchen, bathroom, terrace. Always `presentation` + `sample`: shown, never booked; the
+   *  whole place („Az egész szállás”, csak egyben kiadó) is the one bookable unit (templateKit.spaceRooms). */
+  readonly space?: boolean;
+  /** MOCK only: a sample card whose EXISTENCE the source states (a unit name from the prose, a stated unit count or kind,
+   *  the owner's own count) — it may be booked as a unit. A sample card without it is never offered for booking
+   *  (the render gate's sample-unit-booking check). */
+  readonly stated?: boolean;
   /**
    * The `site_unit` id this card stands for — so the card's "Foglalás" can carry WHICH
    * room down to the booking widget. Measured 2026-09-22: it could not, and the guest

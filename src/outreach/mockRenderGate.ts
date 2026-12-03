@@ -74,7 +74,9 @@ import { headingKey } from "../text/headingKey.js";
 //    with no hero picture (a gradient cover) never goes out.
 // 23 (12-03, owner via the coordinator): a library landscape of unknown place (no region tag) never opens (stockLandscapePlaced).
 // 24 (12-03, owner via the coordinator): no library picture but a placed landscape opens a page (rooms, interiors, styled samples).
-export const RENDER_GATE_VERSION = 24;
+// 25 (12-03, owner „fürdőszoba foglalható? NEM MÁR!”): a sample unit no source states is never offered for booking
+//    (sampleUnitBookingWhy).
+export const RENDER_GATE_VERSION = 25;
 /**
  * The tallest ink-free vertical run a phone page may have (CSS px at 390). Above it a whole band rendered empty
  * (a background that never painted, a section whose content is missing — the §B no-JS empty-band case). The
@@ -249,6 +251,40 @@ const QUIET_MS = 500;
 const FORBIDDEN_SUBJECTS = new Set(["ad_banner", "sign_map", "people_doc", "toilet"]);
 
 export type RenderFindingCode = "repeat" | "subject" | "stock" | "overflow" | "broken" | "render" | "thin" | "gap" | "contrast";
+
+/**
+ * A SAMPLE UNIT OFFERED FOR BOOKING (owner 12-03, „fürdőszoba foglalható????? NEM MÁR!!!! … ILYENKOR NEM KÜLÖN FOGLALHATÓ
+ * CSAK EGYBEN KIADHATÓ”; coordinator: 108 rows off the page). A room card the mock invented (data-cit-room-sample) whose
+ * existence no source states (no data-cit-room-stated) must be a presentation card (data-cit-room-show) or the whole
+ * place — never a unit of its own with a „Foglalás”; and the demo booking widget offers no presentation card as a unit.
+ * Pure (reads the page's HTML): the reason, or null.
+ */
+export function sampleUnitBookingWhy(html: string): string | null {
+  const unbookable = new Set<string>();
+  for (const m of html.matchAll(/<(?:a|div)\b[^>]*\bdata-cit-room-name="([^"]*)"[^>]*>/g)) {
+    const tag = m[0];
+    const name = m[1] ?? "";
+    if (/\bdata-cit-room-show="1"/.test(tag)) {
+      unbookable.add(name);
+      continue;
+    }
+    if (!/\bdata-cit-room-sample="1"/.test(tag) || /\bdata-cit-room-whole="1"/.test(tag) || /\bdata-cit-room-stated="1"/.test(tag)) continue;
+    return `minta-egység külön foglalható: „${name.slice(0, 40)}” (nincs forrás külön kiadó egységről — csak egyben kiadó)`;
+  }
+  for (const m of html.matchAll(/\bdata-cit-demo="1" data-cit-units="([^"]*)"/g)) {
+    let units: unknown;
+    try {
+      units = JSON.parse((m[1] ?? "").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"));
+    } catch {
+      continue;
+    }
+    for (const u of Array.isArray(units) ? units : []) {
+      const name = typeof (u as { name?: unknown })?.name === "string" ? (u as { name: string }).name : "";
+      if (name && unbookable.has(name)) return `a foglalási űrlap bemutató helyiséget kínál egységként: „${name.slice(0, 40)}”`;
+    }
+  }
+  return null;
+}
 
 export interface RenderFinding {
   readonly code: RenderFindingCode;
@@ -1003,6 +1039,10 @@ export async function auditMockFile(
     // itself (the intro's SHOTS list, the leaf <img>), judged with the same local classifier.
     phase("hero");
     const html = await readFile(mockAbs, "utf8").catch(() => "");
+    {
+      const why = sampleUnitBookingWhy(html);
+      if (why) findings.push({ code: "render", detail: why });
+    }
     // A STILL HERO ON A MOVING-HERO TEMPLATE (owner rule 11-26: the moving cover is a must; 11-29 the approval page:
     // 259 of 623 plans opened still — the depth arm read photos[0], not the town picture the page shows). The page's
     // hero photo carries no depth layer → named with its URL: the retry puts the next picture first (a Places / small

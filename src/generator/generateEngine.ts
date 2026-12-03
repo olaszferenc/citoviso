@@ -51,7 +51,7 @@ import { getHeroPin } from "./heroOverride.js";
 import { GATE_OPENING, gatePhotoOf } from "../engine/templates/gateOpening.js";
 import { townPhotosForMock } from "./townHero.js";
 import { hasBaseHeroLibrary } from "../engine/stock.js";
-import { DEFAULT_MIN_OWN_PHOTOS, MOCK_HEROFIX_STAMP, recordUsablePhotos, TOWN_HERO_FALLBACK } from "../outreach/mockPhotoGate.js";
+import { DEFAULT_MIN_OWN_PHOTOS, MOCK_HEROFIX_STAMP, MOCK_ROOMS_RULE_STAMP, recordUsablePhotos, TOWN_HERO_FALLBACK } from "../outreach/mockPhotoGate.js";
 import { WORDMARK_GROW } from "../engine/templates/wordmarkGrow.js";
 import { isGoogleRatingUrl, reviewsUrlFor } from "../reviews/placeRating.js";
 import {
@@ -132,6 +132,12 @@ export function portalRooms(
         ...(r.description?.trim()
           ? { note: dLang.lang === DEFAULT_LANG ? hungarianBedNote(r.description.trim()) : r.description.trim() }
           : {}),
+        // The unit's own amenities as the listing publishes them (owner 12-03: the section „feltöltve … felszereltséggel”) —
+        // the details popover lists them. Hungarian source labels → Hungarian pages only. A „Privát X” the property's own
+        // list contradicts (booked.hu: every unit „Privát medence”, the house „Szezonális kinti medence”) is left out.
+        ...(dLang.lang === DEFAULT_LANG && portalRoomAmenities(r.amenities, p.amenities ?? []).length
+          ? { amenities: portalRoomAmenities(r.amenities, p.amenities ?? []).map((label) => ({ label })) }
+          : {}),
       }))
       .filter((r) => r.name.length > 1);
     // `source`: the listing the rooms were read from — the source pack names it (§B.17 trace).
@@ -143,6 +149,24 @@ export function portalRooms(
     (p) => p.roomCount?.value && p.roomCount.value > 0 && !/hálószob/iu.test(p.roomCount.evidence ?? ""),
   );
   return { rooms: [], count: counted?.roomCount?.value ?? null };
+}
+
+/**
+ * A portal unit's amenities worth listing on its card: de-duplicated, at most 8, and no „Privát X” where the property's
+ * own list names X without „privát” (a shared pool is no private pool — §B.17: the stronger claim needs its own source).
+ */
+export function portalRoomAmenities(room: readonly string[] | undefined, property: readonly string[]): string[] {
+  const fold = (x: string): string => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const shared = property.map(fold).filter((a) => !/\bprivat\b/.test(a));
+  const out: string[] = [];
+  for (const raw of room ?? []) {
+    const label = raw.trim();
+    if (!label || out.some((o) => fold(o) === fold(label))) continue;
+    const priv = /^privat\s+(.+)$/.exec(fold(label));
+    if (priv && shared.some((a) => a.includes(priv[1]!))) continue;
+    out.push(label);
+  }
+  return out.slice(0, 8);
 }
 
 /**
@@ -938,6 +962,7 @@ async function generateEngineMockInner(
       // bump alone marks every older mock for the refresh (mockPhotoGate MOCK_CURRENT_GENERATOR_SQL) — no
       // deploy-time constant needed.
       terhatasAt: MOCK_HEROFIX_STAMP,
+      roomsRuleAt: MOCK_ROOMS_RULE_STAMP,
       // THE BASE HERO (ADR-0519): the plan went down the whole ladder (no own photo, the town tried, no town picture) — the
       // photo rule's base-hero branch reads this mark (mockPhotoGate.MOCK_TOWN_PICK_OK_SQL), so a photo-less plan that
       // never tried the town route (a lead counted ≥5 at plan time) is re-planned, not sent with a library landscape.

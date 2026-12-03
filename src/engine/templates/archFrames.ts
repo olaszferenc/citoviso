@@ -25,7 +25,7 @@ import { slotMarker } from "../moduleSections.js";
 import type { Recipe, RenderPhase, SiteData } from "../recipe.js";
 import { renderSeoHead, seoTitle } from "../seo.js";
 import { renderSkinFontLinks, renderSkinVars, SKINS } from "../skins.js";
-import { accented, copyHook, highlightHook, hookPick, bookingCardCss, bookingSlot, centredModsecCss, copyOf, esc, firstSentence, heroPhoto, honestStarCount, photoFill, roomDetails, roomHint, roomsFor, roomShell, T, galleryOrder, galleryPager, hasBookingSurface, type ArtTemplate, galleryPhotos } from "../templateKit.js";
+import { statedRoomCount, accented, copyHook, highlightHook, hookPick, bookingCardCss, bookingSlot, centredModsecCss, copyOf, esc, firstSentence, heroPhoto, honestStarCount, photoFill, roomDetails, roomHint, roomsFor, roomShell, T, galleryOrder, galleryPager, hasBookingSurface, type ArtTemplate, galleryPhotos } from "../templateKit.js";
 
 /** A drawn sprig — inline SVG, never an emoji (§B.4). Dresses from currentColor. */
 const SPRIG = `<svg viewBox="0 0 60 160" width="56" height="150" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true">
@@ -269,8 +269,9 @@ function renderArch(recipe: Recipe, data: SiteData, phase: RenderPhase): string 
     }</div>`;
 
   const facts: { n: string; l: string }[] = [];
-  if (data.sampleRoomCount ?? data.rooms?.length)
-    facts.push({ n: String(data.sampleRoomCount ?? data.rooms!.length), l: T(data, "szoba") });
+  // Only a count the source states or real units — never the spaces / samples of the mock (statedRoomCount).
+  if (statedRoomCount(data))
+    facts.push({ n: String(statedRoomCount(data)), l: T(data, "szoba") });
   // Skip a stat that repeats a fact we already counted (the demo lead shows
   // "3 szoba" from sampleRoomCount and "9 szoba" from stats — the same label
   // twice reads as a contradiction).
