@@ -2,8 +2,10 @@
 // („TARTVA: e-mail-cím nélkül nem küldünk”) — src/scraper/contactDiscover.ts, ADR-0539's evidence gate.
 // Run by citoviso-contact-evidence.service right after the evidence runner (every 20 min).
 //
-// Picks the NO_EMAIL_HOLD_NOTE rows' leads that have no address and were not tried by the current rule within
-// DISCOVER_RETRY_DAYS (FETCH_RETRY_HOURS when one of its pages did not load), never tried first. For each: the candidate addresses of its own sources (contact ledger,
+// Picks the NO_EMAIL_HOLD_NOTE rows' leads that have no address and were never tried by the current rule (again after
+// FETCH_RETRY_HOURS when one of its pages did not load). No periodic re-look: the first full pass over the 1 769 held
+// rows (prod 2026-12-03 03:27–05:27) looked at 333 leads and wrote 1 address — the effort goes to the web-search
+// sources (Google pool, HR engines) instead; a new rule (DISCOVER_RULE) or a handback brings a lead back. For each: the candidate addresses of its own sources (contact ledger,
 // own website, the same lodging's portal profiles, listings), each put to the evidence gate; the strongest proven
 // one is written: raw.email + raw.contactEvidence + a ledger entry (raw.contacts, accepted) + lead_provenance rows
 // („email” and „contact_evidence”, source contact_discover). The row then leaves the hold by itself
@@ -25,7 +27,7 @@ import { sql } from "kysely";
 import { NO_EMAIL_HOLD_NOTE, LEAD_HAS_EMAIL_SQL } from "../src/outreach/mockQaReview.js";
 import { isTestLeadName } from "../src/outreach/ownerTestPhone.js";
 import { evidenceLeadFromRaw, httpFetcher, normEmail } from "../src/scraper/contactEvidence.js";
-import { DISCOVER_RETRY_DAYS, DISCOVER_RULE, FETCH_RETRY_HOURS, directorySitesOf, discoverContact, type DiscoverResult } from "../src/scraper/contactDiscover.js";
+import { DISCOVER_RULE, FETCH_RETRY_HOURS, directorySitesOf, discoverContact, type DiscoverResult } from "../src/scraper/contactDiscover.js";
 
 const argv = process.argv.slice(2);
 const arg = (k: string): string | undefined => {
@@ -78,7 +80,6 @@ async function main(): Promise<void> {
          where d.status = 'held' and d.note = ${NO_EMAIL_HOLD_NOTE}
            and not ${LEAD_HAS_EMAIL_SQL}
            and (coalesce((l.raw->'contactDiscoverTried'->>'rule')::int, 0) < ${DISCOVER_RULE}
-                or (l.raw->'contactDiscoverTried'->>'at')::timestamptz < now() - make_interval(days => ${DISCOVER_RETRY_DAYS})
                 or (coalesce((l.raw->'contactDiscoverTried'->>'fetchFailures')::int, 0) > 0
                     and (l.raw->'contactDiscoverTried'->>'at')::timestamptz < now() - make_interval(hours => ${FETCH_RETRY_HOURS})))
          order by l.id) t`.execute(db!)

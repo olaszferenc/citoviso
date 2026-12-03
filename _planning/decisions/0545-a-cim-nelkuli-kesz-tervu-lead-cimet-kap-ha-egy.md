@@ -80,3 +80,13 @@
     - DuckDuckGo html: ~13 keresésenként ellenőrzés, ~90 után tartósan.
   - Az `&lang=` paraméterre a Yandex captchát ad, ezért nincs benne.
   - Mellékhatás, szándékos: a forrás-bélyeg változik, ezért a kontaktkereső a HR-leadeket újra kiválasztja („új forrás”). Ezeket eddig blokkoló keresővel nézte.
+
+## Kiegészítés 2026-12-03 reggel — nincs hetenkénti újranézés
+
+- Az első éles teljes kör 2026-12-03 03:27 és 05:27 között futott le. 333 TARTVA-leadet nézett meg, 4 igazolt címet talált, ebből 3 közös volt, és 1-et írt be (0,3%).
+- A koordinátor (cit96bd8170) kérésére a felfedező a már megnézett leadet nem nézi újra 7 naponta. `DISCOVER_RETRY_DAYS` kivezetve.
+- Újra sorra kerül egy lead, ha:
+  - új szabályverzió jön (`DISCOVER_RULE`);
+  - a kapu visszaküldi (handback);
+  - valamelyik oldala nem töltött be (24 óra múlva).
+- Az erő a webes keresésé: a Google-pool (HU, TARTVA elöl) és a HR-keresők.

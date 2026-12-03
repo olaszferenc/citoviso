@@ -42,8 +42,6 @@ import { foreignMailboxReason } from "./foreignMailbox.js";
 
 /** The discovery rule's version (raw.contactDiscoverTried.rule): a lead tried by an older one is tried again. */
 export const DISCOVER_RULE = 1;
-/** A lead tried without success is tried again after this many days (its sources may have changed). */
-export const DISCOVER_RETRY_DAYS = 7;
 /** At most this many distinct candidates are put to the evidence gate per lead. */
 export const MAX_CANDIDATES = 10;
 /** A lead one of whose pages did not load is tried again after this many hours (a site down for a moment). */
