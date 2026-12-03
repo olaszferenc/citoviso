@@ -551,11 +551,11 @@ console.log("⑥ a tulaj Mehet-je áll");
   const { releaseResendDecisionHolds } = await import("../src/outreach/autoDispatch.js");
   const HOLD = "TARTVA: újraküldés (Gmail-spam ablak e2e) — csak a tulaj külön döntésére (11-27)";
   const sentAt = new Date(Date.now() - 10 * 86400_000);
-  const resendLead = async (name: string, o: { letter?: boolean; bounced?: boolean; view?: boolean }) => {
+  const resendLead = async (name: string, o: { letter?: boolean; bounced?: boolean; view?: boolean; sentProspect?: boolean }) => {
     const id = await lead(name, cc2, { portalPhotos: 8 }, { email: `${name.replace(/\W/g, "").toLowerCase()}${stamp}@x.example` });
     const m = await plan(id, { template: "parallax", photos: 8 });
     await row(id, m, HOLD);
-    const pr = await db.insertInto("prospect").values({ lead_id: id, token: `rs-${stamp}-${id.slice(0, 8)}`, contact_email: `${name.replace(/\W/g, "").toLowerCase()}${stamp}@x.example` } as never).returning("id").executeTakeFirstOrThrow();
+    const pr = await db.insertInto("prospect").values({ lead_id: id, token: `rs-${stamp}-${id.slice(0, 8)}`, contact_email: `${name.replace(/\W/g, "").toLowerCase()}${stamp}@x.example`, ...(o.sentProspect ? { status: "sent", created_at: sentAt } : {}) } as never).returning("id").executeTakeFirstOrThrow();
     if (o.letter !== false)
       await db.insertInto("cold_mail_log").values({ lead_id: id, prospect_id: pr.id, address_key: `k-${id}`, resend: false, sent_at: sentAt, bounced_at: o.bounced ? new Date(sentAt.getTime() + 60_000) : null } as never).execute();
     if (o.view) await db.insertInto("mock_view").values({ prospect_id: pr.id, started_at: new Date(sentAt.getTime() + 3600_000) } as never).execute();
@@ -565,7 +565,10 @@ console.log("⑥ a tulaj Mehet-je áll");
   const bounced = await resendLead("Spam Visszapattant", { bounced: true });
   const viewed = await resendLead("Spam Megnézte", { view: true });
   const noLetter = await resendLead("Spam Levél Nélkül", { letter: false });
+  const preLog = await resendLead("Spam Napló Előtti", { letter: false, sentProspect: true });
   const r = await releaseResendDecisionHolds();
+  check("újraküldés-tartás, a levél a napló előtti (prospect: sent): a láncba megy, és a levele a naplóba kerül", (await noteOf(preLog)) === QA_WAIT_NOTE
+    && (await db.selectFrom("cold_mail_log").select("source").where("lead_id", "=", preLog).execute()).map((x) => x.source).join() === "backfill", await noteOf(preLog));
   check("újraküldés-tartás, kizárás nélkül: a láncba megy friss ajánlatként (gépi kapura vár)", (await noteOf(clean)) === QA_WAIT_NOTE, await noteOf(clean));
   check("újraküldés-tartás, visszapattant: kizárva okkal", /kizárva — visszapattant/.test(await noteOf(bounced)), await noteOf(bounced));
   check("újraküldés-tartás, a tervet megnyitotta: kizárva (látta, nem spam-eset)", /kizárva — megnyitotta/.test(await noteOf(viewed)), await noteOf(viewed));

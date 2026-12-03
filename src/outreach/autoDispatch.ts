@@ -28,6 +28,7 @@ import { logLeadActivity, SYSTEM_ACTOR } from "../console/leadActivity.js";
 import { assessMockPhotos, photoAcksOf, photoGateBlocks } from "./mockPhotoHealth.js";
 import { ackCoversVerdicts, blockingVerdicts, hasPendingReview, verdictAckOf } from "./mockVerdictGate.js";
 import { isEmailSuppressed, sendOutreachMail } from "./sendBatch.js";
+import { recipientKey } from "../email/address.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL } from "./mockPhotoGate.js";
 import { MOCK_OWNER_APPROVED_SQL, QA_WAIT_NOTE, ownerApprovalBlock, qaBlockReason, qaReviewState } from "./mockQaReview.js";
 import { dailyCapFor, outreachWindowBlocksIn } from "./countryOutreach.js";
@@ -1025,16 +1026,24 @@ export async function resendDecisionExclusion(leadId: string): Promise<string | 
   if (lead.lifecycle_status === "disqualified") return "kizárt lead";
   if (!lead.email) return "nincs e-mail-címe";
   if (await isEmailSuppressed(lead.email)) return "leiratkozott";
-  const prospects = await db.selectFrom("prospect").select(["id", "status", "unsubscribed_at"]).where("lead_id", "=", leadId).execute();
+  const prospects = await db.selectFrom("prospect").select(["id", "status", "unsubscribed_at", "created_at"]).where("lead_id", "=", leadId).execute();
   if (prospects.some((p) => p.unsubscribed_at)) return "leiratkozott";
   if (prospects.some((p) => p.status === "order_intent" || p.status === "converted")) return "rendelés";
   const reply = await db.selectFrom("outreach_reply").select("id").where("lead_id", "=", leadId).executeTakeFirst();
   if (reply) return "válaszolt";
   const letters = await db.selectFrom("cold_mail_log").select(["sent_at", "bounced_at"]).where("lead_id", "=", leadId).orderBy("sent_at").execute();
-  if (!letters.length) return "nincs kiküldött levele";
+  // A letter whose stamp requeueResend lifted BEFORE the log's backfill (live 12-03: all 84 Gmail-spam rows, 11-17/18) is in
+  // no log row — its prospect still says `sent`, and was made when the letter went (the first letter's time, for the views).
+  const sentProspects = prospects.filter((p) => p.status === "sent");
+  if (!letters.length && !sentProspects.length) return "nincs kiküldött levele";
   if (letters.some((l) => l.bounced_at != null)) return "visszapattant";
   if (await leadResendUsed(leadId)) return "az egyszeri újraküldés már elment";
-  const first = new Date(letters[0]!.sent_at as Date | string);
+  const first = new Date(
+    Math.min(
+      ...letters.map((l) => new Date(l.sent_at as Date | string).getTime()),
+      ...sentProspects.map((p) => new Date(p.created_at as unknown as Date | string).getTime()),
+    ),
+  );
   if (prospects.length) {
     const views = await db
       .selectFrom("mock_view")
@@ -1064,21 +1073,50 @@ export async function releaseResendDecisionHolds(): Promise<{ released: number; 
     .select(["id", "lead_id"])
     .where("status", "=", "held")
     .where("note", "like", `${RESEND_DECISION_HOLD_PREFIX}%`)
-    .where("note", "not like", `${RESEND_DECISION_EXCLUDED_PREFIX}%`)
+    .select("note")
     .execute();
   let released = 0;
   let excluded = 0;
   for (const r of rows) {
+    // An exclusion is MEASURED, so it is measured again: every real reason (a reply, an opt-out, a bounce, a visit, a used
+    // resend) only ever stays true — a row leaves the exclusion only when the measure itself was wrong (12-03: the letters
+    // the log never held counted as „no letter”).
     const why = await resendDecisionExclusion(r.lead_id);
-    const u = await db
-      .updateTable("outreach_dispatch")
-      .set({ note: why ? `${RESEND_DECISION_EXCLUDED_PREFIX} — ${why}` : QA_WAIT_NOTE })
-      .where("id", "=", r.id)
-      .where("status", "=", "held")
-      .where("note", "like", `${RESEND_DECISION_HOLD_PREFIX}%`)
-      .where("note", "not like", `${RESEND_DECISION_EXCLUDED_PREFIX}%`)
-      .executeTakeFirst();
-    if (!Number(u.numUpdatedRows ?? 0)) continue;
+    const note = why ? `${RESEND_DECISION_EXCLUDED_PREFIX} — ${why}` : QA_WAIT_NOTE;
+    if (note === r.note) continue;
+    const done = await db.transaction().execute(async (trx) => {
+      const u = await trx
+        .updateTable("outreach_dispatch")
+        .set({ note })
+        .where("id", "=", r.id)
+        .where("status", "=", "held")
+        .where("note", "=", r.note)
+        .executeTakeFirst();
+      if (!Number(u.numUpdatedRows ?? 0)) return false;
+      // The letter the log never held is written into it now (source 'backfill', its prospect's address and time — as the
+      // 0172 backfill did), so the coming letter is logged as the lead's resend and spends it (ADR-0532).
+      if (!why) {
+        const logged = await trx.selectFrom("cold_mail_log").select("id").where("lead_id", "=", r.lead_id).executeTakeFirst();
+        const p = logged
+          ? undefined
+          : await trx
+              .selectFrom("prospect")
+              .select(["id", "contact_email", "created_at"])
+              .where("lead_id", "=", r.lead_id)
+              .where("status", "=", "sent")
+              .orderBy("created_at")
+              .executeTakeFirst();
+        const key = p?.contact_email ? recipientKey(p.contact_email) : null;
+        if (p && key) {
+          await trx
+            .insertInto("cold_mail_log")
+            .values({ lead_id: r.lead_id, prospect_id: p.id, address_key: key, sent_at: p.created_at as unknown as Date, source: "backfill" } as never)
+            .execute();
+        }
+      }
+      return true;
+    });
+    if (!done) continue;
     if (why) excluded++;
     else released++;
   }

@@ -33,3 +33,10 @@ A „TARTVA iker: a közös kontaktra már ment megkeresés (…)” tartást ed
 
 **Mérés (12-03):** 139 iker-sorból 84-nél ma nincs iker (69 e-mail nélküli, 15 e-mailes), 55 valódi iker marad.
 **Ellenőrzés:** `scripts/approval-chain-e2e.mts` ⑦: az elavult iker-tartás a láncba megy, a valódi iker marad.
+
+### Javítás az élesítés után (2026-12-03, prod/20261203-1341)
+Élesen mind a 84 sor „kizárva — nincs kiküldött levele” okkal állt meg. A 11-17/18-i leveleik bélyegét a `requeueResend` még a napló (`cold_mail_log`, 0172) visszatöltése előtt levette, így a naplóban nincs soruk. A prospectjük viszont `sent` (83 + 1 `created`).
+- **Levél-bizonyíték:** naplósor VAGY `sent` állapotú prospect. Az első levél ideje a látogatás-kizáráshoz a kettő közül a korábbi (a prospect létrehozása).
+- **Napló-visszatöltés:** a láncba engedéskor a napló nélküli levél bekerül a naplóba (`source = 'backfill'`, a prospect címe és ideje, mint a 0172-nél), így a következő levél a lead újraküldéseként számít (ADR-0532).
+- **Újramérés:** a kizárást a karbantartás minden körben újraméri. A valódi okok (válasz, leiratkozás, visszapattanás, látogatás, elhasznált újraküldés) igazak maradnak, a sor csak akkor jön ki a kizárásból, ha maga a mérés volt hibás.
+Az e2e ⑦ új esete: napló nélküli levél, `sent` prospecttel → a láncba megy, és a levele `backfill`-ként a naplóba kerül.
