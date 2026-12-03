@@ -108,3 +108,7 @@
 - Az első blokk után az a motor aznap már nem keres.
 - Egy motor egyszerre egy keresést futtat: Google 40–80 s, Yandex 30–60 s szünettel.
 - Egy leadet egyszer keres. Motorhiba esetén másnap újra próbálja, blokk esetén a következő napon.
+- **Első éles kör (2026-12-03 11:01 UTC, a tulaj igenje után bekapcsolva).** Két hibát javít ez a változtatás:
+  - A két motor ugyanazon a böngészőfülön futott, és az egyik betöltése megszakította a másikét: Yandex net::ERR_ABORTED, Google minden keresésre „0 találat”. Mostantól motoronként külön fül van.
+  - A Yandex /showcaptchafast JS-ellenőrzése magától továbbirányít, mégis blokknak számított. Most kivárja a végét. Az éles IP-ről a Yandex ezután a valódi /showcaptcha-ra visz, vagyis ott is blokkol (mérve 11:20 UTC).
+  - A Google az éles IP-ről HU és HR keresésre is 20 találatot ad, ezért a HR szótár sorrendje google → yandex. A Google napi plafonja (150) a két ország közös kerete.

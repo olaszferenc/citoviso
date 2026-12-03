@@ -54,6 +54,7 @@ export function contactQuery(name: string, town: string | null, emailWord: strin
 
 type Context = import("playwright-core").BrowserContext;
 let ctxP: Promise<Context> | null = null;
+const pages = new Map<ContactSearchEngine, import("playwright-core").Page>();
 
 async function context(locale: string): Promise<Context> {
   if (!ctxP) {
@@ -80,6 +81,7 @@ async function context(locale: string): Promise<Context> {
 export async function closeContactSearch(): Promise<void> {
   const p = ctxP;
   ctxP = null;
+  pages.clear();
   await p?.then((c) => c.close()).catch(() => {});
 }
 
@@ -93,7 +95,13 @@ export async function searchContacts(
   opts: { readonly hl: string; readonly gl: string; readonly locale: string; readonly consentTexts: readonly string[] },
 ): Promise<SerpOutcome> {
   const ctx = await context(opts.locale);
-  const page = ctx.pages()[0] ?? (await ctx.newPage());
+  // ONE TAB PER ENGINE: the engines run side by side, and on a shared tab one engine's navigation aborted the
+  // other's (prod 2026-12-03 11:01: Yandex net::ERR_ABORTED, Google "0 results" on every query).
+  let page = pages.get(engine);
+  if (!page || page.isClosed()) {
+    page = await ctx.newPage();
+    pages.set(engine, page);
+  }
   const url =
     engine === "google"
       ? `https://www.google.com/search?hl=${encodeURIComponent(opts.hl)}&gl=${encodeURIComponent(opts.gl)}&q=${encodeURIComponent(query)}`
@@ -103,7 +111,13 @@ export async function searchContacts(
   try {
     status = (await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }))?.status() ?? 0;
   } catch (e) {
-    return { kind: "error", why: String((e as Error).message ?? e).slice(0, 120) };
+    // Yandex first serves a JS "checking your browser" page (/showcaptchafast) that redirects by itself; the
+    // redirect aborts goto's own navigation. That is no failure: wait for where it lands.
+    if (!/ERR_ABORTED/.test(String((e as Error).message)) || !/showcaptchafast/.test(page.url())) return { kind: "error", why: String((e as Error).message ?? e).split("\n")[0]!.slice(0, 120) };
+  }
+  if (engine === "yandex" && /showcaptchafast/.test(page.url())) {
+    await page.waitForURL((u) => !/showcaptchafast/.test(u.href), { timeout: 20_000 }).catch(() => {});
+    await page.waitForLoadState("domcontentloaded").catch(() => {});
   }
   if (engine === "google" && page.url().includes("consent.google") && opts.consentTexts.length) {
     await page
@@ -115,6 +129,7 @@ export async function searchContacts(
   }
   await page.waitForTimeout(2_500);
   const at = page.url();
+  // /showcaptchafast still here after the wait = the browser check did not let us through: a block too.
   if (status === 403 || status === 429 || /\/sorry\/|showcaptcha/.test(at)) return { kind: "blocked", why: status ? `HTTP ${status} ${new URL(at).pathname}` : new URL(at).pathname };
   if (status >= 400) return { kind: "error", why: `HTTP ${status}` };
   // Still on the consent page (the country's button label not found): no result page was read — an error, retried.

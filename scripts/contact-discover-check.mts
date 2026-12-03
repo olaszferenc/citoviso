@@ -199,7 +199,7 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
   const { budgetLeft, engineOf } = await import("./contact-search-run.mts");
   const { externalLink, contactQuery } = await import("../src/scraper/sources/contactSearch.js");
   const { config } = await import("../src/config.js");
-  ok(engineOf("HU") === "google" && engineOf("HR") === "yandex" && engineOf("AT") === null, `9 a kereső az ország szótárából (HU ${engineOf("HU")}, HR ${engineOf("HR")}, AT ${engineOf("AT")})`);
+  ok(engineOf("HU") === "google" && engineOf("HR") === "google" && engineOf("AT") === null, `9 a kereső az ország szótárából (HU ${engineOf("HU")}, HR ${engineOf("HR")}, AT ${engineOf("AT")})`);
   ok(budgetLeft(150, 0, false) === 150 && budgetLeft(150, 140, false) === 10 && budgetLeft(150, 150, false) === 0 && budgetLeft(150, 3, true) === 0 && budgetLeft(0, 0, false) === 0 && budgetLeft(NaN, 0, false) === 0, "9 napi plafon: elfogy, blokk után aznap 0, hiányzó plafon = 0");
   ok(process.env.CONTACT_SEARCH !== undefined || config.contactSearch === "off", "9 a keresés alapból KI (CONTACT_SEARCH nélkül)");
   const run = readFileSync(new URL("./contact-search-run.mts", import.meta.url), "utf8");
