@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-tulaj-mehet-all-csak-torott-kep-renderel-ujra.md) — A tulaj Mehet-je áll: jóváhagyott tervet csak törött kép renderel újra
+- [ADR-0549](decisions/0549-a-tulaj-mehet-je-all-jovahagyott-tervet-csak.md) — A tulaj Mehet-je áll: jóváhagyott tervet csak törött kép renderel újra
 - [ADR-0548](decisions/0548-a-nyitokep-a-legvonzobb-sajat-foto-nem-a-portal.md) — A nyitókép a legvonzóbb saját fotó, nem a portál első képe; a gagyi jelenet nem nyit
 - [ADR-0547](decisions/0547-futoszalag-het-allomas-allomasonkent-egy-gazda.md) — Futószalag: hét állomás, állomásonként egy gazda, mérő szkript
 - [ADR-0546](decisions/0546-ateresztes-telepuleskepes-nyito-a-sajat-kepek.md) — Áteresztés: településképes nyitó a saját képek fölött, egy fotókészlet = részhalmaz, lánc-hiba újrapróbája generátor-verziónként

@@ -1,4 +1,4 @@
-## ADR-XXXX — A tulaj Mehet-je áll: jóváhagyott tervet csak törött kép renderel újra
+## ADR-0549 — A tulaj Mehet-je áll: jóváhagyott tervet csak törött kép renderel újra
 
 **Dátum:** 2026-12-03 · **Döntött:** koordinátor (cit96bd8170), minőségi döntés, nem a tulajé · **Gazda:** ⚙ Áteresztés (cit2fe66e73)
 
