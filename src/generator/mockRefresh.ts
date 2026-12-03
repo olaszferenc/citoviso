@@ -28,10 +28,10 @@ import { ownHeroWhy } from "../media/ownHeroFit.js";
 import { ocrStats } from "../media/photoText.js";
 import { appealRank, appealWhy, heroAppeal } from "../media/heroAppeal.js";
 import { stockLibrary } from "../engine/stock.js";
-import { DEFAULT_MIN_OWN_PHOTOS, TOWN_HERO_FALLBACK, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT } from "../outreach/mockPhotoGate.js";
+import { DEFAULT_MIN_OWN_PHOTOS, TOWN_HERO_FALLBACK, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { GALLERY_LATE_SQL } from "../outreach/galleryGate.js";
-import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, OWNER_APPROVAL_KEY, mockFileMtime, qaReviewState } from "../outreach/mockQaReview.js";
+import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, OWNER_APPROVAL_KEY, mockFileMtime, ownerApprovalOf, ownerKeeps, qaReviewState } from "../outreach/mockQaReview.js";
 import { planChainPassed, secondPlanOf } from "../outreach/secondPlan.js";
 import { auditPhaseStats, cachedRenderGate, RENDER_GATE_VERSION, renderGateFor, stockOkFor, type RenderGateResult } from "../outreach/mockRenderGate.js";
 import { acquireRenderSlot } from "../outreach/heroShot.js";
@@ -76,6 +76,14 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
   const stored = inputs.siteData as SiteData | undefined;
   if (!recipe || !stored || !row.path) throw new Error("a mocknak nincs mentett terve vagy fájlja");
   if (!existsSync(row.path)) throw new Error("a mock fájlja hiányzik");
+  // THE OWNER'S MEHET STANDS (mockPhotoGate.MOCK_OWNER_KEPT_SQL): an approved plan is re-rendered only for a broken picture.
+  if (ownerKeeps(inputs)) throw new Error("a tulaj jóváhagyta, és nincs törött képe — nem rendereljük újra");
+  // …and when a broken picture does re-render it, the page keeps the opening the owner saw while that picture lives:
+  // no town re-pick, no opening-bar switch, the same hero first (only a dead hero lets the next candidate in).
+  const approved = ownerApprovalOf(inputs) != null;
+  const deadSet = new Set(Array.isArray(inputs.deadPhotos) ? (inputs.deadPhotos as unknown[]).map(String) : []);
+  const approvedHero = approved ? ((stored.photos ?? []) as readonly { url?: string }[])[0]?.url : undefined;
+  const keepHero = approvedHero && !deadSet.has(approvedHero) ? approvedHero : null;
   if (opts.backupDir) {
     mkdirSync(opts.backupDir, { recursive: true });
     const gz = path.join(opts.backupDir, `${row.id}.html.gz`);
@@ -105,7 +113,7 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
   const tp = (siteData as { townPhoto?: { pick?: { version?: number } } }).townPhoto;
   // …and a page with NO town picture marked for the re-pick (brief hero-kopar-szikla-vis, 12-01: its barren town hero left,
   // the base hero opened; the upgraded set may now hold a picture that passes — scripts/town-photo-gather.mts --upgrade).
-  if ((tp && (due || String(tp.pick?.version ?? "") !== String(TOWN_PICK_VERSION))) || (!tp && due)) {
+  if (!approved && ((tp && (due || String(tp.pick?.version ?? "") !== String(TOWN_PICK_VERSION))) || (!tp && due))) {
     townRepickAt = new Date().toISOString();
     const lead = (await loadLead(String(row.lead_id)).catch(() => null))?.lead;
     if (lead) {
@@ -130,7 +138,7 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
   if (new Date(String(row.generated_at)) >= new Date(MOCK_MIN_GENERATED_AT) && (siteData.photos?.length ?? 0) > 0) {
     // The colleague's hero choice (lead_hero_override) wins over the machine's.
     const pin = await getHeroPin(String(row.lead_id)).catch(() => null);
-    const c = await curateMockPhotos(siteData.photos as readonly Photo[], { pinnedUrl: pin?.url ?? null });
+    const c = await curateMockPhotos(siteData.photos as readonly Photo[], { pinnedUrl: keepHero ?? pin?.url ?? null });
     duplicates = c.duplicates.length;
     offPage = c.offPage.length;
     heroMoved = c.heroMoved;
@@ -138,7 +146,7 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
     // THE OPENING BAR (owner 11-30, Galagonya): no own photo passes it → the town's picture opens (taken now when the plan
     // has none), else the base hero (ownHeroBelowBar, render.withBaseHero); the own photos stay for the gallery and rooms.
     const sdb = siteData as SiteData & { townPhoto?: unknown; ownHeroBelowBar?: boolean };
-    if (c.heroBelowBar && !sdb.townPhoto) {
+    if (c.heroBelowBar && !sdb.townPhoto && !keepHero) {
       const lead = (await loadLead(String(row.lead_id)).catch(() => null))?.lead;
       const town = lead
         ? await townPhotosForMock({ leadId: String(row.lead_id), city: lead.city, country: await countryOfLead(String(row.lead_id)).catch(() => null), lat: lead.lat, lon: lead.lon, email: lead.email, ownPhotos: c.photos }).catch(() => null)
@@ -148,7 +156,7 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
       siteData = (town?.hero
         ? { ...rest, townPhoto: c.photos.length >= minOwn ? { ...town.hero, fallback: TOWN_HERO_FALLBACK } : town.hero, ...(town.gallery.length ? { townGallery: town.gallery } : {}), ...(town.style ? { townStyle: town.style } : {}) }
         : { ...rest, ownHeroBelowBar: true, ...(town?.gallery.length && !(rest as { townGallery?: unknown }).townGallery ? { townGallery: town.gallery } : {}), ...(town?.style ? { townStyle: town.style } : {}) }) as SiteData;
-    } else if (!c.heroBelowBar && sdb.ownHeroBelowBar) {
+    } else if (!c.heroBelowBar && sdb.ownHeroBelowBar && !keepHero) {
       const { ownHeroBelowBar: _b, ...rest } = sdb;
       siteData = rest as SiteData;
     }
@@ -465,6 +473,9 @@ export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH
     .where(CHAIN_ROWS)
     .where(sql<boolean>`a.status <> 'rejected'`)
     .where(MOCK_CURRENT_GENERATOR_SQL)
+    // the owner's Mehet stands (coordinator 12-03): no plan of an offer the owner approved (ownerApproval on any of its plans)
+    .where(sql<boolean>`not exists (select 1 from mock_artifact oa where oa.lead_id = a.lead_id and oa.status <> 'rejected'
+      and (oa.inputs->${OWNER_APPROVAL_KEY}->>'mtime') is not null)`)
     // …the base hero ALSO when the own photos fell below the opening bar (ownHeroBelowBar — 12-01, Split: such a plan carried
     // no baseHero mark and was never looked at)
     .where(sql<boolean>`(a.inputs->'siteData'->'townPhoto' is not null or a.inputs->>'baseHero' = 'true' or coalesce(a.inputs->'siteData'->>'ownHeroBelowBar', '') = 'true')`)
@@ -558,15 +569,15 @@ export const REFRESH_BATCH = 30;
  * again from the town's CURRENT set (refreshMock); a town without one is tried again a day later (inputs.townRepickAt).
  * Alias `a` = mock_artifact.
  */
-export const TOWN_PICK_STALE_SQL = sql<boolean>`(a.inputs->'siteData'->'townPhoto' is not null
+export const TOWN_PICK_STALE_SQL = sql<boolean>`(a.inputs->'siteData'->'townPhoto' is not null and not ${MOCK_OWNER_KEPT_SQL}
   and (a.inputs->>'townRepickDue' = 'true'
     or (coalesce(a.inputs->'siteData'->'townPhoto'->'pick'->>'version', '') <> ${String(TOWN_PICK_VERSION)}
       and coalesce((a.inputs->>'townRepickAt')::timestamptz, 'epoch'::timestamptz) < now() - interval '24 hours')))`;
 
 
 /** The lead's other live plan carries the upgrade mark (inputs.townRepickDue): the pair refresh takes it. Alias `a`. */
-const PAIR_REPICK_DUE_SQL = sql<boolean>`exists (select 1 from mock_artifact b
-  where b.lead_id = a.lead_id and b.id <> a.id and b.status <> 'rejected' and b.inputs->>'townRepickDue' = 'true')`;
+const PAIR_REPICK_DUE_SQL = sql<boolean>`(not ${MOCK_OWNER_KEPT_SQL} and exists (select 1 from mock_artifact b
+  where b.lead_id = a.lead_id and b.id <> a.id and b.status <> 'rejected' and b.inputs->>'townRepickDue' = 'true'))`;
 
 /**
  * Which waiting plans the refresh may take, by their photos (alias `a` = mock_artifact, `l` = its lead): enough own photos,

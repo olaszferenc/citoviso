@@ -129,6 +129,12 @@ export function ownerApprovalOf(inputs: unknown): OwnerApproval | null {
   return { by: String(r.by ?? ""), at: String(r.at ?? ""), mtime: r.mtime };
 }
 
+/** The owner approved this plan and no picture of it is broken: no re-render may touch it (mockPhotoGate.MOCK_OWNER_KEPT_SQL). */
+export function ownerKeeps(inputs: unknown): boolean {
+  const dead = (inputs as { deadPhotos?: unknown } | null)?.deadPhotos;
+  return ownerApprovalOf(inputs) != null && !(Array.isArray(dead) && dead.length > 0);
+}
+
 /** Why the mock may not go out for want of the owner's yes; null when he approved THIS file. */
 export async function ownerApprovalBlock(artifactId: string): Promise<string | null> {
   const a = await db.selectFrom("mock_artifact").select(["path", "inputs"]).where("id", "=", artifactId).executeTakeFirst();

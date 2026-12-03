@@ -141,13 +141,23 @@ export const STILL_HERO_ARMS: readonly string[] = ["skip:no-photo", "skip:paid",
 // opening bar (inputs.weakOwnHero, mockRefresh.markWeakHeroPlans — owner 11-30, Galagonya): re-rendered with the ladder.
 // Nor a plan whose town or base hero is bare rock / a mountain face over a town strip (inputs.barrenHero,
 // mockRefresh.markBarrenHeroPlans — brief hero-kopar-szikla-vis, 12-01, Vis and Makarska): re-rendered with the ladder.
-export const MOCK_CURRENT_GENERATOR_SQL = sql<boolean>`(a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz
+/**
+ * THE OWNER'S MEHET STANDS (coordinator 12-03, after 93c00a4b): a plan the owner approved on his page is judged by his
+ * own eye — the machine does not re-judge it afterwards for taste (weak / barren hero, a stale town pick, a stamp or
+ * generator version). Only a BROKEN picture (inputs.deadPhotos) re-renders it. Measured on prod 12-03 04:35: in 6 hours
+ * 48 approved plans were re-rendered by the refresh for such marks, their approval went stale and 61 rows went back to
+ * the page. Such a plan counts as current; the refresh and the retry paths leave it alone. Alias `a` = mock_artifact.
+ */
+export const MOCK_OWNER_KEPT_SQL = sql<boolean>`((a.inputs->'ownerApproval'->>'mtime') is not null
+  and not (coalesce(a.inputs, '{}'::jsonb) ? 'deadPhotos'))`;
+
+export const MOCK_CURRENT_GENERATOR_SQL = sql<boolean>`(${MOCK_OWNER_KEPT_SQL} or (a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz
   and not (coalesce(a.inputs, '{}'::jsonb) ? 'deadPhotos')
   and not (coalesce(a.inputs, '{}'::jsonb) ? 'weakOwnHero')
   and not (coalesce(a.inputs, '{}'::jsonb) ? 'barrenHero')
   and (coalesce(a.inputs->>'terhatasAt', '') >= ${MOCK_HEROFIX_STAMP}
        or (a.inputs->'renderGate'->>'verdict' = 'pass' and coalesce((a.inputs->'renderGate'->>'version')::int, 0) >= 15
-           and coalesce(a.inputs->>'heroDepthArm', '') not in (${sql.join([...STILL_HERO_ARMS])}))))`;
+           and coalesce(a.inputs->>'heroDepthArm', '') not in (${sql.join([...STILL_HERO_ARMS])})))))`;
 
 /**
  * THE OWNER'S SWITCH for the <N-photo branch (owner rule 2026-11-25 via cit5980e14c: „amíg a képtár nincs

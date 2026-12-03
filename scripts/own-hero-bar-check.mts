@@ -83,7 +83,7 @@ check("generátor: mérce alatt a település képe, ha az sincs: alap hős (own
 check("település-létra: a saját nyitókép a mércével marad (passesOwnHeroBar)", /ownHeroStays = Boolean\(v && passesOwnHeroBar\(v\)/.test(th));
 check("megjelenítés: ownHeroBelowBar + nincs településkép → alap hős elöl, a saját képek utána",
   /const belowBar = data\.ownHeroBelowBar === true && !data\.townPhoto;/.test(ren) && /photos: \[hero, \.\.\.data\.photos\]/.test(ren));
-check("frissítő: ugyanaz a létra, a jel lekerül", /if \(c\.heroBelowBar && !sdb\.townPhoto\)/.test(ref) && /weakOwnHero: _w/.test(ref));
+check("frissítő: ugyanaz a létra, a jel lekerül", /if \(c\.heroBelowBar && !sdb\.townPhoto( && !keepHero)?\)/.test(ref) && /weakOwnHero: _w/.test(ref));
 check("várakozó tervek: egyszer megnézve, a tulaj lapja elöl; mérce alatt nem aktuális, a frissítő viszi",
   /export async function markWeakHeroPlans/.test(ref) && /\? 'weakOwnHero'/.test(pg) && /coalesce\(a\.inputs, '\{\}'::jsonb\) \? 'weakOwnHero'/.test(ref) && /await markWeakHeroPlans\(/.test(od)
     && /markWeakHeroPlans[\s\S]{0,2000}orderBy\(sql`\$\{OFFER_PROGRESS_SQL\} desc`\)/.test(ref));

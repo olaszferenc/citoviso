@@ -500,6 +500,43 @@ console.log("⑤ Maps-galéria kapu");
   await heartbeat(null);
 }
 
+
+// ⑥ THE OWNER'S MEHET STANDS (coordinator 12-03): an approved plan counts as current whatever taste mark it carries
+// (weak / barren hero, a stale town pick, a generator version) — no refresh, re-pick, regeneration or retry re-renders it;
+// only a broken picture (deadPhotos) does. Prod 12-03: 48 approved plans re-rendered in 6 h, 61 rows back on the page.
+console.log("⑥ a tulaj Mehet-je áll");
+{
+  const { MOCK_CURRENT_GENERATOR_SQL: CUR } = await import("../src/outreach/mockPhotoGate.js");
+  const { TOWN_PICK_STALE_SQL, refreshMock } = await import("../src/generator/mockRefresh.js");
+  const { secondPlanOf } = await import("../src/outreach/secondPlan.js");
+  const { retryFailedPlan } = await import("../src/generator/chainSupply.js");
+  const kept = await lead("Jóváhagyott Ízlésjeles", cc2, { portalPhotos: 8 });
+  const main = await plan(kept, { template: "parallax", photos: 8, verdict: "fail", town: true });
+  const alt = await plan(kept, { template: "gate-opening", photos: 8, verdict: "pass" });
+  await row(kept, main);
+  const approve = async (id: string, extra: Record<string, unknown>) =>
+    db.updateTable("mock_artifact").set({ inputs: sql`inputs || ${JSON.stringify({ ownerApproval: { by: "e2e", at: new Date().toISOString(), mtime: 1 }, ...extra })}::jsonb` as never }).where("id", "=", id).execute();
+  // taste marks: a weak hero and an old town pick on the main plan, a re-pick mark on the second, an old generator stamp
+  await approve(main, { weakOwnHero: true, barrenHero: true, terhatasAt: "2000-01-01" });
+  await approve(alt, { townRepickDue: true });
+  const flags = async (id: string) =>
+    (await sql<{ cur: boolean; stale: boolean }>`select ${CUR} as cur, coalesce(${TOWN_PICK_STALE_SQL}, false) as stale from mock_artifact a where a.id = ${id}`.execute(db)).rows[0]!;
+  const f1 = await flags(main);
+  check("jóváhagyott terv ízlés-jellel (gyenge/kopár hős, régi bélyeg, régi településkép): aktuális, nem frissítendő", f1.cur && !f1.stale, JSON.stringify(f1));
+  const sp = await secondPlanOf(kept, main);
+  check("a jóváhagyott 2. terv újraválasztás-jele nem viszi frissítésre", !!sp && sp.current && !sp.townRepickDue, JSON.stringify(sp));
+  const mainRow = await db.selectFrom("mock_artifact").select(["id", "lead_id", "path", "inputs", "generated_at"]).where("id", "=", main).executeTakeFirstOrThrow();
+  const refused = await refreshMock(mainRow).then(() => "", (e: Error) => e.message);
+  check("refreshMock a jóváhagyott, törött kép nélküli tervet nem rendereli újra", /tulaj jóváhagyta/.test(refused), refused);
+  const dispatchId = (await db.selectFrom("outreach_dispatch").select("id").where("lead_id", "=", kept).executeTakeFirstOrThrow()).id;
+  const retry = await retryFailedPlan(dispatchId, main);
+  check("a kapu-újrapróba a jóváhagyott tervet nem tervezi újra", /tulaj jóváhagyta/.test(retry), retry);
+  // a broken picture: the plan is no longer current — the refresh takes it
+  await db.updateTable("mock_artifact").set({ inputs: sql`inputs || '{"deadPhotos": ["https://example.invalid/3.jpg"]}'::jsonb` as never }).where("id", "=", main).execute();
+  const f2 = await flags(main);
+  check("törött kép a jóváhagyott terven: már nem aktuális (a frissítés újrarendereli)", !f2.cur, JSON.stringify(f2));
+}
+
 await parent.drop();
 await db.destroy();
 console.log(fails ? `\n✗ ${fails} hiba` : "\n✓ minden ellenőrzés zöld");
