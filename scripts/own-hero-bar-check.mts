@@ -145,6 +145,7 @@ check("a várakozó tervek újranézik (HERO_BAR_RULES ≥ 5)", /HERO_BAR_RULES 
 const mr = readFileSync("src/generator/mockRefresh.ts", "utf8");
 check("a tulaj lapján lévő ajánlatot az újranézés nem veszi le (csak a jelölt / nem lapon lévő terv renderelődik újra)",
   /if \(why && r\.onPage\) \{/.test(mr) && /ON_PAGE_UNMARKED_SQL\.as\("onPage"\)/.test(mr) && /fix_mark fm/.test(mr));
+check("a tulaj által jóváhagyott (Mehet) ajánlat terveit a hős-újranézés nem jelöli", /\.where\(OFFER_OWNER_APPROVED_SQL, "=", false\)/.test(mr) && /OWNER_APPROVAL_KEY\}->>'mtime'\) is not null/.test(mr));
 check("vonzerő-okok felismerése (a régi szabályok okai nem)", isAppealWhy("gagyi, semmitmondó látvány (x; 0.95 ≥ 0.8)") && isAppealWhy("kevéssé vonzó fotó (esztétika 4.20 < 4.5)") && isAppealWhy("van vonzóbb saját kép (6.80 > 6.10)") && !isAppealWhy("sötét (fényerő 70)") && !isAppealWhy("rossz kivágás: a mobil-nézet fókusza 20 → 50"));
 
 if (failures) {

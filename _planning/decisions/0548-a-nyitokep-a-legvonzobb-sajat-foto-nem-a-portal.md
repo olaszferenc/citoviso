@@ -40,6 +40,10 @@ volt elfogadható.
    kép, 1 ajánlat (2 terv) a mai modellekkel egy régi szabályon bukna — egyik sem esik le: előtte 70 · közben 70 · utána
    70 + a lapon kívül újrarenderelt, kapun átmenő tervek.
 
+6. **A tulaj által jóváhagyott (Mehet) ajánlat** terveit az újranézés nem jelöli (12-03, a cit2fe66e73 általános
+   szabályához igazítva: jóváhagyás után csak törött kép renderel újra; 6 óra alatt 48 jóváhagyás veszett el ízlés-jelek
+   miatt). A hős-mérce a jóváhagyás ELŐTT szűr.
+
 ### Mérés
 - Hangoló készlet (a 22 jelölt, szemmel ítélt elfogadható választás): ma 6/22 → 13/22.
 - **Vak** (36 új, eddig nem látott, saját fotós várakozó lead — 24 HU + 12 HR —, a valódi `curateMockPhotos`, emberi

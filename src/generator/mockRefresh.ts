@@ -306,6 +306,9 @@ export async function markWeakHeroPlans(budgetMs: number, limit = HERO_BAR_BATCH
     .where(sql<boolean>`a.inputs->'siteData'->'townPhoto' is null`)
     .where(sql<boolean>`coalesce(a.inputs->'siteData'->>'ownHeroBelowBar', '') <> 'true'`)
     .where(sql<boolean>`jsonb_typeof(a.inputs->'siteData'->'photos') = 'array' and jsonb_array_length(a.inputs->'siteData'->'photos') > 0`)
+    // AN OFFER THE OWNER APPROVED (Mehet) KEEPS ITS PLANS (coordinator 12-03, cit2fe66e73's general rule: 48 approvals were
+    // lost in 6 hours to taste marks): the hero bar filters BEFORE the approval; after it only a broken photo re-renders
+    .where(OFFER_OWNER_APPROVED_SQL, "=", false)
     // looked at once per rule version (HERO_BAR_RULES): a plan passed under an older rule is looked at again
     .where(sql<boolean>`(not (coalesce(a.inputs, '{}'::jsonb) ? 'heroBarCheckedAt') or coalesce((a.inputs->>'heroBarRules')::int, 1) < ${HERO_BAR_RULES})`)
     // the Croatian plans first (coordinator 12-01: the owner reviews the HR queue now)
@@ -366,6 +369,10 @@ export async function markWeakHeroPlans(budgetMs: number, limit = HERO_BAR_BATCH
 const ON_PAGE_UNMARKED_SQL = sql<boolean>`(d.status = 'held' and d.note in (${sql.join([...CHAIN_WAIT_NOTES])})
   and exists (select 1 from mock_artifact pm where pm.id = d.artifact_id and pm.status = 'approved')
   and not exists (select 1 from fix_mark fm where fm.lead_id = d.lead_id and fm.status in ('waiting', 'rule')))`;
+
+/** One of the lead's plans carries the owner's approval (Mehet — mockQaReview.MOCK_OWNER_APPROVED_SQL). Alias `d`. */
+const OFFER_OWNER_APPROVED_SQL = sql<boolean>`exists (select 1 from mock_artifact oa where oa.lead_id = d.lead_id
+  and oa.status <> 'rejected' and (oa.inputs->${OWNER_APPROVAL_KEY}->>'mtime') is not null)`;
 
 /** A reason of the appeal rule (heroAppeal.appealWhy, betterOwnHeroWhy) — the one an on-page offer is spared. */
 export function isAppealWhy(why: string): boolean {
