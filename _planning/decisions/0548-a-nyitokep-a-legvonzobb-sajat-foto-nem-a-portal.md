@@ -44,6 +44,19 @@ volt elfogadható.
    szabályához igazítva: jóváhagyás után csak törött kép renderel újra; 6 óra alatt 48 jóváhagyás veszett el ízlés-jelek
    miatt). A hős-mérce a jóváhagyás ELŐTT szűr.
 
+7. **A Mehet-szűrő az ÉLŐ jóváhagyást nézi** (12-03, a tulaj Alfa / Mandala jelölései): csak a sorban álló
+   (`status = 'queued'`, „tulaj jóváhagyta” jegyzet) ajánlat marad ki; a puszta `ownerApproval`-bélyeg újrarenderelés
+   után elavultan is a terven marad, és a lapra visszakerült tervet is kihagyta az újranézésből.
+8. **A tornácról nézett kert nem nyit elöl** (12-03, Mandala: tornác-korlát a gyep előtt, a szállás nem látszik — az
+   esztétika szerint mégis az első volt): két „gagyi jelenet” címke („kert a tornácról nézve”, „tornác-korlát a kert
+   előtt”; `APPEAL_RULES = 3`, `HERO_BAR_RULES = 6`). A 148 várakozó nyitókép közül egy sem éri el a Mandala értékét.
+   Mérve: a Mandala a fedett terasszal nyit; a 22-es hangoló készletből 2 választás változik, mindkettő jobb (Niki:
+   utcára néző erkélykorlát → kerti tűzrakó; Forrai: farakásos pergola → virágos boltíves tornác); a várakozó
+   nyitóképek mérce alatti aránya 5 → 6 / 148. **Vak** (40 új, eddig nem látott lead, 26 HU + 14 HR): 32-nek van
+   kültéri saját képe; 31-nél a választás nem változik, 1-nél jobb lett (játszóteres kert ház nélkül → a ház boltíves
+   tornáca), 0 romlott, lépcsőre 0 → 0. A tulaj lapja élesen (olvasva, 12-03 09:50): 180 ajánlat — a lapon lévőt az
+   újranézés nem veszi le (5. pont), így előtte 180 · közben 180 · utána 180 + a lapon kívül újrarenderelt, átmenő tervek.
+
 ### Mérés
 - Hangoló készlet (a 22 jelölt, szemmel ítélt elfogadható választás): ma 6/22 → 13/22.
 - **Vak** (36 új, eddig nem látott, saját fotós várakozó lead — 24 HU + 12 HR —, a valódi `curateMockPhotos`, emberi

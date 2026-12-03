@@ -289,7 +289,7 @@ export const HERO_BAR_BATCH = 60;
  *  v2, ADR-0542, 12-02): a plan whose stored focus is off the current one by REFOCUS_MIN is re-rendered; 5 = + the appeal
  *  (media/heroAppeal, ADR-0548, 12-02): a dull / unattractive hero fails the bar, and a passing hero is redone when another
  *  own photo of the plan passing the bar is more inviting by REPICK_MARGIN. */
-export const HERO_BAR_RULES = 5;
+export const HERO_BAR_RULES = 6;
 /** How much more inviting (heroAppeal.appealRank) another own photo must be before a passing hero is redone. */
 export const REPICK_MARGIN = 0.5;
 /** How far (object-position x points) the stored phone-crop focus may sit from the current one before the plan is redone. */
@@ -380,9 +380,14 @@ const ON_PAGE_UNMARKED_SQL = sql<boolean>`(d.status = 'held' and d.note in (${sq
   and exists (select 1 from mock_artifact pm where pm.id = d.artifact_id and pm.status = 'approved')
   and not exists (select 1 from fix_mark fm where fm.lead_id = d.lead_id and fm.status in ('waiting', 'rule')))`;
 
-/** One of the lead's plans carries the owner's approval (Mehet — mockQaReview.MOCK_OWNER_APPROVED_SQL). Alias `d`. */
-const OFFER_OWNER_APPROVED_SQL = sql<boolean>`exists (select 1 from mock_artifact oa where oa.lead_id = d.lead_id
-  and oa.status <> 'rejected' and (oa.inputs->${OWNER_APPROVAL_KEY}->>'mtime') is not null)`;
+/**
+ * The owner approved THIS offer and it waits to be sent (approvalQueue.decideApproval: status 'queued', note
+ * APPROVED_NOTE). Alias `d`. Not the bare ownerApproval stamp: it stays on a plan after a re-render made it stale and
+ * put the offer back on the page (12-03, the owner's marks on Alfa / Mandala — 11-27 / 11-29 stamps, on the page again,
+ * so the sweep skipped them).
+ */
+export const OWNER_APPROVED_ROW_NOTE = "tulaj jóváhagyta (jóváhagyó lap)";
+const OFFER_OWNER_APPROVED_SQL = sql<boolean>`(d.status = 'queued' and d.note like ${OWNER_APPROVED_ROW_NOTE + "%"})`;
 
 /** A reason of the appeal rule (heroAppeal.appealWhy, betterOwnHeroWhy) — the one an on-page offer is spared. */
 export function isAppealWhy(why: string): boolean {

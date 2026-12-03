@@ -39,7 +39,7 @@ export const APPEAL_AES_MIN = 4.5;
 /** The inviting mass's weight in the rank (aesthetic + WOW_WEIGHT × wow). */
 export const APPEAL_WOW_WEIGHT = 0.5;
 /** Bump when the rule or the label set changes: the per-URL cache is keyed by it. */
-export const APPEAL_RULES = 2;
+export const APPEAL_RULES = 3;
 
 export interface HeroAppeal {
   /** LAION aesthetic score (~1–10). */

@@ -12,9 +12,9 @@ import { readFileSync } from "node:fs";
 import sharp from "sharp";
 import { HAZE_LC90_MIN, hazyHeroWhy, topLocalContrast } from "../src/media/ownHeroFit.js";
 import { focusXOfBuffer, ownHeroBarWhy, passesOwnHeroBar, type PhotoKind } from "../src/media/photoKind.js";
-import { APPEAL_AES_MIN, APPEAL_DULL_MAX, appealOfEmbedding, appealRank, appealWhy } from "../src/media/heroAppeal.js";
+import { APPEAL_AES_MIN, APPEAL_DULL_MAX, APPEAL_RULES, appealOfEmbedding, appealRank, appealWhy } from "../src/media/heroAppeal.js";
 import APPEAL_LABELS from "../src/media/heroAppealLabels.json" with { type: "json" };
-import { isAppealWhy } from "../src/generator/mockRefresh.js";
+import { isAppealWhy, OWNER_APPROVED_ROW_NOTE } from "../src/generator/mockRefresh.js";
 
 let failures = 0;
 const check = (label: string, pass: boolean, detail?: unknown): void => {
@@ -134,6 +134,12 @@ const wall = appealOfEmbedding(labelEmb("the plain wall of a house"));
 const terrace = appealOfEmbedding(labelEmb("a cozy terrace with garden furniture"));
 check(`„a ház csupasz fala” → gagyi jelenet (≥ ${APPEAL_DULL_MAX})`, wall.dull >= APPEAL_DULL_MAX && /gagyi/.test(appealWhy(wall) ?? ""), wall);
 check("„hangulatos terasz kerti bútorral” → nem gagyi", terrace.dull < APPEAL_DULL_MAX, terrace);
+// THE VIEW FROM THE PORCH (owner's mark 12-03, Mandala: a porch railing over the lawn, the lodging not in the picture —
+// it ranked first by aesthetics): the porch-view scene counts as dull, so such a photo ranks below the lodging's own scenes
+const porch = appealOfEmbedding(labelEmb("a garden seen from a porch"));
+const rail = appealOfEmbedding(labelEmb("balusters of a porch railing in front of a garden"));
+check("„kert a tornácról nézve” / „tornác-korlát a kert előtt” → gagyi jelenet (a szállás nem látszik)", porch.dull >= APPEAL_DULL_MAX && rail.dull >= APPEAL_DULL_MAX, { porch, rail });
+check("a vonzerő-gyorsítótár új címkekészlettel újramér (APPEAL_RULES ≥ 3, HERO_BAR_RULES ≥ 6)", APPEAL_RULES >= 3 && /HERO_BAR_RULES = ([6-9]|\d\d);/.test(readFileSync("src/generator/mockRefresh.ts", "utf8")));
 check(`esztétika ${APPEAL_AES_MIN} alatt → NEM, „kevéssé vonzó”`, /kevéssé vonzó/.test(appealWhy({ aes: APPEAL_AES_MIN - 0.3, wow: 1, dull: 0, top: "x" }) ?? ""));
 check("esztétika a küszöbön, nem gagyi → mehet", appealWhy({ aes: APPEAL_AES_MIN + 0.1, wow: 1, dull: 0, top: "x" }) === null);
 check("nincs mérés (nincs modell) → nincs állítás", appealWhy(null) === null);
@@ -145,7 +151,9 @@ check("a várakozó tervek újranézik (HERO_BAR_RULES ≥ 5)", /HERO_BAR_RULES 
 const mr = readFileSync("src/generator/mockRefresh.ts", "utf8");
 check("a tulaj lapján lévő ajánlatot az újranézés nem veszi le (csak a jelölt / nem lapon lévő terv renderelődik újra)",
   /if \(why && r\.onPage\) \{/.test(mr) && /ON_PAGE_UNMARKED_SQL\.as\("onPage"\)/.test(mr) && /fix_mark fm/.test(mr));
-check("a tulaj által jóváhagyott (Mehet) ajánlat terveit a hős-újranézés nem jelöli", /\.where\(OFFER_OWNER_APPROVED_SQL, "=", false\)/.test(mr) && /OWNER_APPROVAL_KEY\}->>'mtime'\) is not null/.test(mr));
+check("a tulaj által jóváhagyott (Mehet), sorban álló ajánlat terveit a hős-újranézés nem jelöli — az elavult jóváhagyásút igen",
+  /\.where\(OFFER_OWNER_APPROVED_SQL, "=", false\)/.test(mr) && /d\.status = 'queued' and d\.note like \$\{OWNER_APPROVED_ROW_NOTE/.test(mr)
+  && readFileSync("src/console/approvalQueue.ts", "utf8").includes(`const APPROVED_NOTE = "${OWNER_APPROVED_ROW_NOTE}"`));
 check("vonzerő-okok felismerése (a régi szabályok okai nem)", isAppealWhy("gagyi, semmitmondó látvány (x; 0.95 ≥ 0.8)") && isAppealWhy("kevéssé vonzó fotó (esztétika 4.20 < 4.5)") && isAppealWhy("van vonzóbb saját kép (6.80 > 6.10)") && !isAppealWhy("sötét (fényerő 70)") && !isAppealWhy("rossz kivágás: a mobil-nézet fókusza 20 → 50"));
 
 if (failures) {
