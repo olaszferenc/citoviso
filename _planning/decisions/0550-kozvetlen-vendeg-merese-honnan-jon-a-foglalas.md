@@ -1,4 +1,4 @@
-## ADR-XXXX — Közvetlen vendég mérése: honnan jön a foglalás, mit keresnek a Google-ben, és ki áll elöl a „név + település” keresésre
+## ADR-0550 — Közvetlen vendég mérése: honnan jön a foglalás, mit keresnek a Google-ben, és ki áll elöl a „név + település” keresésre
 
 - **Dátum:** 2026-12-03
 - **Státusz:** elfogadva (tulaj 2026-12-03: „Induljon a két mérés meg a levélváltozat.”; session `citbc5ac2c7`) · **Élesítés:** NINCS (a `0175` migráció és a tick a következő main-élesítéssel megy ki; élesi `--go` csak külön tulaj-engedéllyel)

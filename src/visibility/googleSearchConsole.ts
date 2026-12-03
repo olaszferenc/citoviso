@@ -47,7 +47,7 @@ export interface SearchConsoleClient {
   submitSitemap(property: string, sitemapUrl: string): Promise<GoogleCall>;
   /**
    * Search Console searchAnalytics.query, dimensions date + query, pages whose URL contains `host`
-   * (ADR-XXXX: what guests typed, how often the site showed and was clicked, at which average position).
+   * (ADR-0550: what guests typed, how often the site showed and was clicked, at which average position).
    */
   searchQueries(property: string, host: string, startDate: string, endDate: string): Promise<GoogleCall & { rows: SearchQueryRow[] }>;
 }
