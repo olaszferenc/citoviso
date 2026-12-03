@@ -126,7 +126,7 @@ console.log("② napi egy levél leadre és címre");
   check("más lead, más cím → mehet", dayGuardReason([L("a", "M", "y@gmail.com", 5)], "L", recipientKey("x@gmail.com"), t0) === null);
   check("egyszeri újraküldés: egy levél után még van", !oneResendUsed([L("a", "L", "x@a.hu", 60)], "L"));
   check("…két levél után elhasználva", oneResendUsed([L("a", "L", "x@a.hu", 3000), L("b", "L", "x@b.hu", 60)], "L"));
-  // ADR-XXXX (coordinator 12-03): a letter refused for our provider's IP (listing) spends no resend — the daily retry goes on.
+  // ADR-0555 (coordinator 12-03): a letter refused for our provider's IP (listing) spends no resend — the daily retry goes on.
   check("IP-tiltólistás elutasítás nem használja el az újraküldést (napi újrapróba)",
     !oneResendUsed([L("a", "L", "x@citromail.hu", 3000, { bouncedAt: new Date(), bounceStatus: "listing 5.7.1" }), L("b", "L", "x@citromail.hu", 60)], "L")
       && oneResendUsed([L("a", "L", "x@citromail.hu", 3000, { bouncedAt: new Date(), bounceStatus: "5.1.1" }), L("b", "L", "x@citromail.hu", 60)], "L"));

@@ -1,4 +1,4 @@
-## ADR-XXXX — Kiküldés-állomás: válasz-párosítás Message-ID-ből és a lead domainjéből; a késve olvasott DSN; az IP-tiltólista napi újrapróbája; elírt domainre nem küldünk
+## ADR-0555 — Kiküldés-állomás: válasz-párosítás Message-ID-ből és a lead domainjéből; a késve olvasott DSN; az IP-tiltólista napi újrapróbája; elírt domainre nem küldünk
 
 **Dátum:** 2026-12-03 · **Kérte:** a koordinátor (`cit96bd8170`) egy csak-olvasó vizsgálat alapján; mérés és kód: az áteresztés (`cit2fe66e73`) · **Kapcsolódik:** ADR-0339 (válaszok), ADR-0532 (egy újraküldés), ADR-0551 (a tulaj döntésére tartott újraküldés)
 

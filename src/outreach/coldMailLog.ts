@@ -64,7 +64,7 @@ export function dayGuardReason(letters: readonly ColdLetter[], leadId: string, a
 /** Pure: the lead already had its one resend (a resend row, or two letters at all) — the next failure is final. */
 export function oneResendUsed(letters: readonly ColdLetter[], leadId: string): boolean {
   const own = letters.filter((l) => l.leadId === leadId);
-  // ADR-XXXX (coordinator 12-03): a letter the receiving server refused for our provider's IP (a blocklist) never reached the
+  // ADR-0555 (coordinator 12-03): a letter the receiving server refused for our provider's IP (a blocklist) never reached the
   // address and says nothing of it — the daily retry of such a letter spends no resend.
   const real = own.filter((l) => !l.bounceStatus?.startsWith(LISTING_STATUS_PREFIX));
   return real.some((l) => l.resend) || real.length >= 2;

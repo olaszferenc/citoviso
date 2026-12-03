@@ -83,7 +83,7 @@ export async function repairLabelledEmails(): Promise<LabelRepair> {
     .where(sql<boolean>`lower(split_part(raw->>'email', '@', 2)) = any(${typoDomains})`)
     .execute();
   let typoFixed = 0;
-  // ADR-XXXX: only a correction another source of the lead names (knownEmailsOf) — never a guess.
+  // ADR-0555: only a correction another source of the lead names (knownEmailsOf) — never a guess.
   const { knownEmailsOf } = await import("../outreach/autoDispatch.js");
   for (const l of typoLeads) {
     const email = (l.raw as { email?: unknown } | null)?.email;

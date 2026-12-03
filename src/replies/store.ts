@@ -64,7 +64,7 @@ export interface IncomingReply {
   readonly mailbox?: string | null;
   /** 0168: true when that mailbox is the cold lane's (ADR-0459) — an answer there is an outreach answer. */
   readonly coldLane?: boolean;
-  /** ADR-XXXX: the Message-IDs the reply names (In-Reply-To, References) — our cold letter's id when it answers one. */
+  /** ADR-0555: the Message-IDs the reply names (In-Reply-To, References) — our cold letter's id when it answers one. */
   readonly refs?: readonly string[] | null;
 }
 
@@ -80,7 +80,7 @@ export interface SentContact {
   readonly phoneRules?: PhoneRules | null;
   /** 0168: set on a platform contact — the tenant we mailed (its system mails are „ours” for the reply). */
   readonly tenantId?: string | null;
-  /** ADR-XXXX: the business's own mail domains (its non-freemail addresses, its own website) — a colleague's address there is the lead's. */
+  /** ADR-0555: the business's own mail domains (its non-freemail addresses, its own website) — a colleague's address there is the lead's. */
   readonly domains?: readonly string[];
 }
 
@@ -88,7 +88,7 @@ export const AUTO_ANSWERER = "postafiók";
 
 /**
  * The reply rule the ingest applies (0168): 2 = platform contacts match and the mailbox / context are
- * stored; 3 = ADR-XXXX: a reply naming one of our cold letters' Message-ID, or written from one of the lead's own
+ * stored; 3 = ADR-0555: a reply naming one of our cold letters' Message-ID, or written from one of the lead's own
  * domains, is that lead's (the collector posts the refs, and re-reads 35 days once). The collector re-reads every folder 35 days back ONCE it sees a server at this rule — an older
  * server would drop the platform replies and the marks would have moved past them.
  */
@@ -228,7 +228,7 @@ export function classifyReply(
   r: Pick<IncomingReply, "channel" | "from" | "receivedAt" | "coldLane" | "ours" | "refs">,
   outreach: readonly SentContact[],
   platform: readonly SentContact[],
-  /** ADR-XXXX: our cold letters' Message-IDs (normalizeRef) → their lead, for the refs this batch names. */
+  /** ADR-0555: our cold letters' Message-IDs (normalizeRef) → their lead, for the refs this batch names. */
   byRef?: ReadonlyMap<string, string>,
 ): { contact: SentContact; context: "outreach" | "platform" } | null {
   const by = (from: string): { contact: SentContact; context: "outreach" | "platform" } | null => {
@@ -249,7 +249,7 @@ export function classifyReply(
     const hit = by(to);
     if (hit) return hit;
   }
-  // ADR-XXXX (12-03, a HR reply from @perisic.com to our letter to pension-perisic.de, no In-Reply-To in reach of the Sent
+  // ADR-0555 (12-03, a HR reply from @perisic.com to our letter to pension-perisic.de, no In-Reply-To in reach of the Sent
   // folder, dropped as „not a lead”): the Message-ID the reply names is one of our cold letters → that letter's lead;
   // else the sender's domain is one of a contacted lead's OWN domains (never a freemail one) → that lead.
   const at = new Date(r.receivedAt).getTime();
@@ -337,7 +337,7 @@ export async function ingestReplies(items: readonly IncomingReply[], checked?: r
   const contacts = items.length ? await loadSentContacts() : [];
   // Loaded once, and only when an e-mail is in the batch (SMS / messenger never match a platform address).
   const platform = items.some((i) => i.channel === "email") ? await loadPlatformContacts() : [];
-  // ADR-XXXX: the Message-IDs the batch's replies name, looked up once among our cold letters.
+  // ADR-0555: the Message-IDs the batch's replies name, looked up once among our cold letters.
   const refs = [...new Set(items.flatMap((i) => (Array.isArray(i.refs) ? i.refs : [])).filter((x): x is string => typeof x === "string").map(normalizeRef).filter((x) => x.includes("@")))];
   const byRef = new Map<string, string>();
   if (refs.length) {

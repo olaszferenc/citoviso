@@ -146,7 +146,7 @@ async function main(): Promise<void> {
         const ah = await releaseAttachHolds();
         if (ah.released) console.log(`második terv újracsatolható, vissza a sorba: ${JSON.stringify(ah)}`);
       }
-      // ADR-XXXX (coordinator 12-03): a letter refused for our provider's IP (a blocklist) is retried once a day.
+      // ADR-0555 (coordinator 12-03): a letter refused for our provider's IP (a blocklist) is retried once a day.
       {
         const { releaseListingWaits } = await import("../src/outreach/bounceResend.js");
         const lw = await releaseListingWaits();

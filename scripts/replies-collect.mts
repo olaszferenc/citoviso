@@ -77,7 +77,7 @@ interface Item {
   /** 0168: the mailbox (its IMAP account) the reply arrived in, and whether that is the cold lane's. */
   mailbox?: string | null;
   coldLane?: boolean;
-  /** ADR-XXXX: the Message-IDs the reply names (In-Reply-To + References). */
+  /** ADR-0555: the Message-IDs the reply names (In-Reply-To + References). */
   refs?: string[];
 }
 

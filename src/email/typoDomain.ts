@@ -38,7 +38,7 @@ export const TYPO_DOMAINS: Readonly<Record<string, { readonly to: string; readon
 export type TypoVerdict = { readonly kind: "fix"; readonly to: string } | { readonly kind: "hold"; readonly to: string; readonly domain: string };
 
 /**
- * ADR-XXXX (coordinator 12-03, Finta Vendégház → fintaildiko@gmail.hu; the same domain made the 11-30 bounce loop):
+ * ADR-0555 (coordinator 12-03, Finta Vendégház → fintaildiko@gmail.hu; the same domain made the 11-30 bounce loop):
  * a LISTED misspelt provider domain never gets a letter, whatever its MX says — gmail.hu has one and its mailboxes do not
  * exist; a squatter accepts mail for a stranger. The corrected address (gmail.com …) is used only when ANOTHER source of
  * the lead names it (`known`: its other e-mails, an accepted contact); otherwise the letter is held. null = not a
@@ -77,10 +77,10 @@ export async function domainDelivers(domain: string): Promise<boolean> {
 
 /**
  * The address to use INSTEAD of `addr` (the stored-typo repair and the dispatcher), or null: a listed typo whose
- * corrected address another source of the lead names (typoVerdict). The DNS no longer decides (ADR-XXXX).
+ * corrected address another source of the lead names (typoVerdict). The DNS no longer decides (ADR-0555).
  */
 export async function typoFixIfUndeliverable(addr: string | null | undefined, known: readonly (string | null | undefined)[] = []): Promise<string | null> {
-  // ADR-XXXX: only a corrected address another source of the lead names (typoVerdict) — never a guess, whatever the DNS says.
+  // ADR-0555: only a corrected address another source of the lead names (typoVerdict) — never a guess, whatever the DNS says.
   const v = typoVerdict(addr, known);
   return v?.kind === "fix" ? v.to : null;
 }

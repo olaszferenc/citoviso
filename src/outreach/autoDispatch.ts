@@ -764,7 +764,7 @@ async function dispatchOne(
   // (repairLabelledEmails) fixes what it can; whatever still reads like one is not mailed.
   // A listed provider typo (typoDomain.ts: gmai.com, gnail.com … — squatters that accept mail) is fixed BEFORE the
   // letter goes; the repair step stores it, this is the last moment (coordinator 11-30).
-  // ADR-XXXX (coordinator 12-03): a listed typo domain (gmail.hu …) never gets the letter; its corrected pair only when another
+  // ADR-0555 (coordinator 12-03): a listed typo domain (gmail.hu …) never gets the letter; its corrected pair only when another
   // source of the lead names it — else the row is held.
   const typo = typoVerdict(rcpt.contactEmail, await knownEmailsOf(leadId));
   if (typo?.kind === "hold") {
@@ -1130,7 +1130,7 @@ export async function releaseResendDecisionHolds(): Promise<{ released: number; 
   return { released, excluded };
 }
 
-/** ADR-XXXX: the held note of a letter to a listed misspelt provider domain with no corroborated correction. */
+/** ADR-0555: the held note of a letter to a listed misspelt provider domain with no corroborated correction. */
 export const TYPO_HOLD_PREFIX = "elírt e-mail-domain";
 
 /**

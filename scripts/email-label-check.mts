@@ -66,7 +66,7 @@ console.log("①b nem kézbesült levél → ugyanaz a megkeresés a javított c
   check("valódi magyar szolgáltató érintetlen (freemail.hu, citromail.hu)", typoFixedAddress("peronpanzio@freemail.hu") === null && typoFixedAddress("x@citromail.hu") === null && correctedAddress("peronpanzio@freemail.hu", { email: "peronpanzio@freemail.hu" }) === null);
   check("hotmial.com → hotmail.com, gmial.com → gmail.com", typoFixedAddress("a@hotmial.com") === "a@hotmail.com" && typoFixedAddress("b@GMIAL.com") === "b@gmail.com");
   {
-    // ADR-XXXX (coordinator 12-03): a listed typo never gets the letter; the corrected pair only with evidence of the lead.
+    // ADR-0555 (coordinator 12-03): a listed typo never gets the letter; the corrected pair only with evidence of the lead.
     for (const d of ["gmail.hu", "gmai.com", "gnail.com", "gmial.com", "hotmial.com", "gmail.co", "freemial.hu"]) {
       const to = `x@${TYPO_DOMAINS[d]!.to}`;
       check(`${d}: igazolás nélkül tartás, a lead másik címe igazolja → javított pár`,

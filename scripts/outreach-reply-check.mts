@@ -415,7 +415,7 @@ function mailboxCases(classify: typeof classifyReply, folders: typeof replyFolde
   ];
 }
 
-// ⑪ ADR-XXXX (12-03, Pension Perišić: our letter to kontakt@pension-perisic.de, the answer from @perisic.com — the lead's own
+// ⑪ ADR-0555 (12-03, Pension Perišić: our letter to kontakt@pension-perisic.de, the answer from @perisic.com — the lead's own
 // website — with no In-Reply-To the Sent folder knew): a reply naming one of our cold letters' Message-ID, or sent from one of
 // the lead's OWN domains (never a freemail one), is that lead's.
 function refDomainCases(classify: typeof classifyReply): boolean[] {
