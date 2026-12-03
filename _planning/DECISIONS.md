@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-a-felderites-soha-nem-all-a-kontakt-bemenetet-tolti.md) — A felderítés soha nem áll: a Kontakt bemenetét tölti, nincs darabszám-cél
+- [ADR-0554](decisions/0554-a-felderites-soha-nem-all-a-kontakt-bemenetet.md) — A felderítés soha nem áll: a Kontakt bemenetét tölti, nincs darabszám-cél
 - [ADR-0553](decisions/0553-a-szallas-helyisegek-adat-nelkul-bemutato.md) — A szállás → helyiségek: adat nélkül bemutató kártyák, csak egyben kiadó
 - [ADR-0552](decisions/0552-a-tulaj-keresere-levett-sor-csak-a-levetel-utan.md) — A tulaj kérésére levett sor csak a levétel után újrarenderelt tervvel jön vissza a lapra
 - [ADR-0551](decisions/0551-a-tulaj-dontesere-tartott-ujrakuldes-friss.md) — A tulaj döntésére tartott újraküldés friss ajánlatként a lapra kerül, vagy mért okkal kizárva

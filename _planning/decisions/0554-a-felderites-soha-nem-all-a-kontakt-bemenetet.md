@@ -1,4 +1,4 @@
-## ADR-XXXX — A felderítés soha nem áll: a Kontakt bemenetét tölti, nincs darabszám-cél
+## ADR-0554 — A felderítés soha nem áll: a Kontakt bemenetét tölti, nincs darabszám-cél
 
 **Dátum:** 2026-12-03 · **Döntött:** a tulaj (a koordinátoron, cit96bd8170 át, 16:3x) · **Gazda:** a futószalag 1. állomása (cit09f1d8f0)
 
