@@ -1,4 +1,4 @@
-## ADR-XXXX — Teli-demó: minden egység-ablak tele, a kevés saját képes terv is mehet
+## ADR-0557 — Teli-demó: minden egység-ablak tele, a kevés saját képes terv is mehet
 
 **Dátum:** 2026-12-03 · **Döntött:** a tulaj (a koordinátoron, cit96bd8170 át: 14:33, 14:40, 16:3x) · **Előzmény:** ADR-0553 (a szállás → helyiségek)
 

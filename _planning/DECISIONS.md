@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-teli-demo-egyseg-ablak-tele-keves-kep-mehet.md) — Teli-demó: minden egység-ablak tele, a kevés saját képes terv is mehet
+- [ADR-0557](decisions/0557-teli-demo-minden-egyseg-ablak-tele-a-keves.md) — Teli-demó: minden egység-ablak tele, a kevés saját képes terv is mehet
 - [ADR-0556](decisions/0556-kozvetlen-vendeg-merese-honnan-jon-a-foglalas.md) — Közvetlen vendég mérése: honnan jön a foglalás, mit keresnek a Google-ben, és ki áll elöl a „név + település” keresésre
 - [ADR-0555](decisions/0555-kikuldes-allomas-valasz-parositas-message-id.md) — Kiküldés-állomás: válasz-párosítás Message-ID-ből és a lead domainjéből; a késve olvasott DSN; az IP-tiltólista napi újrapróbája; elírt domainre nem küldünk
 - [ADR-0554](decisions/0554-a-felderites-soha-nem-all-a-kontakt-bemenetet.md) — A felderítés soha nem áll: a Kontakt bemenetét tölti, nincs darabszám-cél
