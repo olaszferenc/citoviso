@@ -1,4 +1,4 @@
-## ADR-XXXX — Üres nyitókép: a nem töltődő kép a render-kapu bukása, a hiányzó helyi kép elavulttá teszi a passt
+## ADR-0550 — Üres nyitókép: a nem töltődő kép a render-kapu bukása, a hiányzó helyi kép elavulttá teszi a passt
 
 **Dátum:** 2026-12-03 · **Állapot:** elfogadva (koordinátor cit96bd8170, a tulaj „Hibás” jelölései nyomán)
 
