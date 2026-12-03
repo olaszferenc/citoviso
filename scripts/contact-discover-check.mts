@@ -177,6 +177,20 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
   const r2 = await discoverContact(lead2, pages({ [sub]: "<h1>Apartman Maris — Blace</h1> apartmanmaris3@gmail.com" }), none, now);
   ok(r2.chosen?.email === "apartmanmaris3@gmail.com", `7d a szállásonkénti aldomain neve megmarad (kapott: ${r2.chosen?.email})`);
 }
+// 7f the portal's own free mailbox; a name of lodging-type words only (prod 2026-12-03, two handback replacements)
+{
+  const lst = "https://szallashirdeto.hu/index.php?view=showad&adid=21824";
+  const lead = base({ name: "Krisztina Vendégház", city: "Hajdúszoboszló", listings: [{ url: lst, title: "Krisztina Vendégház" }] });
+  const r = await discoverContact(lead, pages({ [lst]: "<h1>Krisztina Vendégház, Hajdúszoboszló</h1> Hirdetés feladás: szallashirdeto@gmail.com" }), none, now);
+  ok(r.chosen === null, `7f a portál márkanevét viselő ingyenes postafiók a portálé (kapott: ${r.chosen?.email})`);
+  const cat = "https://www.kastelyszallokhotelek.hu/szent-hubertus-kastelyhotel-sobor/index.hu.html";
+  const lead2 = base({ name: "Kastélyszálló", city: "Sobor", website: cat });
+  const r2 = await discoverContact(lead2, pages({ [cat]: "<h1>Szent Hubertus Kastélyhotel, Sobor</h1> info@kastelyszallokhotelek.hu" }), none, now);
+  ok(r2.chosen === null, `7f csak típusszóból álló név („Kastélyszálló”) nem nevez meg katalógus-domaint (kapott: ${r2.chosen?.email})`);
+  const { isTypeCompound, namesTheLodging } = await import("../src/scraper/contactEvidence.js");
+  const types = new Set(["kastely", "szallo", "vendeghaz"]);
+  ok(isTypeCompound("kastelyszallo", types) && !isTypeCompound("krisztinavendeghaz", types) && namesTheLodging("zoldligetvendeghaz", "Zöld Liget Vendégház", "Pécs"), "7f típusszó-összetétel felismerve, valódi név megmarad");
+}
 // 7e handback exclude
 {
   const lead = base({ name: "Papoula Vendégház", website: "https://papoula.hu/" });

@@ -38,6 +38,7 @@ import {
   siteOf,
 } from "./contactEvidence.js";
 import { FREEMAIL } from "./contactLedger.js";
+import { placeKey } from "./settlementGazetteer.js";
 import { foreignMailboxReason } from "./foreignMailbox.js";
 
 /** The discovery rule's version (raw.contactDiscoverTried.rule): a lead tried by an older one is tried again. */
@@ -101,6 +102,10 @@ export function thirdPartyMailbox(email: string, ev: ContactEvidence, lead: Evid
   const pageHost = hostOf(ev.url);
   // On a third party's page, an address under the page's own brand is the portal's (booked.hu → support@booked.net).
   if (pageHost && siteOf(pageHost) !== ownSite && labelOf(domain) === labelOf(pageHost)) return true;
+  // …and so is a free mailbox under the page's brand (szallashirdeto.hu → szallashirdeto@gmail.com, written as a
+  // handback's „proven” replacement on prod 2026-12-03).
+  const brand = pageHost ? placeKey(labelOf(pageHost)) : "";
+  if (pageHost && siteOf(pageHost) !== ownSite && brand.length >= 5 && placeKey(e.slice(0, e.lastIndexOf("@"))).includes(brand)) return true;
   if (ownSite && siteOf(domain) === ownSite) {
     // A deep page (a path or a query) on a domain that does not carry the lodging's name is one entry of a
     // catalogue (kulcsoshaz.hu/kulcsoshaz.php?sorszam=22003 — „…szállások gyűjteménye”): its address is the site's.

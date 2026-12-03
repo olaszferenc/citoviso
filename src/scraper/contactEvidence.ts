@@ -211,9 +211,28 @@ export function distinctiveNameWords(name: string, city?: string | null): string
       foldWord(name)
         .split(/[^a-z0-9]+/)
         .map(placeKey)
-        .filter((w) => w.length >= 4 && !lodging.has(w) && !common.has(w) && w !== cityKey && !/^[0-9]+$/.test(w)),
+        .filter((w) => w.length >= 4 && !lodging.has(w) && !isTypeCompound(w, lodging) && !common.has(w) && w !== cityKey && !/^[0-9]+$/.test(w)),
     ),
   ];
+}
+
+/**
+ * A word made only of lodging-type words („kastelyszallo” = kastely + szallo) names no particular lodging: prod
+ * 2026-12-03, „Kastélyszálló” took info@kastelyszallokhotelek.hu, a castle-hotel catalogue's address, as its own.
+ */
+export function isTypeCompound(w: string, types: ReadonlySet<string>): boolean {
+  if (w.length < 6) return false;
+  const ok: boolean[] = [true];
+  for (let i = 1; i <= w.length; i++) {
+    ok[i] = false;
+    for (let j = Math.max(0, i - 24); j <= i - 3; j++) {
+      if (ok[j] && types.has(w.slice(j, i))) {
+        ok[i] = true;
+        break;
+      }
+    }
+  }
+  return ok[w.length] === true;
 }
 
 /**
@@ -233,8 +252,6 @@ export function namesTheLodging(text: string, name: string, city?: string | null
   // tisnocentral@ — the lodgings' own — would else have been lost; villasweetdreams5@ for „Villa Sweet
   // Holiday” still is not: „holiday” is missing).
   const bare = name.split(/\s+[-–—|]\s+/)[0] ?? name;
-  const joined = placeKey(bare);
-  if (joined.length >= 6 && t.includes(joined)) return true;
   const cityKey = city ? placeKey(city) : "";
   const lodging = nameTypeWordSet();
   const everyday = [
@@ -242,10 +259,14 @@ export function namesTheLodging(text: string, name: string, city?: string | null
       foldWord(bare)
         .split(/[^a-z0-9]+/)
         .map(placeKey)
-        .filter((w) => w.length >= 4 && !lodging.has(w) && w !== cityKey && !/^[0-9]+$/.test(w)),
+        .filter((w) => w.length >= 4 && !lodging.has(w) && !isTypeCompound(w, lodging) && w !== cityKey && !/^[0-9]+$/.test(w)),
     ),
   ];
-  if (!everyday.length || !everyday.every(has)) return false;
+  // A name of lodging-type words only („Kastélyszálló”, „Vendégház”) names no lodging, whole or in part.
+  if (!everyday.length) return false;
+  const joined = placeKey(bare);
+  if (joined.length >= 6 && t.includes(joined)) return true;
+  if (!everyday.every(has)) return false;
   return everyday.length >= 2 || namesTheTown(text, city);
 }
 
