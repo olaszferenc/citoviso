@@ -1,4 +1,4 @@
-## ADR-XXXX — A „C” portálos levél a kísérlet-motorban (body_style `kereses`), és a portál-jelölés a jóváhagyó lapon
+## ADR-0559 — A „C” portálos levél a kísérlet-motorban (body_style `kereses`), és a portál-jelölés a jóváhagyó lapon
 
 **Dátum:** 2026-12-03 · **Döntött:** a tulaj („A C levél jó.”; a Cornell-mondat marad; „Legutóbbi ügyfelünk … 8 vendég” bekerül; garancia-mondat a végére; „azt is kérem, hogy a megkeresés jóváhagyási felületen legyen jelölve, hogy adott lead portálos-e”) · **Épít rá:** ADR-0556 (a „név + település” találati sorrend mérése, `serpPortalAhead`), ADR-0538 (portál-jelenlét), ADR-0462 (kísérlet-motor)
 
