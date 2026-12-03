@@ -129,6 +129,12 @@ async function main(): Promise<void> {
         const lr = await repairLabelledEmails();
         if (lr.leads || lr.prospects || lr.resent || lr.typoFixed) console.log(`címkés e-mail-címek javítva: ${JSON.stringify(lr)}`);
       }
+      // ADR-XXXX: a row taken off the owner's page gets the moment of its take-down, so only a plan re-rendered since returns.
+      {
+        const { stampTakedownHolds } = await import("../src/generator/mockRefresh.js");
+        const st = await stampTakedownHolds();
+        if (st) console.log(`levett sorok időbélyeget kaptak: ${st}`);
+      }
       {
         const ne = await syncNoEmailHolds();
         if (ne.held || ne.released) console.log(`e-mail nélküli sorok: ${JSON.stringify(ne)}`);

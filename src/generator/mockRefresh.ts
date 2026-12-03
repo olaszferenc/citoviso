@@ -832,6 +832,34 @@ export async function gateBacklogOver(cap: number): Promise<number> {
  * again — the plan is marked, re-rendered with the next picture, and the gate decides (ADR-0541).
  */
 export const HERO_HOLD_PREFIX = "FŐKÉP:";
+
+/**
+ * ADR-XXXX (áteresztés, 12-03): a row the coordinator took off the owner's page at the owner's request („… levéve a lapról
+ * (YYYY-MM-DD) …” — FŐKÉP, SZOBÁK) carries no time of the take-down, so nothing could tell a plan re-rendered SINCE from the
+ * very plan the owner had refused. The maintenance stamps the moment it first sees such a note (TAKEDOWN_SEEN_MARK + ISO);
+ * the note-follows-the-verdict step lets the row onto the page only when BOTH plans were generated after that stamp and
+ * passed the gate on their current files. A stamp later than the real take-down only waits longer — never lets the
+ * refused plan back.
+ */
+export const TAKEDOWN_NOTE_SQL = "%levéve a lapról (%";
+export const TAKEDOWN_SEEN_MARK = " · félretéve ";
+export function takedownSince(note: string | null | undefined): Date | null | undefined {
+  if (!note || !note.includes("levéve a lapról (")) return undefined;
+  const i = note.lastIndexOf(TAKEDOWN_SEEN_MARK);
+  if (i < 0) return null;
+  const at = new Date(note.slice(i + TAKEDOWN_SEEN_MARK.length).trim());
+  return Number.isFinite(at.getTime()) ? at : null;
+}
+export async function stampTakedownHolds(): Promise<number> {
+  const r = await db
+    .updateTable("outreach_dispatch")
+    .set({ note: sql`left(note, 900) || ${TAKEDOWN_SEEN_MARK} || to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')` as never })
+    .where("status", "=", "held")
+    .where("note", "like", TAKEDOWN_NOTE_SQL)
+    .where("note", "not like", `%${TAKEDOWN_SEEN_MARK}%`)
+    .executeTakeFirst();
+  return Number(r.numUpdatedRows ?? 0);
+}
 const CHAIN_ROWS = (eb: any) =>
   eb.or([
     eb("d.status", "=", "queued"),
@@ -860,6 +888,14 @@ function regateRows() {
     .where(DISPATCH_PHOTOS_OK_SQL)
     .orderBy(PAGE_FIRST_ORDER(OFFER_PROGRESS_SQL))
     .execute();
+}
+
+/** Every one of these plans was generated after `since` (a missing plan is not). */
+async function plansGeneratedAfter(ids: readonly (string | null | undefined)[], since: Date): Promise<boolean> {
+  const want = ids.filter((x): x is string => !!x);
+  if (!want.length) return false;
+  const rows = await db.selectFrom("mock_artifact").select("generated_at").where("id", "in", want).execute();
+  return rows.length === want.length && rows.every((a) => new Date(a.generated_at as unknown as string).getTime() > since.getTime());
 }
 
 async function currentVerdict(artifactId: string): Promise<RenderGateResult | null> {
@@ -1011,11 +1047,14 @@ export async function regateStaleQueue(
       // main plan approved — but the note still said they waited for the machine gate. A row that went the whole chain
       // (the very test of the owner's page: approvalQueue.listPendingApprovals) says so: APPROVAL_PENDING_NOTE.
       const onPage = r.mainStatus === "approved" && !["fail", "nofile"].includes((await qaReviewState(r.mainId)).state) && (await planChainPassed(alt));
+      // ADR-XXXX: a take-down hold („levéve a lapról”) goes to the page only with both plans generated after its stamp.
+      const since = takedownSince(r.note);
+      const renderedSince = since instanceof Date && (await plansGeneratedAfter([r.mainId, alt.id], since));
       const want = onPage ? APPROVAL_PENDING_NOTE : r.note?.startsWith(GATE_HOLD_PREFIX) ? QA_WAIT_NOTE : null;
-      const from = r.note === QA_WAIT_NOTE || r.note === QA_WAIT_NOTE_LEGACY || r.note?.startsWith(GATE_HOLD_PREFIX);
+      const from = r.note === QA_WAIT_NOTE || r.note === QA_WAIT_NOTE_LEGACY || r.note?.startsWith(GATE_HOLD_PREFIX) || (renderedSince && want === APPROVAL_PENDING_NOTE);
       if (want && from && want !== r.note && !cut) {
         const u = await db.updateTable("outreach_dispatch").set({ note: want }).where("id", "=", r.dispatchId).where("status", "=", "held").where("note", "=", r.note).executeTakeFirst();
-        if (r.note?.startsWith(GATE_HOLD_PREFIX)) released += Number(u.numUpdatedRows ?? 0);
+        if (r.note?.startsWith(GATE_HOLD_PREFIX) || since) released += Number(u.numUpdatedRows ?? 0);
         else relabeled += Number(u.numUpdatedRows ?? 0);
       }
     }
