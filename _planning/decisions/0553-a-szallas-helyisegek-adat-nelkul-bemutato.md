@@ -1,4 +1,4 @@
-## ADR-XXXX — A szállás → helyiségek: adat nélkül bemutató kártyák, csak egyben kiadó
+## ADR-0553 — A szállás → helyiségek: adat nélkül bemutató kártyák, csak egyben kiadó
 
 **Dátum:** 2026-12-03 · **Döntött:** a tulaj (a koordinátoron, cit96bd8170 át, a mock-feltoltes-demo terv ajánlott változataival) · **Terv:** `assets/design-refs/tenant-site/szallas-helyisegek/`
 
