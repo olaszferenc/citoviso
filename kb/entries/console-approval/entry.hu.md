@@ -38,11 +38,13 @@ kiválasztott lead áll (döntési sor és terv), a lista és a szűrők alatta.
   Ezzel nincs teendőd — a „Mehet” az e-mailt engedi ki.
 - **Portál-jelölés:** ha a lead fent van egy nagy foglalóportálon (Booking, Szállás.hu, Airbnb), a listában
   a sorában ott áll a portál neve, a fejlécben pedig egy **„Portálon”** jelvény a portál nevével és azzal, mennyire biztos a gép, hogy ez ugyanaz
-  a szállás: **„biztos”**, **„erős jel”** vagy **„közepes jel”** (például „Portálon: Booking · biztos”). A jelvényre koppintva
-  megnyílik a portál-oldal. A gyenge jelet (például csak egy azonos nevű szállás) a lap nem jelöli. Ha a gép
+  a szállás: **„biztos”**, **„erős jel”** vagy **„közepes jel”** (például „Portálon: Booking · biztos”). Ha a gép ismeri a szállás portál-oldalának címét, a jelvényre koppintva
+  megnyílik a portál-oldal; különben a jelvény csak felirat. A gyenge jelet (például csak egy azonos nevű szállás) a lap nem jelöli. Ha a gép
   a Google-ben is rákeresett a szállás nevére és településére, mellette az is látszik, hányadik találat a portál
-  (például „Google: a Booking az 1. találat”). Az ilyen lead a portálos levelet is kaphatja, amely ezt a
-  mért sorrendet írja le. Jelölés nélkül a lead nem biztos, hogy nincs portálon: lehet, hogy még nem kerestük.
+  (például „Google: a Booking az 1. találat”). Ha a portál az első
+  három találat között van, és a szállás saját honlapja nincs előtte, a gép a megkeresésben egy másik bekezdést is
+  kipróbálhat: ez elmondja a tulajnak, hogy a nevére keresve ma a portál áll elöl, és hogy a saját honlappal az ő oldala
+  is megjelenik. Hogy ez a bekezdés bekerül-e, azt a gép sorsolja (kísérlet). Jelölés nélkül a lead nem biztos, hogy nincs portálon: lehet, hogy még nem kerestük.
 - **A döntési sor** (a **„Mehet”**, a **„Nem mehet ki”** és a **„Hibás”** gomb) görgetéskor a felső menü alatt marad,
   így a terv alján is egy koppintással döntesz. A sorban álló jelvény a lead honlapját mutatja:
   **„Van honlap”**, **„Elavult honlap”** vagy **„Nincs honlap”**. Ha a leadnek van talált honlapja, a
