@@ -74,7 +74,7 @@ Alatta hét szakasz:
 
 1. **„Milyen lead mehet”**: a **„Legalább ennyi saját kép”** szám, és egy választó: **csak saját képes**
    (a kevesebb képes lead nem megy ki), vagy **saját képes + kevés képes is, településképes
-   nyitóképpel**. Alatta látod a bontást: *„ebből saját képpel: … · településképpel: …”*. Itt dől el az is,
+   nyitóképpel**. A teli bemutató tervre (ahol a hiányzó képek helyén MINTA-jelölt képek állnak) ez a választó nem vonatkozik: az kevés saját képpel is kimehet, „csak saját képes” beállítás mellett is. Alatta látod a bontást: *„ebből saját képpel: … · településképpel: …”*. Itt dől el az is,
    hogy a MINTA-jelölt szoba- és galériakép mehet-e, és hogy a honlap szerinti körök (nincs honlap,
    elavult, modern, besorolatlan) milyen sorrendben menjenek. A sorrendet a ↑ ↓ gombokkal állítod; a ki
    nem pipált kör nem megy ki.
