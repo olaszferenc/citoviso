@@ -65,7 +65,7 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpus, loadavg, tmpdir } from "node:os";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -911,7 +911,16 @@ if (SELF_TEST) {
   process.exit(0);
 }
 
-const bad = await audit(shipped);
+let bad = await audit(shipped);
+// LOAD RULE (2026-12-03: three land runs red on this gate at load 40–55, each time a DIFFERENT timing line —
+// A overlap, J "the others did not finish"): the scenarios measure wall-clock overlap and timeouts. On an
+// overloaded machine the whole audit runs again, at most twice; a contract break fails EVERY run, a timing miss
+// does not — so only a run that is green from start to end makes the gate green.
+const overloaded = (): boolean => loadavg()[0]! > cpus().length * 2;
+for (let i = 0; i < 2 && bad.length && overloaded(); i++) {
+  console.log(`↻ gate-runner-check: ${bad.length} sértés terhelt gépen (load ${loadavg()[0]!.toFixed(0)}) — a teljes ellenőrzés újra (${i + 2}/3)`);
+  bad = await audit(shipped);
+}
 if (bad.length) {
   console.log(`⛔ gate-runner-check: ${bad.length} sértés`);
   for (const b of bad) console.log(`   · ${b}`);
