@@ -1,4 +1,4 @@
-## ADR-XXXX — Az alap-hős tájegységhez kötött: könyvtári tájkép csak a lead saját tájegységében nyit; törölt helyi fájl = halott kép; szürke, fátyolos vagy gyenge tájkép nem nyit
+## ADR-0558 — Az alap-hős tájegységhez kötött: könyvtári tájkép csak a lead saját tájegységében nyit; törölt helyi fájl = halott kép; szürke, fátyolos vagy gyenge tájkép nem nyit
 
 **Dátum:** 2026-12-03 · **Szál:** `cit1d37b0be` · **Kérte:** a koordinátor (`cit96bd8170`), a tulaj aznapi jelzései nyomán · **Előzmény:** ADR-0519, ADR-0534, ADR-0541, ADR-0543, ADR-0549 · **Felülírja:** az ADR-0519 „ha nincs jó településkép, legyen valami alap hero” részét és az ADR-0541 fajta-szórását
 
