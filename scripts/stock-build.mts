@@ -1,7 +1,7 @@
 // Builds the local stock-photo library the MOCK uses to fill missing image slots
 // (owner ruling 2026-11-07: „ha már hero kép van, stock fotókkal töltsük fel a hiányzókat”).
 //
-//   npx tsx scripts/stock-build.mts [--authors <file.json>] [--only <category>] [--commons-only]
+//   npx tsx scripts/stock-build.mts [--authors <file.json>] [--only <category>] [--commons-only] [--refetch]
 //
 // Source: Pexels (Pexels License — free for commercial use, no attribution required), fetched
 // straight from the images.pexels.com CDN, NO API key. Every file is:
@@ -130,6 +130,27 @@ const PLACES: Record<string, { country: string; lat?: number; lon?: number }> = 
   "Kilátás a regéci várból.jpg": { country: "HU" },
   "A Petörke-völgy látképe.jpg": { country: "HU" },
   "Castellum Hotel Hollókő, kilátás, ZOZ 2388-HDR.jpg": { country: "HU", lat: 47.996, lon: 19.592 },
+  // 12-03 harvest by landscape unit (CC0, the file's own GPS): Dalmatia, the Lower Tisza, the Zala valley, the Danube plain
+  "Sérénité (Croatie) (31256884181).jpg": { country: "HR", lat: 43.5899, lon: 15.9191 },
+  "20250921 110825 HDR.jpg": { country: "HR", lat: 44.0064, lon: 15.0448 },
+  "20250921 130459 HDR.jpg": { country: "HR", lat: 43.983, lon: 15.0991 },
+  "20250919 131558 HDR.jpg": { country: "HR", lat: 44.1113, lon: 14.9356 },
+  "20250921 110031 HDR.jpg": { country: "HR", lat: 44.0074, lon: 15.0443 },
+  "20250922 143605 HDR.jpg": { country: "HR", lat: 43.8834, lon: 15.1696 },
+  "Pogled na Danče.jpg": { country: "HR", lat: 42.6451, lon: 18.0922 },
+  "20230920 094138 September 2023 in Croatia.jpg": { country: "HR", lat: 42.6425, lon: 18.1221 },
+  "The hills around Dubrovnik, Croatia (28192060460).jpg": { country: "HR", lat: 42.6491, lon: 18.1117 },
+  "Poppies at a lake.jpg": { country: "HU", lat: 46.1838, lon: 20.5252 },
+  "Jankó Péter - Keselyű - Sió panóráma.jpg": { country: "HU", lat: 46.3332, lon: 18.8427 },
+  "Zalaszentgrót, Zalaszentgróti I. számú halastó - 2019. 08. 19.jpg": { country: "HU", lat: 46.9431, lon: 17.0864 },
+};
+// FRAMING EXCEPTIONS (12-03): a source whose edge holds what a hero must not show is cut before the 3:2 frame
+// (cutBottom: the share of the height dropped from the bottom), and a very wide panorama is framed on its centre
+// instead of the attention point (which picks the busiest edge of a reed panorama).
+const FRAME: Record<string, { cutBottom?: number; centre?: boolean }> = {
+  "20230920 094138 September 2023 in Croatia.jpg": { cutBottom: 0.22 }, // road and guard rail along the bottom
+  "Jankó Péter - Keselyű - Sió panóráma.jpg": { centre: true },
+  "The hills around Dubrovnik, Croatia (28192060460).jpg": { centre: true },
 };
 type CommonsPick = string;
 const COMMONS: Record<string, readonly CommonsPick[]> = {
@@ -170,6 +191,15 @@ const COMMONS: Record<string, readonly CommonsPick[]> = {
     "Port of Trogir.jpg",
     "Čara, otok Korčula - Čarsko polje.jpg",
     "Otok Korčula - plaža Kneže.3.jpg",
+    // 12-03 harvest by landscape unit (CC0, own GPS)
+    "Sérénité (Croatie) (31256884181).jpg",
+    "20250921 110825 HDR.jpg",
+    "20250921 130459 HDR.jpg",
+    "20250919 131558 HDR.jpg",
+    "20250922 143605 HDR.jpg",
+    "Pogled na Danče.jpg",
+    "20230920 094138 September 2023 in Croatia.jpg",
+    "The hills around Dubrovnik, Croatia (28192060460).jpg",
   ],
   "landscape-mountain": [
     "Komić and Borovnik in Velebit 20250915 HDR.jpg",
@@ -207,7 +237,7 @@ const COMMONS: Record<string, readonly CommonsPick[]> = {
     "Kilátás a regéci várból.jpg",
     "A Petörke-völgy látképe.jpg",
   ],
-  "landscape-plain": ["Hungary In Tisza (170600219).jpeg"],
+  "landscape-plain": ["Hungary In Tisza (170600219).jpeg", "Poppies at a lake.jpg", "Jankó Péter - Keselyű - Sió panóráma.jpg", "Zalaszentgrót, Zalaszentgróti I. számú halastó - 2019. 08. 19.jpg"],
   "landscape-village": ["SZENTENDRE-SKANZEN001.JPG", "SZENTENDRE-SKANZEN004.JPG", "Vineyard in Hrvatsko Zagorje 2013.jpg", "Castellum Hotel Hollókő, kilátás, ZOZ 2388-HDR.jpg"],
 };
 
@@ -267,6 +297,7 @@ const authorsFile = arg("--authors");
 const authors: Record<string, AuthorRow> = authorsFile ? JSON.parse(readFileSync(authorsFile, "utf8")) : {};
 const only = arg("--only");
 const commonsOnly = process.argv.includes("--commons-only");
+const refetch = process.argv.includes("--refetch");
 
 const previous: StockManifestEntry[] = existsSync(MANIFEST)
   ? (JSON.parse(readFileSync(MANIFEST, "utf8")).images as StockManifestEntry[])
@@ -341,6 +372,14 @@ for (const category of categories) {
   }
   for (const title of COMMONS[category] ?? []) {
     if (retiredFiles.has(`${category}/${category}-c${createHash("sha1").update(title).digest("hex").slice(0, 10)}.jpg`)) continue;
+    // a file already built (on disk and in the manifest) is kept as it is — no re-download (Wikimedia 429s a long list);
+    // --refetch builds every listed file again
+    const builtFile = `${category}/${category}-c${createHash("sha1").update(title).digest("hex").slice(0, 10)}.jpg`;
+    const built = prevByFile.get(builtFile);
+    if (built && !refetch && existsSync(path.join(ROOT, builtFile))) {
+      entries.push(built);
+      continue;
+    }
     const api =
       `https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=2400` +
       `&titles=${encodeURIComponent(`File:${title}`)}`;
@@ -361,7 +400,13 @@ for (const category of categories) {
     if (!res.ok) throw new Error(`${title}: ${res.status} ${ii.thumburl}`);
     await new Promise((r) => setTimeout(r, 3000));
     const src = Buffer.from(await res.arrayBuffer());
-    const framed = await sharp(src).rotate().resize(WIDTH, HEIGHT, { fit: "cover", position: sharp.strategy.attention }).toBuffer();
+    const fr = FRAME[title] ?? {};
+    let base = await sharp(src).rotate().toBuffer();
+    if (fr.cutBottom) {
+      const meta = await sharp(base).metadata();
+      base = await sharp(base).extract({ left: 0, top: 0, width: meta.width!, height: Math.round(meta.height! * (1 - fr.cutBottom)) }).toBuffer();
+    }
+    const framed = await sharp(base).resize(WIDTH, HEIGHT, { fit: "cover", position: fr.centre ? "centre" : sharp.strategy.attention }).toBuffer();
     const out = await encode(sharp(framed));
     const slug = createHash("sha1").update(title).digest("hex").slice(0, 10);
     const file = `${category}/${category}-c${slug}.jpg`;
