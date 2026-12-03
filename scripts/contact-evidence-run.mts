@@ -28,6 +28,7 @@ import { CHAIN_WAIT_NOTES } from "../src/outreach/mockQaReview.js";
 import { isTestLeadName } from "../src/outreach/ownerTestPhone.js";
 import { FREEMAIL } from "../src/scraper/contactLedger.js";
 import {
+  contradictingMailbox,
   evidenceLeadFromRaw,
   findContactEvidence,
   httpFetcher,
@@ -171,11 +172,15 @@ async function main(): Promise<void> {
       const sameAddress = normEmail(tried?.email) === email;
       const looks = (sameAddress ? (tried?.looks ?? 1) : 0) + 1;
       const keptHandback = sameAddress && normEmail(tried?.handback?.email) === email ? tried!.handback : undefined;
+      // An address carrying ANOTHER lodging's name goes back at once: no retry will tie it to this lead.
+      const foreignName = contradictingMailbox(email, lead);
       const handback =
         keptHandback ??
-        (looks >= HANDBACK_AFTER
-          ? { at: nowIso, email, reason: handbackReason(lead, searched || searchedBefore) }
-          : undefined);
+        (foreignName
+          ? { at: nowIso, email, reason: `a cím egy másik szállás nevét viseli („${foreignName}”), és semmilyen forrás nem köti ehhez a leadhez` }
+          : looks >= HANDBACK_AFTER
+            ? { at: nowIso, email, reason: handbackReason(lead, searched || searchedBefore) }
+            : undefined);
       const t = {
         email,
         at: nowIso,

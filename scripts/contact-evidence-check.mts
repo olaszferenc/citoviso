@@ -48,6 +48,8 @@ import {
   ownWebsite,
   domainNamesLodging,
   evidenceLeadFromRaw,
+  contradictingMailbox,
+  contradictionHold,
   type EvidenceLead,
   type Fetcher,
   type Searcher,
@@ -258,6 +260,35 @@ if (storedEvidence({ ...osmLead, email: "masik@gmail.com" }, now)) fails.push("a
 if (storedEvidence({ ...osmLead, sourceKind: "inbound_request" }, now)) fails.push("nem forrás-objektumról (inbound_request) jött cím igazolt");
 if (evidenceLeadFromRaw("x", null, null, { email: "a@b.hu", sources: ["osm"], scrapedContact: { email: "a@b.hu" } }).sourceEmail !== "a@b.hu") fails.push("az evidenceLeadFromRaw nem adja át a forrás-objektum címét");
 
+// 4f. A free mailbox carrying ANOTHER lodging's name contradicts the lead (coordinator 2026-12-03: „Nadins
+//     Guesthouse” ← ruttkaivendeghaz@gmail.com; Estella ↔ Blanka of 12-02): only a source-tied evidence (own site,
+//     own portal page, own OSM object / Maps card) admits it; the gates hold it looked-at or not.
+const nadins = { name: "Nadins Guesthouse", city: "Székesfehérvár", country: "HU" };
+if (contradictingMailbox("ruttkaivendeghaz@gmail.com", nadins) !== "ruttkai") fails.push("a ruttkaivendeghaz@ a „Nadins Guesthouse”-nál nem ellentmondó");
+for (const [e, lead] of [
+  ["kucamazzini@gmail.com", { name: "Lika holiday home Mazini", city: "Mazin", country: "HR" }],
+  ["marszelinavilla@gmail.com", { name: "Gondalapos 65 vendégház", city: "Békésszentandrás", country: "HU" }],
+  ["cactus.apartment@gmail.com", { name: "Agave Suites Szeged", city: "Szeged", country: "HU" }],
+] as const) if (!contradictingMailbox(e, lead)) fails.push(`ellentmondó cím nem ismerszik fel: ${e} („${lead.name}”)`);
+for (const [e, lead] of [
+  ["apartmani.tonko330kneze@gmail.com", { name: "Apartmani Tonko", city: "Korčula", country: "HR" }],
+  ["luxapartments.gyoparos@gmail.com", { name: "Lux apartments", city: "Orosháza", country: "HU" }],
+  ["siopenthouse22@gmail.com", { name: "Penthouse Apartman", city: "Hajdúszoboszló", country: "HU" }],
+  ["apartmanilona@gmail.com", { name: "Hajdúszoboszlói Apartmanok", city: "Hajdúszoboszló", country: "HU" }],
+  ["laciapartman.zalakaros@gmail.com", { name: "Bíró Apartman", city: "Zalakaros", country: "HU" }],
+  ["freerooms.tata@gmail.com", { name: "Wagner Apartman", city: "Tata", country: "HU" }],
+  ["csobaiistvancsaba@gmail.com", { name: "Still Panzió", city: "Kisvárda", country: "HU" }],
+  ["info@ruttkaivendeghaz.hu", nadins],
+] as const) if (contradictingMailbox(e, lead)) fails.push(`nem ellentmondó cím ellentmondónak számít: ${e} („${lead.name}”) — ${contradictingMailbox(e, lead)}`);
+//   · the gates: held without evidence AND without a look (an owner-approved queue row); a source-tied evidence admits it.
+if (!contradictionHold("ruttkaivendeghaz@gmail.com", nadins, null)) fails.push("a kapu a meg nem nézett ellentmondó címet átengedi");
+if (contradictionHold("ruttkaivendeghaz@gmail.com", nadins, { email: "ruttkaivendeghaz@gmail.com", kind: "own_site" })) fails.push("a saját honlapon álló ellentmondó cím is tartva");
+if (!contradictionHold("ruttkaivendeghaz@gmail.com", nadins, { email: "ruttkaivendeghaz@gmail.com", kind: "named_web" })) fails.push("névegyezés-bizonyíték (named_web) átengedi az ellentmondó címet");
+//   · no name-match evidence for it: the own site names the lodging and the town, the address is not on it.
+const ns = "https://nadins.hu/";
+if (await findContactEvidence({ ...nadins, email: "ruttkaivendeghaz@gmail.com", website: ns }, pages({ [ns]: "<h1>Nadins Guesthouse</h1> Székesfehérvár vendégház" }), null, now)) fails.push("az ellentmondó cím névegyezésből igazolt");
+if ((await findContactEvidence({ ...nadins, email: "ruttkaivendeghaz@gmail.com", website: ns }, pages({ [ns]: "<h1>Nadins Guesthouse</h1> Székesfehérvár vendégház ruttkaivendeghaz@gmail.com" }), null, now))?.kind !== "own_site") fails.push("a saját honlapon álló ellentmondó cím nem igazolt");
+
 // 4b. Not looked at = not held.
 if (contactUnproven({ email: "a@gmail.com", evidenceEmail: null, triedEmail: null })) fails.push("a még nem nézett lead kiesik a lapról (12-02: így lett 0 a lap)");
 if (contactUnproven({ email: "uj@gmail.com", evidenceEmail: null, triedEmail: "regi@gmail.com" })) fails.push("a megváltozott, még nem nézett cím kiesik a lapról");
@@ -287,6 +318,12 @@ const runner = src("scripts/contact-evidence-run.mts");
 if (!/jsonb_set\(raw, '\{contactEvidence\}'/.test(runner) || !/findContactEvidence\(/.test(runner)) fails.push("a futtató nem írja a bizonyítékot");
 // Hand-back (futószalag rule 2): after HANDBACK_AFTER looks the lead goes to the supply with the address it
 // is about, and the retry pass skips it; a new address (pass 1) or a rule change brings it back.
+for (const [file, re] of [
+  ["src/console/approvalQueue.ts", /!contradictionHold\(r\.email,/],
+  ["src/outreach/autoDispatch.ts", /if \(contradictionHold\(l\.email,/],
+  ["src/outreach/sharedContactGate.ts", /const contra = self \? contradictionHold\(value, self,/],
+  ["scripts/contact-evidence-run.mts", /const foreignName = contradictingMailbox\(email, lead\)/],
+] as const) if (!re.test(src(file))) fails.push(`az ellentmondó-cím kapu nincs bekötve: ${file}`);
 if (
   !/HANDBACK_AFTER/.test(runner) ||
   !/handback\?: \{ at: string; reason: string; email: string \}/.test(runner) ||

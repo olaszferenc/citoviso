@@ -38,7 +38,7 @@ import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL } from "../outreach/
 import { GALLERY_LATE_SQL, GALLERY_SETTLED_SQL, galleryFillTarget } from "../outreach/galleryGate.js";
 import { emailHoldsFor } from "../outreach/sharedContactGate.js";
 import { isTestLeadName } from "../outreach/ownerTestPhone.js";
-import { contactUnproven } from "../scraper/contactEvidence.js";
+import { contactUnproven, contradictionHold } from "../scraper/contactEvidence.js";
 import { isReservedTestMailbox } from "../scraper/foreignMailbox.js";
 import { lodgingMatchHold } from "../scraper/lodgingMatch.js";
 import type { FixMarkCategory, FixMarkView } from "../outreach/fixMark.js";
@@ -107,10 +107,12 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
     lat: number | null;
     lng: number | null;
     evidence_email: string | null;
+    evidence_kind: string | null;
     tried_email: string | null;
   }>`
     select d.lead_id, l.name, l.raw->>'city' as city, l.qualification, l.lat, l.lng,
            l.raw->'contactEvidence'->>'email' as evidence_email,
+           l.raw->'contactEvidence'->>'kind' as evidence_kind,
            l.raw->'contactEvidenceTried'->>'email' as tried_email,
            l.raw->>'country' as country,
            (select sd.country from scrape_run sr join scraper_definition sd on sd.id = sr.scraper_definition_id
@@ -165,7 +167,9 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
         // offered; scripts/contact-evidence-run.mts keeps looking and a found source releases the lead.
         // Not looked at yet = NOT held (contactUnproven): the first deploy emptied the page, no evidence was stored.
         // The house's own fixtures on reserved test domains (RFC 2606/6761, undeliverable by definition) need none.
+        // A free mailbox carrying ANOTHER lodging's name needs source-tied evidence, looked at or not (contradictionHold).
         ((!contactUnproven({ email: r.email, evidenceEmail: r.evidence_email, triedEmail: r.tried_email }) || isReservedTestMailbox(r.email)) &&
+          !contradictionHold(r.email, { name: r.name, city: r.city, country: countryOf({ country: r.country }, r.area_country) }, { email: r.evidence_email, kind: r.evidence_kind }) &&
           !lodgingMatchHold({
           name: r.name,
           city: r.city,

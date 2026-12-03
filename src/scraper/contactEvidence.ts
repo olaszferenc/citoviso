@@ -386,6 +386,116 @@ function isSettlementWord(w: string, country: string | null | undefined): boolea
   return isos.some((iso) => !!settlementByKey(iso, w));
 }
 
+let mailboxTypeCache: string[] | null = null;
+/** Lodging-type words a free mailbox's local part is built with (vendeghaz, apartman, panzio, villa, house …), longest first. */
+function mailboxTypeWords(): string[] {
+  if (mailboxTypeCache) return mailboxTypeCache;
+  const s = new Set<string>();
+  for (const l of allCountryLexicons()) {
+    for (const k of ["typeWords", "lodgingMailboxWords", "portalTypeWords"]) {
+      for (const w of lexList(l.iso2, k)) {
+        const f = placeKey(w);
+        if (f.length >= 4) s.add(f);
+      }
+    }
+  }
+  mailboxTypeCache = [...s].sort((a, b) => b.length - a.length);
+  return mailboxTypeCache;
+}
+
+let mailboxFunctionCache: Set<string> | null = null;
+/** Function words of a mailbox's local part that name no lodging (lexicon `mailboxFunctionWords`: info, foglalas, booking …). */
+function mailboxFunctionWordSet(): Set<string> {
+  if (mailboxFunctionCache) return mailboxFunctionCache;
+  const s = new Set<string>();
+  for (const l of allCountryLexicons()) for (const w of lexList(l.iso2, "mailboxFunctionWords")) s.add(placeKey(w));
+  mailboxFunctionCache = s;
+  return s;
+}
+
+/**
+ * A FREE mailbox built as „<name word> + <lodging-type word>” whose name word is ANOTHER lodging's: the address
+ * contradicts the lead (coordinator 2026-12-03: „Nadins Guesthouse” ← ruttkaivendeghaz@gmail.com, „Ruttkai
+ * Vendégház”; the Estella ↔ Blanka case of 12-02; an old name of the lodging counts the same — no source, no
+ * belief). Returns the foreign word, or null. A word that is the lead's (a name word, either way contained), its
+ * town, a settlement, a given name (the owner's), a type word or a mailbox function word (info, foglalas …) is no
+ * contradiction. Pure.
+ */
+export function contradictingMailbox(
+  email: string | null | undefined,
+  lead: { readonly name: string; readonly city?: string | null; readonly country?: string | null },
+): string | null {
+  const e = normEmail(email);
+  const at = e.lastIndexOf("@");
+  if (at <= 0) return null;
+  const domain = e.slice(at + 1);
+  if (!FREEMAIL.test(`@${domain}`) && !freemailRe(lead.country).test(`@${domain}`)) return null;
+  const local = foldWord(e.slice(0, at));
+  // The address names the lead (any word of its name, 3+ letters: lux, mily, tonko) → no contradiction.
+  const nameWords = foldWord(lead.name)
+    .split(/[^a-z0-9]+/)
+    .map(placeKey)
+    .filter((w) => w.length >= 3 && !/^[0-9]+$/.test(w));
+  const types = mailboxTypeWords();
+  const typeSet = new Set(types);
+  const flat = local.replace(/[^a-z]+/g, "");
+  if (nameWords.some((w) => !typeSet.has(w) && flat.includes(w))) return null;
+  const joinedName = placeKey(lead.name);
+  if (joinedName.length >= 4 && flat.includes(joinedName)) return null;
+  const cityKey = lead.city ? placeKey(lead.city) : "";
+  const given = givenNameSet();
+  const fn = mailboxFunctionWordSet();
+  const segments = local.split(/[^a-z]+/).filter(Boolean);
+  // A type word counts only at a segment's edge (ruttkai|vendeghaz, kuca|mazzini) — never inside a word
+  // („soba” in csobai).
+  const peel = (seg: string): { core: string; typed: boolean } => {
+    let core = seg;
+    let typed = false;
+    for (let changed = true; changed; ) {
+      changed = false;
+      for (const t of types) {
+        if (core.length > t.length && core.endsWith(t)) { core = core.slice(0, -t.length); typed = changed = true; break; }
+        if (core.length > t.length && core.startsWith(t)) { core = core.slice(t.length); typed = changed = true; break; }
+        if (core === t) { core = ""; typed = changed = true; break; }
+      }
+    }
+    return { core, typed };
+  };
+  const peeled = segments.map(peel);
+  if (!peeled.some((p) => p.typed)) return null;
+  for (let i = 0; i < segments.length; i++) {
+    const tok = peeled[i]!.core;
+    if (tok.length < 4 || fn.has(tok) || given.has(tok) || typeSet.has(tok)) continue;
+    // A given name the type word's letters ran into (apartman|ilona read as apartmani|lona).
+    if ([...given].some((g) => g.length >= 4 && g.includes(tok) && segments[i]!.includes(g))) continue;
+    if (cityKey && (cityKey.includes(tok) || tok.includes(cityKey))) continue;
+    if (isSettlementWord(tok, lead.country)) continue;
+    return tok;
+  }
+  return null;
+}
+
+/** Evidence kinds that tie an address to THIS lead by a source, not by a name match. */
+const SOURCE_TIED_KINDS: ReadonlySet<string> = new Set(["own_site", "own_domain", "portal", "maps"]);
+
+/**
+ * The send / page / release gates' hold for a contradicting free mailbox (contradictingMailbox): the address
+ * carries another lodging's name and no source-tied evidence (SOURCE_TIED_KINDS) is stored for THIS address.
+ * Independent of whether the evidence runner looked yet: an owner-approved row the runner never judged
+ * (prod 2026-12-03: three queued, never looked at — lulavendeghaz@ for „Luna Apartmanház”, melbavendeghaz@
+ * for „KisPagony Apartman”, meggyesipanzio@ for „Margitka Faház”) must not go out either. Hungarian reason, or null.
+ */
+export function contradictionHold(
+  email: string | null | undefined,
+  lead: { readonly name: string; readonly city?: string | null; readonly country?: string | null },
+  evidence: { readonly email?: string | null; readonly kind?: string | null } | null | undefined,
+): string | null {
+  const foreign = contradictingMailbox(email, lead);
+  if (!foreign) return null;
+  if (evidence && normEmail(evidence.email) === normEmail(email) && SOURCE_TIED_KINDS.has(evidence.kind ?? "")) return null;
+  return `a(z) ${normEmail(email)} egy másik szállás nevét viseli („${foreign}”), és semmilyen forrás nem köti ehhez a szálláshoz — másik címet keresünk`;
+}
+
 /** A fetched page with this little text is a script shell or a frame set: it vouches for nothing either way. */
 const THIN_PAGE_CHARS = 40;
 
@@ -554,6 +664,10 @@ export async function findContactEvidence(
   const e = normEmail(lead.email);
   if (!e.includes("@")) return null;
   const at = now.toISOString();
+  // A free mailbox carrying ANOTHER lodging's name (contradictingMailbox) is believed only on a source that ties
+  // it to THIS lead: its own site showing it, its own portal page, its own OSM object / Maps card (stored above) —
+  // never on a name match (named_site, named_mailbox, named_web).
+  const contra = contradictingMailbox(e, lead);
 
   // ① the own website: home + contact pages.
   const own = ownWebsite(lead.website);
@@ -584,7 +698,7 @@ export async function findContactEvidence(
       }
       // ③ on the own site: the address carries the lodging's name and the site names the lodging AND
       //    its town (the address itself is shown as an image or behind a form there).
-      if (lodgingNamed && townNamed && mailboxNamesLodging(e, lead)) return { email: e, kind: "named_site", url: base.href, at };
+      if (!contra && lodgingNamed && townNamed && mailboxNamesLodging(e, lead)) return { email: e, kind: "named_site", url: base.href, at };
     }
     // ① SAME DOMAIN (coordinator 2026-12-02 night: „a domain gyökér-egyezése is legyen bizonyíték”):
     //    the address is on the own website's domain. A page with real text vouches when it speaks of
@@ -646,13 +760,13 @@ export async function findContactEvidence(
 
   // ④ the address carries the lodging's name on a free provider's or the lodging-named domain (no search
   //    spent on it).
-  const namedBox = namedMailboxEvidence(lead, at);
+  const namedBox = contra ? null : namedMailboxEvidence(lead, at);
   if (namedBox) return namedBox;
 
   // ③ the open web: a page showing the address that names the lodging and its town. An address that
   //    carries the lodging's name needs only the town on that page.
   if (search) {
-    const named = mailboxNamesLodging(e, lead);
+    const named = !contra && mailboxNamesLodging(e, lead);
     const results = await search(`"${e}"`, (lead.country ?? "hu").toLowerCase());
     for (const r of results.slice(0, 5)) {
       if (seen.has(r.link)) continue;

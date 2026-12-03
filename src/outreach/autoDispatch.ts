@@ -36,7 +36,7 @@ import { emailLabelSuspect, leadEmails, outreachPrefill } from "../email/leadEma
 import { ownCopySuspect } from "./ownCopyViews.js";
 import { typoFixIfUndeliverable } from "../email/typoDomain.js";
 import { emailHoldsFor, sharedContactBlocks, twinAlreadyContacted } from "./sharedContactGate.js";
-import { contactUnproven } from "../scraper/contactEvidence.js";
+import { contactUnproven, contradictionHold } from "../scraper/contactEvidence.js";
 import { isReservedTestMailbox } from "../scraper/foreignMailbox.js";
 import { lodgingMatchHold } from "../scraper/lodgingMatch.js";
 import { isAllowlistedTestNumber } from "./sendOutreachSms.js";
@@ -966,11 +966,12 @@ export async function releaseAttachHolds(): Promise<{ released: number; kept: nu
   let released = 0;
   let kept = 0;
   const leads = rows.length
-    ? await sql<{ id: string; name: string; city: string | null; lat: number | null; lng: number | null; email: string | null; website: string | null; country: string | null; area_country: string | null; ev: string | null; tried: string | null; blocked: boolean }>`
+    ? await sql<{ id: string; name: string; city: string | null; lat: number | null; lng: number | null; email: string | null; website: string | null; country: string | null; area_country: string | null; ev: string | null; ev_kind: string | null; tried: string | null; blocked: boolean }>`
         select l.id, l.name, l.raw->>'city' as city, l.lat, l.lng, l.raw->>'email' as email, l.raw->>'website' as website,
                l.raw->>'country' as country,
                (select sd.country from scrape_run sr join scraper_definition sd on sd.id = sr.scraper_definition_id where sr.id = l.scrape_run_id) as area_country,
-               l.raw->'contactEvidence'->>'email' as ev, l.raw->'contactEvidenceTried'->>'email' as tried,
+               l.raw->'contactEvidence'->>'email' as ev, l.raw->'contactEvidence'->>'kind' as ev_kind,
+               l.raw->'contactEvidenceTried'->>'email' as tried,
                (l.contact_block_at is not null) as blocked
           from lead l where l.id in (${sql.join(rows.map((r) => r.lead_id))})`.execute(db)
     : { rows: [] };
@@ -984,6 +985,7 @@ export async function releaseAttachHolds(): Promise<{ released: number; kept: nu
     if (!l || l.blocked || !l.email || mailHolds.has(leadId)) return false;
     if (await isEmailSuppressed(l.email)) return false;
     if (contactUnproven({ email: l.email, evidenceEmail: l.ev, triedEmail: l.tried }) && !isReservedTestMailbox(l.email)) return false;
+    if (contradictionHold(l.email, { name: l.name, city: l.city, country: ccOf(l) }, { email: l.ev, kind: l.ev_kind })) return false;
     return !lodgingMatchHold({ name: l.name, city: l.city, country: ccOf(l), lat: l.lat, lng: l.lng });
   };
   for (const r of rows) {

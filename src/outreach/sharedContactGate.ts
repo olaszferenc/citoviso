@@ -30,6 +30,7 @@ import { countryConfigSync, countryOf } from "../country.js";
 import { normalizePhoneIn, type PhoneRules } from "../text/phoneCountry.js";
 import { isTestLeadName } from "./ownerTestPhone.js";
 import { foreignMailboxReason, isReservedTestMailbox } from "../scraper/foreignMailbox.js";
+import { contradictionHold } from "../scraper/contactEvidence.js";
 
 /** Leads that no longer receive anything — their contacts cannot collide. */
 export const INACTIVE = ["terminated", "disqualified"] as const;
@@ -333,11 +334,17 @@ export async function sharedContactBlocks(
         sql<string | null>`raw->>'city'`.as("city"),
         sql<string | null>`raw->>'country'`.as("country"),
         sql<string | null>`raw->>'website'`.as("website"),
+        sql<string | null>`raw->'contactEvidence'->>'email'`.as("evidence_email"),
+        sql<string | null>`raw->'contactEvidence'->>'kind'`.as("evidence_kind"),
       ])
       .where("id", "=", leadId)
       .executeTakeFirst();
     const foreign = foreignMailboxReason(value, self ?? undefined);
     if (foreign) return `${foreign}. Add meg a lead saját elérhetőségét a Begyűjtött adatok panelen.`;
+    // A free mailbox carrying ANOTHER lodging's name, with no source tying it to this lead (ADR-0539,
+    // contradictionHold): not sent — also a row the evidence runner never judged (an owner-approved queue row).
+    const contra = self ? contradictionHold(value, self, { email: self.evidence_email, kind: self.evidence_kind }) : null;
+    if (contra) return `${contra}.`;
   }
 
   const others = await foreignHoldersOf(leadId, kind, value);
