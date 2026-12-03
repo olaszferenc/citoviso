@@ -209,6 +209,10 @@ export const PURGE_TABLES: readonly { readonly table: string; readonly where: st
   // tervvaltas E (0138): the owner's plan switches — the site's own log, gone with the site.
   { table: "site_plan_switch", where: `site_id IN ${SITES}` },
   { table: "site_visit", where: `tenant_id = $1 OR site_id IN ${SITES}` },
+  // ADR-XXXX (0175): the direct-guest measure (where a booking/enquiry came from, the Search Console
+  // searches) is the site's own data — gone with the site.
+  { table: "site_guest_contact", where: `site_id IN ${SITES}` },
+  { table: "search_console_query", where: `site_id IN ${SITES}` },
   { table: "multilang_generation", where: `tenant_id = $1 OR site_id IN ${SITES}` },
   // ADR-0380: the booking-setup helper's cost rows (no question text) go with the site.
   { table: "tenant_ai_call", where: `site_id IN ${SITES}` },

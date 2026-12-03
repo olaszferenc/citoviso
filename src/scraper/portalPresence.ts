@@ -232,3 +232,59 @@ export function judgeSearchHit(
   if (m.coverage >= 0.8 || (m.coverage >= 0.5 && m.townInText)) return { portal, url: result.link, band: "medium" };
   return null;
 }
+
+// ── Search-result order: "who comes first when a guest types the lodging's name + town?" ─────
+//
+// Owner 2026-12-03: a guest picks a lodging on a portal, then types "<name> <town>" into Google to
+// find it directly. Whoever comes FIRST for that search takes the booking — today, for a lodging
+// without its own site, that is the portal (and its commission). The letter may state it only from
+// a measured result page of a Google-backed engine (Startpage serves Google results); Brave is its
+// own index and never backs a "Google" sentence.
+
+/** One measured result page (raw.portalSearch.serp). */
+export interface SerpSummary {
+  /** google = Startpage (Google's results), brave = Brave's own index. */
+  readonly engine: "google" | "brave";
+  readonly query: string;
+  /** The hosts of the results in order (www. off), at most 10. */
+  readonly top: readonly string[];
+  /** The first big-portal result, 1-based rank. */
+  readonly firstBig: { readonly portal: BigPortal; readonly rank: number } | null;
+  /** The rank of the lead's own site (only a has_own website counts), else null. */
+  readonly ownRank: number | null;
+}
+
+const bareHost = (h: string): string => h.trim().toLowerCase().replace(/^www\./, "");
+
+/**
+ * Summarize a result page for the lead. `ownSite` = the lead's own website URL (a portal URL
+ * passed here never counts as own). Pure.
+ */
+export function summarizeSerp(links: readonly string[], ownSite: string | null): Pick<SerpSummary, "top" | "firstBig" | "ownRank"> {
+  const hosts = links
+    .map((l) => hostOfUrl(l))
+    .filter((h): h is string => !!h)
+    .map(bareHost)
+    .slice(0, 10);
+  const ownHost = ownSite ? hostOfUrl(ownSite) : null;
+  const own = ownHost && !bigPortalOfHost(ownHost) ? bareHost(ownHost) : null;
+  let firstBig: SerpSummary["firstBig"] = null;
+  let ownRank: number | null = null;
+  hosts.forEach((h, i) => {
+    const p = bigPortalOfHost(h);
+    if (p && !firstBig) firstBig = { portal: p, rank: i + 1 };
+    if (own && ownRank === null && (h === own || h.endsWith(`.${own}`))) ownRank = i + 1;
+  });
+  return { top: hosts, firstBig, ownRank };
+}
+
+/**
+ * The letter's search sentence may run only when the page came from Google's results, a big portal
+ * stands in the first three, and the lead's own site does not outrank it. Returns the portal and its
+ * rank (the letter says "the first result" only at rank 1, "among the first results" otherwise).
+ */
+export function serpPortalAhead(s: SerpSummary | null | undefined): { portal: BigPortal; rank: number } | null {
+  if (!s || s.engine !== "google" || !s.firstBig || s.firstBig.rank > 3) return null;
+  if (s.ownRank !== null && s.ownRank < s.firstBig.rank) return null;
+  return { portal: s.firstBig.portal, rank: s.firstBig.rank };
+}

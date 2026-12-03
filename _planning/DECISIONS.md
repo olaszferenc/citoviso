@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-kozvetlen-vendeg-meres-nev-telepules-sorrend.md) — Közvetlen vendég mérése: honnan jön a foglalás, mit keresnek a Google-ben, és ki áll elöl a „név + település” keresésre
 - [ADR-0555](decisions/0555-kikuldes-allomas-valasz-parositas-message-id.md) — Kiküldés-állomás: válasz-párosítás Message-ID-ből és a lead domainjéből; a késve olvasott DSN; az IP-tiltólista napi újrapróbája; elírt domainre nem küldünk
 - [ADR-0554](decisions/0554-a-felderites-soha-nem-all-a-kontakt-bemenetet.md) — A felderítés soha nem áll: a Kontakt bemenetét tölti, nincs darabszám-cél
 - [ADR-0553](decisions/0553-a-szallas-helyisegek-adat-nelkul-bemutato.md) — A szállás → helyiségek: adat nélkül bemutató kártyák, csak egyben kiadó

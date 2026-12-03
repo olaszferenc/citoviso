@@ -2005,6 +2005,29 @@ export interface SearchConsoleEventTable {
   live: boolean;
 }
 
+/** 0175: one guest booking request / enquiry on a live site and where the guest came from (the referrer
+ *  host of that visitor's first page today; 'direct' when none). Writer: src/analytics/guestContact.ts. */
+export interface SiteGuestContactTable {
+  id: Generated<string>;
+  site_id: string;
+  kind: "booking" | "enquiry";
+  source: string;
+  booking_request_id: string | null;
+  created_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+/** 0175: Search Console search analytics per site · day · query. Writer: src/visibility/searchConsoleQueries.ts. */
+export interface SearchConsoleQueryTable {
+  site_id: string;
+  property: string;
+  day: ColumnType<string, string, string>;
+  query: string;
+  clicks: number;
+  impressions: number;
+  position: number;
+  fetched_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
 /** 0109: one row per AI call a TENANT made (ADR-0380 — the booking-setup helper). The
  *  per-site daily limit counts these BEFORE a call; the cost is USD (ADR-0085).
  *  Writer/reader: src/ai/bookingHelper.ts. The question text is NOT stored. */
@@ -2735,6 +2758,8 @@ export interface Database {
   search_console_property: SearchConsolePropertyTable;
   search_console_target: SearchConsoleTargetTable;
   search_console_event: SearchConsoleEventTable;
+  search_console_query: SearchConsoleQueryTable;
+  site_guest_contact: SiteGuestContactTable;
   tenant_ai_call: TenantAiCallTable;
   scout_tile: ScoutTileTable;
   scout_place: ScoutPlaceTable;

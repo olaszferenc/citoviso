@@ -47,6 +47,11 @@ function clientIp(req: IncomingMessage): string {
   return (first ?? req.socket.remoteAddress ?? "").trim();
 }
 
+/** Today's visitor key of a request — the same hash site_visit stores (guestContact.ts joins on it). */
+export function todaysVisitorHash(req: IncomingMessage, now = new Date()): string {
+  return visitorHash(clientIp(req), String(req.headers["user-agent"] ?? ""), now.toISOString().slice(0, 10));
+}
+
 export interface RecordVisitInput {
   readonly tenantId: string;
   readonly siteId: string;

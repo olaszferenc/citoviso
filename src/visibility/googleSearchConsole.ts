@@ -45,6 +45,20 @@ export interface SearchConsoleClient {
   getSite(property: string): Promise<GoogleCall & { permission: string | null }>;
   /** Search Console sitemaps.submit. */
   submitSitemap(property: string, sitemapUrl: string): Promise<GoogleCall>;
+  /**
+   * Search Console searchAnalytics.query, dimensions date + query, pages whose URL contains `host`
+   * (ADR-XXXX: what guests typed, how often the site showed and was clicked, at which average position).
+   */
+  searchQueries(property: string, host: string, startDate: string, endDate: string): Promise<GoogleCall & { rows: SearchQueryRow[] }>;
+}
+
+/** One search-analytics row (date + query). */
+export interface SearchQueryRow {
+  readonly day: string;
+  readonly query: string;
+  readonly clicks: number;
+  readonly impressions: number;
+  readonly position: number;
 }
 
 const SCOPES = [
@@ -168,12 +182,27 @@ export function googleClient(key: ServiceAccountKey, fetchImpl: FetchLike = fetc
     async submitSitemap(property, sitemapUrl) {
       return call("PUT", `${WEBMASTERS}/sites/${enc(property)}/sitemaps/${enc(sitemapUrl)}`);
     },
+    async searchQueries(property, host, startDate, endDate) {
+      const r = await call("POST", `${WEBMASTERS}/sites/${enc(property)}/searchAnalytics/query`, {
+        startDate,
+        endDate,
+        dimensions: ["date", "query"],
+        dimensionFilterGroups: [{ filters: [{ dimension: "page", operator: "contains", expression: host }] }],
+        rowLimit: 5000,
+      });
+      type Raw = { keys?: string[]; clicks?: number; impressions?: number; position?: number };
+      const raw = r.ok ? (((r.json as { rows?: Raw[] } | null)?.rows ?? []) as Raw[]) : [];
+      const rows = raw
+        .filter((x) => x.keys?.length === 2)
+        .map((x) => ({ day: x.keys![0]!, query: x.keys![1]!, clicks: x.clicks ?? 0, impressions: x.impressions ?? 0, position: x.position ?? 0 }));
+      return { ok: r.ok, status: r.status, detail: r.detail, rows };
+    },
   };
 }
 
 /** One recorded call of the mock — the dev/test evidence of what WOULD have gone out. */
 export interface MockCall {
-  readonly op: "getDomainToken" | "verifyDomain" | "addSite" | "getSite" | "submitSitemap";
+  readonly op: "getDomainToken" | "verifyDomain" | "addSite" | "getSite" | "submitSitemap" | "searchQueries";
   readonly args: readonly string[];
 }
 
@@ -210,6 +239,10 @@ export function mockClient(opts: { fail?: Set<string> } = {}): SearchConsoleClie
     },
     async submitSitemap(property, sitemapUrl) {
       return answer("submitSitemap", [property, sitemapUrl]);
+    },
+    async searchQueries(property, host, startDate, endDate) {
+      // Dev has no Google data: an empty answer, recorded like every other call.
+      return { ...answer("searchQueries", [property, host, startDate, endDate]), rows: [] };
     },
   };
 }

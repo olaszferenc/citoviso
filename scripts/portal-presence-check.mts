@@ -11,6 +11,9 @@
 //   ⑤ hoszt: címke szerint (danubiushotels.com ≠ hotels.com csapda), a booked.hu a Szállás.hu ikre
 //   ⑥ keresési találat: csak a portál ADATLAP-útvonala és csak a szállás nevével (a település- és
 //      kategórialap a nevet nem viseli → soha); név+település → high, név → medium
+//   ⑦ találati sorrend („név + település”, tulaj 12-03): az első nagy portál helye, a saját oldal helye
+//      (portál-cím sosem „saját”); a levél csak Google-találatból, a portál ≤3. helyén, és ha a saját oldal
+//      nem előzi meg, állíthat sorrendet
 //
 //   npx tsx scripts/portal-presence-check.mts
 //   npx tsx scripts/portal-presence-check.mts --self-test   (szándékosan rontott elvárásokkal → piros)
@@ -25,6 +28,8 @@ import {
   matchBookingSlug,
   onBigPortal,
   parseBookingHotelUrl,
+  serpPortalAhead,
+  summarizeSerp,
 } from "../src/scraper/portalPresence.js";
 
 const SELF_TEST = process.argv.includes("--self-test");
@@ -109,6 +114,20 @@ check("gyenge név → null", judgeSearchHit({ link: "https://www.booking.com/ho
 check("fél név település nélkül → null", judgeSearchHit({ link: "https://www.booking.com/hotel/hu/rozsa.hu.html" }, { coverage: 0.5, townInText: false }) === null);
 check("nem nagy portál → null", judgeSearchHit({ link: "https://hovamenjek.hu/tokaj/rozsa" }, { coverage: 1, townInText: true }) === null);
 check("tárolt keresési jel olvasva", bigPortalPresence({ portalSearch: { hits: [{ portal: "airbnb", url: "https://www.airbnb.hu/rooms/1", band: "high" }] } }).get("airbnb")?.via === "search");
+
+console.log("⑦ találati sorrend");
+const serpLinks = ["https://www.booking.com/hotel/hu/laguna.hu.html", "https://szallas.hu/laguna-panzio-szantod", "https://www.laguna-panzio.hu/", "https://maps.google.com/x"];
+const s1 = summarizeSerp(serpLinks, "https://laguna-panzio.hu");
+check("első nagy portál: Booking #1", eq(s1.firstBig, { portal: "booking", rank: 1 }), s1.firstBig);
+check("saját oldal helye: #3 (www nélkül is egyezik)", s1.ownRank === 3, s1.ownRank);
+check("hosztok sorrendben, www nélkül", eq(s1.top.slice(0, 2), ["booking.com", "szallas.hu"]), s1.top);
+check("portál-cím sosem saját oldal", summarizeSerp(serpLinks, "https://www.booking.com/hotel/hu/laguna.html").ownRank === null);
+const G = (firstBig: { portal: "booking" | "szallas" | "airbnb"; rank: number } | null, ownRank: number | null, engine: "google" | "brave" = "google") => ({ engine, query: "q", top: [], firstBig, ownRank });
+check("Google, Booking #1 → állítható", eq(serpPortalAhead(G({ portal: "booking", rank: 1 }, null)), { portal: "booking", rank: 1 }));
+check("Brave-találatból soha", serpPortalAhead(G({ portal: "booking", rank: 1 }, null, "brave")) === null);
+check("a saját oldal előzi → nem", serpPortalAhead(G({ portal: "szallas", rank: 2 }, 1)) === null);
+check("4. hely → nem", serpPortalAhead(G({ portal: "airbnb", rank: 4 }, null)) === null);
+check("nincs portál → nem", serpPortalAhead(G(null, null)) === null);
 
 if (SELF_TEST) {
   // Inverted run: every assertion must have turned red; one that stayed green proves nothing.

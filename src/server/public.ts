@@ -266,6 +266,7 @@ import {
 import { MODULE_CONFIG_REGISTRY, effectiveModuleConfig, type ModuleConfigValues } from "../moduleConfig.js";
 import { asksChildren, chosenPlan, clampChildren, countedChildAge, MEAL_PLAN_IDS, mealLines, mealPlanLabel, minorsTaxNote, offeredPlans, parseMealsForm, readMeals, taxPayers } from "../tenant/meals.js";
 import { recordSiteVisit } from "../analytics/siteVisit.js";
+import { recordGuestContact } from "../analytics/guestContact.js";
 import { recordSiteView, recordTenantUserActivity, watchAdminRequest } from "../analytics/tenantActivity.js";
 import { readOrder, readPicks, resolvePicks, sanitizePicks, siteOwnSettlement, siteProgramPool } from "../events/picks.js";
 import { distanceKm } from "../events/gates.js";
@@ -1218,6 +1219,7 @@ async function serveTenantHost(
       guestEmail: form.get("email"),
       guestPhone: form.get("phone"),
     });
+    if (result.ok) recordGuestContact(req, { siteId, kind: "enquiry" });
     return sendJson(res, result.ok ? 200 : 400, result);
   }
 
@@ -1272,6 +1274,7 @@ async function serveTenantHost(
       publicBaseUrl(req),
     );
     if (result.ok) guestBrake.add(createdKey, 10 * 60_000);
+    if (result.ok) recordGuestContact(req, { siteId, kind: "booking", bookingRequestId: result.id ?? null });
     return sendJson(res, result.ok ? 200 : 400, result);
   }
 
