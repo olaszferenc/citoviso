@@ -1,4 +1,4 @@
-// DIRECT-GUEST MEASURE ② (tulaj 2026-12-03, ADR-XXXX): what guests typed into Google before they reached a live
+// DIRECT-GUEST MEASURE ② (tulaj 2026-12-03, ADR-0556): what guests typed into Google before they reached a live
 // site, how often the site showed up, how often it was clicked, and at which average position — read from
 // Search Console (searchAnalytics.query, the free API of the service account that already owns every verified
 // property, ADR-0415). The owner's hypothesis: a guest picks the lodging on a portal, then types

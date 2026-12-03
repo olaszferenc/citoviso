@@ -1,4 +1,4 @@
--- 0175 DIRECT-GUEST MEASURE (tulaj 2026-12-03, ADR-XXXX): "előbb magunknak mérni", whether a live site brings guests
+-- 0175 DIRECT-GUEST MEASURE (tulaj 2026-12-03, ADR-0556): "előbb magunknak mérni", whether a live site brings guests
 -- past the portals — the evidence behind any promise the cold letter makes ("ha beírják a nevét a Google-be, Ön
 -- jön fel", "egy hónap alatt X közvetlen foglalás").
 --

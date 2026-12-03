@@ -84,7 +84,7 @@ try {
   for (const u of r.submitted) console.log(`  ✓ ${u}`);
   for (const u of r.waiting) console.log(`  … ${u}`);
   for (const u of r.failed) console.log(`  ✗ ${u}`);
-  // ADR-XXXX: the guests' searches (query · clicks · impressions · position), each site at most twice a day.
+  // ADR-0556: the guests' searches (query · clicks · impressions · position), each site at most twice a day.
   const q = await pullSearchQueries(client);
   if (q.sites || q.failed.length) console.log(`[${stamp()}] search-console keresések: ${q.sites} oldal · ${q.rows} sor${q.failed.length ? ` · hiba: ${q.failed.join(" | ")}` : ""}`);
 } catch (e) {
