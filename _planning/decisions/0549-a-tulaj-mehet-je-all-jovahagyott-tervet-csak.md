@@ -23,3 +23,19 @@ A tulaj által a lapon jóváhagyott (Mehet) tervet a lánc utólag újrarendere
 - Az új szabállyal: 0.
 - Célérték: óránként 0 átírt jóváhagyott terv, kivéve a törött képet.
 - e2e: `scripts/approval-chain-e2e.mts` ⑥.
+
+### Kiegészítés (2026-12-03 reggel): csak az ÉLŐ jóváhagyás véd
+A puszta `ownerApproval` bélyeg újrarenderelés után elavultan a terven marad. Ezt cit36a0a5b8 találta, a koordinátor döntött. Ezért a védelem csak élő jóváhagyásra jár (`ownerApprovalLiveOf`): a bélyeg mtime-ja egyezik a fájl adatbázisban ismert mtime-jával. Ezt a `refreshMock` 12-03 óta minden íráskor `inputs.fileMtime`-ként menti. Ha nincs, a kapu-ítélet mtime-ja (`renderGate.mtime`) számít. Kódban (`ownerKeepsLive`) a tényleges fájl-mtime dönt.
+
+Az elavult bélyegű terv újra a tulaj elé kerül, ezért minden ízlés-szabály ugyanúgy fut rá. Érintett:
+- `MOCK_OWNER_KEPT_SQL`,
+- a kopár-hős szűrő,
+- a galéria-újratervezés (93c00a4b),
+- a `refreshMock` hátvédje,
+- a kapu-újrapróba.
+
+Élesen mérve 08:47-kor, a queued és held sorok jóváhagyott tervein:
+- 188 elavult bélyegű terv kapott tévesen védelmet, ezek most nem védettek.
+- 304 queued és 181 held terv élő, ezek maradnak védettek.
+- 35 held terv fájlja változott, de a kapu még nem ítélte újra. Átmenetileg védett, az újramérés után nem az.
+- 3 terv élő, de az SQL nem látja. Ezeket a `refreshMock` hátvédje óvja.

@@ -148,7 +148,18 @@ export const STILL_HERO_ARMS: readonly string[] = ["skip:no-photo", "skip:paid",
  * 48 approved plans were re-rendered by the refresh for such marks, their approval went stale and 61 rows went back to
  * the page. Such a plan counts as current; the refresh and the retry paths leave it alone. Alias `a` = mock_artifact.
  */
-export const MOCK_OWNER_KEPT_SQL = sql<boolean>`((a.inputs->'ownerApproval'->>'mtime') is not null
+/**
+ * …only a LIVE approval counts (coordinator 12-03, found by cit36a0a5b8): the stamp stays on a plan after a re-render, stale.
+ * Live = the stamp's file mtime is the plan's current file mtime as the database knows it: inputs.fileMtime (refreshMock
+ * writes it with every re-render since 12-03), else the render gate's verdict mtime (the page shows a plan only with a
+ * verdict on its current file, so a plan untouched since the owner's yes carries his mtime there). A stale-stamped plan is
+ * a plan going back to the owner: every taste rule runs on it as on any other. `t` = the mock_artifact alias.
+ */
+export const ownerApprovalLiveOf = (t: string) => sql<boolean>`((${sql.raw(t)}.inputs->'ownerApproval'->>'mtime') is not null
+  and (${sql.raw(t)}.inputs->'ownerApproval'->>'mtime')::numeric
+    = coalesce(${sql.raw(t)}.inputs->>'fileMtime', ${sql.raw(t)}.inputs->'renderGate'->>'mtime')::numeric)`;
+
+export const MOCK_OWNER_KEPT_SQL = sql<boolean>`(${ownerApprovalLiveOf("a")}
   and not (coalesce(a.inputs, '{}'::jsonb) ? 'deadPhotos'))`;
 
 export const MOCK_CURRENT_GENERATOR_SQL = sql<boolean>`(${MOCK_OWNER_KEPT_SQL} or (a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz

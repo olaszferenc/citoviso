@@ -35,7 +35,7 @@ import { OWNER_ALLOWED_TEMPLATES } from "../engine/templates.js";
 import { sizelessPhotoKey } from "../engine/samePicture.js";
 import { enqueueDispatch } from "../outreach/autoDispatch.js";
 import { DEFAULT_MIN_OWN_PHOTOS, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT, recordUsablePhotos, TOWN_HERO_FALLBACK } from "../outreach/mockPhotoGate.js";
-import { CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, QA_HOLD_PREFIX, QA_WAIT_NOTE, ownerKeeps } from "../outreach/mockQaReview.js";
+import { CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, QA_HOLD_PREFIX, QA_WAIT_NOTE, ownerKeepsLive } from "../outreach/mockQaReview.js";
 import { TOWN_PICK_VERSION } from "../media/townPick.js";
 import { cachedRenderGate, RENDER_GATE_VERSION, type RenderGateResult, type RenderFindingCode } from "../outreach/mockRenderGate.js";
 import { copyHashOf, recordReview, reviewOf, reviewStateOf } from "../outreach/mockVerdictGate.js";
@@ -425,7 +425,7 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
   const plan = await db.selectFrom("mock_artifact").select(["id", "lead_id", "path", "inputs", "generated_at", "status"]).where("id", "=", planId).executeTakeFirst();
   if (!d || !plan) return "nincs";
   // the owner's Mehet stands (mockPhotoGate.MOCK_OWNER_KEPT_SQL): an approved plan is not re-planned for a verdict
-  if (ownerKeeps(plan.inputs)) return "tulaj jóváhagyta — nem tervezzük újra";
+  if (await ownerKeepsLive(plan.inputs, plan.path)) return "tulaj jóváhagyta — nem tervezzük újra";
   const mtime = await mtimeOf(plan.path);
   const gate = mtime == null ? null : cachedRenderGate(plan.inputs, mtime, (plan.inputs as { renderGate?: { stockOk?: boolean } }).renderGate?.stockOk ?? true);
   if (!gate || gate.verdict !== "fail") return "nincs friss bukás";

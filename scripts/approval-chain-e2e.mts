@@ -399,7 +399,7 @@ console.log("⑤ Maps-galéria kapu");
   const approvedGal = await lead("Jóváhagyott Galériás", cc2, { portalPhotos: 8 }, ftid(9));
   const approvedMain = await pagePlan(approvedGal, 8, planAt);
   await row(approvedGal, approvedMain);
-  await db.updateTable("mock_artifact").set({ inputs: sql`inputs || jsonb_build_object('ownerApproval', jsonb_build_object('by', 'e2e', 'at', now()::text, 'mtime', 1))` as never }).where("id", "=", approvedMain).execute();
+  await db.updateTable("mock_artifact").set({ inputs: sql`inputs || jsonb_build_object('ownerApproval', jsonb_build_object('by', 'e2e', 'at', now()::text, 'mtime', (inputs->'renderGate'->>'mtime')::numeric))` as never }).where("id", "=", approvedMain).execute();
   await galleryAnswer(approvedGal, 14, new Date(Date.now() - 3_600_000));
   // the gallery's photos came after a plan the gate's re-tries gave up on
   const exhausted = await lead("Kimerült Galériás", cc2, { portalPhotos: 0 }, ftid(4));
@@ -514,8 +514,9 @@ console.log("⑥ a tulaj Mehet-je áll");
   const main = await plan(kept, { template: "parallax", photos: 8, verdict: "fail", town: true });
   const alt = await plan(kept, { template: "gate-opening", photos: 8, verdict: "pass" });
   await row(kept, main);
-  const approve = async (id: string, extra: Record<string, unknown>) =>
-    db.updateTable("mock_artifact").set({ inputs: sql`inputs || ${JSON.stringify({ ownerApproval: { by: "e2e", at: new Date().toISOString(), mtime: 1 }, ...extra })}::jsonb` as never }).where("id", "=", id).execute();
+  // the owner's yes on the file as it is (its mtime = the gate verdict's), or on an older file (stale: `shift` seconds off)
+  const approve = async (id: string, extra: Record<string, unknown>, shift = 0) =>
+    db.updateTable("mock_artifact").set({ inputs: sql`inputs || ${JSON.stringify(extra)}::jsonb || jsonb_build_object('ownerApproval', jsonb_build_object('by', 'e2e', 'at', now()::text, 'mtime', (inputs->'renderGate'->>'mtime')::numeric - ${shift}))` as never }).where("id", "=", id).execute();
   // taste marks: a weak hero and an old town pick on the main plan, a re-pick mark on the second, an old generator stamp
   await approve(main, { weakOwnHero: true, barrenHero: true, terhatasAt: "2000-01-01" });
   await approve(alt, { townRepickDue: true });
@@ -531,6 +532,14 @@ console.log("⑥ a tulaj Mehet-je áll");
   const dispatchId = (await db.selectFrom("outreach_dispatch").select("id").where("lead_id", "=", kept).executeTakeFirstOrThrow()).id;
   const retry = await retryFailedPlan(dispatchId, main);
   check("a kapu-újrapróba a jóváhagyott tervet nem tervezi újra", /tulaj jóváhagyta/.test(retry), retry);
+  // a STALE stamp (the file changed since the owner's yes — the plan is going back to him): every taste rule runs on it
+  const staleLead = await lead("Elavult Jóváhagyású", cc2, { portalPhotos: 8 });
+  const staleMain = await plan(staleLead, { template: "parallax", photos: 8, verdict: "pass", town: true });
+  await plan(staleLead, { template: "gate-opening", photos: 8, verdict: "pass" });
+  await row(staleLead, staleMain);
+  await approve(staleMain, { weakOwnHero: true }, 600);
+  const f3 = await flags(staleMain);
+  check("elavult jóváhagyás (a fájl azóta változott): nem véd — ízlés-jellel nem aktuális, a településkép frissítendő", !f3.cur && f3.stale, JSON.stringify(f3));
   // a broken picture: the plan is no longer current — the refresh takes it
   await db.updateTable("mock_artifact").set({ inputs: sql`inputs || '{"deadPhotos": ["https://example.invalid/3.jpg"]}'::jsonb` as never }).where("id", "=", main).execute();
   const f2 = await flags(main);

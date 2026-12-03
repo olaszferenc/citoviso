@@ -135,6 +135,12 @@ export function ownerKeeps(inputs: unknown): boolean {
   return ownerApprovalOf(inputs) != null && !(Array.isArray(dead) && dead.length > 0);
 }
 
+/** ownerKeeps, and the approval is LIVE: the stamp's mtime is the file's now (a re-render leaves the stamp stale). */
+export async function ownerKeepsLive(inputs: unknown, relPath: string | null | undefined): Promise<boolean> {
+  if (!ownerKeeps(inputs)) return false;
+  return ownerApprovalOf(inputs)!.mtime === (await mockMtime(relPath));
+}
+
 /** Why the mock may not go out for want of the owner's yes; null when he approved THIS file. */
 export async function ownerApprovalBlock(artifactId: string): Promise<string | null> {
   const a = await db.selectFrom("mock_artifact").select(["path", "inputs"]).where("id", "=", artifactId).executeTakeFirst();

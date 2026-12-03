@@ -11,7 +11,7 @@
 // puts it on the owner's approval page — nothing is sent by a refresh.
 //
 // One function, two callers: this timer step and the manual round script (rerender-terhatas.mts).
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import { chromium } from "playwright-core";
 import { config } from "../config.js";
@@ -28,10 +28,10 @@ import { ownHeroWhy } from "../media/ownHeroFit.js";
 import { ocrStats } from "../media/photoText.js";
 import { appealRank, appealWhy, heroAppeal } from "../media/heroAppeal.js";
 import { stockLibrary } from "../engine/stock.js";
-import { DEFAULT_MIN_OWN_PHOTOS, TOWN_HERO_FALLBACK, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT } from "../outreach/mockPhotoGate.js";
+import { DEFAULT_MIN_OWN_PHOTOS, TOWN_HERO_FALLBACK, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, ownerApprovalLiveOf, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { GALLERY_LATE_SQL } from "../outreach/galleryGate.js";
-import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, OWNER_APPROVAL_KEY, mockFileMtime, ownerApprovalOf, ownerKeeps, qaReviewState } from "../outreach/mockQaReview.js";
+import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, OWNER_APPROVAL_KEY, mockFileMtime, ownerApprovalOf, ownerKeepsLive, qaReviewState } from "../outreach/mockQaReview.js";
 import { planChainPassed, secondPlanOf } from "../outreach/secondPlan.js";
 import { auditPhaseStats, cachedRenderGate, RENDER_GATE_VERSION, renderGateFor, stockOkFor, type RenderGateResult } from "../outreach/mockRenderGate.js";
 import { acquireRenderSlot } from "../outreach/heroShot.js";
@@ -77,10 +77,10 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
   if (!recipe || !stored || !row.path) throw new Error("a mocknak nincs mentett terve vagy fájlja");
   if (!existsSync(row.path)) throw new Error("a mock fájlja hiányzik");
   // THE OWNER'S MEHET STANDS (mockPhotoGate.MOCK_OWNER_KEPT_SQL): an approved plan is re-rendered only for a broken picture.
-  if (ownerKeeps(inputs)) throw new Error("a tulaj jóváhagyta, és nincs törött képe — nem rendereljük újra");
+  if (await ownerKeepsLive(inputs, row.path)) throw new Error("a tulaj jóváhagyta, és nincs törött képe — nem rendereljük újra");
   // …and when a broken picture does re-render it, the page keeps the opening the owner saw while that picture lives:
   // no town re-pick, no opening-bar switch, the same hero first (only a dead hero lets the next candidate in).
-  const approved = ownerApprovalOf(inputs) != null;
+  const approved = ownerApprovalOf(inputs) != null && ownerApprovalOf(inputs)!.mtime === Math.floor(statSync(row.path).mtimeMs / 1000);
   const deadSet = new Set(Array.isArray(inputs.deadPhotos) ? (inputs.deadPhotos as unknown[]).map(String) : []);
   const approvedHero = approved ? ((stored.photos ?? []) as readonly { url?: string }[])[0]?.url : undefined;
   const keepHero = approvedHero && !deadSet.has(approvedHero) ? approvedHero : null;
@@ -209,9 +209,11 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
   const { html, language } = await renderMockMeasured(recipe, siteData, { phase: "mock" });
   const secured = await secureMockPhotos(html, String(row.id), (siteData.photos ?? []).map((p) => p.url), String(row.lead_id));
   await writeFile(row.path, secured.html, "utf8");
+  // the file's mtime as the database knows it: an owner approval stamped on the old file is stale from here (ownerApprovalLiveOf)
+  const fileMtime = Math.floor(statSync(row.path).mtimeMs / 1000);
   await db
     .updateTable("mock_artifact")
-    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark }) } as never)
+    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime }) } as never)
     .where("id", "=", row.id)
     .execute();
   await persistMockLanguage(String(row.id), language);
@@ -475,7 +477,7 @@ export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH
     .where(MOCK_CURRENT_GENERATOR_SQL)
     // the owner's Mehet stands (coordinator 12-03): no plan of an offer the owner approved (ownerApproval on any of its plans)
     .where(sql<boolean>`not exists (select 1 from mock_artifact oa where oa.lead_id = a.lead_id and oa.status <> 'rejected'
-      and (oa.inputs->${OWNER_APPROVAL_KEY}->>'mtime') is not null)`)
+      and ${ownerApprovalLiveOf("oa")})`)
     // …the base hero ALSO when the own photos fell below the opening bar (ownHeroBelowBar — 12-01, Split: such a plan carried
     // no baseHero mark and was never looked at)
     .where(sql<boolean>`(a.inputs->'siteData'->'townPhoto' is not null or a.inputs->>'baseHero' = 'true' or coalesce(a.inputs->'siteData'->>'ownHeroBelowBar', '') = 'true')`)
@@ -1136,7 +1138,7 @@ export const REPLAN_BATCH = 40;
  */
 const GALLERY_REPLAN_SQL = sql<boolean>`(${GALLERY_LATE_SQL} and not exists (
   select 1 from mock_artifact oa where oa.lead_id = d.lead_id and oa.status <> 'rejected'
-    and (oa.inputs->${OWNER_APPROVAL_KEY}->>'mtime') is not null))`;
+    and ${ownerApprovalLiveOf("oa")}))`;
 
 export async function replanUnfitQueue(limit = REPLAN_BATCH): Promise<{ replanned: number; setAside: number; measured: number; released: number }> {
   const rows = await db
