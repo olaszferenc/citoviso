@@ -47,7 +47,7 @@ const dry = process.argv.includes("--dry");
 const backfill = process.argv.includes("--backfill");
 const li = process.argv.indexOf("--limit");
 const LIMIT = li > 0 ? Number(process.argv[li + 1]) : Number(process.env.CONTACT_EVIDENCE_LIMIT ?? 40);
-const SEARCHES = Number(process.env.CONTACT_EVIDENCE_SEARCHES ?? 4);
+const SEARCHES = Number(process.env.CONTACT_EVIDENCE_SEARCHES ?? 8);
 /**
  * After this many looks at the same address without evidence — and once it had its one web search (prod
  * 2026-12-03: 303 of the first 344 hand-backs were never searched, the search verifies ~25%) — the lead is HANDED BACK to the contact
