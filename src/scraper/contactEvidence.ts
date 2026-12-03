@@ -29,7 +29,7 @@
 import { foldWord, lexList, allCountryLexicons } from "../countryLexicon.js";
 import { FREEMAIL, freemailRe } from "./contactLedger.js";
 import { foreignMailboxReason } from "./foreignMailbox.js";
-import { isBotWallUrl, isPortalHost, isPortalMailDomain } from "./qualify.js";
+import { isBotWallUrl, isPortalHost, isPortalMailDomain, ownSiteSightingIsForeign } from "./qualify.js";
 import { haversineKm, placeKey, settlementByKey } from "./settlementGazetteer.js";
 import type { ContactCandidate } from "./types.js";
 
@@ -318,7 +318,7 @@ export function storedEvidence(lead: EvidenceLead, now: Date): ContactEvidence |
   for (const c of lead.contacts ?? []) {
     if (c.kind !== "email" || normEmail(c.value) !== e || !c.accepted) continue;
     // Read off a bot-protection page: never evidence (isBotWallUrl).
-    if (isBotWallUrl(c.sourceUrl) || isBotWallUrl(c.source)) continue;
+    if (isBotWallUrl(c.sourceUrl) || isBotWallUrl(c.source) || ownSiteSightingIsForeign(c)) continue;
     if (c.source === "places") return { email: e, kind: "maps", at };
     // A ledger sighting on the "own site" counts by itself only for an address carrying the lodging's
     // name: the stored website can be a stranger's (chevrolet@molnar.hu was ledgered own_site for

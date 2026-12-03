@@ -30,6 +30,7 @@ import { countryConfigSync, countryOf } from "../country.js";
 import { normalizePhoneIn, type PhoneRules } from "../text/phoneCountry.js";
 import { isTestLeadName } from "./ownerTestPhone.js";
 import { foreignMailboxReason, isReservedTestMailbox } from "../scraper/foreignMailbox.js";
+import { ownSiteSightingIsForeign } from "../scraper/qualify.js";
 import { contradictionHold } from "../scraper/contactEvidence.js";
 
 /** Leads that no longer receive anything — their contacts cannot collide. */
@@ -65,7 +66,8 @@ function contactKeysOf(raw: QualifiedLead, kind: ContactKind): Set<string> {
   const primaries = kind === "email" ? leadEmails(raw) : raw.phone ? [raw.phone] : [];
   const values = [
     ...primaries,
-    ...(raw.contacts ?? []).filter((c) => c.kind === kind && c.accepted).map((c) => c.value),
+    // A sighting read off an aggregator / portal page stored as the website is a stranger's (ownSiteSightingIsForeign).
+    ...(raw.contacts ?? []).filter((c) => c.kind === kind && c.accepted && !ownSiteSightingIsForeign(c)).map((c) => c.value),
   ];
   const rules = kind === "phone" ? rulesOfRaw(raw) : null;
   for (const v of values) {

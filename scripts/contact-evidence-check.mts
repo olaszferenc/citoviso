@@ -55,7 +55,7 @@ import {
   type Searcher,
 } from "../src/scraper/contactEvidence.js";
 import { foreignMailboxReason } from "../src/scraper/foreignMailbox.js";
-import { classifyWebsite, isBotWallUrl } from "../src/scraper/qualify.js";
+import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/scraper/qualify.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
@@ -289,6 +289,20 @@ const ns = "https://nadins.hu/";
 if (await findContactEvidence({ ...nadins, email: "ruttkaivendeghaz@gmail.com", website: ns }, pages({ [ns]: "<h1>Nadins Guesthouse</h1> Székesfehérvár vendégház" }), null, now)) fails.push("az ellentmondó cím névegyezésből igazolt");
 if ((await findContactEvidence({ ...nadins, email: "ruttkaivendeghaz@gmail.com", website: ns }, pages({ [ns]: "<h1>Nadins Guesthouse</h1> Székesfehérvár vendégház ruttkaivendeghaz@gmail.com" }), null, now))?.kind !== "own_site") fails.push("a saját honlapon álló ellentmondó cím nem igazolt");
 
+// 4g. A sighting „read off the own site” whose page is an aggregator's / portal's / a bot wall is a stranger's
+//     (prod 2026-12-03: four guests' gmail addresses off a freecancellations.com/search page on „Tamás Apartmanház”,
+//     98 rows held as twins): never accepted, never evidence, never a twin key — whenever it was written.
+const fc = "https://www.freecancellations.com/search/F2giQ1NcFnYAXFIBVVhYTQ8KVxsyRlRC?lat=46.8505&lng=17.88207&language=en";
+if (!ownSiteSightingIsForeign({ source: "own_site", sourceUrl: fc })) fails.push("az aggregátor-oldalról olvasott cím saját-oldalas kontaktnak számít");
+if (!ownSiteSightingIsForeign({ source: "own_site", sourceUrl: "https://www.booking.com/hotel/hu/tamas.html" })) fails.push("a portál-bejegyzésről olvasott cím saját-oldalas kontaktnak számít");
+if (ownSiteSightingIsForeign({ source: "own_site", sourceUrl: "https://tamasapartmanhaz.hu/kapcsolat" })) fails.push("a valódi saját oldal címe idegennek számít");
+if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem saját-oldalas forrást is idegennek vett");
+{
+  const tamas = { name: "Tamás Apartmanház", city: "Balatonfüred", country: "HU", lat: null, lng: null, email: "tamasapartmanhaz@gmail.com", website: fc,
+    contacts: [{ kind: "email", value: "tamasapartmanhaz@gmail.com", source: "own_site", sourceUrl: fc, accepted: true }] } as unknown as EvidenceLead;
+  if (storedEvidence(tamas, now)) fails.push("az aggregátor-oldalon látott cím tárolt bizonyíték lett");
+}
+
 // 4b. Not looked at = not held.
 if (contactUnproven({ email: "a@gmail.com", evidenceEmail: null, triedEmail: null })) fails.push("a még nem nézett lead kiesik a lapról (12-02: így lett 0 a lap)");
 if (contactUnproven({ email: "uj@gmail.com", evidenceEmail: null, triedEmail: "regi@gmail.com" })) fails.push("a megváltozott, még nem nézett cím kiesik a lapról");
@@ -297,11 +311,15 @@ if (contactUnproven({ email: "a@gmail.com", evidenceEmail: "a@gmail.com", triedE
 
 // 5. Wiring.
 const src = (p: string): string => readFileSync(`${ROOT}${p}`, "utf8");
+for (const [file, re] of [
+  ["src/outreach/sharedContactGate.ts", /c\.accepted && !ownSiteSightingIsForeign\(c\)/],
+  ["src/scraper/enrichContact.ts", /ownSiteSightingIsForeign\(\{ source: "own_site", sourceUrl: l\.website \}\)/],
+] as const) if (!re.test(src(file))) fails.push(`az idegen-oldalas kontakt-szabály nincs bekötve: ${file}`);
 // The two places a wall entered by (the repo's own presence probe and own-site contact reader) skip it.
 const presenceSrc = src("src/scraper/enrichPresence.ts");
 if (!/if \(isBotWallUrl\(r\.finalUrl\)\) continue;/.test(presenceSrc)) fails.push("a honlap-kereső (enrichPresence) a botvédelmi oldalra vivő átirányítást honlapnak veszi");
 const contactSrc = src("src/scraper/enrichContact.ts");
-if (!/const siteEmails = isBotWallUrl\(l\.website\) \? \[\]/.test(contactSrc) || /l\.assessment\?\.emails\?\.find|\(l\.assessment\?\.emails \?\? \[\]\)\.(map|filter)/.test(contactSrc)) fails.push("a saját-oldal kontaktolvasó (enrichContact) botvédelmi oldalról is vesz címet");
+if (!/const siteEmails =\s+isBotWallUrl\(l\.website\) \|\|/.test(contactSrc) || /l\.assessment\?\.emails\?\.find|\(l\.assessment\?\.emails \?\? \[\]\)\.(map|filter)/.test(contactSrc)) fails.push("a saját-oldal kontaktolvasó (enrichContact) botvédelmi oldalról is vesz címet");
 // Classified-ads portals (Njuškalo, Jófogás …) are portals: their address is never a contact (migration 0174).
 const mig = src("migrations/0174_classifieds_portal_domains.sql");
 for (const d of ["njuskalo.hr", "index.hr", "jofogas.hu", "ingatlan.com"]) if (!mig.includes(`"${d}"`)) fails.push(`az apróhirdetési portál (${d}) nincs a portál-listában`);

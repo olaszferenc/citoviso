@@ -3,7 +3,7 @@ import { leadCountryConfig, type CountryConfig } from "../country.js";
 import { isMobileRawIn, type PhoneRules } from "../text/phoneCountry.js";
 import { mergeContacts } from "./contactLedger.js";
 import { isBusinessEmail } from "./enrichWebSearch.js";
-import { isBotWallUrl } from "./qualify.js";
+import { isBotWallUrl, ownSiteSightingIsForeign } from "./qualify.js";
 import type { ContactCandidate, ContactChannel, QualifiedLead, Region } from "./types.js";
 
 // Contact qualification. Our outreach is an automated, clickable-link model, so
@@ -54,7 +54,9 @@ export function enrichContact(leads: QualifiedLead[], region?: Pick<Region, "cou
     // or spam to a stranger. Until now this path was unfiltered.
     // A bot-protection page saved as the website (isBotWallUrl) carries no one's address: nothing is read off it
     // (prod 2026-12-02: block@njuskalo.hr, a perfdrive URL parameter, ledgered as „own_site”).
-    const siteEmails = isBotWallUrl(l.website) ? [] : (l.assessment?.emails ?? []);
+    // Nor does an aggregator's / portal's page saved as the website (ownSiteSightingIsForeign).
+    const siteEmails =
+      isBotWallUrl(l.website) || ownSiteSightingIsForeign({ source: "own_site", sourceUrl: l.website }) ? [] : (l.assessment?.emails ?? []);
     const fromSite = siteEmails.find((e) => isBusinessEmail(e, l.name));
     // A discovery address the own site shows in FULL is a truncated copy (a broken
     // OSM tag, 2026-10-08) — the site's form replaces it.

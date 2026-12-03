@@ -224,6 +224,20 @@ export function isBotWallUrl(url: string | null | undefined): boolean {
   return BOT_WALL_HOSTS.some((h) => host === h || host.endsWith(`.${h}`)) || BOT_WALL_PATH_RE.test(`${u.pathname}${u.search}`);
 }
 
+/**
+ * Is a contact-ledger sighting „read off the own site” really from someone else's page? The stored website
+ * can be an aggregator's search page or a portal entry (Places hands those out as a lodging's „website”) or a
+ * bot wall: every address on it is a stranger's — prod 2026-12-03: four guests' gmail addresses ledgered as
+ * accepted own_site contacts of „Tamás Apartmanház” off a freecancellations.com/search page, 98 dispatch rows
+ * held as „twins”. Such a sighting is never an accepted contact, whenever it was written. Pure.
+ */
+export function ownSiteSightingIsForeign(c: { readonly source?: string | null; readonly sourceUrl?: string | null }): boolean {
+  if (c.source !== "own_site") return false;
+  const url = (c.sourceUrl ?? "").trim();
+  if (!url) return false;
+  return isBotWallUrl(url) || isPortalHost(/^[a-z]+:\/\//i.test(url) ? url : `https://${url}`);
+}
+
 // URL SHORTENERS / redirectors: the host says nothing about whose page it is — the
 // redirect TARGET does. classifyWebsite cannot fetch (it is pure), so callers that
 // can follow redirects do so first (resolveShortLink in requalify-websites.mts);
