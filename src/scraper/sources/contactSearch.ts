@@ -16,7 +16,8 @@ export type ContactSearchEngine = "google" | "yandex";
 export const CONTACT_SEARCH_ENGINES: readonly ContactSearchEngine[] = ["google", "yandex"];
 
 export interface SerpBlock {
-  readonly link: string;
+  /** The result's page off the engine; null when the engine's redirect could not be resolved (the snippet still counts). */
+  readonly link: string | null;
   readonly text: string;
 }
 export type SerpOutcome =
@@ -85,6 +86,30 @@ export async function closeContactSearch(): Promise<void> {
   await p?.then((c) => c.close()).catch(() => {});
 }
 
+/** Google's opaque result redirect (/goto?url=<token>, seen on prod 2026-12-03): the target is only in its 302. */
+export function engineRedirect(href: string): string | null {
+  try {
+    const u = new URL(href);
+    return /(^|\.)google\.[a-z.]+$/i.test(u.hostname) && u.pathname === "/goto" ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** How many opaque redirects one query resolves (each is one more request to the engine). */
+const REDIRECTS_PER_QUERY = 5;
+
+async function resolveRedirect(page: import("playwright-core").Page, href: string): Promise<string | null> {
+  const r = await page.request.get(href, { maxRedirects: 0, timeout: 10_000 }).catch(() => null);
+  const loc = r?.headers().location;
+  if (!loc) return null;
+  try {
+    return externalLink(new URL(loc, href).href);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * One query on one engine. `consentTexts` = the country's consent-button labels (lexicon chainConsentRejectText),
  * clicked when Google shows its consent page first.
@@ -145,10 +170,23 @@ export async function searchContacts(
     .catch(() => null);
   if (!raw) return { kind: "error", why: "az oldal nem olvasható" };
   if (!raw.blocks.length && /captcha|not a robot|unusual traffic|automated|szokatlan forgalm|robot/i.test(raw.body)) return { kind: "blocked", why: "bot-ellenőrzés" };
+  // Google now links every result through an opaque /goto redirect (prod 2026-12-03: all 20 blocks, so every query
+  // read as "0 results"). The snippet text is the evidence and counts on its own; the link is resolved from the
+  // redirect for the first few results (the hit pages the run opens).
   const blocks: SerpBlock[] = [];
+  const seen = new Set<string>();
+  let redirects = 0;
   for (const b of raw.blocks) {
-    const link = b.hrefs.map(externalLink).find((x): x is string => !!x);
-    if (link && b.text.trim()) blocks.push({ link, text: b.text });
+    const text = b.text.trim();
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    let link = b.hrefs.map(externalLink).find((x): x is string => !!x) ?? null;
+    const via = link ? null : b.hrefs.map(engineRedirect).find((x): x is string => !!x);
+    if (via && redirects < REDIRECTS_PER_QUERY) {
+      redirects++;
+      link = await resolveRedirect(page, via);
+    }
+    blocks.push({ link, text: b.text });
   }
   // A real "name town email" query for a real lodging never has zero results: an empty page is no evidence.
   return blocks.length ? { kind: "ok", blocks } : { kind: "error", why: "0 találat (nem bizonyíték)" };

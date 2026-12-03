@@ -197,7 +197,7 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
 // 9 e-mail search from the box's IP
 {
   const { budgetLeft, engineOf } = await import("./contact-search-run.mts");
-  const { externalLink, contactQuery } = await import("../src/scraper/sources/contactSearch.js");
+  const { externalLink, contactQuery, engineRedirect } = await import("../src/scraper/sources/contactSearch.js");
   const { config } = await import("../src/config.js");
   ok(engineOf("HU") === "google" && engineOf("HR") === "google" && engineOf("AT") === null, `9 a kereső az ország szótárából (HU ${engineOf("HU")}, HR ${engineOf("HR")}, AT ${engineOf("AT")})`);
   ok(budgetLeft(150, 0, false) === 150 && budgetLeft(150, 140, false) === 10 && budgetLeft(150, 150, false) === 0 && budgetLeft(150, 3, true) === 0 && budgetLeft(0, 0, false) === 0 && budgetLeft(NaN, 0, false) === 0, "9 napi plafon: elfogy, blokk után aznap 0, hiányzó plafon = 0");
@@ -208,6 +208,10 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
   ok(/kind === "blocked"[\s\S]{0,400}blocked: true[\s\S]{0,200}break;/.test(run), "9 az első blokk leállítja a motort, és a jelölés aznapra lezárja");
   ok(/discoverContact\(/.test(run) && /not \$\{LEAD_HAS_EMAIL_SQL\}`\.execute\(trx\)/.test(run) && /taken\.has\(c\.email\)/.test(run), "9 csak a kapun igazolt, nem közös cím íródik, csak cím nélküli leadre");
   ok(externalLink("https://www.google.com/url?q=https://papoula.hu/&sa=U") === "https://papoula.hu/" && externalLink("https://yandex.com/search/?text=x") === null && externalLink("https://www.booking.com/hotel/hu/x.html") === "https://www.booking.com/hotel/hu/x.html", "9 a találat-link: a kereső saját oldala ki, a /url? burok kibontva");
+  // Google's opaque result redirect (prod 2026-12-03: every block linked through it, every query read as "0 results")
+  ok(engineRedirect("https://www.google.com/goto?url=CAESZg&gsessionid=x") !== null && engineRedirect("https://www.google.com/search?q=x") === null && engineRedirect("https://papoula.hu/goto") === null, "9 a Google /goto átirányítása felismerve");
+  const cs = readFileSync(new URL("../src/scraper/sources/contactSearch.ts", import.meta.url), "utf8");
+  ok(/blocks\.push\(\{ link, text: b\.text \}\)/.test(cs) && !/if \(link && b\.text\.trim\(\)\) blocks\.push/.test(cs) && /resolveRedirect\(page, via\)/.test(cs), "9 a link nélküli találat szövege is számít, a /goto linket a 302-ből oldja fel");
   ok(contactQuery('Papoula "Vendégház"', "Tihany", "email") === '"Papoula Vendégház" Tihany email', `9 a lekérdezés: ${contactQuery('Papoula "Vendégház"', "Tihany", "email")}`);
   // a snippet address: the lodging-named free mailbox passes by itself; a stranger's address on a hit page does not
   const lead = base({ name: "Veronika Vendégház", city: "Egerszalók" });

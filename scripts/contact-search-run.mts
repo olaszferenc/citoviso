@@ -157,8 +157,8 @@ async function main(): Promise<void> {
           if (!dry) await sql`update lead set raw = jsonb_set(raw, '{contactSearchTried}', ${JSON.stringify({ at, engine, error: out.why })}::jsonb) where id = ${row.id}`.execute(db);
         } else {
           const extra: DiscoverCandidate[] = [];
-          for (const b of out.blocks) for (const e of emailsOnPage(b.text)) extra.push({ email: e, seenIn: `search:${engine}`, url: b.link });
-          const hits = out.blocks.slice(0, HIT_PAGES).map((b) => ({ url: b.link }));
+          for (const b of out.blocks) for (const e of emailsOnPage(b.text)) extra.push({ email: e, seenIn: `search:${engine}`, ...(b.link ? { url: b.link } : {}) });
+          const hits = out.blocks.flatMap((b) => (b.link ? [{ url: b.link }] : [])).slice(0, HIT_PAGES);
           const res = await discoverContact({ ...lead, email: null, listings: [...hits, ...(lead.listings ?? [])] }, fetchPage, directorySites, new Date(), new Set(), extra).catch(
             (e: Error) => (console.error(`hiba ${row.id.slice(0, 8)}: ${e.message}`), null),
           );
