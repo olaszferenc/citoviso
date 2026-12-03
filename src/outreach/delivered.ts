@@ -24,6 +24,8 @@ import { sql, type RawBuilder } from "kysely";
 export const UNDELIVERED_NOTE_PREFIX = "VISSZAPATTANT";
 /** The note of a row re-queued because its letter did not arrive (bounceResend.ts → requeueResend reason „nem kézbesült: …”). */
 export const UNDELIVERED_RESEND_NOTE_PREFIX = "ÚJRAKÜLDÉS (nem kézbesült";
+/** ADR-XXXX: a letter refused for our provider's IP, waiting for its daily retry (= bounceResend.ts LISTING_WAIT_PREFIX). */
+export const UNDELIVERED_LISTING_NOTE_PREFIX = "VÁR (IP-tiltólista)";
 
 type DispatchStatus = "queued" | "sending" | "sent" | "held" | "skipped" | "cancelled";
 
@@ -32,7 +34,7 @@ export function dispatchOutcome(status: DispatchStatus | string, note: string | 
   const n = note ?? "";
   if (n.startsWith(UNDELIVERED_NOTE_PREFIX)) return "undelivered";
   if (status === "sent") return "delivered";
-  if (n.startsWith(UNDELIVERED_RESEND_NOTE_PREFIX)) return "undelivered";
+  if (n.startsWith(UNDELIVERED_RESEND_NOTE_PREFIX) || n.startsWith(UNDELIVERED_LISTING_NOTE_PREFIX)) return "undelivered";
   return "open";
 }
 

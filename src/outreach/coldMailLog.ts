@@ -24,6 +24,8 @@ import { db } from "../db/client.js";
 import type { Database } from "../db/schema.js";
 import { recipientKey } from "../email/address.js";
 
+/** The bounce_status mark of a DSN that refused our provider's outbound IP from a blocklist (not the address's fault). */
+export const LISTING_STATUS_PREFIX = "listing";
 /** The window of the one-letter rule: a rolling day. */
 export const COLD_DAY_MS = 24 * 3600_000;
 /** A DSN without the original's Message-ID answers a letter sent at most this long before it arrived. */
@@ -41,6 +43,8 @@ export interface ColdLetter {
   readonly resend: boolean;
   readonly sentAt: Date;
   readonly bouncedAt: Date | null;
+  /** The DSN's status; `listing …` = the receiving server refused our provider's IP (bounceResend.LISTING_STATUS_PREFIX). */
+  readonly bounceStatus?: string | null;
 }
 
 /** Pure: why one more cold letter to this lead / address must not leave now, or null. */
@@ -60,7 +64,10 @@ export function dayGuardReason(letters: readonly ColdLetter[], leadId: string, a
 /** Pure: the lead already had its one resend (a resend row, or two letters at all) — the next failure is final. */
 export function oneResendUsed(letters: readonly ColdLetter[], leadId: string): boolean {
   const own = letters.filter((l) => l.leadId === leadId);
-  return own.some((l) => l.resend) || own.length >= 2;
+  // ADR-XXXX (coordinator 12-03): a letter the receiving server refused for our provider's IP (a blocklist) never reached the
+  // address and says nothing of it — the daily retry of such a letter spends no resend.
+  const real = own.filter((l) => !l.bounceStatus?.startsWith(LISTING_STATUS_PREFIX));
+  return real.some((l) => l.resend) || real.length >= 2;
 }
 
 export type BounceMatch =
@@ -97,7 +104,7 @@ export function normalizeMessageId(id: string | null | undefined): string | null
   return s.includes("@") ? s : null;
 }
 
-type Row = { id: string; lead_id: string; prospect_id: string; address_key: string; message_id: string | null; resend: boolean; sent_at: Date | string; bounced_at: Date | string | null };
+type Row = { id: string; lead_id: string; prospect_id: string; address_key: string; message_id: string | null; resend: boolean; sent_at: Date | string; bounced_at: Date | string | null; bounce_status?: string | null };
 // kysely reads a ColumnType column as its select type (Date); the rows are mapped through this one shape.
 const toLetter = (r: Row | { sent_at: unknown; bounced_at: unknown; [k: string]: unknown }): ColdLetter => fromRow(r as Row);
 const fromRow = (r: Row): ColdLetter => ({
@@ -109,8 +116,9 @@ const fromRow = (r: Row): ColdLetter => ({
   resend: r.resend,
   sentAt: new Date(r.sent_at),
   bouncedAt: r.bounced_at ? new Date(r.bounced_at) : null,
+  bounceStatus: r.bounce_status ?? null,
 });
-const COLS = ["id", "lead_id", "prospect_id", "address_key", "message_id", "resend", "sent_at", "bounced_at"] as const;
+const COLS = ["id", "lead_id", "prospect_id", "address_key", "message_id", "resend", "sent_at", "bounced_at", "bounce_status"] as const;
 
 /** Every logged letter of the lead, plus every letter to the address within the day window. */
 export async function coldLettersFor(leadId: string, addressKey: string, q: Kysely<Database> | Transaction<Database> = db): Promise<ColdLetter[]> {

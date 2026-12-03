@@ -15,14 +15,24 @@ import { isValidEmail, leadEmails, stripEmailLabel } from "../email/leadEmails.j
 import { typoFixedAddress } from "../email/typoDomain.js";
 import { RESEND_NOTE_PREFIX, requeueResend } from "./autoDispatch.js";
 import type { Bounce } from "../replies/bounce.js";
-import { bounceLetter, bouncedAddressesOf, leadResendUsed, lettersForBounce, markLetterBounced, type BounceMatch } from "./coldMailLog.js";
+import { LISTING_STATUS_PREFIX, bounceLetter, bouncedAddressesOf, leadResendUsed, lettersForBounce, markLetterBounced, type BounceMatch } from "./coldMailLog.js";
 
 export const BOUNCE_NOTE_PREFIX = "VISSZAPATTANT";
 /**
  * The bounce rule this server applies, echoed to the replies collector on every ingest reply:
  * 2 = a sender-side spam rejection is told apart from the address's failure (applySenderBlocks).
  */
-export const BOUNCE_RULE = 2;
+export const BOUNCE_RULE = 3;
+/**
+ * 3 = ADR-XXXX (coordinator 12-03): the collector re-reads 14 days ONCE (the 11-30/12-01 DSNs read before the letter log
+ * existed — 54 leads of the 11-30 eXpurgate window still counted as sent); a refusal of our provider's IP (listing) waits and
+ * is retried daily (LISTING_WAIT_PREFIX); a sender-side refusal handled later than LATE_BLOCK_MS goes to the owner's page.
+ */
+export const LISTING_WAIT_PREFIX = "VÁR (IP-tiltólista)"; // = delivered.ts UNDELIVERED_LISTING_NOTE_PREFIX
+/** A sender-side refusal read this long after it arrived is no fresh lane event: the lead's resend goes to the owner's page. */
+export const LATE_BLOCK_MS = 24 * 3600_000;
+/** A listing-refused letter is retried this long after the refusal (coordinator 12-03: once a day). */
+export const LISTING_RETRY_MS = 24 * 3600_000;
 export { isSenderBlock, parseBounce, senderBlockKind, type Bounce } from "../replies/bounce.js";
 
 /** The lead's usable address other than the failed one: the label cut off, else another of its addresses. */
@@ -122,7 +132,7 @@ async function coldLettersSince(since: Date): Promise<number> {
     .selectFrom("outreach_dispatch")
     .select((eb) => eb.fn.countAll<string>().as("n"))
     .where("last_attempt_at", ">=", since)
-    .where((eb) => eb.or([eb("status", "=", "sent"), eb("note", "like", `${RESEND_NOTE_PREFIX} (nem kézbesült%`), eb("note", "like", `${BOUNCE_NOTE_PREFIX} (%`)]))
+    .where((eb) => eb.or([eb("status", "=", "sent"), eb("note", "like", `${RESEND_NOTE_PREFIX} (nem kézbesült%`), eb("note", "like", `${BOUNCE_NOTE_PREFIX} (%`), eb("note", "like", `${LISTING_WAIT_PREFIX} (%`)]))
     .executeTakeFirstOrThrow();
   return Number(r.n);
 }
@@ -153,8 +163,8 @@ export async function applySenderBlocks(blocks: readonly Bounce[], now: Date = n
   for (const b of blocks) {
     const key = recipientKey(b.address);
     if (!key) continue;
-    // 2026-12-01: the DSN answers ITS OWN letter (coldMailLog.bounceLetter), once.
-    const letter = await claimBouncedLetter(b);
+    // 2026-12-01: the DSN answers ITS OWN letter (coldMailLog.bounceLetter), once. A listing is marked as such: it spends no resend.
+    const letter = await claimBouncedLetter(b, b.blockKind === "listing" ? `${LISTING_STATUS_PREFIX} ${b.status}` : b.status);
     if (!letter) {
       refused++;
       continue;
@@ -162,10 +172,17 @@ export async function applySenderBlocks(blocks: readonly Bounce[], now: Date = n
     if (done.has(letter.leadId)) continue;
     done.add(letter.leadId);
     const why = b.blockKind === "listing" ? `a címzett szervere feketelistán látja a küldő IP-t (${b.status})` : `a küldő szolgáltató spamnek minősítette (${b.status})`;
+    const late = now.getTime() - b.at.getTime() > LATE_BLOCK_MS;
     // ONE resend per lead: when it was already used, the letter is taken back for good (held), not re-queued.
+    // ADR-XXXX: a listing waits and is retried daily (releaseListingWaits); a spam verdict read late goes to the owner's page
+    // as a fresh offer (autoDispatch.releaseResendDecisionHolds: the „TARTVA: újraküldés” hold, its exclusions, his Mehet).
     const r = (await leadResendUsed(letter.leadId))
       ? await requeueResend(letter.leadId, "gép", why, { holdNote: finalHoldNote(why, b.address) })
-      : await requeueResend(letter.leadId, "gép", `nem kézbesült: ${why}; ${b.address}`);
+      : b.blockKind === "listing"
+        ? await requeueResend(letter.leadId, "gép", why, { holdNote: listingWaitNote(why, b.address, b.at) })
+        : late
+          ? await requeueResend(letter.leadId, "gép", why, { holdNote: `TARTVA: újraküldés (${why}; ${b.address}; ${b.at.toISOString().slice(0, 16)}, késve feldolgozva) — a tulaj lapján, friss ajánlatként` })
+          : await requeueResend(letter.leadId, "gép", `nem kézbesült: ${why}; ${b.address}`);
     if (r.ok) requeued++;
     else refused++;
   }
@@ -335,11 +352,39 @@ export function finalHoldNote(why: string, address: string): string {
  * bounce already handled, or the lead was written to since (an old address's failure says nothing about a
  * later letter that may well have arrived).
  */
-async function claimBouncedLetter(b: Bounce): Promise<Extract<BounceMatch, { kind: "letter" }>["letter"] | null> {
+async function claimBouncedLetter(b: Bounce, status: string = b.status): Promise<Extract<BounceMatch, { kind: "letter" }>["letter"] | null> {
   const m = bounceLetter(await lettersForBounce(b), b);
   if (m.kind !== "letter") {
     if (m.kind === "superseded") console.log(`[bounce-resend] ${b.address} (${b.status}): a leadnek azóta későbbi levele ment — ez a DSN nem érinti`); // i18n-exempt: operátori napló
     return null;
   }
-  return (await markLetterBounced(m.letter.id, b.at, b.status)) ? m.letter : null;
+  return (await markLetterBounced(m.letter.id, b.at, status)) ? m.letter : null;
+}
+
+/** ADR-XXXX: the held note of a letter our provider's IP was refused for; the ISO time is when the retry clock started. */
+export function listingWaitNote(why: string, address: string, at: Date): string {
+  return `${LISTING_WAIT_PREFIX} (${why}; ${address}) — nem kézbesült, nem számít kiküldöttnek; naponta egyszer újrapróbáljuk · ${at.toISOString()}`;
+}
+
+/**
+ * ADR-XXXX (coordinator 12-03: „a mailcore-domainekre menő levél a mai bukás után várjon, és naponta egyszer próbáljon”):
+ * a letter held for a listing goes back on the send queue LISTING_RETRY_MS after the refusal, as the lead's resend
+ * (RESEND_NOTE_PREFIX — the owner's yes already covers it); a listing never spends the one resend (coldMailLog.oneResendUsed).
+ */
+export async function releaseListingWaits(now: Date = new Date()): Promise<number> {
+  const rows = await db.selectFrom("outreach_dispatch").select(["id", "note"]).where("status", "=", "held").where("note", "like", `${LISTING_WAIT_PREFIX}%`).execute();
+  let n = 0;
+  for (const r of rows) {
+    const at = Date.parse((r.note ?? "").split(" · ").pop() ?? "");
+    if (!Number.isFinite(at) || now.getTime() - at < LISTING_RETRY_MS) continue;
+    const u = await db
+      .updateTable("outreach_dispatch")
+      .set({ status: "queued", attempts: 0, note: `${RESEND_NOTE_PREFIX} (nem kézbesült: IP-tiltólista utáni napi újrapróba; ${new Date(at).toISOString().slice(0, 16)})` })
+      .where("id", "=", r.id)
+      .where("status", "=", "held")
+      .where("note", "=", r.note)
+      .executeTakeFirst();
+    n += Number(u.numUpdatedRows ?? 0);
+  }
+  return n;
 }

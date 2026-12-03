@@ -34,8 +34,9 @@ import { MOCK_OWNER_APPROVED_SQL, QA_WAIT_NOTE, ownerApprovalBlock, qaBlockReaso
 import { dailyCapFor, outreachWindowBlocksIn } from "./countryOutreach.js";
 import { planChainPassed, secondPlanBlock, secondPlanOf } from "./secondPlan.js";
 import { emailLabelSuspect, leadEmails, outreachPrefill } from "../email/leadEmails.js";
+import { ownSiteSightingIsForeign } from "../scraper/qualify.js";
 import { ownCopySuspect } from "./ownCopyViews.js";
-import { typoFixIfUndeliverable } from "../email/typoDomain.js";
+import { typoVerdict } from "../email/typoDomain.js";
 import { contactedLeads, emailHoldsFor, sharedContactBlocks, twinAlreadyContacted } from "./sharedContactGate.js";
 import { contactUnproven, contradictionHold } from "../scraper/contactEvidence.js";
 import { isReservedTestMailbox } from "../scraper/foreignMailbox.js";
@@ -763,7 +764,13 @@ async function dispatchOne(
   // (repairLabelledEmails) fixes what it can; whatever still reads like one is not mailed.
   // A listed provider typo (typoDomain.ts: gmai.com, gnail.com … — squatters that accept mail) is fixed BEFORE the
   // letter goes; the repair step stores it, this is the last moment (coordinator 11-30).
-  const typoFixed = await typoFixIfUndeliverable(rcpt.contactEmail);
+  // ADR-XXXX (coordinator 12-03): a listed typo domain (gmail.hu …) never gets the letter; its corrected pair only when another
+  // source of the lead names it — else the row is held.
+  const typo = typoVerdict(rcpt.contactEmail, await knownEmailsOf(leadId));
+  if (typo?.kind === "hold") {
+    return { status: "held", note: `${TYPO_HOLD_PREFIX} (${typo.domain}): a javított címet (${typo.to}) a lead más forrása nem igazolja — elírt címre nem küldünk` };
+  }
+  const typoFixed = typo?.kind === "fix" ? typo.to : null;
   if (typoFixed) {
     await db.updateTable("lead").set({ raw: sql`coalesce(raw, '{}'::jsonb) || ${JSON.stringify({ email: typoFixed })}::jsonb` }).where("id", "=", leadId).where(sql<boolean>`lower(raw->>'email') = lower(${rcpt.contactEmail ?? ""})`).execute();
     await db.updateTable("prospect").set({ contact_email: typoFixed }).where("lead_id", "=", leadId).where("email_sent_at", "is", null).where(sql<boolean>`lower(contact_email) = lower(${rcpt.contactEmail ?? ""})`).execute();
@@ -1121,6 +1128,23 @@ export async function releaseResendDecisionHolds(): Promise<{ released: number; 
     else released++;
   }
   return { released, excluded };
+}
+
+/** ADR-XXXX: the held note of a letter to a listed misspelt provider domain with no corroborated correction. */
+export const TYPO_HOLD_PREFIX = "elírt e-mail-domain";
+
+/**
+ * Every address the lead is known by — its e-mails and the ACCEPTED ledger entries (a sighting on a portal or
+ * aggregator page is no evidence: qualify.ownSiteSightingIsForeign) — the evidence a corrected typo needs (typoVerdict).
+ */
+export async function knownEmailsOf(leadId: string): Promise<string[]> {
+  const l = await db.selectFrom("lead").select("raw").where("id", "=", leadId).executeTakeFirst();
+  const raw = (typeof l?.raw === "string" ? JSON.parse(l.raw) : l?.raw) as QualifiedLead | undefined;
+  if (!raw) return [];
+  const contacts = ((raw as { contacts?: { kind?: string; value?: string; accepted?: boolean; source?: string | null; sourceUrl?: string | null }[] }).contacts ?? [])
+    .filter((c) => c.kind === "email" && c.accepted && typeof c.value === "string" && !ownSiteSightingIsForeign(c))
+    .map((c) => c.value!);
+  return [...leadEmails(raw), ...contacts];
 }
 
 /** The twin hold's note (alreadyContacted → twinAlreadyContacted). */

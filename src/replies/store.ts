@@ -26,6 +26,8 @@ import { countryConfig, countryConfigSync, countryOf, countryOfLead } from "../c
 import { T, langForLead } from "../i18n/mail.js";
 import { loadPack } from "../i18n/packs.js";
 import { leadEmails } from "../email/leadEmails.js";
+import { FREEMAIL } from "../scraper/contactLedger.js";
+import { isPortalHost } from "../scraper/qualify.js";
 import { settleReplySends } from "./answer.js";
 import { countryOfLeads } from "../country.js";
 import { loadTranslations, needsTranslation, translationOf, type StoredTranslation, type TranslationPart } from "./translation.js";
@@ -62,6 +64,8 @@ export interface IncomingReply {
   readonly mailbox?: string | null;
   /** 0168: true when that mailbox is the cold lane's (ADR-0459) — an answer there is an outreach answer. */
   readonly coldLane?: boolean;
+  /** ADR-XXXX: the Message-IDs the reply names (In-Reply-To, References) — our cold letter's id when it answers one. */
+  readonly refs?: readonly string[] | null;
 }
 
 /** One sent-to contact: who we reached, from which lead, since when. */
@@ -76,16 +80,19 @@ export interface SentContact {
   readonly phoneRules?: PhoneRules | null;
   /** 0168: set on a platform contact — the tenant we mailed (its system mails are „ours” for the reply). */
   readonly tenantId?: string | null;
+  /** ADR-XXXX: the business's own mail domains (its non-freemail addresses, its own website) — a colleague's address there is the lead's. */
+  readonly domains?: readonly string[];
 }
 
 export const AUTO_ANSWERER = "postafiók";
 
 /**
  * The reply rule the ingest applies (0168): 2 = platform contacts match and the mailbox / context are
- * stored. The collector re-reads every folder 35 days back ONCE it sees a server at this rule — an older
+ * stored; 3 = ADR-XXXX: a reply naming one of our cold letters' Message-ID, or written from one of the lead's own
+ * domains, is that lead's (the collector posts the refs, and re-reads 35 days once). The collector re-reads every folder 35 days back ONCE it sees a server at this rule — an older
  * server would drop the platform replies and the marks would have moved past them.
  */
-export const REPLY_RULE = 2;
+export const REPLY_RULE = 3;
 
 const MAX_BODY = 8000;
 const MAX_OURS = 2000;
@@ -164,6 +171,7 @@ export async function loadSentContacts(): Promise<SentContact[]> {
       phone: raw.phone ? normalizePhoneIn(raw.phone, phoneRules) : null,
       emails: [...emails],
       phoneRules,
+      domains: businessDomains([...emails], (raw as { website?: unknown }).website),
     };
   });
 }
@@ -217,9 +225,11 @@ export async function loadPlatformContacts(): Promise<SentContact[]> {
  * answering the cold letter of weeks ago). No outreach match → the platform match, if any.
  */
 export function classifyReply(
-  r: Pick<IncomingReply, "channel" | "from" | "receivedAt" | "coldLane" | "ours">,
+  r: Pick<IncomingReply, "channel" | "from" | "receivedAt" | "coldLane" | "ours" | "refs">,
   outreach: readonly SentContact[],
   platform: readonly SentContact[],
+  /** ADR-XXXX: our cold letters' Message-IDs (normalizeRef) → their lead, for the refs this batch names. */
+  byRef?: ReadonlyMap<string, string>,
 ): { contact: SentContact; context: "outreach" | "platform" } | null {
   const by = (from: string): { contact: SentContact; context: "outreach" | "platform" } | null => {
     const q = { channel: r.channel, from, receivedAt: r.receivedAt };
@@ -239,7 +249,52 @@ export function classifyReply(
     const hit = by(to);
     if (hit) return hit;
   }
+  // ADR-XXXX (12-03, a HR reply from @perisic.com to our letter to pension-perisic.de, no In-Reply-To in reach of the Sent
+  // folder, dropped as „not a lead”): the Message-ID the reply names is one of our cold letters → that letter's lead;
+  // else the sender's domain is one of a contacted lead's OWN domains (never a freemail one) → that lead.
+  const at = new Date(r.receivedAt).getTime();
+  const reached = (c: SentContact) => c.firstSentAt.getTime() <= at;
+  const latest = (cs: readonly SentContact[]) => cs.filter(reached).sort((x, y) => y.firstSentAt.getTime() - x.firstSentAt.getTime())[0] ?? null;
+  for (const id of r.refs ?? []) {
+    const lead = byRef?.get(normalizeRef(id));
+    const c = lead ? latest(outreach.filter((x) => x.leadId === lead)) : null;
+    if (c) return { contact: c, context: "outreach" };
+  }
+  const dom = mailDomain(r.from);
+  if (dom && !FREEMAIL.test(`@${dom}`)) {
+    const c = latest(outreach.filter((x) => x.domains?.includes(dom)));
+    if (c) return { contact: c, context: "outreach" };
+  }
   return null;
+}
+
+/** A Message-ID as the log compares it (coldMailLog.normalizeMessageId). */
+export function normalizeRef(id: string): string {
+  return id.trim().toLowerCase().replace(/^<|>$/g, "");
+}
+
+function mailDomain(addr: string): string | null {
+  const a = emailKey(addr);
+  const d = a.split("@")[1];
+  return d ? d.replace(/^www\./, "") : null;
+}
+
+/** The business's own mail domains: its non-freemail addresses' domains and its own website's host (never a portal's). */
+export function businessDomains(emails: readonly string[], website: unknown): string[] {
+  const out = new Set<string>();
+  for (const e of emails) {
+    const d = mailDomain(e);
+    if (d && !FREEMAIL.test(`@${d}`)) out.add(d);
+  }
+  if (typeof website === "string" && website.trim() && !isPortalHost(website)) {
+    try {
+      const h = new URL(/^https?:\/\//i.test(website) ? website : `https://${website}`).hostname.toLowerCase().replace(/^www\./, "");
+      if (h && !FREEMAIL.test(`@${h}`)) out.add(h);
+    } catch {
+      /* not a URL */
+    }
+  }
+  return [...out];
 }
 
 /** The latest system mail we sent this tenant at this address before the reply — „ours” when the collector found none. */
@@ -282,6 +337,17 @@ export async function ingestReplies(items: readonly IncomingReply[], checked?: r
   const contacts = items.length ? await loadSentContacts() : [];
   // Loaded once, and only when an e-mail is in the batch (SMS / messenger never match a platform address).
   const platform = items.some((i) => i.channel === "email") ? await loadPlatformContacts() : [];
+  // ADR-XXXX: the Message-IDs the batch's replies name, looked up once among our cold letters.
+  const refs = [...new Set(items.flatMap((i) => (Array.isArray(i.refs) ? i.refs : [])).filter((x): x is string => typeof x === "string").map(normalizeRef).filter((x) => x.includes("@")))];
+  const byRef = new Map<string, string>();
+  if (refs.length) {
+    const rows = await db
+      .selectFrom("cold_mail_log")
+      .select(["lead_id", sql<string>`lower(trim(both '<>' from message_id))`.as("mid")])
+      .where(sql<boolean>`lower(trim(both '<>' from message_id)) in (${sql.join(refs.slice(0, 2000))})`)
+      .execute();
+    for (const x of rows) byRef.set(x.mid, x.lead_id);
+  }
   const accepted: string[] = [];
   let dropped = 0;
   for (const r of items) {
@@ -292,7 +358,7 @@ export async function ingestReplies(items: readonly IncomingReply[], checked?: r
       dropped++;
       continue;
     }
-    const hit = classifyReply(r, contacts, platform);
+    const hit = classifyReply(r, contacts, platform, byRef);
     const c = hit?.contact ?? null;
     if (!c && (r.channel === "viber" || r.channel === "whatsapp")) {
       // A messenger chat is only ever read for a number we sent to — no partner thread here.

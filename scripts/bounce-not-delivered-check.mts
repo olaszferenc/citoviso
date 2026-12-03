@@ -57,7 +57,7 @@ console.log("② minden végleges visszapattanás visszaveszi a levelet");
   // the address's letter of the last BOUNCE_MATCH_MS — and one DSN counts once (cold-once-check ③).
   const cl = rd("../src/outreach/coldMailLog.ts");
   check("a DSN csak az utóbbi órák levelére illeszt (14 napos újraolvasás nem vesz vissza régi, kézbesült levelet)",
-    (br.match(/await claimBouncedLetter\(b\)/g) ?? []).length === 2 && /b\.at\.getTime\(\) - l\.sentAt\.getTime\(\) <= BOUNCE_MATCH_MS/.test(cl) && /if \(hit\.bouncedAt\) return \{ kind: "already"/.test(cl));
+    (br.match(/await claimBouncedLetter\(b[,)]/g) ?? []).length === 2 && /b\.at\.getTime\(\) - l\.sentAt\.getTime\(\) <= BOUNCE_MATCH_MS/.test(cl) && /if \(hit\.bouncedAt\) return \{ kind: "already"/.test(cl));
 }
 
 console.log("③ feladó-tiltás: leállás + riasztás + vissza a sorba");

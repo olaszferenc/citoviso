@@ -83,21 +83,23 @@ export async function repairLabelledEmails(): Promise<LabelRepair> {
     .where(sql<boolean>`lower(split_part(raw->>'email', '@', 2)) = any(${typoDomains})`)
     .execute();
   let typoFixed = 0;
+  // ADR-XXXX: only a correction another source of the lead names (knownEmailsOf) — never a guess.
+  const { knownEmailsOf } = await import("../outreach/autoDispatch.js");
   for (const l of typoLeads) {
     const email = (l.raw as { email?: unknown } | null)?.email;
-    const fixed = typeof email === "string" ? await typoFixIfUndeliverable(email) : null;
+    const fixed = typeof email === "string" ? await typoFixIfUndeliverable(email, await knownEmailsOf(l.id)) : null;
     if (!fixed) continue;
     await db.updateTable("lead").set({ raw: sql`coalesce(raw, '{}'::jsonb) || ${JSON.stringify({ email: fixed })}::jsonb` }).where("id", "=", l.id).execute();
     typoFixed++;
   }
   const typoProspects = await db
     .selectFrom("prospect")
-    .select(["id", "contact_email"])
+    .select(["id", "contact_email", "lead_id"])
     .where("email_sent_at", "is", null)
     .where(sql<boolean>`lower(split_part(contact_email, '@', 2)) = any(${typoDomains})`)
     .execute();
   for (const p of typoProspects) {
-    const fixed = await typoFixIfUndeliverable(p.contact_email);
+    const fixed = await typoFixIfUndeliverable(p.contact_email, await knownEmailsOf(p.lead_id));
     if (!fixed) continue;
     await db.updateTable("prospect").set({ contact_email: fixed }).where("id", "=", p.id).execute();
     typoFixed++;

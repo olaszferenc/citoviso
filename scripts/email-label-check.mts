@@ -14,7 +14,7 @@ import { markOwnViewLinks } from "../src/console/prospectPath.js";
 import { OWN_COPY_MARKED_FROM, ownCopySuspect } from "../src/outreach/ownCopyViews.js";
 import { parseBounce } from "../src/replies/bounce.js";
 import { correctedAddress } from "../src/outreach/bounceResend.js";
-import { TYPO_DOMAINS, typoFixedAddress, typoFixIfUndeliverable } from "../src/email/typoDomain.js";
+import { TYPO_DOMAINS, typoFixedAddress, typoFixIfUndeliverable, typoVerdict } from "../src/email/typoDomain.js";
 
 let failures = 0;
 const check = (label: string, pass: boolean, detail?: unknown): void => {
@@ -66,17 +66,19 @@ console.log("①b nem kézbesült levél → ugyanaz a megkeresés a javított c
   check("valódi magyar szolgáltató érintetlen (freemail.hu, citromail.hu)", typoFixedAddress("peronpanzio@freemail.hu") === null && typoFixedAddress("x@citromail.hu") === null && correctedAddress("peronpanzio@freemail.hu", { email: "peronpanzio@freemail.hu" }) === null);
   check("hotmial.com → hotmail.com, gmial.com → gmail.com", typoFixedAddress("a@hotmial.com") === "a@hotmail.com" && typoFixedAddress("b@GMIAL.com") === "b@gmail.com");
   {
-    // THE ONE LIST (coordinator 11-30): squatters / mail-less typos fixed before the letter, gmail.hu only after a bounce.
-    for (const d of ["gmai.com", "gnail.com", "gmial.com", "hotmial.com"]) {
-      check(`${d}: küldés ELŐTT javul (DNS nélkül)`, TYPO_DOMAINS[d]?.beforeSend === true && (await typoFixIfUndeliverable(`x@${d}`)) === `x@${TYPO_DOMAINS[d]!.to}`);
+    // ADR-XXXX (coordinator 12-03): a listed typo never gets the letter; the corrected pair only with evidence of the lead.
+    for (const d of ["gmail.hu", "gmai.com", "gnail.com", "gmial.com", "hotmial.com", "gmail.co", "freemial.hu"]) {
+      const to = `x@${TYPO_DOMAINS[d]!.to}`;
+      check(`${d}: igazolás nélkül tartás, a lead másik címe igazolja → javított pár`,
+        typoVerdict(`x@${d}`, [`x@${d}`])?.kind === "hold" && typoVerdict(`x@${d}`, [`x@${d}`, to.toUpperCase()])?.kind === "fix"
+          && (await typoFixIfUndeliverable(`x@${d}`)) === null && (await typoFixIfUndeliverable(`x@${d}`, [to])) === to);
     }
-    check("gmail.hu: a visszapattanás-ágon marad (nem előre)", TYPO_DOMAINS["gmail.hu"]?.beforeSend === false);
-    check("a lista csak elírásokat tart: minden cél gmail.com / hotmail.com, valódi szolgáltató nincs benne",
-      Object.values(TYPO_DOMAINS).every((v) => v.to === "gmail.com" || v.to === "hotmail.com") && !["freemail.hu", "citromail.hu", "gmail.com", "hotmail.com", "outlook.com", "yahoo.com", "t-online.hu"].some((d) => d in TYPO_DOMAINS));
+    check("a lista csak elírásokat tart: minden cél gmail.com / hotmail.com / freemail.hu, valódi szolgáltató nincs benne",
+      Object.values(TYPO_DOMAINS).every((v) => ["gmail.com", "hotmail.com", "freemail.hu"].includes(v.to)) && !["freemail.hu", "citromail.hu", "gmail.com", "hotmail.com", "outlook.com", "yahoo.com", "t-online.hu"].some((d) => d in TYPO_DOMAINS));
     const rep2 = readFileSync(new URL("../src/scraper/emailLabelRepair.ts", import.meta.url), "utf8");
     const ad2 = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
-    check("bekötés: a tárolt elírást a karbantartás, a küldendőt a kiküldő javítja (typoFixIfUndeliverable)",
-      (rep2.match(/await typoFixIfUndeliverable\(/g) ?? []).length === 2 && /const typoFixed = await typoFixIfUndeliverable\(rcpt\.contactEmail\)/.test(ad2));
+    check("bekötés: a tárolt elírást a karbantartás (igazolással), a küldendőt a kiküldő ítéli meg (typoVerdict → tartás)",
+      (rep2.match(/await typoFixIfUndeliverable\([^)]*knownEmailsOf/g) ?? []).length === 2 && /const typo = typoVerdict\(rcpt\.contactEmail, await knownEmailsOf\(leadId\)\)/.test(ad2) && /typo\?\.kind === "hold"/.test(ad2));
   }
   check("a szintén visszapattant cím nem javítás", correctedAddress("a@x.hu", { email: "a@x.hu", otherEmails: ["b@x.hu"] }, new Set(["b@x.hu"])) === null);
   const rd = (u: string): string => readFileSync(new URL(u, import.meta.url), "utf8");

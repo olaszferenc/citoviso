@@ -51,7 +51,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import { classifyReply, matchReply, markAutoAnswered, AUTO_ANSWERER, type SentContact } from "../src/replies/store.js";
+import { businessDomains, classifyReply, matchReply, markAutoAnswered, AUTO_ANSWERER, type SentContact } from "../src/replies/store.js";
 import { assembleInbox, PART_WAIT_SEC, type InboxRow } from "../src/replies/gammu.js";
 import { stripQuoted } from "../src/replies/mime.js";
 import { ImapReader, notAReply, replyFolders } from "../src/replies/imap.js";
@@ -415,9 +415,37 @@ function mailboxCases(classify: typeof classifyReply, folders: typeof replyFolde
   ];
 }
 
+// ⑪ ADR-XXXX (12-03, Pension Perišić: our letter to kontakt@pension-perisic.de, the answer from @perisic.com — the lead's own
+// website — with no In-Reply-To the Sent folder knew): a reply naming one of our cold letters' Message-ID, or sent from one of
+// the lead's OWN domains (never a freemail one), is that lead's.
+function refDomainCases(classify: typeof classifyReply): boolean[] {
+  const at = (iso: string) => new Date(iso);
+  const outreach: SentContact[] = [
+    { leadId: "L-per", prospectId: "P-per", firstSentAt: at("2026-12-01T08:00:00Z"), phone: null, emails: ["kontakt@pension-perisic.de"], domains: businessDomains(["kontakt@pension-perisic.de"], "http://www.perisic.com/") },
+    { leadId: "L-gm", prospectId: "P-gm", firstSentAt: at("2026-12-01T08:00:00Z"), phone: null, emails: ["vila@gmail.com"], domains: businessDomains(["vila@gmail.com"], "https://www.booking.com/hotel/hr/vila.html") },
+    { leadId: "L-ref", prospectId: "P-ref", firstSentAt: at("2026-12-01T08:00:00Z"), phone: null, emails: ["info@ref.hr"] },
+  ];
+  const byRef = new Map([["abc123@getcitoviso.com", "L-ref"]]);
+  const r = (from: string, refs: string[] = [], when = "2026-12-02T17:43:00Z") =>
+    classify({ channel: "email", from, receivedAt: when, coldLane: true, ours: null, refs }, outreach, [], byRef);
+  const per = r("Ana Kovačić <ana.kovacic@perisic.com>");
+  const ref = r("someone@elsewhere.hr", ["<ABC123@getcitoviso.com>"]);
+  const freemail = r("masik@gmail.com");
+  const portal = r("noreply-x@booking.com");
+  const early = r("ana@perisic.com", [], "2026-11-30T10:00:00Z");
+  return [
+    check("⑪ a lead saját honlapjának domainjéről jött válasz a leadé", per?.contact.leadId === "L-per" && per.context === "outreach"),
+    check("⑪ a válasz References/In-Reply-To-ja a hideg levelünk Message-ID-je → annak a leadje", ref?.contact.leadId === "L-ref"),
+    check("⑪ freemail-domain soha nem domain-egyezés", freemail === null),
+    check("⑪ portál-honlap (booking.com) nem a lead domainje", portal === null),
+    check("⑪ az első levelünk előtti levél nem válasz", early === null),
+  ];
+}
+
 // ---------- run ----------
 async function runAll(): Promise<void> {
   matcherCases(matchReply);
+  refDomainCases(classifyReply);
   assemblyCases(assembleInbox);
   quoteCases(stripQuoted);
   await fetchCases(new ImapReader({ host: "imap.invalid", user: "x", pass: "x" } as never));
@@ -459,6 +487,8 @@ async function selfTest(): Promise<void> {
     ["⑩", () => mailboxCases((r, o) => { const c = matchReply(r, o); return c ? { contact: c, context: "outreach" } : null; }, () => ["INBOX"], (a, s, au, c) => au || a.toLowerCase().endsWith("@citoviso.com") || a.toLowerCase() === c.user)],
     // Platform matching kept, but the sender alone decides (no recipient of our letter).
     ["⑩ címzett", () => mailboxCases((r, o, p) => classifyReply({ ...r, ours: null }, o, p), replyFolders, notAReply)],
+    // The old classifier: the sender and our letter's recipient only — no Message-ID, no lead domain.
+    ["⑪", () => refDomainCases((r, o, p) => classifyReply(r, o.map((c) => ({ ...c, domains: [] })), p))],
     ["⑥", () => blockCases((b, q, lang, now) => repliesBlockHtml({ ...b, replies: q.filter === "open" ? b.replies.filter((r) => !r.answeredAt) : b.replies }, q, lang, now))],
   ];
   for (const [fam, run] of reds) {

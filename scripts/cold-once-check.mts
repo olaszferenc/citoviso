@@ -126,6 +126,17 @@ console.log("② napi egy levél leadre és címre");
   check("más lead, más cím → mehet", dayGuardReason([L("a", "M", "y@gmail.com", 5)], "L", recipientKey("x@gmail.com"), t0) === null);
   check("egyszeri újraküldés: egy levél után még van", !oneResendUsed([L("a", "L", "x@a.hu", 60)], "L"));
   check("…két levél után elhasználva", oneResendUsed([L("a", "L", "x@a.hu", 3000), L("b", "L", "x@b.hu", 60)], "L"));
+  // ADR-XXXX (coordinator 12-03): a letter refused for our provider's IP (listing) spends no resend — the daily retry goes on.
+  check("IP-tiltólistás elutasítás nem használja el az újraküldést (napi újrapróba)",
+    !oneResendUsed([L("a", "L", "x@citromail.hu", 3000, { bouncedAt: new Date(), bounceStatus: "listing 5.7.1" }), L("b", "L", "x@citromail.hu", 60)], "L")
+      && oneResendUsed([L("a", "L", "x@citromail.hu", 3000, { bouncedAt: new Date(), bounceStatus: "5.1.1" }), L("b", "L", "x@citromail.hu", 60)], "L"));
+  {
+    const br = rd("../src/outreach/bounceResend.ts");
+    check("bekötés: listás elutasítás → VÁR (IP-tiltólista), napi újrapróba; késve olvasott spam-ítélet → a tulaj lapjára (TARTVA: újraküldés)",
+      /b\.blockKind === "listing"\s*\? await requeueResend\(letter\.leadId, "gép", why, \{ holdNote: listingWaitNote/.test(br)
+        && /late\s*\? await requeueResend\(letter\.leadId, "gép", why, \{ holdNote: `TARTVA: újraküldés/.test(br)
+        && /export async function releaseListingWaits/.test(br) && /releaseListingWaits\(\)/.test(rd("./outreach-dispatch.mts")));
+  }
   check("…egy resend-jelű levél után elhasználva", oneResendUsed([L("a", "L", "x@a.hu", 60, { resend: true })], "L"));
 }
 
@@ -166,7 +177,7 @@ console.log("④ bekötés");
   check("visszapattanás: elhasznált újraküldés → végleges tartás, minden valaha elbukott cím kizárva",
     /if \(await leadResendUsed\(p\.leadId\)\) \{\s*const r = await requeueResend\(p\.leadId, "gép", why, \{ holdNote: finalHoldNote/.test(br) && /bouncedAddressesOf\(p\.leadId\)/.test(br));
   check("cím- és feladó-oldali DSN is a saját levelére párosul (claimBouncedLetter mindkét ágon), a régi prospect-cím illesztés kivezetve",
-    (br.match(/await claimBouncedLetter\(b\)/g) ?? []).length === 2 && !/recipientKeySql\("contact_email"\)/.test(br));
+    (br.match(/await claimBouncedLetter\(b[,)]/g) ?? []).length === 2 && !/recipientKeySql\("contact_email"\)/.test(br));
   check("feladó-oldali tiltás: elhasznált újraküldésnél végleg tartva", /\(await leadResendUsed\(letter\.leadId\)\)\s*\? await requeueResend\(letter\.leadId, "gép", why, \{ holdNote: finalHoldNote/.test(br));
   check("a gyűjtő és az ingest viszi a Message-ID-t", /messageId: b\.messageId \?\? null/.test(rd("../scripts/replies-collect.mts")) && /blockKind, messageId \}/.test(rd("../src/server/public.ts")));
   check("a 0172 migráció: cold_mail_log + visszatöltés", /CREATE TABLE IF NOT EXISTS cold_mail_log/.test(rd("../migrations/0172_cold_mail_log.sql")) && /'backfill'/.test(rd("../migrations/0172_cold_mail_log.sql")));

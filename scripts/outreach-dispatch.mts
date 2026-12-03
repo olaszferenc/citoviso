@@ -146,6 +146,12 @@ async function main(): Promise<void> {
         const ah = await releaseAttachHolds();
         if (ah.released) console.log(`második terv újracsatolható, vissza a sorba: ${JSON.stringify(ah)}`);
       }
+      // ADR-XXXX (coordinator 12-03): a letter refused for our provider's IP (a blocklist) is retried once a day.
+      {
+        const { releaseListingWaits } = await import("../src/outreach/bounceResend.js");
+        const lw = await releaseListingWaits();
+        if (lw) console.log(`IP-tiltólista utáni napi újrapróba, vissza a sorba: ${lw}`);
+      }
       // ADR-0551: a twin hold measured once at the claim is measured again; no twin today → back to the chain.
       {
         const { releaseStaleTwinHolds } = await import("../src/outreach/autoDispatch.js");

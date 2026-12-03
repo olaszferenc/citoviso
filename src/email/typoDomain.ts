@@ -29,7 +29,28 @@ export const TYPO_DOMAINS: Readonly<Record<string, { readonly to: string; readon
   "hotmial.com": { to: "hotmail.com", beforeSend: true },
   "hotmal.com": { to: "hotmail.com", beforeSend: true },
   "hotmail.co": { to: "hotmail.com", beforeSend: true },
+  "freemial.hu": { to: "freemail.hu", beforeSend: true },
+  "freemal.hu": { to: "freemail.hu", beforeSend: true },
+  "fremail.hu": { to: "freemail.hu", beforeSend: true },
 };
+
+/** A contact the lead is known by (its e-mails, an accepted ledger entry) — the evidence for a corrected address. */
+export type TypoVerdict = { readonly kind: "fix"; readonly to: string } | { readonly kind: "hold"; readonly to: string; readonly domain: string };
+
+/**
+ * ADR-XXXX (coordinator 12-03, Finta Vendégház → fintaildiko@gmail.hu; the same domain made the 11-30 bounce loop):
+ * a LISTED misspelt provider domain never gets a letter, whatever its MX says — gmail.hu has one and its mailboxes do not
+ * exist; a squatter accepts mail for a stranger. The corrected address (gmail.com …) is used only when ANOTHER source of
+ * the lead names it (`known`: its other e-mails, an accepted contact); otherwise the letter is held. null = not a
+ * listed typo. Pure (no DNS).
+ */
+export function typoVerdict(addr: string | null | undefined, known: readonly (string | null | undefined)[]): TypoVerdict | null {
+  const fixed = typoFixedAddress(addr);
+  if (!fixed) return null;
+  const domain = (addr ?? "").trim().split("@").pop()!.toLowerCase();
+  const want = fixed.trim().toLowerCase();
+  return known.some((k) => typeof k === "string" && k.trim().toLowerCase() === want) ? { kind: "fix", to: fixed } : { kind: "hold", to: fixed, domain };
+}
 
 /** The address with its misspelt provider domain corrected, or null (not a listed typo). */
 export function typoFixedAddress(addr: string | null | undefined): string | null {
@@ -55,13 +76,11 @@ export async function domainDelivers(domain: string): Promise<boolean> {
 }
 
 /**
- * The address to use INSTEAD of `addr` before a letter goes, or null: a listed `beforeSend` typo always,
- * any other listed typo (gmail.hu) only when its domain does not deliver (no MX / null MX).
+ * The address to use INSTEAD of `addr` (the stored-typo repair and the dispatcher), or null: a listed typo whose
+ * corrected address another source of the lead names (typoVerdict). The DNS no longer decides (ADR-XXXX).
  */
-export async function typoFixIfUndeliverable(addr: string | null | undefined): Promise<string | null> {
-  const fixed = typoFixedAddress(addr);
-  if (!fixed) return null;
-  const domain = (addr ?? "").trim().split("@").pop()!.toLowerCase();
-  if (TYPO_DOMAINS[domain]?.beforeSend) return fixed;
-  return (await domainDelivers(domain)) ? null : fixed;
+export async function typoFixIfUndeliverable(addr: string | null | undefined, known: readonly (string | null | undefined)[] = []): Promise<string | null> {
+  // ADR-XXXX: only a corrected address another source of the lead names (typoVerdict) — never a guess, whatever the DNS says.
+  const v = typoVerdict(addr, known);
+  return v?.kind === "fix" ? v.to : null;
 }

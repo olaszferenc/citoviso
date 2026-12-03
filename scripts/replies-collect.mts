@@ -77,6 +77,8 @@ interface Item {
   /** 0168: the mailbox (its IMAP account) the reply arrived in, and whether that is the cold lane's. */
   mailbox?: string | null;
   coldLane?: boolean;
+  /** ADR-XXXX: the Message-IDs the reply names (In-Reply-To + References). */
+  refs?: string[];
 }
 
 interface NeedsSuggestion {
@@ -465,12 +467,12 @@ interface EmailState {
 
 const REPLY_FIRST_DAYS = 14;
 /** 0168: the reply rule this collector reads under — every folder, platform replies welcome. */
-const REPLY_RULE = 2;
+const REPLY_RULE = 3;
 /** The one-off look-back once the server applies REPLY_RULE (owner 2026-11-30: „nézzük át … ami mégis megérkezett”). */
 const LOOKBACK_DAYS = 35;
 const SENT_FALLBACK = "Elk&APw-ld&APY-tt";
 /** The bounce reading rule (2 = 11-30: the Diagnostic-Code rides along, the server tells sender blocks apart). */
-const BOUNCE_RULE = 2;
+const BOUNCE_RULE = 3;
 const BOUNCE_BATCH = 200;
 // Names a mailbox may use for its Sent folder when it does not flag it \Sent (modified UTF-7 as LISTed).
 const SENT_NAMES = /^(INBOX[./])?(Sent|Sent Items|Sent Messages|Elk&APw-ld&APY-tt)$/i;
@@ -568,6 +570,7 @@ async function collectEmail(creds: ImapCreds, stateName: string, coldLane = fals
         ours,
         mailbox: creds.user.toLowerCase(),
         coldLane,
+        refs: [...new Set([mail.inReplyTo, ...mail.references].filter((x) => !!x))].slice(0, 20),
       });
     }
 
