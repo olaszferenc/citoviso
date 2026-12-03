@@ -1,0 +1,24 @@
+[Unit]
+# E-mail-keresés az éles gép saját IP-jéről (ADR-0545, koordinátor 2026-12-03): az e-mail nélküli leadekre
+# „"név" település email” keresés az ország ingyenes keresőjén (HU Google, HR Yandex). A talált címek
+# ugyanazon a pozitív bizonyíték-kapun mennek át (ADR-0539); csak igazolt cím íródik. Levelet nem küld.
+# KIKAPCSOLVA, amíg az .env-ben nincs CONTACT_SEARCH=on (a tulaj dönt az éles IP használatáról): addig
+# a futás egy sort ír és kilép. Motoronkénti napi plafon (CONTACT_SEARCH_CAP_GOOGLE 150, _YANDEX 40), és
+# az első blokk után az a motor aznap már nem keres, hogy egy Google-blokk ne érje el az éles többi hívását.
+Description=Citoviso e-mail-keresés az éles IP-ről, napi plafonnal (ADR-0545)
+After=network-online.target
+Wants=network-online.target
+OnFailure=citoviso-alert@%n.service
+
+[Service]
+Type=oneshot
+User=citoviso
+# A FŐ FÁBÓL fut, nem worktree-ből (ADR-0052).
+WorkingDirectory=/home/citoviso/citoviso
+ExecStart=/home/citoviso/citoviso/node_modules/.bin/tsx scripts/contact-search-run.mts
+TimeoutStartSec=1800
+CPUWeight=20
+Nice=10
+IOWeight=20
+StandardOutput=append:/home/citoviso/.claude/citoviso-contact-search.log
+StandardError=inherit

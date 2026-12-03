@@ -481,6 +481,18 @@ export const config = {
    *  (coordinator 2026-11-22): prod must not start Chromium from the events timer / console
    *  buttons on the 3.7G VPS until Startpage is measured from the Hetzner IP. Dev .env sets "on". */
   webSearchBrowser: env("WEB_SEARCH_BROWSER", "off"),
+  /** E-mail search from the PROD box's own IP (ADR-0545, coordinator 2026-12-03): "name town email" on the
+   *  country's free engines (lexicon contactSearchEngines: HU google, HR yandex), every found address through
+   *  the positive evidence gate. OFF unless CONTACT_SEARCH=on — the owner decides whether the prod IP may
+   *  search at all. A per-engine DAILY CAP (CONTACT_SEARCH_CAP_<ENGINE>) and a stop for the day on the first
+   *  block keep a Google /sorry/ from reaching the rest of prod's calls. */
+  contactSearch: env("CONTACT_SEARCH", "off"),
+  contactSearchCaps: {
+    google: Number(env("CONTACT_SEARCH_CAP_GOOGLE", "150")),
+    yandex: Number(env("CONTACT_SEARCH_CAP_YANDEX", "40")),
+  } as Record<string, number>,
+  /** Persistent browser profile of the e-mail search (Google answers /sorry/ to a fresh profile sooner). */
+  contactSearchProfileDir: env("CONTACT_SEARCH_PROFILE_DIR", `${env("HOME", "/tmp")}/.cache/citoviso-contact-search`),
   braveApiKeys: [
     env("BRAVE_API_KEY"),
     ...Array.from({ length: 8 }, (_, i) => env(`BRAVE_API_KEY_${i + 2}`)),

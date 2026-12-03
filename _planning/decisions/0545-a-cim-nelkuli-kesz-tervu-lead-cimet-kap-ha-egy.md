@@ -90,3 +90,21 @@
   - a kapu visszaküldi (handback);
   - valamelyik oldala nem töltött be (24 óra múlva).
 - Az erő a webes keresésé: a Google-pool (HU, TARTVA elöl) és a HR-keresők.
+
+## Kiegészítés 2026-12-03 reggel — e-mail-keresés az éles IP-ről, kapcsolóval (alapból KI)
+
+**Háttér.** A koordinátor (cit96bd8170) a tulaj elé vitte, hogy az éles szerver IP-je keressen e-mail-címet: HU Google és HR Yandex. Erről az IP-ről a Google /sorry/-t ad egy friss profilnak, a Yandex pedig napi ~50 keresés után SmartCaptchát (mérve 12-03). A kódnak előre kész kell lennie, hogy egy „igen” esetén csak be kelljen kapcsolni.
+
+**Mit csinál.**
+- `scripts/contact-search-run.mts` + `citoviso-contact-search.timer`, félóránként, körönként legfeljebb 25 perc.
+- Az e-mail nélküli leadekre `"név" település email` keresést futtat. A sorrend: TARTVA elöl, aztán no_site, végül outdated.
+- A keresőt az ország szótára adja (`contactSearchEngines`: HU google, HR yandex); a motor: `src/scraper/sources/contactSearch.ts`, tartós böngésző-profillal.
+- A találati szövegben álló címek, valamint az első 3 találati oldal ugyanazon a pozitív bizonyíték-kapun megy át (`discoverContact` → `findContactEvidence`, ADR-0539).
+- Csak igazolt, nem közös cím íródik, és csak cím nélküli leadre. A nyoma: `raw.contactEvidence`, valamint `lead_provenance` `contact_search` forrással.
+
+**Védelem, hogy egy Google-blokk ne érje el az éles többi hívását.**
+- Alapból KI: `CONTACT_SEARCH=on` nélkül a futás egy sort ír, és kilép.
+- Motoronkénti napi plafon: `CONTACT_SEARCH_CAP_GOOGLE` (alap 150), `CONTACT_SEARCH_CAP_YANDEX` (alap 40). A plafont a nap (Europe/Budapest) `raw.contactSearchTried` jelöléseiből számolja, így egy újraindulás sem lépheti túl.
+- Az első blokk után az a motor aznap már nem keres.
+- Egy motor egyszerre egy keresést futtat: Google 40–80 s, Yandex 30–60 s szünettel.
+- Egy leadet egyszer keres. Motorhiba esetén másnap újra próbálja, blokk esetén a következő napon.

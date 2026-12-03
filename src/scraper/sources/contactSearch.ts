@@ -1,0 +1,140 @@
+// E-mail search on free public result pages, in a headless browser, from the box it runs on (ADR-0545, coordinator
+// 2026-12-03). Query: "<lodging name>" <town> <e-mail word>. The engines a country uses come from its lexicon
+// (contactSearchEngines: HU google, HR yandex); measured from the dev box 2026-12-02/03:
+//   - Google (HU): ~1 200 queries/day without a captcha at a 40–80 s gap with a persistent profile; 22–24 % of the
+//     e-mail-less leads got a "sure" address (the dev pool, out/eg-pool.log).
+//   - Yandex (HR): no block for 40 queries at ~30 s, then a SmartCaptcha after ~50 in a day; an &lang= parameter
+//     gets the captcha at once.
+// A block is reported, never retried here: the caller stops that engine for the day.
+//
+// The result is the result blocks (link + visible text): the caller reads addresses out of the text and hands the
+// links to the evidence gate as pages to read. Nothing here decides whether an address belongs to a lodging.
+
+import { config } from "../../config.js";
+
+export type ContactSearchEngine = "google" | "yandex";
+export const CONTACT_SEARCH_ENGINES: readonly ContactSearchEngine[] = ["google", "yandex"];
+
+export interface SerpBlock {
+  readonly link: string;
+  readonly text: string;
+}
+export type SerpOutcome =
+  | { readonly kind: "ok"; readonly blocks: readonly SerpBlock[] }
+  | { readonly kind: "blocked"; readonly why: string }
+  | { readonly kind: "error"; readonly why: string };
+
+/** Minimum gap between two queries of one engine (a burst trips the bot check), plus up to the same again at random. */
+export const ENGINE_GAP_MS: Record<ContactSearchEngine, number> = { google: 40_000, yandex: 30_000 };
+
+const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const ENGINE_HOST = /(^|\.)(google\.[a-z.]+|gstatic\.com|googleusercontent\.com|yandex\.[a-z.]+|ya\.ru|yastatic\.net)$/i;
+
+/** A result link that leads off the engine (its own pages and redirect wrappers are dropped), or null. */
+export function externalLink(href: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(href);
+  } catch {
+    return null;
+  }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  if (ENGINE_HOST.test(u.hostname)) {
+    const q = u.searchParams.get("q") ?? u.searchParams.get("url");
+    return q && /^https?:\/\//.test(q) && u.pathname === "/url" ? externalLink(q) : null;
+  }
+  return u.href;
+}
+
+/** The query of a lead: its name quoted, its town, the country's e-mail word. */
+export function contactQuery(name: string, town: string | null, emailWord: string): string {
+  const n = name.replace(/["“”„]/g, "").trim();
+  return [`"${n}"`, town?.trim() ?? "", emailWord.trim() || "email"].filter(Boolean).join(" ");
+}
+
+type Context = import("playwright-core").BrowserContext;
+let ctxP: Promise<Context> | null = null;
+
+async function context(locale: string): Promise<Context> {
+  if (!ctxP) {
+    ctxP = import("playwright-core").then(async ({ chromium }) => {
+      const ctx = await chromium.launchPersistentContext(config.contactSearchProfileDir, {
+        executablePath: config.chromiumPath,
+        headless: true,
+        args: ["--disable-blink-features=AutomationControlled"],
+        locale,
+        userAgent: UA,
+        viewport: { width: 1280, height: 900 },
+      });
+      await ctx.addInitScript(() => Object.defineProperty(navigator, "webdriver", { get: () => undefined }));
+      return ctx;
+    });
+    ctxP.catch(() => {
+      ctxP = null;
+    });
+  }
+  return ctxP;
+}
+
+/** Close the browser (the end of a run). */
+export async function closeContactSearch(): Promise<void> {
+  const p = ctxP;
+  ctxP = null;
+  await p?.then((c) => c.close()).catch(() => {});
+}
+
+/**
+ * One query on one engine. `consentTexts` = the country's consent-button labels (lexicon chainConsentRejectText),
+ * clicked when Google shows its consent page first.
+ */
+export async function searchContacts(
+  engine: ContactSearchEngine,
+  query: string,
+  opts: { readonly hl: string; readonly gl: string; readonly locale: string; readonly consentTexts: readonly string[] },
+): Promise<SerpOutcome> {
+  const ctx = await context(opts.locale);
+  const page = ctx.pages()[0] ?? (await ctx.newPage());
+  const url =
+    engine === "google"
+      ? `https://www.google.com/search?hl=${encodeURIComponent(opts.hl)}&gl=${encodeURIComponent(opts.gl)}&q=${encodeURIComponent(query)}`
+      : // no &lang=: with it Yandex answers its captcha page (measured 2026-12-02)
+        `https://yandex.com/search/?text=${encodeURIComponent(query)}`;
+  let status = 0;
+  try {
+    status = (await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }))?.status() ?? 0;
+  } catch (e) {
+    return { kind: "error", why: String((e as Error).message ?? e).slice(0, 120) };
+  }
+  if (engine === "google" && page.url().includes("consent.google") && opts.consentTexts.length) {
+    await page
+      .locator(opts.consentTexts.map((t) => `button:has-text("${t.replace(/"/g, "")}")`).join(", "))
+      .first()
+      .click({ timeout: 8_000 })
+      .catch(() => {});
+    await page.waitForLoadState("domcontentloaded").catch(() => {});
+  }
+  await page.waitForTimeout(2_500);
+  const at = page.url();
+  if (status === 403 || status === 429 || /\/sorry\/|showcaptcha/.test(at)) return { kind: "blocked", why: status ? `HTTP ${status} ${new URL(at).pathname}` : new URL(at).pathname };
+  if (status >= 400) return { kind: "error", why: `HTTP ${status}` };
+  // Still on the consent page (the country's button label not found): no result page was read — an error, retried.
+  if (at.includes("consent.google")) return { kind: "error", why: "a Google hozzájárulás-oldala nem zárult be" };
+  const raw = await page
+    .evaluate((eng) => {
+      const sel = eng === "google" ? "#rso .MjjYud, #rso > div" : "li.serp-item";
+      const blocks = [...document.querySelectorAll(sel)]
+        .filter((e) => eng !== "yandex" || !e.querySelector(".label_theme_direct, [data-fast-name='direct']"))
+        .map((e) => ({ hrefs: [...e.querySelectorAll("a[href]")].map((a) => (a as HTMLAnchorElement).href), text: (e as HTMLElement).innerText ?? "" }));
+      return { blocks, body: (document.body?.innerText ?? "").slice(0, 600) };
+    }, engine)
+    .catch(() => null);
+  if (!raw) return { kind: "error", why: "az oldal nem olvasható" };
+  if (!raw.blocks.length && /captcha|not a robot|unusual traffic|automated|szokatlan forgalm|robot/i.test(raw.body)) return { kind: "blocked", why: "bot-ellenőrzés" };
+  const blocks: SerpBlock[] = [];
+  for (const b of raw.blocks) {
+    const link = b.hrefs.map(externalLink).find((x): x is string => !!x);
+    if (link && b.text.trim()) blocks.push({ link, text: b.text });
+  }
+  // A real "name town email" query for a real lodging never has zero results: an empty page is no evidence.
+  return blocks.length ? { kind: "ok", blocks } : { kind: "error", why: "0 találat (nem bizonyíték)" };
+}

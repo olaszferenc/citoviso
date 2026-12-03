@@ -1,0 +1,215 @@
+// E-MAIL SEARCH FROM THIS BOX'S IP (ADR-0545, coordinator cit96bd8170 2026-12-03): the e-mail-less leads get a
+// "<name>" <town> email query on their country's free engine (lexicon contactSearchEngines: HU google, HR yandex);
+// the addresses in the result text and on the result pages go through the SAME positive evidence gate as the
+// discoverer (discoverContact → findContactEvidence, ADR-0539), and only a proven address is written, with its
+// trace in raw.contactEvidence. Sends nothing.
+//
+// OFF unless CONTACT_SEARCH=on (the owner decides whether the prod IP may search). Guards, so that a Google block
+// cannot reach the rest of prod's calls:
+//   - a DAILY CAP per engine (CONTACT_SEARCH_CAP_GOOGLE, default 150; CONTACT_SEARCH_CAP_YANDEX, default 40), counted
+//     from the leads' raw.contactSearchTried markers of the day (Europe/Budapest), so a restart cannot overrun it;
+//   - the FIRST BLOCK of an engine stops it for the rest of the day (the marker carries blocked: true);
+//   - one query at a time per engine, 40–80 s apart (Google) / 30–60 s (Yandex).
+// Order: the e-mail-less TARTVA rows with a finished plan first, then no_site, then outdated; newest first.
+// A lead is searched once; an engine error (not a block) is retried the next day.
+//
+// Usage: npx tsx scripts/contact-search-run.mts [--dry] [--limit N] [--secs S]
+//   --dry   searches (from the box it runs on!) and judges, writes nothing.
+import { sql } from "kysely";
+import { config } from "../src/config.js";
+import { lexList, lexString } from "../src/countryLexicon.js";
+import { NO_EMAIL_HOLD_NOTE, LEAD_HAS_EMAIL_SQL } from "../src/outreach/mockQaReview.js";
+import { isTestLeadName } from "../src/outreach/ownerTestPhone.js";
+import { emailsOnPage, evidenceLeadFromRaw, httpFetcher, normEmail } from "../src/scraper/contactEvidence.js";
+import { directorySitesOf, discoverContact, type DiscoverCandidate } from "../src/scraper/contactDiscover.js";
+import {
+  CONTACT_SEARCH_ENGINES,
+  ENGINE_GAP_MS,
+  closeContactSearch,
+  contactQuery,
+  searchContacts,
+  type ContactSearchEngine,
+} from "../src/scraper/sources/contactSearch.js";
+
+const argv = process.argv.slice(2);
+const arg = (k: string): string | undefined => {
+  const i = argv.indexOf(k);
+  return i >= 0 ? argv[i + 1] : undefined;
+};
+const dry = argv.includes("--dry");
+const LIMIT = Number(arg("--limit") ?? 400);
+/** Time budget: the unit runs every 30 min with TimeoutStartSec 1800. */
+const SECS = Number(arg("--secs") ?? process.env.CONTACT_SEARCH_SECS ?? 1500);
+/** Result pages handed to the gate per lead (beside the lead's own sources). */
+const HIT_PAGES = 3;
+
+interface Row {
+  id: string;
+  name: string;
+  lat: number | null;
+  lng: number | null;
+  iso2: string;
+  raw: Record<string, unknown>;
+}
+
+/** The first engine of a country's lexicon that this runner knows, or null (the country is not searched). */
+export function engineOf(iso2: string): ContactSearchEngine | null {
+  for (const e of lexList(iso2, "contactSearchEngines")) if ((CONTACT_SEARCH_ENGINES as readonly string[]).includes(e)) return e as ContactSearchEngine;
+  return null;
+}
+
+/** Queries an engine may still run today: its cap minus today's, none after a block today. */
+export function budgetLeft(cap: number, usedToday: number, blockedToday: boolean): number {
+  if (blockedToday || !Number.isFinite(cap) || cap <= 0) return 0;
+  return Math.max(0, cap - usedToday);
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function main(): Promise<void> {
+  if (config.contactSearch !== "on") {
+    console.log("[contact-search] kikapcsolva (CONTACT_SEARCH=on kapcsolja be) — nem keresek");
+    return;
+  }
+  const { db } = await import("../src/db/client.js");
+  const isos = (await sql<{ iso2: string }>`select iso2 from country`.execute(db)).rows.map((r) => r.iso2).filter((c) => engineOf(c));
+  if (!isos.length) {
+    console.log("[contact-search] egyik ország szótára sem nevez meg keresőt (contactSearchEngines)");
+    await db.destroy();
+    return;
+  }
+  // Today's use per engine (Europe/Budapest day), and whether it was blocked today.
+  const used = (
+    await sql<{ engine: string; n: number; blocked: boolean }>`select raw->'contactSearchTried'->>'engine' as engine, count(*)::int as n,
+          bool_or(coalesce((raw->'contactSearchTried'->>'blocked')::boolean, false)) as blocked
+        from lead where (raw->'contactSearchTried'->>'at')::timestamptz >= (date_trunc('day', now() at time zone 'Europe/Budapest') at time zone 'Europe/Budapest')
+        group by 1`.execute(db)
+  ).rows;
+  const left = new Map<ContactSearchEngine, number>();
+  for (const e of CONTACT_SEARCH_ENGINES) {
+    const u = used.find((r) => r.engine === e);
+    left.set(e, budgetLeft(config.contactSearchCaps[e] ?? 0, u?.n ?? 0, !!u?.blocked));
+  }
+  console.log(`[contact-search] mai keret: ${CONTACT_SEARCH_ENGINES.map((e) => `${e} ${left.get(e)}/${config.contactSearchCaps[e] ?? 0}`).join(", ")}`);
+  let rows = (
+    await sql<Row>`select l.id, l.name, l.lat, l.lng, c.iso2, l.raw from lead l
+        join country c on (c.iso2 = upper(btrim(l.raw->>'country')) or c.aliases ? upper(btrim(l.raw->>'country')))
+       where c.iso2 in (${sql.join(isos)})
+         and l.lifecycle_status = 'qualified' and l.contact_block_at is null
+         and (coalesce(l.raw->>'websiteStatus', '') in ('none', 'portal_only') or l.qualification = 'outdated')
+         and not ${LEAD_HAS_EMAIL_SQL}
+         and not exists (select 1 from prospect p where p.lead_id = l.id)
+         and (l.raw->'contactSearchTried' is null
+              or coalesce((l.raw->'contactSearchTried'->>'blocked')::boolean, false)
+              or (l.raw->'contactSearchTried' ? 'error' and (l.raw->'contactSearchTried'->>'at')::timestamptz < now() - interval '1 day'))
+       order by (case when exists (select 1 from outreach_dispatch d where d.lead_id = l.id and d.status = 'held' and d.note = ${NO_EMAIL_HOLD_NOTE}) then 0
+                      when l.qualification = 'no_site' then 1 else 2 end), l.created_at desc
+       limit ${LIMIT * 4}`.execute(db)
+  ).rows.filter((r) => !isTestLeadName(r.name));
+  const byEngine = new Map<ContactSearchEngine, Row[]>();
+  for (const r of rows) {
+    const e = engineOf(r.iso2);
+    if (!e || (left.get(e) ?? 0) <= 0) continue;
+    const list = byEngine.get(e) ?? [];
+    if (list.length < Math.min(left.get(e)!, LIMIT)) list.push(r);
+    byEngine.set(e, list);
+  }
+  rows = [...byEngine.values()].flat();
+  if (!rows.length) {
+    console.log("[contact-search] nincs keresendő lead (vagy a mai keret elfogyott / blokk)");
+    await db.destroy();
+    return;
+  }
+  const websites = (
+    await sql<{ leadName: string; website: string | null }>`select name as "leadName", raw->>'website' as website from lead where coalesce(raw->>'website', '') <> ''`.execute(db)
+  ).rows;
+  const taken = new Set(
+    (
+      await sql<{ e: string }>`select lower(btrim(raw->>'email')) as e from lead where coalesce(btrim(raw->>'email'), '') <> ''
+        union select lower(btrim(oe)) from lead, jsonb_array_elements_text(case when jsonb_typeof(raw->'otherEmails') = 'array' then raw->'otherEmails' else '[]'::jsonb end) oe`.execute(db)
+    ).rows.map((r) => r.e),
+  );
+  const directorySites = directorySitesOf(websites);
+  const fetchPage = httpFetcher();
+  const until = Date.now() + SECS * 1000;
+  const stat = { searched: 0, blocked: 0, errors: 0, proven: 0, written: 0, shared: 0 };
+
+  // One worker per engine: its queries are serialized with the engine's gap; engines run side by side.
+  await Promise.all(
+    [...byEngine].map(async ([engine, list]) => {
+      for (const row of list) {
+        if (Date.now() >= until) break;
+        const lead = evidenceLeadFromRaw(row.name, row.lat, row.lng, row.raw);
+        const hl = row.iso2.toLowerCase();
+        const query = contactQuery(lead.name, lead.city, lexString(row.iso2, "chainKontaktEmailQueryWord") ?? "email");
+        const at = new Date().toISOString();
+        const out = await searchContacts(engine, query, { hl, gl: row.iso2, locale: `${hl}-${row.iso2}`, consentTexts: lexList(row.iso2, "chainConsentRejectText") });
+        stat.searched++;
+        if (out.kind === "blocked") {
+          stat.blocked++;
+          console.log(`⛔ ${engine} BLOKKOL (${out.why}) a(z) ${row.id.slice(0, 8)} leadnél — ma nem keresek vele többet`);
+          if (!dry) await sql`update lead set raw = jsonb_set(raw, '{contactSearchTried}', ${JSON.stringify({ at, engine, blocked: true, why: out.why })}::jsonb) where id = ${row.id}`.execute(db);
+          break;
+        }
+        if (out.kind === "error") {
+          stat.errors++;
+          console.log(`· ${engine} hiba ${row.id.slice(0, 8)} ${lead.name}: ${out.why}`);
+          if (!dry) await sql`update lead set raw = jsonb_set(raw, '{contactSearchTried}', ${JSON.stringify({ at, engine, error: out.why })}::jsonb) where id = ${row.id}`.execute(db);
+        } else {
+          const extra: DiscoverCandidate[] = [];
+          for (const b of out.blocks) for (const e of emailsOnPage(b.text)) extra.push({ email: e, seenIn: `search:${engine}`, url: b.link });
+          const hits = out.blocks.slice(0, HIT_PAGES).map((b) => ({ url: b.link }));
+          const res = await discoverContact({ ...lead, email: null, listings: [...hits, ...(lead.listings ?? [])] }, fetchPage, directorySites, new Date(), new Set(), extra).catch(
+            (e: Error) => (console.error(`hiba ${row.id.slice(0, 8)}: ${e.message}`), null),
+          );
+          const c = res?.chosen ?? null;
+          const isShared = !!c && taken.has(c.email);
+          if (c) stat.proven++;
+          if (isShared) stat.shared++;
+          console.log(
+            `${c ? (isShared ? "⚠ közös cím, nem írom" : "✅ igazolt") : "· nincs"} ${row.id.slice(0, 8)} ${lead.name} (${lead.city ?? "-"}) [${engine}]` +
+              (c ? ` ${c.email} — ${c.evidence.kind} ${c.evidence.url ?? ""} [${c.seen.seenIn}]` : ` — találat ${out.blocks.length}, jelölt ${res?.candidates.length ?? 0}`),
+          );
+          const tried = { at, engine, blocks: out.blocks.length, candidates: res?.candidates.length ?? 0, ...(c ? { proven: c.email } : {}), ...(isShared ? { shared: true } : {}) };
+          if (!dry) {
+            if (c && !isShared) {
+              taken.add(c.email);
+              const entry = { kind: "email", value: c.email, source: c.seen.seenIn.replace(/^contacts:/, ""), ...(c.evidence.url ? { sourceUrl: c.evidence.url } : {}), accepted: true, firstSeen: at.slice(0, 10) };
+              await db.transaction().execute(async (trx) => {
+                // Only while the lead still has no address (a curator or another finder may have written one meanwhile).
+                const u = await sql`update lead l set raw = jsonb_set(jsonb_set(jsonb_set(jsonb_set(raw, '{contactSearchTried}', ${JSON.stringify(tried)}::jsonb),
+                            '{email}', to_jsonb(${c.email}::text)), '{contactEvidence}', ${JSON.stringify(c.evidence)}::jsonb),
+                            '{contacts}', (case when jsonb_typeof(raw->'contacts') = 'array' then raw->'contacts' else '[]'::jsonb end) || ${JSON.stringify([entry])}::jsonb)
+                      where l.id = ${row.id} and not ${LEAD_HAS_EMAIL_SQL}`.execute(trx);
+                if (!Number(u.numAffectedRows ?? 0)) return;
+                stat.written++;
+                await trx
+                  .insertInto("lead_provenance")
+                  .values([
+                    { lead_id: row.id, field: "email", value: c.email, source: "contact_search", matched_entity: JSON.stringify({ engine, query, url: c.evidence.url ?? null, seenIn: c.seen.seenIn }), confidence: null },
+                    { lead_id: row.id, field: "contact_evidence", value: `${c.email} — ${c.evidence.kind}`, source: "contact_evidence", matched_entity: JSON.stringify({ url: c.evidence.url ?? null, kind: c.evidence.kind }), confidence: null },
+                  ])
+                  .execute();
+              });
+            } else {
+              await sql`update lead set raw = jsonb_set(raw, '{contactSearchTried}', ${JSON.stringify(tried)}::jsonb) where id = ${row.id}`.execute(db);
+            }
+          }
+        }
+        await sleep(ENGINE_GAP_MS[engine] * (1 + Math.random()));
+      }
+    }),
+  );
+  await closeContactSearch();
+  console.log(
+    `[contact-search] ${stat.searched} keresés (${stat.blocked} blokk, ${stat.errors} hiba), ${stat.proven} igazolt cím (${stat.shared} közös, nem írva), ${dry ? "dry: írás nélkül" : `${stat.written} beírva`}`,
+  );
+  await db.destroy();
+}
+
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+}

@@ -27,6 +27,8 @@
 //      Villa Bosac, Gradac (withoutHostWords, contactEvidence.ts — the typed-address gate shares it); a per-lodging
 //      subdomain (maris-blace.example-portal.hr) still names its lodging;
 //   7e. HANDBACK: the gate's handed-back address is never chosen again; another proven address is;
+//   9. E-MAIL SEARCH (contact-search-run.mts): off unless CONTACT_SEARCH=on; per-engine daily cap, none after a
+//      block; the engine per country from the lexicon; a search hit's address passes only through the same gate.
 //   8. WIRING: the runner writes raw.email + raw.contactEvidence only while the lead has no address, drops an
 //      address found for two leads or carried by another lead, and the evidence unit runs it.
 //
@@ -190,6 +192,38 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
   ok(/count\.get\(c\.email\) \?\? 0\) > 1 \|\| taken\.has\(c\.email\)/.test(run), "8 közös / más leadé cím nem íródik");
   const unit = readFileSync(new URL("../deploy/systemd/citoviso-contact-evidence.service", import.meta.url), "utf8");
   ok(/ExecStart=.*scripts\/contact-discover-run\.mts/.test(unit), "8 az egység futtatja a felfedezőt");
+}
+
+// 9 e-mail search from the box's IP
+{
+  const { budgetLeft, engineOf } = await import("./contact-search-run.mts");
+  const { externalLink, contactQuery } = await import("../src/scraper/sources/contactSearch.js");
+  const { config } = await import("../src/config.js");
+  ok(engineOf("HU") === "google" && engineOf("HR") === "yandex" && engineOf("AT") === null, `9 a kereső az ország szótárából (HU ${engineOf("HU")}, HR ${engineOf("HR")}, AT ${engineOf("AT")})`);
+  ok(budgetLeft(150, 0, false) === 150 && budgetLeft(150, 140, false) === 10 && budgetLeft(150, 150, false) === 0 && budgetLeft(150, 3, true) === 0 && budgetLeft(0, 0, false) === 0 && budgetLeft(NaN, 0, false) === 0, "9 napi plafon: elfogy, blokk után aznap 0, hiányzó plafon = 0");
+  ok(process.env.CONTACT_SEARCH !== undefined || config.contactSearch === "off", "9 a keresés alapból KI (CONTACT_SEARCH nélkül)");
+  const run = readFileSync(new URL("./contact-search-run.mts", import.meta.url), "utf8");
+  const mainBody = run.slice(run.indexOf("async function main"));
+  ok(mainBody.indexOf('config.contactSearch !== "on"') >= 0 && mainBody.indexOf('config.contactSearch !== "on"') < mainBody.indexOf("searchContacts("), "9 kikapcsolva a futás keresés előtt kilép");
+  ok(/kind === "blocked"[\s\S]{0,400}blocked: true[\s\S]{0,200}break;/.test(run), "9 az első blokk leállítja a motort, és a jelölés aznapra lezárja");
+  ok(/discoverContact\(/.test(run) && /not \$\{LEAD_HAS_EMAIL_SQL\}`\.execute\(trx\)/.test(run) && /taken\.has\(c\.email\)/.test(run), "9 csak a kapun igazolt, nem közös cím íródik, csak cím nélküli leadre");
+  ok(externalLink("https://www.google.com/url?q=https://papoula.hu/&sa=U") === "https://papoula.hu/" && externalLink("https://yandex.com/search/?text=x") === null && externalLink("https://www.booking.com/hotel/hu/x.html") === "https://www.booking.com/hotel/hu/x.html", "9 a találat-link: a kereső saját oldala ki, a /url? burok kibontva");
+  ok(contactQuery('Papoula "Vendégház"', "Tihany", "email") === '"Papoula Vendégház" Tihany email', `9 a lekérdezés: ${contactQuery('Papoula "Vendégház"', "Tihany", "email")}`);
+  // a snippet address: the lodging-named free mailbox passes by itself; a stranger's address on a hit page does not
+  const lead = base({ name: "Veronika Vendégház", city: "Egerszalók" });
+  const r1 = await discoverContact(lead, pages({}), none, now, new Set(), [{ email: "veronikavendeghazegerszalok@gmail.com", seenIn: "search:google", url: "https://www.facebook.com/x" }]);
+  ok(r1.chosen?.email === "veronikavendeghazegerszalok@gmail.com", `9 a találati szövegből jött, a szállás nevét viselő cím igazolódik (kapott: ${r1.chosen?.email} ${r1.chosen?.evidence.kind})`);
+  const r2 = await discoverContact(
+    { ...lead, listings: [{ url: "https://katalogus.example/egerszalok" }] },
+    pages({ "https://katalogus.example/egerszalok": "<h1>Szállások Egerszalókon</h1> Napfény Apartman: napfeny.kiado@gmail.com" }),
+    none,
+    now,
+    new Set(),
+    [{ email: "napfeny.kiado@gmail.com", seenIn: "search:google", url: "https://katalogus.example/egerszalok" }],
+  );
+  ok(!r2.chosen, `9 egy találati oldalon álló másik szállás címe nem igazolódik (kapott: ${r2.chosen?.email})`);
+  const unit = readFileSync(new URL("../deploy/systemd/citoviso-contact-search.service", import.meta.url), "utf8");
+  ok(/ExecStart=.*scripts\/contact-search-run\.mts/.test(unit), "9 az egység futtatja a keresőt");
 }
 
 console.log(fails ? `\n✗ contact-discover-check: ${fails} hiba` : "\n✓ contact-discover-check: minden rendben");

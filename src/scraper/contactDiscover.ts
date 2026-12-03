@@ -49,7 +49,7 @@ export const FETCH_RETRY_HOURS = 24;
 
 export interface DiscoverCandidate {
   readonly email: string;
-  /** Where it was seen: "contacts:<source>" | "own_site" | "portal" | "listing". */
+  /** Where it was seen: "contacts:<source>" | "own_site" | "portal" | "listing" | "search:<engine>". */
   readonly seenIn: string;
   readonly url?: string;
 }
@@ -138,6 +138,8 @@ export async function gatherCandidates(
   lead: EvidenceLead,
   fetchPage: Fetcher,
   directorySites: ReadonlySet<string>,
+  /** Addresses found elsewhere (the e-mail search's result text, contact-search-run.mts), after the own sources. */
+  extra: readonly DiscoverCandidate[] = [],
 ): Promise<DiscoverCandidate[]> {
   const out: DiscoverCandidate[] = [];
   const have = new Set<string>();
@@ -175,6 +177,7 @@ export async function gatherCandidates(
     const page = await fetchPage(l.url);
     if (page) for (const e of emailsOnPage(page)) add(e, "listing", l.url);
   }
+  for (const c of extra) add(c.email, c.seenIn, c.url);
   // Digits glued in front of an address from the text before it (a phone number's tail: „…185foglalas@x.hu” beside
   // „foglalas@x.hu”, dry run on prod 2026-12-02) — the clean address stands; the glued one is no mailbox.
   return out.filter((c) => {
@@ -195,6 +198,8 @@ export async function discoverContact(
   now: Date,
   /** Addresses never to choose (a handed-back lead's current, unproven address — the gate's handback). */
   exclude: ReadonlySet<string> = new Set(),
+  /** Candidates from outside the lead's own sources (the e-mail search); each still has to pass the gate. */
+  extra: readonly DiscoverCandidate[] = [],
 ): Promise<DiscoverResult> {
   let fetchFailures = 0;
   const fetchOnce = memoFetcher(async (url) => {
@@ -202,7 +207,7 @@ export async function discoverContact(
     if (page === null) fetchFailures++;
     return page;
   });
-  const all = await gatherCandidates(lead, fetchOnce, directorySites);
+  const all = await gatherCandidates(lead, fetchOnce, directorySites, extra);
   const refused: { email: string; reason: string }[] = [];
   const candidates: DiscoverCandidate[] = [];
   for (const c of all) {

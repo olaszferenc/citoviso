@@ -1,0 +1,12 @@
+[Unit]
+Description=Citoviso e-mail-keresés az éles IP-ről, félóránként (ADR-0545; CONTACT_SEARCH=on nélkül nem keres)
+
+[Timer]
+# Körönként legfeljebb 25 perc (CONTACT_SEARCH_SECS 1500); motoronként egy keresés 40–80 s (Google) /
+# 30–60 s (Yandex) szünettel, a napi plafonig.
+OnBootSec=10min
+OnCalendar=*:13/30
+AccuracySec=60s
+
+[Install]
+WantedBy=timers.target
