@@ -1,4 +1,4 @@
-## ADR-XXXX — A tulaj kérésére levett sor csak a levétel után újrarenderelt tervvel jön vissza a lapra
+## ADR-0552 — A tulaj kérésére levett sor csak a levétel után újrarenderelt tervvel jön vissza a lapra
 
 **Dátum:** 2026-12-03 · **Kérte:** a koordinátor (`cit96bd8170`), az áteresztés (`cit2fe66e73`) mérése alapján · **Kapcsolódik:** ADR-0541 (FŐKÉP-sorok a láncban), a tájegység-csomag (`cit1d37b0be`), a szoba-szabály (`cit5dd8e1d4`)
 

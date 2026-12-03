@@ -834,7 +834,7 @@ export async function gateBacklogOver(cap: number): Promise<number> {
 export const HERO_HOLD_PREFIX = "FŐKÉP:";
 
 /**
- * ADR-XXXX (áteresztés, 12-03): a row the coordinator took off the owner's page at the owner's request („… levéve a lapról
+ * ADR-0552 (áteresztés, 12-03): a row the coordinator took off the owner's page at the owner's request („… levéve a lapról
  * (YYYY-MM-DD) …” — FŐKÉP, SZOBÁK) carries no time of the take-down, so nothing could tell a plan re-rendered SINCE from the
  * very plan the owner had refused. The maintenance stamps the moment it first sees such a note (TAKEDOWN_SEEN_MARK + ISO);
  * the note-follows-the-verdict step lets the row onto the page only when BOTH plans were generated after that stamp and
@@ -1047,7 +1047,7 @@ export async function regateStaleQueue(
       // main plan approved — but the note still said they waited for the machine gate. A row that went the whole chain
       // (the very test of the owner's page: approvalQueue.listPendingApprovals) says so: APPROVAL_PENDING_NOTE.
       const onPage = r.mainStatus === "approved" && !["fail", "nofile"].includes((await qaReviewState(r.mainId)).state) && (await planChainPassed(alt));
-      // ADR-XXXX: a take-down hold („levéve a lapról”) goes to the page only with both plans generated after its stamp.
+      // ADR-0552: a take-down hold („levéve a lapról”) goes to the page only with both plans generated after its stamp.
       const since = takedownSince(r.note);
       const renderedSince = since instanceof Date && (await plansGeneratedAfter([r.mainId, alt.id], since));
       const want = onPage ? APPROVAL_PENDING_NOTE : r.note?.startsWith(GATE_HOLD_PREFIX) ? QA_WAIT_NOTE : null;

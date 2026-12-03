@@ -586,7 +586,7 @@ console.log("⑥ a tulaj Mehet-je áll");
   await releaseStaleTwinHolds();
   check("iker-tartás, ma nincs iker: vissza a láncba (gépi kapura vár)", (await noteOf(staleTwin)) === QA_WAIT_NOTE, await noteOf(staleTwin));
   check("iker-tartás, valódi iker: marad", (await noteOf(realTwin)) === TWIN, await noteOf(realTwin));
-  // ADR-XXXX: a row taken off the page at the owner's request gets the moment of the take-down, once; before it no plan counts
+  // ADR-0552: a row taken off the page at the owner's request gets the moment of the take-down, once; before it no plan counts
   const { stampTakedownHolds, takedownSince } = await import("../src/generator/mockRefresh.js");
   const TAKEN = "FŐKÉP: általános stock tájkép — a tulaj kérésére levéve a lapról (2026-12-02), újratervezésre vár";
   const taken = await lead("Levett Főképes", cc2, { portalPhotos: 8 });
