@@ -79,7 +79,17 @@ const R = await import("../src/console/trialReport.js");
 const V = await import("../src/console/trialReportViews.js");
 const { mintTenantCookieValue } = await import("../src/auth/tenantAuth.js");
 
-const NOW = new Date();
+// The fixtures place events a few hours after a trial's start, and the report buckets them by CALENDAR day.
+// Run late in the evening (2026-12-03, 23:05) a start + 1 h login fell on the next day and ④ went red on a clean
+// main. Anchor „now" at noon today once the clock is past noon: still in the past, and every fixture offset
+// stays inside its own calendar day.
+const NOW = ((): Date => {
+  const n = new Date();
+  if (n.getHours() < 12) return n;
+  const noon = new Date(n);
+  noon.setHours(12, 0, 0, 0);
+  return noon;
+})();
 const H = 3_600_000;
 const D = 24 * H;
 const ago = (ms: number): Date => new Date(NOW.getTime() - ms);
