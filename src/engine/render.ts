@@ -17,7 +17,7 @@ import { localizeFonts } from "./fontScripts.js";
 import { TEMPLATES } from "./templates.js";
 import { amenityIconSvg } from "./amenityIcon.js";
 import { MODULE_SLOTS, moduleSectionGroups, wholeBandBlock } from "./moduleSections.js";
-import { copyOf, esc, firstSentence, galleryPhotos, hasOwnBedroomPhoto, heroPhoto, mockUnitsUnknown, roomsAreSample, roomsForMock, roomTypeName, sampleRooms, showsSpaces, spaceRooms, T, withSpaceNamedUnits } from "./templateKit.js";
+import { copyOf, esc, firstSentence, galleryPhotos, hasOwnBedroomPhoto, heroPhoto, fullUnitRooms, mockUnitsUnknown, roomsAreSample, roomsForMock, roomTypeName, sampleRooms, showsSpaces, spaceRooms, T, withSpaceNamedUnits } from "./templateKit.js";
 import { isStockPhoto, stockBaseHero, stockGallery, stockHeroBackdrop, stockUrl, styledStockLibrary } from "./stock.js";
 import { addressWithCity, addressWithoutOwnCountry } from "./displayAddress.js";
 import { withoutFilenameAlts } from "./photoCaption.js";
@@ -1317,6 +1317,9 @@ export function renderSite(
       recipe = withSpacesHeading(recipe, data);
     }
   }
+  // Teli-demó (owner 12-03: „hú bazmeg, itt mindent be lehet állítani”): every unit's details window full — ≥4 pictures,
+  // a description, equipment; sample-marked where no source gave them (templateKit.fullUnitRooms).
+  if (phase === "mock" && data.rooms?.length) data = { ...data, rooms: fullUnitRooms(data) };
   // ADR-0027 template-first: a recipe naming an art template renders through the COMPLETE
   // reference-fidelity page template — in BOTH phases (mock=live). Unknown id → composition.
   if (recipe.template && TEMPLATES[recipe.template]) {

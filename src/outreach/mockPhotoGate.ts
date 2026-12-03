@@ -170,11 +170,14 @@ export const MOCK_OWNER_KEPT_SQL = sql<boolean>`(${ownerApprovalLiveOf("a")}
  * (coordinator 12-03): a plan still on the owner's page stays there with its old file until the chain gets to it; the
  * owner's live Mehet stands (ADR-0549). `MOCK_ROOMS_STALE_SQL` (alias `a`) = due for the rooms re-render.
  */
-export const MOCK_ROOMS_RULE_STAMP = "2026-12-03-szallas1";
-export const MOCK_ROOMS_STALE_SQL = sql<boolean>`(coalesce(jsonb_array_length(case when jsonb_typeof(a.inputs->'siteData'->'rooms') = 'array'
-    then a.inputs->'siteData'->'rooms' end), 0) = 0
-  and coalesce(a.inputs->>'roomsRuleAt', '') < ${MOCK_ROOMS_RULE_STAMP}
+// 12-03 afternoon (owner, the TELI-DEMÓ: „hú bazmeg, itt mindent be lehet állítani”): every unit's details window full —
+// ≥ 4 pictures, a description, equipment (templateKit.fullUnitRooms) — on EVERY plan, real room list or not: the stamp
+// moves, the room-less condition goes.
+export const MOCK_ROOMS_RULE_STAMP = "2026-12-03-teli1";
+export const MOCK_ROOMS_STALE_SQL = sql<boolean>`(coalesce(a.inputs->>'roomsRuleAt', '') < ${MOCK_ROOMS_RULE_STAMP}
   and not ${MOCK_OWNER_KEPT_SQL})`;
+/** The plan was rendered full (the teli-demó stamp) — alias `a`. */
+export const MOCK_FULL_DEMO_SQL = sql<boolean>`(coalesce(a.inputs->>'roomsRuleAt', '') >= ${MOCK_ROOMS_RULE_STAMP})`;
 export const MOCK_CURRENT_GENERATOR_SQL = sql<boolean>`(${MOCK_OWNER_KEPT_SQL} or (a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz
   and not (coalesce(a.inputs, '{}'::jsonb) ? 'deadPhotos')
   and not (coalesce(a.inputs, '{}'::jsonb) ? 'weakOwnHero')
@@ -226,9 +229,14 @@ export const MOCK_TOWN_PICK_OK_SQL = sql<boolean>`(
  *   · a lead with fewer own photos → its mock carries the current town pick (MOCK_TOWN_PICK_OK_SQL);
  *   · a lead with ≥ the minimum whose mock shows fewer fails: the chain re-plans it with its photos
  *     (mockRefresh.replanUnfitQueue), never sends it with a town filler.
+ *   · TELI-DEMÓ (owner 12-03 16:3x, „a kevés saját kép a tervben szűrő által tartott 133 terv mehet a lapra”): a plan
+ *     rendered full (MOCK_FULL_DEMO_SQL) goes with few own photos — the own photos first, the gaps of the gallery, the bands
+ *     and the unit windows filled with marked stock; the opening picture stays the render gate's (own, or a placed
+ *     landscape / townscape, v24). An older few-photo plan is re-rendered first (MOCK_ROOMS_STALE_SQL).
  * Two-valued (coalesce): a mock without a town photo made the town branch NULL, and `not (…)` of a NULL rule
  * selects nothing — the re-plan step missed exactly the photo-less mocks it is for (approval-chain-e2e).
  */
 export const DISPATCH_PHOTOS_OK_SQL = sql<boolean>`coalesce(
   ${MOCK_OWN_PHOTOS_OK_SQL}
-  or (${LEAD_OWN_PHOTOS_SQL} < ${LEAD_MIN_OWN_PHOTOS_SQL} and ${MOCK_TOWN_PICK_OK_SQL}), false)`;
+  or (${LEAD_OWN_PHOTOS_SQL} < ${LEAD_MIN_OWN_PHOTOS_SQL} and ${MOCK_TOWN_PICK_OK_SQL})
+  or ${MOCK_FULL_DEMO_SQL}, false)`;

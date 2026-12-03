@@ -245,6 +245,16 @@ export interface Room {
    *  the owner's own count) — it may be booked as a unit. A sample card without it is never offered for booking
    *  (the render gate's sample-unit-booking check). */
   readonly stated?: boolean;
+  /** MOCK only: the space this presentation card shows (templateKit.spaceRooms) — its details window fills by it. */
+  readonly spaceKind?: "bedroom" | "living" | "kitchen" | "bathroom" | "terrace";
+  /** MOCK only (teli-demó, owner 12-03): the amenities are a SAMPLE list (no source gave the unit's own) — the details
+   *  window heads them „Minta-felszereltség”, never „Amit ez az egység kínál”. */
+  readonly sampleKit?: boolean;
+  /** MOCK only (teli-demó): the description is the MINTA sentence, not the source's — marked as a sample block. */
+  readonly sampleDesc?: boolean;
+  /** MOCK only (teli-demó): the details window was filled (templateKit.fullUnitRooms) — the tenant admin's empty-state
+   *  sentence („még nincs leírás és felszereltség megadva”) never shows, even where an untranslated line stayed out. */
+  readonly filled?: boolean;
   /**
    * The `site_unit` id this card stands for — so the card's "Foglalás" can carry WHICH
    * room down to the booking widget. Measured 2026-09-22: it could not, and the guest

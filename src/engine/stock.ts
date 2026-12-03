@@ -515,6 +515,16 @@ export function townCardKinds(d: SiteData): CardKind[] {
   return ["bedroom", "bathroom", third];
 }
 
+/**
+ * Every sample picture of `kind` in this unit's own order (teli-demó, owner 12-03 „hú bazmeg, itt mindent be lehet
+ * állítani”): a unit's details window fills its gallery from here when the lodging's own fitting photos run out. Salted
+ * per unit, so two units of one lodging open on different pictures.
+ */
+export function stockKindPhotos(d: SiteData, kind: CardKind, salt: string, alt: string): Photo[] {
+  const cat: StockCategory = kind === "bedroom" ? (stockStyle(d) === "modern" ? "bedroom-modern" : "bedroom-rustic") : kind;
+  return ordered(`${stockSeedOf(d)}|${salt}`, cat).map((e) => toPhoto(e, alt));
+}
+
 /** One sample picture for a card of `kind` (styled library first for a bedroom / living room). */
 export function stockCardPhoto(d: SiteData, kind: CardKind, alt: string): Photo | undefined {
   const style = styledStyleOf(d);

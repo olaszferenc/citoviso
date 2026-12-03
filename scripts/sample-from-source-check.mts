@@ -104,11 +104,14 @@ check("prózai nevek → annyi kártya, azokkal a nevekkel", named.map((r) => r.
 // Aranyhíd f5887927 (A 633a0ad1 / B 6dff40f0): sampleRoomCount 4, source „Kert” → „1.–4. szoba”
 // with „Saját fürdőszoba” (untyped, always kept) and „Erkély” (the terrace type, met by „Kert”).
 const aranyhid = sampleRooms({ ...base, sampleRoomCount: 4, sampleAmenities: ["Kert"] });
-check("Aranyhíd: 4 számozott kártya, egyiken sincs chip („Saját fürdőszoba”, „Erkély”)", aranyhid.length === 4 && aranyhid.every((r) => !r.amenities?.length), aranyhid.map((r) => r.amenities));
-check("⛔ számozott minta-kártyán nincs chip (szobaszinten egyik sem forrásolt)", counted.every((r) => !r.amenities?.length), counted.map((r) => r.amenities));
-check("⛔ VALÓS nevű kártyán nincs generikus chip („Gold apartman: Erkély”)", named.every((r) => !r.amenities?.length), named.map((r) => r.amenities));
-check("⛔ az egyetlen semleges kártyán nincs generikus chip", !unknown[0]!.amenities?.length, unknown[0]!.amenities);
-check("⛔ „Az egész szállás” kártyán sincs generikus chip", !sampleRooms({ ...base, sampleUnitKind: "whole" })[0]!.amenities?.length);
+// Teli-demó (owner 12-03): the window shows a SAMPLE list under the MINTA heading (sampleKit) — never a sourced-looking chip.
+const sampleOnly = (r: { amenities?: readonly { label: string }[]; sampleKit?: boolean }): boolean =>
+  !r.amenities?.length || (r.sampleKit === true && !r.amenities.some((a) => /Saját fürdőszoba|Erkély/.test(a.label)));
+check("Aranyhíd: 4 számozott kártya, egyiken sincs forrás-chip („Saját fürdőszoba”, „Erkély”) — csak MINTA-lista", aranyhid.length === 4 && aranyhid.every(sampleOnly), aranyhid.map((r) => r.amenities));
+check("⛔ számozott minta-kártyán nincs forrás-chip (szobaszinten egyik sem forrásolt) — csak MINTA-lista", counted.every(sampleOnly), counted.map((r) => r.amenities));
+check("⛔ VALÓS nevű kártyán nincs generikus forrás-chip („Gold apartman: Erkély”) — csak MINTA-lista", named.every(sampleOnly), named.map((r) => r.amenities));
+check("⛔ az egyetlen semleges kártyán nincs generikus forrás-chip — csak MINTA-lista", sampleOnly(unknown[0]!), unknown[0]!.amenities);
+check("⛔ „Az egész szállás” kártyán sincs generikus forrás-chip — csak MINTA-lista", sampleOnly(sampleRooms({ ...base, sampleUnitKind: "whole" })[0]!));
 
 console.log("④ cím: a ház saját országa nem kerül a lapra");
 check("„…, 8646 Hungary” → „…, 8646”", addressWithoutOwnCountry("Balatonfenyves, Fenyvesi u. 3a, 8646 Hungary", "HU") === "Balatonfenyves, Fenyvesi u. 3a, 8646");
@@ -274,8 +277,9 @@ for (const [name, text] of [["Kavics", KAVICS], ["Belvárosi", BELVAROSI]] as co
 check("Belvárosi: a vártorony kilátása a mintán nem „Panoráma”", !descriptionFactIsOwn("Panoráma", BELVAROSI));
 check("⛔ saját medence megmarad, ha a ház „vár” a vendégre („Saját medence vár a kertben.”)", descriptionSellingPoints(["Saját medence vár a kertben."]).includes("Medence"));
 check("⛔ fürdőköpeny nem idegen hely („Fürdőköpeny és szauna a házban.”)", descriptionSellingPoints(["Fürdőköpeny és szauna a házban."]).includes("Szauna"));
-const chips = sampleRooms({ ...base, sampleRoomCount: 2, sampleAmenities: ["Parkoló", "Klíma"] }).flatMap((r) => (r.amenities ?? []).map((a) => a.label));
-check("⛔ számozott kártya: forrásolt ház-szintű típus (Klíma) sem lesz szoba-chip", chips.length === 0, chips);
+const chipRooms = sampleRooms({ ...base, sampleRoomCount: 2, sampleAmenities: ["Parkoló", "Klíma"] });
+const chips = chipRooms.flatMap((r) => (r.amenities ?? []).map((a) => a.label));
+check("⛔ számozott kártya: forrásolt ház-szintű típus (Klíma) sem lesz szoba-chip — csak MINTA-lista", chipRooms.every(sampleOnly) && !chips.includes("Klíma") && !chips.includes("Parkoló"), chips);
 
 console.log("⑤ render: minden sablon, a valódi út");
 const PIX = "data:image/svg+xml;base64," + Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect width="900" height="600" fill="#8fa98c"/></svg>`).toString("base64");
@@ -438,14 +442,15 @@ const sub = (subject: string, i: number) => ({ url: `https://x.hu/${subject}-${i
 const centrumPhotos = [sub("exterior", 1), sub("exterior", 2), sub("exterior", 3), sub("pool_garden", 4), sub("interior", 5), sub("bathroom", 6), sub("interior", 7)];
 const fiveCards = sampleRooms({ ...base, photos: centrumPhotos, sampleRoomCount: 3 });
 // Coordinator 2026-10-27: no bedroom flag → NO card photo (was: any interior).
-check("hálószoba-jel nélkül (régi pillanatkép) nincs kártyakép — homlokzat, kert, fürdő, beltér sem",
-  fiveCards.every((r) => !r.photo), fiveCards.map((r) => r.photo?.url));
+// teli-demó (12-03): the card is never picture-less — but its cover is a marked illustration, never these photos.
+check("hálószoba-jel nélkül (régi pillanatkép) nincs saját kártyakép — homlokzat, kert, fürdő, beltér sem (MINTA-illusztráció áll)",
+  fiveCards.every((r) => !r.photo || /\/assets\/stock\//.test(r.photo.url)), fiveCards.map((r) => r.photo?.url));
 const realRooms = roomsForMock({ ...base, photos: centrumPhotos, rooms: [{ name: "Tölgy" }, { name: "Bükk" }] as never });
 check("valós (kép nélküli) szoba hálószoba-jel nélkül nem kölcsönöz képet", realRooms.every((r) => !r.photo), realRooms.map((r) => r.photo?.url));
 const noVerdict = sampleRooms({ ...base, photos: [1, 2, 3, 4, 5].map((i) => ({ url: `https://x.hu/${i}.jpg`, alt: "" })), sampleRoomCount: 2 });
-check("⛔ ítélet és név-jel nélkül: egy kártya, kép nélkül (nem a galéria N. képe)", noVerdict.length === 1 && !noVerdict[0]!.photo, noVerdict.map((r) => r.photo?.url));
+check("⛔ ítélet és név-jel nélkül: egy kártya, nem a galéria N. képével (MINTA-illusztráció)", noVerdict.length === 1 && (!noVerdict[0]!.photo || /\/assets\/stock\//.test(noVerdict[0]!.photo.url)), noVerdict.map((r) => r.photo?.url));
 const allOut = sampleRooms({ ...base, photos: [sub("exterior", 1), sub("view", 2)], sampleRoomCount: 2 });
-check("⛔ hálószobakép nélkül a kártya kép nélkül marad (a koordinátor 2026-10-27-i szabálya felülírja az ADR-0059 ③ „ikonos kártya nincs”-et)", allOut.every((r) => !r.photo), allOut.map((r) => r.photo?.url));
+check("⛔ hálószobakép nélkül a kártyán nincs saját kép (a koordinátor 2026-10-27-i szabálya; teli-demó 12-03: MINTA-illusztráció áll)", allOut.every((r) => !r.photo || /\/assets\/stock\//.test(r.photo.url)), allOut.map((r) => r.photo?.url));
 
 console.log("⑬ szobakártya: annyi, ahány egység; hálószobakép; egy kép egyszer; egészben kiadott = egy kártya (2026-10-27)");
 {
@@ -514,7 +519,7 @@ console.log("⑬ szobakártya: annyi, ahány egység; hálószobakép; egy kép 
   const eveCard = sampleRooms({ ...base, name: "Villa Eve", photos: eve, sampleUnitKind: "whole" });
   check("ítélet nélkül: a fájlnévben nevezett hálószoba („Szoba2”) a kártyakép", eveCard[0]!.photo?.url.endsWith("/Szoba2-scaled.jpg") === true, eveCard[0]!.photo?.url);
   const noSignal = sampleRooms({ ...base, photos: ["haz.jpg", "kert.jpg", "Furdo.jpg", "Konyha.jpg", "terasz.jpg", "Badacsony-kilatas.jpg"].map((f) => ({ url: `https://x.hu/${f}`, alt: "" })) });
-  check("ítélet nélkül: fürdő / konyha nevű vagy jel nélküli kép nem kártyakép → kép nélküli kártya", !noSignal[0]!.photo, noSignal[0]!.photo?.url);
+  check("ítélet nélkül: fürdő / konyha nevű vagy jel nélküli kép nem kártyakép → MINTA-illusztráció (teli-demó)", !noSignal[0]!.photo || /\/assets\/stock\//.test(noSignal[0]!.photo.url), noSignal[0]!.photo?.url);
   // The generation seam (Abi-Lo 9a5834c9, 2026-10-27): toSitePhotos dropped `bedroom`, so every
   // mock generated after 1ef70a4c fell back to „any inside photo”.
   const sp = toSitePhotos([{ url: "https://x.hu/b.jpg", subject: "interior", bedroom: true }, { url: "https://x.hu/k.jpg", subject: "interior", bedroom: false }, { url: "https://x.hu/n.jpg" }], "Abi-Lo Vendégház");
@@ -527,7 +532,11 @@ console.log("⑬ szobakártya: annyi, ahány egység; hálószobakép; egy kép 
   check("Ametiszt: ítélet nélkül a „…-szoba” nevű kép a kártyakép (nem az őszi kert, nem a recepció, nem a fürdőszoba)",
     /franciaagyas-szoba|csaladi-szoba/.test(amCards[0]!.photo?.url ?? ""), amCards[0]!.photo?.url);
   // Coordinator 2026-10-27: „ágy”, „franciaágy” name a bedroom too; „nagy” is not a bed.
-  const bed = (f: string, alt = "") => sampleRooms({ ...base, photos: [{ url: `https://x.hu/${f}`, alt }] })[0]!.photo?.url;
+  // teli-demó (12-03): a card without an own bedroom picture wears a marked illustration — „no own picture” = undefined here.
+  const bed = (f: string, alt = "") => {
+    const u = sampleRooms({ ...base, photos: [{ url: `https://x.hu/${f}`, alt }] })[0]!.photo?.url;
+    return u && !/\/assets\/stock\//.test(u) ? u : undefined;
+  };
   check("ítélet nélkül: „franciaagy.jpg”, „Kétágyas szoba” alt, „agy-2.jpg” → kártyakép; „nagy-terasz.jpg” nem",
     !!bed("franciaagy-1.jpg") && !!bed("x1.jpg", "Kétágyas szoba") && !!bed("agy-2.jpg") && !bed("nagy-terasz.jpg") && !bed("IMG_0042.jpg", "Nagy kert"),
     [bed("franciaagy-1.jpg"), bed("x1.jpg", "Kétágyas szoba"), bed("agy-2.jpg"), bed("nagy-terasz.jpg"), bed("IMG_0042.jpg", "Nagy kert")]);

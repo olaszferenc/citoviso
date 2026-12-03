@@ -8,7 +8,7 @@ import { SAMPLE_ROOMS } from "./primitives.js";
 import type { Photo, Recipe, RenderPhase, Room, SectionCopy, SiteData } from "./recipe.js";
 import { amenityIconSvg } from "./amenityIcon.js";
 import { honestStars } from "./rating.js";
-import { isStockPhoto, stockCardPhoto, stockRoomPhotos, type CardKind } from "./stock.js";
+import { isStockPhoto, stockCardPhoto, stockKindPhotos, stockRoomPhotos, type CardKind } from "./stock.js";
 import { isSamePicture, sizelessPhotoKey } from "./samePicture.js";
 // Copy hooks for the preview editor (ADR-0323) — every template marks the copy it shows.
 import { copyHook } from "./copyFields.js";
@@ -213,6 +213,11 @@ export function contactPhotoOf(
  * photos are still strong. Deterministic — mock=live safe.
  */
 export function sampleRooms(d: SiteData): readonly Room[] {
+  // teli-demó (owner 12-03): every sample unit's details window is full — whichever path renders the cards.
+  return fullUnitRooms({ ...d, rooms: [...sampleRoomCards(d)] });
+}
+
+function sampleRoomCards(d: SiteData): readonly Room[] {
   // 0171: the lead told us its unit count itself (its reply) — exactly that many cards, its own photo on
   // a card it sent one for, a sample picture on the rest (owner 12-01: „mintaképekkel … vagy a saját képeivel”).
   if (d.ownerUnits && d.ownerUnits.count > 1) return ownerUnitRooms(d, d.ownerUnits);
@@ -292,6 +297,34 @@ export function mockUnitsUnknown(d: SiteData): boolean {
 
 const SPACE_KINDS: readonly CardKind[] = ["bedroom", "living", "kitchen", "bathroom", "terrace"];
 
+/** Typical equipment of a space — catalogue labels (tenant/amenityCatalog.ts), translated with the catalogue, iconed by
+ *  amenityIconSvg. Shown only under the MINTA heading (a sample list, never a claim about the lodging). */
+function spaceKit(d: SiteData, kind: CardKind): readonly string[] {
+  switch (kind) {
+    case "bedroom":
+      return [T(d, "Törölköző, ágynemű"), T(d, "Fűtés")];
+    case "living":
+      return [T(d, "Síkképernyős TV"), T(d, "Ingyenes Wi‑Fi")];
+    case "kitchen":
+      return [T(d, "Hűtőszekrény"), T(d, "Kávéfőző"), T(d, "Vízforraló"), T(d, "Mikrohullámú sütő")];
+    case "bathroom":
+      return [T(d, "Zuhanyzó"), T(d, "Hajszárító")];
+    case "terrace":
+      return [T(d, "Napozóágy, kerti bútor"), T(d, "Grillezési lehetőség")];
+  }
+}
+
+/** Is this own photo of the lodging a picture of `kind` by the vision verdict (never the town's, a stock, a no-card one)? */
+function ownPhotoFits(d: SiteData, p: Photo, kind: CardKind): boolean {
+  if (isStockPhoto(p) || p.notCard || p.url === d.townPhoto?.url) return false;
+  if (kind === "bedroom") return p.bedroom === true;
+  if (kind === "bathroom") return p.subject === "bathroom";
+  if (kind === "kitchen") return p.subject === "dining";
+  if (kind === "living") return p.lounge === true && p.bedroom !== true;
+  // The terrace wears a sample picture: the lodging's garden / pool shot is the contact slot's scene (contactPhotoOf).
+  return false;
+}
+
 /**
  * The MOCK's rooms of a lodging whose units no source states (mockUnitsUnknown) — plan
  * assets/design-refs/tenant-site/szallas-helyisegek/ (owner 12-02 „a fő kategória nem az, hogy apartman, hanem hogy a
@@ -320,27 +353,10 @@ export function spaceRooms(d: SiteData): Room[] {
     bathroom: translatedOnly(T(d, "Fürdőszoba — ide kerül a zuhany vagy kád, és amit a vendég készen talál."), T(HU, "Fürdőszoba — ide kerül a zuhany vagy kád, és amit a vendég készen talál.")),
     terrace: translatedOnly(T(d, "Szabadtéri pihenőhely a reggeli kávéhoz és az esti beszélgetésekhez."), T(HU, "Szabadtéri pihenőhely a reggeli kávéhoz és az esti beszélgetésekhez.")),
   };
-  // Catalogue labels (tenant/amenityCatalog.ts) — translated with the catalogue, iconed by amenityIconSvg.
-  const kit: Record<CardKind, readonly string[]> = {
-    bedroom: [T(d, "Törölköző, ágynemű"), T(d, "Fűtés")],
-    living: [T(d, "Síkképernyős TV"), T(d, "Ingyenes Wi‑Fi")],
-    kitchen: [T(d, "Hűtőszekrény"), T(d, "Kávéfőző"), T(d, "Vízforraló"), T(d, "Mikrohullámú sütő")],
-    bathroom: [T(d, "Zuhanyzó"), T(d, "Hajszárító")],
-    terrace: [T(d, "Napozóágy, kerti bútor"), T(d, "Grillezési lehetőség")],
-  };
   const hero = d.photos[0]?.url;
   const used = new Set<string>(hero ? [hero] : []);
   const own = (kind: CardKind): Photo | undefined => {
-    const fits = (p: Photo): boolean => {
-      if (used.has(p.url) || isStockPhoto(p) || p.notCard || p.url === d.townPhoto?.url) return false;
-      if (kind === "bedroom") return p.bedroom === true;
-      if (kind === "bathroom") return p.subject === "bathroom";
-      if (kind === "kitchen") return p.subject === "dining";
-      if (kind === "living") return p.lounge === true && p.bedroom !== true;
-      // The terrace wears a sample picture: the lodging's garden / pool shot is the contact slot's scene (contactPhotoOf).
-      return false;
-    };
-    const p = d.photos.find(fits);
+    const p = d.photos.find((p) => !used.has(p.url) && ownPhotoFits(d, p, kind));
     if (p) used.add(p.url);
     return p;
   };
@@ -353,10 +369,11 @@ export function spaceRooms(d: SiteData): Room[] {
     return {
       name,
       ...(line[kind] ? { note: line[kind], description: line[kind] } : {}),
-      amenities: kit[kind].map((label) => ({ label })),
+      amenities: spaceKit(d, kind).map((label) => ({ label })),
       sample: true,
       presentation: true,
       space: true,
+      spaceKind: kind,
       ...(photo ? { photo } : {}),
     } as Room;
   });
@@ -383,6 +400,95 @@ export function withSpaceNamedUnits(d: SiteData): readonly Room[] {
   const out: Room[] = rooms.map((r) => (isSpace(r) ? { ...r, presentation: true, space: true } : r));
   if (out.some((r) => !r.presentation)) return out;
   return [...out, { name: T(d, "Az egész szállás"), sample: true, wholeProperty: true, wholeOnly: true }];
+}
+
+/** The fewest pictures a unit's details window shows on the mock (owner 12-03 via the coordinator: „galéria ≥4 képpel”). */
+export const UNIT_MIN_PHOTOS = 4;
+
+/** A unit name that lets a whole flat (its own kitchen and living room), not one room. */
+const FLAT_NAME = /apartman|apartment|lak\u00e1s|st\u00fadi\u00f3|studio|lakoszt\u00e1ly|suite|nyaral\u00f3|vend\u00e9gh\u00e1z|h\u00e1z\b|ku\u0107a|stan\b/iu;
+
+/** The spaces a unit's gallery and sample equipment are drawn from, its main space first. */
+function unitKinds(r: Room): readonly CardKind[] {
+  if (r.spaceKind) return [r.spaceKind];
+  if (r.wholeProperty) return ["living", "bedroom", "kitchen", "bathroom", "terrace"];
+  if (FLAT_NAME.test(r.name)) return ["bedroom", "living", "kitchen", "bathroom"];
+  return ["bedroom", "bathroom"];
+}
+
+/**
+ * MOCK — the TELI-DEMÓ (owner 12-03, Jáde Panzió: „ez még így nem techdemo… nincs feltöltve a szoba galéria”; 14:40:
+ * „nem a valósághűség a lényeg, hanem hogy lásd, hogy hú bazmeg, itt mindent be lehet állítani”). Every unit's details
+ * window is FULL:
+ *   · a gallery of ≥ UNIT_MIN_PHOTOS pictures — the unit's own first, then the lodging's own photos that show the unit's
+ *     kind of space (vision verdict; never the hero), the rest marked stock illustrations of those kinds;
+ *   · a description — the source's, else a MINTA sentence;
+ *   · equipment — the source's, else the typical list of its spaces under the „Minta-felszereltség” heading.
+ * No HARD fact is invented (§B.17): no count, m², price or rating — the sample marks are the legal guard, not a reason to
+ * leave a part out. A line Bábel has not translated stays out of a page in another language; the window then still
+ * never shows the tenant admin's empty state (`filled`).
+ */
+export function fullUnitRooms(d: SiteData): Room[] {
+  const rooms = d.rooms ?? [];
+  const hero = d.photos[0]?.url;
+  const HU = { lang: "hu" } as const;
+  const translatedOnly = (t: string, hu: string): string | undefined => ((d.lang ?? "hu") !== "hu" && t === hu ? undefined : t);
+  const unitLine = translatedOnly(
+    T(d, "Minta — ide kerül az egység leírása: az elrendezés, az ágyak, a kilátás, és minden, amit a vendég itt készen talál."),
+    T(HU, "Minta — ide kerül az egység leírása: az elrendezés, az ágyak, a kilátás, és minden, amit a vendég itt készen talál."),
+  );
+  const wholeLine = translatedOnly(
+    T(d, "Minta — ide kerül a szállás leírása: a terek, az ágyak, a kert, és minden, amit a vendég itt készen talál."),
+    T(HU, "Minta — ide kerül a szállás leírása: a terek, az ágyak, a kert, és minden, amit a vendég itt készen talál."),
+  );
+  return rooms.map((r, i) => {
+    const kinds = unitKinds(r);
+    const pics: Photo[] = [...roomPhotos(r)];
+    const seen = new Set(pics.map((p) => p.url));
+    const alt = T(d, "Illusztráció — {name}", { name: r.name });
+    const pools = kinds.map((k) => stockKindPhotos(d, k, `${i}|${r.name}`, alt));
+    // The COVER (the card's own picture) keeps the card rule: a bed or a sofa of the lodging, else the main space's
+    // marked illustration — never a bathroom, kitchen, garden or facade photo of the lodging (coordinator 10-27).
+    if (!pics.length) {
+      const main = kinds[0]!;
+      const cover =
+        main === "bedroom" || main === "living"
+          ? (d.photos.find((p) => p.url !== hero && ownPhotoFits(d, p, main)) ?? pools[0]!.shift())
+          : pools[0]!.shift();
+      if (cover) {
+        pics.push(cover);
+        seen.add(cover.url);
+      }
+    }
+    for (const kind of kinds) {
+      for (const p of d.photos) {
+        if (pics.length >= UNIT_MIN_PHOTOS) break;
+        if (p.url === hero || seen.has(p.url) || !ownPhotoFits(d, p, kind)) continue;
+        pics.push(p);
+        seen.add(p.url);
+      }
+    }
+    if (pics.length < UNIT_MIN_PHOTOS) {
+      for (let n = 0; pics.length < UNIT_MIN_PHOTOS && pools.some((p) => p.length); n++) {
+        const p = pools[n % pools.length]!.shift();
+        if (p && !seen.has(p.url)) {
+          pics.push(p);
+          seen.add(p.url);
+        }
+      }
+    }
+    const ownDesc = !!r.description?.trim();
+    const ownKit = !!r.amenities?.length;
+    const line = r.wholeProperty ? wholeLine : unitLine;
+    const kit = [...new Set(kinds.flatMap((k) => spaceKit(d, k)))].map((label) => ({ label }));
+    return {
+      ...r,
+      ...(pics[0] ? { photo: pics[0], photos: pics } : {}),
+      ...(!ownDesc && line ? { description: line, sampleDesc: true } : {}),
+      ...(!ownKit ? { amenities: kit, sampleKit: true } : {}),
+      filled: true,
+    };
+  });
 }
 
 /** Are the page's rooms the spaces of one lodging let only as a whole (spaceRooms)? */
@@ -1040,12 +1146,14 @@ export function roomDetails(d: SiteData, r: Room, i: number): string {
         .join("") +
       `</ul>`
     : "";
-  const descP = desc ? `<p class="cit-rmore__desc">${esc(desc)}</p>` : "";
+  // A teli-demó's sample parts carry the sample-block mark: the fact gate cuts them like every other sample (§B.17).
+  const mark = (on: boolean | undefined): string => (on ? " data-cit-sample-block" : "");
+  const descP = desc ? `<p class="cit-rmore__desc"${mark(r.sampleDesc)}>${esc(desc)}</p>` : "";
   // ⛔ ADR-0181: no heading without items. An empty "Amit ez az egység kínál" box is a
   // claim about the unit, not a layout detail. A SAMPLE unit's heading says so out loud.
   const amL = ams.length
-    ? `<p class="cit-rmore__h">${r.sample ? T(d, "Minta-felszereltség — az éles oldalon az Ön tényleges listája kerül ide") : T(d, "Amit ez az egység kínál")}</p>` +
-      `<ul class="cit-rmore__am">` +
+    ? `<p class="cit-rmore__h"${mark(r.sampleKit)}>${r.sample || r.sampleKit ? T(d, "Minta-felszereltség — az éles oldalon az Ön tényleges listája kerül ide") : T(d, "Amit ez az egység kínál")}</p>` +
+      `<ul class="cit-rmore__am"${mark(r.sampleKit)}>` +
       ams
         .map((a) => `<li>${a.icon ?? amenityIconSvg(a.label)}<span>${esc(a.label)}</span></li>`)
         .join("") +
@@ -1060,8 +1168,10 @@ export function roomDetails(d: SiteData, r: Room, i: number): string {
       ? `<p class="cit-rmore__pricenote">${T(d, "A pontos ár a dátumoktól függ.")}</p>`
       : "";
   // An honest sentence beats an empty box — the guest learns WHY there is nothing here.
+  // ⛔ Never on the mock (teli-demó, owner 12-03): the tenant admin's empty state is no guest demo — a filled window
+  // (fullUnitRooms) keeps it out even where an untranslated line stayed out.
   const empty =
-    !desc && !ams.length
+    !desc && !ams.length && !r.filled
       ? `<p class="cit-rmore__empty">${T(d, "Ehhez az egységhez még nincs leírás és felszereltség megadva.")}</p>`
       : "";
   return (

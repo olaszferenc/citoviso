@@ -239,7 +239,8 @@ check("a kiemelt sor képe a szövegéhez illik (ROW_LABELS), nem illőnél ninc
   {
     const ph2 = (n: number, kindLabel?: string): PH => ({ url: `https://y.test/${n}.jpg`, alt: "k", provenance: "portal", ...(kindLabel ? { kindLabel } : {}) });
     const c2 = sampleRooms({ name: "S", photos: [ph2(1), ph2(2), ph2(3, "a garden with a terrace"), ph2(4, "a kitchen")], sampleRoomCount: 0 } as unknown as SD)[0];
-    check("szálláskártya: ágy/kanapé nélkül nincs kártyakép (konyha, kert, kapu soha) — a blokk elmarad (11-26 4–10. kör)", !c2?.photo);
+    // teli-demó (12-03): the card is never picture-less any more — but a kitchen / garden / gate photo still never covers it.
+    check("szálláskártya: ágy/kanapé nélkül a lead képe nem kártyakép (konyha, kert, kapu soha) — MINTA-illusztráció áll (11-26, 12-03)", !c2?.photo || /\/assets\/stock\//.test(c2.photo.url));
   }
   {
     const r = withoutAbsentPictureClaims({ template: "parallax", skin: "", archetype: "", sections: [{ kind: "gallery", copy: { title: "Képek a házról és az alaprajzokról", eyebrow: "Galéria" } }] } as never) as { sections: { copy: { title?: string; eyebrow?: string } }[] };
@@ -313,7 +314,7 @@ check("a kiemelt sor képe a szövegéhez illik (ROW_LABELS), nem illőnél ninc
     // ⑱ (owner 11-27, „tölts, ne hagyj el”): the rooms block no longer drops — a card without a room photo of the lodging
     // wears a marked stock bedroom (withStockCards; the stock cards are open for every mock).
     const srStock = roomsForMock({ name: "Z", stock: { gallery: [], cards: true }, photos: [1, 2, 3, 4, 5].map((n) => ({ url: `https://z.test/${n}.jpg`, alt: "z", provenance: "portal", kindLabel: "the outside of a house" })) } as unknown as SD);
-    check("szálláskártya: nincs szoba-kép → ágy/kanapé saját kép, ha az sincs, MINTA stock hálószoba — a szoba-blokk nem marad el", sr.every((r) => !r.photo) && srStock.every((r) => !!r.photo) && !/rooms\.every\(\(r\) => !r\.photo\)\) return null/.test(readFileSync(new URL("../src/engine/templateKit.ts", import.meta.url), "utf8")));
+    check("szálláskártya: nincs szoba-kép → ágy/kanapé saját kép, ha az sincs, MINTA stock hálószoba — a szoba-blokk nem marad el", sr.every((r) => !r.photo || /\/assets\/stock\//.test(r.photo.url)) && srStock.every((r) => !!r.photo) && !/rooms\.every\(\(r\) => !r\.photo\)\) return null/.test(readFileSync(new URL("../src/engine/templateKit.ts", import.meta.url), "utf8")));
   }
   check("parallax „Egy pillantásra”: nem ismétli a képes sorokat, fajtánként egy, csak ikonos tétel", /x\.i >= plan\.rows\.length && x\.k !== null && !gridKinds\.has\(x\.k\)/.test(readFileSync(new URL("../src/engine/templates/parallax.ts", import.meta.url), "utf8")));
   check("szabványos tételek: a szolgáltatás a 70-es katalógus tételére képződik, a nem-szolgáltatás sor kimarad (nincs ikon nélküli csempe)",
@@ -333,10 +334,10 @@ check("a kiemelt sor képe a szövegéhez illik (ROW_LABELS), nem illőnél ninc
     const photos = [1, 2, 3, 4, 5, 6].map((n) => ({ url: `https://z.test/${n}.jpg`, alt: "z", provenance: "portal", kindLabel: "the outside of a house", subject: "exterior", bedroom: false }));
     const html = renderSite({ template: "parallax", skin: "", archetype: "", sections: [] } as never, { name: "H", intro: "x.", tagline: "x", contact: { phone: "+36 30 111 2222" }, photos, highlights: [] } as unknown as SD, { phase: "mock" });
     // 12-03 (szallas-helyisegek): no unit data → the five space cards, each a MINTA illustration where no own photo of the
-    // space exists; the stock stays on the room cards (one per card), never in the gallery.
+    // space exists; the stock stays on the room cards and their windows (teli-demó: ≥4 pictures each), never in the gallery.
     const stockN = (html.match(/\/assets\/stock\//g) ?? []).length;
     const roomsPart = html.slice(html.indexOf('data-cit-module="rooms"'));
-    check("5+ saját fotó, nincs hálókép: a szoba-/helyiségkártya vízjeles MINTA-illusztrációt kap (tulaj 11-26, 12-03), a galériában stock nincs", stockN >= 1 && stockN <= 5 && (roomsPart.match(/\/assets\/stock\//g) ?? []).length === stockN && /data-cit-module="rooms"/.test(html));
+    check("5+ saját fotó, nincs hálókép: a szoba-/helyiségkártya vízjeles MINTA-illusztrációt kap (tulaj 11-26, 12-03), a galériában stock nincs", stockN >= 1 && (roomsPart.match(/\/assets\/stock\//g) ?? []).length === stockN && /data-cit-module="rooms"/.test(html));
   }
 }
 

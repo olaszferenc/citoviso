@@ -76,7 +76,8 @@ import { headingKey } from "../text/headingKey.js";
 // 24 (12-03, owner via the coordinator): no library picture but a placed landscape opens a page (rooms, interiors, styled samples).
 // 25 (12-03, owner „fürdőszoba foglalható? NEM MÁR!”): a sample unit no source states is never offered for booking
 //    (sampleUnitBookingWhy).
-export const RENDER_GATE_VERSION = 25;
+// 26 (12-03, owner „teli-demó”): a unit's details window has ≥ 4 pictures and never the empty state (unitWindowWhy).
+export const RENDER_GATE_VERSION = 26;
 /**
  * The tallest ink-free vertical run a phone page may have (CSS px at 390). Above it a whole band rendered empty
  * (a background that never painted, a section whose content is missing — the §B no-JS empty-band case). The
@@ -282,6 +283,24 @@ export function sampleUnitBookingWhy(html: string): string | null {
       const name = typeof (u as { name?: unknown })?.name === "string" ? (u as { name: string }).name : "";
       if (name && unbookable.has(name)) return `a foglalási űrlap bemutató helyiséget kínál egységként: „${name.slice(0, 40)}”`;
     }
+  }
+  return null;
+}
+
+/** The fewest pictures a unit's details window may show (templateKit.UNIT_MIN_PHOTOS — kept here as a plain number so
+ *  the gate reads the page, not the generator's constant: the generator may change, the bar may not silently). */
+export const UNIT_WINDOW_MIN_PHOTOS = 4;
+
+/**
+ * TELI-DEMÓ (owner 12-03, Jáde Panzió: „ez még így nem techdemo… nincs feltöltve a szoba galéria”): a unit's details
+ * window (`<details class="cit-rmore">`, its card picture + the gallery inside) with fewer than UNIT_WINDOW_MIN_PHOTOS
+ * pictures, or the tenant admin's empty state („még nincs leírás és felszereltség megadva”) anywhere on the page, fails.
+ */
+export function unitWindowWhy(html: string): string | null {
+  if (/class="cit-rmore__empty"/.test(html)) return "egység-ablak üres állapottal („még nincs leírás és felszereltség megadva”)";
+  for (const m of html.matchAll(/<details class="cit-rmore"[^>]*>([\s\S]*?)<\/details>/g)) {
+    const pics = 1 + (m[1]!.match(/<img\b/g) ?? []).length; // + the card's own picture (roomDetails: photos.slice(1))
+    if (pics < UNIT_WINDOW_MIN_PHOTOS) return `egység-ablak ${pics} képpel (legalább ${UNIT_WINDOW_MIN_PHOTOS} kell)`;
   }
   return null;
 }
@@ -1041,6 +1060,10 @@ export async function auditMockFile(
     const html = await readFile(mockAbs, "utf8").catch(() => "");
     {
       const why = sampleUnitBookingWhy(html);
+      if (why) findings.push({ code: "render", detail: why });
+    }
+    {
+      const why = unitWindowWhy(html);
       if (why) findings.push({ code: "render", detail: why });
     }
     // A STILL HERO ON A MOVING-HERO TEMPLATE (owner rule 11-26: the moving cover is a must; 11-29 the approval page:
