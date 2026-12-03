@@ -17,7 +17,7 @@
 // town / base hero ladder. A strict bar (dull 0.3, aesthetic 5.8) scored 17 of 22 on the marked leads but would have
 // thrown 69 % of the waiting plans' own heroes to the ladder, mostly fine houses — the extremes-only bar keeps them.
 //
-// Tuned on the 22 marked leads (an acceptable pick 6 → 13 of 22 with this bar); measured blind on new leads (ADR-XXXX).
+// Tuned on the 22 marked leads (an acceptable pick 6 → 13 of 22 with this bar); measured blind on new leads (ADR-0548).
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";

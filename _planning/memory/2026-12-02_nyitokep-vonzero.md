@@ -30,7 +30,7 @@ A `parallax-hos` mock (A/B sáv-változatok) TÁRGYTALAN, nem kell a tulajnak.
 ## Szabály
 `src/media/heroAppeal.ts` (+ `heroAppealHead.json`, `heroAppealLabels.json`), `ownHeroFit.ownHeroViewWhy` (a vonzerő a
 pára után; `OWN_HERO_VIEW_RULES = 3`), `photoCurate.curateMockPhotos` (rangsor), `mockRefresh` (`HERO_BAR_RULES = 5`,
-`REPICK_MARGIN = 0,5`: vonzóbb saját fotó esetén is újrarenderel), őr: `own-hero-bar-check.mts` ⑤. ADR-XXXX.
+`REPICK_MARGIN = 0,5`: vonzóbb saját fotó esetén is újrarenderel), őr: `own-hero-bar-check.mts` ⑤. ADR-0548.
 
 ## Eszköz (a repón kívül)
 A CLIP szöveg-címkéket a hős-kolléga scratchpad-eszközével (`@huggingface/transformers` tokenizáló + Xenova

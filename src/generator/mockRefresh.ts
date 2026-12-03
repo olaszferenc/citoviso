@@ -277,7 +277,7 @@ export const HERO_BAR_BATCH = 60;
 /** The own-photo opening rule's version on the waiting plans: 2 = the bar + the hero views (ADR-0534, 12-01); 3 = + the
  *  hazy / flat picture (ownHeroFit.hazyHeroWhy, ADR-0540, 12-02); 4 = + the phone crop on the place (photoKind.photoFocusX
  *  v2, ADR-0542, 12-02): a plan whose stored focus is off the current one by REFOCUS_MIN is re-rendered; 5 = + the appeal
- *  (media/heroAppeal, ADR-XXXX, 12-02): a dull / unattractive hero fails the bar, and a passing hero is redone when another
+ *  (media/heroAppeal, ADR-0548, 12-02): a dull / unattractive hero fails the bar, and a passing hero is redone when another
  *  own photo of the plan passing the bar is more inviting by REPICK_MARGIN. */
 export const HERO_BAR_RULES = 5;
 /** How much more inviting (heroAppeal.appealRank) another own photo must be before a passing hero is redone. */

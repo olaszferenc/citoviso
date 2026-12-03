@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-nyitokep-a-legvonzobb-sajat-foto.md) — A nyitókép a legvonzóbb saját fotó, nem a portál első képe; a gagyi jelenet nem nyit
+- [ADR-0548](decisions/0548-a-nyitokep-a-legvonzobb-sajat-foto-nem-a-portal.md) — A nyitókép a legvonzóbb saját fotó, nem a portál első képe; a gagyi jelenet nem nyit
 - [ADR-0547](decisions/0547-futoszalag-het-allomas-allomasonkent-egy-gazda.md) — Futószalag: hét állomás, állomásonként egy gazda, mérő szkript
 - [ADR-0546](decisions/0546-ateresztes-telepuleskepes-nyito-a-sajat-kepek.md) — Áteresztés: településképes nyitó a saját képek fölött, egy fotókészlet = részhalmaz, lánc-hiba újrapróbája generátor-verziónként
 - [ADR-0545](decisions/0545-a-cim-nelkuli-kesz-tervu-lead-cimet-kap-ha-egy.md) — A cím nélküli, kész tervű lead címet kap, ha egy forrása mutatja, és a bizonyíték-kapu igazolja

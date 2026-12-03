@@ -1,4 +1,4 @@
-## ADR-XXXX — A nyitókép a legvonzóbb saját fotó, nem a portál első képe; a gagyi jelenet nem nyit
+## ADR-0548 — A nyitókép a legvonzóbb saját fotó, nem a portál első képe; a gagyi jelenet nem nyit
 
 **Dátum:** 2026-12-02 · **Státusz:** elfogadva (javító kolléga, koordinátor cit96bd8170)
 
