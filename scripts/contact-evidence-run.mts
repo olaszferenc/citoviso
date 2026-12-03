@@ -26,6 +26,7 @@ import { sql } from "kysely";
 import { db } from "../src/db/client.js";
 import { CHAIN_WAIT_NOTES } from "../src/outreach/mockQaReview.js";
 import { isTestLeadName } from "../src/outreach/ownerTestPhone.js";
+import { CONTACT_HOLD_PREFIX, contactHoldDecision, type ContactHoldRow } from "../src/outreach/contactHold.js";
 import { FREEMAIL } from "../src/scraper/contactLedger.js";
 import {
   CONTRA_RULE,
@@ -108,7 +109,10 @@ async function main(): Promise<void> {
           from outreach_dispatch d
           join lead l on l.id = d.lead_id
           join mock_artifact a on a.id = d.artifact_id
-         where d.status = 'held' and d.note in (${sql.join(CHAIN_WAIT_NOTES)})
+         where ((d.status = 'held' and d.note in (${sql.join(CHAIN_WAIT_NOTES)}))
+                -- an approved row on its way, or held here for its contact (contactHold.ts)
+                or d.status = 'queued'
+                or (d.status = 'held' and d.note like ${`${CONTACT_HOLD_PREFIX}%`}))
            and a.status = 'approved'
            and coalesce(btrim(l.raw->>'email'), '') <> ''
            and (coalesce(l.raw->'contactEvidence'->>'email', '') <> lower(btrim(l.raw->>'email'))
@@ -254,6 +258,25 @@ async function main(): Promise<void> {
   for (const r of due) await one(r);
   console.log(`[contact-evidence] ismétlés: ${due.length} lead, ${found - found1} igazolt${dry ? " (dry: írás nélkül)" : ""}`);
   console.log(`[contact-evidence] visszaküldve az utánpótlásnak (handback): ${handedBack}`);
+  // The owner-approved rows: held while the address is unproven, back in the queue once it is (contactHold.ts).
+  const rows = (
+    await sql<{ id: string; status: string; note: string | null; name: string; city: string | null; country: string | null; email: string | null; ev: ContactHoldRow["evidence"]; tried: string | null }>`
+      select d.id, d.status, d.note, l.name, l.raw->>'city' as city, l.raw->>'country' as country, l.raw->>'email' as email,
+             l.raw->'contactEvidence' as ev, l.raw->'contactEvidenceTried'->>'email' as tried
+        from outreach_dispatch d join lead l on l.id = d.lead_id
+       where d.status = 'queued' or (d.status = 'held' and d.note like ${`${CONTACT_HOLD_PREFIX}%`})`.execute(db)
+  ).rows.filter((r) => !isTestLeadName(r.name));
+  let held = 0;
+  let released = 0;
+  for (const r of rows) {
+    const d = contactHoldDecision({ ...r, evidence: r.ev, triedEmail: r.tried });
+    if (!d) continue;
+    if (d.to === "held") held++;
+    else released++;
+    if (dry) continue;
+    await db.updateTable("outreach_dispatch").set({ status: d.to, note: d.note }).where("id", "=", r.id).where("status", "=", r.status).execute();
+  }
+  console.log(`[contact-evidence] jóváhagyott sor kontakt miatt tartva: ${held}, igazolt címmel visszaállt a sorba: ${released}${dry ? " (dry)" : ""}`);
   await db.destroy();
 }
 

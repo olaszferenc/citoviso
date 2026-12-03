@@ -56,6 +56,7 @@ import {
   type Searcher,
 } from "../src/scraper/contactEvidence.js";
 import { foreignMailboxReason } from "../src/scraper/foreignMailbox.js";
+import { CONTACT_HOLD_PREFIX, contactHoldDecision } from "../src/outreach/contactHold.js";
 import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/scraper/qualify.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -323,6 +324,23 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   if (storedEvidence(tamas, now)) fails.push("az aggregátor-oldalon látott cím tárolt bizonyíték lett");
 }
 
+// 4h. An owner-approved row (queued, a resend too) with an unproven or contradicting address is held with the
+//     reason; once the lead's address is proven it goes back to the queue with its own earlier note (coordinator
+//     2026-12-03: the owner's Mehet is for the lead; prod: „Margitka Faház” ← meggyesipanzio@, a resend row).
+{
+  const base = { name: "Margitka Faház", city: "Vásárosnamény", country: "HU" };
+  const resend = "ÚJRAKÜLDÉS (nem kézbesült: a cím nem létezik)";
+  const contra = contactHoldDecision({ ...base, status: "queued", note: resend, email: "meggyesipanzio@citromail.hu", evidence: null, triedEmail: null });
+  if (contra?.to !== "held" || !contra.note.startsWith(CONTACT_HOLD_PREFIX) || !contra.note.endsWith(resend)) fails.push("a sorban álló, ellentmondó című jóváhagyott sor nincs tartva (vagy elveszett a régi megjegyzése)");
+  const unproven = contactHoldDecision({ ...base, status: "queued", note: "tulaj jóváhagyta", email: "kovacsne1960@gmail.com", evidence: null, triedEmail: "kovacsne1960@gmail.com" });
+  if (unproven?.to !== "held") fails.push("a sorban álló, nem igazolt kontaktú sor nincs tartva");
+  if (contactHoldDecision({ ...base, status: "queued", note: "tulaj jóváhagyta", email: "kovacsne1960@gmail.com", evidence: null, triedEmail: null })) fails.push("a még meg nem nézett sorban álló sort is tartja (előbb a futtató nézze meg)");
+  const back = contactHoldDecision({ ...base, status: "held", note: contra?.note ?? "", email: "margitkafahaz@gmail.com", evidence: { email: "margitkafahaz@gmail.com", kind: "named_mailbox" }, triedEmail: null });
+  if (back?.to !== "queued" || back.note !== resend) fails.push("az igazolt új címmel a tartott sor nem áll vissza a régi megjegyzésével");
+  if (contactHoldDecision({ ...base, status: "held", note: contra?.note ?? "", email: "margitkafahaz@gmail.com", evidence: null, triedEmail: null })) fails.push("a még meg nem nézett új címmel a tartott sor visszaáll");
+  if (contactHoldDecision({ ...base, status: "held", note: "JÓVÁHAGYÁSRA VÁR (egylépéses átnéző: MEHET)", email: "margitkafahaz@gmail.com", evidence: { email: "margitkafahaz@gmail.com", kind: "named_mailbox" }, triedEmail: null })) fails.push("nem kontakt-tartott sort is a sorba enged");
+}
+
 // 4b. Not looked at = not held.
 if (contactUnproven({ email: "a@gmail.com", evidenceEmail: null, triedEmail: null })) fails.push("a még nem nézett lead kiesik a lapról (12-02: így lett 0 a lap)");
 if (contactUnproven({ email: "uj@gmail.com", evidenceEmail: null, triedEmail: "regi@gmail.com" })) fails.push("a megváltozott, még nem nézett cím kiesik a lapról");
@@ -362,6 +380,8 @@ for (const [file, re] of [
   ["src/outreach/sharedContactGate.ts", /const contra = self \? contradictionHold\(value, self,/],
   ["scripts/contact-evidence-run.mts", /const foreignName = contradictingMailbox\(email, lead\)/],
   ["scripts/contact-evidence-run.mts", /or \$\{staleContra\('w'\)\}/],
+  ["scripts/contact-evidence-run.mts", /or d\.status = 'queued'/],
+  ["scripts/contact-evidence-run.mts", /const d = contactHoldDecision\(/],
   ["src/console/approvalQueue.ts", /contraRule: r\.evidence_contra/],
   ["src/outreach/autoDispatch.ts", /contraRule: l\.ev_contra/],
   ["src/outreach/sharedContactGate.ts", /contraRule: self\.evidence_contra/],
