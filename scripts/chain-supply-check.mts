@@ -88,6 +88,11 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   check("a párhuzamosság kevés szabad memórián 1", regateConcurrency({}, { freeMb: 100, availMb: REGATE_MIN_FREE_MB - 1 }) === 1);
   check("a párhuzamosság a szabad memóriához igazodik (egy mérés ~350 MB)", regateConcurrency({ RENDER_GATE_CONCURRENCY: "8" }, { freeMb: 0, availMb: REGATE_MIN_FREE_MB + 400 }) === 2);
   check("a párhuzamosság szabad gépen magonként egy (2–8; 12-02: élesen ~1,5 mag ment 8-ból 6 párhuzamossal), a beállítás felülírja", REGATE_CONCURRENCY_DEFAULT === Math.max(2, Math.min(8, os.cpus().length)) && regateConcurrency({}, { freeMb: 40000, availMb: 40000 }) === REGATE_CONCURRENCY_DEFAULT && regateConcurrency({ RENDER_GATE_CONCURRENCY: "3" }, { freeMb: 4000, availMb: 4000 }) === 3);
+  {
+    // 12-03: the workers queued for the one render slot, each launching its own browser — one worked, seven waited
+    const src = readFileSync(new URL("../src/generator/mockRefresh.ts", import.meta.url), "utf8");
+    check("kapu-újramérés: a workerek EGY közös böngésző-indításra várnak (nem állnak sorba a render-helyért egyenként)", /launching \?\?= \(async/.test(src) && !/if \(browser\) return browser;\s*release = await acquireRenderSlot\(\)/.test(src));
+  }
   check("a nehéz lépés (generálás) kevés memórián kimarad", !memoryHasRoom({ freeMb: 0, availMb: REGATE_MIN_FREE_MB - 1 }) && memoryHasRoom({ freeMb: 0, availMb: REGATE_MIN_FREE_MB }));
   const mr = read("../src/generator/mockRefresh.ts");
   check("⑧ félkész ajánlat elöl, az országok felváltásán belül (FAIR_ORDER: országon belül a lapon volt / félkész (bármely kapu-verzió), a mai passz, aztán a kor)", /partition by \$\{LEAD_COUNTRY_SQL\} order by \$\{OFFER_PROGRESS_SQL\} desc, \$\{sql`\(select \$\{HALF_DONE_SQL\}\)`\} desc, d\.queued_at/.test(mr) && /renderGate'->>'verdict' = 'pass' and \(hm\.inputs->'renderGate'->>'version'\)::int = \$\{RENDER_GATE_VERSION\}/.test(mr));

@@ -920,16 +920,26 @@ export async function regateStaleQueue(
   const concurrency = Math.max(1, Math.min(opts.concurrency ?? regateConcurrency(), rows.length || 1));
   let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
   let release: (() => void) | null = null;
-  const sharedBrowser = async () => {
-    if (browser) return browser;
-    release = await acquireRenderSlot();
-    browser = await chromium.launch({ executablePath: config.chromiumPath }).catch((e) => {
-      release?.();
-      release = null;
-      throw e;
-    });
-    return browser;
-  };
+  // ONE LAUNCH FOR ALL WORKERS (12-03, measured on prod with phaseS): the workers start together, and each one that found
+  // no browser yet queued for the render slot (heroShot.MAX_CONCURRENT_RENDERS = 1) — the first one took it for the whole
+  // step, the other workers waited in that queue until the deadline („cutInFlight” 7 of 8; done 5 × 52 s ≈ the budget;
+  // OCR peak 1; ~1 core). The launch is one shared promise: every worker waits for the same browser.
+  type SharedBrowser = Awaited<ReturnType<typeof chromium.launch>>;
+  let launching: Promise<SharedBrowser> | null = null;
+  const sharedBrowser = (): Promise<SharedBrowser> =>
+    (launching ??= (async () => {
+      release = await acquireRenderSlot();
+      try {
+        const b = await chromium.launch({ executablePath: config.chromiumPath });
+        browser = b;
+        return b;
+      } catch (e) {
+        release?.();
+        release = null;
+        launching = null;
+        throw e;
+      }
+    })());
   // Past the hard deadline nothing is written any more (a straggling audit's result is not a verdict of this firing).
   let cut = false;
   // THE ROOM FOLLOWS THE MEASURED AUDIT (11-29, coordinator: „hol a kapu szűk keresztmetszete”): every firing ended
