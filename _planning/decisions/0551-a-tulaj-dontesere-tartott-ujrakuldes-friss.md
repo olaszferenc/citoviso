@@ -1,4 +1,4 @@
-## ADR-XXXX — A tulaj döntésére tartott újraküldés friss ajánlatként a lapra kerül, vagy mért okkal kizárva
+## ADR-0551 — A tulaj döntésére tartott újraküldés friss ajánlatként a lapra kerül, vagy mért okkal kizárva
 
 **Dátum:** 2026-12-03 · **Döntött:** a tulaj (08:23, a koordinátoron át: „Igen, kapjanak második levelet, ha nincs kockázat.”) · **Kiegészíti:** ADR-0532 (egy újraküldés leadenként), ADR-0549 (a tulaj Mehet-je)
 

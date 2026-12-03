@@ -546,7 +546,7 @@ console.log("⑥ a tulaj Mehet-je áll");
   check("törött kép a jóváhagyott terven: már nem aktuális (a frissítés újrarendereli)", !f2.cur, JSON.stringify(f2));
 }
 
-// ⑦ ADR-XXXX (owner 2026-12-03): a resend held for the owner's decision goes to the chain as a fresh offer, unless measured out
+// ⑦ ADR-0551 (owner 2026-12-03): a resend held for the owner's decision goes to the chain as a fresh offer, unless measured out
 {
   const { releaseResendDecisionHolds } = await import("../src/outreach/autoDispatch.js");
   const HOLD = "TARTVA: újraküldés (Gmail-spam ablak e2e) — csak a tulaj külön döntésére (11-27)";
@@ -570,7 +570,7 @@ console.log("⑥ a tulaj Mehet-je áll");
   check("újraküldés-tartás, visszapattant: kizárva okkal", /kizárva — visszapattant/.test(await noteOf(bounced)), await noteOf(bounced));
   check("újraküldés-tartás, a tervet megnyitotta: kizárva (látta, nem spam-eset)", /kizárva — megnyitotta/.test(await noteOf(viewed)), await noteOf(viewed));
   check("újraküldés-tartás, levél nélkül: kizárva", /kizárva — nincs kiküldött levele/.test(await noteOf(noLetter)), await noteOf(noLetter));
-  // the twin hold is measured again (ADR-XXXX): no twin today → back to the chain; a real twin keeps it
+  // the twin hold is measured again (ADR-0551): no twin today → back to the chain; a real twin keeps it
   const { releaseStaleTwinHolds } = await import("../src/outreach/autoDispatch.js");
   const TWIN = "TARTVA iker: a közös kontaktra már ment megkeresés (e2e)";
   const shared = `iker${stamp}@x.example`;

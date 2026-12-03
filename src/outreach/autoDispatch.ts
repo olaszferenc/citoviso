@@ -1008,11 +1008,11 @@ export async function releaseAttachHolds(): Promise<{ released: number; kept: nu
 
 /** A resend held for the owner's separate decision (the 11-27 Gmail-spam round: „TARTVA: újraküldés (…) — csak a tulaj külön döntésére”). */
 export const RESEND_DECISION_HOLD_PREFIX = "TARTVA: újraküldés";
-/** The same hold, ruled out for good by ADR-XXXX (a reason after the dash); never released again. */
+/** The same hold, ruled out for good by ADR-0551 (a reason after the dash); never released again. */
 export const RESEND_DECISION_EXCLUDED_PREFIX = "TARTVA: újraküldés kizárva";
 
 /**
- * Why a held resend may NOT get its second letter (ADR-XXXX, owner 2026-12-03 08:23: „Igen, kapjanak második
+ * Why a held resend may NOT get its second letter (ADR-0551, owner 2026-12-03 08:23: „Igen, kapjanak második
  * levelet, ha nincs kockázat”), or null. Measured from code, never by hand: a reply, an opt-out (any prospect of
  * the lead or the address itself), a Poe „elutasító / nem érintett” reply, the lead's „ne keressük” mark, a
  * bounced letter, the lead's one resend already used (ADR-0532), an order, or ANY visit to its mock after its
@@ -1052,7 +1052,7 @@ export async function resendDecisionExclusion(leadId: string): Promise<string | 
 }
 
 /**
- * ADR-XXXX: a resend held for the owner's decision is no longer parked. Ruled out (resendDecisionExclusion) → held for
+ * ADR-0551: a resend held for the owner's decision is no longer parked. Ruled out (resendDecisionExclusion) → held for
  * good with the reason; otherwise it joins the chain as a FRESH offer (QA_WAIT_NOTE): plan refresh, contact proof,
  * contradiction, render gate, then the owner's page — it goes out only on his Mehet. Its prospect stamp was lifted
  * by requeueResend, so the send path takes it as a new letter, and cold_mail_log marks it `resend` (the lead had a
@@ -1089,7 +1089,7 @@ export async function releaseResendDecisionHolds(): Promise<{ released: number; 
 export const TWIN_HOLD_PREFIX = "TARTVA iker:";
 
 /**
- * ADR-XXXX (twin re-measure, coordinator 2026-12-03): a „TARTVA iker” hold was measured ONCE, when the row was claimed,
+ * ADR-0551 (twin re-measure, coordinator 2026-12-03): a „TARTVA iker” hold was measured ONCE, when the row was claimed,
  * and nothing measured it again — live on 12-03, 84 of the 98 rows held on „Tamás Apartmanház” had no twin any
  * more (a portal page's foreign addresses had been taken as that lead's own contacts). Every firing the hold is
  * measured again with the same rule; a row whose lead has no twin today goes back to the chain (QA_WAIT_NOTE): the

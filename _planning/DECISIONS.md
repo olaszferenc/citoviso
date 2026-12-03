@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-tulaj-dontesre-tartott-ujrakuldes-friss-ajanlatkent-a-lapra.md) — A tulaj döntésére tartott újraküldés friss ajánlatként a lapra kerül, vagy mért okkal kizárva
+- [ADR-0551](decisions/0551-a-tulaj-dontesere-tartott-ujrakuldes-friss.md) — A tulaj döntésére tartott újraküldés friss ajánlatként a lapra kerül, vagy mért okkal kizárva
 - [ADR-0550](decisions/0550-ures-nyitokep-a-nem-toltodo-kep-a-render-kapu.md) — Üres nyitókép: a nem töltődő kép a render-kapu bukása, a hiányzó helyi kép elavulttá teszi a passt
 - [ADR-0549](decisions/0549-a-tulaj-mehet-je-all-jovahagyott-tervet-csak.md) — A tulaj Mehet-je áll: jóváhagyott tervet csak törött kép renderel újra
 - [ADR-0548](decisions/0548-a-nyitokep-a-legvonzobb-sajat-foto-nem-a-portal.md) — A nyitókép a legvonzóbb saját fotó, nem a portál első képe; a gagyi jelenet nem nyit
