@@ -427,7 +427,7 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
   // the owner's Mehet stands (mockPhotoGate.MOCK_OWNER_KEPT_SQL): an approved plan is not re-planned for a verdict
   if (await ownerKeepsLive(plan.inputs, plan.path)) return "tulaj jóváhagyta — nem tervezzük újra";
   const mtime = await mtimeOf(plan.path);
-  const gate = mtime == null ? null : cachedRenderGate(plan.inputs, mtime, (plan.inputs as { renderGate?: { stockOk?: boolean } }).renderGate?.stockOk ?? true);
+  const gate = mtime == null ? null : cachedRenderGate(plan.inputs, mtime, (plan.inputs as { renderGate?: { stockOk?: boolean } }).renderGate?.stockOk ?? true, plan.path);
   if (!gate || gate.verdict !== "fail") return "nincs friss bukás";
   const plans = await db.selectFrom("mock_artifact").select(["id", "inputs"]).where("lead_id", "=", d.lead_id).execute();
   const leadTries = plans.reduce((s, p) => s + (gateRetryOf(p.inputs)?.n ?? 0), 0);

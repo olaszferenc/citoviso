@@ -863,10 +863,10 @@ function regateRows() {
 }
 
 async function currentVerdict(artifactId: string): Promise<RenderGateResult | null> {
-  const a = await db.selectFrom("mock_artifact").select("inputs").where("id", "=", artifactId).executeTakeFirst();
+  const a = await db.selectFrom("mock_artifact").select(["inputs", "path"]).where("id", "=", artifactId).executeTakeFirst();
   const mtime = await mockFileMtime(artifactId);
   if (mtime == null) return null;
-  return cachedRenderGate(a?.inputs, mtime, await stockOkFor(artifactId));
+  return cachedRenderGate(a?.inputs, mtime, await stockOkFor(artifactId), a?.path);
 }
 
 /** One-line reason of the failed plans for the dispatch note (k = 0: the main plan, 1: the second). */

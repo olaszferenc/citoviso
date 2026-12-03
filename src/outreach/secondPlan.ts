@@ -60,7 +60,7 @@ export async function planChainPassed(plan: SecondPlan | null): Promise<boolean>
   if (qa.state === "fail" || qa.state === "nofile") return false;
   const a = await db.selectFrom("mock_artifact").select("inputs").where("id", "=", plan.id).executeTakeFirst();
   const mtime = await mtimeOf(plan.path);
-  return mtime != null && cachedRenderGate(a?.inputs, mtime, await stockOkFor(plan.id))?.verdict === "pass";
+  return mtime != null && cachedRenderGate(a?.inputs, mtime, await stockOkFor(plan.id), plan.path)?.verdict === "pass";
 }
 
 /** Operator-facing reason the letter may not go out for want of its second plan; null when it passed. */

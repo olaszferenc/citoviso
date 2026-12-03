@@ -18,7 +18,7 @@
 import { readFileSync } from "node:fs";
 import { sql } from "kysely";
 import { db } from "../src/db/client.js";
-import { excludeFixMark, fixPackages, requeueFixMark, setFixRule, takeFixMark } from "../src/outreach/fixMark.js";
+import { excludeFixMark, fixPackages, requeueFixMark, ruleTextWhyNot, setFixRule, takeFixMark } from "../src/outreach/fixMark.js";
 
 const args = process.argv.slice(2);
 const cmd = args[0] ?? "";
@@ -62,8 +62,10 @@ async function main(): Promise<number> {
   }
   if (cmd === "rule") {
     const id = await resolve(args[1]);
-    const ok = await setFixRule(id, args.slice(2).join(" "));
-    console.log(ok ? `${id.slice(0, 8)}: szabály rögzítve` : "a szabály legalább 10 karakter, és csak nyitott jelölésre írható");
+    const text = args.slice(2).join(" ");
+    const why = ruleTextWhyNot(text);
+    const ok = !why && (await setFixRule(id, text));
+    console.log(ok ? `${id.slice(0, 8)}: szabály rögzítve` : why ? `a szabály nem rögzíthető: ${why}` : "a szabály legalább 10 karakter, és csak nyitott jelölésre írható");
     return ok ? 0 : 2;
   }
   if (cmd === "requeue") {

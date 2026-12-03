@@ -332,7 +332,7 @@ async function sample(n: number, shard: { k: number; n: number } | null): Promis
     } catch {
       continue;
     }
-    if (cachedRenderGate(r.inputs, mtime, await stockOkFor(r.artifactId))?.verdict !== "pass") continue;
+    if (cachedRenderGate(r.inputs, mtime, await stockOkFor(r.artifactId), r.path)?.verdict !== "pass") continue;
     const seen = await qaReviewState(r.artifactId);
     if (seen.state === "pass" || seen.state === "fail") continue;
     // One stuck mock (a 60 s goto on a loaded box, quality colleague 11-27: Jázmin) must not end the whole sample.

@@ -17,6 +17,8 @@
 //      disqualified, and the outcome says where it went — 'excluded'.
 // Nothing here sends anything and nothing edits a lead's data by hand.
 
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { sql } from "kysely";
 import { db } from "../db/client.js";
 import { CHAIN_WAIT_NOTES, REPLAN_NOTE } from "./mockQaReview.js";
@@ -226,7 +228,7 @@ export async function listFixMarks(onPage: ReadonlySet<string>): Promise<FixMark
     categories: parseCats(r.categories),
     seenIn: r.seen_in,
     freeText: r.free_text,
-    rule: r.rule_text,
+    rule: r.rule_text && !ruleTextWhyNot(r.rule_text) ? r.rule_text : null,
     outcome: r.outcome,
     createdAt: new Date(r.created_at as unknown as string),
   }));
@@ -243,8 +245,112 @@ export async function fixedMarksFor(leadIds: readonly string[]): Promise<Map<str
     .where("status", "=", "requeued")
     .orderBy("requeued_at", "desc")
     .execute();
-  for (const r of rows) if (!out.has(r.lead_id)) out.set(r.lead_id, { categories: parseCats(r.categories), rule: r.rule_text });
+  // a rule text that names no live ADR (a suspended / withdrawn rule, an old free text) is not shown (ruleTextWhyNot)
+  for (const r of rows) if (!out.has(r.lead_id)) out.set(r.lead_id, { categories: parseCats(r.categories), rule: r.rule_text && !ruleTextWhyNot(r.rule_text) ? r.rule_text : null });
   return out;
+}
+
+// ── „Javítva” only when the machine measured the fix (coordinator 12-03, the owner's Hajdú ranch find: „Javítva” over the
+//    same 35-times-repeated hero, its text citing a suspended rule; measured 12-03 on prod: 20 of 38 requeued marks opened
+//    with the very hero file of the mark, 12 of them on the page as „Javítva”). ──
+
+/** The picture that opens a rendered plan and its phone crop, read from the page source (null where the page names none). */
+export function pageOpening(html: string): { hero: string | null; fx: string | null; fy: string | null } {
+  const depth = /data-cit-depth-img="([^"]+)"/.exec(html)?.[1];
+  const img = /<img[^>]*data-cit-hero-img[^>]*>/.exec(html)?.[0];
+  const src = depth ?? (img ? /\bsrc="([^"]+)"/.exec(img)?.[1] : undefined) ?? /t-par--hero[^>]*background-image:url\('([^']+)'/.exec(html)?.[1];
+  // the file, not the route: a photo proxied per plan (/configure/<plan>/photo/<hash>) is the same picture in a new plan
+  const hero = src ? (src.replace(/&amp;/g, "&").split(/[?#]/)[0]!.split("/").pop() ?? null) || null : null;
+  return { hero, fx: /--cit-hero-fx:\s*(-?[\d.]+%)/.exec(html)?.[1] ?? null, fy: /--cit-hero-fy:\s*(-?[\d.]+%)/.exec(html)?.[1] ?? null };
+}
+
+function readPage(rel: string | null | undefined): string | null {
+  if (!rel) return null;
+  try {
+    return readFileSync(path.resolve(process.cwd(), rel), "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/** The tag of a „Rossz főkép” mark that is about the crop, not the picture. */
+export const CROP_TAG = "rossz kivágás";
+
+/**
+ * Why a lead with a requeued „Rossz főkép” mark may NOT come back to the page as „Javítva” with this main plan (null = it
+ * may): the plan opens with the same picture as the marked plan — unless the mark was only about the crop and the phone
+ * crop moved. Nothing to compare (no hero mark, no readable page) → null: the other rules stand.
+ */
+export async function fixNotMeasuredWhy(leadId: string, mainId: string): Promise<string | null> {
+  const m = await db
+    .selectFrom("fix_mark")
+    .select(["categories", "artifact_id", "alt_artifact_id"])
+    .where("lead_id", "=", leadId)
+    .where("status", "=", "requeued")
+    .orderBy("requeued_at", "desc")
+    .executeTakeFirst();
+  const hero = m ? parseCats(m.categories).find((c) => c.k === "hero") : undefined;
+  if (!m || !hero) return null;
+  const ids = [mainId, m.artifact_id, m.alt_artifact_id].filter((x): x is string => typeof x === "string");
+  const rows = await db.selectFrom("mock_artifact").select(["id", "path"]).where("id", "in", ids).execute();
+  const pathOf = (id: string | null) => rows.find((r) => r.id === id)?.path ?? null;
+  const now = readPage(pathOf(mainId));
+  if (!now) return null;
+  const cur = pageOpening(now);
+  if (!cur.hero) return null;
+  const cropOnly = hero.tags.length > 0 && hero.tags.every((t) => t === CROP_TAG);
+  for (const was of [m.artifact_id, m.alt_artifact_id]) {
+    const html = was && was !== mainId ? readPage(pathOf(was)) : null;
+    const old = html ? pageOpening(html) : null;
+    if (!old?.hero || old.hero !== cur.hero) continue;
+    if (cropOnly && (old.fx !== cur.fx || old.fy !== cur.fy)) continue;
+    return cropOnly ? `ugyanaz a nyitókép ugyanazzal a kivágással (${cur.hero})` : `ugyanaz a nyitókép, mint a jelöléskor (${cur.hero})`;
+  }
+  return null;
+}
+
+/**
+ * The live ADRs a rule text may name (coordinator 12-03: a suspended / withdrawn rule's text never reaches the owner): every
+ * _planning/decisions file, minus those whose own head says it is withdrawn / suspended and those another ADR's title
+ * suspends, withdraws or reverts. Memoised for 10 minutes.
+ */
+let liveMemo: { at: number; live: Set<string>; all: Set<string> } | null = null;
+export function adrLiveness(dir = path.resolve(process.cwd(), "_planning/decisions")): { live: Set<string>; all: Set<string> } {
+  if (liveMemo && Date.now() - liveMemo.at < 600_000 && dir === path.resolve(process.cwd(), "_planning/decisions")) return liveMemo;
+  const all = new Set<string>();
+  const dead = new Set<string>();
+  const KILL = /(felfüggeszt|visszavon|visszavét|visszavéve|elvetve|kivezetve|revert|érvénytelen)/i;
+  if (existsSync(dir)) {
+    for (const f of readdirSync(dir)) {
+      const num = /^(\d{4})-/.exec(f)?.[1];
+      if (!num) continue;
+      all.add(num);
+      let head = "";
+      try {
+        head = readFileSync(path.join(dir, f), "utf8").split("\n").slice(0, 4).join("\n");
+      } catch {
+        continue;
+      }
+      if (/\*\*Állapot:\*\*\s*(visszavon|felfüggeszt|elvetve)/i.test(head)) dead.add(num);
+      const title = head.split("\n")[0] ?? "";
+      // „ADR-0544 — Az ADR-0543 ② és ③ felfüggesztve”: the ADRs a title names next to a withdrawal word
+      if (KILL.test(title)) for (const r of title.matchAll(/ADR-(\d{4})/g)) if (r[1] !== num) dead.add(r[1]!);
+    }
+  }
+  const live = new Set([...all].filter((n) => !dead.has(n)));
+  const out = { at: Date.now(), live, all };
+  if (dir === path.resolve(process.cwd(), "_planning/decisions")) liveMemo = out;
+  return out;
+}
+
+/** Why a rule text may not stand (null = it may): it names no ADR, or an ADR that does not exist or is no longer live. */
+export function ruleTextWhyNot(text: string): string | null {
+  const refs = [...new Set([...text.matchAll(/ADR-(\d{4}|XXXX)/g)].map((m) => m[1]!))];
+  if (!refs.length) return "a szabály szövege nevezze meg az élő szabályt (ADR-NNNN)";
+  const { live, all } = adrLiveness();
+  const bad = refs.filter((r) => !live.has(r));
+  if (!bad.length) return null;
+  return bad.map((r) => (all.has(r) ? `ADR-${r} már nem érvényes (felfüggesztve / visszavonva)` : `ADR-${r} nem létezik`)).join(" · ");
 }
 
 /** The owner decided again on a fixed lead (Mehet / Nem mehet ki): its requeued marks are closed. */
@@ -345,7 +451,7 @@ export async function takeFixMark(id: string, fixer: string): Promise<boolean> {
 /** The general rule the fixer wrote (shown to the owner with the fixed lead). */
 export async function setFixRule(id: string, text: string): Promise<boolean> {
   const t = text.replace(/\s+/g, " ").trim();
-  if (t.length < 10) return false;
+  if (t.length < 10 || ruleTextWhyNot(t)) return false;
   const r = await db.updateTable("fix_mark").set({ rule_text: t.slice(0, 600) }).where("id", "=", id).where("status", "in", ["waiting", "rule", "requeued"]).executeTakeFirst();
   return Number(r.numUpdatedRows ?? 0) > 0;
 }

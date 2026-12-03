@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-ures-nyitokep-a-render-kapu-bukasa.md) — Üres nyitókép: a nem töltődő kép a render-kapu bukása, a hiányzó helyi kép elavulttá teszi a passt
 - [ADR-0549](decisions/0549-a-tulaj-mehet-je-all-jovahagyott-tervet-csak.md) — A tulaj Mehet-je áll: jóváhagyott tervet csak törött kép renderel újra
 - [ADR-0548](decisions/0548-a-nyitokep-a-legvonzobb-sajat-foto-nem-a-portal.md) — A nyitókép a legvonzóbb saját fotó, nem a portál első képe; a gagyi jelenet nem nyit
 - [ADR-0547](decisions/0547-futoszalag-het-allomas-allomasonkent-egy-gazda.md) — Futószalag: hét állomás, állomásonként egy gazda, mérő szkript

@@ -37,6 +37,7 @@ import { cachedRenderGate, stockOkFor } from "../outreach/mockRenderGate.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL } from "../outreach/mockPhotoGate.js";
 import { GALLERY_LATE_SQL, GALLERY_SETTLED_SQL, galleryFillTarget } from "../outreach/galleryGate.js";
 import { emailHoldsFor } from "../outreach/sharedContactGate.js";
+import { fixNotMeasuredWhy } from "../outreach/fixMark.js";
 import { isTestLeadName } from "../outreach/ownerTestPhone.js";
 import { contactUnproven, contradictionHold } from "../scraper/contactEvidence.js";
 import { isReservedTestMailbox } from "../scraper/foreignMailbox.js";
@@ -201,8 +202,10 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
     if (qa.state === "fail" || qa.state === "nofile") return null;
     const mtime = await mockFileMtime(r.main_id);
     if (mtime == null) return null;
-    const a = await db.selectFrom("mock_artifact").select("inputs").where("id", "=", r.main_id).executeTakeFirst();
-    if (cachedRenderGate(a?.inputs, mtime, await stockOkFor(r.main_id))?.verdict !== "pass") return null;
+    const a = await db.selectFrom("mock_artifact").select(["inputs", "path"]).where("id", "=", r.main_id).executeTakeFirst();
+    if (cachedRenderGate(a?.inputs, mtime, await stockOkFor(r.main_id), a?.path)?.verdict !== "pass") return null;
+    // a lead back from the fixer comes to the page only when the machine measured the fix (fixMark.fixNotMeasuredWhy)
+    if (await fixNotMeasuredWhy(r.lead_id, r.main_id)) return null;
     // …and its SECOND plan went through the same chain (owner 2026-11-25: „Csak az hagyható jóvá, ahol
     // van második terv is.”) — the very plan the dispatcher attaches (secondPlan.ts).
     const alt = await secondPlanOf(r.lead_id, r.main_id);

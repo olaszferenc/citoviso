@@ -32,6 +32,7 @@
 // The verdict is cached in `mock_artifact.inputs.renderGate` against the file's mtime, so a
 // rerender or regeneration is re-checked automatically.
 
+import { existsSync, readFileSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { sql } from "kysely";
@@ -291,6 +292,11 @@ interface PageMeasure {
   readonly innerWidth: number;
   readonly wideText: string[];
   readonly brokenWords: string[];
+  /**
+   * Shown pictures the page's broken-image fallback filled with its placeholder (render.ts IMG_FALLBACK_JS sets
+   * data-cit-filled and swaps the src for a data: SVG): the original never loaded, and the src no longer says which (12-03).
+   */
+  readonly filled?: { y: number; h: number }[];
   /** Texts on a fixed / sticky bar or in a heading / button under 4.5:1 against their painted ground (ADR-0500 ⑦). */
   readonly lowContrast?: { text: string; ratio: number; where: string }[];
   /** The desktop first screen = the letter's picture (filled by auditMockFile, not by MEASURE_JS). */
@@ -335,8 +341,14 @@ const MEASURE_JS = `(() => {
     if (r.width < MIN || r.height < MIN || !shown(el)) return;
     slots.push({ u, y: Math.round(r.top + scrollY), x: Math.round(r.left), w: Math.round(r.width), h: Math.round(r.height), mod: modOf(el), sample: el.hasAttribute("data-cit-sample"), cover: el.hasAttribute("data-cit-hero-img") });
   };
+  const filled = [];
   for (const img of Array.from(document.images)) {
     const u = img.currentSrc || img.src;
+    if (img.hasAttribute("data-cit-filled")) {
+      const r = img.getBoundingClientRect();
+      if (r.width >= MIN && r.height >= MIN && shown(img)) filled.push({ y: Math.round(r.top + scrollY), h: Math.round(r.height) });
+      continue;
+    }
     if (!u || u.startsWith("data:")) continue;
     const r = img.getBoundingClientRect();
     // complete && no pixels = a failed load; a lazy image off-screen (a swipe strip's later cards)
@@ -492,7 +504,7 @@ const MEASURE_JS = `(() => {
       if (cr < ${TEXT_MIN_CONTRAST} && !seen.has(text)) { seen.add(text); lowContrast.push({ text, ratio: Math.round(cr * 100) / 100, where: bar ? "sáv" : el.tagName.toLowerCase() }); }
     }
   }
-  return { slots, broken, scrollWidth: document.documentElement.scrollWidth, innerWidth: iw, wideText, brokenWords, maxGap, gapAt, texts, title: document.title || "", lowContrast };
+  return { slots, broken, filled, scrollWidth: document.documentElement.scrollWidth, innerWidth: iw, wideText, brokenWords, maxGap, gapAt, texts, title: document.title || "", lowContrast };
 })()`;
 
 /**
@@ -1131,8 +1143,35 @@ export async function auditMockFile(
     findings.push({ code: "overflow", detail: `mobilon kilógó, levágott szöveg: ${measure.wideText.join(" · ")}` });
   }
 
-  const broken = [...new Set([...measure.broken, ...[...failedNet].filter((u) => urls.includes(u))])];
+  // A picture that failed on the network counts when the page shows it (a slot) OR when the page's own source names it: the
+  // broken-image fallback replaces a failed <img>'s src with its placeholder, so the slot list no longer carries the URL
+  // (12-03, Homok Kincse: a retired library hero under the placeholder icon passed as a loaded picture).
+  const source = await readFile(mockAbs, "utf8").catch(() => "");
+  const named = (u: string): boolean => {
+    if (urls.includes(u)) return true;
+    const local = u.startsWith("file:///assets/") ? u.slice("file://".length) : null;
+    let dec = local ?? u;
+    try {
+      dec = decodeURIComponent(dec);
+    } catch {
+      // as it is
+    }
+    return [local ?? u, dec, (local ?? u).replace(/&/g, "&amp;")].some((k) => k.length > 8 && source.includes(k));
+  };
+  const broken = [...new Set([...measure.broken, ...[...failedNet].filter(named)])];
+  // THE EMPTY HERO (owner's „Hibás” marks 12-03: „Fekete a Hero kép”, „csak szürke hero kép”): the picture that should fill the
+  // phone's first screen does not load — the screen shows the template's ground or the placeholder icon. Named as such (the
+  // dispatch note / the chain's retry reason), and with the picture's URL where the page still names it.
+  const firstScreen = (y: number, h: number): boolean => y < VIEWPORT.height * 0.6 && h >= VIEWPORT.height * 0.3;
+  const emptyHero =
+    (opening.filled ?? []).some((f) => firstScreen(f.y, f.h)) ||
+    opening.slots.some((sl) => firstScreen(sl.y, sl.h) && broken.includes(sl.u));
+  if (emptyHero) {
+    const heroBroken = opening.slots.find((sl) => firstScreen(sl.y, sl.h) && broken.includes(sl.u))?.u ?? broken.find((u) => u.startsWith("file:///assets/")) ?? broken[0];
+    findings.push({ code: "broken", detail: `üres nyitókép: a nyitóképernyő képe nem töltődik be${heroBroken ? ` (${fileOf(heroBroken)})` : ""}`, ...(heroBroken ? { url: heroBroken } : {}) });
+  }
   for (const u of broken) findings.push({ code: "broken", detail: `nem töltődik be: ${fileOf(u)}`, url: u });
+  if ((measure.filled ?? []).length && !broken.length) findings.push({ code: "broken", detail: `${(measure.filled ?? []).length} kép helyén a tartalék-ikon áll (a kép nem töltődött be)` });
 
   return { verdict: findings.length ? "fail" : "pass", findings, slots: slots.length };
 }
@@ -1154,10 +1193,62 @@ async function judgePhoto(url: string, bytes: Buffer): Promise<PhotoKind | null>
  */
 export const MIN_ACCEPTED_PASS_VERSION = 15;
 
-export function cachedRenderGate(inputs: unknown, mtime: number, stockOk = true): RenderGateResult | null {
+/**
+ * THE PAGE'S OWN LOCAL PICTURES THAT ARE GONE (owner's „Hibás” marks 12-03 — Villa Lano „Fekete a Hero kép”, Fehér galamb /
+ * Homok Kincse „csak szürke hero kép”): a plan rendered with a library picture (/assets/stock/…) passed the gate while the file
+ * was there; a later deploy retired the picture kind and removed its files (a3e538f7, landscape-hills), and the cached pass —
+ * bound to the PAGE's mtime only — stayed a pass on a page whose hero now paints the template's grey / black ground (or the
+ * broken-image placeholder). Measured 12-03 on prod: 104 waiting plans pointed at a missing local picture, 19 on the owner's page.
+ * The /assets/… paths the page references (src, srcset, url(), data-cit-depth-img) that no longer exist under public/; [] when
+ * the file is unreadable (the caller's own missing-file rule speaks then). Memoised per page path + mtime.
+ */
+const LOCAL_ASSET_RE = /\/assets\/[A-Za-z0-9._~%\/-]+\.(?:jpe?g|png|webp|avif|gif|svg)/gi;
+const localAssetMemo = new Map<string, readonly string[]>();
+/** The pure part: the page source's /assets/… references missing under `publicDir` (the one detector — the gate's cached-pass
+ * check below and the plan-side dead-photo mark use it, coordinated with cit1d37b0be 12-03). */
+export function missingLocalAssetsInHtml(html: string, publicDir = path.resolve(process.cwd(), "public")): string[] {
+  return missingOf([...new Set(html.match(LOCAL_ASSET_RE) ?? [])], publicDir);
+}
+function missingOf(refs: readonly string[], publicDir: string): string[] {
+  const pub = path.resolve(publicDir);
+  return refs.filter((u) => {
+    let rel = u;
+    try {
+      rel = decodeURIComponent(u);
+    } catch {
+      // the raw path
+    }
+    const abs = path.resolve(pub, "." + rel);
+    return abs.startsWith(pub + path.sep) && !existsSync(abs);
+  });
+}
+export function missingLocalAssets(mockAbs: string, mtime: number): string[] {
+  const key = `${mockAbs}|${mtime}`;
+  let refs = localAssetMemo.get(key);
+  if (!refs) {
+    let html = "";
+    try {
+      html = readFileSync(mockAbs, "utf8");
+    } catch {
+      return [];
+    }
+    refs = [...new Set(html.match(LOCAL_ASSET_RE) ?? [])];
+    if (localAssetMemo.size > 5000) localAssetMemo.clear();
+    localAssetMemo.set(key, refs);
+  }
+  return missingOf(refs, path.resolve(process.cwd(), "public"));
+}
+
+/**
+ * The cached verdict for the current file, or null (judge again). `mockPath` (the plan's path, relative to the app or
+ * absolute): a PASS of a page whose local picture is gone is stale (missingLocalAssets) — the page leaves the owner's page at
+ * once, and the gate's judgement names the empty hero / the picture that does not load.
+ */
+export function cachedRenderGate(inputs: unknown, mtime: number, stockOk = true, mockPath?: string | null): RenderGateResult | null {
   const g = (inputs as { renderGate?: RenderGateResult } | null)?.renderGate;
   // 0155: a verdict judged under another stock rule of the country is stale.
   if (!g || g.mtime !== mtime || (g.stockOk ?? true) !== stockOk) return null;
+  if (g.verdict === "pass" && mockPath && missingLocalAssets(path.resolve(process.cwd(), mockPath), mtime).length) return null;
   // A pass of a page whose town hero does not show the town (the rule came 11-29, after the verdict) is no pass:
   // judged again, the gate's own finding sends it to the chain's retry.
   // A pass judged before the town-picture rule (TOWN_RULE_STAMP: the hero 11-29, then the gallery and the person's
@@ -1192,7 +1283,7 @@ export async function renderGateFor(artifactId: string, opts: { readonly browser
     return { version: RENDER_GATE_VERSION, mtime: 0, at: now, verdict: "fail", slots: 0, findings: [{ code: "render", detail: "a mock fájlja hiányzik" }] };
   }
   const stockOk = await stockOkFor(artifactId);
-  const cached = cachedRenderGate(a.inputs, mtime, stockOk);
+  const cached = cachedRenderGate(a.inputs, mtime, stockOk, a.path);
   if (cached) return cached;
   let result: RenderGateResult;
   try {
