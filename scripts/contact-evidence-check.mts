@@ -323,6 +323,9 @@ for (const [file, re] of [
   ["src/outreach/autoDispatch.ts", /if \(contradictionHold\(l\.email,/],
   ["src/outreach/sharedContactGate.ts", /const contra = self \? contradictionHold\(value, self,/],
   ["scripts/contact-evidence-run.mts", /const foreignName = contradictingMailbox\(email, lead\)/],
+  // Hand-back only after the address had its web search; a handed-back, never-searched lead still gets it, first.
+  ["scripts/contact-evidence-run.mts", /looks >= HANDBACK_AFTER && \(searched \|\| searchedBefore \|\| !searchOn\)/],
+  ["scripts/contact-evidence-run.mts", /or \(\$\{searchOn\} and coalesce\(\(w\.raw->'contactEvidenceTried'->>'searched'\)::boolean, false\) = false\)\)\n/],
 ] as const) if (!re.test(src(file))) fails.push(`az ellentmondó-cím kapu nincs bekötve: ${file}`);
 if (
   !/HANDBACK_AFTER/.test(runner) ||

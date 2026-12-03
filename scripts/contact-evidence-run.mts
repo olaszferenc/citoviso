@@ -47,7 +47,8 @@ const li = process.argv.indexOf("--limit");
 const LIMIT = li > 0 ? Number(process.argv[li + 1]) : Number(process.env.CONTACT_EVIDENCE_LIMIT ?? 40);
 const SEARCHES = Number(process.env.CONTACT_EVIDENCE_SEARCHES ?? 4);
 /**
- * After this many looks at the same address without evidence the lead is HANDED BACK to the contact
+ * After this many looks at the same address without evidence — and once it had its one web search (prod
+ * 2026-12-03: 303 of the first 344 hand-backs were never searched, the search verifies ~25%) — the lead is HANDED BACK to the contact
  * station's supply (futószalag rule 2, coordinator 2026-12-02 night): raw.contactEvidenceTried.handback
  * = { at, reason, email }. The retry pass skips it (prod 2026-12-02: 40 retries a run verified 0–2 — the
  * same search over the same address); cit97b73b2b's discoverer (scripts/contact-discover-run.mts) looks
@@ -119,10 +120,16 @@ async function main(): Promise<void> {
         await sql<Row>`select * from (${waiting}) w
           where coalesce(w.raw->'contactEvidenceTried'->>'email', '') = lower(btrim(w.raw->>'email'))
             and not ${staleNamed('w')}
-            and coalesce(w.raw->'contactEvidenceTried'->'handback'->>'email', '') <> lower(btrim(w.raw->>'email'))
-            and ((w.raw->'contactEvidenceTried'->>'at')::timestamptz < now() - make_interval(hours => ${RETRY_HOURS})
-                 or (${searchOn} and coalesce((w.raw->'contactEvidenceTried'->>'searched')::boolean, false) = false))
-          order by (w.raw->'contactEvidenceTried'->>'at') asc
+            and (
+              -- not handed back: due by age, or not searched yet;
+              (coalesce(w.raw->'contactEvidenceTried'->'handback'->>'email', '') <> lower(btrim(w.raw->>'email'))
+                and ((w.raw->'contactEvidenceTried'->>'at')::timestamptz < now() - make_interval(hours => ${RETRY_HOURS})
+                     or (${searchOn} and coalesce((w.raw->'contactEvidenceTried'->>'searched')::boolean, false) = false)))
+              -- handed back before its web search (prod 12-03: 303 of 344): it still gets its one search.
+              or (${searchOn} and coalesce((w.raw->'contactEvidenceTried'->>'searched')::boolean, false) = false))
+          -- The run's few searches go to the addresses never searched first.
+          order by coalesce((w.raw->'contactEvidenceTried'->>'searched')::boolean, false) asc,
+                   (w.raw->'contactEvidenceTried'->>'at') asc
           limit ${LIMIT}`.execute(db)
       ).rows.filter((r) => !isTestLeadName(r.name));
 
@@ -178,7 +185,9 @@ async function main(): Promise<void> {
         keptHandback ??
         (foreignName
           ? { at: nowIso, email, reason: `a cím egy másik szállás nevét viseli („${foreignName}”), és semmilyen forrás nem köti ehhez a leadhez` }
-          : looks >= HANDBACK_AFTER
+          : // …otherwise only after the address had its one web search (searches ~25% of these: prod 12-02/03, 39 of
+            //   ~153), unless the open web is off.
+            looks >= HANDBACK_AFTER && (searched || searchedBefore || !searchOn)
             ? { at: nowIso, email, reason: handbackReason(lead, searched || searchedBefore) }
             : undefined);
       const t = {
