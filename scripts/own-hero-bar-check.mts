@@ -143,8 +143,8 @@ check("a nézet-szabály a vonzerőt is kéri (ownHeroViewWhy → appealWhy), a 
 check("a választó a vonzerő szerint rangsorol, a kolléga kézi választása marad", /appealRank\(a\)/.test(curate) && /colleaguePin/.test(curate) && !/byScore/.test(curate));
 check("a várakozó tervek újranézik (HERO_BAR_RULES ≥ 5)", /HERO_BAR_RULES = [5-9];/.test(readFileSync("src/generator/mockRefresh.ts", "utf8")));
 const mr = readFileSync("src/generator/mockRefresh.ts", "utf8");
-check("a tulaj lapján lévő ajánlatot a vonzerő-szabály nem veszi le (csak a jelölt / nem lapon lévő terv renderelődik újra)",
-  /if \(why && r\.onPage && isAppealWhy\(why\)\)/.test(mr) && /ON_PAGE_UNMARKED_SQL\.as\("onPage"\)/.test(mr) && /fix_mark fm/.test(mr));
+check("a tulaj lapján lévő ajánlatot az újranézés nem veszi le (csak a jelölt / nem lapon lévő terv renderelődik újra)",
+  /if \(why && r\.onPage\) \{/.test(mr) && /ON_PAGE_UNMARKED_SQL\.as\("onPage"\)/.test(mr) && /fix_mark fm/.test(mr));
 check("vonzerő-okok felismerése (a régi szabályok okai nem)", isAppealWhy("gagyi, semmitmondó látvány (x; 0.95 ≥ 0.8)") && isAppealWhy("kevéssé vonzó fotó (esztétika 4.20 < 4.5)") && isAppealWhy("van vonzóbb saját kép (6.80 > 6.10)") && !isAppealWhy("sötét (fényerő 70)") && !isAppealWhy("rossz kivágás: a mobil-nézet fókusza 20 → 50"));
 
 if (failures) {

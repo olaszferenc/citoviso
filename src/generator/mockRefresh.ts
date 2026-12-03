@@ -335,11 +335,12 @@ export async function markWeakHeroPlans(budgetMs: number, limit = HERO_BAR_BATCH
     // A MORE INVITING OWN PHOTO WAITS (owner 12-02, „nagyon gagyi lett a főkép”): the hero passes, but another own photo of
     // the plan passing the bar ranks higher by REPICK_MARGIN — re-rendered, the curation then opens with that one
     if (!why) why = await betterOwnHeroWhy(r.hero, r.urls ?? []).catch(() => null);
-    // AN OFFER ON THE OWNER'S PAGE STAYS (coordinator 12-02, the hero-picker release): a re-render takes the plan off the
-    // page until the gate judges it again, so the appeal rule (a dull / unattractive hero, a more inviting own photo) does
-    // not mark a plan already on the page — it stays as it is until the owner decides; a „Hibás” mark re-plans it anyway.
-    // The older rules (dark, indoor, hazy, views, crop) mark as before.
-    if (why && r.onPage && isAppealWhy(why)) {
+    // AN OFFER ON THE OWNER'S PAGE STAYS (coordinator 12-02/12-03: „a régi terv marad a lapon, amíg az új át nem megy a
+    // kapun … kivéve a jelölt (Hibás) leadeket”): a re-render takes the plan off the page until the gate judges it again,
+    // so no rule bump of this sweep marks a plan already on the page — it stays as it is until the owner decides, the
+    // reason is kept (heroRepickDeferred); a „Hibás” mark re-plans it anyway. Measured 12-03 on prod: 70 offers on the
+    // page, 15 with a more inviting own photo, 1 failing an older rule under the current models — none drops.
+    if (why && r.onPage) {
       await db
         .updateTable("mock_artifact")
         .set({ inputs: sql`coalesce(inputs, '{}'::jsonb) || ${JSON.stringify({ heroBarCheckedAt: new Date().toISOString(), heroBarRules: HERO_BAR_RULES, heroRepickDeferred: why })}::jsonb` as never })

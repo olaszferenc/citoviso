@@ -34,8 +34,11 @@ volt elfogadható.
 5. **A tulaj lapján lévő ajánlat marad** (koordinátor 12-02): az újrarenderelés a tervet a kapu új ítéletéig leveszi a
    lapról, ezért a vonzerő-okok (gagyi jelenet, gyenge fotó, vonzóbb saját kép) a lapon lévő, nem jelölt ajánlatot NEM
    jelölik (`ON_PAGE_UNMARKED_SQL`; `inputs.heroRepickDeferred` őrzi az okot) — a tulaj dönt róla, a „Hibás” jelölés
-   úgyis újratervezi. A régi szabályok (sötét, belső tér, párás, nézetek, kivágás) a régi módon jelölnek. A lap így:
-   előtte 51 · közben 51 · utána 51 + a lapon kívül újrarenderelt, kapun átmenő tervek.
+   úgyis újratervezi. **12-03 kiegészítés:** a lapon lévő ajánlatot az újranézés semmilyen okból nem jelöli (a régi
+   szabályok — sötét, belső tér, pára, nézetek, kivágás — sem), mert a koordinátor feltétele: „a régi terv marad a lapon,
+   amíg az új át nem megy a kapun”. Élesen mérve 12-03 02:50: a lapon 70 ajánlat (140 terv), ebből 15-nél van vonzóbb saját
+   kép, 1 ajánlat (2 terv) a mai modellekkel egy régi szabályon bukna — egyik sem esik le: előtte 70 · közben 70 · utána
+   70 + a lapon kívül újrarenderelt, kapun átmenő tervek.
 
 ### Mérés
 - Hangoló készlet (a 22 jelölt, szemmel ítélt elfogadható választás): ma 6/22 → 13/22.
