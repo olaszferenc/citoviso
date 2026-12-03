@@ -70,7 +70,7 @@ leadek, a mostani beállítással), **„megkeresés naponta”**, **„első k�
 fogy el”**. Amit átírsz, azt a számok azonnal követik. A mock- és a render-kapu ezen felül szűr, ezért a
 ténylegesen kimenő szám kisebb lehet.
 
-Alatta hét szakasz:
+Alatta nyolc szakasz:
 
 1. **„Milyen lead mehet”**: a **„Legalább ennyi saját kép”** szám, és egy választó: **csak saját képes**
    (a kevesebb képes lead nem megy ki), vagy **saját képes + kevés képes is, településképes
@@ -113,6 +113,14 @@ Alatta hét szakasz:
    Itt csak látod; átírni az ország adatainál tudod (**„Megkeresés”** › **„Feladó neve”**), az **„Ország adatai ›”**
    link odavisz. Ha egy külföldi országnak nincs saját feladóneve, piros jelzés áll itt: ebben az országban a
    kiküldés nem kapcsolható be, és levél sem megy ki. A magyar név külföldi levélbe soha nem kerül.
+8. **„Vendég-garancia”**: két szám. Az első: **hány hónap alatt** kell legalább egy vendég-megkeresésnek
+   jönnie az előfizető honlapjáról. A második: **hány hónap jár ingyen**, ha addig egy sem jött. A **0 / 0** azt
+   jelenti, hogy ebben az országban nincs garancia; ha az egyik szám nagyobb 0-nál, a másiknak is annak kell lennie.
+   Az idő a fizetős előfizetés első napjától indul. Megkeresésnek a rendszer által mért foglalási kérés és
+   érdeklődés számít. Ha egy sem jött, a következő megújuláskor a megadott hónapokat nem számlázzuk (ez nem
+   jóváírás), és az ügyfél levelet kap róla. Előfizetőnként egyszer jár, és a vásárláskor érvényes számok kötik:
+   ha itt később átírod, a már elindult garanciák nem változnak, csak az új előfizetőkre vonatkozik. Ha a
+   hónapszám nagyobb 0-nál, megjelenik **„A garancia feltételei ›”** link, ami a vevőknek szóló feltételeket nyitja.
 
 Minden szakasz alján ott áll, mi döntött róla korábban (a kód vagy egy globális beállítás). A
 **„döntve”** jel azt mutatja, amiről a tulaj már döntött. Ha módosítasz, alul megjelenik egy sáv:
@@ -122,7 +130,7 @@ módosításokat, és a fül a mentett állapotot mutatja újra) és a **„Ment
 megy, mikor az első küldési nap, és a módosítások listája (*Most → Új*). Csak ott, a **„Mentés”**
 gombbal kerül a beállítás az országra. Hibás mezőnél (például ha egy nap sincs bepipálva) a lap nem ment.
 
-![Képernyőkép: a Kiküldés fül telefonon, teljes hosszában — a négy szám és a hét szakasz](assets/hu/out-tab.png)
+![Képernyőkép: a Kiküldés fül telefonon, teljes hosszában — a négy szám és a nyolc szakasz](assets/hu/out-tab.png)
 
 ![Képernyőkép: a „Mentés…” után nyíló összesítő — a számok és a módosítások Most → Új táblája](assets/hu/out-summary.png)
 

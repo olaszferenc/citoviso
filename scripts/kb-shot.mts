@@ -2805,7 +2805,7 @@ await shootConsole(
   const { outreachTab } = await import("../src/console/countryHub.js");
   const huCfg = { iso2: "HU", name: "Magyarország", timeZone: "Europe/Budapest", outreachChannels: ["email", "sms", "mms", "viber", "whatsapp"], publicHolidays: [], dispatch: { ...DISPATCH_DEFAULTS, photoMode: "own_town" } };
   const huOut = {
-    iso: "HU", cfg: huCfg, draft: { ...DISPATCH_DEFAULTS, photoMode: "own_town", dailyQuota: 100, sendWindowFrom: 8, sendWindowTo: 17 },
+    iso: "HU", cfg: huCfg, draft: { ...DISPATCH_DEFAULTS, photoMode: "own_town", dailyQuota: 100, sendWindowFrom: 8, sendWindowTo: 17, guaranteeMonths: 6, guaranteeFreeMonths: 6 },
     count: { own: 7792, town: 4096, total: 11888 }, dispatchOn: true, autoApproveOn: false, dailyCap: 100, ramp: { capToday: 100 }, sentToday: 3,
     windowOpenNow: true, firstDay: "2026-11-26",
   };
