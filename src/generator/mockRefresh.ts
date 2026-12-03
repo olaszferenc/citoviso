@@ -31,7 +31,7 @@ import { stockLibrary } from "../engine/stock.js";
 import { DEFAULT_MIN_OWN_PHOTOS, TOWN_HERO_FALLBACK, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { GALLERY_LATE_SQL } from "../outreach/galleryGate.js";
-import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, mockFileMtime, qaReviewState } from "../outreach/mockQaReview.js";
+import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, OWNER_APPROVAL_KEY, mockFileMtime, qaReviewState } from "../outreach/mockQaReview.js";
 import { planChainPassed, secondPlanOf } from "../outreach/secondPlan.js";
 import { auditPhaseStats, cachedRenderGate, RENDER_GATE_VERSION, renderGateFor, stockOkFor, type RenderGateResult } from "../outreach/mockRenderGate.js";
 import { acquireRenderSlot } from "../outreach/heroShot.js";
@@ -1099,6 +1099,16 @@ export const REPLAN_BATCH = 40;
  * step re-points this row to the new plan. A lead re-planned once whose NEW plan fails again is set aside with
  * the reason (PHOTO_SETASIDE_PREFIX) — never re-planned twice. Only current-generator plans (MOCK_MIN_GENERATED_AT).
  */
+/**
+ * ADR-0518's late-gallery re-plan, but never over the owner's Mehet (galleryGate.ts: the gallery re-plans a plan only
+ * BEFORE the owner approves one). Measured on prod 12-03 01:35: 3 owner-approved plans (approved 18:06–18:14, the
+ * gallery wrote at 18:20 / 23:53) were rejected and re-planned — the owner's approval was lost. A lead with any live
+ * owner-approved plan keeps it; the photo rule (DISPATCH_PHOTOS_OK) still re-plans a plan that cannot go out at all.
+ */
+const GALLERY_REPLAN_SQL = sql<boolean>`(${GALLERY_LATE_SQL} and not exists (
+  select 1 from mock_artifact oa where oa.lead_id = d.lead_id and oa.status <> 'rejected'
+    and (oa.inputs->${OWNER_APPROVAL_KEY}->>'mtime') is not null))`;
+
 export async function replanUnfitQueue(limit = REPLAN_BATCH): Promise<{ replanned: number; setAside: number; measured: number; released: number }> {
   const rows = await db
     .selectFrom("outreach_dispatch as d")
@@ -1128,7 +1138,7 @@ export async function replanUnfitQueue(limit = REPLAN_BATCH): Promise<{ replanne
       // for the own-photo plan — new evidence: re-planned even when the plan passes the photo rule (the owner's page
       // waits for the new plan: galleryGate.ts), when the render gate's re-tries are used up, or when the lead was
       // re-planned on this way before. Once per gallery write (replan.gallery = its placesPhotosAt).
-      sql<boolean>`${GALLERY_LATE_SQL}`.as("galleryLate"),
+      sql<boolean>`${GALLERY_REPLAN_SQL}`.as("galleryLate"),
       sql<string | null>`l.raw->'material'->>'placesPhotosAt'`.as("galleryAt"),
     ])
     .where("d.status", "=", "held")
@@ -1138,13 +1148,13 @@ export async function replanUnfitQueue(limit = REPLAN_BATCH): Promise<{ replanne
         eb("d.note", "like", `${GATE_HOLD_PREFIX}%`),
         // set aside on the own-photo way before the measured count existed: the town way is still to try
         eb("d.note", "like", `${PHOTO_SETASIDE_PREFIX}%`),
-        eb.and([eb("d.note", "like", `${GATE_EXHAUSTED_PREFIX}%`), GALLERY_LATE_SQL]),
+        eb.and([eb("d.note", "like", `${GATE_EXHAUSTED_PREFIX}%`), GALLERY_REPLAN_SQL]),
       ]),
     )
     .where(LEAD_HAS_EMAIL_SQL)
     .where("a.status", "<>", "rejected")
     .where(sql<boolean>`a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz`)
-    .where(sql<boolean>`(not ${DISPATCH_PHOTOS_OK_SQL} or ${GALLERY_LATE_SQL})`)
+    .where(sql<boolean>`(not ${DISPATCH_PHOTOS_OK_SQL} or ${GALLERY_REPLAN_SQL})`)
     .orderBy(FAIR_ORDER)
     .limit(limit)
     .execute();

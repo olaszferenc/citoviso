@@ -395,6 +395,12 @@ console.log("⑤ Maps-galéria kapu");
   const lateMain = await pagePlan(lateGal, 8, planAt);
   await row(lateGal, lateMain);
   await galleryAnswer(lateGal, 14, new Date(Date.now() - 3_600_000));
+  // the owner approved the plan BEFORE the gallery's photos came: his Mehet stands, no re-plan (prod 12-03: 3 lost)
+  const approvedGal = await lead("Jóváhagyott Galériás", cc2, { portalPhotos: 8 }, ftid(9));
+  const approvedMain = await pagePlan(approvedGal, 8, planAt);
+  await row(approvedGal, approvedMain);
+  await db.updateTable("mock_artifact").set({ inputs: sql`inputs || jsonb_build_object('ownerApproval', jsonb_build_object('by', 'e2e', 'at', now()::text, 'mtime', 1))` as never }).where("id", "=", approvedMain).execute();
+  await galleryAnswer(approvedGal, 14, new Date(Date.now() - 3_600_000));
   // the gallery's photos came after a plan the gate's re-tries gave up on
   const exhausted = await lead("Kimerült Galériás", cc2, { portalPhotos: 0 }, ftid(4));
   await row(exhausted, await plan(exhausted, { template: "parallax", photos: 0, town: true, generatedAt: planAt }), `${GATE_EXHAUSTED_PREFIX} e2e`);
@@ -423,6 +429,8 @@ console.log("⑤ Maps-galéria kapu");
   check("újratervezés: a fotószabályon átmenő, de a galéria előtti terv visszavéve (saját út, galéria-bélyeggel)",
     (await noteOf(lateGal)) === REPLAN_NOTE && (await statusesOf(lateGal)).every((st) => st === "rejected") && (await rpOf(lateGal))?.route === "own" && !!(await rpOf(lateGal))?.gallery,
     `${await noteOf(lateGal)} ${JSON.stringify(await rpOf(lateGal))} ${JSON.stringify(rp)}`);
+  check("a tulaj által a galéria előtt jóváhagyott terv marad (nincs újratervezés, a Mehet nem vész el)",
+    (await noteOf(approvedGal)) !== REPLAN_NOTE && (await statusesOf(approvedGal)).every((st) => st !== "rejected"), `${await noteOf(approvedGal)} ${JSON.stringify(await statusesOf(approvedGal))}`);
   check("újratervezés: a kimerült újrapróbájú sor a galéria-képekkel újra sorra kerül", (await noteOf(exhausted)) === REPLAN_NOTE, await noteOf(exhausted));
   check("újratervezés: a saját úton egyszer már tervezett lead a galéria-képekkel újra a saját utat kapja (nem áll félre)",
     (await noteOf(once)) === REPLAN_NOTE && (await rpOf(once))?.route === "own", `${await noteOf(once)} ${JSON.stringify(await rpOf(once))}`);
