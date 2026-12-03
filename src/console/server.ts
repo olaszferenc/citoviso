@@ -1704,8 +1704,11 @@ async function handle(
               : path.endsWith(".png")
                 ? "image/png"
                 : "application/octet-stream";
+      // Read BEFORE writing the head: a missing file (e.g. a retired stock image an old mock still
+      // references) must answer 404, not throw after the 200 head and crash the whole console.
+      const bytes = await readFile(file);
       res.writeHead(200, { "content-type": type, "cache-control": "max-age=300" });
-      res.end(await readFile(file));
+      res.end(bytes);
       return;
     } catch {
       return send(res, 404, "not found", "text/plain; charset=utf-8");
@@ -6552,6 +6555,12 @@ export const server = http.createServer((req, res) => {
   runWithConsoleLang(() =>
     handle(req, res).catch((err) => {
       console.error(err);
+      // A route that already sent its head cannot get a 500 page; writing it would throw outside
+      // any handler and take the console process down (2026-12-03: 4 restarts in 3 minutes).
+      if (res.headersSent) {
+        res.end();
+        return;
+      }
       send(res, 500, layout("500", `<p>Hiba: ${(err as Error).message}</p>`));
     }),
   );
