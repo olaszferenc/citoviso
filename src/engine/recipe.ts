@@ -463,6 +463,12 @@ export interface SiteData {
    *  Absent (older artifacts) → name + town. */
   readonly stockSeed?: string;
   /**
+   * Library landscapes (StockEntry.file) the day's cap already took in this lead's country (12-03, coordinator: „azonos kép
+   * egy országban egy napon legfeljebb N leadnél nyithat”) — set by the renderer's caller just for the render
+   * (mockRefresh.baseHeroDailyAvoid), never stored. The base hero takes another picture first.
+   */
+  readonly baseHeroAvoid?: readonly string[];
+  /**
    * A lead with NO own photo: a free-licence photo of its TOWN (Wikimedia Commons; owner
    * 2026-11-09, ADR-0436, plan assets/design-refs/tenant-site/varos-hero/) — the MOCK's hero
    * (render.ts withTownHero), credited in the footer. Resolved once at generation

@@ -50,7 +50,7 @@ import { PORTAL_USER_AGENT } from "../scraper/sources/portals/politeness.js";
 import { acquireRenderSlot } from "./heroShot.js";
 import { classifyPhotoBuffer, peopleMass, PEOPLE_OFF_PAGE, fitsBand, fitsContact, fitsHero, ownHeroBarWhy, fitsOpening, isOffPagePhoto, isRoomHero, photoKindAvailable, photoOverlayLabels, photoTextOff, photoTextWhy, withLetters, type PhotoKind } from "../media/photoKind.js";
 import { createPhotoCache } from "./photoCache.js";
-import { STOCK_PREFIX, stockLandscapePlaced, stockLibraryHas, stockUrl } from "../engine/stock.js";
+import { STOCK_PREFIX, stockLandscapePlaced, stockLibraryHas, stockHeroOutOfReach, stockHeroRefusal, stockUrl } from "../engine/stock.js";
 import { CITY_POPULATION_MIN, judgeTownPicture } from "../media/townPick.js";
 import { barrenHeroWhy } from "../media/heroRegions.js";
 import { townHeroRefusal, type TownHeroLike } from "../media/townCurated.js";
@@ -77,7 +77,9 @@ import { headingKey } from "../text/headingKey.js";
 // 25 (12-03, owner „fürdőszoba foglalható? NEM MÁR!”): a sample unit no source states is never offered for booking
 //    (sampleUnitBookingWhy).
 // 26 (12-03, owner „teli-demó”): a unit's details window has ≥ 4 pictures and never the empty state (unitWindowWhy).
-export const RENDER_GATE_VERSION = 26;
+// 27 (12-03, owner — Beregi, Tiszaújváros): a placed library landscape of another landscape unit or beyond the distance
+//    ceiling never opens (engine/stock.stockHeroOutOfReach — engine/landscapeUnit.ts); a build-marked one neither.
+export const RENDER_GATE_VERSION = 27;
 /**
  * The tallest ink-free vertical run a phone page may have (CSS px at 390). Above it a whole band rendered empty
  * (a background that never painted, a section whose content is missing — the §B no-JS empty-band case). The
@@ -192,6 +194,10 @@ export interface TownUrls {
   /** The town's population (town_photo_set.stats.population, Wikidata P1082): a city opens on a townscape. */
   readonly population?: number;
   readonly gallery: readonly string[];
+  /** The lead's place (siteData.geo / place.country): a library landscape opens only in its own landscape unit (12-03). */
+  /** The own photos all fell below the opening bar (siteData.ownHeroBelowBar): the page needs a town or region picture. */
+  readonly belowBar?: boolean;
+  readonly lead?: { readonly geo?: { readonly lat: number; readonly lon: number }; readonly country?: string };
   /** The town pictures that must not open the page (not the town itself — townCurated.townHeroRefusal): url → why. */
   readonly notTown?: Readonly<Record<string, string>>;
 }
@@ -625,6 +631,12 @@ export async function auditMockFile(
     readonly browser?: Browser;
     /** The plan's template carries the moving hero (depthArm.DEPTH_TEMPLATES, depth switch on): a still hero fails. */
     readonly depthTemplate?: boolean;
+    /**
+     * The page's clock (12-03, coordinator — the fixture check failed once and passed once on one commit): the sample booking
+     * calendar draws its taken nights relative to today, so the measured page changed with the date. A check renders at a fixed
+     * time; the send gate renders today's page (absent).
+     */
+    readonly fixedNow?: Date;
   } = {},
 ): Promise<Omit<RenderGateResult, "mtime" | "at" | "version">> {
   // the measurement (12-02): the time since the previous mark, summed per phase over the firing (auditPhaseStats)
@@ -647,10 +659,13 @@ export async function auditMockFile(
   // On a shared browser every page gets its own context (the page options ARE the context's): two mocks share nothing.
   const contexts: BrowserContext[] = [];
   const newPage = async (o: Parameters<Browser["newPage"]>[0]) => {
-    if (!shared) return browser.newPage(o);
-    const c = await shared.newContext(o);
-    contexts.push(c);
-    return c.newPage();
+    const p = shared ? await (async () => {
+      const c = await shared.newContext(o);
+      contexts.push(c);
+      return c.newPage();
+    })() : await browser.newPage(o);
+    if (opts.fixedNow) await p.clock.setFixedTime(opts.fixedNow);
+    return p;
   };
   let measure: PageMeasure;
   let opening: PageMeasure = { slots: [], broken: [], scrollWidth: 0, innerWidth: 0, wideText: [], brokenWords: [] };
@@ -965,6 +980,11 @@ export async function auditMockFile(
     // THE HERO SHOWS THE LODGING AT ITS BEST (11-24: a bathroom mirror, a stove, a Booking award
     // banner opened 9 of 18 letters) — never a bathroom, toilet, kitchen or a non-lodging picture.
     const heroBytes = heroUrl ? bodies.get(heroUrl) : undefined;
+    // 12-03 (coordinator — Fehér galamb, Gyál: „Csak szürke hero kép van”): the own photos all fell below the opening bar and
+    // the ladder gave nothing (no town picture, no landscape of the lead's unit) — the plan waits for a picture, it never opens
+    // on the dimmed room it was refused for
+    if (town.belowBar && !town.hero && !(heroUrl && stockUrl(heroUrl)))
+      findings.push({ code: "subject", detail: "nincs nyitókép: a saját képek a mérce alatt, se település-, se tájegység-kép (képre vár)" });
     if (heroUrl && town.notTown?.[heroUrl]) {
       // THE TOWN HERO SHOWS THE TOWN ITSELF (coordinator 11-29: a county picture opened Tiszaújváros) — the chain's
       // retry gives the town's next picture that does, else the page goes on without a town hero.
@@ -1000,6 +1020,12 @@ export async function auditMockFile(
       // „ez egy nagyon komoly strukturális hiba”): a library landscape whose place is unknown never opens a page — the plan waits
       // off the page until its landscape-unit picture (or a town picture) is there
       else if (!stockLandscapePlaced(heroUrl)) findings.push({ code: "subject", detail: `könyvtári tájkép, régió-címke nélkül (ismeretlen hely): ${fileOf(heroUrl)}`, url: heroUrl });
+      // 12-03 (coordinator, „Rossz főkép” ×2 — the owner: „csak egy szürke háttér”): a library landscape the build marked
+      // (barren, grey / neutral, hazy, poor — scripts/stock-hero-regions.mts) opens no page; the re-render takes the next one
+      else if (stockHeroRefusal(heroUrl)) findings.push({ code: "subject", detail: `az alap hős ${stockHeroRefusal(heroUrl)}: ${fileOf(heroUrl)}`, url: heroUrl });
+      // 12-03 (owner, Beregi — Tiszaújváros on a hill picture from hundreds of km away): the landscape unit, then the ceiling
+      else if (town.lead && stockHeroOutOfReach(heroUrl, { ...(town.lead.geo ? { geo: town.lead.geo } : {}), place: { country: town.lead.country } }))
+        findings.push({ code: "subject", detail: `az alap hős ${stockHeroOutOfReach(heroUrl, { ...(town.lead.geo ? { geo: town.lead.geo } : {}), place: { country: town.lead.country } })}: ${fileOf(heroUrl)}`, url: heroUrl });
       else if (heroBytes) {
         // Brief hero-kopar-szikla-vis (2026-12-01, Vis: a barren karst hilltop opened the page): the base hero shows a
         // landscape a guest recognises the area by — never bare rock or a rock-and-sky frame.
@@ -1274,7 +1300,8 @@ export const MIN_ACCEPTED_PASS_VERSION = 15;
  * The /assets/… paths the page references (src, srcset, url(), data-cit-depth-img) that no longer exist under public/; [] when
  * the file is unreadable (the caller's own missing-file rule speaks then). Memoised per page path + mtime.
  */
-const LOCAL_ASSET_RE = /\/assets\/[A-Za-z0-9._~%\/-]+\.(?:jpe?g|png|webp|avif|gif|svg)/gi;
+// root-relative only (12-03): an external URL whose path holds /assets/ (https://portal.hu/assets/x.jpg) is not a local file
+const LOCAL_ASSET_RE = /(?<=["'(\s,=])\/assets\/[A-Za-z0-9._~%\/-]+\.(?:jpe?g|png|webp|avif|gif|svg)/gi;
 const localAssetMemo = new Map<string, readonly string[]>();
 /** The pure part: the page source's /assets/… references missing under `publicDir` (the one detector — the gate's cached-pass
  * check below and the plan-side dead-photo mark use it, coordinated with cit1d37b0be 12-03). */
@@ -1359,7 +1386,7 @@ export async function renderGateFor(artifactId: string, opts: { readonly browser
   if (cached) return cached;
   let result: RenderGateResult;
   try {
-    const sd = (a.inputs as { siteData?: { name?: string; city?: string; place?: { city?: string; country?: string }; townPhoto?: { url?: string; focusX?: number; focusY?: number; pick?: { tier?: "town" | "land" | "region" } }; townGallery?: { url?: string }[]; townStyle?: string } } | null)?.siteData;
+    const sd = (a.inputs as { siteData?: { name?: string; city?: string; place?: { city?: string; country?: string }; townPhoto?: { url?: string; focusX?: number; focusY?: number; pick?: { tier?: "town" | "land" | "region" } }; townGallery?: { url?: string }[]; townStyle?: string; geo?: { lat: number; lon: number }; ownHeroBelowBar?: boolean } } | null)?.siteData;
     const proper = [sd?.name ?? "", sd?.city ?? ""].filter(Boolean);
     const town: TownUrls = {
       ...(sd?.townPhoto?.url ? { hero: sd.townPhoto.url } : {}),
@@ -1368,6 +1395,8 @@ export async function renderGateFor(artifactId: string, opts: { readonly browser
       ...((await townPopulationOf(sd?.place?.country, sd?.place?.city)) ?? {}),
       ...(typeof sd?.townPhoto?.focusX === "number" && typeof sd?.townPhoto?.focusY === "number" ? { heroFocus: { fx: sd.townPhoto.focusX, fy: sd.townPhoto.focusY } } : {}),
       gallery: (sd?.townGallery ?? []).map((t) => t.url).filter((u): u is string => typeof u === "string"),
+      ...(sd?.ownHeroBelowBar === true ? { belowBar: true } : {}),
+      lead: { ...(sd?.geo && Number.isFinite(sd.geo.lat) && Number.isFinite(sd.geo.lon) ? { geo: { lat: sd.geo.lat, lon: sd.geo.lon } } : {}), country: sd?.place?.country },
       notTown: { ...townHeroRefusalsOf(a.inputs), ...(await sharedHeroRefusal(sd?.townPhoto)) },
     };
     const depthTemplate = config.depthHero === "all" && DEPTH_TEMPLATES.has(planTemplateOf(a.inputs) ?? "");

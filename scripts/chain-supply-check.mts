@@ -316,8 +316,8 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   let okAll = true;
   const why: string[] = [];
   for (const t of ["parallax", "wordmark-grow", "gate-opening"]) {
-    // (a Balaton village: the kinds that cannot spread give no base hero since 12-02, ADR-0543)
-    const sd = base({ place: { city: "Szántód", country: "HU" } });
+    // (a Balaton village with its coordinate: since 12-03 a library landscape opens only in the lead's own landscape unit)
+    const sd = base({ place: { city: "Szántód", country: "HU" }, geo: { lat: 46.87, lon: 17.9 } });
     const hero = renderedHeroUrl(sd) ?? "";
     const html = renderSite(rec(t), sd, { phase: "mock" });
     const marked = new RegExp(`data-cit-sample="1"[^>]*(?:src="|background-image:url\\(')${hero.replace(/[.]/g, "\\.")}`).test(html);
@@ -333,12 +333,35 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
       && landscapeCategory(base({ place: { city: "Tiszafüred", country: "HU" } })) === "landscape-plain");
   // the re-judging step takes the rows with a plan to judge first (12-02, coordinator: the owner's page empty)
   check("kapu-újramérés: az ítélet nélküli sorok előre, a már ítéltek jegyzet-követése utánuk", /const rows = \[\.\.\.pending\.filter\(\(x\) => x\.todo\), \.\.\.pending\.filter\(\(x\) => !x\.todo\)\]/.test(read("../src/generator/mockRefresh.ts")));
-  // spread: many leads of one kind get several different pictures, as far as the usable pool (fallback kinds included) reaches
-  const usable = (c: string) => stockLibrary().filter((e) => e.category === c && !e.heroBarren).length;
-  for (const [cat, o] of [["landscape-balaton", { place: { city: "Szántód", country: "HU" } }], ["landscape-coast", { townStyle: "mediterranean", place: { city: "Brela", country: "HR" } }], ["landscape-plain", { place: { city: "Tiszafüred", country: "HU" } }]] as const) {
-    const pool = usable(cat) + (cat === "landscape-plain" ? usable("landscape-village") : 0);
+  // spread: many leads of one landscape unit get several different pictures, as far as the unit's usable pool reaches (12-03)
+  const { baseHeroPool: poolOf } = await import("../src/engine/stock.js");
+  for (const [unit, o] of [["HU-balaton", { place: { city: "Szántód", country: "HU" }, geo: { lat: 46.87, lon: 17.9 } }], ["HR-istria", { townStyle: "mediterranean", place: { city: "Rovinj", country: "HR" }, geo: { lat: 45.08, lon: 13.64 } }], ["HU-tisza-to", { place: { city: "Tiszafüred", country: "HU" }, geo: { lat: 47.62, lon: 20.76 } }]] as const) {
+    const pool = poolOf(base(o)).length;
     const got = new Set(Array.from({ length: 40 }, (_, i) => renderedHeroUrl(base({ ...o, stockSeed: `lead-${i}` })) ?? null));
-    check(`alap hős szórása (${cat}): 40 lead → ${[...got].filter(Boolean).length} különböző kép (használható, tartalékkal: ${pool}); legalább 4, ha van`, !got.has(null) && (pool >= 4 ? got.size >= 4 : got.size === pool));
+    const pics = [...got].filter(Boolean).length;
+    check(`alap hős szórása (${unit}): 40 lead → ${pics} különböző kép (a tájegység használható képei: ${pool}); legalább 4, ha van; üres tájegység → nincs alap hős`, pool === 0 ? pics === 0 : !got.has(null) && pics >= Math.min(4, pool));
+  }
+  {
+    // 12-03 (coordinator): the region first, then the kind; the day's cap per country spreads one picture's openings
+    const { leadUnit, baseHeroPool, BASE_HERO_MAX_KM } = await import("../src/engine/stock.js");
+    const at = (city: string, country: string, lat: number, lon: number) => base({ place: { city, country }, geo: { lat, lon } });
+    const units = [leadUnit(at("Rovinj", "HR", 45.08, 13.64)), leadUnit(at("Krk", "HR", 45.03, 14.57)), leadUnit(at("Makarska", "HR", 43.3, 17.02)), leadUnit(at("Hvar", "HR", 43.17, 16.44)), leadUnit(at("Tiszaújváros", "HU", 47.93, 21.04)), leadUnit(at("Szilvásvárad", "HU", 48.1, 20.39)), leadUnit(at("Eger", "HU", 47.9, 20.37)), leadUnit(at("Gyál", "HU", 47.38, 19.22)), leadUnit(at("Tihany", "HU", 46.91, 17.89))];
+    check(`tájegység a koordinátából (${units.join(" ")})`, units.join(" ") === "HR-istria HR-kvarner-islands HR-central-dalmatia HR-central-islands HU-borsodi-mezoseg HU-bukk HU-bukkalja HU-pesti-sik HU-balaton");
+    // Beregi Apartman (Tiszaújváros, 12-03): every picture its pool offers is of its own unit and within the ceiling
+    const beregi = base({ place: { city: "Tiszaújváros", country: "HU" }, geo: { lat: 47.9348, lon: 21.0433 }, stockSeed: "beregi" });
+    const bp = baseHeroPool(beregi);
+    const far = (e: { lat?: number; lon?: number }) => e.lat == null || Math.hypot((e.lat - 47.93) * 111, ((e.lon ?? 0) - 21.04) * 75) > BASE_HERO_MAX_KM + 5;
+    check(`tájegység kemény: Tiszaújváros alap hőse csak a Borsodi-Mezőségből, ≤${BASE_HERO_MAX_KM} km (${bp.length} jelölt)`, bp.every((e) => e.region === "HU-borsodi-mezoseg" && !far(e)));
+    check("tájegység kemény: koordináta nélküli lead nem kap könyvtári tájképet (képre vár)", baseHeroPool(base({ place: { city: "Siófok", country: "HU" }, stockSeed: "nogeo" })).length === 0);
+    const lead = base({ place: { city: "Szántód", country: "HU" }, geo: { lat: 46.87, lon: 17.9 }, stockSeed: "cap-1" });
+    const first = baseHeroPool(lead)[0]?.file;
+    const next = baseHeroPool({ ...lead, baseHeroAvoid: first ? [first] : [] } as never)[0]?.file;
+    check("napi korlát: a korlátot elért kép mögé kerül, a következő jelölt nyit", !first || baseHeroPool(lead).length < 2 || (next !== undefined && next !== first));
+    const cap = read("../src/generator/baseHeroCap.ts");
+    check("napi korlát bekötve: a generátor és a frissítő a render előtt olvassa, a terv a nyitóképét napra bélyegzi, a lista nem tárolódik",
+      /BASE_HERO_DAILY_MAX = \d+;/.test(cap) && /count\(distinct a\.lead_id\) >= \$\{BASE_HERO_DAILY_MAX\}/.test(cap)
+        && /siteData = await withBaseHeroCap\(siteData, leadId\)/.test(read("../src/generator/generateEngine.ts")) && /siteData: withoutBaseHeroCap\(siteData\)/.test(read("../src/generator/generateEngine.ts")) && /\.\.\.baseHeroStamp\(siteData\)/.test(read("../src/generator/generateEngine.ts"))
+        && /siteData = await withBaseHeroCap\(siteData, String\(row\.lead_id\)\)/.test(read("../src/generator/mockRefresh.ts")) && /\.\.\.heroStamp \}/.test(read("../src/generator/mockRefresh.ts")));
   }
   const gen = read("../src/generator/generateEngine.ts");
   const gate = read("../src/outreach/mockRenderGate.ts");

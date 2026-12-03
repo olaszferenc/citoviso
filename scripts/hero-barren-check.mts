@@ -124,14 +124,19 @@ check("létra: a kép nélküli várakozó tervek települése előbb válogatá
   check("készlet: a két ismétlődő alap hős (erdős domboldal, skanzen-tanya) kivezetve", !lib.some((f) => /cc812681ef6|c62a2dc45f6/.test(f)));
   // 12-02 (owner via the coordinator, ADR-0543): the forest hill is a retired kind; a kind with enough pictures spreads
   const lead = (i: number, city: string, o: Record<string, unknown> = {}) => ({ name: `Teszt ${i}`, city, lang: "hu", photos: [], stockSeed: `lead-${i}`, place: { city, country: "HU" }, ...o }) as never;
-  check("készlet: az erdős domb fajta kivezetve (egy képe sincs), a dombos lead más fajta képét sem kapja", !lib.some((f) => f.startsWith("landscape-hills/")) && stockBaseHero(lead(1, "Parád"), "x") === undefined && stockBaseHero(lead(2, "Felsőtárkány"), "x") === undefined);
+  // 12-03 (coordinator): the hill and forest country has its own kind again (landscape-upland, the library's hero rules) —
+  // a hill lead takes only that kind's picture, never another kind's
+  const uplandOrNone = (h: { url: string } | undefined) => h === undefined || /\/landscape-upland\//.test(h.url);
+  check("készlet: az erdős domb fajta kivezetve (egy képe sincs), a dombos lead csak domb- és erdővidék képet kap (más fajtáét soha)", !lib.some((f) => f.startsWith("landscape-hills/")) && uplandOrNone(stockBaseHero(lead(1, "Parád"), "x")) && uplandOrNone(stockBaseHero(lead(2, "Felsőtárkány"), "x")));
   const heroes = new Map<string, number>();
   for (let i = 0; i < 200; i++) {
-    const h = stockBaseHero(lead(i, "Szántód"), "x");
+    const h = stockBaseHero(lead(i, "Szántód", { geo: { lat: 46.87, lon: 17.9 } }), "x");
     if (h) heroes.set(h.url, (heroes.get(h.url) ?? 0) + 1);
   }
   const top = Math.max(0, ...heroes.values());
-  check(`alap hős szórása: 200 balatoni leadből egy kép legfeljebb 30 %-on (mért: ${top}, ${heroes.size} kép)`, heroes.size >= 4 && top <= 60);
+  // 12-03 (owner: the landscape unit first, then the nearest): the near band leads, so a 4-picture unit spreads less evenly —
+  // the repetition is held by the daily cap (BASE_HERO_DAILY_MAX, generator/baseHeroCap.ts), checked in chain-supply-check
+  check(`alap hős szórása: 200 balatoni leadből egy kép legfeljebb 40 %-on (mért: ${top}, ${heroes.size} kép)`, heroes.size >= 4 && top <= 80);
 }
 check("render-kapu: könyvtári belső / szoba-mintakép nem nyit (csak helyhez kötött tájkép, 12-03)", /könyvtári mintakép \(belső tér \/ szoba\) a nyitókép/.test(gate) && Number(/RENDER_GATE_VERSION = (\d+);/.exec(gate)?.[1]) >= 24);
 check("render-kapu: helye nélküli könyvtári tájkép nem nyit (régió-címke nélkül bukik, 12-03)", /else if \(!stockLandscapePlaced\(heroUrl\)\)/.test(gate) && Number(/RENDER_GATE_VERSION = (\d+);/.exec(gate)?.[1]) >= 23);
@@ -142,11 +147,31 @@ check("saját kép: a válogatás és a település-ág a nézet-szabályt is k�
 check("várakozó tervek: a saját kép teljes szabálya, verziózott újranézés, a sajátkép-bukás utáni alap hős, a város", /await ownHeroWhy\(r\.hero, v\)/.test(ref) && /heroBarRules/.test(ref) && /barrenRules/.test(ref) && /r\.noOwn \|\| r\.belowBar/.test(ref) && /pop >= CITY_POPULATION_MIN/.test(ref) && /wikidataPopulation\(r\.wikidata\)/.test(ref) && /TOWN_PICK_RULES = 7;/.test(pick));
 check("stock: a minta-kép település-szabálya a jelölésben", /\{ foreign: true \}/.test(readFileSync("scripts/stock-hero-regions.mts", "utf8")));
 check("választó: a lakosság a készletben, a bíró a vízpartról és a műtárgyról", /net\.stats\.population = /.test(pick) && /vízparti üdülőhely/.test(judge) && /víztorony/.test(judge));
-check("alap hős: a jelölt tájképet kihagyja", /filter\(\(e\) => !e\.heroBarren\)/.test(stock));
+check("alap hős: a jelölt tájképet kihagyja", /!e\.heroBarren && baseHeroInReach\(d, e, maxKm\)/.test(stock));
 check("készlet: a jelölt hős olvasáskor kiesik", /!\(p as \{ barren\?: string \}\)\.barren/.test(curated));
 check("várakozó tervek: egyszer megnézve, jelölve, újrarenderelve, a település újraválogatásra", /export async function markBarrenHeroPlans/.test(ref) && /await markBarrenHeroPlans\(/.test(od) && /\? 'barrenHero'/.test(pg) && /coalesce\(a\.inputs, '\{\}'::jsonb\) \? 'barrenHero'/.test(ref) && /barrenHero: _b/.test(ref) && /'\{"rules": 0\}'/.test(ref) && /\(!tp && due\)/.test(ref));
 check("frissítő-sáv: az alap hősös lap települése is újraválogatható", (gather.match(/a\.inputs \? 'barrenHero' then a\.inputs->'siteData'->>'city'/g) ?? []).length === 2);
 check("stock-build: minden új tájképet megmér", /await markBarrenLandscapes\(entries/.test(build));
+{
+  // 12-03 (coordinator, „Rossz főkép” ×2 — the owner: „csak egy szürke háttér”): ① a page pointing at a site-local file that
+  // is gone (a retired library landscape the render chose) is a dead-photo plan; ② a grey / hazy / poor library landscape
+  // is marked and never opens a page; ③ the gate and the waiting-plan look read the mark
+  const { missingLocalAssetsInHtml: missingLocalAssets } = await import("../src/outreach/mockRenderGate.js");
+  const html = `<img src="/assets/stock/landscape-hills/landscape-hills-18312864.jpg"><div style="background:url('/assets/stock/landscape-balaton/landscape-balaton-15227988.jpg')"></div><img src="https://x.hu/assets/a.jpg">`;
+  const gone = missingLocalAssets(html);
+  check("halott kép: a renderelt lap hiányzó helyi fájlja (kivezetett tájkép) halott, a meglévő nem, a külső URL nem", gone.length === 1 && gone[0]!.includes("landscape-hills-18312864"), gone);
+  check("halott kép: a karbantartó a lap HTML-jét is nézi", /missingLocalAssetsInHtml\(html\)/.test(ref));
+  const marked = (f: string) => manifest.images.find((e) => e.file.endsWith(f))?.heroBarren ?? "";
+  check("könyvtár: a szürke tóképek, a fakó kilátás és az elmosódott vonatablakos kép jelölt", /szürke/.test(marked("landscape-balaton-29006673.jpg")) && /szürke/.test(marked("landscape-balaton-15872275.jpg")) && /szürke/.test(marked("landscape-balaton-29202983.jpg")) && /vonzó|levette/.test(marked("landscape-balaton-cd550b7896f.jpg")));
+  // (the wheat field and the Brela coast were sharp too, but the owner took them off on 12-03 — stock-build OWNER_REFUSED)
+  check("könyvtár: a színes, éles tájkép nem jelölt (hegyi rét)", !marked("landscape-mountain-c7ef85d2798.jpg"));
+  check("render-kapu: a jelölt könyvtári tájkép nem nyit; a várakozó tervek a jelölés új verziójával újranézve", /else if \(stockHeroRefusal\(heroUrl\)\)/.test(gate) && Number(/BARREN_RULES = (\d+);/.exec(ref)?.[1]) >= 4);
+  if (photoKindAvailable()) {
+    const { dullLandscapeWhy } = await import("./stock-hero-regions.mjs");
+    const w = await dullLandscapeWhy(readFileSync("public/assets/stock/landscape-balaton/landscape-balaton-29006673.jpg"));
+    check("szürke-szabály: a ködös tókép bukik", w !== null, w);
+  }
+}
 
 console.log(failures ? `\n✗ ${failures} hiba` : "\n✓ minden rendben");
 process.exit(failures ? 1 : 0);

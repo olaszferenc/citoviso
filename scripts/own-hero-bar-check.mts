@@ -48,8 +48,9 @@ console.log("②a a megjelenítés (render.renderedHeroUrl — a mozgó nyitók�
   const { renderedHeroUrl } = await import("../src/engine/render.js");
   const base = { name: "Teszt Vendégház", city: "Bogyoszló", lang: "hu", photos: [{ url: "https://example.com/szoba.jpg", alt: "szoba" }], stockSeed: "own-hero-bar" } as never;
   check("mérce feletti saját kép → a saját kép nyit", renderedHeroUrl(base) === "https://example.com/szoba.jpg", renderedHeroUrl(base));
-  const below = renderedHeroUrl({ ...(base as object), ownHeroBelowBar: true } as never);
-  check("mérce alatt, településkép nélkül → az alap hős (stock táj) nyit", typeof below === "string" && below.startsWith("/assets/stock/landscape-"), below);
+  // since 12-03 the base hero is of the lead's own landscape unit (engine/landscapeUnit.ts) — a Balaton-shore lead with its coordinate
+  const below = renderedHeroUrl({ ...(base as object), city: "Szántód", place: { city: "Szántód", country: "HU" }, geo: { lat: 46.87, lon: 17.9 }, ownHeroBelowBar: true } as never);
+  check("mérce alatt, településkép nélkül → az alap hős (a tájegység stock tájképe) nyit", typeof below === "string" && below.startsWith("/assets/stock/landscape-"), below);
   const town = renderedHeroUrl({ ...(base as object), ownHeroBelowBar: true, townPhoto: { url: "https://upload.wikimedia.org/t.jpg" } } as never);
   check("mérce alatt, településképpel → a település képe nyit", town === "https://upload.wikimedia.org/t.jpg", town);
 }

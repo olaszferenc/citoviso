@@ -62,6 +62,7 @@ import {
   type LoadedLead,
 } from "./persist.js";
 import { withDepthArm } from "./depthArm.js";
+import { baseHeroStamp, withBaseHeroCap, withoutBaseHeroCap } from "./baseHeroCap.js";
 import { secureMockPhotos } from "./photoTransport.js";
 import { renderMockMeasured } from "./mockLanguage.js";
 
@@ -861,6 +862,8 @@ async function generateEngineMockInner(
   // depth-hero texture URL names it too (ADR-0472).
   const artifactIdPre = opts.artifactId ?? newArtifactId();
   // ADR-0472 depth-hero experiment: the arm is decided now, so the rendered file matches it.
+  // the base hero's daily cap per country (baseHeroCap.ts, 12-03) — render-only, stripped before the plan is stored
+  siteData = await withBaseHeroCap(siteData, leadId);
   const depth = await withDepthArm(siteData, { leadId, artifactId: artifactIdPre, template: finalRecipe.template });
   siteData = depth.siteData;
   if (depth.arm) console.log(`  🎞️ térhatás-kísérlet: ${depth.arm}`); // i18n-exempt: operator log
@@ -955,7 +958,9 @@ async function generateEngineMockInner(
       skin: finalRecipe.skin,
       archetype: finalRecipe.archetype,
       recipe: finalRecipe as unknown as Record<string, unknown>,
-      siteData: siteData as unknown as Record<string, unknown>,
+      siteData: withoutBaseHeroCap(siteData) as unknown as Record<string, unknown>,
+      // the library landscape the page opened on today (the daily cap counts it — baseHeroCap.ts)
+      ...baseHeroStamp(siteData),
       // ADR-0472: the depth-hero experiment arm ('depth' | 'control' | 'skip:<why>'); absent = off.
       ...(depth.arm ? { heroDepthArm: depth.arm } : {}),
       // The generator's rule stamp (11-27): a fresh mock carries the stamp of the code that made it, so a stamp

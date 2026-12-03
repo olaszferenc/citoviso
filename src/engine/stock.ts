@@ -24,6 +24,7 @@
 //   ④ It never counts as the lodging's own photo — it is not in the stored photo list at all.
 //   ⑤ Deterministic per lead (stockSeed = lead id), no picture twice on one page.
 
+import { landscapeUnitAt } from "./landscapeUnit.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -44,6 +45,7 @@ export type StockCategory =
   | "breakfast"
   | "landscape-balaton"
   | "landscape-hills"
+  | "landscape-upland"
   | "landscape-plain"
   | "landscape-village"
   | "landscape-coast"
@@ -61,8 +63,13 @@ export interface StockEntry {
    * Such a landscape is never the base hero (it may still be the faded backdrop of the typographic hero).
    */
   readonly heroBarren?: string;
-  /** The landscape unit the picture shows and its place (12-03 — set by scripts/stock-build.mts; absent = unknown place). */
+  /**
+   * THE LANDSCAPE UNIT the picture shows (12-03, coordinator: „minden kép régió-címkét kap, a választó a régiót előbb nézi,
+   * mint a fajtát”; owner: the unit, not the coarse kind): the key of engine/landscapeUnit.ts (HU-bukkalja, HR-kvarner-islands…),
+   * computed from the picture's own coordinate by scripts/stock-build.mts. Without it the picture never opens a page.
+   */
   readonly region?: string;
+  /** Where the picture was taken (the Commons file's GPS), for the nearest-first order inside a region. */
   readonly lat?: number;
   readonly lon?: number;
 }
@@ -118,6 +125,29 @@ export function stockLandscapePlaced(url: string | undefined | null): boolean {
   if (!m) return true;
   const e = stockLibrary().find((x) => x.file === m[1]);
   return !!e && !!e.region && e.lat != null && e.lon != null;
+}
+
+/** The reason a library landscape may never open a page (StockEntry.heroBarren: barren, grey, hazy, poor), or null. */
+export function stockHeroRefusal(url: string | undefined | null): string | null {
+  const m = typeof url === "string" ? /(landscape-[a-z]+\/landscape-[a-z]+-[0-9a-f]+\.jpe?g)/.exec(url) : null;
+  return (m && stockLibrary().find((e) => e.file === m[1])?.heroBarren) || null;
+}
+
+/**
+ * Why a library landscape may NOT open this lead's page by its place (12-03 — the landscape unit, then the distance ceiling:
+ * baseHeroInReach), or null. Any other URL, or no library on disk: null (no claim).
+ */
+export function stockHeroOutOfReach(url: string | undefined | null, d: Pick<SiteData, "geo" | "place" | "country">): string | null {
+  const m = typeof url === "string" ? /(landscape-[a-z]+\/landscape-[a-z]+-[0-9a-f]+\.jpe?g)/.exec(url) : null;
+  const e = m ? stockLibrary().find((x) => x.file === m[1]) : undefined;
+  if (!e) return null;
+  const sd = d as SiteData;
+  if (baseHeroInReach(sd, e)) return null;
+  if (!e.region || e.lat == null) return "ismeretlen helyű tájkép (nem a lead tájegysége)";
+  if (!sd.geo) return "a leadnek nincs koordinátája, tájkép nem társítható";
+  const dist = baseHeroDistanceKm(sd, e);
+  const unit = leadUnit(sd);
+  return `más tájegység tájképe (${e.region}${unit ? ` ≠ ${unit}` : ""}, ${dist != null ? Math.round(dist) : "?"} km)`;
 }
 
 /** Does this URL point into the stock library (relative, absolute, or proxied) — or the styled one? */
@@ -441,8 +471,10 @@ export function landscapeCategory(d: SiteData): StockCategory {
   const city = fold(d.place?.city).replace(/[^a-z]/g, "");
   if (BALATON.test(city)) return "landscape-balaton";
   if (d.townStyle === "mediterranean") return "landscape-coast";
-  if (d.townStyle === "alpine") return HU_COUNTRY.test(countryOf(d)) ? "landscape-hills" : "landscape-mountain";
-  if (HILLS.test(city)) return "landscape-hills";
+  // the hill and forest country (12-03, coordinator): its own pictures under the library's hero rules — the retired forest
+  // hillside kind (landscape-hills, ADR-0543) stays retired
+  if (d.townStyle === "alpine") return HU_COUNTRY.test(countryOf(d)) ? "landscape-upland" : "landscape-mountain";
+  if (HILLS.test(city)) return "landscape-upland";
   if (PLAIN.test(city)) return "landscape-plain";
   if (countryOf(d) === "HR" && d.geo && adriaticSide(d.geo.lat, d.geo.lon)) return "landscape-coast";
   return "landscape-village";
@@ -469,22 +501,77 @@ function spreadBy(seed: string, es: StockEntry[]): StockEntry[] {
   return [...es].sort((a, b) => key(a) - key(b));
 }
 
-/** The base hero's landscape pool: the lead's own category first, then the general countryside (none for a retired kind). */
-function baseHeroPool(d: SiteData): StockEntry[] {
+/** Great-circle distance in km. */
+function km(aLat: number, aLon: number, bLat: number, bLon: number): number {
+  const r = Math.PI / 180;
+  const h = Math.sin(((bLat - aLat) * r) / 2) ** 2 + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(((bLon - aLon) * r) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+}
+/** Pictures in one such band count as equally near (the lead's own seeded order spreads them). */
+export const BASE_HERO_BAND_KM = 20;
+/**
+ * THE REGION IS A HARD LIMIT (12-03, owner via the coordinator — Beregi Apartman, Tiszaújváros, opened on a hill picture taken
+ * hundreds of km away: „ez azt jelenti, hogy nem jó a hero szerzési folyamatunk, mert ilyet nem lehetne”; „legalább a régiót
+ * találja el”): a library landscape opens a page only if the place it shows (StockEntry.lat/lon — the source's GPS or the
+ * place it names) lies within this distance of the lead, in the lead's own country. The kind (sea, plain, hill) only orders
+ * the pictures in reach; it never lets a distant one through. No coordinate on either side → no landscape: the lead waits
+ * for a picture (the render gate's no-hero rule), it never opens on a far one.
+ */
+export const BASE_HERO_MAX_KM = 60;
+
+/** With no landscape unit on the lead's side (a country without a unit map), a picture must be this near. */
+export const BASE_HERO_NO_UNIT_KM = 35;
+
+/** The library picture's country (its unit key's prefix: "HR-istria" → "HR"), or "". */
+function entryCountry(e: StockEntry): string {
+  return /^([A-Z]{2})-/.exec(e.region ?? "")?.[1] ?? "";
+}
+/** The lead's landscape unit key (engine/landscapeUnit.ts — the lead's coordinate in its country), or null. */
+export function leadUnit(d: SiteData): string | null {
+  const g = d.geo;
+  return g ? (landscapeUnitAt(g.lat, g.lon, countryOf(d))?.key ?? null) : null;
+}
+/** The distance in km between the lead and the place a library picture shows, or null when either has no coordinate. */
+export function baseHeroDistanceKm(d: SiteData, e: StockEntry): number | null {
+  const g = d.geo;
+  if (!g || !Number.isFinite(g.lat) || !Number.isFinite(g.lon) || e.lat == null || e.lon == null) return null;
+  return km(g.lat, g.lon, e.lat, e.lon);
+}
+/**
+ * May this library landscape open the lead's page? THE LANDSCAPE UNIT FIRST (12-03, owner: „nem elég részletes a település
+ * besorolás”): the picture's unit key (StockEntry.region, computed from its own coordinate by the same landscapeUnitAt) must
+ * be the lead's, and then it must lie within the ceiling (maxKm). A lead with no unit (a country without a unit map) takes
+ * only a picture of its country within BASE_HERO_NO_UNIT_KM.
+ */
+export function baseHeroInReach(d: SiteData, e: StockEntry, maxKm = BASE_HERO_MAX_KM): boolean {
+  const dist = baseHeroDistanceKm(d, e);
+  if (dist === null || !e.region) return false;
+  const unit = leadUnit(d);
+  if (unit) return e.region === unit && dist <= maxKm;
+  return entryCountry(e) === countryOf(d) && dist <= Math.min(maxKm, BASE_HERO_NO_UNIT_KM);
+}
+
+/**
+ * The base hero's landscape pool (12-03): every usable library landscape in reach of the lead (baseHeroInReach), ordered —
+ * a picture the day's cap already took in the lead's country (SiteData.baseHeroAvoid — baseHeroCap.ts) behind every other
+ * one; then the lead's own kind (landscapeCategory); then the nearer
+ * (BASE_HERO_BAND_KM bands); each band in the lead's own seeded order (two leads in one place take different pictures).
+ */
+export function baseHeroPool(d: SiteData, maxKm = BASE_HERO_MAX_KM): StockEntry[] {
   const seed = stockSeedOf(d);
   const cat = landscapeCategory(d);
-  // a retired kind (the forest hill, ADR-0543): no landscape at all — never another kind's picture in its place
-  if (RETIRED_KINDS.has(cat)) return [];
-  const fallback: StockCategory[] = cat === "landscape-coast" || cat === "landscape-mountain" ? [] : (["landscape-village", "landscape-plain"] as StockCategory[]);
-  // Brief hero-kopar-szikla-vis (2026-12-01): a landscape the barren-hero rule refused (StockEntry.heroBarren) never opens.
-  const fit = (es: StockEntry[]): StockEntry[] => es.filter((e) => !e.heroBarren);
-  const own = fit(ordered(seed, cat));
-  const rest = fit(fallback.filter((c) => c !== cat).flatMap((c) => ordered(seed, c)));
-  // 12-02 (owner, ADR-0541 — ~40 % of the base-hero pages opened on two village pictures: after the barren rule the village
-  // pool held two, and every lead took the first of its own kind): a kind with fewer than BASE_HERO_SPREAD_MIN usable
-  // landscapes is spread over its fallback kinds too, in the lead's own order — no one picture opens every page of a kind.
-  const pool = own.length >= BASE_HERO_SPREAD_MIN || !rest.length ? [...own, ...rest] : spreadBy(seed, [...own, ...rest]);
-  return pool.length ? pool : fit(ordered(seed, "landscape-village"));
+  const avoid = new Set(d.baseHeroAvoid ?? []);
+  // Brief hero-kopar-szikla-vis (2026-12-01): a landscape the hero rules refused (StockEntry.heroBarren) never opens.
+  const reach = stockLibrary().filter((e) => e.category.startsWith("landscape-") && !e.heroBarren && baseHeroInReach(d, e, maxKm));
+  const band = (e: StockEntry): number => Math.floor((baseHeroDistanceKm(d, e) ?? 1e9) / BASE_HERO_BAND_KM);
+  const seeded = new Map(spreadBy(seed, reach).map((e, i) => [e.file, i] as const));
+  return reach.sort(
+    (a, b) =>
+      Number(avoid.has(a.file)) - Number(avoid.has(b.file)) ||
+      Number(a.category !== cat) - Number(b.category !== cat) ||
+      band(a) - band(b) ||
+      seeded.get(a.file)! - seeded.get(b.file)!,
+  );
 }
 
 /**
@@ -506,11 +593,9 @@ export function stockBaseHero(d: SiteData, alt: string): Photo | undefined {
 
 /** The faded regional landscape behind the no-photo typographic hero. */
 export function stockHeroBackdrop(d: SiteData, alt: string): Photo | undefined {
-  const cat = landscapeCategory(d);
-  const seed = stockSeedOf(d);
-  // The general countryside: village first, then plain — whichever the seed picks (the hills are retired, ADR-0543).
-  const pool = cat === "landscape-village" ? [...ordered(seed, "landscape-village"), ...ordered(seed, "landscape-plain")] : ordered(seed, cat);
-  const e = pool[0];
+  // the region is a hard limit here too (12-03): a faded landscape from far away is still a far landscape — none in reach,
+  // no backdrop (the typographic hero stands on its own colour)
+  const e = baseHeroPool(d)[0];
   return e ? toPhoto(e, alt) : undefined;
 }
 

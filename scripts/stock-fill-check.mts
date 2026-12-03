@@ -140,7 +140,7 @@ check("név nélküli típus, apartman-kiadás → modern", stockStyle(lead(2, {
 check("reggeli-kép CSAK forrás-jelre", !stockGalleryCategories(lead(1), true).includes("breakfast"));
 check("„házi reggeli” → reggeli-kép jöhet", stockGalleryCategories(lead(1, { highlights: ["Házi reggeli a tornácon"] }), true).includes("breakfast"));
 check("saját hálókép van → a galéria nem kér stock hálót", !stockGalleryCategories(lead(1), false).some((c) => c.startsWith("bedroom")));
-check("Köveskál → hegyvidék", landscapeCategory(lead(0)) === "landscape-hills");
+check("Köveskál → domb- és erdővidék", landscapeCategory(lead(0)) === "landscape-upland");
 check("hegyvidéki lead (Köveskál): nincs alap hős — más fajta tájképe sem lép a kivezetett domb helyére", stockBaseHero(lead(0), "x") === undefined);
 check("Balatonfüred → Balaton", landscapeCategory(lead(0, { place: { city: "Balatonfüred" } })) === "landscape-balaton");
 check("Hortobágy → alföld", landscapeCategory(lead(0, { place: { city: "Hortobágy" } })) === "landscape-plain");
@@ -199,8 +199,8 @@ console.log("⑤ own photos lead the gallery (galleryOrder templates)");
 
 console.log("⑥ no own photo, no town picture → the BASE HERO (owner 2026-11-29, ADR-0519): a landscape of the kind, „MINTA”, no empty about frame");
 {
-  // (Szántód — the Balaton; the hills are retired, a kind that cannot spread gives no base hero since 12-02, ADR-0543)
-  const html = renderSite(recipe("wordmark-grow"), lead(0, { place: { city: "Szántód" } }), { phase: "mock" });
+  // (Szántód — the Balaton, with its coordinate: since 12-03 the base hero is of the lead's landscape unit; the hills are retired, a kind that cannot spread gives no base hero since 12-02, ADR-0543)
+  const html = renderSite(recipe("wordmark-grow"), lead(0, { place: { city: "Szántód", country: "HU" }, geo: { lat: 46.87, lon: 17.9 } }), { phase: "mock" });
   check("alap hős: a nyitókép a táj könyvtári képe (Szántód → Balaton), MINTA-jelöléssel", /data-cit-hero-img data-cit-sample="1" src="\/assets\/stock\/landscape-balaton\//.test(html));
   check("az alap hős tájkép, nem belső tér", !/data-cit-hero-img[^>]*src="\/assets\/stock\/(?:bedroom|bathroom|kitchen|living|terrace|breakfast)/.test(html));
   check("a név a heróban", /<h1[^>]*>[\s\S]{0,200}Nyugalom Vendégház/.test(html));

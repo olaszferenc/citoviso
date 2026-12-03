@@ -19,6 +19,7 @@
 // The selection below was reviewed by eye (no person, no text, no watermark, no brand, fits a
 // Hungarian countryside lodging) on 2026-11-07. Re-running is idempotent per file.
 
+import { landscapeUnitAt } from "../src/engine/landscapeUnit.js";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -57,7 +58,81 @@ const SELECTION: Record<string, readonly number[]> = {
  * Picked 2026-11-29: CC0 / PD search per kind, the local classifier's filter (no person, vehicle, lettering, dark
  * picture), then by eye on a contact sheet (a view of the land, no building close-up, no season extremes).
  */
-const COMMONS: Record<string, readonly string[]> = {
+// THE PLACE OF A LANDSCAPE (12-03, owner via the coordinator — Beregi Apartman, Tiszaújváros, opened on a hill picture from
+// hundreds of km away): a library landscape opens a page only in its own landscape unit (engine/landscapeUnit.ts) and within
+// the distance ceiling (engine/stock.baseHeroInReach). The picture's place: the Commons file's own GPS when it has one, else
+// the place this table names (the town or landmark in the file's title / the source page). Key: the Commons title or the Pexels
+// id. A landscape with no known place gets no unit tag and never opens a page (an unknown place is a far place).
+const PLACES: Record<string, { country: string; lat?: number; lon?: number }> = {
+  // the older library (where the source names the place)
+  "15227988": { country: "HU", lat: 46.85, lon: 17.72 }, // pexels „lake-balaton”: the lake itself
+  "Balaton (200922297).jpeg": { country: "HU", lat: 46.85, lon: 17.72 },
+  "Brela BW 2024-10-02 17-52-04.jpg": { country: "HR", lat: 43.37, lon: 16.93 },
+  "Komić and Borovnik in Velebit 20250915 HDR.jpg": { country: "HR", lat: 44.53, lon: 15.48 },
+  "20250915 093011 HDR.jpg": { country: "HR" },
+  "20250915 093018 HDR.jpg": { country: "HR" },
+  "Vaganski vrh 20250915 160701 HDR.jpg": { country: "HR", lat: 44.53, lon: 15.51 },
+  "Premuziceva staza.jpg": { country: "HR", lat: 44.78, lon: 15.0 },
+  "Upper Kolpa Valley, view from Borovska gora's cliff 01.jpg": { country: "SI", lat: 45.52, lon: 14.84 },
+  "Upper Kolpa Valley, view from Borovska gora's cliff 02.jpg": { country: "SI", lat: 45.52, lon: 14.84 },
+  "Sveta Gora (Male Gospe), view from Osilnica.jpg": { country: "SI", lat: 45.53, lon: 14.7 },
+  // 12-03 — Istria
+  "Rovinj–Distant view-02.jpg": { country: "HR" },
+  "Fažana 2025.jpg": { country: "HR" },
+  "Vrsar–Distant view-01.jpg": { country: "HR" },
+  "Rovinj–Distant view-03.jpg": { country: "HR" },
+  "Croatia - Rovinj.jpg": { country: "HR", lat: 45.081, lon: 13.638 },
+  "Rovinj (35366293692).jpg": { country: "HR", lat: 45.081, lon: 13.638 },
+  "Poreč –Distant view- 01.jpg": { country: "HR" },
+  "Rovinj, Croatia (49546907616).jpg": { country: "HR", lat: 45.081, lon: 13.638 },
+  "Novigrad gore.jpg": { country: "HR", lat: 45.316, lon: 13.562 },
+  "Faro di Poreč.JPG": { country: "HR", lat: 45.227, lon: 13.595 },
+  // Kvarner
+  "View to Vela Luka (Baška) 1.jpg": { country: "HR" },
+  "Town Omišalj on Krk from Forticina.jpg": { country: "HR" },
+  "Rovenska, otok Lošinj - luka.2.jpg": { country: "HR", lat: 44.535, lon: 14.505 },
+  "View to Vela Luka (Baška) 2.jpg": { country: "HR" },
+  "Rab kostel.jpg": { country: "HR", lat: 44.757, lon: 14.76 },
+  "Veli Lošinj.2.jpg": { country: "HR", lat: 44.522, lon: 14.502 },
+  "Na obrázku je panorama Loparu.jpg": { country: "HR", lat: 44.83, lon: 14.73 },
+  "Baška, Croatia (Unsplash zp73rrNGoyw).jpg": { country: "HR" },
+  "1 02 Lovran, first evening (27569037597).jpg": { country: "HR", lat: 45.292, lon: 14.274 },
+  // Dalmatia
+  "Trogir, Croatia (Unsplash).jpg": { country: "HR" },
+  "Ol City of Korcula (Unsplash).jpg": { country: "HR" },
+  "Primošten Croatia.jpg": { country: "HR" },
+  "Kathedrale von Trogir Turmblick 03.jpg": { country: "HR", lat: 43.516, lon: 16.251 },
+  "Trogir Panorama 01.jpg": { country: "HR", lat: 43.516, lon: 16.251 },
+  "Otok Korčula, plaža Žrnovo.2.jpg": { country: "HR", lat: 42.94, lon: 17.11 },
+  "Korčula - plaža Luka korčulanska.(2).jpg": { country: "HR", lat: 42.955, lon: 17.13 },
+  "Port of Trogir.jpg": { country: "HR", lat: 43.516, lon: 16.251 },
+  "Čara, otok Korčula - Čarsko polje.jpg": { country: "HR", lat: 42.94, lon: 16.92 },
+  "Otok Korčula - plaža Kneže.3.jpg": { country: "HR", lat: 42.98, lon: 17.05 },
+  // Balaton
+  "Balatonlelle, Balaton, 95.jpg": { country: "HU", lat: 46.786, lon: 17.68 },
+  "Balatonlelle, Balaton, 73.jpg": { country: "HU", lat: 46.786, lon: 17.68 },
+  "Balatonlelle, Balaton, 56.jpg": { country: "HU", lat: 46.786, lon: 17.68 },
+  "Balatonlelle, Balaton, 166.jpg": { country: "HU", lat: 46.786, lon: 17.68 },
+  "Balatonfüred kikötő 11.jpg": { country: "HU", lat: 46.958, lon: 17.89 },
+  "Balatonfüred Tihanyból.jpg": { country: "HU" },
+  "Balatonfüred kikötő2.jpg": { country: "HU", lat: 46.958, lon: 17.89 },
+  "Balatonfüred Vitorlás tér 5.jpg": { country: "HU", lat: 46.958, lon: 17.89 },
+  // the hill country (Mátra, Börzsöny, Zemplén, Zselic) and the countryside
+  "Szokolya, 20.jpg": { country: "HU", lat: 47.87, lon: 18.99 },
+  "Királyrét.jpg": { country: "HU", lat: 47.89, lon: 18.98 },
+  "View of Kékestető from Galyatető.jpg": { country: "HU", lat: 47.92, lon: 19.92 },
+  "TV-torony Kékestető.jpg": { country: "HU", lat: 47.87, lon: 20.01 },
+  "Grand Hotel Galya, view towards the Kékestető.jpg": { country: "HU", lat: 47.92, lon: 19.92 },
+  "Grand Hotel Galya, view from the hotel.jpg": { country: "HU", lat: 47.92, lon: 19.92 },
+  "Erdőhorváti Tokaj Hegyalja Zemplén.jpg": { country: "HU" },
+  "Erdőhorváti 5.jpg": { country: "HU" },
+  "Erdőhorváti.jpg": { country: "HU", lat: 48.31, lon: 21.43 },
+  "Kilátás a regéci várból.jpg": { country: "HU" },
+  "A Petörke-völgy látképe.jpg": { country: "HU" },
+  "Castellum Hotel Hollókő, kilátás, ZOZ 2388-HDR.jpg": { country: "HU", lat: 47.996, lon: 19.592 },
+};
+type CommonsPick = string;
+const COMMONS: Record<string, readonly CommonsPick[]> = {
   "landscape-coast": [
     "Antipaxos island from sea 20210603.jpg",
     "Muschelzucht in Ston.JPG",
@@ -65,6 +140,36 @@ const COMMONS: Record<string, readonly string[]> = {
     "20250921 110031 HDR.jpg",
     "Mala Proversa sur l'île de Dugi otok.jpg",
     "Brela BW 2024-10-02 17-52-04.jpg",
+    // 12-03 (coordinator: the library per landscape unit) — CC0 / PD, picked by eye from a placename search
+    "Rovinj–Distant view-02.jpg",
+    "Fažana 2025.jpg",
+    "Vrsar–Distant view-01.jpg",
+    "Rovinj–Distant view-03.jpg",
+    "Croatia - Rovinj.jpg",
+    "Rovinj (35366293692).jpg",
+    "Poreč –Distant view- 01.jpg",
+    "Rovinj, Croatia (49546907616).jpg",
+    "Novigrad gore.jpg",
+    "Faro di Poreč.JPG",
+    "View to Vela Luka (Baška) 1.jpg",
+    "Town Omišalj on Krk from Forticina.jpg",
+    "Rovenska, otok Lošinj - luka.2.jpg",
+    "View to Vela Luka (Baška) 2.jpg",
+    "Rab kostel.jpg",
+    "Veli Lošinj.2.jpg",
+    "Na obrázku je panorama Loparu.jpg",
+    "Baška, Croatia (Unsplash zp73rrNGoyw).jpg",
+    "1 02 Lovran, first evening (27569037597).jpg",
+    "Trogir, Croatia (Unsplash).jpg",
+    "Ol City of Korcula (Unsplash).jpg",
+    "Primošten Croatia.jpg",
+    "Kathedrale von Trogir Turmblick 03.jpg",
+    "Trogir Panorama 01.jpg",
+    "Otok Korčula, plaža Žrnovo.2.jpg",
+    "Korčula - plaža Luka korčulanska.(2).jpg",
+    "Port of Trogir.jpg",
+    "Čara, otok Korčula - Čarsko polje.jpg",
+    "Otok Korčula - plaža Kneže.3.jpg",
   ],
   "landscape-mountain": [
     "Komić and Borovnik in Velebit 20250915 HDR.jpg",
@@ -76,11 +181,63 @@ const COMMONS: Record<string, readonly string[]> = {
     "Upper Kolpa Valley, view from Borovska gora's cliff 02.jpg",
     "Sveta Gora (Male Gospe), view from Osilnica.jpg",
   ],
-  "landscape-balaton": ["Balaton (200922297).jpeg", "Mountain in the Badacsony mountain range.jpg"],
+  "landscape-balaton": [
+    "Balaton (200922297).jpeg",
+    "Mountain in the Badacsony mountain range.jpg",
+    "Balatonlelle, Balaton, 95.jpg",
+    "Balatonlelle, Balaton, 73.jpg",
+    "Balatonlelle, Balaton, 56.jpg",
+    "Balatonlelle, Balaton, 166.jpg",
+    "Balatonfüred kikötő 11.jpg",
+    "Balatonfüred Tihanyból.jpg",
+    "Balatonfüred kikötő2.jpg",
+    "Balatonfüred Vitorlás tér 5.jpg",
+  ],
   "landscape-hills": ["Háromhuta, Óhuta látképe.JPG", "Háromhuta, Pálos-forrás 01.JPG"],
+  "landscape-upland": [
+    "Szokolya, 20.jpg",
+    "Királyrét.jpg",
+    "View of Kékestető from Galyatető.jpg",
+    "TV-torony Kékestető.jpg",
+    "Grand Hotel Galya, view towards the Kékestető.jpg",
+    "Grand Hotel Galya, view from the hotel.jpg",
+    "Erdőhorváti Tokaj Hegyalja Zemplén.jpg",
+    "Erdőhorváti 5.jpg",
+    "Erdőhorváti.jpg",
+    "Kilátás a regéci várból.jpg",
+    "A Petörke-völgy látképe.jpg",
+  ],
   "landscape-plain": ["Hungary In Tisza (170600219).jpeg"],
-  "landscape-village": ["SZENTENDRE-SKANZEN001.JPG", "SZENTENDRE-SKANZEN004.JPG", "Vineyard in Hrvatsko Zagorje 2013.jpg"],
+  "landscape-village": ["SZENTENDRE-SKANZEN001.JPG", "SZENTENDRE-SKANZEN004.JPG", "Vineyard in Hrvatsko Zagorje 2013.jpg", "Castellum Hotel Hollókő, kilátás, ZOZ 2388-HDR.jpg"],
 };
+
+// OWNER-REFUSED LANDSCAPES (12-03 — the coordinator took 51 offers off the owner's page at the owner's word: „ez egy nagyon
+// komoly strukturális hiba”; note „FŐKÉP: ismétlődő, régióhoz nem illő stock tájkép”): these never open a page again, with
+// or without the landscape-unit rule (StockEntry.heroBarren — the base hero, the render gate and the waiting plans' re-look).
+const OWNER_REFUSED: Record<string, string> = {
+  "landscape-plain/landscape-plain-64102.jpg": "a tulaj levette: ismétlődő, régióhoz nem illő tájkép (2026-12-03)",
+  "landscape-coast/landscape-coast-c41c10fecb7.jpg": "a tulaj levette: ismétlődő, régióhoz nem illő tájkép (2026-12-03)",
+  "landscape-balaton/landscape-balaton-cd550b7896f.jpg": "a tulaj levette: ismétlődő, régióhoz nem illő tájkép (2026-12-03)",
+};
+
+/** The place key of a manifest entry: its Commons title or its Pexels id. */
+function placeKeyOf(e: { pageUrl: string }): string {
+  const c = /commons\.wikimedia\.org\/wiki\/File:(.+)$/.exec(e.pageUrl);
+  if (c) return decodeURIComponent(c[1]!).replace(/_/g, " ");
+  return /-(\d+)\/?$/.exec(e.pageUrl)?.[1] ?? "";
+}
+/** The entry with its place: the source's GPS (kept) or the PLACES table's point, and the unit key computed from it. */
+function placed<T extends { pageUrl: string; category: string; lat?: number; lon?: number }>(e: T): T & { region?: string } {
+  if (!e.category.startsWith("landscape-")) return e;
+  const { region: _r, ...rest } = e as T & { region?: string };
+  const p = PLACES[placeKeyOf(e)];
+  if (!p) return rest as T;
+  const lat = rest.lat ?? p.lat;
+  const lon = rest.lon ?? p.lon;
+  if (lat == null || lon == null) return rest as T;
+  const unit = landscapeUnitAt(lat, lon, p.country);
+  return { ...rest, lat, lon, region: unit?.key ?? `${p.country}-x` } as T & { region?: string };
+}
 
 export interface StockManifestEntry {
   readonly file: string;
@@ -95,6 +252,9 @@ export interface StockManifestEntry {
   readonly dhash: string;
   readonly sourceDhash: string;
   readonly bytes: number;
+  readonly region?: string;
+  readonly lat?: number;
+  readonly lon?: number;
 }
 
 function arg(name: string): string | undefined {
@@ -117,6 +277,13 @@ const prevByFile = new Map(previous.map((e) => [e.file, e]));
 const retiredFiles = new Set(
   existsSync(MANIFEST) ? (((JSON.parse(readFileSync(MANIFEST, "utf8")).retired as { file?: string }[] | undefined) ?? []).map((r) => r.file).filter(Boolean) as string[]) : [],
 );
+
+/** The Commons file's GPS (extmetadata GPSLatitude / GPSLongitude), when it has one. */
+function gpsOf(m: Record<string, { value?: string }> | undefined): { lat?: number; lon?: number } {
+  const lat = Number(m?.GPSLatitude?.value);
+  const lon = Number(m?.GPSLongitude?.value);
+  return Number.isFinite(lat) && Number.isFinite(lon) && (lat !== 0 || lon !== 0) ? { lat: +lat.toFixed(4), lon: +lon.toFixed(4) } : {};
+}
 
 async function encode(img: sharp.Sharp): Promise<Buffer> {
   let out = Buffer.alloc(0);
@@ -187,8 +354,8 @@ for (const category of categories) {
     if (!/^(CC0|Public domain)/i.test(licence)) throw new Error(`Commons: nem CC0 / közkincs (${licence}): ${title}`);
     // Wikimedia answers 429 to a burst: back off and try again (polite, one file at a time)
     let res = await fetch(ii.thumburl, { headers: { "User-Agent": "citoviso-stock-build/1.0" } });
-    for (let n = 1; res.status === 429 && n <= 6; n++) {
-      await new Promise((r) => setTimeout(r, 15_000 * n));
+    for (let n = 1; res.status === 429 && n <= 10; n++) {
+      await new Promise((r) => setTimeout(r, 30_000 * n));
       res = await fetch(ii.thumburl, { headers: { "User-Agent": "citoviso-stock-build/1.0" } });
     }
     if (!res.ok) throw new Error(`${title}: ${res.status} ${ii.thumburl}`);
@@ -213,6 +380,7 @@ for (const category of categories) {
       dhash: await dHashFromBuffer(out),
       sourceDhash: await dHashFromBuffer(framed),
       bytes: out.length,
+      ...gpsOf(ii.extmetadata),
     });
     console.log(`${file}  ${(out.length / 1024).toFixed(0)} KB  ${author ?? "—"}  (${licence})`);
   }
@@ -231,7 +399,8 @@ const retired = [
 // Brief hero-kopar-szikla-vis (2026-12-01): every landscape is measured with the barren-hero rule before it can open a page
 // (scripts/stock-hero-regions.mts — the refused ones carry `heroBarren`, the base hero never takes them).
 const marked = (await markBarrenLandscapes(entries as never, (s) => console.log(s))).entries as unknown as typeof entries;
-entries.splice(0, entries.length, ...marked);
+// every landscape's place and landscape unit (12-03 — PLACES above)
+entries.splice(0, entries.length, ...marked.map((e) => placed(e)).map((e) => (OWNER_REFUSED[e.file] ? { ...e, heroBarren: OWNER_REFUSED[e.file] } : e)));
 
 writeFileSync(
   MANIFEST,

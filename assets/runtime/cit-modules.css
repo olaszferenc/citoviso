@@ -334,11 +334,14 @@
   background: color-mix(in srgb, var(--cit-accent) 14%, transparent);
   border-color: color-mix(in srgb, var(--cit-accent) 45%, transparent);
 }
-.cit-book__day:disabled { color: color-mix(in srgb, var(--cit-muted) 45%, transparent); cursor: default; }
+/* 12-03 (coordinator — GATE 1d, gate-opening: the taken days 2.16:1): a day the guest cannot pick is still READ — its number
+   stays ≥4.5:1 on every theme (mixed from the text token, not the muted one); it is told apart by the strike-through and the
+   tint, never by fading the number away. */
+.cit-book__day:disabled { color: color-mix(in srgb, var(--cit-ink) 72%, var(--cit-bg)); cursor: default; }
 .cit-book__day--busy {
   text-decoration: line-through;
   background: color-mix(in srgb, var(--cit-muted) 14%, transparent);
-  color: var(--cit-muted);
+  color: color-mix(in srgb, var(--cit-ink) 80%, var(--cit-bg));
 }
 .cit-book__day--sel {
   background: var(--cit-accent);

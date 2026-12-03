@@ -57,6 +57,9 @@ const dir = keep ? path.resolve(keep) : await mkdtemp(path.join(os.tmpdir(), "ci
 if (keep) await mkdir(dir, { recursive: true });
 let failed = 0;
 let skipped = 0;
+// ONE DATE FOR EVERY RUN (12-03, coordinator: GATE 1d failed once and passed once on 73eb78bc — the sample calendar's taken
+// nights move with today, so the judged page changed by the day): the pages are judged at a fixed clock.
+const FIXED_NOW = new Date("2026-06-10T09:00:00Z");
 try {
   for (const f of fixtures) {
     // The generator's own photo step (dedup · not-the-lodging off · best hero first) — the check
@@ -83,7 +86,7 @@ try {
         }
         if (!bh) {
           skipped++;
-          console.log(`⏭  ${f.tpl.padEnd(13)} ${f.name}  — egyik saját kép sem nyithat (${c.heroBarWhy}), településkép nincs a mintában, a fajtának nincs szórható tartalék tájképe: kiesik a kiküldésből`);
+          console.log(`⏭  ${f.tpl.padEnd(13)} ${f.name}  — egyik saját kép sem nyithat (${c.heroBarWhy}), településkép nincs a mintában, a tájegységéhez nincs tájkép: képre vár`);
           continue;
         }
       }
@@ -105,7 +108,7 @@ try {
     const { html } = await renderMockMeasured(f.recipe, siteData, { phase: "mock" });
     const file = path.join(dir, `${f.tpl}-${f.id}.html`);
     await writeFile(file, html);
-    let r = await auditMockFile(file);
+    let r = await auditMockFile(file, { gallery: [] }, { fixedNow: FIXED_NOW });
     // A FIXABLE finding (the hero title's accent line too faint on this photo) is answered by the chain itself: the retry
     // re-renders with the measured tone (chainSupply.retryFailedPlan → siteData.heroAccentTone). The check does the same,
     // once — what a lead gets after the chain, not before it.
@@ -114,7 +117,7 @@ try {
       const tone = r.findings.find((x) => x.fix)!.fix === "hero-accent-dark" ? "dark" : "light";
       const { html: fixedHtml } = await renderMockMeasured(f.recipe, { ...siteData, heroAccentTone: tone } as SiteData, { phase: "mock" });
       await writeFile(file, fixedHtml);
-      r = await auditMockFile(file);
+      r = await auditMockFile(file, { gallery: [] }, { fixedNow: FIXED_NOW });
       heroNote += `  (kiemelt sor ${tone === "dark" ? "sötétre" : "fehérre"} váltva — a lánc újrapróbája)`;
     }
     const blocking = r.findings.filter((x) => x.code !== "broken");

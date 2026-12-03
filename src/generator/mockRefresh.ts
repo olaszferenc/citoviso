@@ -27,15 +27,16 @@ import { barrenHeroWhy } from "../media/heroRegions.js";
 import { ownHeroWhy } from "../media/ownHeroFit.js";
 import { ocrStats } from "../media/photoText.js";
 import { appealRank, appealWhy, heroAppeal } from "../media/heroAppeal.js";
-import { stockLibrary } from "../engine/stock.js";
+import { stockHeroOutOfReach, stockLibrary } from "../engine/stock.js";
 import { DEFAULT_MIN_OWN_PHOTOS, TOWN_HERO_FALLBACK, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, ownerApprovalLiveOf, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT, MOCK_ROOMS_RULE_STAMP, MOCK_ROOMS_STALE_SQL } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { GALLERY_LATE_SQL } from "../outreach/galleryGate.js";
 import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, OWNER_APPROVAL_KEY, mockFileMtime, ownerApprovalOf, ownerKeepsLive, qaReviewState } from "../outreach/mockQaReview.js";
 import { planChainPassed, secondPlanOf } from "../outreach/secondPlan.js";
-import { auditPhaseStats, cachedRenderGate, RENDER_GATE_VERSION, renderGateFor, stockOkFor, type RenderGateResult } from "../outreach/mockRenderGate.js";
+import { auditPhaseStats, cachedRenderGate, missingLocalAssetsInHtml, RENDER_GATE_VERSION, renderGateFor, stockOkFor, type RenderGateResult } from "../outreach/mockRenderGate.js";
 import { acquireRenderSlot } from "../outreach/heroShot.js";
 import { DEPTH_TEMPLATES, withDepthArm } from "./depthArm.js";
+import { baseHeroStamp, withBaseHeroCap, withoutBaseHeroCap } from "./baseHeroCap.js";
 import { persistMockLanguage, renderMockMeasured } from "./mockLanguage.js";
 import { secureMockPhotos } from "./photoTransport.js";
 import { curateMockPhotos } from "./photoCurate.js";
@@ -204,16 +205,20 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
   const sdNow = siteData as SiteData & { townPhoto?: unknown };
   // …or its town hero left with the town re-pick (townRepickDue — e.g. the barren-hero look, 12-01): the town was tried.
   const baseHeroMark = (siteData.photos?.length ?? 0) === 0 && !sdNow.townPhoto && (inputs.baseHero === true || due || (Array.isArray(inputs.deadPhotos) && inputs.deadPhotos.length > 0)) ? true : undefined;
+  // the base hero's daily cap per country (baseHeroCap.ts, 12-03) — render-only, stripped before the plan is stored
+  siteData = await withBaseHeroCap(siteData, String(row.lead_id));
   const depth = await withDepthArm(siteData, { leadId: String(row.lead_id), artifactId: String(row.id), template: recipe.template });
   siteData = depth.siteData;
   const { html, language } = await renderMockMeasured(recipe, siteData, { phase: "mock" });
+  const heroStamp = baseHeroStamp(siteData);
+  siteData = withoutBaseHeroCap(siteData);
   const secured = await secureMockPhotos(html, String(row.id), (siteData.photos ?? []).map((p) => p.url), String(row.lead_id));
   await writeFile(row.path, secured.html, "utf8");
   // the file's mtime as the database knows it: an owner approval stamped on the old file is stale from here (ownerApprovalLiveOf)
   const fileMtime = Math.floor(statSync(row.path).mtimeMs / 1000);
   await db
     .updateTable("mock_artifact")
-    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime }) } as never)
+    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime, ...heroStamp }) } as never)
     .where("id", "=", row.id)
     .execute();
   await persistMockLanguage(String(row.id), language);
@@ -246,7 +251,7 @@ export async function markDeadPhotoPlans(budgetMs: number, limit = ALIVE_BATCH):
     .selectFrom("outreach_dispatch as d")
     .innerJoin("mock_artifact as a", "a.lead_id", "d.lead_id")
     .innerJoin("lead as l", "l.id", "d.lead_id")
-    .select(["a.id as id", "a.inputs as inputs"])
+    .select(["a.id as id", "a.inputs as inputs", "a.path as path"])
     .where("d.status", "in", ["queued", "held"])
     .where(CHAIN_ROWS)
     .where(sql<boolean>`a.status <> 'rejected'`)
@@ -268,8 +273,11 @@ export async function markDeadPhotoPlans(budgetMs: number, limit = ALIVE_BATCH):
     const urls = [...(sd?.photos ?? []), ...(sd?.townPhoto ? [sd.townPhoto] : []), ...(sd?.townGallery ?? [])]
       .map((p) => p?.url)
       .filter((u): u is string => typeof u === "string");
-    const gone = await deadPhotoUrls(urls).catch(() => null);
-    if (gone == null) continue;
+    const remote = await deadPhotoUrls(urls).catch(() => null);
+    if (remote == null) continue;
+    // …and the page's own local files (a retired library picture the render chose — mockRenderGate.missingLocalAssetsInHtml)
+    const html = r.path ? await readFile(path.resolve(process.cwd(), r.path), "utf8").catch(() => null) : null;
+    const gone = [...remote, ...(html ? missingLocalAssetsInHtml(html) : [])];
     looked++;
     const patch = gone.length ? { deadPhotos: gone } : { aliveCheckedAt: new Date().toISOString() };
     if (gone.length) dead++;
@@ -414,7 +422,11 @@ export const BARREN_BATCH = 40;
 /** The hero-view rule's version on the waiting plans: 2 = + the scene flaws, the cable, the portrait strip, the library
  *  settlement, the city rule, the base hero after the bar (ADR-0534, 12-01). */
 // 3 (owner 12-02, ADR-0541): a town hero shared by SHARED_HERO_TOWNS+ towns' sets, and a base hero the library no longer holds
-export const BARREN_RULES = 3;
+// 4 (coordinator 12-03, „Rossz főkép” ×2): a base hero the library build marked grey / neutral, hazy or poor
+// (scripts/stock-hero-regions.mts dullLandscapeWhy → StockEntry.heroBarren) — the owner's approved offers stay (ADR-0549)
+// 5 (owner 12-03, Beregi — Tiszaújváros on a far hill picture): a base hero of another landscape unit or beyond the distance
+// ceiling (engine/stock.stockHeroOutOfReach)
+export const BARREN_RULES = 5;
 
 /** A town picture's bytes at a CLIP-sized width (Commons: the 960 px thumbnail of the page's 1280 / 1920 px file). */
 async function heroBytesOf(url: string): Promise<Buffer | null> {
@@ -470,6 +482,8 @@ export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH
       sql<boolean>`coalesce(a.inputs->'siteData'->>'ownHeroBelowBar', '') = 'true'`.as("belowBar"),
       sql<string | null>`a.inputs->'siteData'->'place'->>'country'`.as("country"),
       sql<string | null>`a.inputs->'siteData'->'place'->>'city'`.as("city"),
+      sql<string | null>`a.inputs->'siteData'->'geo'->>'lat'`.as("lat"),
+      sql<string | null>`a.inputs->'siteData'->'geo'->>'lon'`.as("lon"),
       sql<string | null>`(select t.stats->>'wikidata' from town_photo_set t
         where t.country = a.inputs->'siteData'->'place'->>'country' and t.city = a.inputs->'siteData'->'place'->>'city' limit 1)`.as("wikidata"),
       // the town's population from its set: null = no set; -1 = the set does not store it yet (picked before 12-01)
@@ -532,6 +546,12 @@ export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH
       why = barrenFiles.get(file) ?? null;
       // 12-02 (owner, ADR-0541): a landscape taken out of the library (manifest „retired”) opens no page — re-rendered with the next
       if (!why && !libraryFiles.has(file)) why = "kivezetett tartalék tájkép (a készlet már nem tartalmazza)";
+      // 12-03 (owner: Beregi, Tiszaújváros — a hill picture from hundreds of km away): a library landscape of another landscape
+      // unit, or beyond the distance ceiling, never opens — re-rendered (its own unit's picture, or it waits for a picture)
+      if (!why) {
+        const geo = r.lat != null && r.lon != null && Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lon)) ? { lat: Number(r.lat), lon: Number(r.lon) } : undefined;
+        why = stockHeroOutOfReach(file, { ...(geo ? { geo } : {}), place: { country: r.country ?? undefined } });
+      }
       // a CITY opens on a townscape, never on a library landscape (12-01, Split — the render gate's rule): the town is picked
       // again (the plan's town re-pick); with no townscape the gate holds the plan
       let pop = r.population != null ? Number(r.population) : 0;
