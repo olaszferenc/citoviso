@@ -153,6 +153,13 @@ check("az illusztráció jelölt: stock + generated + alt „Illusztráció”, 
 check("0 saját kép → nincs galéria-illusztráció (a stock nem lehet borító)", stockGallery(lead(0), true, "x").length === 0);
 check(`${STOCK_GALLERY_MIN} saját kép → nincs illusztráció`, stockGallery(lead(STOCK_GALLERY_MIN), true, "x").length === 0);
 check("determinisztikus (ugyanaz a lead → ugyanazok a képek)", JSON.stringify(stockGallery(lead(2), true, "x")) === JSON.stringify(stockGallery(lead(2), true, "x")));
+{
+  // 12-03 render gate „ugyanaz a kép 2 helyen (rooms, gallery)”: a picture the room cards / windows show is never picked again.
+  const all = stockGallery(lead(2), true, "x");
+  const taken = all.slice(0, 2).map((p) => p.url);
+  const g = stockGallery(lead(2), true, "x", 0, false, taken);
+  check("a kártyán / ablakban álló illusztráció a galériában nem jön újra", g.length === all.length && !g.some((p) => taken.includes(p.url)), g.map((p) => p.url));
+}
 check("másik lead → más sorrend", JSON.stringify(stockGallery(lead(2), true, "x")) !== JSON.stringify(stockGallery(lead(2, { stockSeed: "another-lead" }), true, "x")));
 
 console.log("④ rendered mock, every template — stock only in the gallery and on room cards");

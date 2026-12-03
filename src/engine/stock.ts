@@ -359,7 +359,14 @@ export function stockRoomPhotos(d: SiteData, n: number, alt: (i: number) => stri
  */
 export const STOCK_GALLERY_TOWN_TARGET = 12;
 
-export function stockGallery(d: SiteData, needBedroom: boolean, alt: string, localCount = 0, townPage = localCount > 0): Photo[] {
+export function stockGallery(
+  d: SiteData,
+  needBedroom: boolean,
+  alt: string,
+  localCount = 0,
+  townPage = localCount > 0,
+  onPage: readonly string[] = [],
+): Photo[] {
   const own = d.photos.filter((p) => !isStockPhoto(p)).length;
   // No own photo: no fill (the typographic cover) — EXCEPT under the base hero (ADR-0519): that page fills like a town
   // page („tölts, ne hagyj el”; the 11-29 blind run: 5 pictures on a base-hero page, the gate's town-page floor is 12)
@@ -374,6 +381,12 @@ export function stockGallery(d: SiteData, needBedroom: boolean, alt: string, loc
   // The town page's three sample cards wear their own pictures (townCardKinds): never again in the gallery,
   // however many rounds the gallery walks a short list (dev run 2026-11-25: the card's bedroom twice).
   const used = new Set<string>();
+  // Pictures the page already shows elsewhere (room cards and their windows, 12-03 render gate: „ugyanaz a kép 2 helyen:
+  // living-….jpg (rooms, gallery)”) are never picked again — both keys, as below.
+  for (const u of onPage) {
+    used.add(u);
+    if (u.startsWith(STOCK_PREFIX)) used.add(u.slice(STOCK_PREFIX.length));
+  }
   if (townPage) {
     for (const k of townCardKinds(d)) {
       const c = stockCardPhoto(d, k, alt);

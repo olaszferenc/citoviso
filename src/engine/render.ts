@@ -854,7 +854,8 @@ function withStockFill(data: SiteData): SiteData {
   // A town page is one whose hero or gallery is the town's (plan kepnelkuli-hero): it fills up to ~15 pictures
   // even when the town gave no picture besides its hero (blind run 2026-11-25: 3 pages of 7 pictures).
   const townPage = Boolean(data.townPhoto) || local.length > 0 || data.photos.some((p) => p.baseHero);
-  const gallery = [...local, ...stockGallery(data, !hasOwnBedroomPhoto(data), alt, local.length, townPage)];
+  const onRooms = (data.rooms ?? []).flatMap((r) => [r.photo, ...(r.photos ?? [])]).filter((p): p is Photo => !!p).map((p) => p.url);
+  const gallery = [...local, ...stockGallery(data, !hasOwnBedroomPhoto(data), alt, local.length, townPage, onRooms)];
   const backdrop = data.photos.length === 0 ? stockHeroBackdrop(data, alt) : undefined;
   return { ...data, stock: { gallery, cards: true, ...(backdrop ? { backdrop } : {}) } };
 }

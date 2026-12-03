@@ -404,6 +404,8 @@ export function withSpaceNamedUnits(d: SiteData): readonly Room[] {
 
 /** The fewest pictures a unit's details window shows on the mock (owner 12-03 via the coordinator: „galéria ≥4 képpel”). */
 export const UNIT_MIN_PHOTOS = 4;
+/** The spaces a window borrows marked illustrations from when its own kinds ran out. */
+const UNIT_FILL_KINDS = ["bedroom", "living", "kitchen", "bathroom", "terrace"] as const;
 
 /** A unit name that lets a whole flat (its own kitchen and living room), not one room. */
 const FLAT_NAME = /apartman|apartment|lak\u00e1s|st\u00fadi\u00f3|studio|lakoszt\u00e1ly|suite|nyaral\u00f3|vend\u00e9gh\u00e1z|h\u00e1z\b|ku\u0107a|stan\b/iu;
@@ -441,12 +443,16 @@ export function fullUnitRooms(d: SiteData): Room[] {
     T(d, "Minta — ide kerül a szállás leírása: a terek, az ágyak, a kert, és minden, amit a vendég itt készen talál."),
     T(HU, "Minta — ide kerül a szállás leírása: a terek, az ágyak, a kert, és minden, amit a vendég itt készen talál."),
   );
+  // The gallery's illustrations (withStockFill ran first when a template builds its sample rooms) never come again in a
+  // window — the render gate fails the page on one picture in two places (12-03).
+  const onGallery = new Set((d.stock?.gallery ?? []).map((p) => p.url));
   return rooms.map((r, i) => {
     const kinds = unitKinds(r);
-    const pics: Photo[] = [...roomPhotos(r)];
+    // A card's own illustration the gallery already shows (spaceRooms picked it before the fill) gives way to another.
+    const pics: Photo[] = roomPhotos(r).filter((p) => !(isStockPhoto(p) && onGallery.has(p.url)));
     const seen = new Set(pics.map((p) => p.url));
     const alt = T(d, "Illusztráció — {name}", { name: r.name });
-    const pools = kinds.map((k) => stockKindPhotos(d, k, `${i}|${r.name}`, alt));
+    const pools = kinds.map((k) => stockKindPhotos(d, k, `${i}|${r.name}`, alt).filter((p) => !onGallery.has(p.url)));
     // The COVER (the card's own picture) keeps the card rule: a bed or a sofa of the lodging, else the main space's
     // marked illustration — never a bathroom, kitchen, garden or facade photo of the lodging (coordinator 10-27).
     if (!pics.length) {
@@ -475,6 +481,16 @@ export function fullUnitRooms(d: SiteData): Room[] {
           pics.push(p);
           seen.add(p.url);
         }
+      }
+    }
+    // A short library (its pictures already in the gallery): the window is topped up from the lodging's other spaces.
+    if (pics.length < UNIT_MIN_PHOTOS) {
+      const more = UNIT_FILL_KINDS.filter((k) => !kinds.includes(k)).flatMap((k) => stockKindPhotos(d, k, `${i}|${r.name}`, alt));
+      for (const p of more) {
+        if (pics.length >= UNIT_MIN_PHOTOS) break;
+        if (seen.has(p.url) || onGallery.has(p.url)) continue;
+        pics.push(p);
+        seen.add(p.url);
       }
     }
     const ownDesc = !!r.description?.trim();
