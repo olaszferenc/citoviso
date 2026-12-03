@@ -47,7 +47,10 @@ async function main(): Promise<number> {
       console.log(`\n■ ${p.markId.slice(0, 8)} · ${p.status} · ${p.markedAt.slice(0, 16).replace("T", " ")} · ${p.markedBy} · hol: ${p.seenIn}`);
       console.log(`  lead ${p.lead.id} — ${p.lead.name}, ${p.lead.city} (${p.lead.country || "?"}) · ${p.lead.email} · ${p.lead.qualification}${p.lead.website ? ` · ${p.lead.website}` : ""}`);
       for (const c of p.categories)
-        console.log(`  • ${c.label}${c.tags.length ? `: ${c.tags.join(", ")}` : ""}${c.note ? ` — „${c.note}”` : ""}${c.items.length ? `\n      elem: ${c.items.join("  ")}` : ""}`);
+        console.log(
+          `  • ${c.label}${c.tags.length ? `: ${c.tags.join(", ")}` : ""}${c.reasons?.length ? ` [${c.reasons.join(" ")}]` : ""}${c.note ? ` — „${c.note}”` : ""}` +
+            `${c.routes.length ? `\n      → ${c.routes.join("\n      → ")}` : ""}${c.items.length ? `\n      elem: ${c.items.join("  ")}` : ""}`,
+        );
       if (p.freeText) console.log(`  megjegyzés: „${p.freeText}”`);
       for (const pl of p.plans) console.log(`  terv ${pl.id} ${pl.template ?? ""} ${pl.path ?? ""} (konzol: ${pl.link})`);
       if (p.rule) console.log(`  szabály: ${p.rule}`);

@@ -1369,7 +1369,7 @@ export async function stockOkFor(artifactId: string): Promise<boolean> {
  * A render failure is a FAIL ("render"), never a pass.
  */
 export async function renderGateFor(artifactId: string, opts: { readonly browser?: Browser } = {}): Promise<RenderGateResult> {
-  const a = await db.selectFrom("mock_artifact").select(["path", "inputs"]).where("id", "=", artifactId).executeTakeFirst();
+  const a = await db.selectFrom("mock_artifact").select(["path", "inputs", "lead_id"]).where("id", "=", artifactId).executeTakeFirst();
   const now = new Date().toISOString();
   if (!a?.path) {
     return { version: RENDER_GATE_VERSION, mtime: 0, at: now, verdict: "fail", slots: 0, findings: [{ code: "render", detail: "a mockhoz nincs fájl" }] };
@@ -1380,6 +1380,20 @@ export async function renderGateFor(artifactId: string, opts: { readonly browser
     mtime = Math.floor((await stat(mockAbs)).mtimeMs / 1000);
   } catch {
     return { version: RENDER_GATE_VERSION, mtime: 0, at: now, verdict: "fail", slots: 0, findings: [{ code: "render", detail: "a mock fájlja hiányzik" }] };
+  }
+  // THE OWNER'S REFUSED OPENING PICTURE (coordinator 12-03, fixMark.ownerRefusedHeroes): a picture the owner marked as the
+  // bad „Főkép” of this lead never opens its page again. Checked before the cache — a mark comes after the plan's pass, and
+  // the page file did not change. The fail names the plan's own picture URL, so the chain's retry drops it and takes the
+  // next candidate through the opening bar. Stored like any verdict; the next render (new mtime) measures again.
+  const refused = a.lead_id ? await refusedHeroFinding(a.lead_id, a.inputs, mockAbs).catch(() => null) : null;
+  if (refused) {
+    const fail: RenderGateResult = { version: RENDER_GATE_VERSION, mtime, at: now, verdict: "fail", slots: 0, findings: [refused] };
+    await db
+      .updateTable("mock_artifact")
+      .set({ inputs: sql`jsonb_set(coalesce(inputs, '{}'::jsonb), '{renderGate}', ${JSON.stringify(fail)}::jsonb)` as never })
+      .where("id", "=", artifactId)
+      .execute();
+    return fail;
   }
   const stockOk = await stockOkFor(artifactId);
   const cached = cachedRenderGate(a.inputs, mtime, stockOk, a.path);
@@ -1419,6 +1433,20 @@ export async function renderGateFor(artifactId: string, opts: { readonly browser
     .where("id", "=", artifactId)
     .execute();
   return result;
+}
+
+/** The finding of a plan that opens with a picture the owner refused for its lead (null = it does not). */
+async function refusedHeroFinding(leadId: string, inputs: unknown, mockAbs: string): Promise<RenderFinding | null> {
+  const { ownerRefusedHeroes, planHeroUrl, pictureFileKey, pageOpening } = await import("./refusedHero.js");
+  const refused = await ownerRefusedHeroes(leadId);
+  if (!refused.size) return null;
+  const heroUrl = planHeroUrl(inputs);
+  const pageHero = pageOpening(await readFile(mockAbs, "utf8").catch(() => "")).hero;
+  for (const u of [heroUrl, pageHero]) {
+    const why = u ? refused.get(pictureFileKey(u)) : undefined;
+    if (why) return { code: "subject", detail: `nyitókép: ${why} — ennél a leadnél többé nem nyithat (${pictureFileKey(u!)})`, ...(heroUrl ? { url: heroUrl } : {}) };
+  }
+  return null;
 }
 
 /** The template a stored plan was rendered with (inputs.recipe.template, older rows inputs.template). */

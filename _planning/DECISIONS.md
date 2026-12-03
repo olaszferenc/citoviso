@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-hibas-jeloles-elobb-a-resz-gepi-okkod-elutasitott-fokep.md) — „Hibás” jelölés: előbb a rész, aztán az ok gépi kóddal; a tulaj által elutasított főkép annál a leadnél többé nem nyit
 - [ADR-0560](decisions/0560-kozvetlen-vendeg-garancia-orszagonkent.md) — Közvetlen-vendég garancia: országonként állítható idő és ingyen hónapok, a mi mérésünk szerint
 - [ADR-0559](decisions/0559-a-c-portalos-level-a-kiserlet-motorban-body.md) — A „C” portálos levél a kísérlet-motorban (body_style `kereses`), és a portál-jelölés a jóváhagyó lapon
 - [ADR-0558](decisions/0558-az-alap-hos-tajegyseghez-kotott-konyvtari.md) — Az alap-hős tájegységhez kötött: könyvtári tájkép csak a lead saját tájegységében nyit; törölt helyi fájl = halott kép; szürke, fátyolos vagy gyenge tájkép nem nyit

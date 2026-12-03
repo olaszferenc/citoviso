@@ -23,61 +23,146 @@ import { sql } from "kysely";
 import { db } from "../db/client.js";
 import { CHAIN_WAIT_NOTES, REPLAN_NOTE } from "./mockQaReview.js";
 import { secondPlanOf } from "./secondPlan.js";
+import { CROP_TAG, isCropOnly, ownerRefusedHeroes, pageOpening, pictureFileKey, planHeroUrl, readPage } from "./refusedHero.js";
+
+export { CROP_TAG, isCropOnly, ownerRefusedHeroes, pageOpening, pictureFileKey, planHeroUrl };
 
 /** The dispatch note of a lead the owner marked „Hibás” (off the approval page, waiting for the fixer). */
 export const FIX_MARK_HOLD_NOTE = "HIBÁSNAK JELÖLVE (jóváhagyó lap) — a javító session szabályt ír, utána újratervezés";
 /** How long after the mark the owner can still take it back (the page shows 8 s; the server allows some slack). */
 export const FIX_MARK_UNDO_SECONDS = 120;
 
-export type FixCategoryKey = "hero" | "photos" | "match" | "contact" | "data" | "text" | "lang" | "look" | "other";
+export type FixPartKey = "hero" | "photos" | "rooms" | "text" | "contact" | "other";
+/** The parts of the mark (FIX_PARTS) and the categories of marks made before 12-03 (shown with their old label). */
+export type FixCategoryKey = FixPartKey | "match" | "data" | "lang" | "look";
 export type FixSeenIn = "plan1" | "plan2" | "both" | "letter";
 export const FIX_SEEN_IN: readonly FixSeenIn[] = ["plan1", "plan2", "both", "letter"];
 
+/** One short reason of a part: its machine code (what the fixer acts on), the owner's words, and where it goes. */
+export interface FixReasonDef {
+  /** `<part>.<reason>` — the fixer and the routing read this, never the label. */
+  readonly code: string;
+  /** Hungarian source label (the i18n key). */
+  readonly label: string;
+  /** The station and the rule type the reason goes to (Hungarian source, shown under a chosen reason). */
+  readonly route: string;
+}
+
 export interface FixCategoryDef {
-  readonly k: FixCategoryKey;
+  readonly k: FixPartKey;
   /** Hungarian source label (the i18n key; the page wraps it in T()). */
   readonly label: string;
   /** One line under the label in the panel (Hungarian source). */
   readonly hint: string;
-  /** Quick reasons the owner can click (Hungarian source; stored as is). */
-  readonly tags: readonly string[];
+  readonly reasons: readonly FixReasonDef[];
   /** The faulty element can be clicked: the hero photo, every photo of the plan, or the e-mail address. */
   readonly items?: "hero" | "photos" | "email";
-  /** A note is required (Egyéb). */
+  /** A line of text is required (Egyéb). */
   readonly needsNote?: boolean;
 }
 
-export const FIX_CATEGORIES: readonly FixCategoryDef[] = [
-  { k: "hero", label: "Rossz főkép", hint: "A terv nyitóképe. Mi a baj vele?", tags: ["felirat / tábla", "nem a szállás", "ember / arc", "homályos, sötét", "rossz kivágás"], items: "hero" },
-  { k: "photos", label: "Rossz / idegen képek", hint: "Kattints a rossz képekre (nem kötelező).", tags: ["más szállásé", "nem ide való (étel, logó, térkép)", "portál-vízjel", "ismétlődik"], items: "photos" },
-  { k: "match", label: "Nem ez a szállás", hint: "A lead nem azonos azzal a szállással, amiről a terv szól.", tags: ["másik szállás", "nem szállás (étterem, hivatal…)", "megszűnt", "csak településnév"] },
-  { k: "contact", label: "Rossz e-mail / kontakt", hint: "Kattints a rossz címre.", tags: ["portál / hivatali cím", "másik szállásé", "elírt cím"], items: "email" },
-  { k: "data", label: "Hibás név / cím / adat", hint: "Melyik adat hibás?", tags: ["név", "település", "cím", "telefon", "szolgáltatás / jellemző"] },
-  { k: "text", label: "Kitalált vagy hibás szöveg", hint: "Másold ide a hibás mondatot (nem kötelező).", tags: ["kitalált tény", "túlzó állítás", "helyesírás / nyelvtan"] },
-  { k: "lang", label: "Rossz nyelv / ország", hint: "", tags: ["rossz nyelv", "rossz ország / pénznem"] },
-  { k: "look", label: "Megjelenés / elrendezés hibás", hint: "", tags: ["mobilon szétesik", "üres vagy félkész szakasz", "olvashatatlan szöveg", "csúnya / régimódi"] },
-  { k: "other", label: "Egyéb", hint: "Írd le röviden, mi a hiba (kötelező).", tags: [], needsNote: true },
+/**
+ * THE PARTS OF THE „HIBÁS” MARK (approved plan assets/design-refs/console/hibas-reszek, owner 12-03 „jóváhagyom a tervet”):
+ * the owner first picks WHERE the fault is, then a short reason of that part. No word that reads as the template or the
+ * colours („Megjelenés”, „stílus”) — 12-03 a „Megjelenés” mark meant an image and was taken for the skin.
+ */
+export const FIX_PARTS: readonly FixCategoryDef[] = [
+  {
+    k: "hero", label: "Főkép", hint: "A terv nyitóképe — az első kép, amit a vendég lát.", items: "hero",
+    reasons: [
+      { code: "hero.region", label: "nem ez a hely", route: "Hős-állomás · tájegység / régió-szabály (a kép a lead településéhez, tájához illik-e)" },
+      { code: "hero.appeal", label: "gagyi, csúnya kép", route: "Hős-állomás · vonzerő-mérce (a gép rangsora + „gagyi jelenet” címke)" },
+      { code: "hero.dark", label: "sötét, szürke, üres", route: "Render-kapu · betöltés- és fényerő-mérce (a kép tényleg megjelenik-e)" },
+      { code: "hero.crop", label: "rossz kivágás", route: "Hős-állomás · telefonos kivágás-szabály (a kép mely része látszik mobilon)" },
+      { code: "hero.text_person", label: "felirat, tábla vagy ember a képen", route: "Kép-szűrő · felirat- és személy-felismerés" },
+    ],
+  },
+  {
+    k: "photos", label: "Többi kép", hint: "Galéria és a széles sávképek. Koppints a rossz képekre (nem kötelező).", items: "photos",
+    reasons: [
+      { code: "photos.foreign", label: "más szállásé", route: "Kép-állomás · forrás-egyezés (a kép a szállás saját oldaláról / galériájából jön-e)" },
+      { code: "photos.offtype", label: "nem ide való (étel, logó, térkép, hirdetés)", route: "Kép-szűrő · képfajta-szabály (mi kerülhet a lapra)" },
+      { code: "photos.ugly", label: "csúnya, gagyi, régimódi kép", route: "Kép-szűrő · vonzerő-mérce a galéria- és sávképekre" },
+      { code: "photos.watermark", label: "felirat, vízjel a képen", route: "Kép-szűrő · felirat- és vízjel-felismerés" },
+      { code: "photos.repeat", label: "ugyanaz a kép többször", route: "Render-kapu · ismétlés-szabály" },
+    ],
+  },
+  {
+    k: "rooms", label: "Szállás / szobák", hint: "A szobák, szállás-típusok szekciója.",
+    reasons: [
+      { code: "rooms.empty", label: "üres vagy félkész („minta”)", route: "Terv-állomás · szakasz-töltés szabály (adat nélkül nem marad üres szekció)" },
+      { code: "rooms.data", label: "rossz szoba-adat (férőhely, ár, szobaszám)", route: "Adat-állomás · forrás-szabály (csak forrásolt szám)" },
+      { code: "rooms.photo", label: "rossz szobakép", route: "Kép-szűrő · szoba-kép szabály (a szobához illő saját kép)" },
+    ],
+  },
+  {
+    k: "text", label: "Szöveg", hint: "A terv mondatai. Ide másolhatod a hibás mondatot.",
+    reasons: [
+      { code: "text.invented", label: "kitalált tény", route: "Szöveg-állomás · tényhűség-kapu (minden állításnak forrása kell)" },
+      { code: "text.overclaim", label: "túlzó állítás", route: "Szöveg-állomás · tényhűség-kapu (vélemény nem lesz tény)" },
+      { code: "text.lang", label: "rossz nyelv vagy ország", route: "Szöveg-állomás · ország- és nyelv-szabály (Bábel)" },
+      { code: "text.lead_data", label: "hibás név, cím, telefon", route: "Adat-állomás · lead-adat szabály" },
+      { code: "text.spelling", label: "helyesírás, nyelvtan", route: "Szöveg-állomás · nyelvi kapu" },
+    ],
+  },
+  {
+    k: "contact", label: "Címzett / e-mail", hint: "Kinek menne a levél.", items: "email",
+    reasons: [
+      { code: "contact.not_own", label: "nem a szállás címe", route: "Kontakt-állomás · pozitív bizonyíték szabály (a cím a szállás saját forrásából)" },
+      { code: "contact.portal", label: "portál vagy hivatali cím", route: "Kontakt-állomás · forrás-kizárás (portál / aggregátor / hivatal)" },
+      { code: "contact.typo", label: "elírt cím", route: "Kontakt-állomás · cím-ellenőrzés" },
+      { code: "contact.wrong_lead", label: "nem ez a szállás (rossz lead)", route: "Egyezés-kapu · lead–szállás azonosság; ha nem szállás: kizárás" },
+    ],
+  },
+  { k: "other", label: "Egyéb", hint: "Írd le röviden, mi a hiba (kötelező).", reasons: [], needsNote: true },
 ];
 
+/** @deprecated name — the parts are the categories now. */
+export const FIX_CATEGORIES = FIX_PARTS;
+
+/** The labels of the categories of marks made before the parts (12-03), for their list rows. */
+export const LEGACY_FIX_LABELS: Readonly<Record<string, string>> = {
+  hero: "Rossz főkép",
+  photos: "Rossz / idegen képek",
+  match: "Nem ez a szállás",
+  contact: "Rossz e-mail / kontakt",
+  data: "Hibás név / cím / adat",
+  text: "Kitalált vagy hibás szöveg",
+  lang: "Rossz nyelv / ország",
+  look: "Megjelenés / elrendezés hibás",
+};
+
+/** The route of the „Egyéb” part (no reasons: the fixer files it by its text). */
+export const OTHER_ROUTE = "Javító · kézi besorolás (a szöveg alapján egy fenti állomáshoz)";
+
 export function fixCategory(k: string): FixCategoryDef | undefined {
-  return FIX_CATEGORIES.find((c) => c.k === k);
+  return FIX_PARTS.find((c) => c.k === k);
+}
+
+/** A reason by its code. */
+export function fixReason(code: string): (FixReasonDef & { part: FixPartKey }) | undefined {
+  for (const p of FIX_PARTS) for (const r of p.reasons) if (r.code === code) return { ...r, part: p.k };
+  return undefined;
 }
 
 /** One marked category as stored (fix_mark.categories[]). `items`: photo URLs, or "email". */
 export interface FixMarkCategory {
   readonly k: FixCategoryKey;
+  /** The chosen reasons' owner words (Hungarian source) — for the list rows; the fixer reads `reasons`. */
   readonly tags: readonly string[];
+  /** The chosen reasons' machine codes (FixReasonDef.code); absent on marks made before the parts (12-03). */
+  readonly reasons?: readonly string[];
   readonly note: string;
   readonly items: readonly string[];
 }
 
 export interface FixMarkInput {
   readonly seenIn: string;
-  readonly categories: readonly { readonly k: string; readonly tags: readonly string[]; readonly note: string; readonly items: readonly string[] }[];
+  readonly categories: readonly { readonly k: string; readonly reasons: readonly string[]; readonly note: string; readonly items: readonly string[] }[];
   readonly freeText: string;
 }
 
-export type FixMarkCheck = { ok: true; seenIn: FixSeenIn; categories: FixMarkCategory[]; freeText: string } | { ok: false; error: "none" | "other" | "bad" };
+export type FixMarkCheck = { ok: true; seenIn: FixSeenIn; categories: FixMarkCategory[]; freeText: string } | { ok: false; error: "none" | "other" | "reason" | "bad"; part?: FixPartKey };
 
 /** The server's own check of a mark (the page checks the same; this one decides). */
 export function checkFixMark(input: FixMarkInput): FixMarkCheck {
@@ -89,25 +174,29 @@ export function checkFixMark(input: FixMarkInput): FixMarkCheck {
     if (!def) return { ok: false, error: "bad" };
     if (seen.has(def.k)) continue;
     seen.add(def.k);
-    const tags = [...new Set(c.tags)].filter((t) => def.tags.includes(t));
+    const reasons = def.reasons.filter((r) => c.reasons.includes(r.code));
     const note = c.note.replace(/\s+/g, " ").trim().slice(0, 300);
     const items = [...new Set(c.items)]
       .map((s) => s.trim())
       .filter((s) => s && s.length <= 2000)
       .slice(0, 30);
-    cats.push({ k: def.k, tags, note, items });
+    cats.push({ k: def.k, tags: reasons.map((r) => r.label), reasons: reasons.map((r) => r.code), note, items });
   }
   if (!cats.length) return { ok: false, error: "none" };
-  if (cats.some((c) => fixCategory(c.k)?.needsNote && !c.note)) return { ok: false, error: "other" };
-  cats.sort((a, b) => FIX_CATEGORIES.findIndex((d) => d.k === a.k) - FIX_CATEGORIES.findIndex((d) => d.k === b.k));
+  const noNote = cats.find((c) => fixCategory(c.k)?.needsNote && !c.note);
+  if (noNote) return { ok: false, error: "other", part: noNote.k as FixPartKey };
+  // a part with neither a reason nor a line says nothing the fixer can act on (the page checks the same)
+  const empty = cats.find((c) => !(c.reasons ?? []).length && !c.note);
+  if (empty) return { ok: false, error: "reason", part: empty.k as FixPartKey };
+  cats.sort((a, b) => FIX_PARTS.findIndex((d) => d.k === a.k) - FIX_PARTS.findIndex((d) => d.k === b.k));
   return { ok: true, seenIn, categories: cats, freeText: input.freeText.trim().slice(0, 2000) };
 }
 
-/** The page form → FixMarkInput (cat=<k> repeated; t.<k>=<tag>, n.<k>=<note>, i.<k>=<item> repeated; w=<seenIn>; free). */
+/** The page form → FixMarkInput (cat=<part> repeated; r.<part>=<reason code>, n.<part>=<line>, i.<part>=<item> repeated; w=<seenIn>). */
 export function fixMarkFromForm(form: URLSearchParams): FixMarkInput {
   return {
     seenIn: form.get("w") ?? "plan1",
-    categories: form.getAll("cat").map((k) => ({ k, tags: form.getAll(`t.${k}`), note: form.get(`n.${k}`) ?? "", items: form.getAll(`i.${k}`) })),
+    categories: form.getAll("cat").map((k) => ({ k, reasons: form.getAll(`r.${k}`), note: form.get(`n.${k}`) ?? "", items: form.getAll(`i.${k}`) })),
     freeText: form.get("free") ?? "",
   };
 }
@@ -254,27 +343,9 @@ export async function fixedMarksFor(leadIds: readonly string[]): Promise<Map<str
 //    same 35-times-repeated hero, its text citing a suspended rule; measured 12-03 on prod: 20 of 38 requeued marks opened
 //    with the very hero file of the mark, 12 of them on the page as „Javítva”). ──
 
-/** The picture that opens a rendered plan and its phone crop, read from the page source (null where the page names none). */
-export function pageOpening(html: string): { hero: string | null; fx: string | null; fy: string | null } {
-  const depth = /data-cit-depth-img="([^"]+)"/.exec(html)?.[1];
-  const img = /<img[^>]*data-cit-hero-img[^>]*>/.exec(html)?.[0];
-  const src = depth ?? (img ? /\bsrc="([^"]+)"/.exec(img)?.[1] : undefined) ?? /t-par--hero[^>]*background-image:url\('([^']+)'/.exec(html)?.[1];
-  // the file, not the route: a photo proxied per plan (/configure/<plan>/photo/<hash>) is the same picture in a new plan
-  const hero = src ? (src.replace(/&amp;/g, "&").split(/[?#]/)[0]!.split("/").pop() ?? null) || null : null;
-  return { hero, fx: /--cit-hero-fx:\s*(-?[\d.]+%)/.exec(html)?.[1] ?? null, fy: /--cit-hero-fy:\s*(-?[\d.]+%)/.exec(html)?.[1] ?? null };
-}
+// pageOpening · readPage · planHeroUrl · pictureFileKey · ownerRefusedHeroes · CROP_TAG · isCropOnly live in ./refusedHero.ts:
+// the render gate loads them, and this module reads _planning (adrLiveness), which no gate's code may (gate-scope-check).
 
-function readPage(rel: string | null | undefined): string | null {
-  if (!rel) return null;
-  try {
-    return readFileSync(path.resolve(process.cwd(), rel), "utf8");
-  } catch {
-    return null;
-  }
-}
-
-/** The tag of a „Rossz főkép” mark that is about the crop, not the picture. */
-export const CROP_TAG = "rossz kivágás";
 
 /**
  * Why a lead with a requeued „Rossz főkép” mark may NOT come back to the page as „Javítva” with this main plan (null = it
@@ -298,7 +369,7 @@ export async function fixNotMeasuredWhy(leadId: string, mainId: string): Promise
   if (!now) return null;
   const cur = pageOpening(now);
   if (!cur.hero) return null;
-  const cropOnly = hero.tags.length > 0 && hero.tags.every((t) => t === CROP_TAG);
+  const cropOnly = isCropOnly(hero);
   for (const was of [m.artifact_id, m.alt_artifact_id]) {
     const html = was && was !== mainId ? readPage(pathOf(was)) : null;
     const old = html ? pageOpening(html) : null;
@@ -378,7 +449,8 @@ export interface FixPackage {
   readonly markedAt: string;
   readonly markedBy: string;
   readonly seenIn: FixSeenIn;
-  readonly categories: readonly (FixMarkCategory & { readonly label: string })[];
+  /** `routes`: the station · rule type of every chosen reason code (the fixer acts on the codes, never on the words). */
+  readonly categories: readonly (FixMarkCategory & { readonly label: string; readonly routes: readonly string[] })[];
   readonly freeText: string;
   readonly rule: string | null;
   readonly lead: { readonly id: string; readonly name: string; readonly city: string; readonly country: string; readonly email: string; readonly qualification: string; readonly website: string };
@@ -424,7 +496,11 @@ export async function fixPackages(statuses: readonly string[] = ["waiting", "rul
       markedAt: new Date(r.created_at as unknown as string).toISOString(),
       markedBy: r.marked_by,
       seenIn: r.seen_in,
-      categories: parseCats(r.categories).map((c) => ({ ...c, label: fixCategory(c.k)?.label ?? c.k })),
+      categories: parseCats(r.categories).map((c) => ({
+        ...c,
+        label: (c.reasons ? fixCategory(c.k)?.label : LEGACY_FIX_LABELS[c.k] ?? fixCategory(c.k)?.label) ?? c.k,
+        routes: c.k === "other" && c.reasons ? [OTHER_ROUTE] : (c.reasons ?? []).map((code) => fixReason(code)?.route ?? code),
+      })),
       freeText: r.free_text,
       rule: r.rule_text,
       lead: { id: r.lead_id, name: r.name, city: r.city, country: r.country, email: r.email, qualification: r.qualification ?? "", website: r.website },

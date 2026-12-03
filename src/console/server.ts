@@ -2127,7 +2127,7 @@ async function handle(
     // One draft build per lead, kept briefly; the next two leads are prepared meanwhile (owner 2026-11-28).
     const view = cur ? await approvalView(cur) : { panel: "", letter: null };
     // ADR-0537 „Hibás” marks: the „Javítás alatt” list, the leads back after a fix, the photos of the plan on show,
-    // the undo of the mark just made (?hb=<mark>) and a refused mark's reason (?hberr=none|other).
+    // the undo of the mark just made (?hb=<mark>) and a refused mark's reason (?hberr=none|other|reason:<part>).
     const { listFixMarks, fixedMarksFor, planPhotos } = await import("../outreach/fixMark.js");
     const [marks, fixed, photos] = await Promise.all([
       listFixMarks(new Set(items.map((i) => i.leadId))).catch(() => []),
@@ -2155,7 +2155,7 @@ async function handle(
         fixed,
         photos,
         undo: undoMark ? { id: undoMark.id, name: undoMark.name } : null,
-        markErr: hberr === "none" || hberr === "other" ? hberr : "",
+        markErr: hberr && /^(?:none|other|reason:[a-z]+)$/.test(hberr) ? hberr : "",
         queued,
       }),
     );
@@ -2270,7 +2270,7 @@ async function handle(
       const filter = approvalFilterOf(form);
       const fq = approvalFilterQuery(filter);
       const chk = checkFixMark(fixMarkFromForm(form));
-      if (!chk.ok) return redirect(res, `/jovahagyas?${fq}lead=${m[1]}&hberr=${chk.error === "other" ? "other" : "none"}`);
+      if (!chk.ok) return redirect(res, `/jovahagyas?${fq}lead=${m[1]}&hberr=${chk.error === "other" ? "other" : chk.error === "reason" && chk.part ? `reason:${chk.part}` : "none"}`);
       const before = await cachedPendingApprovals();
       const id = await createFixMark(m[1]!, chk, op.displayName || op.username);
       if (!id) return redirect(res, `/jovahagyas?${fq}ok=${encodeURIComponent(T(consoleLang(), "Ez a lead már nem vár jóváhagyásra."))}`);

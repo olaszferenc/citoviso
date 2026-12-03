@@ -70,27 +70,38 @@ kiválasztott lead áll (döntési sor és terv), a lista és a szűrők alatta.
 
 ## „Hibás” — ha valami rossz a terven
 
-Ha a terven vagy a levélen hibát látsz (rossz főkép, idegen kép, nem ez a szállás, rossz e-mail-cím, hibás adat
-vagy szöveg, rossz nyelv, szétesett elrendezés), ne a **„Nem mehet ki”**-t nyomd, hanem a **„Hibás”** gombot a
-döntési sorban. A **„Nem mehet ki”** csak lezárja a leadet; a **„Hibás”** jelölésből a gép tanul: a javító
-kolléga **általános szabályt** ír belőle, ami minden hasonló leadre érvényes, nem csak erre az egyre.
+Ha a terven vagy a levélen hibát látsz, ne a **„Nem mehet ki”**-t nyomd, hanem a **„Hibás”** gombot a döntési
+sorban. A **„Nem mehet ki”** csak lezárja a leadet; a **„Hibás”** jelölésből a gép tanul: a javító kolléga
+**általános szabályt** ír belőle, ami minden hasonló leadre érvényes, nem csak erre az egyre.
 
 1. Koppints a **„Hibás”** gombra. A döntési sor alatt lenyílik a **„Mi a hiba?”** panel, a terv lejjebb csúszik.
 2. **„Hol látod?”**: **„1. terv”**, **„2. terv”**, **„Mindkét terv”** vagy **„Levél”**. Alapból az van kijelölve,
    amelyik fület éppen nézed.
-3. **„Hiba-kategória”**: koppints egy vagy több kategóriára (**„Rossz főkép”**, **„Rossz / idegen képek”**,
-   **„Nem ez a szállás”**, **„Rossz e-mail / kontakt”**, **„Hibás név / cím / adat”**, **„Kitalált vagy hibás
-   szöveg”**, **„Rossz nyelv / ország”**, **„Megjelenés / elrendezés hibás”**, **„Egyéb”**). Minden kijelölt
-   kategória alatt megjelenik egy doboz:
-   - gyors okok, amelyekre rákoppinthatsz (például „felirat / tábla”, „portál-vízjel”, „csak településnév”);
-   - a **„Rossz főkép”**-nél a nyitókép, a **„Rossz / idegen képek”**-nél a terv összes képe: koppints a rossz
-     képre, piros keretet és X-et kap (a főkép alapból meg van jelölve, egy koppintás leveszi);
-   - a **„Rossz e-mail / kontakt”**-nál a lead e-mail-címe, alapból megjelölve (áthúzva);
-   - egy rövid megjegyzés mező. Az **„Egyéb”**-nél a megjegyzés kötelező.
-4. **„Bármi más (nem kötelező)”**: ide írhatod, mit vártál volna helyette.
-5. **„Javításra küldöm”**. Ha nincs kijelölt kategória, a panel piros sávval szól („Jelölj meg legalább egy
-   hiba-kategóriát.”); ha az **„Egyéb”** megjegyzése üres, azt kéri. A **„Mégse”**, a **„Bezár”** vagy az Esc
-   bezárja a panelt, nem ment semmit.
+3. **„Melyik részen?”**: koppints arra a részre, ahol a hiba van — **„Főkép”**, **„Többi kép”**,
+   **„Szállás / szobák”**, **„Szöveg”**, **„Címzett / e-mail”** vagy **„Egyéb”**. Több rész is lehet.
+   Minden kijelölt rész alatt megjelenik egy doboz:
+   - a rész rövid okai, amelyekre rákoppinthatsz:
+     - **„Főkép”**: „nem ez a hely”, „gagyi, csúnya kép”, „sötét, szürke, üres”, „rossz kivágás”,
+       „felirat, tábla vagy ember a képen”;
+     - **„Többi kép”**: „más szállásé”, „nem ide való (étel, logó, térkép, hirdetés)”, „csúnya, gagyi, régimódi kép”,
+       „felirat, vízjel a képen”, „ugyanaz a kép többször”;
+     - **„Szállás / szobák”**: „üres vagy félkész („minta”)”, „rossz szoba-adat (férőhely, ár, szobaszám)”,
+       „rossz szobakép”;
+     - **„Szöveg”**: „kitalált tény”, „túlzó állítás”, „rossz nyelv vagy ország”, „hibás név, cím, telefon”,
+       „helyesírás, nyelvtan”;
+     - **„Címzett / e-mail”**: „nem a szállás címe”, „portál vagy hivatali cím”, „elírt cím”,
+       „nem ez a szállás (rossz lead)”;
+   - a **„Főkép”**-nél a nyitókép, a **„Többi kép”**-nél a terv többi képe: koppints a rossz képre, piros keretet
+     kap (a főkép alapból meg van jelölve, egy koppintás leveszi — ha a kép maga jó, és a hiba máshol van). A megjelölt
+     főkép ennél a leadnél többé nem lehet nyitókép — kivéve, ha csak a „rossz kivágás”-t jelölted: akkor a kép marad, a kivágása változik;
+   - a **„Címzett / e-mail”**-nél a lead e-mail-címe, alapból megjelölve (áthúzva);
+   - minden kiválasztott ok alatt egy halvány „→” sor mutatja, melyik gépi állomáshoz és milyen szabályhoz megy (az
+     **„Egyéb”**-nél mindig látszik: azt a javító a szövege alapján sorolja be);
+   - egy sor szöveg, ha kell. Az **„Egyéb”**-nél ez kötelező.
+4. **„Javításra küldöm”**. Ha nincs kijelölt rész, a panel szól („Válaszd ki, melyik részen van a hiba.”); ha egy
+   kijelölt résznél sem ok, sem szöveg nincs, azt kéri („…: válassz okot, vagy írj egy sort.”), és a rész doboza
+   piros keretet kap; ha az **„Egyéb”** szövege üres: „Egyéb: írd le röviden, mi a hiba.”. A **„Mégse”** vagy az
+   Esc bezárja a panelt, nem ment semmit.
 
 Küldés után a lead lekerül a listáról, és a szűrt lista következő leadje nyílik meg. Alul 8 másodpercig sötét
 sáv áll: a szállás neve, mellette „javításra küldve”, és egy **„Visszavonás”** gomb. Ha mellényúltál, a **„Visszavonás”** visszateszi a
@@ -98,7 +109,7 @@ leadet a lapra (amíg a javító fel nem vette, két percig a szerver is elfogad
 
 **„Javítás alatt”** — a bal oldali lista alatt (telefonon a lista alatt) látod a jelölt leadeket; a fülsorban a
 **„Javítás alatt”** fül melletti szám a még nyitott jelöléseket számolja, rákoppintva a listához ugrik. Minden
-sorban a szállás neve, mikor jelölted, a kategóriák, és egy négylépéses sáv:
+sorban a szállás neve, mikor jelölted, a megjelölt részek, és egy négylépéses sáv:
 
 - **„vár”** — a javító kolléga még nem vette fel;
 - **„szabály készül”** — dolgozik rajta: a hibából általános szabályt ír, és azt új, eddig nem látott mintákon
