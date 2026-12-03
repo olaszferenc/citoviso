@@ -49,6 +49,7 @@ import { planCountStill } from "./planSet.js";
 import { assignVariants, CONTROL_LETTER, controlOf, recordSendVariants, type LetterVariants } from "./experiment.js";
 import { fixLetterDraft } from "./fixLetterCopy.js";
 import { mailHeroUrl, remoteHeroActive, storeMailHero } from "./emailOpen.js";
+import { searchLetterFor } from "./searchProof.js";
 import { composePersonalBody, ownerLetter, personalParts, personalSenderName, priceSentence } from "./experimentCopy.js";
 import { senderMissingReason } from "./countrySender.js";
 import type { OwnerLayout } from "../email/outreachEmail.js";
@@ -342,6 +343,8 @@ export async function sendOutreachMail(
       "lead.lat as leadLat",
       "lead.lng as leadLng",
       sql<string | null>`lead.raw->>'country'`.as("leadCountry"),
+      // body_style `kereses` (owner 2026-12-03): the measured Google page of „<name> <town>” (searchProof.ts)
+      sql<Record<string, unknown> | null>`jsonb_build_object('portalSearch', lead.raw->'portalSearch')`.as("leadSearchRaw"),
       sql<string | null>`(select sd.country from scrape_run sr join scraper_definition sd on sd.id = sr.scraper_definition_id
                            where sr.id = lead.scrape_run_id)`.as("leadAreaCountry"),
     ])
@@ -548,6 +551,8 @@ export async function sendOutreachMail(
     price: d.draft.parts.priceList,
     offerPrice: d.draft.parts.priceOffer,
     country: d.market.country,
+    // Only a lead with a measured Google page where a big portal stands ahead can take the `kereses` letter.
+    search: opts.fixLetter ? null : await searchLetterFor(p.leadSearchRaw, d.market.country).catch(() => null),
     // The owner's own wording for this lead (copyOverride) is never experimented on.
     participate: !testLead && !opts.dryRun && !opts.probe && !override && !opts.sampleTo,
   });
@@ -559,7 +564,7 @@ export async function sendOutreachMail(
   // body is RE-COMPOSED from the parts, so the HTML and the gated text stay one, §I).
   const letterOf = (v: LetterVariants): OutreachDraft | null => {
     if (v.bodyStyle === "boxed") {
-      const o = ownerLetter(d.input, d.draft, d.lang, d.market.country, p.leadCity);
+      const o = ownerLetter(d.input, d.draft, d.lang, d.market.country, p.leadCity, v.search);
       if (!o) return null;
       owner = { layout: o.layout, fromName: o.fromName };
       const untranslated = [...new Set([...(d.draft.untranslated ?? []), ...o.untranslated])];

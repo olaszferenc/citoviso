@@ -43,6 +43,8 @@ import { contactUnproven, contradictionHold } from "../scraper/contactEvidence.j
 import { isReservedTestMailbox } from "../scraper/foreignMailbox.js";
 import { lodgingMatchHold } from "../scraper/lodgingMatch.js";
 import type { FixMarkCategory, FixMarkView } from "../outreach/fixMark.js";
+import { portalMarksOf, portalName, serpMarkOf, type PortalMark } from "./portalMark.js";
+import type { BigPortal } from "../scraper/portalPresence.js";
 import { MARK_CSS, MARK_SCRIPT, fixButton, fixedBand, fixedPill, fixList, fixPanel, fixToast } from "./fixMarkViews.js";
 
 /** The dispatch note of a lead waiting for the owner (the colleague's pass writes it — mockQaReview.ts). */
@@ -82,6 +84,13 @@ export type PendingApproval = {
    * gallery brings enough photos before the owner approves it.
    */
   readonly galleryPending: boolean;
+  /**
+   * Owner 2026-12-03 („legyen jelölve, hogy adott lead portálos-e”): the big portals the lead is on, medium or
+   * stronger (portalMark.ts — a weak signal is not „portálos”).
+   */
+  readonly portals: readonly PortalMark[];
+  /** The measured Google order of „<name> <town>” (portalMark.serpMarkOf): the first big portal and its rank. */
+  readonly serp: { readonly portal: BigPortal; readonly rank: number } | null;
 };
 
 /** The list's channel groups, in the plan's order. */
@@ -111,12 +120,17 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
     evidence_kind: string | null;
     evidence_contra: string | null;
     tried_email: string | null;
+    portal_raw: Record<string, unknown> | null;
   }>`
     select d.lead_id, l.name, l.raw->>'city' as city, l.qualification, l.lat, l.lng,
            l.raw->'contactEvidence'->>'email' as evidence_email,
            l.raw->'contactEvidence'->>'kind' as evidence_kind,
            l.raw->'contactEvidence'->>'contraRule' as evidence_contra,
            l.raw->'contactEvidenceTried'->>'email' as tried_email,
+           -- only the keys bigPortalPresence reads (portalMark.ts), not the whole raw
+           jsonb_build_object('website', l.raw->'website', 'websiteStatus', l.raw->'websiteStatus',
+             'portalProfiles', l.raw->'portalProfiles', 'listings', l.raw->'listings',
+             'portalPresence', l.raw->'portalPresence', 'portalSearch', l.raw->'portalSearch') as portal_raw,
            l.raw->>'country' as country,
            (select sd.country from scrape_run sr join scraper_definition sd on sd.id = sr.scraper_definition_id
              where sr.id = l.scrape_run_id) as area_country,
@@ -263,6 +277,8 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
       presence: m ? (presence.get(m) ?? null) : null,
       waOn: cfg.whatsapp !== false,
       galleryPending: !r.gallery_settled,
+      portals: portalMarksOf(r.portal_raw),
+      serp: serpMarkOf(r.portal_raw),
       // ⑭ (owner 2026-11-20 „Sms mms nem megy ki”): the letter is the e-mail, always — the page offers no mobile channel
       // (the sender holds every mobile message anyway: autoDispatch.dispatchOne).
       channel: {
@@ -508,6 +524,11 @@ a.aq-site:hover{box-shadow:inset 0 0 0 1px currentColor}
 .aq-search{display:inline-flex;gap:4px;align-items:center;font-size:.8rem;font-weight:700;padding:3px 10px;margin-left:8px;border:1px solid var(--citui-line-strong);border-radius:var(--citui-radius-pill);color:var(--citui-ink);text-decoration:none;vertical-align:middle}
 .aq-search:hover{background:var(--citui-surface-2)}
 .aq-badges--data{margin:6px 0 2px;gap:6px}
+.aq-badges--portal{margin:4px 0 2px;gap:6px}
+.aq-pill.aq-portal{color:var(--citui-link-ink);border-color:color-mix(in srgb,var(--citui-cyan-500) 45%,var(--citui-white));background:color-mix(in srgb,var(--citui-cyan-500) 8%,var(--citui-white));text-decoration:none;font-weight:600}
+.aq-pill.aq-portal b{font-weight:800}
+.aq-pill.aq-portal.s-medium{border-style:dashed;background:var(--citui-white)}
+a.aq-pill.aq-portal:hover{box-shadow:inset 0 0 0 1px currentColor}
 .aq-data{font-size:.82rem;font-weight:600;padding:4px 10px;user-select:all}
 .aq-badges{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .aq-pill{display:inline-flex;gap:4px;align-items:center;font-size:.72rem;font-weight:700;padding:2px 8px;border-radius:var(--citui-radius-pill);border:1px solid var(--citui-line-strong);white-space:nowrap}
@@ -828,7 +849,42 @@ function siteBadge(i: PendingApproval, lang: string): string {
 function contactBadges(i: PendingApproval, lang: string): string {
   const b: string[] = [];
   if (i.email) b.push(`<span class="aq-pill">${ic("mail", 11)}${esc(T(lang, "E-mail"))}</span>`);
+  // Owner 2026-12-03: the list shows at a glance which lead is „portálos” (a link inside the row's link is not
+  // allowed — the selected lead's head carries the clickable badges).
+  for (const m of i.portals) b.push(`<span class="aq-pill aq-portal s-${m.strength}" title="${esc(strengthWord(m.strength, lang))}">${esc(portalName(m.portal))}</span>`);
   return b.length ? `<span class="aq-badges">${b.join("")}</span>` : "";
+}
+
+/** How sure the portal signal is, in words (portalPresence.ts PresenceStrength; weak is never shown). */
+function strengthWord(s: PortalMark["strength"], lang: string): string {
+  return s === "confirmed" ? T(lang, "biztos") : s === "strong" ? T(lang, "erős jel") : T(lang, "közepes jel");
+}
+
+/**
+ * The selected lead's portals (owner 2026-12-03): one badge per portal with how sure it is; a click opens the
+ * listing. Empty when the lead is on no big portal (the page then shows nothing — not „nincs portálon”: an
+ * unsearched lead may well be on one).
+ */
+function portalBadges(i: PendingApproval, lang: string): string {
+  if (!i.portals.length && !i.serp) return "";
+  const b = i.portals.map((m) => {
+    const inner = `${esc(T(lang, "Portálon"))}: <b>${esc(portalName(m.portal))}</b> · ${esc(strengthWord(m.strength, lang))}`;
+    return m.url
+      ? `<a class="aq-pill aq-portal s-${m.strength}" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer" title="${esc(m.url)}" data-portal="${m.portal}">${inner}${ic("external", 11)}</a>`
+      : `<span class="aq-pill aq-portal s-${m.strength}" data-portal="${m.portal}">${inner}</span>`;
+  });
+  if (i.serp) {
+    const v = { n: i.serp.rank };
+    const txt =
+      i.serp.portal === "booking"
+        ? T(lang, "Google: a Booking az {n}. találat", v)
+        : i.serp.portal === "szallas"
+          ? T(lang, "Google: a Szállás.hu az {n}. találat", v)
+          : T(lang, "Google: az Airbnb az {n}. találat", v);
+    const q = [i.name, i.city].filter(Boolean).join(" ");
+    b.push(`<a class="aq-pill aq-portal aq-serp" href="https://www.google.com/search?q=${encodeURIComponent(q)}" target="_blank" rel="noopener noreferrer" data-serp="${i.serp.portal}">${ic("search", 11)}${esc(txt)}</a>`);
+  }
+  return `<div class="aq-badges aq-badges--portal">${b.join("")}</div>`;
 }
 
 export function approvalPage(
@@ -927,6 +983,7 @@ export function approvalPage(
     ` <a class="aq-search" href="https://www.google.com/search?q=${encodeURIComponent([cur.name, cur.city, cur.email].filter(Boolean).join(" "))}" target="_blank" rel="noopener">${ic("search", 13)}${esc(T(lang, "Keresés"))}</a>` +
     ` <small class="aq-sub"><a href="/lead/${esc(cur.leadId)}" target="_blank" rel="noopener">${esc(T(lang, "lead lapja"))}</a></small></h2>` +
     contactDataBadges(cur, lang) +
+    portalBadges(cur, lang) +
     (ctx.fixed?.get(cur.leadId) ? fixedBand(lang, ctx.fixed.get(cur.leadId)!) : "") +
     `</div>` +
     // Owner 2026-11-25: „A messengeres rész kuka” — no channel ladder; the letter goes by e-mail.

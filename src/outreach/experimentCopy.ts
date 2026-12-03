@@ -30,6 +30,7 @@ import { TIERS, domainTier } from "../packages.js";
 import { countrySenderName } from "./countrySender.js";
 import { composeBody, type DraftInput, type OutreachDraft, type OutreachParts } from "./draft.js";
 import type { OwnerLayout } from "../email/outreachEmail.js";
+import type { BigPortal } from "../scraper/portalPresence.js";
 
 /**
  * The source the billboard paragraph cites (owner's text, 2026-11-22) — ONE place, so a moved page is
@@ -148,6 +149,86 @@ export function composePersonalBody(t: OutreachParts, l: { cta: string; unsub: s
   ].join("\n");
 }
 
+// ── body_style `kereses` — the portal-search letter („C”, owner 2026-12-03: „A C levél jó.”) ──────────────
+//
+// The owner's letter with ONE paragraph changed (the billboard paragraph, parts.p2): instead of the general
+// „did you know …” it states what WE measured for this lead — the Google result page of „<name> <town>”
+// (raw.portalSearch.serp, ADR-0556 serpPortalAhead: a Google-backed engine, a big portal in the first three,
+// the lead's own site not ahead of it). The Cornell sentence and its link stay as they were (owner: „annyiban
+// jó, hogy »tudományosan« alátámasztja az állításunkat”). Two optional sentences: the latest client's
+// first-month guest count (MEASURED, omitted under 3 — searchProof.ts) and the country's guarantee (only when
+// both of its numbers are > 0). Every sentence is its own T() literal (per portal, per rank), so Bábel
+// translates whole sentences and a foreign letter takes the variant only when all of them are translated.
+
+/** What the letter may say about this lead's search, and the two optional sentences' numbers. */
+export interface SearchLetter {
+  readonly portal: BigPortal;
+  /** 1-based rank of the portal on the measured page (1–3). */
+  readonly rank: number;
+  /** The query exactly as it was typed when measured (serp.query) — the letter quotes it. */
+  readonly query: string;
+  /** The latest client's first-month guest contacts; null / < 3 = the sentence is left out. */
+  readonly clientGuests: number | null;
+  /** The country's guarantee; null or a 0 = the sentence is left out. */
+  readonly guarantee: { readonly months: number; readonly freeMonths: number } | null;
+}
+
+/** The smallest measured count the letter may quote (brief 2026-12-03: „ha < 3, a mondat KIMARAD”). */
+export const CLIENT_GUESTS_MIN = 3;
+
+/** The first sentence: where the portal stands for the guest's search (1st = „az első találat”). */
+function searchFirstSentence(lang: string, portal: BigPortal, rank: number, query: string): string {
+  const v = { query };
+  if (rank === 1) {
+    if (portal === "booking") return T(lang, "Kipróbáltam: ha ma valaki beírja a Google-be, hogy „{query}”, az első találat a Booking.", v);
+    if (portal === "szallas") return T(lang, "Kipróbáltam: ha ma valaki beírja a Google-be, hogy „{query}”, az első találat a Szállás.hu.", v);
+    return T(lang, "Kipróbáltam: ha ma valaki beírja a Google-be, hogy „{query}”, az első találat az Airbnb.", v);
+  }
+  if (portal === "booking") return T(lang, "Kipróbáltam: ha ma valaki beírja a Google-be, hogy „{query}”, az első találatok között a Booking áll.", v);
+  if (portal === "szallas") return T(lang, "Kipróbáltam: ha ma valaki beírja a Google-be, hogy „{query}”, az első találatok között a Szállás.hu áll.", v);
+  return T(lang, "Kipróbáltam: ha ma valaki beírja a Google-be, hogy „{query}”, az első találatok között az Airbnb áll.", v);
+}
+
+/** „… a {portálon} kiválasztja a szállást …” — the portal in its locative form. */
+function searchHabitSentence(lang: string, portal: BigPortal): string {
+  if (portal === "booking") return T(lang, "Pedig a vendégek nagy része pont így keres: a Bookingon kiválasztja a szállást, aztán a nevére rákeresve a saját oldalát keresi.");
+  if (portal === "szallas") return T(lang, "Pedig a vendégek nagy része pont így keres: a Szállás.hu-n kiválasztja a szállást, aztán a nevére rákeresve a saját oldalát keresi.");
+  return T(lang, "Pedig a vendégek nagy része pont így keres: az Airbnb-n kiválasztja a szállást, aztán a nevére rákeresve a saját oldalát keresi.");
+}
+
+/** The client-count sentence, or "" when the measured number is missing or under CLIENT_GUESTS_MIN. */
+export function clientGuestsSentence(lang: string, n: number | null | undefined): string {
+  if (n == null || !Number.isFinite(n) || n < CLIENT_GUESTS_MIN) return "";
+  return T(lang, "Legutóbbi ügyfelünk honlapján az első hónapban {n} vendég küldött foglalási kérést.", { n: Math.floor(n) });
+}
+
+/** The guarantee sentence, or "" when the country has none (either number missing or 0). */
+export function guaranteeSentence(lang: string, g: SearchLetter["guarantee"]): string {
+  if (!g || !(g.months > 0) || !(g.freeMonths > 0)) return "";
+  return T(lang, "Ha {g} hónap alatt egyetlen vendég sem keresi meg a honlapján keresztül, a következő {f} hónapot mi álljuk.", {
+    g: Math.floor(g.months),
+    f: Math.floor(g.freeMonths),
+  });
+}
+
+/**
+ * The portal-search paragraph (parts.p2 of the `kereses` letter). Pure; the Cornell sentence is today's,
+ * word for word, with its „({url})” that the HTML turns into the linked words (outreachEmail researchLinked).
+ */
+export function searchParagraph(lang: string, s: SearchLetter): string {
+  return [
+    searchFirstSentence(lang, s.portal, s.rank, s.query),
+    T(lang, "Aki onnan foglal, annak a foglalása után Ön jutalékot fizet."),
+    searchHabitSentence(lang, s.portal),
+    T(lang, "A Cornell Egyetem kutatása szerint a közvetlenül foglalók 75%-a előtte egy foglalóoldalon nézte meg a szállást ({url}).", { url: CORNELL_BILLBOARD_URL }),
+    clientGuestsSentence(lang, s.clientGuests),
+    T(lang, "A saját honlappal erre a keresésre az Ön oldala is megjelenik, és aki ott foglal, az után nincs jutalék."),
+    guaranteeSentence(lang, s.guarantee),
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /**
  * THE OWNER'S LETTER (owner 2026-11-23: „a javított szöveg kell a régi kinézettel”; the sample sent to
  * the owner that evening, with his three fixes: link under the picture, „Ha tetszik:” in the price box,
@@ -163,6 +244,8 @@ export function ownerLetter(
   lang: string,
   country: string | null | undefined,
   city: string | null | undefined,
+  /** body_style `kereses`: the measured search paragraph replaces the billboard paragraph (p2). */
+  search?: SearchLetter | null,
 ): { draft: OutreachDraft; layout: OwnerLayout; fromName: string; untranslated: readonly string[] } | null {
   const sender = personalSenderName(country);
   if (!sender) return null;
@@ -174,9 +257,10 @@ export function ownerLetter(
     const priceTail = tld ? T(lang, "saját {tld} címmel", { tld }) : T(lang, "saját címmel");
     const layout: OwnerLayout = { priceTail, researchUrl: CORNELL_BILLBOARD_URL, researchWords: T(lang, "A Cornell Egyetem kutatása") };
     const subject = subjectIsThisYours(lang, d.leadName, city);
-    return { pp, layout, subject, priceLine };
+    const p2 = search ? searchParagraph(lang, search) : pp.p1;
+    return { pp, layout, subject, priceLine, p2 };
   });
-  const { pp, layout, subject, priceLine } = value;
+  const { pp, layout, subject, priceLine, p2 } = value;
   // greet · hook · [hero, link, button] · billboard paragraph (p2) · price sentence (trial: plain text
   // only — the HTML shows it in the box) · „not mine” (p4) · today's discount sentence (p3) + its footnote.
   const parts: OutreachParts = {
@@ -184,7 +268,7 @@ export function ownerLetter(
     greet: pp.greet,
     hook: pp.hook,
     p1: "",
-    p2: pp.p1,
+    p2,
     trial: priceLine,
     p4: pp.p4,
     planNote: undefined,

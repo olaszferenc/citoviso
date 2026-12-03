@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-c-portalos-level-kereses-kiserlet.md) — A „C” portálos levél a kísérlet-motorban (body_style `kereses`), és a portál-jelölés a jóváhagyó lapon
 - [ADR-0558](decisions/0558-az-alap-hos-tajegyseghez-kotott-konyvtari.md) — Az alap-hős tájegységhez kötött: könyvtári tájkép csak a lead saját tájegységében nyit; törölt helyi fájl = halott kép; szürke, fátyolos vagy gyenge tájkép nem nyit
 - [ADR-0557](decisions/0557-teli-demo-minden-egyseg-ablak-tele-a-keves.md) — Teli-demó: minden egység-ablak tele, a kevés saját képes terv is mehet
 - [ADR-0556](decisions/0556-kozvetlen-vendeg-merese-honnan-jon-a-foglalas.md) — Közvetlen vendég mérése: honnan jön a foglalás, mit keresnek a Google-ben, és ki áll elöl a „név + település” keresésre

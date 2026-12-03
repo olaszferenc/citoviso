@@ -39,7 +39,7 @@ import { budapestIsoDay, budapestMidnight } from "../text/budapestTime.js";
 import type { ExperimentDimension } from "../db/schema.js";
 import { isHomeSenderCountry } from "./countrySender.js";
 import { personalSenderName as brandFreeName } from "./senderName.js";
-import { personalSenderName, priceSentence, subjectIsThisYours } from "./experimentCopy.js";
+import { personalSenderName, priceSentence, searchParagraph, subjectIsThisYours, type SearchLetter } from "./experimentCopy.js";
 import { T } from "../i18n/mail.js";
 import { collectFallbacks } from "../i18n/packs.js";
 
@@ -527,6 +527,11 @@ export interface LetterVariants {
    * letter; a string = that plain sentence replaces the box and p3 (no discount, no box).
    */
   readonly priceLine?: string;
+  /**
+   * body_style `kereses` (owner 2026-12-03, „A C levél jó.”): the owner's letter whose billboard paragraph is
+   * the MEASURED search paragraph (experimentCopy.searchParagraph). The letter stays boxed; set only then.
+   */
+  readonly search?: SearchLetter;
 }
 
 export const CONTROL_LETTER: LetterVariants = { keys: {}, bodyStyle: "boxed", image: true };
@@ -545,6 +550,11 @@ export async function assignVariants(input: {
   readonly offerPrice?: string | null;
   /** The lead's ISO-2 — the personal price line names the „.hu” domain only for HU. */
   readonly country?: string | null;
+  /**
+   * What the `kereses` letter may say about this lead (searchProof.ts): present only when the lead's measured
+   * Google page shows a big portal ahead (serpPortalAhead) — every other lead never takes that variant.
+   */
+  readonly search?: SearchLetter | null;
   readonly participate: boolean;
   readonly now?: Date;
 }): Promise<LetterVariants> {
@@ -573,6 +583,7 @@ export async function assignVariants(input: {
     let bodyStyle: "boxed" | "plain" | "personal" = "boxed";
     let image = true;
     let priceLine: string | undefined;
+    let search: SearchLetter | undefined;
     const vars = { name: input.leadName, city: input.city, price: input.price, offerPrice: input.offerPrice };
     // body_style is chosen FIRST: the first line exists only on the boxed letter, and the price
     // sentence only in the personal one (coordinator 2026-11-22).
@@ -587,6 +598,12 @@ export async function assignVariants(input: {
           // Code-defined wording (experimentCopy.ts, T()) — the catalog row carries no template.
           if (dim === "subject" && v.key === "ez_az_on_szallasa") return Boolean(input.leadName.trim()) && inLang(() => subjectIsThisYours(input.lang, input.leadName, input.city)) !== null;
           if (dim === "body_style" && v.key === "szemelyes") return Boolean(personalSenderName(input.country));
+          // „kereses” (owner 2026-12-03): ONLY the lead with a measured Google page where a big portal stands
+          // ahead (input.search), in the owner's letter (its sender), and in full in the letter's language.
+          if (dim === "body_style" && v.key === "kereses") {
+            const sp = input.search;
+            return Boolean(sp) && Boolean(personalSenderName(input.country)) && inLang(() => searchParagraph(input.lang, sp!)) !== null;
+          }
           // „mondat” is the base package's from-price: ONLY in the personal letter, never beside the
           // boxed letter's booking/commission promise (coordinator 2026-11-22). body_style is chosen first.
           if (dim === "price_line" && v.key === "mondat") {
@@ -610,6 +627,7 @@ export async function assignVariants(input: {
       if (dim === "sender") fromName = senderNameOf(key, input.country) ?? undefined;
       if (dim === "body_style" && key === "plain") bodyStyle = "plain";
       if (dim === "body_style" && key === "szemelyes") bodyStyle = "personal";
+      if (dim === "body_style" && key === "kereses" && input.search) search = input.search;
       if (dim === "image" && key === "none") image = false;
       if (dim === "price_line")
         priceLine =
@@ -623,6 +641,7 @@ export async function assignVariants(input: {
       bodyStyle,
       image,
       ...(priceLine !== undefined ? { priceLine } : {}),
+      ...(search ? { search } : {}),
     };
   } catch (e) {
     console.error(`[experiment] hozzárendelés hiba → kontroll-levél, nem rögzítve: ${(e as Error).message}`);

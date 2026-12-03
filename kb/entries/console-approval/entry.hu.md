@@ -4,7 +4,7 @@ title: Jóváhagyás — mehet-e ki a megkeresés, és hol
 audience: operator
 category: lead-path
 anchors: console.approval
-updated: 2026-12-02
+updated: 2026-12-03
 ---
 
 A **„Jóváhagyás”** lapon döntöd el, hogy egy megkeresés kimehet-e a leadnek. A listán csak az a lead
@@ -36,6 +36,13 @@ kiválasztott lead áll (döntési sor és terv), a lista és a szűrők alatta.
   elérhetőségei jelvényként, benne az adattal. A megkeresés mindig e-mailben megy,
   országtól függetlenül. SMS, MMS és Viber nem megy ki, akkor sem, ha a leadnek van mobilszáma.
   Ezzel nincs teendőd — a „Mehet” az e-mailt engedi ki.
+- **Portál-jelölés:** ha a lead fent van egy nagy foglalóportálon (Booking, Szállás.hu, Airbnb), a listában
+  a sorában ott áll a portál neve, a fejlécben pedig egy **„Portálon”** jelvény a portál nevével és azzal, mennyire biztos a gép, hogy ez ugyanaz
+  a szállás: **„biztos”**, **„erős jel”** vagy **„közepes jel”** (például „Portálon: Booking · biztos”). A jelvényre koppintva
+  megnyílik a portál-oldal. A gyenge jelet (például csak egy azonos nevű szállás) a lap nem jelöli. Ha a gép
+  a Google-ben is rákeresett a szállás nevére és településére, mellette az is látszik, hányadik találat a portál
+  (például „Google: a Booking az 1. találat”). Az ilyen lead a portálos levelet is kaphatja, amely ezt a
+  mért sorrendet írja le. Jelölés nélkül a lead nem biztos, hogy nincs portálon: lehet, hogy még nem kerestük.
 - **A döntési sor** (a **„Mehet”**, a **„Nem mehet ki”** és a **„Hibás”** gomb) görgetéskor a felső menü alatt marad,
   így a terv alján is egy koppintással döntesz. A sorban álló jelvény a lead honlapját mutatja:
   **„Van honlap”**, **„Elavult honlap”** vagy **„Nincs honlap”**. Ha a leadnek van talált honlapja, a
