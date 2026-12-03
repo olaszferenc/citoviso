@@ -73,7 +73,8 @@ import { headingKey } from "../text/headingKey.js";
 //    library picture showing a settlement is no base hero; a city opens on a townscape, never on a library landscape; a page
 //    with no hero picture (a gradient cover) never goes out.
 // 23 (12-03, owner via the coordinator): a library landscape of unknown place (no region tag) never opens (stockLandscapePlaced).
-export const RENDER_GATE_VERSION = 23;
+// 24 (12-03, owner via the coordinator): no library picture but a placed landscape opens a page (rooms, interiors, styled samples).
+export const RENDER_GATE_VERSION = 24;
 /**
  * The tallest ink-free vertical run a phone page may have (CSS px at 390). Above it a whole band rendered empty
  * (a background that never painted, a section whose content is missing — the §B no-JS empty-band case). The
@@ -936,6 +937,9 @@ export async function auditMockFile(
       if (!heroSlot?.sample) findings.push({ code: "stock", detail: `jelöletlen mintakép a nyitóképen („MINTA” nélkül): ${fileOf(heroUrl)}`, url: heroUrl });
       // 12-02 (owner, ADR-0541): a library landscape taken OUT of the library (the two that opened ~40 % of the base-hero pages
       // — a forest hillside, a thatched farmhouse with a sweep well) opens no page any more; the re-render takes the next one
+      // 12-03 (owner via the coordinator: 13 of 32 page offers opened on a library ROOM picture): only a library landscape of a
+      // known place may open a page — a library interior / room / styled sample picture never does, the plan waits off the page
+      else if (!/\/landscape-[a-z]+\/landscape-[a-z]+-[0-9a-f]+\.jpe?g/.test(heroUrl)) findings.push({ code: "subject", detail: `könyvtári mintakép (belső tér / szoba) a nyitókép — csak helyhez kötött tájkép nyithat: ${fileOf(heroUrl)}`, url: heroUrl });
       else if (!stockLibraryHas(heroUrl)) findings.push({ code: "stock", detail: `kivezetett tartalék tájkép a nyitókép (a készlet már nem tartalmazza): ${fileOf(heroUrl)}`, url: heroUrl });
       // 12-03 (owner via the coordinator — Beregi, Tiszaújváros; Villa Bonavia, Gornje Sitno: library landscapes from far away,
       // „ez egy nagyon komoly strukturális hiba”): a library landscape whose place is unknown never opens a page — the plan waits
