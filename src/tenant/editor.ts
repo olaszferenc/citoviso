@@ -498,7 +498,14 @@ export async function moduleContentFor(
       // ADR-0198: the cover is the owner's OWN pick when they made one. Until this,
       // it was `mine[0]` — the shared gallery's order — so two rooms holding the same
       // first photo showed one picture on two cards, unfixably (measured on the dev DB).
-      const own = unitCoverPhoto(u.id, photos) ?? mine[0];
+      // Owner 2026-12-04 (Freedom 50: one whole-apartment unit, 6 site photos, an empty card
+      // and a dead room gallery): a unit that IS the whole place — the only unit, or the one
+      // marked as the whole property — has the site's own gallery as its photos. That is not
+      // borrowing an unrelated picture (§B.17): the gallery shows exactly this unit. A real
+      // room among several still shows only what the owner assigned to it.
+      const isWhole = units.length === 1 || u.representsWhole;
+      const shown = mine.length || !isWhole ? mine : [...photos];
+      const own = unitCoverPhoto(u.id, photos) ?? shown[0];
       // ⛔ The description and the amenities travel SEPARATELY (rooms-card contract §1).
       // They used to be glued into one `note` line "so no template needs editing" — and
       // the guest got "az hogy … · Ingyenes Wi‑Fi · Síkképernyős TV" as one sentence,
@@ -538,7 +545,7 @@ export async function moduleContentFor(
         ...(priceLine ? { price: priceLine } : {}),
         ...(span && !oneP ? { priceFrom: true } : {}),
         ...(own ? { photo: own } : {}),
-        ...(mine.length > 1 ? { photos: mine } : {}),
+        ...(shown.length > 1 ? { photos: shown } : {}),
         ...(hasPage ? { slug: u.slug! } : {}),
         // ADR-0232: with a single unit the concept does not exist for the guest either.
         ...(u.isWholeProperty && units.length > 1 ? { wholeProperty: true } : {}),
