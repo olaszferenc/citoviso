@@ -26,6 +26,7 @@ import { maintainSeasonNudges } from "../src/tenant/seasonNudge.js";
 import { maintainPriceGaps } from "../src/tenant/priceGap.js";
 import { maintainSetupReminders } from "../src/tenant/setupReminder.js";
 import { syncAllCalendarLinks } from "../src/booking/sync.js";
+import { migrateRetiredTemplateSites } from "../src/tenant/retiredTemplateSites.js";
 
 const started = Date.now();
 try {
@@ -80,6 +81,21 @@ try {
   const sr = await maintainSetupReminders();
   if (sr.started || sr.ended || sr.reminded) {
     console.log(`[booking] beállítás-emlékeztető: ${sr.started} új · ${sr.ended} lezárult · ${sr.reminded} levél`);
+  }
+
+  // Owner 2026-12-04: no visible site runs on a retired template — it moves to its link's
+  // current-template plan (edits carry over). Its own try: the upkeep above must not depend on it.
+  try {
+    const moves = await migrateRetiredTemplateSites();
+    for (const m of moves) {
+      console.log(
+        m.problem
+          ? `[booking] kivezetett sablon: ${m.slug ?? m.tenantId} (${m.fromTemplate ?? "HTML-másolat"}) MARADT — ${m.problem}`
+          : `[booking] kivezetett sablon: ${m.slug ?? m.tenantId} (${m.fromTemplate ?? "HTML-másolat"}) → ${m.n}. terv (${m.to})`,
+      );
+    }
+  } catch (err) {
+    console.error("[booking] kivezetett sablonú oldalak átállítása elszállt:", err);
   }
 
   console.log(`[booking] kész ${Math.round((Date.now() - started) / 1000)}s alatt`);
