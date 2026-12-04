@@ -137,3 +137,12 @@ A rés: a kiküldési sorban álló „Margitka Faház” újraküldés-sora (`m
 ### Kétszer annyi webes keresés körönként (12-03 este)
 
 Élesen mérve (12-03 19:50, csak olvasva): 332 jóváhagyott, nem igazolt cím (HU 279, HR 53) már átesett a lapnézésen, de még nem kapott webes keresést. A körönkénti 4 keresés miatt 08:00 óta csak 85 keresés ment le, és ez fogja vissza a jóváhagyó lapot (az áteresztés mérése szerint 156 sort). **Döntés (koordinátor):** a `CONTACT_EVIDENCE_SEARCHES` alapértéke a kódban 8 lett; az env továbbra is felülírhatja, kézi `.env`-írás nincs. Ára: a felderítéssel közös Brave-keret gyorsabban fogy. Ha elfogy, a böngészős keresés veszi át (ADR-0463).
+
+### Hivatali és település-domainen lévő cím csak forráshoz kötött bizonyítékkal (12-04)
+
+A minőségi kolléga jelezte a tulaj lapjáról: a „Sóstó Apartman” (Székesfehérvár) címe `sosto@szekesfehervar.hu`, vagyis a város domainje, valószínűleg a városi Sóstó-terület postafiókja. A bizonyítéka `named_web` volt a város saját turisztikai oldaláról (`turizmus.szekesfehervar.hu/sosto`), és a „sosto” névegyezés engedte át. **Szabály (koordinátor, a 12-02-i hivatali szabály kiterjesztése; `publicBodyDomainOf` / `publicDomainOf`):**
+- Állami (`*.gov`, gov.hu …), önkormányzati (lexikon `publicBodyMailDomainRegex`), hivatali levelezőszerveren (ph.pecs.hu) vagy egy település saját domainjén lévő címet csak a szállás saját oldala, portál-lapja vagy térképes adatlapja (`own_site`, `portal`, `maps`) igazolhat.
+- Nem igazolhatja névegyezés (`named_site`, `named_mailbox`, `named_web`), a domain (`own_domain`), és egy közintézmény saját oldala sem.
+- Webes keresés nem megy rá, és bizonyíték nélkül azonnal visszamegy az utánpótlásnak.
+- A bizonyítékán `contraRule` bélyeg van, a három kapu (lap, küldés, második terv) csak a bélyeges forrás-bizonyítékot hiszi el. A régi bizonyítékot a futtató az első körben újraítéli, és visszavonja, ha nem áll meg.
+- Mérve élesen, csak olvasva (12-04, fd1f53cd + a szabály): a tulaj lapja 149 → 148 (csak a Sóstó esik le); a sorban álló 64 sorból egy sem kerül tartásba. Élesen további 4 lead tárol ilyen bizonyítékot: Regöly, Tiszasüly, Termál Kemping (`udulohazak@szentes.hu`) és Horváth tanya (`horvath.anita@mezotur.hu`). Egyik sincs a lapon; a futtató újraítéli őket.

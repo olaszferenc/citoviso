@@ -127,6 +127,24 @@ export function settlementOfDomain(domain: string): string | null {
   return settlementByKey(cc, k)?.name ?? null;
 }
 
+/**
+ * What kind of public body owns this mail domain — a state's (*.gov, gov.hu …), a municipality's
+ * (lexicon `publicBodyMailDomainRegex`), an office's mail server (ph.pecs.hu) or a settlement's own
+ * domain (szekesfehervar.hu) — as a short Hungarian locative („… domainjén”), or null. Unlike publicBodyMailboxReason it
+ * does not look at the local part: a lodging-named mailbox on such a domain (sosto@szekesfehervar.hu,
+ * kulcsoshaz@morahalom.hu) is still on the body's domain, and its name proves nothing (contactEvidence.ts,
+ * publicDomainHold — coordinator 2026-12-04).
+ */
+export function publicBodyDomainOf(domain: string | null | undefined): string | null {
+  const d = (domain ?? "").trim().toLowerCase().replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "");
+  if (!d.includes(".")) return null;
+  if (GOV_DOMAIN_RE.test(d) || compiled().domain.some((re) => re.test(d))) return "állami vagy önkormányzati domainen";
+  if (officeSubdomainLabel(d)) return "hivatali levelezőszerveren";
+  const town = settlementOfDomain(d);
+  if (town) return `${town} település saját domainjén`;
+  return null;
+}
+
 /** Does the local part name a lodging — a lodging word, or a distinctive word of the lead's name? */
 function namesLodging(localPart: string, leadName: string | null | undefined, domainKey: string): boolean {
   const lp = placeKey(localPart);

@@ -29,6 +29,7 @@
 import { foldWord, lexList, allCountryLexicons } from "../countryLexicon.js";
 import { FREEMAIL, freemailRe } from "./contactLedger.js";
 import { foreignMailboxReason } from "./foreignMailbox.js";
+import { publicBodyDomainOf } from "./publicBodyMailbox.js";
 import { isBotWallUrl, isPortalHost, isPortalMailDomain, ownSiteSightingIsForeign } from "./qualify.js";
 import { haversineKm, placeKey, settlementByKey } from "./settlementGazetteer.js";
 import type { ContactCandidate } from "./types.js";
@@ -59,6 +60,27 @@ export interface ContactEvidence {
  * a page or profile that names the address's OTHER lodging is that lodging's, never this lead's.
  */
 export const CONTRA_RULE = 2;
+
+/**
+ * PUBLIC-BODY DOMAIN (coordinator 2026-12-04, the quality colleague's report: „Sóstó Apartman”, Székesfehérvár ←
+ * sosto@szekesfehervar.hu, verified named_web off the town's own tourism page turizmus.szekesfehervar.hu/sosto —
+ * the town's mailbox for its Sóstó area; the name match let it through). An address on a state's, a municipality's,
+ * an office's or a settlement's own domain (publicBodyDomainOf) is proven ONLY by a source that ties it to the
+ * lodging: its own site or its portal page shows it, or its own OSM object / Maps card carries it — never by a
+ * name match (named_site, named_mailbox, named_web), never by the domain (own_domain), and never by a page on a
+ * public body's own site. Its evidence carries contraRule (CONTRA_RULE); the gates believe no other.
+ * Returns the domain's label (Hungarian), or null.
+ */
+export function publicDomainOf(email: string | null | undefined): string | null {
+  const e = normEmail(email);
+  const i = e.lastIndexOf("@");
+  return i > 0 ? publicBodyDomainOf(e.slice(i + 1)) : null;
+}
+
+/** Is this page on a public body's own site (a town's, an office's, a state's)? */
+function onPublicSite(url: string | null | undefined): boolean {
+  return !!url && !!publicBodyDomainOf(hostOf(url));
+}
 
 /** Does this text name the other lodging a contradicting address carries (its foreign token)? */
 function namesForeign(text: string | null | undefined, foreign: string): boolean {
@@ -349,13 +371,16 @@ export function storedEvidence(lead: EvidenceLead, now: Date): ContactEvidence |
   if (lead.sourceKind && OWN_SOURCE_OBJECTS.has(lead.sourceKind) && normEmail(lead.sourceEmail) === e) {
     return { email: e, kind: "maps", at };
   }
-  if (ownSite && !FREEMAIL.test(`@${domain}`) && siteOf(domain) === ownSite && namesTheLodging(label, lead.name, lead.city) && hasLodgingWord(label)) {
+  const pub = publicDomainOf(e);
+  if (!pub && ownSite && !FREEMAIL.test(`@${domain}`) && siteOf(domain) === ownSite && namesTheLodging(label, lead.name, lead.city) && hasLodgingWord(label)) {
     return { email: e, kind: "own_domain", url: own!, at };
   }
   for (const c of lead.contacts ?? []) {
     if (c.kind !== "email" || normEmail(c.value) !== e || !c.accepted) continue;
     // Read off a bot-protection page: never evidence (isBotWallUrl).
     if (isBotWallUrl(c.sourceUrl) || isBotWallUrl(c.source) || ownSiteSightingIsForeign(c)) continue;
+    // A public-body address: only a sighting on a page that is not a public body's own site (publicDomainOf).
+    if (pub && c.source !== "places" && (!c.sourceUrl || onPublicSite(c.sourceUrl))) continue;
     if (c.source === "places") return { email: e, kind: "maps", at };
     // A ledger sighting on the "own site" counts by itself only for an address carrying the lodging's
     // name: the stored website can be a stranger's (chevrolet@molnar.hu was ledgered own_site for
@@ -367,6 +392,7 @@ export function storedEvidence(lead: EvidenceLead, now: Date): ContactEvidence |
   const foreign = contradictingMailbox(e, lead);
   for (const p of lead.portalProfiles ?? []) {
     if (foreign && namesForeign(p.title, foreign)) continue;
+    if (pub && onPublicSite(p.url)) continue;
     if (normEmail(p.email) === e && profileIsSameLodging(p, lead) && !townNotLodgingMailbox(e, lead)) return { email: e, kind: "portal", ...(p.url ? { url: p.url } : {}), at };
   }
   return null;
@@ -541,6 +567,17 @@ export function contradictionHold(
     | null
     | undefined,
 ): string | null {
+  const pub = publicDomainOf(email);
+  if (pub) {
+    // Every kind judged by the current rule (CONTRA_RULE): an older named_web / own_domain / town-page evidence is not believed.
+    const ok =
+      !!evidence &&
+      normEmail(evidence.email) === normEmail(email) &&
+      ["own_site", "portal", "maps"].includes(evidence.kind ?? "") &&
+      Number(evidence.contraRule ?? 1) >= CONTRA_RULE;
+    if (ok) return null;
+    return `a(z) ${normEmail(email)} ${pub} van: csak a szállás saját oldala, portál-lapja vagy térképes adatlapja igazolhatja — másik címet keresünk`;
+  }
   const foreign = contradictingMailbox(email, lead);
   if (!foreign) return null;
   // A third party's page (portal) counts only when judged by the current contradiction rule (CONTRA_RULE).
@@ -714,7 +751,8 @@ export async function findContactEvidence(
 ): Promise<ContactEvidence | null> {
   const ev = await findEvidence(lead, fetchPage, search, now);
   // A contradicting address's evidence carries the rule it was judged by (the gates believe only the current one).
-  return ev && contradictingMailbox(ev.email, lead) ? { ...ev, contraRule: CONTRA_RULE } : ev;
+  // So does a public-body domain's (publicDomainOf).
+  return ev && (contradictingMailbox(ev.email, lead) || publicDomainOf(ev.email)) ? { ...ev, contraRule: CONTRA_RULE } : ev;
 }
 
 async function findEvidence(
@@ -732,9 +770,12 @@ async function findEvidence(
   // it to THIS lead: its own site showing it, its own portal page, its own OSM object / Maps card (stored above) —
   // never on a name match (named_site, named_mailbox, named_web).
   const contra = contradictingMailbox(e, lead);
+  // An address on a public body's domain likewise (publicDomainOf): no name match, no domain match, no page of a
+  // public body's own site.
+  const pub = publicDomainOf(e);
 
   // ① the own website: home + contact pages.
-  const own = ownWebsite(lead.website);
+  const own = pub && onPublicSite(lead.website) ? null : ownWebsite(lead.website);
   if (own) {
     let base: URL | null = null;
     try {
@@ -753,22 +794,22 @@ async function findEvidence(
     if (home && base && (townNamed || (lodgingNamed && hasLodgingWord(homeText)))) {
       if (emailsOnPage(home).includes(e)) return { email: e, kind: "own_site", url: base.href, at };
       const domain = e.slice(e.lastIndexOf("@") + 1);
-      if (!FREEMAIL.test(`@${domain}`) && siteOf(domain) === siteOf(base.hostname.replace(/^www\./, ""))) {
+      if (!pub && !FREEMAIL.test(`@${domain}`) && siteOf(domain) === siteOf(base.hostname.replace(/^www\./, ""))) {
         return { email: e, kind: "own_domain", url: base.href, at };
       }
       for (const link of contactLinks(home, base)) {
         const page = await fetchPage(link);
-        if (page && emailsOnPage(page).includes(e)) return { email: e, kind: "own_site", url: link, at };
+        if (page && !(pub && onPublicSite(link)) && emailsOnPage(page).includes(e)) return { email: e, kind: "own_site", url: link, at };
       }
       // ③ on the own site: the address carries the lodging's name and the site names the lodging AND
       //    its town (the address itself is shown as an image or behind a form there).
-      if (!contra && lodgingNamed && townNamed && mailboxNamesLodging(e, lead)) return { email: e, kind: "named_site", url: base.href, at };
+      if (!contra && !pub && lodgingNamed && townNamed && mailboxNamesLodging(e, lead)) return { email: e, kind: "named_site", url: base.href, at };
     }
     // ① SAME DOMAIN (coordinator 2026-12-02 night: „a domain gyökér-egyezése is legyen bizonyíték”):
     //    the address is on the own website's domain. A page with real text vouches when it speaks of
     //    the lead's town or of lodging (a car dealer's molnar.hu does neither); a page that does not
     //    load, or is a script shell, leaves it to the domain's name — it must name the lodging.
-    if (base) {
+    if (base && !pub) {
       const domain = e.slice(e.lastIndexOf("@") + 1);
       if (!FREEMAIL.test(`@${domain}`) && siteOf(domain) === siteOf(base.hostname.replace(/^www\./, ""))) {
         const thin = !home || homeText.trim().length < THIN_PAGE_CHARS;
@@ -789,7 +830,7 @@ async function findEvidence(
     const domain = e.slice(e.lastIndexOf("@") + 1);
     const mailSite = siteOf(domain);
     const ownKey = own ? siteOf(hostOf(own)) : "";
-    if (!FREEMAIL.test(`@${domain}`) && !freemailRe(lead.country).test(`@${domain}`) && mailSite !== ownKey && domainNamesLodging(domain, lead, false, true)) {
+    if (!pub && !FREEMAIL.test(`@${domain}`) && !freemailRe(lead.country).test(`@${domain}`) && mailSite !== ownKey && domainNamesLodging(domain, lead, false, true)) {
       for (const url of [`https://${mailSite}/`, `https://www.${mailSite}/`, `http://${mailSite}/`]) {
         if (!ownWebsite(url)) break;
         const page = await fetchPage(url);
@@ -810,13 +851,14 @@ async function findEvidence(
   for (const p of lead.portalProfiles ?? []) {
     if (!p.url || seen.has(p.url) || !profileIsSameLodging(p, lead)) continue;
     if (contra && namesForeign(p.title, contra)) continue;
+    if (pub && onPublicSite(p.url)) continue;
     seen.add(p.url);
     const page = await fetchPage(p.url);
     if (page && contra && namesForeign(pageText(page), contra)) continue;
     if (page && emailsOnPage(page).includes(e)) return { email: e, kind: "portal", url: p.url, at };
   }
   for (const l of (lead.listings ?? []).slice(0, 6)) {
-    if (seen.has(l.url)) continue;
+    if (seen.has(l.url) || (pub && onPublicSite(l.url))) continue;
     seen.add(l.url);
     const page = await fetchPage(l.url);
     if (!page || !emailsOnPage(page).includes(e)) continue;
@@ -828,12 +870,13 @@ async function findEvidence(
 
   // ④ the address carries the lodging's name on a free provider's or the lodging-named domain (no search
   //    spent on it).
-  const namedBox = contra ? null : namedMailboxEvidence(lead, at);
+  const namedBox = contra || pub ? null : namedMailboxEvidence(lead, at);
   if (namedBox) return namedBox;
 
   // ③ the open web: a page showing the address that names the lodging and its town. An address that
   //    carries the lodging's name needs only the town on that page.
-  if (search) {
+  // A public-body address: the open web is no source of its own (a town's page shows the town's mailboxes).
+  if (search && !pub) {
     const named = !contra && mailboxNamesLodging(e, lead);
     const results = await search(`"${e}"`, (lead.country ?? "hu").toLowerCase());
     for (const r of results.slice(0, 5)) {

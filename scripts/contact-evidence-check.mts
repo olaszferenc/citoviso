@@ -51,6 +51,7 @@ import {
   CONTRA_RULE,
   contradictingMailbox,
   contradictionHold,
+  publicDomainOf,
   type EvidenceLead,
   type Fetcher,
   type Searcher,
@@ -341,6 +342,36 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   if (contactHoldDecision({ ...base, status: "held", note: "JÓVÁHAGYÁSRA VÁR (egylépéses átnéző: MEHET)", email: "margitkafahaz@gmail.com", evidence: { email: "margitkafahaz@gmail.com", kind: "named_mailbox" }, triedEmail: null })) fails.push("nem kontakt-tartott sort is a sorba enged");
 }
 
+// 4i. An address on a public body's domain — a state's, a municipality's, an office's mail server, a settlement's
+//     own domain — is proven only by its own site, its portal page or its Maps card, never by a name match and never
+//     by a page of a public body's own site (coordinator 2026-12-04: „Sóstó Apartman”, Székesfehérvár ←
+//     sosto@szekesfehervar.hu, named_web off turizmus.szekesfehervar.hu/sosto — the town's mailbox).
+{
+  for (const e of ["sosto@szekesfehervar.hu", "kulcsoshaz@morahalom.hu", "info@dubrovnik.hr", "titkarsag@ph.pecs.hu", "szallas@valami.gov.hu"]) {
+    if (!publicDomainOf(e)) fails.push(`hivatali / település-domain nem ismerszik fel: ${e}`);
+  }
+  for (const e of ["sostoapartman@gmail.com", "info@sostoapartman.hu", "recepcio@centralvendeghaz.hu", "info@hotelszekesfehervar.hu"]) {
+    if (publicDomainOf(e)) fails.push(`nem hivatali domain hivatalinak számít: ${e} (${publicDomainOf(e)})`);
+  }
+  const sosto = { name: "Sóstó Apartman", city: "Székesfehérvár", country: "HU", lat: null, lng: null, website: null, email: "sosto@szekesfehervar.hu" } as unknown as EvidenceLead;
+  const town = "https://turizmus.szekesfehervar.hu/sosto";
+  const viaTown = await findContactEvidence(sosto, pages({ [town]: "Sóstó Apartman Székesfehérvár szállás sosto@szekesfehervar.hu" }), async () => [{ title: "Sóstó", link: town, snippet: "" }], now);
+  if (viaTown) fails.push(`a település saját oldala / névegyezés igazolta a hivatali-domain címet (${viaTown.kind})`);
+  const viaListing = await findContactEvidence({ ...sosto, listings: [{ url: town }] } as unknown as EvidenceLead, pages({ [town]: "Sóstó Apartman Székesfehérvár sosto@szekesfehervar.hu" }), null, now);
+  if (viaListing) fails.push("a település saját oldalán álló listázás igazolta a hivatali-domain címet");
+  const own = "https://sostoapartman.hu/";
+  const viaOwn = await findContactEvidence({ ...sosto, website: own } as EvidenceLead, pages({ [own]: "Sóstó Apartman Székesfehérvár apartman kiadó sosto@szekesfehervar.hu" }), null, now);
+  if (viaOwn?.kind !== "own_site" || viaOwn.contraRule !== CONTRA_RULE) fails.push("a szállás saját honlapja nem igazolja a hivatali-domain címet, vagy nincs rajta a szabály-változat");
+  //   · the gates: no evidence, a name match, an older own_site, or own_domain → held; current source-tied → passes.
+  for (const ev of [null, { email: sosto.email, kind: "named_web" }, { email: sosto.email, kind: "named_mailbox", contraRule: CONTRA_RULE }, { email: sosto.email, kind: "own_domain", contraRule: CONTRA_RULE }, { email: sosto.email, kind: "own_site" }]) {
+    if (!contradictionHold(sosto.email, sosto, ev)) fails.push(`a kapu átengedi a hivatali-domain címet ezzel: ${JSON.stringify(ev)}`);
+  }
+  for (const kind of ["own_site", "portal", "maps"]) {
+    if (contradictionHold(sosto.email, sosto, { email: sosto.email, kind, contraRule: CONTRA_RULE })) fails.push(`a kapu a mostani szabállyal talált ${kind} bizonyítékot sem hiszi el`);
+  }
+  if (contradictionHold("info@sostoapartman.hu", sosto, { email: "info@sostoapartman.hu", kind: "own_domain" })) fails.push("a saját domainű cím is tartva");
+}
+
 // 4b. Not looked at = not held.
 if (contactUnproven({ email: "a@gmail.com", evidenceEmail: null, triedEmail: null })) fails.push("a még nem nézett lead kiesik a lapról (12-02: így lett 0 a lap)");
 if (contactUnproven({ email: "uj@gmail.com", evidenceEmail: null, triedEmail: "regi@gmail.com" })) fails.push("a megváltozott, még nem nézett cím kiesik a lapról");
@@ -382,6 +413,8 @@ for (const [file, re] of [
   ["scripts/contact-evidence-run.mts", /or \$\{staleContra\('w'\)\}/],
   ["scripts/contact-evidence-run.mts", /or d\.status = 'queued'/],
   ["scripts/contact-evidence-run.mts", /const d = contactHoldDecision\(/],
+  ["scripts/contact-evidence-run.mts", /\.filter\(\(r\) => publicDomainOf\(r\.email\)\)/],
+  ["scripts/contact-evidence-run.mts", /or \$\{isStalePublic\('w'\)\}/],
   ["src/console/approvalQueue.ts", /contraRule: r\.evidence_contra/],
   ["src/outreach/autoDispatch.ts", /contraRule: l\.ev_contra/],
   ["src/outreach/sharedContactGate.ts", /contraRule: self\.evidence_contra/],
