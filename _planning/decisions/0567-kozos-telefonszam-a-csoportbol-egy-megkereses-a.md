@@ -1,4 +1,4 @@
-## ADR-XXXX — Közös telefonszám: a csoportból egy megkeresés, a többi „TARTVA iker”
+## ADR-0567 — Közös telefonszám: a csoportból egy megkeresés, a többi „TARTVA iker”
 
 **Dátum:** 2026-12-04 · **Döntött:** a koordinátor (`cit96bd8170`) · **Mérés és kód:** áteresztés (`cit2fe66e73`) · **Épít rá:** a 10-09-es „egy gazda több szállása: a go-sor megy, a többi tartva” szabály, a 11-29-es közös e-mail-cím szabály (pickTwinKeeper), „elutasító soha többé” (10-26)
 

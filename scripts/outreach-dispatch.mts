@@ -146,7 +146,7 @@ async function main(): Promise<void> {
         const ah = await releaseAttachHolds();
         if (ah.released) console.log(`második terv újracsatolható, vissza a sorba: ${JSON.stringify(ah)}`);
       }
-      // ADR-XXXX (coordinator 12-04): a row held on its shared phone is judged again under the „csoportból egy” rule.
+      // ADR-0567 (coordinator 12-04): a row held on its shared phone is judged again under the „csoportból egy” rule.
       {
         const { releaseSharedPhoneHolds } = await import("../src/outreach/autoDispatch.js");
         const sp = await releaseSharedPhoneHolds();

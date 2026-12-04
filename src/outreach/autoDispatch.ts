@@ -1100,13 +1100,13 @@ export async function resendDecisionExclusion(leadId: string): Promise<string | 
   return null;
 }
 
-/** The send's shared-PHONE holds (sharedPhoneHold): the old all-members hold (before ADR-XXXX) and the group's twins. */
+/** The send's shared-PHONE holds (sharedPhoneHold): the old all-members hold (before ADR-0567) and the group's twins. */
 export const SHARED_PHONE_HOLD_LIKES = ["e-mail sem ment: ez a telefonszám (%) egy másik szálláshoz is tartozik%", "e-mail sem ment: TARTVA iker: ez a telefonszám%", "e-mail sem ment: TARTVA: ezen a telefonszámon%"] as const;
 /** The note of an owner-approved row put back on the send queue by releaseSharedPhoneHolds. */
 export const SHARED_PHONE_REQUEUE_NOTE = "tulaj jóváhagyta (jóváhagyó lap) — újra a sorba: a közös telefonszám csoportjából ő kapja az egy megkeresést";
 
 /**
- * ADR-XXXX (coordinator 12-04, „csoportból egy” on a shared phone): a row the send held on its shared phone is judged again
+ * ADR-0567 (coordinator 12-04, „csoportból egy” on a shared phone): a row the send held on its shared phone is judged again
  * (at most `limit` a run — each judgement reads the stock): when the gate now lets it through (it is the group's one
  * outreach), an owner-approved plan goes back on the send queue, any other back to the chain (the owner's page); when it
  * is still held, its note is brought up to the current reason. 12-04: 14 owner-approved rows stood on shared numbers
