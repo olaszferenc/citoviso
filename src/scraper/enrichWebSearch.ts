@@ -8,9 +8,9 @@ import {
 } from "./enrichPresence.js";
 import { leadCountryConfig, type CountryConfig } from "../country.js";
 import { addressesIn, mailtoAddress } from "../email/leadEmails.js";
-import { lexList } from "../countryLexicon.js";
+import { allCountryLexicons, lexList } from "../countryLexicon.js";
 import { phoneTextRegexIn, splitPhonesIn, type PhoneRules } from "../text/phoneCountry.js";
-import { FOREIGN_DOMAIN_REASON, freemailRe, mergeContacts } from "./contactLedger.js";
+import { FOREIGN_DOMAIN_REASON, FREEMAIL, freemailRe, mergeContacts } from "./contactLedger.js";
 import { matcherWords } from "./genericWords.js";
 import { classifyWebsite, isPortalMailDomain } from "./qualify.js";
 import { publicBodyMailboxReason } from "./publicBodyMailbox.js";
@@ -72,9 +72,33 @@ const HASH_LOCAL_RE = /^[0-9a-f]{16,}@/i;
 const PLACEHOLDER_EMAIL_RE =
   /@(domain|domainem|example|sajatdomain|yourdomain|yourmail|yourcompany|yoursite|mydomain|mymail|valami|mysite)\.|@email\.com$|^(your[a-z0-9._-]*|email|e-mail|name|yourname|user|username|firstname|lastname|ime|sajat|nev|az|xy|pelda|example)@/i;
 
-/** A theme's or form's template address (PLACEHOLDER_EMAIL_RE): never a lodging's contact, never its evidence. */
+// A FORM's placeholder local part, any domain (coordinator 2026-12-04: „Apartman Berki”, Hévíz ←
+// azonemailcime@gmail.com — „az Ön e-mail címe”). Per country in the lexicon (`placeholderMailLocalParts`);
+// the English ones here. Compared with separators and trailing digits removed; a word of 8+ letters also
+// as an unambiguous prefix (youremailaddress@), a shorter one only whole and only at a free provider —
+// mail.kovacs@ stays a person, mail@<own domain> the lodging's.
+const EN_PLACEHOLDER_LOCALS = ["youremail", "yourname", "name", "email", "mail", "example", "test"];
+const PREFIX_MIN = 8;
+let placeholderLocals: string[] | null = null;
+function placeholderLocalWords(): string[] {
+  if (placeholderLocals) return placeholderLocals;
+  const words = new Set(EN_PLACEHOLDER_LOCALS);
+  for (const l of allCountryLexicons()) for (const w of lexList(l.iso2, "placeholderMailLocalParts")) words.add(w.toLowerCase());
+  placeholderLocals = [...words].map((w) => w.replace(/[._-]+/g, "")).filter(Boolean);
+  return placeholderLocals;
+}
+
+/** A theme's or form's template address (PLACEHOLDER_EMAIL_RE, placeholderMailLocalParts): never a lodging's contact, never its evidence. */
 export function isPlaceholderMailbox(email: string | null | undefined): boolean {
-  return PLACEHOLDER_EMAIL_RE.test((email ?? "").trim());
+  const e = (email ?? "").trim().toLowerCase();
+  if (PLACEHOLDER_EMAIL_RE.test(e)) return true;
+  const at = e.lastIndexOf("@");
+  if (at <= 0) return false;
+  const local = e.slice(0, at).replace(/[._-]+/g, "").replace(/[0-9]+$/, "");
+  // A short generic word (mail@, test@, minta@) is a placeholder only at a free provider: on a lodging's own
+  // domain mail@ is its real mailbox (measured on prod 12-04: 19 of 19 such, e.g. mail@helesfavendeghaz.hu).
+  const free = FREEMAIL.test(e.slice(at));
+  return placeholderLocalWords().some((w) => (w.length >= PREFIX_MIN ? local.startsWith(w) : free && local === w));
 }
 
 // ROLE MAILBOXES that no lodging answers (2026-11-29, measured on prod): the abuse desk of a
@@ -111,7 +135,7 @@ export function isNeverLodgingMailbox(email: string): boolean {
     CUT_LOCAL_RE.test(email) ||
     NEVER_LODGING_EMAIL_RE.test(email) ||
     HASH_LOCAL_RE.test(email) ||
-    PLACEHOLDER_EMAIL_RE.test(email) ||
+    isPlaceholderMailbox(email) ||
     ROLE_EMAIL_RE.test(email)
   );
 }

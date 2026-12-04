@@ -166,3 +166,17 @@ Mérve élesen, csak olvasva (12-04):
 - A tulaj lapja 164 → 162: csak a két jelzett lead esik le. A sorban álló 64 sorból egy sem kerül tartásba.
 - Ilyen bizonyítékot élesen még egy lead tárol, és nincs a lapon: Aggteleki Szalamandra Vendégház (`szalamandra.haz@anpi.hu`, named_web). Ez valószínűleg a nemzeti park saját vendégháza; a szabály szerint forrás kell hozzá.
 - Vak minta mind a 19 914 élesi lead-címen. Az új sablon-minta 11 címre illik (pl. `info@yoursite.com`, `john.smith@yourmail.com`, `name@email.com`), köztük a vitatható `yourapartment1@gmail.com` és `vas@email.com` is. A közintézményi minta 32 címre illik, ebből 1 hamis találat maradt (`budapestmuseumcentral.com`, szállás-szó nélküli szállodanév); ennek is csak forrás kell.
+
+### Űrlap-helyőrző helyi rész, országonként (12-04)
+
+Az „Apartman Berki” (Hévíz) címe `azonemailcime@gmail.com` volt („az Ön e-mail címe”): egy űrlap helyőrzője. A 68f269bd sablon-szabálya főleg a domaint nézte. **Szabály (koordinátor):**
+- Az űrlap-helyőrző helyi rész országonként a lexikon `placeholderMailLocalParts` kulcsában van.
+  - HU: azonemailcime, onemailcime, sajatemail, emailcim(e), valaki, pelda, minta.
+  - HR: vasemail, vasa.email, primjer, email.adresa.
+  - Angol, a kódban: youremail, yourname, name, email, mail, example, test.
+- Az összevetés elválasztók és záró számok nélkül történik.
+- A legalább 8 betűs szó egyértelmű előtagként is számít (youremailaddress@).
+- A rövidebb szó csak teljes egyezésként számít, és csak ingyenes szolgáltatónál. A mail.kovacs@ így személy marad, a mail@<saját domain> pedig a szálláé.
+- A vak mintán (16 975 egyedi élesi cím) ez a feltétel kellett: nélküle 19 valódi `mail@<szállás-domain>` cím esett volna bele.
+
+Mérve élesen, csak olvasva: a szabály 2 új címet talál. Az egyik az `azonemailcime@gmail.com` (Berki, a lapon: lekerül). A másik a `minta@gmail.com`, ennek nincs kiküldési sora. A sorban álló sorokból egyet sem tart vissza.

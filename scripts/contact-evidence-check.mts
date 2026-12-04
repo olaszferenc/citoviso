@@ -385,11 +385,11 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
 // 4j. A theme's template address is never a contact and never evidence, even off the own site (coordinator
 //     2026-12-04: „Little Sea House”, Tkon ← contact@yourmail.com).
 {
-  for (const e of ["contact@yourmail.com", "info@yourdomain.hu", "your.email@gmail.com", "name@mail.com", "email@email.com", "user@domain.com", "ime@mydomain.hr"]) {
+  for (const e of ["contact@yourmail.com", "info@yourdomain.hu", "your.email@gmail.com", "name@mail.com", "email@email.com", "user@domain.com", "ime@mydomain.hr", "azonemailcime@gmail.com", "onemailcime@freemail.hu", "vasa.email@net.hr", "primjer@gmail.com", "youremailaddress@x.hr", "mail@gmail.com", "minta1@gmail.com"]) {
     if (!placeholderMailbox(e)) fails.push(`sablon-helyőrző cím nem ismerszik fel: ${e}`);
     if (!foreignMailboxReason(e)) fails.push(`sablon-helyőrző cím kontaktnak számít: ${e}`);
   }
-  for (const e of ["apartmanibuco@email.t-com.hr", "littleseahouse@gmail.com", "info@littleseahouse.hr", "younes@gmail.com", "emailhaz@gmail.com", "x@example.invalid"]) {
+  for (const e of ["mail.kovacs@gmail.com", "mail@helesfavendeghaz.hu", "mintavendeghaz@gmail.com", "nameday@gmail.com", "apartmanibuco@email.t-com.hr", "littleseahouse@gmail.com", "info@littleseahouse.hr", "younes@gmail.com", "emailhaz@gmail.com", "x@example.invalid"]) {
     if (placeholderMailbox(e)) fails.push(`valódi cím sablonnak számít: ${e}`);
   }
   const lsh = { name: "Little Sea House", city: "Tkon", country: "HR", lat: null, lng: null, email: "contact@yourmail.com", website: "https://littleseahouse.com/" } as unknown as EvidenceLead;

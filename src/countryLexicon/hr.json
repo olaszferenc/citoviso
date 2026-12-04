@@ -181,6 +181,7 @@
   "publicBodyMailLocalRegex": "^(opcina|grad|gradonacelni(k|ca)|nacelni(k|ca)|procelni(k|ca)|pisarnica|gradska[._-]?uprava)$|^opcina[._-]",
   "publicBodyMailDomainRegex": "(^|\\.)gov\\.hr$|(^|\\.)opcina[a-z0-9-]*\\.hr$|(^|\\.)grad-[a-z0-9-]+\\.hr$|gradska-uprava|(^|\\.)mup\\.hr$",
   "institutionMailDomainRegex": "(^|\\.)np-[a-z0-9-]+\\.hr$|nacionalni-park|parkprirode|park-prirode|muzej|museum|(^|\\.)edu(\\.[a-z]{2})?$|(^|\\.)skole\\.hr$|(^|\\.)carnet\\.hr$|(^|\\.)uni(zg|st|ri|os|du|pu|zd)\\.hr$|sveuciliste|fakultet|osnovna-skola|srednja-skola|os-[a-z0-9-]+\\.hr$|gimnazija|vrtic|biskupija|nadbiskupija|zupa-sv|(^|\\.)hbk\\.hr$|(^|\\.)ika\\.hr$",
+  "placeholderMailLocalParts": ["vasemail", "vasaemail", "vasa.email", "primjer", "email.adresa", "emailadresa", "vasaadresa"],
   "publicBodyMailAbbrevs": ["opcina", "opc", "grad", "ured", "uprava", "nacelnik", "pisarnica", "gradskauprava"],
   "landscapeWords": ["jadran", "dalmacija", "istra", "kvarner", "zagorje", "slavonija", "riviera", "makarska riviera"],
   "commonPlaceWords": ["marina", "gorica", "borje", "slavica", "bojana", "stipan", "davor", "karla", "luka", "polje", "draga", "uvala", "plaza", "more", "sunce"],
