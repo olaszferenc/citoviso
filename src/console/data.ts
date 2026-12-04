@@ -25,6 +25,7 @@ import {
 import { homeLegalPack, type LegalPack } from "../legalPack.js";
 import { circleToBbox } from "../scraper/regions.js";
 import { reapStaleScrapeRuns } from "../scraper/persist.js";
+import type { ContactCandidate } from "../scraper/types.js";
 import { photoUrlKey } from "../generator/heroPick.js";
 import { getHeroPin } from "../generator/heroOverride.js";
 import {
@@ -946,6 +947,55 @@ export interface LeadEdits {
    *  ég alatt"). Flows into generation as a SOURCED description (§B.17: the
    *  source is the owner's own published words). */
   readonly ownerIntro?: string;
+  /** Where the PRIMARY e-mail of `emails` was read (the colleague chain: the lodging's Facebook page or own
+   *  site). Saved as an accepted sighting in the contact ledger, so the evidence gate sees a source-tied
+   *  sighting instead of a bare form edit. Ignored when it does not pass `emailSightingProblem`. */
+  readonly emailSighting?: { readonly source: string; readonly sourceUrl: string };
+}
+
+/** The sources a form edit may ledger, each with the host its page must be on (null = any web page:
+ *  the evidence gate re-checks an own-site sighting against the lead's website itself). */
+const FORM_SIGHTING_SOURCES: Record<string, RegExp | null> = {
+  facebook: /(^|\.)facebook\.com$/i,
+  own_site: null,
+};
+
+/** Why a form-supplied sighting is not ledgered, or null when it is. */
+export function emailSightingProblem(s: { readonly source: string; readonly sourceUrl: string }): string | null {
+  if (!Object.hasOwn(FORM_SIGHTING_SOURCES, s.source)) return `ismeretlen forrás: ${s.source}`;
+  let u: URL;
+  try {
+    u = new URL(s.sourceUrl);
+  } catch {
+    return "a forrás-URL nem URL";
+  }
+  if (!/^https?:$/.test(u.protocol)) return "a forrás-URL nem webcím";
+  const host = FORM_SIGHTING_SOURCES[s.source];
+  if (host && !host.test(u.hostname)) return `a ${s.source} forrás-URL nem ${s.source}-oldal`;
+  return null;
+}
+
+/**
+ * The ledger with the form's sighting of `email` in it. The ledger keeps the FIRST source of a value
+ * (mergeContacts), but a value first seen in a web snippet or refused there and now read on the lodging's
+ * own Facebook page / site must carry that page: it is what the evidence gate ties the address to. So an
+ * existing row of the value from any other source takes the form's source and page (its firstSeen stays);
+ * a row already from a form source is left as it is.
+ */
+export function withFormSighting(
+  contacts: readonly ContactCandidate[] | undefined,
+  email: string,
+  s: { readonly source: string; readonly sourceUrl: string },
+  now: Date,
+): ContactCandidate[] {
+  const same = (c: ContactCandidate) => c.kind === "email" && c.value.trim().toLowerCase() === email.trim().toLowerCase();
+  const list = [...(contacts ?? [])];
+  const i = list.findIndex(same);
+  const row: ContactCandidate = { kind: "email", value: email, source: s.source, sourceUrl: s.sourceUrl, accepted: true };
+  if (i < 0) return [...list, { ...row, firstSeen: now.toISOString().slice(0, 10) }];
+  if (Object.hasOwn(FORM_SIGHTING_SOURCES, list[i]!.source) && list[i]!.accepted) return list;
+  list[i] = { ...row, ...(list[i]!.firstSeen ? { firstSeen: list[i]!.firstSeen } : {}) };
+  return list;
 }
 
 /**
@@ -997,7 +1047,7 @@ export async function saveLeadEdits(
 
   // Apply each provided field: a non-empty value sets it, an empty string clears it, and an
   // omitted field is left untouched (partial edits are fine).
-  const apply = (key: Exclude<keyof LeadEdits, "emails">) => {
+  const apply = (key: Exclude<keyof LeadEdits, "emails" | "emailSighting">) => {
     const v = edits[key];
     if (v === undefined) return;
     const t = v.trim();
@@ -1017,6 +1067,10 @@ export async function saveLeadEdits(
     else delete raw.email;
     if (rest.length) raw.otherEmails = rest;
     else delete raw.otherEmails;
+    // The page the primary was read on → an accepted ledger sighting (the gate's source-tied evidence).
+    if (primary && edits.emailSighting && !emailSightingProblem(edits.emailSighting)) {
+      raw.contacts = withFormSighting(raw.contacts as readonly ContactCandidate[] | undefined, primary, edits.emailSighting, now);
+    }
   }
   // ISO-2 is what the sources write and what the facet filter groups on.
   if (verdict.country) raw.country = verdict.country;
