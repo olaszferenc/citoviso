@@ -2135,7 +2135,9 @@
       f.className = "cit-rd__ph";
       var bg = document.createElement("div");
       bg.className = "cit-rd__phbg";
-      bg.style.backgroundImage = 'url("' + String(p.src).replace(/["\\]/g, "\\$&") + '")';
+      // ⛔ No `$` replacement patterns anywhere in this file: the server splices it into the
+      // page with String.replace, which expands `$&` — measured 2026-12-04, it broke the page.
+      bg.style.backgroundImage = 'url("' + String(p.src).replace(/["\\]/g, function (c) { return "\\" + c; }) + '")';
       var im = document.createElement("img");
       im.className = "cit-rd__img";
       im.src = p.src; im.alt = p.alt || "";

@@ -738,7 +738,7 @@ export async function injectConfigurator(
     jsonForScript(manifest) +
     `</script>\n`;
   const block = manifestTag + (await phoneScriptForArtifact(artifactId)) + (await testChargeScriptForArtifact(artifactId)) + (await configuratorBlock());
-  if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, `${block}</body>`);
+  if (/<\/body>/i.test(html)) return html.replace(/<\/body>/i, () => `${block}</body>`);
   return html + "\n" + block; // no </body> — append as a safe fallback
 }
 

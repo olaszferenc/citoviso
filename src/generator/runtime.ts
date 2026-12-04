@@ -128,8 +128,8 @@ const HEAD_GUARDS =
   `</style></noscript>`;
 
 function injectHeadGuards(html: string): string {
-  if (/<head[^>]*>/i.test(html)) return html.replace(/(<head[^>]*>)/i, `$1${HEAD_GUARDS}`);
-  if (/<html[^>]*>/i.test(html)) return html.replace(/(<html[^>]*>)/i, `$1${HEAD_GUARDS}`);
+  if (/<head[^>]*>/i.test(html)) return html.replace(/(<head[^>]*>)/i, (m) => m + HEAD_GUARDS);
+  if (/<html[^>]*>/i.test(html)) return html.replace(/(<html[^>]*>)/i, (m) => m + HEAD_GUARDS);
   return HEAD_GUARDS + html;
 }
 
@@ -246,6 +246,8 @@ export async function injectRuntime(
       : "";
   const credit = phase === "live" || config.mockCitovisoCredit ? `${creditStrip(lang)}\n` : "";
   const tail = `${credit}${i18n}${block}`;
-  if (/<\/body>/i.test(out)) return out.replace(/<\/body>/i, `${tail}</body>`);
+  // ⛔ A FUNCTION, never a string: the tail is the runtime JS, and a string replacement expands
+  // `$&` / `$'` inside it (2026-12-04: a `"\\$&"` in cit-runtime.js broke every live page).
+  if (/<\/body>/i.test(out)) return out.replace(/<\/body>/i, () => `${tail}</body>`);
   return out + "\n" + tail; // no </body> — append as a safe fallback
 }
