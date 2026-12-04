@@ -180,6 +180,8 @@ check("stock-build: minden új tájképet megmér", /await markBarrenLandscapes\
     }
     check("tárfelvétel: a könyvtár minden tájképe tájkép a bíró szerint", refused.length === 0, refused.join(" · "));
   }
+  // the depth-motion smear (12-04): the library build measures every opening landscape with media/depthSmear.photoSmearWhy
+  check("tárfelvétel: a mozgás-elmosódást mérő szabály a buildben", /await photoSmearWhy\(buf\)/.test(readFileSync("scripts/stock-build.mts", "utf8")));
   // a townscape binds to its settlement (12-04): the Tagore promenade opens Balatonfüred's pages only
   {
     const { baseHeroInReach, stockLibrary } = await import("../src/engine/stock.js");

@@ -28,6 +28,7 @@ import sharp from "sharp";
 
 import { dHashFromBuffer } from "../src/generator/photoHash.js";
 import { RETIRED_KINDS } from "../src/engine/stock.js";
+import { photoSmearWhy } from "../src/media/depthSmear.js";
 import { historicWorkWhy, markBarrenLandscapes, nearestSettlement, notLandscapeWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
 
 const ROOT = path.resolve(process.cwd(), "public/assets/stock");
@@ -500,7 +501,17 @@ for (let i = 0; i < entries.length; i++) {
   const e = entries[i]! as StockManifestEntry & { town?: string; heroBarren?: string };
   if (!e.category.startsWith("landscape-")) continue;
   const { town: _t, ...rest } = e;
-  const mass = await townscapeMass(readFileSync(path.join(ROOT, e.file)));
+  const buf = readFileSync(path.join(ROOT, e.file));
+  // the depth motion smears it (12-04, owner: landscape-balaton-15227988 „a depth-mozgásban nagyon elmosódik”; the measure is
+  // media/depthSmear.ts, the hero shader's CPU copy): such a picture never opens a page
+  if (!rest.heroBarren) {
+    const smear = await photoSmearWhy(buf);
+    if (smear) {
+      rest.heroBarren = smear;
+      console.log(`≈ ${e.file}: ${smear}`); // i18n-exempt: operator log
+    }
+  }
+  const mass = await townscapeMass(buf);
   if (mass == null || mass < TOWNSCAPE_MIN) {
     entries[i] = rest as StockManifestEntry;
     continue;
