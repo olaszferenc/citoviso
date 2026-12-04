@@ -75,13 +75,87 @@ export function repeatPairs(fields: Record<string, unknown>, proper: readonly st
   return pairs;
 }
 
+/**
+ * THE LAST ROUND'S WAY OUT (12-04, measured on prod: the writer gave up on 16–24 leads a day after three rounds of
+ * „ismétlődő szöveg” — 33 re-planned offers waited for a main plan for days). A line that repeats an earlier one and is
+ * EXPENDABLE leaves the words — the most expendable first: an eyebrow, a section title, the tagline, a highlight, an
+ * intro sentence (never the intro's only one); the H1 (hero.lead) never. Repeats until no pair is left or a pair has
+ * no expendable line (then the remaining pairs come back and the writer fails as before). The render gate judges the page.
+ */
+const EXPENDABLE: Record<string, number> = {
+  "features.eyebrow": 1,
+  "gallery.eyebrow": 1,
+  "hero.eyebrow": 2,
+  "features.title": 3,
+  "gallery.title": 3,
+  tagline: 4,
+  highlights: 5,
+  intro: 6,
+};
+
+function sentencesOf(v: string): string[] {
+  return v.split(/(?<=[.!?])\s+/).filter((s) => s.trim());
+}
+
+/** How expendable a line is (lower = drop first), or undefined when it must stay. */
+function rankOf(fields: Record<string, unknown>, key: string): number | undefined {
+  const base = key.split(" (")[0]!.split("[")[0]!;
+  const r = EXPENDABLE[base];
+  if (r === undefined) return undefined;
+  if (base === "intro" && sentencesOf(String(fields.intro ?? "")).length < 2) return undefined;
+  return r;
+}
+
+function withoutLine(fields: Record<string, unknown>, key: string): Record<string, unknown> {
+  const out = { ...fields };
+  const base = key.split(" (")[0]!.split("[")[0]!;
+  const n = Number(/\((\d+)\. mondat\)|\[(\d+)\]/.exec(key)?.slice(1).find(Boolean) ?? 0);
+  if ((base === "intro" || base === "tagline") && n > 0) {
+    const s = sentencesOf(String(out[base] ?? ""));
+    s.splice(n - 1, 1);
+    if (s.length) out[base] = s.join(" ");
+    else delete out[base];
+  } else if (base === "highlights" && n > 0 && Array.isArray(out.highlights)) {
+    out.highlights = (out.highlights as unknown[]).filter((_, i) => i !== n - 1);
+  } else {
+    delete out[base];
+  }
+  return out;
+}
+
+export function resolveRepeats(
+  fields: Record<string, unknown>,
+  proper: readonly string[],
+): { fields: Record<string, unknown>; dropped: string[]; repeats: ReturnType<typeof repeatPairs> } {
+  let cur = { ...fields };
+  const dropped: string[] = [];
+  for (let round = 0; round < 12; round++) {
+    const pairs = repeatPairs(cur, proper);
+    if (!pairs.length) return { fields: cur, dropped, repeats: [] };
+    let pick: { key: string; rank: number } | undefined;
+    for (const p of pairs) {
+      for (const key of [p.b, p.a]) {
+        const rank = rankOf(cur, key);
+        if (rank !== undefined && (!pick || rank < pick.rank)) pick = { key, rank };
+      }
+      if (pick) break;
+    }
+    if (!pick) return { fields: cur, dropped, repeats: pairs };
+    dropped.push(pick.key);
+    cur = withoutLine(cur, pick.key);
+  }
+  return { fields: cur, dropped, repeats: repeatPairs(cur, proper) };
+}
+
 const isMain = process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop()!);
 if (isMain) {
   let raw = "";
   for await (const c of process.stdin) raw += c;
   try {
     const j = JSON.parse(raw) as { fields?: Record<string, unknown>; proper?: string[] };
-    process.stdout.write(`${JSON.stringify({ repeats: repeatPairs(j.fields ?? {}, j.proper ?? []) })}\n`);
+    // --resolve: the writer's last round — the expendable repeating lines leave (resolveRepeats)
+    const out = process.argv.includes("--resolve") ? resolveRepeats(j.fields ?? {}, j.proper ?? []) : { repeats: repeatPairs(j.fields ?? {}, j.proper ?? []) };
+    process.stdout.write(`${JSON.stringify(out)}\n`);
   } catch (e) {
     process.stderr.write(`hibás bemenet: ${(e as Error).message}\n`); // i18n-exempt: operator log
     process.exit(2);
