@@ -290,3 +290,31 @@ Mérve az élesen tárolt 1194 bizonyítékon (csak olvasva):
 - Ha a cím rajta van, és az oldal a szállást és a települést is nevezi, igazol (`portal`, a lead saját honlapjánál `own_site`).
 - Az olvashatatlan oldal nem ad bizonyítékot: ilyen az FB bejelentkezési fala és a 403.
 - A korábbi „FB-oldal = `own_site`” szabály kivezetve. Élesen 0 ilyen tárolt bizonyíték és 0 ilyen ledger-sor volt, visszavonni nincs mit.
+
+### Utca- és településnév nem név, más tevékenységű cím csak forrással (2026-12-05, CONTRA_RULE 4 kiterjesztése)
+
+**Eset (a tulaj lapján, a minőségi kolléga jelezte):** a „Zárda utcai Apartman” (Kaposvár, Zárda u. 17) leadhez a `zardadental@gmail.com` cím tartozott, `named_mailbox` bizonyítékkal. Ez egy Zárda utcai fogászat címe, és forrás nincs rá.
+
+**Szabály (koordinátor):**
+- **(a) Utca- és településnév:** a szállás nevében álló utca- és településnév nem megkülönböztető szó (`placeNameWords`). Ide tartozik:
+  - a magyar utcaszó (utca, út, tér, köz, sor, ragozva is: utcai, útja, téri) előtti egy-két szó;
+  - a horvát utcaszó (ulica, cesta, trg, obala…) utáni egy-két szó;
+  - maga az utcaszó;
+  - a település mellékneve (Kaposvári, Egri).
+  
+  Az ilyen szóval egyező postafióknév vagy domain nem lehet `named_mailbox` vagy `named_site` bizonyíték. A kapu a régi, csak ilyen szóval egyező `named_mailbox` bizonyítékot azonnal tartja. A futtató a `NAMED_MAILBOX_RULE` 5. változatával minden régi névegyezéses bizonyítékot újraítél.
+- **(b) Más tevékenységre utaló cím:** ha a postafióknévben vagy a domainben más tevékenység szava áll (`tradeMailboxWord`), a cím csak forráshoz kötött bizonyítékkal mehet (`own_site`, `own_domain`, `portal`, `maps`).
+  - A szavak: a lexikonok `tradeMailboxWords` listája (HU, HR), plusz angol alap: dental, fogaszat, szerviz, ugyved, ingatlan, bt, kft, doo, ltd…
+  - A rövid szó csak önálló szóként számít, a magánhangzó nélküli cégforma (bt, kft) a cím végén is.
+  - A lead saját nevében álló szó nem számít.
+
+**Mérés élesen, csak olvasva (prod 14f98674 + a változás):**
+- **A lapon és a sorban:** 957 sor. 7 kerül újonnan tartásba, ebből csak 2-nek volt bizonyítéka, a többinek már eddig sem.
+  - A 2 bizonyítékos: Zárda utcai Apartman ← `zardadental@`, és Szinva Apartman ← `szinvahouseinvestkft@`.
+  - Elengedett sor nincs.
+- **Vak minta, (b):** a 20 502 címes leadből 200 akad fenn, 30-as véletlen mintát néztem meg.
+  - Kb. 25 más cég, ügynökség vagy ingatlankezelő: gold-agro szerviz@, katona-féle produkciós kft, fitness.travel, butterflyservices, ingatlan@ stb.
+  - 5 a szállás saját nevét viselő cégcím (`csaladipanziokft@`, `apartmancentrumkft@`, `hunyadivendeghaz@unikornkft.hu`, `perle.vin11kft@`, `aqua@aquakft.hu`). Ezek mostantól csak forrással mennek.
+- **Vak minta, (a):** 283 leadnek van utca- vagy településnév a nevében, 30-as mintát néztem meg.
+  - Elkapott idegen cím: `szervezes@katonaszinhaz.hu` a „Katona József utcai Panzió”-nál (egy színház), és `zardadental@`.
+  - 6 saját kinézetű cím elveszti a pusztán névből jövő igazolást: tomordivendeghaz.hu, baracsicsarda.hu, galambokironkhaz.hu, kunszentmiklosipanzio.hu, murmann.hu, debreteiharangszo@. Ezek közül 5 saját domain, ezeket a honlap olvasása még igazolhatja.

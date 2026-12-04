@@ -43,6 +43,8 @@ import {
   isStreetName,
   namesTheLodging,
   NAMED_MAILBOX_RULE,
+  placeNameWords,
+  tradeMailboxWord,
   foreignTypeWithStranger,
   isPlaceWord,
   hasContactEvidence,
@@ -561,6 +563,34 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   if (!/emailSource: form\.get\("emailSource"\)/.test(readFileSync(`${ROOT}src/console/serv` + `er.ts`, "utf8"))) fails.push("a konzol mentése nem veszi át a forrás-URL-t");
   const srch = readFileSync(`${ROOT}scripts/contact-search-run.mts`, "utf8");
   if (!/or l\.raw \? 'emailCuratedAt'\)/.test(srch) || !/Number\(!!b\.raw\.emailCuratedAt\) - Number\(!!a\.raw\.emailCuratedAt\)/.test(srch)) fails.push("a bizonyíték-keresés nem veszi előre a kurátori címeket");
+}
+
+// 4o. A street's / the town's word is no mark, another trade's address goes by a source only (coordinator 2026-12-05:
+//     „Zárda utcai Apartman”, Kaposvár ← zardadental@gmail.com, a Zárda utca dental surgery's).
+{
+  const at = now.toISOString();
+  const z = { name: "Zárda utcai Apartman", city: "Kaposvár", country: "HU", lat: null, lng: null, email: "zardadental@gmail.com", website: null } as unknown as EvidenceLead;
+  if (namedMailboxEvidence(z, at)) fails.push("(a/b) a zardadental@ névegyezésből igazolt");
+  if (namedMailboxEvidence({ ...z, email: "zardaapartman@gmail.com" } as EvidenceLead, at)) fails.push("(a) az utcanév egymagában igazol (zardaapartman@)");
+  if (!contradictionHold(z.email, z, { email: z.email, kind: "named_mailbox" })) fails.push("(a/b) a kapu átengedi a régi névegyezéses zardadental@-ot");
+  if (!contradictionHold(z.email, z, { email: z.email, kind: "named_web" })) fails.push("(b) a más tevékenységű cím névegyezéses webes találattal átmegy");
+  if (contradictionHold(z.email, z, { email: z.email, kind: "portal" })) fails.push("(b) a portál-lapon álló más tevékenységű cím is tartva");
+  if (!contradictionHold("zardaapartman@gmail.com", z, { email: "zardaapartman@gmail.com", kind: "named_mailbox" })) fails.push("(a) a kapu átengedi az utcanévvel egyező régi bizonyítékot");
+  const kv = { name: "Kaposvári Vendégház", city: "Kaposvár", country: "HU", lat: null, lng: null, email: "kaposvari@gmail.com", website: null } as unknown as EvidenceLead;
+  if (namedMailboxEvidence(kv, at)) fails.push("(a) a település mellékneve egymagában igazol (kaposvari@)");
+  if (!placeNameWords("Egri Csillag Apartman", "Eger").has("egri") || placeNameWords("Egri Csillag Apartman", "Eger").has("csillag")) fails.push("(a) a település melléknevét (egri) nem ismeri fel, vagy a szállás nevét is elveszi");
+  if (placeNameWords("Szőlős Vendégház Zamárdi", "Zamárdi").size) fails.push("(a) a -i végű település (Zamárdi) nevéből hamis melléknevet képez");
+  if (!placeNameWords("Apartmani Ulica Matije Gupca", "Split").has("matije")) fails.push("(a) a horvát utcanevet nem ismeri fel");
+  // The lodging's own name stays a mark: a distinctive word beside the street's is still enough.
+  if (namedMailboxEvidence({ ...z, name: "Pimpó Apartman Zárda utca", email: "pimpoapartman@gmail.com" } as EvidenceLead, at)?.kind !== "named_mailbox") fails.push("(a) a szállás saját neve elveszett az utcanév mellett");
+  for (const [e, w] of [["kovacsbt@gmail.com", "bt"], ["info@kissandraskft.hu", "kft"], ["info@autoszervizkaposvar.hu", "autoszerviz"], ["drkiss.fogaszat@gmail.com", "fogaszat"], ["stomatolog.ana@gmail.com", "stomatolog"]] as const) {
+    if (tradeMailboxWord(e, { name: "Napsugár Vendégház" }) !== w) fails.push(`(b) a más tevékenységű címet nem ismeri fel: ${e}`);
+  }
+  for (const e of ["abtour@gmail.com", "salona.apartmani@gmail.com", "lawn@gmail.com", "ev.kiss@gmail.com", "napsugarvendeghaz@gmail.com"]) {
+    if (tradeMailboxWord(e, { name: "Napsugár Vendégház" })) fails.push(`(b) ártatlan címet más tevékenységűnek lát: ${e}`);
+  }
+  if (tradeMailboxWord("info@dentalapartman.hu", { name: "Dental Apartman" })) fails.push("(b) a szállás saját nevében álló szó is tiltott");
+  if (NAMED_MAILBOX_RULE < 5) fails.push("a névviselő szabály változata nem lépett (a régi bizonyítékot a futtató nem ítéli újra)");
 }
 
 // 4b. Not looked at = not held.

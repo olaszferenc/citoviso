@@ -122,9 +122,12 @@ function namesForeign(text: string | null | undefined, foreign: string): boolean
  * 3 = (coordinator 2026-12-02 evening: 175 of 252 waiting leads were held, the owner had nothing to approve)
  *     ONE distinctive word of the name is enough too — not an everyday word, not a lodging/room-type word,
  *     4 letters or more, not a bare given name (lexicon `givenNames` + `chainKontaktGivenNames`).
+ * 4 = (2026-12-04) a known place's name alone and a foreign lodging-type word beside a stranger's are not enough;
+ * 5 = (coordinator 2026-12-05) a street's or the town's word of the name (placeNameWords: „Zárda utcai”, „Kaposvári”)
+ *     is no mark, and an address of another trade (tradeMailboxWord: dental, szerviz, kft …) never goes by its name.
  * A lead held by an older version (raw.contactEvidenceTried.rule) is looked at again by the runner as well.
  */
-export const NAMED_MAILBOX_RULE = 4;
+export const NAMED_MAILBOX_RULE = 5;
 /**
  * 4 = (coordinator 2026-12-04, „Palermo Kert Vendégház” ← aliceroompalermo@) another language's lodging-type word
  * beside a stranger's word never proves (foreignTypeWithStranger), and a known place's name (isPlaceWord) is no
@@ -259,18 +262,66 @@ export function isStreetName(name: string): boolean {
   return words.some((w) => streetCache!.has(w)) && !words.some((w) => types.has(w));
 }
 
+let streetFormCache: { before: Set<string>; after: Set<string> } | null = null;
+/**
+ * The words of a lodging's name that are a STREET's or its TOWN's name, not the lodging's mark (coordinator
+ * 2026-12-05, CONTRA_RULE 4 extended — the owner's page: „Zárda utcai Apartman”, Kaposvár ← zardadental@gmail.com, a
+ * Zárda utca dental surgery's): the word(s) before a Hungarian street word („Zárda utcai”, „Kossuth Lajos utca”), after
+ * a Croatian one („Ulica Matije Gupca”), and the town's adjective („Kaposvári”, „Egri”). Such a word is anyone's on
+ * that street / in that town: a mailbox or a domain carrying it names nobody in particular. Pure.
+ */
+export function placeNameWords(name: string, city?: string | null): Set<string> {
+  if (!streetFormCache) {
+    const before = new Set<string>();
+    const after = new Set<string>();
+    for (const l of allCountryLexicons()) {
+      for (const w of lexList(l.iso2, "chainKontaktStreetStopWords")) {
+        const k = placeKey(w);
+        if (!k) continue;
+        // Hungarian: the name precedes the street word, which takes suffixes (utcai, útja, téri); others: it follows.
+        if (l.iso2.toUpperCase() === "HU") for (const f of [k, `${k}i`, `${k}ja`, `${k}jai`]) before.add(f);
+        else after.add(k);
+      }
+    }
+    streetFormCache = { before, after };
+  }
+  const bare = name.split(/\s+[-–—|]\s+/)[0] ?? name;
+  const words = foldWord(bare).split(/[^a-z0-9]+/).map(placeKey).filter(Boolean);
+  const types = nameTypeWordSet();
+  const out = new Set<string>();
+  words.forEach((w, i) => {
+    // The street word itself („utcai”) is no mark either.
+    if (streetFormCache!.before.has(w) || streetFormCache!.after.has(w)) out.add(w);
+    if (streetFormCache!.before.has(w)) {
+      for (let j = i - 1; j >= Math.max(0, i - 2) && !types.has(words[j]!); j--) out.add(words[j]!);
+    }
+    if (streetFormCache!.after.has(w)) {
+      for (let j = i + 1; j <= Math.min(words.length - 1, i + 2) && !types.has(words[j]!); j++) out.add(words[j]!);
+    }
+  });
+  const c = city ? placeKey(city) : "";
+  if (c.length >= 3) {
+    // The town's adjective: kaposvar → kaposvari, eger → egri (the stem's last vowel dropped), pecs → pecsi. A town
+    // ending in -i is its own adjective (Zamárdi): the town's name is already no mark (w !== cityKey).
+    const stems = new Set([c, c.replace(/[aeiou](?=[^aeiou]+$)/, "")]);
+    for (const w of words) if (w.endsWith("i") && stems.has(w.slice(0, -1))) out.add(w);
+  }
+  return out;
+}
+
 /** The words that identify THIS lodging: its name's words, minus lodging words, everyday name words and its own town. */
 export function distinctiveNameWords(name: string, city?: string | null): string[] {
   if (isStreetName(name)) return [];
   const cityKey = city ? placeKey(city) : "";
   const lodging = nameTypeWordSet();
   const common = commonNameWordSet();
+  const place = placeNameWords(name, city);
   return [
     ...new Set(
       foldWord(name)
         .split(/[^a-z0-9]+/)
         .map(placeKey)
-        .filter((w) => w.length >= 4 && !lodging.has(w) && !isTypeCompound(w, lodging) && !common.has(w) && w !== cityKey && !/^[0-9]+$/.test(w)),
+        .filter((w) => w.length >= 4 && !lodging.has(w) && !isTypeCompound(w, lodging) && !common.has(w) && w !== cityKey && !place.has(w) && !/^[0-9]+$/.test(w)),
     ),
   ];
 }
@@ -313,18 +364,19 @@ export function namesTheLodging(text: string, name: string, city?: string | null
   const bare = name.split(/\s+[-–—|]\s+/)[0] ?? name;
   const cityKey = city ? placeKey(city) : "";
   const lodging = nameTypeWordSet();
+  const place = placeNameWords(name, city);
   const everyday = [
     ...new Set(
       foldWord(bare)
         .split(/[^a-z0-9]+/)
         .map(placeKey)
-        .filter((w) => w.length >= 4 && !lodging.has(w) && !isTypeCompound(w, lodging) && w !== cityKey && !/^[0-9]+$/.test(w)),
+        .filter((w) => w.length >= 4 && !lodging.has(w) && !isTypeCompound(w, lodging) && w !== cityKey && !place.has(w) && !/^[0-9]+$/.test(w)),
     ),
   ];
   // A name of lodging-type words only („Kastélyszálló”, „Vendégház”) names no lodging, whole or in part.
   if (!everyday.length) return false;
   const joined = placeKey(bare);
-  if (joined.length >= 6 && t.includes(joined)) return true;
+  if (joined.length >= 6 && t.includes(joined) && !place.size) return true;
   if (!everyday.every(has)) return false;
   return everyday.length >= 2 || namesTheTown(text, city);
 }
@@ -340,12 +392,13 @@ export function nameWordsIn(text: string, name: string, city?: string | null): n
   const t = placeKey(text);
   const cityKey = city ? placeKey(city) : "";
   const bare = name.split(/\s+[-–—|]\s+/)[0] ?? name;
+  const place = placeNameWords(name, city);
   const words = [
     ...new Set(
       foldWord(bare)
         .split(/[^a-z0-9]+/)
         .map(placeKey)
-        .filter((w) => w.length >= 3 && w !== cityKey && !/^[0-9]+$/.test(w)),
+        .filter((w) => w.length >= 3 && w !== cityKey && !place.has(w) && !/^[0-9]+$/.test(w)),
     ),
   ];
   return words.filter((w) => t.includes(w) || (w.length >= 6 && w.endsWith("i") && t.includes(w.slice(0, -1)))).length;
@@ -459,10 +512,11 @@ export function domainNamesLodging(
   const types = nameTypeWordSet();
   const common = commonNameWordSet();
   const bare = lead.name.split(/\s+[-–—|]\s+/)[0] ?? lead.name;
+  const place = placeNameWords(lead.name, lead.city);
   const words = foldWord(bare)
     .split(/[^a-z0-9]+/)
     .map(placeKey)
-    .filter((w) => w.length >= 4 && !types.has(w) && !common.has(w) && !cityKey.includes(w) && !/^[0-9]+$/.test(w))
+    .filter((w) => w.length >= 4 && !types.has(w) && !common.has(w) && !cityKey.includes(w) && !place.has(w) && !/^[0-9]+$/.test(w))
     // A settlement's name is no lodging's mark in a domain: cerovacke-spilje.hr is the Cerovac caves' site, not
     // „Sobe-rooms-zimmer Cerovac”'s (prod 2026-12-02 measurement).
     .filter((w) => !isSettlementWord(w, lead.country));
@@ -665,6 +719,42 @@ export function namedDomainOf(
   return domainNamesLodging(domain, lead) ? siteOf(domain) : null;
 }
 
+/** Another trade's words, every language's (the lexicons' `tradeMailboxWords` add their own). */
+const EN_TRADE_WORDS = ["dental", "dent", "clinic", "auto", "autoservice", "garage", "service", "law", "lawyer", "legal", "insurance", "realestate", "realty", "plumber", "electric", "pharma", "pharmacy", "beauty", "fitness", "consulting", "ltd", "llc", "gmbh"];
+
+let tradeCache: string[] | null = null;
+/**
+ * (b) A word of ANOTHER trade in the address — its mailbox name or its domain (dental, fogaszat, auto, szerviz, bt,
+ * kft, ugyved …; coordinator 2026-12-05: zardadental@gmail.com on „Zárda utcai Apartman”): a business's address,
+ * believed only on a source tying it to THIS lodging (SOURCE_TIED_KINDS), never on a name match. A word of the
+ * lead's own name does not count. The word, or null. Pure.
+ */
+export function tradeMailboxWord(email: string | null | undefined, lead: { readonly name: string }): string | null {
+  const e = normEmail(email);
+  const at = e.lastIndexOf("@");
+  if (at <= 0) return null;
+  if (!tradeCache) {
+    const set = new Set<string>(EN_TRADE_WORDS);
+    for (const l of allCountryLexicons()) for (const w of lexList(l.iso2, "tradeMailboxWords")) set.add(placeKey(w));
+    tradeCache = [...set].filter(Boolean).sort((a, b) => b.length - a.length);
+  }
+  const domain = e.slice(at + 1);
+  const label = FREEMAIL.test(`@${domain}`) ? "" : (siteOf(domain).split(".")[0] ?? "");
+  const parts = [e.slice(0, at), label].filter(Boolean);
+  const tokens = parts.flatMap((p) => p.split(/[^a-z0-9]+|[0-9]+/)).filter(Boolean);
+  const joined = parts.map((p) => placeKey(p)).join("|");
+  const nameKey = placeKey(lead.name);
+  for (const w of tradeCache) {
+    if (nameKey.includes(w)) continue;
+    // A short word (auto, doo, law) only as a word of its own; a vowel-less company form (bt, kft, ltd, gmbh) as the
+    // address's ending too (kovacsbt@): „abtour”, „lawn” are not it.
+    const hit =
+      w.length >= 5 ? joined.includes(w) : tokens.includes(w) || (!/[aeiou]/.test(w) && parts.some((p) => placeKey(p).endsWith(w) && placeKey(p).length >= w.length + 3));
+    if (hit) return w;
+  }
+  return null;
+}
+
 /** Evidence kinds that tie an address to THIS lead by a source, not by a name match. */
 const SOURCE_TIED_KINDS: ReadonlySet<string> = new Set(["own_site", "own_domain", "portal", "maps"]);
 
@@ -696,6 +786,16 @@ export function contradictionHold(
       Number(evidence.contraRule ?? 1) >= CONTRA_SINCE;
     if (ok) return null;
     return `a(z) ${normEmail(email)} ${pub} van: csak a szállás saját oldala, portál-lapja vagy térképes adatlapja igazolhatja — másik címet keresünk`;
+  }
+  // (b) another trade's address (tradeMailboxWord): only a source tying it to THIS lodging.
+  const trade = tradeMailboxWord(email, lead);
+  if (trade && !(evidence && normEmail(evidence.email) === normEmail(email) && SOURCE_TIED_KINDS.has(evidence.kind ?? ""))) {
+    return `a(z) ${normEmail(email)} egy más tevékenységű cím („${trade}”): csak a szállás saját oldala, portál-lapja vagy térképes adatlapja igazolhatja — másik címet keresünk`;
+  }
+  // (a) a name-match evidence whose match was only a street's / the town's word (placeNameWords): no longer believed —
+  // the runner judges it again (NAMED_MAILBOX_RULE 5); until then the gate holds it.
+  if (evidence && normEmail(evidence.email) === normEmail(email) && evidence.kind === "named_mailbox" && placeNameWords(lead.name, lead.city).size && !mailboxNamesLodging(normEmail(email), lead)) {
+    return `a(z) ${normEmail(email)} csak egy utca vagy a település nevével egyezik („${lead.name}”), ez nem a szállás neve — másik címet keresünk`;
   }
   const foreign = contradictingMailbox(email, lead);
   if (!foreign) {
@@ -834,6 +934,8 @@ export function namedMailboxEvidence(lead: EvidenceLead, at: string): ContactEvi
   const e = normEmail(lead.email);
   const i = e.lastIndexOf("@");
   if (i <= 0 || !mailboxNamesLodging(e, lead)) return null;
+  // (b) another trade's address (dental, szerviz, kft …): never by its name (tradeMailboxWord).
+  if (tradeMailboxWord(e, lead)) return null;
   // A domain named after the lodging is no evidence by its name (CONTRA_RULE 4: borostyan-panzio.hu is a Debrecen
   // namesake's for the Répáshuta „Borostyán Vendégház”): only a page naming the lead's town ties it (findEvidence).
   if (namedDomainOf(e, lead)) return null;
