@@ -7,6 +7,7 @@
 //
 // CHAIN_SUPPLY=off stops the tick (the unit then does nothing). Own unit (citoviso-chain-supply), low CPU weight:
 // the send tick, the console and the scrapers come first, and the heavy steps skip a firing on a loaded box.
+import { cpus } from "node:os";
 import { sql } from "kysely";
 import { db } from "../src/db/client.js";
 import { chainSupplyEnabled, enqueueReadyWithoutRow, regenerateLeadPlans, regenerateOldQueue, regenerateRow, restoreParallaxQueue, retryFailedPlan, retryFailedQueue } from "../src/generator/chainSupply.js";
@@ -18,6 +19,20 @@ const RETRY_BUDGET_MS = 150_000;
 const REGEN_BUDGET_MS = 300_000;
 /** …while offers that were on the owner's page wait for their new verdict (mockRefresh.pageRejudgePending): one lead. */
 const REGEN_YIELD_BUDGET_MS = 90_000;
+/** Above this CPU busy share (%) the old stock moves one row a firing (coordinator 12-04: „CPU 70% alatt”). */
+const REGEN_CPU_MAX = 70;
+/** Rows regenerated at once while the gate's queue is empty and the box is cool (12-04). */
+const REGEN_PARALLEL = 3;
+
+/** The box's CPU busy share over one second (all cores, /proc/stat via os.cpus). */
+async function cpuBusyPct(): Promise<number> {
+  const snap = () => cpus().reduce((a, c) => { const t = c.times; return { idle: a.idle + t.idle, all: a.all + t.user + t.nice + t.sys + t.idle + t.irq }; }, { idle: 0, all: 0 });
+  const a = snap();
+  await new Promise((r) => setTimeout(r, 1000));
+  const b = snap();
+  const all = b.all - a.all;
+  return all > 0 ? Math.round((100 * (all - (b.idle - a.idle))) / all) : 0;
+}
 /** The lead's own website read into its photo set (src/scraper/ownSitePhotoStep.ts): a dozen sites at most. */
 const OWN_SITE_BUDGET_MS = 90_000;
 /** …and the site the own-site gate found, identity-checked and assessed (foundSiteStep). */
@@ -71,19 +86,24 @@ async function main(): Promise<void> {
       // QUANTITY (11-27 evening): with work queued for the gate (refresh / verdict), the regeneration does not run at all —
       // one lead a firing still cost ~3 min of the 2 vCPU the gate needs; it resumes when the gate has caught up.
       const backlog = await gateWorkBacklog();
-      // ABOVE THE BRAKE, ONE A FIRING (coordinator 12-04): measured on prod the brake never released for 72 h+ (the gate's
-      // queue min 63, median 102 — the 30 was set for the 2-vCPU box; now 8 vCPU and a 3.5× faster gate, 38b2797c) while
-      // 4 069 waiting rows pointed at old plans. Above it the old stock still moves, one lead a firing, in the same order.
-      if (backlog > REGEN_MAX_GATE_BACKLOG) {
-        const g = await regenerateOldQueue(Math.min(REGEN_YIELD_BUDGET_MS, Math.max(0, REGEN_BUDGET_MS - (Date.now() - started))), 1);
-        console.log(`régi mock újragenerálás: fék — a kapu sora ${backlog} (> ${REGEN_MAX_GATE_BACKLOG}), 1 sor: ${JSON.stringify(g)} · ${Math.round((Date.now() - started) / 1000)} s`);
-        return;
-      }
+      // AS MUCH AS THE GATE TAKES (owner doctrine „felesleges várakozás nincs”, coordinator 12-04). Measured on prod 12-04
+      // 01:55: the gate's queue 0, CPU 64 %, yet one row a firing — the brake (30, set for the 2-vCPU box) and the page
+      // yield (164 offers „waiting” for a verdict, none of them in the gate's queue) both cut it to 1. Now:
+      //   · the page yield holds only while those offers' verdicts really queue at the gate (pending AND a queue);
+      //   · above the brake, or with a hot box (CPU ≥ REGEN_CPU_MAX), one row a firing (12-04 morning rule);
+      //   · else as many rows as keep the gate's queue under the brake (each row brings its two plans), REGEN_PARALLEL at once
+      //     while the queue is empty — the box's room (memoryHasRoom) still stops a firing.
+      const busy = await cpuBusyPct();
+      const pageYield = pending > 0 && backlog > 0;
+      const slow = backlog > REGEN_MAX_GATE_BACKLOG || busy >= REGEN_CPU_MAX || pageYield;
+      const limit = slow ? 1 : Math.max(1, Math.floor((REGEN_MAX_GATE_BACKLOG - backlog) / 2));
+      const parallel = !slow && backlog === 0 ? REGEN_PARALLEL : 1;
       const g = await regenerateOldQueue(
-        pending > 0 ? Math.min(REGEN_YIELD_BUDGET_MS, Math.max(0, REGEN_BUDGET_MS - (Date.now() - started))) : Math.max(0, REGEN_BUDGET_MS - (Date.now() - started)),
-        pending > 0 ? 1 : undefined,
+        slow ? Math.min(REGEN_YIELD_BUDGET_MS, Math.max(0, REGEN_BUDGET_MS - (Date.now() - started))) : Math.max(0, REGEN_BUDGET_MS - (Date.now() - started)),
+        limit,
+        parallel,
       );
-      console.log(`régi mock újragenerálás: ${JSON.stringify({ ...g, ...(pending > 0 ? { yield: pending } : {}) })} · ${Math.round((Date.now() - started) / 1000)} s`);
+      console.log(`régi mock újragenerálás: ${JSON.stringify({ ...g, backlog, cpu: busy, limit, parallel, ...(pageYield ? { yield: pending } : {}) })} · ${Math.round((Date.now() - started) / 1000)} s`);
       return;
     }
     case "regen": {

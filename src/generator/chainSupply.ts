@@ -271,7 +271,13 @@ export async function releaseFailedRegenerations(): Promise<number> {
 }
 
 /** ① The timer's step: the oldest-generator waiting rows, a budget at a time — a half-done offer first, then own photos, the town pages last. */
-export async function regenerateOldQueue(budgetMs: number, limit = 20): Promise<{ done: number; failed: number; left: number; released: number }> {
+export async function regenerateOldQueue(
+  budgetMs: number,
+  limit = 20,
+  // how many rows are regenerated at once (12-04, owner „felesleges várakozás nincs”: an idle gate and a cool box take
+  // several; chain-supply.mts sizes it from the gate's queue and the CPU)
+  concurrency = 1,
+): Promise<{ done: number; failed: number; left: number; released: number }> {
   const started = Date.now();
   const released = await releaseFailedRegenerations();
   const base = db
@@ -293,8 +299,7 @@ export async function regenerateOldQueue(budgetMs: number, limit = 20): Promise<
     .execute();
   let done = 0;
   let failed = 0;
-  for (const r of rows) {
-    if (Date.now() - started > budgetMs || !boxHasRoom()) break;
+  const one = async (r: { id: string }): Promise<void> => {
     try {
       const o = await regenerateRow(r.id);
       if (o.ok) done++;
@@ -311,7 +316,15 @@ export async function regenerateOldQueue(budgetMs: number, limit = 20): Promise<
       await db.updateTable("outreach_dispatch").set({ status: "held", note: `${REGEN_FAIL_PREFIX} ${(e as Error).message}`.slice(0, 480) + ` ${regenTriedMark()}` }).where("id", "=", r.id).where("status", "in", ["queued", "held"]).execute();
       console.warn(`  ⚠️ újragenerálás ${r.id.slice(0, 8)}: ${(e as Error).message.slice(0, 200)}`); // i18n-exempt: operator log
     }
-  }
+  };
+  let next = 0;
+  const worker = async (): Promise<void> => {
+    while (next < rows.length) {
+      if (Date.now() - started > budgetMs || !boxHasRoom()) return;
+      await one(rows[next++]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, rows.length || 1)) }, () => worker()));
   const left = await base.select(db.fn.countAll().as("n")).executeTakeFirst();
   return { done, failed, left: Number(left?.n ?? 0), released };
 }

@@ -187,7 +187,13 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
 // QUANTITY (coordinator 11-27 evening): the gate's CPU first
 {
   const cs = read("./chain-supply.mts");
-  check("mennyiség: a frissítés / kapu sora > REGEN_MAX_GATE_BACKLOG fölött a régi mock újragenerálása körönként 1 sor (12-04)", /const backlog = await gateWorkBacklog\(\);[\s\S]{0,600}if \(backlog > REGEN_MAX_GATE_BACKLOG\) \{\s*const g = await regenerateOldQueue\([^\n]*, 1\);/.test(cs) && /export async function gateWorkBacklog/.test(read("../src/generator/mockRefresh.ts")));
+  check("mennyiség (12-04 „felesleges várakozás nincs”): a fék / forró gép / valódi lap-várás alatt 1 sor; üres kapunál és hűvös gépnél a kapu sorát a fék alatt tartó mennyiség, párhuzamosan",
+    /const backlog = await gateWorkBacklog\(\);/.test(cs) && /const pageYield = pending > 0 && backlog > 0;/.test(cs)
+      && /const slow = backlog > REGEN_MAX_GATE_BACKLOG \|\| busy >= REGEN_CPU_MAX \|\| pageYield;/.test(cs)
+      && /const limit = slow \? 1 : Math\.max\(1, Math\.floor\(\(REGEN_MAX_GATE_BACKLOG - backlog\) \/ 2\)\);/.test(cs)
+      && /const parallel = !slow && backlog === 0 \? REGEN_PARALLEL : 1;/.test(cs) && /const REGEN_CPU_MAX = 70;/.test(cs)
+      && /concurrency = 1,[\s\S]{0,4000}Promise\.all\(Array\.from\(\{ length: Math\.max\(1, Math\.min\(concurrency/.test(read("../src/generator/chainSupply.ts"))
+      && /export async function gateWorkBacklog/.test(read("../src/generator/mockRefresh.ts")));
   const g = read("../src/outreach/mockRenderGate.ts");
   check("mennyiség: a mérő-böngésző nem tölti a Google-térképet (mobil + asztali), a térkép-dobozt az iframe megléte dönti el", (g.match(/maps\\\.google\\\.com\|www\\\.google\\\.com\\\/maps/g) ?? []).length >= 2 && /mapBlank = !\(await page\.\$\("\.cit-map-box iframe\[src\]"\)\)/.test(g));
 }
