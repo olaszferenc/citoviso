@@ -140,6 +140,14 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   check("a generátor a közös befejező lépésben futtatja (minden sablon)", /const noted = withUniqueSectionHeadings\(withLongWordBreak\(/.test(read("../src/engine/render.ts")));
   check("a kapu két azonos h2-t ismétlésnek vesz, modultól függetlenül", /két szakasz ugyanazzal a címmel/.test(read("../src/outreach/mockRenderGate.ts")) && /tag: el\.classList\.contains\("t-quote"\) \? "caption" : el\.tagName\.toLowerCase\(\)/.test(read("../src/outreach/mockRenderGate.ts")));
 }
+// ⑤ a page with no opening picture (12-04, áteresztés: 239 rows held as an exhausted gate retry): the unit's library picture
+// when there is one now, once per picture-source fingerprint; else the row waits for a picture (released when a source changes)
+{
+  const cs = read("../src/generator/chainSupply.ts");
+  const step = cs.slice(cs.indexOf("const noPicture ="), cs.indexOf("const noPicture =") + 2200);
+  check("⑤ kép nélküli terv: a tájegység képe újrarenderel, ujjlenyomatonként egyszer", /baseHeroPool\(sdNow/.test(step) && /heroWaitSig !== sig/.test(step) && /refreshMock\(/.test(step));
+  check("⑤ kép nélküli terv tájegységi kép nélkül: nyitóképre vár (nem kimerült bukás), a forrás változása visszaengedi", /note: `\$\{REGEN_NO_HERO_NOTE\} \$\{heroMark\(sig\)\}`/.test(step) && /\.where\("note", "like", `\$\{REGEN_NO_HERO_NOTE\}%`\)/.test(cs));
+}
 // ⑭ no e-mail → no chain (owner 2026-11-20; coordinator 11-27)
 {
   const mr = read("../src/generator/mockRefresh.ts");

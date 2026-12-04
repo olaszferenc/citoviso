@@ -48,7 +48,7 @@ import { townPhotosForMock, type TownPhotosForMock } from "./townHero.js";
 import { townHeroRefusal } from "../media/townCurated.js";
 import { townKey, townName } from "../media/townPhotoSet.js";
 import { renderedHeroUrl } from "../engine/render.js";
-import { stockLibrary } from "../engine/stock.js";
+import { baseHeroPool, leadUnit, stockLibrary } from "../engine/stock.js";
 import { countryConfigSync, countryOfLead } from "../country.js";
 
 /** Who the regenerated plans are signed by (curatorCopy.by → the copy's provenance). */
@@ -526,6 +526,25 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
   const failedKeys = new Set(gate.findings.map((f) => f.url).filter((u): u is string => typeof u === "string" && /^https?:/i.test(u)).map((u) => sizelessPhotoKey(u)));
   const thinsOut = nowPhotos.length >= DEFAULT_MIN_OWN_PHOTOS && nowPhotos.filter((p) => !failedKeys.has(sizelessPhotoKey(p.url))).length < DEFAULT_MIN_OWN_PHOTOS;
   const town = !townTried && (heroFailed || thinsOut) ? await townHeroFor(plan.lead_id) : null;
+  // A PAGE WITH NO OPENING PICTURE AT ALL (12-04, áteresztés: 239 rows held „az automata újrapróba kimerült — nincs
+  // nyitókép-fotó mozgó nyitóképes sablonon”, 237 of them with no own photo and no town picture): no photo step, template
+  // or town way can give it a picture — only its landscape unit's library picture (the base hero). When the unit has one
+  // now (the library grew), the plan is rendered again once per picture-source fingerprint; when it has none, the row waits
+  // for a picture with the regeneration's waiting note (releaseHeroWaits steps it back when a source changes) — never held
+  // as an exhausted failure, never re-rendered every five minutes.
+  const noPicture = nowPhotos.length === 0 && !sdNow?.townPhoto && !town && gate.findings.some((f) => /nincs nyitókép-fotó|szürke sáv/.test(f.detail));
+  if (noPicture) {
+    const sig = await heroSourcesSig(plan.lead_id);
+    const unitPictures = sdNow ? baseHeroPool(sdNow as never).length : 0;
+    if (unitPictures > 0 && (plan.inputs as { heroWaitSig?: string } | null)?.heroWaitSig !== sig) {
+      const inputs = { ...structuredClone((plan.inputs ?? {}) as Record<string, unknown>), heroWaitSig: sig };
+      await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup") });
+      await db.updateTable("outreach_dispatch").set({ status: "held", note: QA_WAIT_NOTE }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
+      return `alap-nyitókép a tájegységből (${unitPictures} kép)`;
+    }
+    await db.updateTable("outreach_dispatch").set({ status: "held", note: `${REGEN_NO_HERO_NOTE} ${heroMark(sig)}` }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
+    return `nyitóképre vár (tájegység: ${(sdNow && leadUnit(sdNow as never)) ?? "ismeretlen"})`;
+  }
   const plan5 = retryPlanFor(gate, {
     planPhoto: own?.step === "photos" ? own.n : 0,
     lead: leadTries,
