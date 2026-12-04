@@ -4845,7 +4845,7 @@ function domainStatusB(d: DomainAdminData, lang: string, now: Date = new Date())
  * domain nélkül) — a hiányzó adat itt KIHAGYÁS, sosem „0".
  */
 /**
- * ADR-XXXX: „Google: »Duna Vibe House Dömsöd« → 2. hely (múlt héten 3.)” — the weekly measured ORGANIC rank of
+ * ADR-0563: „Google: »Duna Vibe House Dömsöd« → 2. hely (múlt héten 3.)” — the weekly measured ORGANIC rank of
  * the own site (a sponsored ad is not a place). Not in the first 10 → said so; no measurement yet → no line.
  */
 function googleRankRow(g: RankLine | null, lang: string): string {
@@ -7278,7 +7278,7 @@ export interface AdminOpts {
   readonly domainView?: DomainViewState;
   /** ADR-0108: a „Forgalom" fül adata (látogatók, megkeresés, forrás-bontás). */
   readonly traffic?: TrafficReport | null;
-  /** ADR-XXXX: the weekly Google rank of the own site for „{name} {town}” (latest + previous). */
+  /** ADR-0563: the weekly Google rank of the own site for „{name} {town}” (latest + previous). */
   readonly googleRank?: RankLine | null;
   /** ADR-0084: a „Dokumentumok" fül adata (számlák + elfogadott nyilatkozatok). */
   readonly documents?: DocumentsAdminData | null;

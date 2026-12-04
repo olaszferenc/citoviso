@@ -2135,7 +2135,7 @@ async function serveAdmin(
     const q = new URL(req.url ?? "/", "http://x").searchParams;
     traffic = await getTrafficReport(session.tenantId, q.get("nap") === "7" ? 7 : 30);
   }
-  // ADR-XXXX: the weekly Google rank line (latest + previous measurement) on the same tab; a failed read = no line.
+  // ADR-0563: the weekly Google rank line (latest + previous measurement) on the same tab; a failed read = no line.
   let googleRank: AdminOpts["googleRank"] = null;
   if (tab === "forgalom" && site?.id) {
     const { rankLineFor } = await import("../visibility/rankCheckRun.js");

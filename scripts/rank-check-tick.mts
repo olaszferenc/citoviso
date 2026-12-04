@@ -1,5 +1,5 @@
 /**
- * GOOGLE-HELYEZÉS HETI MÉRÉSE (tulaj 2026-12-04, ADR-XXXX) — citoviso-rank-check.timer futtatja naponta, de egy
+ * GOOGLE-HELYEZÉS HETI MÉRÉSE (tulaj 2026-12-04, ADR-0563) — citoviso-rank-check.timer futtatja naponta, de egy
  * ügyfél csak akkor kerül sorra, ha a legutóbbi SIKERES mérése 7 napnál régebbi (= heti mérés; a bot-ellenőrzés
  * vagy üres találat miatt kimaradt ügyfelet így a következő nap újrapróbálja).
  *

@@ -146,7 +146,7 @@ export interface ConfiguratorManifest {
    */
   readonly product: { readonly name: string };
   /**
-   * ADR-XXXX: the partners' measured Google rank promise + the dated AI sentence, already translated
+   * ADR-0563: the partners' measured Google rank promise + the dated AI sentence, already translated
    * (experimentCopy.partnerProofSentences — an untranslated sentence is left out). The offer block
    * („a Citoviso ajánlata”) prints it under its head line; absent / "" = nothing printed.
    */
@@ -500,7 +500,7 @@ export interface BillingPrefill {
 /** Build the module manifest the client renders: present (anchored) vs sample.
  *  Async: refreshes the operator-set pricing snapshot so the prospect always sees
  *  the current prices (the owner may have just edited them on /pricing). */
-/** ADR-XXXX: the offer's partner-proof text for the manifest; a failed read prints nothing. */
+/** ADR-0563: the offer's partner-proof text for the manifest; a failed read prints nothing. */
 async function offerProof(lang: string | undefined): Promise<{ proof?: string }> {
   try {
     const text = partnerProofSentences(lang ?? "hu", await cachedPartnerProof());

@@ -1,6 +1,6 @@
 # 2026-12-04 — Google-helyezés heti mérése, automatikus javítás, mért ígéret a levélben (cit9e0f586e)
 
-Brief: `~/rc-briefs/google-helyezes-heti-meres-igeret-20261204.md`, a koordinátor `citbc5ac2c7` két kiegészítésével: AI-mondat, termék neve nélkül. Döntés: ADR-XXXX (`_planning/decisions/XXXX-google-helyezes-heti-meres-es-mert-igeret.md`).
+Brief: `~/rc-briefs/google-helyezes-heti-meres-igeret-20261204.md`, a koordinátor `citbc5ac2c7` két kiegészítésével: AI-mondat, termék neve nélkül. Döntés: ADR-0563 (`_planning/decisions/XXXX-google-helyezes-heti-meres-es-mert-igeret.md`).
 
 ## Elkészült
 - Mérés: `src/visibility/rankCheck.ts` (tiszta szabályok) és `src/visibility/rankCheckRun.ts` (DB, keresés, javítás). Futtató: `scripts/rank-check-tick.mts`, tábla: `site_rank_check` (0178).

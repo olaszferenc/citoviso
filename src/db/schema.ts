@@ -2042,7 +2042,7 @@ export interface SiteGuestContactTable {
   created_at: ColumnType<Date, Date | string | undefined, Date | string>;
 }
 
-/** 0178 (ADR-XXXX): one SUCCESSFUL weekly Google rank measurement of a live paying site for
+/** 0178 (ADR-0563): one SUCCESSFUL weekly Google rank measurement of a live paying site for
  *  „{name} {town}” — the organic rank of the own site (sponsored results are not a place), who stands
  *  ahead, the Search Console average position beside it, and what the fix rule did.
  *  Writer: scripts/rank-check-tick.mts; rules: src/visibility/rankCheck.ts. */

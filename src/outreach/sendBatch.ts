@@ -384,7 +384,7 @@ export async function sendOutreachMail(
       "lead.lng as leadLng",
       sql<string | null>`lead.raw->>'country'`.as("leadCountry"),
       // body_style `kereses` (owner 2026-12-03): the measured Google page of „<name> <town>” (searchProof.ts)
-      // ADR-XXXX: + the big-portal presence keys (bigPortalPresence) — a portal lead's today letter carries the partner proof.
+      // ADR-0563: + the big-portal presence keys (bigPortalPresence) — a portal lead's today letter carries the partner proof.
       sql<Record<string, unknown> | null>`jsonb_build_object('portalSearch', lead.raw->'portalSearch', 'website', lead.raw->'website',
         'websiteStatus', lead.raw->'websiteStatus', 'portalProfiles', lead.raw->'portalProfiles', 'listings', lead.raw->'listings',
         'portalPresence', lead.raw->'portalPresence')`.as("leadSearchRaw"),
@@ -614,7 +614,7 @@ export async function sendOutreachMail(
   // body is RE-COMPOSED from the parts, so the HTML and the gated text stay one, §I).
   const letterOf = (v: LetterVariants): OutreachDraft | null => {
     if (v.bodyStyle === "boxed") {
-      // ADR-XXXX: today's letter to a portal lead gets the partner proof after the billboard paragraph.
+      // ADR-0563: today's letter to a portal lead gets the partner proof after the billboard paragraph.
       const o = ownerLetter(d.input, d.draft, d.lang, d.market.country, p.leadCity, v.search, v.search ? null : portalProof);
       if (!o) return null;
       owner = { layout: o.layout, fromName: o.fromName };

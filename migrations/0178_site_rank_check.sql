@@ -1,4 +1,4 @@
--- 0178 GOOGLE-HELYEZÉS HETI MÉRÉSE (tulaj 2026-12-04, ADR-XXXX): minden élő, fizetős ügyfél saját oldala hányadik
+-- 0178 GOOGLE-HELYEZÉS HETI MÉRÉSE (tulaj 2026-12-04, ADR-0563): minden élő, fizetős ügyfél saját oldala hányadik
 -- ORGANIKUS találat a „{szállásnév} {település}” keresésre a Google-találati oldalon (Startpage = Google-találat;
 -- a szponzorált hirdetés NEM hely), és ki áll előtte. Kiegészítésül a Search Console átlagpozíciója ugyanarra a
 -- keresésre (search_console_query, félrevezető lehet — csak tájékoztató). Egy sor = egy SIKERES mérés: a

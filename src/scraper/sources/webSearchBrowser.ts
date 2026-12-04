@@ -117,7 +117,7 @@ async function startpage(query: string, num: number, searchLang: string): Promis
         rows = await page.evaluate(() =>
           [...document.querySelectorAll(".w-gl .result")].map((r) => ({
             // ".result.h" = Startpage's own auxiliary row (a /clev re-link of an organic result, measured
-            // 2026-12-04) — not a ranked result; the organic reader skips it (rank-check, ADR-XXXX).
+            // 2026-12-04) — not a ranked result; the organic reader skips it (rank-check, ADR-0563).
             aux: r.classList.contains("h"),
             // the title link is sometimes a /clev tracking redirect: take the first real link
             link:
@@ -156,7 +156,7 @@ async function startpage(query: string, num: number, searchLang: string): Promis
 /**
  * Why a browser search came back the way it did. `ok` = a results page with rows; `empty` = a genuine
  * empty results page; `blocked` = a bot check now or the cooldown after one; `error` = timeout/crash;
- * `disabled` = WEB_SEARCH_BROWSER off. Only `ok` is a measurement — the weekly rank check (ADR-XXXX)
+ * `disabled` = WEB_SEARCH_BROWSER off. Only `ok` is a measurement — the weekly rank check (ADR-0563)
  * stores nothing for the other four and retries later.
  */
 export type BrowserSearchStatus = "ok" | "empty" | "blocked" | "error" | "disabled";

@@ -1,4 +1,4 @@
-// GOOGLE-HELYEZÉS HETI MÉRÉSE — the DB + search side (ADR-XXXX). The rules are pure in rankCheck.ts; this
+// GOOGLE-HELYEZÉS HETI MÉRÉSE — the DB + search side (ADR-0563). The rules are pure in rankCheck.ts; this
 // file reads the clients, runs one search per client, stores a SUCCESSFUL measurement and applies the fix rule.
 //
 //   ⛔ One search per client, serialized, with a pause (Startpage asks for a bot check after ~200–250 queries in

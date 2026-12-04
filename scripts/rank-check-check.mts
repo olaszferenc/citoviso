@@ -1,5 +1,5 @@
 /**
- * RANK-CHECK KAPU — a Google-helyezés heti mérése, a javítási szabály és a mért ígéret-mondat (ADR-XXXX,
+ * RANK-CHECK KAPU — a Google-helyezés heti mérése, a javítási szabály és a mért ígéret-mondat (ADR-0563,
  * tulaj 2026-12-04). DB és hálózat nélkül, ~1 s.
  *
  *   npx tsx scripts/rank-check-check.mts               # forrás-bekötés + az önteszt

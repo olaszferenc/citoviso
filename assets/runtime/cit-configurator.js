@@ -7575,7 +7575,7 @@
         '<div class="cit-pend__seam">' + esc(tr("A honlap-terv vége")) + "</div>" +
         '<div class="cit-pend__head"><span class="cit-pend__logo">citoviso<i></i></span><p>' +
         esc(tr("Ez már nem a honlap része — a Citoviso ajánlata.")) + "</p>" +
-        // ADR-XXXX: the partners' measured Google rank (+ the dated AI sentence), translated on the server.
+        // ADR-0563: the partners' measured Google rank (+ the dated AI sentence), translated on the server.
         (CFG.proof ? '<p class="cit-pend__proof">' + esc(CFG.proof) + "</p>" : "") +
         "</div>" +
         (PLANS

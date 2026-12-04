@@ -1,4 +1,4 @@
-## ADR-XXXX — A Google-helyezés heti mérése, automatikus javítása és a mért ígéret a levélben
+## ADR-0563 — A Google-helyezés heti mérése, automatikus javítása és a mért ígéret a levélben
 
 **Dátum:** 2026-12-04 · **Döntött:** a tulaj (a koordinátor `citbc5ac2c7` briefjén és üzenetein át) · **Kód:** `cit9e0f586e` · **Kapcsolódik:** ADR-0556 (C portálos levél, serpPortalAhead), ADR-0415 (Search Console), ADR-0463 (böngészős kereső), CLAUDE.md §2c
 

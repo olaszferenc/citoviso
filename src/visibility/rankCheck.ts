@@ -1,4 +1,4 @@
-// GOOGLE-HELYEZÉS HETI MÉRÉSE — the pure rules (owner 2026-12-04, ADR-XXXX; brief
+// GOOGLE-HELYEZÉS HETI MÉRÉSE — the pure rules (owner 2026-12-04, ADR-0563; brief
 // google-helyezes-heti-meres-igeret-20261204).
 //
 // The owner's frame: a guest picks a lodging on a portal, then types „{name} {town}” into Google to find it

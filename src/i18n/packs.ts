@@ -97,7 +97,7 @@ export function collectFallbacks<V>(fn: () => V): { value: V; fallbacks: string[
 }
 
 /**
- * collectFallbacks WITHOUT reporting to an enclosing measure (ADR-XXXX): for an OPTIONAL sentence the caller
+ * collectFallbacks WITHOUT reporting to an enclosing measure (ADR-0563): for an OPTIONAL sentence the caller
  * leaves out when it is untranslated — its fallback must not mark the whole letter untranslated.
  */
 export function probeFallbacks<V>(fn: () => V): { value: V; fallbacks: string[] } {

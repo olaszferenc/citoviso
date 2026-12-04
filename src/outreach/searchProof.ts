@@ -82,7 +82,7 @@ export async function cachedClientGuests(): Promise<number | null> {
   return cached.n;
 }
 
-// ── ADR-XXXX: the partners' Google rank promise + the dated AI sentence ─────────────────────────────────────
+// ── ADR-0563: the partners' Google rank promise + the dated AI sentence ─────────────────────────────────────
 
 /**
  * THE AI SENTENCE (coordinator citbc5ac2c7, owner 2026-12-04: „MINDENKÉPP, de nem kell dömsöd-re fókuszálni”):

@@ -19,7 +19,7 @@ function attr(s: string): string {
 
 /**
  * A concise meta description from the real copy (tagline preferred, trimmed to ~160 chars).
- * ADR-XXXX (Google rank check): the lodging's name and town must be in it — the guest searches
+ * ADR-0563 (Google rank check): the lodging's name and town must be in it — the guest searches
  * „{name} {town}” — so when the copy lacks either, the title pattern („Name — Town”) leads it.
  * Facts only (no translatable words), never invented.
  */
@@ -32,7 +32,7 @@ export function metaDescription(d: SiteData): string {
   return full.length > 160 ? full.slice(0, 157).trimEnd() + "…" : full;
 }
 
-/** ADR-XXXX: the lodging's place on Google Maps (from its real coordinates) — the page links its map listing. */
+/** ADR-0563: the lodging's place on Google Maps (from its real coordinates) — the page links its map listing. */
 export function mapsLink(d: SiteData): string | undefined {
   return d.geo ? `https://www.google.com/maps/search/?api=1&query=${d.geo.lat},${d.geo.lon}` : undefined;
 }

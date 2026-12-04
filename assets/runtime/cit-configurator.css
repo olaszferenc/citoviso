@@ -4534,7 +4534,7 @@ html.cit-plap .cit-cfg-dock {
 .cit-pend__seam::after { content: ""; flex: 1; height: 0; border-top: 2px dashed rgba(16, 36, 58, 0.22); }
 .cit-pend__head { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; max-width: 1120px; margin: 0 auto; padding: 18px 16px 4px; }
 .cit-pend__head p { font-size: 14px; line-height: 1.4; color: var(--cp-muted); }
-/* ADR-XXXX: the partners' measured Google rank under the head line — its own full-width row */
+/* ADR-0563: the partners' measured Google rank under the head line — its own full-width row */
 .cit-pend__head .cit-pend__proof { flex-basis: 100%; }
 .cit-pend__logo { display: inline-flex; align-items: baseline; font-size: 19px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; color: var(--cp-navy); }
 .cit-pend__logo i { display: inline-block; width: 7px; height: 7px; margin-left: 2px; border-radius: 50%; background: var(--cp-cyan); }

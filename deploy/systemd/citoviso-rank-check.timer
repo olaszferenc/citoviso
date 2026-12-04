@@ -1,5 +1,5 @@
 [Unit]
-Description=Citoviso Google-helyezés mérése naponta (ügyfelenként hetente, ADR-XXXX)
+Description=Citoviso Google-helyezés mérése naponta (ügyfelenként hetente, ADR-0563)
 
 [Timer]
 # Naponta egyszer, éjjel; egy ügyfél csak a legutóbbi sikeres mérése után 7 nappal kerül újra sorra.

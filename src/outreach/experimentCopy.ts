@@ -171,12 +171,12 @@ export interface SearchLetter {
   readonly clientGuests: number | null;
   /** The country's guarantee; null or a 0 = the sentence is left out. */
   readonly guarantee: { readonly months: number; readonly freeMonths: number } | null;
-  /** ADR-XXXX: the partners' measured Google rank + the dated AI sentence (after the Cornell sentence). */
+  /** ADR-0563: the partners' measured Google rank + the dated AI sentence (after the Cornell sentence). */
   readonly proof?: PartnerProof | null;
 }
 
 /**
- * ADR-XXXX — what we may say about OUR PARTNERS' standing (one value for every letter of a batch):
+ * ADR-0563 — what we may say about OUR PARTNERS' standing (one value for every letter of a batch):
  *  - `rank`: the weekly measured Google rank promise (src/visibility/rankCheck.ts promiseLevel) —
  *    "first" = every live paying client is the 1st organic result for „{name} {town}”, "top3" = every one in
  *    the first three, null = the sentence is left out;
@@ -284,7 +284,7 @@ export function ownerLetter(
   city: string | null | undefined,
   /** body_style `kereses`: the measured search paragraph replaces the billboard paragraph (p2). */
   search?: SearchLetter | null,
-  /** ADR-XXXX: today's letter to a PORTAL lead — the partner-proof sentences follow the billboard paragraph. */
+  /** ADR-0563: today's letter to a PORTAL lead — the partner-proof sentences follow the billboard paragraph. */
   proof?: PartnerProof | null,
 ): { draft: OutreachDraft; layout: OwnerLayout; fromName: string; untranslated: readonly string[] } | null {
   const sender = personalSenderName(country);

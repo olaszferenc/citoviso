@@ -213,7 +213,7 @@ export const PURGE_TABLES: readonly { readonly table: string; readonly where: st
   // searches) is the site's own data — gone with the site.
   { table: "site_guest_contact", where: `site_id IN ${SITES}` },
   { table: "search_console_query", where: `site_id IN ${SITES}` },
-  // ADR-XXXX (0178): the weekly Google rank measurements are the site's own data — gone with the site.
+  // ADR-0563 (0178): the weekly Google rank measurements are the site's own data — gone with the site.
   { table: "site_rank_check", where: `site_id IN ${SITES}` },
   { table: "multilang_generation", where: `tenant_id = $1 OR site_id IN ${SITES}` },
   // ADR-0380: the booking-setup helper's cost rows (no question text) go with the site.
