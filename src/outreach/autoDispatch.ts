@@ -1100,13 +1100,13 @@ export async function resendDecisionExclusion(leadId: string): Promise<string | 
   return null;
 }
 
-/** The send-time photo rule's version refusals (sendBatch.ts) a row was held with before ADR-XXXX. */
+/** The send-time photo rule's version refusals (sendBatch.ts) a row was held with before ADR-0562. */
 export const PHOTO_VERSION_HOLD_LIKES = ["e-mail nem ment: a leadnek % saját képe van%újragenerálandó%", "e-mail nem ment: a mock a 2026-11-23-i generátor-javítás előtt készült%"] as const;
 /** The note of a row put back on the send queue by releaseOwnerApprovedPhotoHolds. */
 export const OWNER_YES_REQUEUE_NOTE = "tulaj jóváhagyta (jóváhagyó lap) — újra a sorba: a fotószabály verziója a tulaj Mehet-jét nem vétózza";
 
 /**
- * ADR-XXXX (coordinator 12-04): a row the send held on a photo-rule VERSION refusal (PHOTO_VERSION_HOLD_LIKES) whose plan
+ * ADR-0562 (coordinator 12-04): a row the send held on a photo-rule VERSION refusal (PHOTO_VERSION_HOLD_LIKES) whose plan
  * carries the owner's Mehet on THIS file goes back on the send queue — the send no longer vetoes it (sendBatch ownerYes).
  * A plan without the owner's yes on its current file stays held: the chain's refresh / re-plan is its way.
  */

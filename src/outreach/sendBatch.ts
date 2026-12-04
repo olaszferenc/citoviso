@@ -361,7 +361,7 @@ export async function sendOutreachMail(
   if (p.contactBlockAt) {
     return { ...base, outcome: { kind: "skipped", reason: "a lead „ne keressük” jelet kapott (elutasító / nem érintett) — küldés tilos" } };
   }
-  // ADR-XXXX (coordinator 12-04): the photo rule's VERSION checks (generator, own-photo count, current town pick) are for the
+  // ADR-0562 (coordinator 12-04): the photo rule's VERSION checks (generator, own-photo count, current town pick) are for the
   // plans nobody looked at. A plan the owner said Mehet to — on THIS file (mtime, ownerApprovalBlock) — is not vetoed by
   // them: 12-04 09:56–10:08, 9 owner-approved plans stopped at the send because the town picker's version rose after his yes
   // (v27), while the refresh and the re-plan rightly never touch an owner-approved plan — a deadlock. The broken-photo

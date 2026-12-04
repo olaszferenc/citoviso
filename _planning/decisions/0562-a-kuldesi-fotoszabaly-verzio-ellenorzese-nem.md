@@ -1,4 +1,4 @@
-## ADR-XXXX — A küldési fotószabály verzió-ellenőrzése nem vétózza a tulaj Mehet-jét
+## ADR-0562 — A küldési fotószabály verzió-ellenőrzése nem vétózza a tulaj Mehet-jét
 
 **Dátum:** 2026-12-04 · **Döntött:** a koordinátor (`cit96bd8170`) · **Mérés és kód:** áteresztés (`cit2fe66e73`) · **Kapcsolódik:** ADR-0479 (településkép-választó), ADR-0518 (galéria-újratervezés: soha nem a tulaj Mehet-je fölött)
 

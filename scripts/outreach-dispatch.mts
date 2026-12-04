@@ -146,7 +146,7 @@ async function main(): Promise<void> {
         const ah = await releaseAttachHolds();
         if (ah.released) console.log(`második terv újracsatolható, vissza a sorba: ${JSON.stringify(ah)}`);
       }
-      // ADR-XXXX (coordinator 12-04): an owner-approved plan held on a photo-rule VERSION refusal goes back on the queue.
+      // ADR-0562 (coordinator 12-04): an owner-approved plan held on a photo-rule VERSION refusal goes back on the queue.
       {
         const { releaseOwnerApprovedPhotoHolds } = await import("../src/outreach/autoDispatch.js");
         const oy = await releaseOwnerApprovedPhotoHolds();
