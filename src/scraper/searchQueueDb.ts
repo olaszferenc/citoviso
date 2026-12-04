@@ -1,4 +1,4 @@
-// THE SHARED BROWSER-SEARCH QUEUE — the database side (ADR-XXXX). The rules are pure in searchQueue.ts; this file
+// THE SHARED BROWSER-SEARCH QUEUE — the database side (ADR-0565). The rules are pure in searchQueue.ts; this file
 // keeps their state in ONE row (search_queue_state, engine = 'startpage'), locked for every decision, so two
 // processes (the rank-check timer, the portal survey, a console enricher) can never both take the same slot.
 //

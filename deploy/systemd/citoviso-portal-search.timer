@@ -1,5 +1,5 @@
 [Unit]
-Description=Citoviso portál-felmérés óránként a közös keresősoron (ADR-XXXX)
+Description=Citoviso portál-felmérés óránként a közös keresősoron (ADR-0565)
 
 [Timer]
 # Óránként; egy futás legfeljebb 50 percig keres, amennyit a közös keresősor enged (a sor maga adagol és szüneteltet).

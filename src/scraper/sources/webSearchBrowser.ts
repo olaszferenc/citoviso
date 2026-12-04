@@ -15,7 +15,7 @@
 // page (2026-11-22). It is a fallback for a few queries, not a bulk engine.
 // So Startpage is the only engine here.
 //
-// ⛔ EVERY query goes through the SHARED SEARCH QUEUE first (ADR-XXXX, searchQueue.ts): one global, evenly spaced
+// ⛔ EVERY query goes through the SHARED SEARCH QUEUE first (ADR-0565, searchQueue.ts): one global, evenly spaced
 // hourly budget for all processes, kept in the database; a bot check or a timeout pauses EVERYONE (1 h → 3 h → 12 h)
 // and halves the rate. The per-process cooldown that used to live here could not see the other processes — the
 // 2026-12-03/04 portal-survey waves got the live IP banned harder each round (yield 136, 148, 5, 6, 0, 0).

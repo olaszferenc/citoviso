@@ -1,5 +1,5 @@
 /**
- * KÖZÖS BÖNGÉSZŐS KERESŐSOR KAPU (ADR-XXXX, brief kereso-sor-adagolas-20261204). Az önteszt DB, hálózat és valódi
+ * KÖZÖS BÖNGÉSZŐS KERESŐSOR KAPU (ADR-0565, brief kereso-sor-adagolas-20261204). Az önteszt DB, hálózat és valódi
  * keresés nélkül, ÁL-ÓRÁVAL hajtja a tiszta szabályokat (src/scraper/searchQueue.ts), ~1 s.
  *
  *   npx tsx scripts/search-queue-check.mts --self-test   # csak a tiszta szabályok (pozitív + negatív esetek)

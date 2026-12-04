@@ -2046,7 +2046,7 @@ export interface SiteGuestContactTable {
  *  „{name} {town}” — the organic rank of the own site (sponsored results are not a place), who stands
  *  ahead, the Search Console average position beside it, and what the fix rule did.
  *  Writer: scripts/rank-check-tick.mts; rules: src/visibility/rankCheck.ts. */
-/** 0179: the shared browser-search queue's state, one row per engine (ADR-XXXX). Writer: src/scraper/searchQueueDb.ts. */
+/** 0179: the shared browser-search queue's state, one row per engine (ADR-0565). Writer: src/scraper/searchQueueDb.ts. */
 export interface SearchQueueStateTable {
   engine: string;
   /** src/scraper/searchQueue.ts QueueState (normalizeState reads it back defensively). */

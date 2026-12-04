@@ -1,7 +1,7 @@
 # 2026-12-04 — Közös, adagolt böngészős keresősor (session `citbb04b4e4`)
 
 - **Kérés:** koordinátor `citbc5ac2c7`, brief `~/rc-briefs/kereso-sor-adagolas-20261204.md`.
-- **Elvégezve:** ADR-XXXX (`_planning/decisions/XXXX-kozos-bongeszos-keresosor-adagolt-utem-visszalepes.md`).
+- **Elvégezve:** ADR-0565 (`_planning/decisions/XXXX-kozos-bongeszos-keresosor-adagolt-utem-visszalepes.md`).
   - Tiszta szabályok: `src/scraper/searchQueue.ts`; DB-oldal (sor-zár, óra-összesítő, 48 órás riasztás): `src/scraper/searchQueueDb.ts`; migráció `migrations/0179_search_queue.sql`.
   - `webSearchBrowser.ts`: minden Startpage-keresés a soron át; a folyamatonkénti 1 órás hűtés kivezetve; új állapot `busy`.
   - rank-check `rank` osztállyal (40 perc várakozás), a service TimeoutStartSec 6 óra.

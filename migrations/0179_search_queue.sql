@@ -1,4 +1,4 @@
--- 0179 KÖZÖS BÖNGÉSZŐS KERESŐSOR (ADR-XXXX, brief kereso-sor-adagolas-20261204): minden böngészős (Startpage =
+-- 0179 KÖZÖS BÖNGÉSZŐS KERESŐSOR (ADR-0565, brief kereso-sor-adagolas-20261204): minden böngészős (Startpage =
 -- Google-találat) keresés EGY közös, adagolt soron megy át, hogy az éles szerver IP-jét ne tiltsák ki (mérve
 -- 2026-12-03/04: a portál-felmérés hozama 136, 148, 5, 6, 0, 0 volt a 150-es körökben, a heti helyezés-mérés
 -- „timeout”-ot kapott). A sor állapota egyetlen sorban él, döntésenként zárolva (SELECT … FOR UPDATE), így

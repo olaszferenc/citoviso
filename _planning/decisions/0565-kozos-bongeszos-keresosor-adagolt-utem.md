@@ -1,4 +1,4 @@
-## ADR-XXXX — Közös böngészős keresősor: adagolt ütem, visszalépés tiltásra, prioritás
+## ADR-0565 — Közös böngészős keresősor: adagolt ütem, visszalépés tiltásra, prioritás
 
 **Dátum:** 2026-12-04 · **Döntött:** a koordinátor (`citbc5ac2c7`) briefje (`~/rc-briefs/kereso-sor-adagolas-20261204.md`) · **Kód:** `citbb04b4e4` · **Kapcsolódik:** ADR-0463 (böngészős kereső), ADR-0538 (portál-felmérés), ADR-0563 (Google-helyezés heti mérése)
 

@@ -1,4 +1,4 @@
-// THE SHARED BROWSER-SEARCH QUEUE — pure rules (ADR-XXXX, brief kereso-sor-adagolas-20261204).
+// THE SHARED BROWSER-SEARCH QUEUE — pure rules (ADR-0565, brief kereso-sor-adagolas-20261204).
 //
 // WHY: the keyless browser search (Startpage = Google results, ADR-0463) is one IP's goodwill. Measured on the live
 // server 2026-12-03/04: the portal survey got a bot check after ~250 searches, then ran on in 150-search waves every

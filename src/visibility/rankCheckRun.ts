@@ -1,7 +1,7 @@
 // GOOGLE-HELYEZÉS HETI MÉRÉSE — the DB + search side (ADR-0563). The rules are pure in rankCheck.ts; this
 // file reads the clients, runs one search per client, stores a SUCCESSFUL measurement and applies the fix rule.
 //
-//   ⛔ One search per client, through the shared search queue as its FIRST class (ADR-XXXX: one global hourly
+//   ⛔ One search per client, through the shared search queue as its FIRST class (ADR-0565: one global hourly
 //      budget, backoff after a bot check; Startpage asks for a bot check after ~200–250 queries in a row). A bot check stops the run — nothing is stored for
 //      the unsearched clients, the next run (daily timer, a client is due when its latest measurement is older
 //      than RANK_RECHECK_DAYS) retries them. An empty page or an error stores nothing either.
@@ -34,7 +34,7 @@ import {
 
 /** The pause between two clients' searches (on top of the browser search's own 3 s gap). */
 export const RANK_PAUSE_MS = 20_000;
-/** The rank check's place in the shared search queue (ADR-XXXX): first class, and it waits for its slot up to
+/** The rank check's place in the shared search queue (ADR-0565): first class, and it waits for its slot up to
  *  40 min (the queue's floor is 2 searches/hour = one slot per 30 min). */
 const RANK_QUEUE = { priority: "rank", maxWaitMs: 40 * 60_000 } as const;
 

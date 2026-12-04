@@ -19,7 +19,7 @@
  * Egy lead egyszer kerül sorra (`raw.portalSearch.serp`); üres találati lista NEM számít kereséssnek — azt a
  * következő futás újrapróbálja.
  *
- * KÖZÖS KERESŐSOR (ADR-XXXX, 2026-12-04): a google-motor minden keresése a közös, adagolt soron megy át
+ * KÖZÖS KERESŐSOR (ADR-0565, 2026-12-04): a google-motor minden keresése a közös, adagolt soron megy át
  * (src/scraper/searchQueue.ts) a LEGALSÓ osztályban: az ügyfelek heti helyezés-mérése és minden más hívó előbb
  * megy, ez csak a maradék keretből fut. A 2026-12-03/04-i kézi 150-es körök (hozam 136, 148, 5, 6, 0, 0) helyett
  * a citoviso-portal-search.timer óránként indítja: a futás annyit keres, amennyit a sor enged (`--budget-min`

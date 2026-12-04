@@ -1,10 +1,10 @@
 [Unit]
-# ADR-XXXX (brief kereso-sor-adagolas-20261204): a portál-felmérés (Szállás.hu / Airbnb / Booking jelenlét +
+# ADR-0565 (brief kereso-sor-adagolas-20261204): a portál-felmérés (Szállás.hu / Airbnb / Booking jelenlét +
 # Google-sorrend, ADR-0538) FOLYAMATOS szolgáltatás a kézi 150-es körök helyett. A közös böngészős keresősor
 # legalsó osztályában fut: az ügyfelek heti helyezés-mérése előbb megy, ez csak a maradék keretből keres, a
 # kiküldési sorban állók elöl. Egy futás legfeljebb 50 percig keres, amennyit a sor enged; ha a sor tiltás után
 # szünetel, kilép, és a következő óra folytatja.
-Description=Citoviso portál-felmérés a közös keresősoron (ADR-XXXX)
+Description=Citoviso portál-felmérés a közös keresősoron (ADR-0565)
 After=network-online.target
 Wants=network-online.target
 # ADR-0276: ha elhasal, a ház levelet kap (citoviso-alert@.service → alert_email).
