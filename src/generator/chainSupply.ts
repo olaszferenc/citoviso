@@ -27,6 +27,7 @@
 // on the own-site gate — the rule that keeps them out stands (coordinator 11-27).
 //
 // Pace: the box decides — free memory (memoryHasRoom) and the unit's low CPU weight; CHAIN_SUPPLY=off stops all three.
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { sql } from "kysely";
 import { db } from "../db/client.js";
@@ -45,7 +46,9 @@ import { FAIR_ORDER, memoryHasRoom, refreshMock } from "./mockRefresh.js";
 import { loadLead } from "./persist.js";
 import { townPhotosForMock, type TownPhotosForMock } from "./townHero.js";
 import { townHeroRefusal } from "../media/townCurated.js";
-import { townName } from "../media/townPhotoSet.js";
+import { townKey, townName } from "../media/townPhotoSet.js";
+import { renderedHeroUrl } from "../engine/render.js";
+import { stockLibrary } from "../engine/stock.js";
 import { countryConfigSync, countryOfLead } from "../country.js";
 
 /** Who the regenerated plans are signed by (curatorCopy.by → the copy's provenance). */
@@ -208,6 +211,19 @@ async function regeneratePlans(leadId: string, mainId: string, dispatchId: strin
   // lead has a picture for it (own or the town's; with neither the engine renders the Névből növő and the pair check below
   // holds the row). The second plan is a Kapunyitás or a Névből növő.
   const newMain = await generatePlan(leadId, "parallax", fields, new Set());
+  // NO OPENING PICTURE → NO RENDER FOR THE GATE (coordinator 12-04): measured on prod 12-04 04–07Z, 136 of the gate's ~220
+  // „nincs nyitókép-fotó” fails were this step's plans — no own photo, no town picture, and the region rule leaves no
+  // landscape in reach. The page's hero is known from the stored data (render.renderedHeroUrl, the very function the
+  // render and the depth arm use): none → the new plan goes, the second plan is never made, and the row waits for a
+  // picture with the hero sources' fingerprint in its note; releaseHeroWaits sends it back when a source changes.
+  {
+    const row = await db.selectFrom("mock_artifact").select("inputs").where("id", "=", newMain.id).executeTakeFirst();
+    const sd = (row?.inputs as { siteData?: Parameters<typeof renderedHeroUrl>[0] } | null)?.siteData;
+    if (sd && !renderedHeroUrl({ ...sd, photos: sd.photos ?? [] })) {
+      await curateArtifact(newMain.id, "reject", "nincs nyitókép (sem saját kép, sem település-, sem tájegység-kép) — képre vár", CHAIN_SUPPLY_BY);
+      return { leadId, ok: false, note: `${REGEN_NO_HERO} ${heroMark(await heroSourcesSig(leadId))}` };
+    }
+  }
   const oldAltT = templateOf(altRow?.inputs);
   const altT = oldAltT && SECOND_PLAN_TEMPLATES.has(oldAltT) && oldAltT !== newMain.template
     ? oldAltT
@@ -247,6 +263,49 @@ async function regeneratePlans(leadId: string, mainId: string, dispatchId: strin
 /** The note prefix of a row whose regeneration threw (no gate photo, a closed place …) or could make no second plan. */
 export const REGEN_FAIL_PREFIX = "lánc-utánpótlás: az újragenerálás hibára futott —";
 const REGEN_NO_PAIR_PREFIX = "lánc-utánpótlás: kép és településkép nélkül";
+/** The note (after „lánc-utánpótlás: ”) of a row whose regenerated plan would open on no picture. */
+const REGEN_NO_HERO = "nyitóképre vár — nincs saját kép, településkép és a tájegységben alap-nyitókép";
+const REGEN_NO_HERO_NOTE = `lánc-utánpótlás: ${REGEN_NO_HERO}`;
+const heroMark = (sig: string): string => `[kép ${sig}]`;
+
+/**
+ * The fingerprint of everything a lead's opening picture can come from: its own photos (the lead's raw payload — the
+ * portal gallery), its town's picture set (town_photo_set.picked_at), the landscape library (the base hero) and its place.
+ */
+export async function heroSourcesSig(leadId: string): Promise<string> {
+  const raw = await db.selectFrom("lead").select(sql<string>`md5(raw::text)`.as("h")).where("id", "=", leadId).executeTakeFirst();
+  const { lead } = await loadLead(leadId);
+  const country = await countryOfLead(leadId);
+  const town = lead.city && country
+    ? await db.selectFrom("town_photo_set").select(sql<string>`picked_at::text`.as("at")).where("country", "=", country).where("city_key", "=", townKey(lead.city)).executeTakeFirst()
+    : undefined;
+  const lib = stockLibrary().filter((e) => e.category.startsWith("landscape-")).map((e) => e.file).sort().join(",");
+  return createHash("sha1").update([raw?.h ?? "-", town?.at ?? "-", createHash("sha1").update(lib).digest("hex"), lead.lat ?? "-", lead.lon ?? "-"].join("|")).digest("hex").slice(0, 12);
+}
+
+/**
+ * A ROW WAITING FOR A PICTURE STEPS BACK BY ITSELF (coordinator 12-04): when any opening-picture source of its lead changed
+ * (own photos, the town's set, the landscape library) its note goes back to the waiting note and the next firing
+ * regenerates it. Same fingerprint → it stays, never regenerated every five minutes.
+ */
+export async function releaseHeroWaits(limit = 500): Promise<number> {
+  const rows = await db
+    .selectFrom("outreach_dispatch")
+    .select(["id", "lead_id", "note"])
+    .where("status", "=", "held")
+    .where("note", "like", `${REGEN_NO_HERO_NOTE}%`)
+    .limit(limit)
+    .execute();
+  let n = 0;
+  for (const r of rows) {
+    const sig = await heroSourcesSig(r.lead_id).catch(() => null);
+    if (!sig || (r.note ?? "").includes(heroMark(sig))) continue;
+    const u = await db.updateTable("outreach_dispatch").set({ note: QA_WAIT_NOTE }).where("id", "=", r.id).where("status", "=", "held").where("note", "=", r.note).executeTakeFirst();
+    n += Number(u.numUpdatedRows ?? 0);
+  }
+  return n;
+}
+
 /** The generator version a failed regeneration was tried with, carried in its note. */
 export const regenTriedMark = (): string => `[gen ${MOCK_HEROFIX_STAMP}]`;
 
@@ -264,10 +323,11 @@ export async function releaseFailedRegenerations(): Promise<number> {
     .updateTable("outreach_dispatch")
     .set({ note: QA_WAIT_NOTE })
     .where("status", "=", "held")
-    .where((eb) => eb.or([eb("note", "like", `${REGEN_FAIL_PREFIX}%`), eb("note", "like", `${REGEN_NO_PAIR_PREFIX}%`)]))
+    .where((eb) => eb.or([eb("note", "like", `${REGEN_FAIL_PREFIX}%`), eb("note", "like", `${REGEN_NO_PAIR_PREFIX}%`), eb("note", "like", `${REGEN_NO_HERO_NOTE}%`)]))
     .where("note", "not like", `%${mark}%`)
     .executeTakeFirst();
-  return Number(u.numUpdatedRows ?? 0);
+  // …and a row waiting for a picture whose lead got one (releaseHeroWaits)
+  return Number(u.numUpdatedRows ?? 0) + (await releaseHeroWaits());
 }
 
 /** ① The timer's step: the oldest-generator waiting rows, a budget at a time — a half-done offer first, then own photos, the town pages last. */

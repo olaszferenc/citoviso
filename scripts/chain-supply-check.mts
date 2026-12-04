@@ -187,6 +187,12 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
 // QUANTITY (coordinator 11-27 evening): the gate's CPU first
 {
   const cs = read("./chain-supply.mts");
+  check("előszűrő (12-04): a régi terv újragenerálása a fő terv után a lap nyitóképét a render saját függvényével méri — nincs nyitókép → a második terv nem készül, a sor a képforrások ujjlenyomatával vár, és forrás-változáskor magától visszalép",
+    (() => { const ch = read("../src/generator/chainSupply.ts"); return /if \(sd && !renderedHeroUrl\(\{ \.\.\.sd, photos: sd\.photos \?\? \[\] \}\)\) \{[\s\S]{0,400}return \{ leadId, ok: false, note: `\$\{REGEN_NO_HERO\} \$\{heroMark\(await heroSourcesSig\(leadId\)\)\}` \};/.test(ch)
+      && ch.indexOf("!renderedHeroUrl(") < ch.indexOf("newAlt = await generatePlan(")
+      && /export async function releaseHeroWaits[\s\S]{0,900}includes\(heroMark\(sig\)\)\) continue;[\s\S]{0,300}set\(\{ note: QA_WAIT_NOTE \}\)/.test(ch)
+      && /\+ \(await releaseHeroWaits\(\)\);/.test(ch)
+      && /town_photo_set[\s\S]{0,200}picked_at/.test(ch) && /md5\(raw::text\)/.test(ch); })());
   check("mennyiség (12-04 „felesleges várakozás nincs”): a fék / forró gép / valódi lap-várás alatt 1 sor; üres kapunál és hűvös gépnél a kapu sorát a fék alatt tartó mennyiség, párhuzamosan",
     /const backlog = await gateWorkBacklog\(\);/.test(cs) && /const pageYield = pending > 0 && backlog > 0;/.test(cs)
       && /const slow = backlog > REGEN_MAX_GATE_BACKLOG \|\| busy >= REGEN_CPU_MAX \|\| pageYield;/.test(cs)
