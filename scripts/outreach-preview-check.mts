@@ -32,6 +32,10 @@ import { config } from "../src/config.js";
 
 process.env.CIT_SHOT = "1"; // no boot self-heal, no AI calls
 process.env.CONSOLE_PORT = "0";
+// Since ADR-0564 (12-04) the preview builds the OWNER'S letter, which needs a personal sender name; a dev box without
+// one shows the „cannot be built” notice instead of a letter, and this guard measured a page with no legal tail at all.
+// The country's emergency override is read at call time (countrySender.ts), so it works after config was imported.
+if (!process.env.OUTREACH_FOLLOWUP_SENDER_NAME) process.env.OUTREACH_FOLLOWUP_SENDER_NAME_HU ||= "Teszt Feladó";
 
 const SELF_TEST = process.argv.includes("--self-test");
 /** The height the preview frame used to be pinned to — the bug, kept as the control. */
