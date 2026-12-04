@@ -64,6 +64,10 @@ kiválasztott lead áll (döntési sor és terv), a lista és a szűrők alatta.
   szűrő (ország, honlap, keresés) megmarad.
 - Alul a nézet: **„1. terv”** / **„2. terv”** a terv teljes oldala, **„Levél”** pedig pontosan az a
   levél, amit a lead megkap, képpel együtt. **„Asztali”** / **„Mobil”** a szélesség.
+  A „Levél” nézet tetején a „Változat:” sor mondja meg, melyik levél-változat megy ki ennek a leadnek (például „kontroll — a tulaj levele”).
+  A változatot a gép leadenként rögzíti, ezért amit itt látsz, pontosan az megy ki. Ha a levél most nem küldhető, levél helyett
+  az „Ez a levél most nem menne ki:” mondat jelenik meg, utána az ok. Ilyen ok, ha a jogi ellenőrzés nem engedi ki, ha nincs
+  feladó az adott országra, vagy ha a fordítás még hiányzik.
 - **„Megkereső link megnyitása (nem számít kattintásnak)”** — új lapon megnyitja azt az oldalt, amire
   a levél linkje visz (a „Levél” fül és ez a gomb akkor látszik, ha a levél elkészíthető). A te megnyitásod nem számít a lead kattintásának; a „Levél” nézetben lévő
   linkek ugyanígy.
