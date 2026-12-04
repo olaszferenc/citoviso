@@ -43,7 +43,6 @@ const RULES: ReadonlyArray<{ id: string; re: RegExp; why: string }> = [
 // file → exact code fragment that may stay, and WHY.
 const ALLOW: ReadonlyArray<{ file: string; frag: string; why: string }> = [
   { file: "src/engine/legalPages.ts", frag: 'lang: "hu"', why: "a jogi csomag MAGYAR forrás-kulcsainak gyűjtője (kulcs-leltár, nem lap)" },
-  { file: "src/engine/templateKit.ts", frag: 'const HU = { lang: "hu" } as const;', why: "spaceRooms: a magyar FORRÁS-szöveg a fordítás-hiány méréséhez (le nem fordított sor kimarad), nem az olvasó locale-je" },
   { file: "src/engine/moduleSections.ts", frag: '? "hu-HU" : lang;', why: "numberLocale(): a magyar ág EGY helyen, a többi nyelv a sajátja" },
   { file: "src/tenant/zonePicker.ts", frag: '"Europe/Budapest": T(lang, "Budapest")', why: "a zóna-választó egyik OPCIÓJA (felirata T()-n át), nem alapérték" },
   { file: "src/tenant/zonePicker.ts", frag: 'lang === "hu" ? "hu-HU" : lang', why: "nyelvi ág: a magyar olvasó locale-je, más nyelv a sajátja" },

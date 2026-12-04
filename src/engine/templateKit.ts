@@ -2,7 +2,7 @@
 // the cross-cutting helpers from here (never from another template), so templates stay
 // independent files and the registry (templates.ts) stays a plain import list.
 
-import { selectPlural, tSync } from "../i18n/packs.js";
+import { quietFallbacks, selectPlural, tSync } from "../i18n/packs.js";
 import { iconSvg, matchIcon, starIcon } from "./icons.js";
 import { SAMPLE_ROOMS } from "./primitives.js";
 import type { Photo, Recipe, RenderPhase, Room, SectionCopy, SiteData } from "./recipe.js";
@@ -344,14 +344,15 @@ export function spaceRooms(d: SiteData): Room[] {
   };
   // A page in another language shows the line only once Bábel translated it (a Hungarian sentence on a Croatian page
   // would hold the plan at the language gate) — the card stands with its picture and name meanwhile.
-  const HU = { lang: "hu" } as const;
-  const translatedOnly = (t: string, hu: string): string | undefined => ((d.lang ?? "hu") !== "hu" && t === hu ? undefined : t);
+  // (12-04: the lookup must not go through T() first — T records a missing string as a Hungarian fallback, and the
+  // language gate held four owner-approved Croatian plans whose page carried no Hungarian word: the line was left out)
+  const translatedOnly = (t: () => string): string | undefined => { const r = quietFallbacks(t); return r.fellBack ? undefined : r.value; };
   const line: Record<CardKind, string | undefined> = {
-    bedroom: translatedOnly(T(d, "Nyugodt hálótér a pihenéshez — ide kerül az ágyak és az elrendezés leírása."), T(HU, "Nyugodt hálótér a pihenéshez — ide kerül az ágyak és az elrendezés leírása.")),
-    living: translatedOnly(T(d, "Közös tér a beszélgetéshez, a pihenéshez és az esti társasághoz."), T(HU, "Közös tér a beszélgetéshez, a pihenéshez és az esti társasághoz.")),
-    kitchen: translatedOnly(T(d, "Konyha a saját étkezésekhez — ide kerül, mit talál benne a vendég."), T(HU, "Konyha a saját étkezésekhez — ide kerül, mit talál benne a vendég.")),
-    bathroom: translatedOnly(T(d, "Fürdőszoba — ide kerül a zuhany vagy kád, és amit a vendég készen talál."), T(HU, "Fürdőszoba — ide kerül a zuhany vagy kád, és amit a vendég készen talál.")),
-    terrace: translatedOnly(T(d, "Szabadtéri pihenőhely a reggeli kávéhoz és az esti beszélgetésekhez."), T(HU, "Szabadtéri pihenőhely a reggeli kávéhoz és az esti beszélgetésekhez.")),
+    bedroom: translatedOnly(() => T(d, "Nyugodt hálótér a pihenéshez — ide kerül az ágyak és az elrendezés leírása.")),
+    living: translatedOnly(() => T(d, "Közös tér a beszélgetéshez, a pihenéshez és az esti társasághoz.")),
+    kitchen: translatedOnly(() => T(d, "Konyha a saját étkezésekhez — ide kerül, mit talál benne a vendég.")),
+    bathroom: translatedOnly(() => T(d, "Fürdőszoba — ide kerül a zuhany vagy kád, és amit a vendég készen talál.")),
+    terrace: translatedOnly(() => T(d, "Szabadtéri pihenőhely a reggeli kávéhoz és az esti beszélgetésekhez.")),
   };
   const hero = d.photos[0]?.url;
   const used = new Set<string>(hero ? [hero] : []);
@@ -433,16 +434,10 @@ function unitKinds(r: Room): readonly CardKind[] {
 export function fullUnitRooms(d: SiteData): Room[] {
   const rooms = d.rooms ?? [];
   const hero = d.photos[0]?.url;
-  const HU = { lang: "hu" } as const;
-  const translatedOnly = (t: string, hu: string): string | undefined => ((d.lang ?? "hu") !== "hu" && t === hu ? undefined : t);
-  const unitLine = translatedOnly(
-    T(d, "Minta — ide kerül az egység leírása: az elrendezés, az ágyak, a kilátás, és minden, amit a vendég itt készen talál."),
-    T(HU, "Minta — ide kerül az egység leírása: az elrendezés, az ágyak, a kilátás, és minden, amit a vendég itt készen talál."),
-  );
-  const wholeLine = translatedOnly(
-    T(d, "Minta — ide kerül a szállás leírása: a terek, az ágyak, a kert, és minden, amit a vendég itt készen talál."),
-    T(HU, "Minta — ide kerül a szállás leírása: a terek, az ágyak, a kert, és minden, amit a vendég itt készen talál."),
-  );
+  // only when translated — a pure lookup first, so a left-out line records no Hungarian fallback (12-04, see spaceRooms)
+  const translatedOnly = (t: () => string): string | undefined => { const r = quietFallbacks(t); return r.fellBack ? undefined : r.value; };
+  const unitLine = translatedOnly(() => T(d, "Minta — ide kerül az egység leírása: az elrendezés, az ágyak, a kilátás, és minden, amit a vendég itt készen talál."));
+  const wholeLine = translatedOnly(() => T(d, "Minta — ide kerül a szállás leírása: a terek, az ágyak, a kert, és minden, amit a vendég itt készen talál."));
   // The gallery's illustrations (withStockFill ran first when a template builds its sample rooms) never come again in a
   // window — the render gate fails the page on one picture in two places (12-03).
   const onGallery = new Set((d.stock?.gallery ?? []).map((p) => p.url));

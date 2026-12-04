@@ -5,6 +5,8 @@
 // ③ a ready mock without a row is queued, ⑤ a failed plan re-tries by itself (photos → template → hold, counted).
 // Hermetic: the pure rules are run, the wiring is read from the files. No DB, no browser.
 import { readFileSync } from "node:fs";
+import { collectFallbacks, quietFallbacks, tSync } from "../src/i18n/packs.js";
+import { hungarianOnPage } from "../src/generator/mockLanguage.js";
 import { chainSupplyEnabled, curatedFieldsOf, GATE_RETRY_LEAD_MAX, GATE_RETRY_PHOTO_MAX, retryPlanFor, SECOND_PLAN_TEMPLATES } from "../src/generator/chainSupply.js";
 import os from "node:os";
 import { memoryHasRoom, regateConcurrency, REGATE_CONCURRENCY_DEFAULT, REGATE_MIN_FREE_MB } from "../src/generator/mockRefresh.js";
@@ -398,6 +400,26 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
       && /function coverUrlOf\([\s\S]{0,300}s\.cover && stockUrl\(s\.u\)/.test(gate) && /sameStockFile\(u, heroUrl\)/.test(gate)
       && /if \(stockUrl\(url\)\) return readFile/.test(arm) && /img: stockUrl\(hero\) \? hero :/.test(arm)
       && /return \{ hero: null, gallery: \[\], style: set\.style \}/.test(th));
+}
+
+// ── NYELVI KAPU = A KIMENŐ FÁJL (12-04): csak-fordítva sor nem rögzít magyar visszaesést; a régi zászlót a fájl dönti el ──
+{
+  const outer = collectFallbacks(() => quietFallbacks(() => tSync("hr", "Ez a sor biztosan nincs a horvát csomagban — 12-04 próba")));
+  check("csak-fordítva sor (helyiség-kártya, egység-ablak): a hiányzó fordítás NEM kerül a lap visszaesés-listájára, a sor kimarad",
+    outer.fallbacks.length === 0 && outer.value.fellBack === true);
+  const ka = read("../src/engine/templateKit.ts");
+  check("templateKit: a csak-fordítva sorok a csendes keresésen át mennek (nincs T(HU…) összevetés, ami visszaesést rögzít)",
+    !/T\(HU,/.test(ka) && (ka.match(/translatedOnly\(\(\) => T\(d, "/g) ?? []).length === 7);
+  const html = '<p>Miran prostor &amp; odmor</p><script>tr("Foglalás \\"most\\"")</script><p>Konyha &lt;b&gt;</p>';
+  check("fájl-mérés: a magyar forrás a fájlban — szövegként, HTML- és JSON-escape-pel, helyőrzőnél a leghosszabb darabbal — megtalálva; ami nincs benne, nem",
+    JSON.stringify(hungarianOnPage(html, ["Nyugodt hálótér a pihenéshez", 'Foglalás "most"', "Konyha <b>", "Konyha <b> {n}"])) === JSON.stringify(['Foglalás "most"', "Konyha <b>", "Konyha <b> {n}"]));
+  const ml = read("../src/generator/mockLanguage.ts");
+  const ad = read("../src/outreach/autoDispatch.ts");
+  check("a régi nyelvi zászló újramérése a fájlon, újrarenderelés NÉLKÜL (a Mehet él), fájl-mtime-onként egyszer; a tartott sor visszamegy, ha az őr-lelet megszűnt",
+    /export async function recheckLanguageFlags[\s\S]{0,1500}hungarianOnPage\(await readFile\(abs, "utf8"\), list\)/.test(ml) && !/recheckLanguageFlags[\s\S]{0,2500}(writeFile|renderSite|refreshMock)\(/.test(ml.slice(ml.indexOf("export async function recheckLanguageFlags")))
+      && /inputs\.langRecheck\?\.mtime === mtime\) continue;/.test(ml)
+      && /export async function releaseVerdictHolds[\s\S]{0,900}ackCoversVerdicts\(verdictAckOf\(r\.inputs\), blocking\)\)\) continue;[\s\S]{0,200}status: "queued"/.test(ad)
+      && /await recheckLanguageFlags\(\);[\s\S]{0,200}await releaseVerdictHolds\(\);/.test(read("chain-supply.mts")));
 }
 
 console.log(failed ? `\n✗ chain-supply-check: ${failed} hiba` : "\n✓ chain-supply-check: minden szabály zöld");

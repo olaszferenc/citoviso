@@ -55,6 +55,22 @@ export function tSync(lang: string | undefined, hu: string): string {
 }
 
 /**
+ * Run `fn` (a T() call) QUIETLY: its fallbacks are returned, not recorded on the page's sink. For a line that is shown ONLY
+ * when translated (templateKit's space cards, the unit window's sample text): a left-out line is no Hungarian on the page,
+ * and must not hold the plan at the language gate (12-04: four owner-approved Croatian plans held so, none showed it).
+ */
+export function quietFallbacks<V>(fn: () => V): { value: V; fellBack: boolean } {
+  const prev = fallbackSink;
+  const sink = new Set<string>();
+  fallbackSink = sink;
+  try {
+    return { value: fn(), fellBack: sink.size > 0 };
+  } finally {
+    fallbackSink = prev;
+  }
+}
+
+/**
  * ORSZÁG-RÉTEG 3/5 (ADR-0456): which source strings fell back to Hungarian while `fn` rendered.
  * A cold outreach to a non-Hungarian country goes out ONLY when every text part of it is in
  * the country's language (owner 2026-11-17) — the render collects its own fallbacks, and the

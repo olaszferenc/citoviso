@@ -752,7 +752,7 @@ async function dispatchOne(
       status: "held",
       note: hasPendingReview(blocking)
         ? "Vera-ellenőrzés hiányzik vagy elavult (a szöveg változott)"
-        : "őr-lelet megerősítésre vár (a konzol küldés-felugrójában)",
+        : VERDICT_HOLD_NOTE,
     };
   }
 
@@ -954,6 +954,39 @@ export async function attachSecondPlan(
 
 /** The note prefix of a row the send held because its second plan's photo set was not the main plan's. */
 export const ATTACH_DIFFERENT_INPUTS_PREFIX = "a második terv nem csatolható (different-inputs)";
+
+/** The send step's hold for a guard finding not yet confirmed (its note, read back by releaseVerdictHolds). */
+export const VERDICT_HOLD_NOTE = "őr-lelet megerősítésre vár (a konzol küldés-felugrójában)";
+
+/**
+ * A ROW HELD FOR A GUARD FINDING GOES BACK WHEN THE FINDING IS GONE (12-04: four owner-approved Croatian rows waited on a
+ * language flag their file did not bear out — mockLanguage.recheckLanguageFlags clears such a flag, and nothing put the
+ * rows back). Back on the queue with its original place; the send step measures every gate again (this step decides
+ * nothing else). A finding still standing keeps the row as it is.
+ */
+export async function releaseVerdictHolds(): Promise<number> {
+  const rows = await db
+    .selectFrom("outreach_dispatch as d")
+    .innerJoin("mock_artifact as a", "a.id", "d.artifact_id")
+    .select(["d.id as id", "a.inputs as inputs"])
+    .where("d.status", "=", "held")
+    .where("d.note", "=", VERDICT_HOLD_NOTE)
+    .execute();
+  let n = 0;
+  for (const r of rows) {
+    const blocking = blockingVerdicts(r.inputs);
+    if (blocking.length > 0 && (hasPendingReview(blocking) || !ackCoversVerdicts(verdictAckOf(r.inputs), blocking))) continue;
+    const u = await db
+      .updateTable("outreach_dispatch")
+      .set({ status: "queued", note: "újra sorba: az őr-lelet megszűnt (a kiküldés minden kaput újra mér)" })
+      .where("id", "=", r.id)
+      .where("status", "=", "held")
+      .where("note", "=", VERDICT_HOLD_NOTE)
+      .executeTakeFirst();
+    n += Number(u.numUpdatedRows ?? 0);
+  }
+  return n;
+}
 
 /**
  * ADR-0546 (12-02): the rows the send held for „different-inputs” before the one-photo-set rule (console/data.samePhotoPool)

@@ -78,6 +78,13 @@ async function main(): Promise<void> {
       // the correction letter (ADR-0508): select by the rule, make both plans, retry a held one, send the approved —
       // before the gate-backlog pause below (a handful of leads; the owner's „Mehet” must not wait for the old stock)
       const { fixLetterStep } = await import("../src/outreach/fixLetter.js");
+      // A language flag that the plan's file does not bear out is cleared first (12-04, mockLanguage.ts): no
+      // re-render, the owner's Mehet stands — four approved Croatian plans waited on it with no Hungarian word on the page.
+      const { recheckLanguageFlags } = await import("../src/generator/mockLanguage.js");
+      const lf = await recheckLanguageFlags();
+      const { releaseVerdictHolds } = await import("../src/outreach/autoDispatch.js");
+      const vh = await releaseVerdictHolds();
+      if (lf.checked || vh) console.log(`nyelvi kapu újramérése a fájlon: ${JSON.stringify({ ...lf, requeued: vh })}`);
       const fx = await fixLetterStep(FIX_BUDGET_MS);
       if (fx.selected || fx.prepared || fx.failed) console.log(`javító levél: ${JSON.stringify(fx)}`);
       // The offers that were on the owner's page come back first (coordinator 11-27): while some of them wait for their
