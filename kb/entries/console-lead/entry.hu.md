@@ -865,7 +865,7 @@ vagy elért napi keretnél a sor vár.
   SOHA nem dönt helyetted. Az ok a sor végén áll (pl. „kép-kapu: broken”, „őr-lelet megerősítésre
   vár”, „Vera-ellenőrzés hiányzik vagy elavult”). Teendő: olvasd el az okot, javítsd vagy vállald a
   lead lapján (kép-kapu, Vera új ítélete), majd **„Újra sorba”** — vagy küldd ki kézzel a
-  Megkeresés-piszkozat képernyőn, ha ott meg kell erősíteni egy leletet.
+  Megkeresés-piszkozat képernyőn, ha ott meg kell erősíteni egy leletet. Kivétel az „őr-lelet megerősítésre vár” ok: ha az őr leletét a gép később maga visszavonja (például a nyelvi kapu tévesen jelzett), a sor magától visszakerül a kiküldési sorba, és a kiküldés előtt minden ellenőrzés újra lefut. Ha a lelet áll, a sor marad, és neked kell döntened.
 - **„Az automata kihagyta”** — nincs mit küldeni (pl. a lead közben már megkeresést kapott). Ha
   szerinted tévedés, **„Újra sorba”**.
 - **„Visszavonva a kiküldési sorból”** — valaki kivette; **„Újra sorba”** visszateszi.
