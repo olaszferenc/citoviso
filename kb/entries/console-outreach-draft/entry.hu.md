@@ -32,12 +32,17 @@ A lap legfelső sora **azt** mondja meg, amit tudni akarsz. **Három** válasza 
    vagy fizetett) — hideg megkeresés tilos”, illetve „a lead próbázó (…) — hideg megkeresés tilos,
    a próbázót a próba-kampány kezeli”. Ez e-mailre és SMS-re is áll, és nem oldható fel: aki már
    kipróbálta a terméket, annak a „honlap-terv az Ön szállásáról” levél a rossz levél.
-   Akkor is megáll, ha a cím (vagy SMS-nél a telefonszám) egy **másik szálláshoz is
-   tartozik** — ilyenkor könnyen lehet, hogy a szomszédé, és a mock a konkurenshez menne.
-   A sor megnevezi a másik szállást. Ha a kettőnek tényleg ugyanaz a tulajdonosa, jelöld
-   így a **Duplikátumok** lapon, és a küldés feloldódik; ha nem, javítsd a lead
-   elérhetőségét. Ha a cím sok szálláson szerepel, az egy közvetítő vagy iroda címe —
-   azt a lead saját elérhetőségére kell cserélni. Akkor is megáll, ha a cím nem a szállásé
+   Ha a cím (vagy a telefonszám) néhány másik szálláson is szerepel, azt a gép egy gazda több
+   szállásának veszi: a csoportból egy megkeresés megy, a többinél a sor „TARTVA iker: …”, és
+   megnevezi, melyik szállás kapja a levelet. Elsőként az kapja, amelyiknek már elment vagy sorban
+   áll a levele, utána az, amelyiknek a tervére már „Mehet”-et mondtál, végül a legrégebben sorba
+   állított. Ez nem hiba, nincs vele teendőd. Ha a csoport egyik szállása elutasított vagy „ne
+   keressük” jelölést kapott, a közös elérhetőségre senki nem kap levelet („TARTVA: … egy elutasító
+   szállás is szerepel”). Ha a telefonszám egy teszt-leadé is, vagy a Duplikátumok lapon valamelyikükre
+   a „Nem tartozik össze” gombot nyomtad, a küldés megáll: lehet, hogy a szám a szomszédé, és a mock
+   a konkurenshez menne. Ilyenkor javítsd a lead elérhetőségét. Ha a cím vagy a szám sok (hét vagy
+   több) szálláson szerepel, az egy közvetítő vagy iroda elérhetősége — azt a lead saját
+   elérhetőségére kell cserélni. Akkor is megáll, ha a cím nem a szállásé
    (foglaló- vagy hirdetési portál, tourinform, panaszkezelő, adatvédelmi vagy minta-cím, illetve önkormányzati
    vagy állami hivatal címe, akár ingyenes levelezőn vagy a település honlapján közölve). Akkor is, ha a lead neve csak egy település neve, vagy a városa messze esik a
    térképi pontjától.
