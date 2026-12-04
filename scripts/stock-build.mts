@@ -143,6 +143,20 @@ const PLACES: Record<string, { country: string; lat?: number; lon?: number }> = 
   "Poppies at a lake.jpg": { country: "HU", lat: 46.1838, lon: 20.5252 },
   "Jankó Péter - Keselyű - Sió panóráma.jpg": { country: "HU", lat: 46.3332, lon: 18.8427 },
   "Zalaszentgrót, Zalaszentgróti I. számú halastó - 2019. 08. 19.jpg": { country: "HU", lat: 46.9431, lon: 17.0864 },
+  // 12-04 second harvest by landscape unit (CC0): the file's own GPS, or (geo „place”) the settlement its Commons category names
+  "Igrane - panoramski pogled.jpg": { country: "HR", lat: 43.196, lon: 17.139 },
+  "Kasjuni Beach - Split - Croatia 2023 04.jpg": { country: "HR", lat: 43.512, lon: 16.44 },
+  "Sukošan Croatia 13.jpg": { country: "HR", lat: 44.046, lon: 15.315 },
+  "Zadar in 2023 08.jpg": { country: "HR", lat: 44.117, lon: 15.235 },
+  "Slano.jpg": { country: "HR", lat: 42.7868, lon: 17.8805 },
+  "A Secluded Cove Of Rocky limestone coast along The Šetalište Rat (Rat Peninsula Promenade), in Cavtat, Croatia, heavily shaded by overhanging Aleppo pine trees. (2016).jpg": { country: "HR", lat: 42.581, lon: 18.218 },
+  "Baja, 1.jpg": { country: "HU", lat: 46.183, lon: 18.954 },
+  "Duna-völgyi-főcsatorna, Baja.jpg": { country: "HU", lat: 46.183, lon: 18.954 },
+  "Győr, Mosoni-Duna holtág, 21.jpg": { country: "HU", lat: 47.6995, lon: 17.6265 },
+  "Győr, Mosoni-Duna holtág, 24.jpg": { country: "HU", lat: 47.6976, lon: 17.6247 },
+  "Győr, Mosoni-Duna holtág, 37.jpg": { country: "HU", lat: 47.7009, lon: 17.6283 },
+  "Győr, kilátás a Pinnyédi hídról, 2.jpg": { country: "HU", lat: 47.6924, lon: 17.6176 },
+  "Duna Szentendre.JPG": { country: "HU", lat: 47.6706, lon: 19.0793 },
 };
 // FRAMING EXCEPTIONS (12-03): a source whose edge holds what a hero must not show is cut before the 3:2 frame
 // (cutBottom: the share of the height dropped from the bottom), and a very wide panorama is framed on its centre
@@ -200,6 +214,12 @@ const COMMONS: Record<string, readonly CommonsPick[]> = {
     "Pogled na Danče.jpg",
     "20230920 094138 September 2023 in Croatia.jpg",
     "The hills around Dubrovnik, Croatia (28192060460).jpg",
+    "Igrane - panoramski pogled.jpg",
+    "Kasjuni Beach - Split - Croatia 2023 04.jpg",
+    "Sukošan Croatia 13.jpg",
+    "Zadar in 2023 08.jpg",
+    "Slano.jpg",
+    "A Secluded Cove Of Rocky limestone coast along The Šetalište Rat (Rat Peninsula Promenade), in Cavtat, Croatia, heavily shaded by overhanging Aleppo pine trees. (2016).jpg",
   ],
   "landscape-mountain": [
     "Komić and Borovnik in Velebit 20250915 HDR.jpg",
@@ -237,7 +257,7 @@ const COMMONS: Record<string, readonly CommonsPick[]> = {
     "Kilátás a regéci várból.jpg",
     "A Petörke-völgy látképe.jpg",
   ],
-  "landscape-plain": ["Hungary In Tisza (170600219).jpeg", "Poppies at a lake.jpg", "Jankó Péter - Keselyű - Sió panóráma.jpg", "Zalaszentgrót, Zalaszentgróti I. számú halastó - 2019. 08. 19.jpg"],
+  "landscape-plain": ["Hungary In Tisza (170600219).jpeg", "Poppies at a lake.jpg", "Jankó Péter - Keselyű - Sió panóráma.jpg", "Zalaszentgrót, Zalaszentgróti I. számú halastó - 2019. 08. 19.jpg", "Baja, 1.jpg", "Duna-völgyi-főcsatorna, Baja.jpg", "Győr, Mosoni-Duna holtág, 21.jpg", "Győr, Mosoni-Duna holtág, 24.jpg", "Győr, Mosoni-Duna holtág, 37.jpg", "Győr, kilátás a Pinnyédi hídról, 2.jpg", "Duna Szentendre.JPG"],
   "landscape-village": ["SZENTENDRE-SKANZEN001.JPG", "SZENTENDRE-SKANZEN004.JPG", "Vineyard in Hrvatsko Zagorje 2013.jpg", "Castellum Hotel Hollókő, kilátás, ZOZ 2388-HDR.jpg"],
 };
 
