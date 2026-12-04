@@ -36,6 +36,7 @@ import {
   httpFetcher,
   NAMED_MAILBOX_LOOSENED,
   NAMED_MAILBOX_RULE,
+  namedDomainOf,
   normEmail,
   ownWebsite,
   placeholderMailbox,
@@ -79,9 +80,10 @@ const staleNamed = (a: string) =>
 // A contradicting address's evidence judged by an older contradiction rule (CONTRA_RULE): judged again in pass 1
 // (kept only for a contradicting address — the JS filter below; a page naming the OTHER lodging no longer counts; rule 3:
 // another lodging type under a shared brand, whatever the evidence's kind).
-const STALE_CONTRA_KINDS: ReadonlySet<string> = new Set(["portal", "own_domain", "named_mailbox", "named_web", "named_site"]);
+// Rule 4: own_site too — a domain-named address shown on its own (namesake's) site is judged again.
+const STALE_CONTRA_KINDS: ReadonlySet<string> = new Set(["portal", "own_domain", "own_site", "named_mailbox", "named_web", "named_site"]);
 const staleContra = (a: string) =>
-  sql`(coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind', '') in ('portal', 'own_domain', 'named_mailbox', 'named_web', 'named_site')
+  sql`(coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind', '') in ('portal', 'own_domain', 'own_site', 'named_mailbox', 'named_web', 'named_site')
         and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'contraRule')::int, 1) < ${CONTRA_RULE}
         and ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email')))`;
 
@@ -154,7 +156,9 @@ async function main(): Promise<void> {
     const ev = r.raw.contactEvidence as { email?: string; kind?: string; contraRule?: number } | undefined;
     const onlyContra =
       !!ev && normEmail(ev.email) === normEmail(r.raw.email as string) && STALE_CONTRA_KINDS.has(ev.kind ?? "") && Number(ev.contraRule ?? 1) < CONTRA_RULE;
-    return !onlyContra || stalePublic.includes(r.id) || !!contradictingMailbox(r.raw.email as string, { name: (r.raw.name as string) || r.name, city: r.raw.city as string, country: r.raw.country as string });
+    const who = { name: (r.raw.name as string) || r.name, city: r.raw.city as string, country: r.raw.country as string };
+    // …and a domain-named address's (namedDomainOf, CONTRA_RULE 4), whatever the stored kind.
+    return !onlyContra || stalePublic.includes(r.id) || !!contradictingMailbox(r.raw.email as string, who) || !!namedDomainOf(r.raw.email as string, who);
   });
   // Pass 2: looked at, due again.
   const due = backfill
@@ -228,6 +232,8 @@ async function main(): Promise<void> {
       const foreignName = contradictingMailbox(email, lead);
       // So does an address on a public body's domain: no web search is spent on it (publicDomainOf).
       const pubDomain = publicDomainOf(email);
+      // A domain named after the lodging whose evidence the town rule no longer bears (CONTRA_RULE 4).
+      const namedDom = namedDomainOf(email, lead);
       // A template address goes back at once as well: nothing will ever prove it (placeholderMailbox).
       const placeholder = placeholderMailbox(email);
       const handback =
@@ -263,7 +269,7 @@ async function main(): Promise<void> {
             .values({
               lead_id: r.id,
               field: "contact_evidence",
-              value: `${email} — visszavonva (${old?.kind ?? "?"}, ${pubDomain ? `a cím ${pubDomain} van, a hivatali-domain szabály nem igazolja` : `a szabály ${old?.kind === "portal" ? `ellentmondó-cím ${CONTRA_RULE}.` : `${NAMED_MAILBOX_RULE}.`} változata nem igazolja`})`,
+              value: `${email} — visszavonva (${old?.kind ?? "?"}, ${pubDomain ? `a cím ${pubDomain} van, a hivatali-domain szabály nem igazolja` : namedDom && !foreignName ? `a cím domainje (${namedDom}) a szállás nevéből van, és egy oldal sem köti a településhez (ellentmondó-cím ${CONTRA_RULE}. szabály)` : `a szabály ${old?.kind === "portal" ? `ellentmondó-cím ${CONTRA_RULE}.` : `${NAMED_MAILBOX_RULE}.`} változata nem igazolja`})`,
               source: "contact_evidence",
               matched_entity: null,
               confidence: null,

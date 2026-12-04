@@ -220,3 +220,35 @@ Mérve az élesen tárolt 1194 bizonyítékon (csak olvasva):
 - A lapon most 2 van belőlük, az Anna Vendégház és a Helikon Terrace; mindkettő lekerül.
 
 **Két lapsor egy címre:** élesen mérve az `emailHoldsFor` jól dönt. A „Helikon” csoport 5 leadje közül a lapon most csak a Helikon Terrace áll, a Helikon Terasz „TARTVA iker” okkal tartva: egy gazda, egy megkeresés. A közös cím maga nem tartja a lapról az első tagot, mert a szabály a gazda több szállására egy levelet enged. A hiba tehát a téves cím volt, nem a közös-kontakt kapu.
+
+### A szállás nevéből képzett domain csak a település megnevezésével igazol (2026-12-04, `CONTRA_RULE` 4)
+
+**Kiváltó eset** (a minőségi kolléga jelzése, aznap a 6. ilyen): a Borostyán Vendégház (Répáshuta) a kiküldési sorban állt az `info@borostyan-panzio.hu` címmel. A domain a debreceni „Borostyán Szálláshely Debrecen” oldalára irányít. A cím névegyezéssel igazolódott (`named_mailbox`).
+
+**Szabály (pozitív bizonyíték):**
+- Ha a cím domainje a szállás nevéből van képezve (`namedDomainOf`: nem ingyenes szolgáltató, nem hivatali domain, és a domain neve a szállás nevét viseli), a név maga nem bizonyíték. Nem igazol `named_mailbox`, nem igazol `named_site`, és oldal-olvasás nélkül `own_domain` sem.
+- Igazol:
+  - a domain saját oldala, ha a végső oldal (az átirányítás után) megnevezi a szállást és a lead települését (`own_domain` / `own_site`, `contraRule: 4`);
+  - a szállás saját oldala, portál-lapja vagy térképes adatlapja, ha a címet mutatja;
+  - a nyílt web oldala, ha a címet mutatja és a települést megnevezi (`named_web`).
+- Ha a végső oldal másik települést nevez meg, nem tölt be, vagy botvédelmi lap, a cím nem igazolt. A lánc a következő jelöltre / az utánpótlásra lép.
+- A kapuk (lap, kiküldés, második terv) a név-alapú bizonyítékot azonnal nem hiszik el. A 4. szabály előtti `own_site` / `own_domain` bizonyítékot a futtató a következő futásában újraítéli, és visszavonja, ha a településszabály nem igazolja. Addig a kapu elhiszi, mert a lapon és a sorban álló 41 ilyen sorból 32 újra igazolódik, és a lap közben nem ürülhet ki.
+- Az ellentmondó és a hivatali címek szabálya nem változott: a 3. szabállyal igazolt bizonyítékuk érvényes marad (`CONTRA_SINCE`).
+- Két általános javítás, amit a mérés hozott elő:
+  - A futtató a lap saját karakterkészletével dekódol: a Latin-2 oldalon („Pécs”) UTF-8-cal olvasva elveszett a település.
+  - Ha a tárolt honlap egy be nem töltő mélylink ugyanazon a domainen, a domain gyökerét olvassa.
+  - A név a portál szobatípus-utótagja nélkül számít („ - Four-Bedroom House”).
+
+**Mérés élesen, csak olvasva (2026-12-04 este):**
+- A lapon 85 sor, a sorban 74. Közülük 41 visel a szállás nevéből képzett domaint (lap 22, sor 19).
+- A kapu azonnal leveszi: a lapról 2-t, a sorból 3-at (a névegyezésesek; köztük a Borostyán).
+- Az újraítélés után lekerül: a lapról 3, a sorból 4.
+  - Borostyán (Debrecen), Nyírfás Motel (`nyirfascamping.hu`, a domain halott), Camping Farkas (`campingfarkas.nl`, holland blog);
+  - Andiamo (404), Villa Gumonca (üres, szkriptes oldal), Villa Opus (az oldal „Korčula”-t nevez, a lead Žrnovo), Apartmani Marin (szkriptes, vékony oldal).
+- **Vak minta** (30, eddig nem nézett, nem lapon / nem sorban álló, HU + HR, névből képzett domain):
+  - 18 igazolt településes oldallal. Átnézve 17 jó, 1 gyenge (`fonixkonyv.hu` a „Főnix panzió”-nál: Pápa, de könyvesbolt).
+  - 12 nem igazolt:
+    - 5 rossz cím elkapva: `feher-galamb-vendeghaz.hu` (Tolmács, a lead Gyál), `kiskakasetterem.hu` (Székesfehérvár, a lead Tótvázsony), `edinavendeghaz.hu` (Mosonmagyaróvár, a lead Balatonboglár), `townhallbudapest.com` (szerencsejáték-oldalra irányít), `vagabondhotels.com` (lánc, másik szálloda címe);
+    - 4–5 halott domain, 2 botvédelmi lap;
+    - 1 valószínűleg jó, de nem igazolható (`villa-sisa.com`, vékony oldal).
+  - A régi szabály a rossz címek közül kettőt igazolt (`named_mailbox`, `named_site`); ezeket a futtató visszavonja.

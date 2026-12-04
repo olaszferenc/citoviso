@@ -60,10 +60,17 @@ export interface ContactEvidence {
  * apartmanikazimir@ verified off visitsolta.com's „Apartmani Kažimir” page, which named the island „Šolta”)
  * a page or profile that names the address's OTHER lodging is that lodging's, never this lead's.
  */
-export const CONTRA_RULE = 3;
+export const CONTRA_RULE = 4;
 /* 3 = (coordinator 2026-12-04, „Helikon Terasz Apartman” ← info@hotelhelikon.hu) a contradicting address includes
  * another TYPE of lodging under the shared brand (otherTypeMailbox), on any domain; its own domain read as the
- * lodging's site no longer vouches (only the lead's own stored website does), so own_domain evidence is judged again too. */
+ * lodging's site no longer vouches (only the lead's own stored website does), so own_domain evidence is judged again too.
+ * 4 = (coordinator 2026-12-04, „Borostyán Vendégház” Répáshuta ← info@borostyan-panzio.hu, a Debrecen lodging's site)
+ * an address on a domain named after the lodging (namedDomainOf) is believed only when a page ties it to the lead's
+ * TOWN: the name in the domain is no evidence (no named_mailbox, named_site), and the domain's own site vouches only
+ * when its final page (after redirects) names the lead's town. Contradicting and public-body addresses are judged as
+ * by rule 3 (CONTRA_SINCE): their rule-3 evidence stays believed. */
+/** The contradiction rule version whose evidence a contradicting / public-body address still needs (rule 4 changed neither). */
+export const CONTRA_SINCE = 3;
 
 /**
  * PUBLIC-BODY DOMAIN (coordinator 2026-12-04, the quality colleague's report: „Sóstó Apartman”, Székesfehérvár ←
@@ -392,7 +399,8 @@ export function storedEvidence(lead: EvidenceLead, now: Date): ContactEvidence |
     return { email: e, kind: "maps", at };
   }
   const pub = publicDomainOf(e);
-  if (!pub && ownSite && !FREEMAIL.test(`@${domain}`) && siteOf(domain) === ownSite && namesTheLodging(label, lead.name, lead.city) && hasLodgingWord(label)) {
+  // Not for a domain named after the lodging (CONTRA_RULE 4): a page read must name the lead's town (findEvidence).
+  if (!pub && ownSite && !FREEMAIL.test(`@${domain}`) && siteOf(domain) === ownSite && namesTheLodging(label, lead.name, lead.city) && hasLodgingWord(label) && !namedDomainOf(e, lead)) {
     return { email: e, kind: "own_domain", url: own!, at };
   }
   for (const c of lead.contacts ?? []) {
@@ -632,6 +640,24 @@ export function otherTypeMailbox(
   return [...addrTypes.keys()][0] ?? null;
 }
 
+/**
+ * The address's own domain when it is named after THIS lodging (domainNamesLodging: borostyan-panzio.hu for
+ * „Borostyán Vendégház”), not a free provider's (worldwide or the lead's country's) and not a public body's.
+ * Such a domain may be a namesake's in another town (CONTRA_RULE 4: the Debrecen „Borostyán Szálláshely”).
+ * Its site of the registrable domain, or null. Pure.
+ */
+export function namedDomainOf(
+  email: string | null | undefined,
+  lead: { readonly name: string; readonly city?: string | null; readonly country?: string | null },
+): string | null {
+  const e = normEmail(email);
+  const at = e.lastIndexOf("@");
+  if (at <= 0) return null;
+  const domain = e.slice(at + 1);
+  if (FREEMAIL.test(`@${domain}`) || freemailRe(lead.country).test(`@${domain}`) || publicDomainOf(e)) return null;
+  return domainNamesLodging(domain, lead) ? siteOf(domain) : null;
+}
+
 /** Evidence kinds that tie an address to THIS lead by a source, not by a name match. */
 const SOURCE_TIED_KINDS: ReadonlySet<string> = new Set(["own_site", "own_domain", "portal", "maps"]);
 
@@ -660,14 +686,26 @@ export function contradictionHold(
       !!evidence &&
       normEmail(evidence.email) === normEmail(email) &&
       ["own_site", "portal", "maps"].includes(evidence.kind ?? "") &&
-      Number(evidence.contraRule ?? 1) >= CONTRA_RULE;
+      Number(evidence.contraRule ?? 1) >= CONTRA_SINCE;
     if (ok) return null;
     return `a(z) ${normEmail(email)} ${pub} van: csak a szállás saját oldala, portál-lapja vagy térképes adatlapja igazolhatja — másik címet keresünk`;
   }
   const foreign = contradictingMailbox(email, lead);
-  if (!foreign) return null;
-  // A third party's page (portal) counts only when judged by the current contradiction rule (CONTRA_RULE).
-  const current = !["portal", "own_domain"].includes(evidence?.kind ?? "") || Number(evidence?.contraRule ?? 1) >= CONTRA_RULE;
+  if (!foreign) {
+    const named = namedDomainOf(email, lead);
+    if (!named) return null;
+    // A domain named after the lodging (CONTRA_RULE 4): the name is no evidence (named_mailbox, named_site); a page
+    // must tie the address to the lead — its own site or portal page showing it, its Maps card, the open web's page
+    // naming the town (named_web), or the domain's own site naming the town (own_domain). An own_site / own_domain
+    // judged before rule 4 stays believed here: the runner judges it again within its next run and takes it back
+    // when the town rule does not bear it (prod 2026-12-04: 32 of 41 such rows on the page / in the queue re-proven —
+    // holding them all meanwhile would empty the owner's page for a run).
+    const ok = !!evidence && normEmail(evidence.email) === normEmail(email) && ["portal", "maps", "named_web", "own_site", "own_domain"].includes(evidence.kind ?? "");
+    if (ok) return null;
+    return `a(z) ${normEmail(email)} domainje (${named}) a szállás nevéből van képezve, de egyetlen oldal sem köti a címet ${lead.city ? `${lead.city} településhez` : "a szállás településéhez"} — másik címet keresünk`;
+  }
+  // A third party's page (portal) counts only when judged by the current contradiction rule (CONTRA_SINCE).
+  const current = !["portal", "own_domain"].includes(evidence?.kind ?? "") || Number(evidence?.contraRule ?? 1) >= CONTRA_SINCE;
   if (evidence && normEmail(evidence.email) === normEmail(email) && SOURCE_TIED_KINDS.has(evidence.kind ?? "") && current) return null;
   return `a(z) ${normEmail(email)} egy másik szállás nevét viseli („${foreign}”), és semmilyen forrás nem köti ehhez a szálláshoz — másik címet keresünk`;
 }
@@ -789,6 +827,9 @@ export function namedMailboxEvidence(lead: EvidenceLead, at: string): ContactEvi
   const e = normEmail(lead.email);
   const i = e.lastIndexOf("@");
   if (i <= 0 || !mailboxNamesLodging(e, lead)) return null;
+  // A domain named after the lodging is no evidence by its name (CONTRA_RULE 4: borostyan-panzio.hu is a Debrecen
+  // namesake's for the Répáshuta „Borostyán Vendégház”): only a page naming the lead's town ties it (findEvidence).
+  if (namedDomainOf(e, lead)) return null;
   const domain = e.slice(i + 1);
   const label = domain.split(".")[0] ?? "";
   const free = FREEMAIL.test(`@${domain}`);
@@ -911,7 +952,8 @@ export async function findContactEvidence(
   const ev = await findEvidence(lead, fetchPage, search, now);
   // A contradicting address's evidence carries the rule it was judged by (the gates believe only the current one).
   // So does a public-body domain's (publicDomainOf).
-  return ev && (contradictingMailbox(ev.email, lead) || publicDomainOf(ev.email)) ? { ...ev, contraRule: CONTRA_RULE } : ev;
+  // So does an address on a domain named after the lodging (namedDomainOf, CONTRA_RULE 4).
+  return ev && (contradictingMailbox(ev.email, lead) || publicDomainOf(ev.email) || namedDomainOf(ev.email, lead)) ? { ...ev, contraRule: CONTRA_RULE } : ev;
 }
 
 async function findEvidence(
@@ -932,9 +974,13 @@ async function findEvidence(
   // An address on a public body's domain likewise (publicDomainOf): no name match, no domain match, no page of a
   // public body's own site.
   const pub = publicDomainOf(e);
+  // An address on a domain named after the lodging (namedDomainOf, CONTRA_RULE 4): only a page naming the lead's
+  // TOWN ties it — never the name, never a site that names the lodging but not the town (a namesake elsewhere).
+  const namedDom = contra ? null : namedDomainOf(e, lead);
 
   // ① the own website: home + contact pages.
   const own = pub && onPublicSite(lead.website) ? null : ownWebsite(lead.website);
+  let ownLoaded = false;
   if (own) {
     let base: URL | null = null;
     try {
@@ -943,6 +989,7 @@ async function findEvidence(
       base = null;
     }
     const home = base ? await fetchPage(base.href) : null;
+    ownLoaded = !!home;
     // The site must be THIS lodging's: it names the lodging or its town (a namesake's site is not;
     // measured 2026-12-02: a lead's „website” molnar.hu was a car dealer's, chevrolet@molnar.hu).
     const homeText = home ? pageText(home) : "";
@@ -950,7 +997,9 @@ async function findEvidence(
     const townNamed = !!home && namesTheTown(homeText, lead.city);
     // The name alone is not enough when it is a surname („Molnár panzió” ← molnar.hu, Molnár Kft.):
     // then the page must also speak of lodging.
-    if (home && base && (townNamed || (lodgingNamed && hasLodgingWord(homeText)))) {
+    // A domain-named address on the own site's own domain: that site must name the town (CONTRA_RULE 4).
+    const onNamedSite = !!namedDom && !!base && siteOf(base.hostname.replace(/^www\./, "")) === namedDom;
+    if (home && base && (townNamed || (!onNamedSite && lodgingNamed && hasLodgingWord(homeText)))) {
       if (emailsOnPage(home).includes(e)) return { email: e, kind: "own_site", url: base.href, at };
       const domain = e.slice(e.lastIndexOf("@") + 1);
       if (!pub && !FREEMAIL.test(`@${domain}`) && siteOf(domain) === siteOf(base.hostname.replace(/^www\./, ""))) {
@@ -962,7 +1011,7 @@ async function findEvidence(
       }
       // ③ on the own site: the address carries the lodging's name and the site names the lodging AND
       //    its town (the address itself is shown as an image or behind a form there).
-      if (!contra && !pub && lodgingNamed && townNamed && mailboxNamesLodging(e, lead)) return { email: e, kind: "named_site", url: base.href, at };
+      if (!contra && !pub && !namedDom && lodgingNamed && townNamed && mailboxNamesLodging(e, lead)) return { email: e, kind: "named_site", url: base.href, at };
     }
     // ① SAME DOMAIN (coordinator 2026-12-02 night: „a domain gyökér-egyezése is legyen bizonyíték”):
     //    the address is on the own website's domain. A page with real text vouches when it speaks of
@@ -972,7 +1021,7 @@ async function findEvidence(
       const domain = e.slice(e.lastIndexOf("@") + 1);
       if (!FREEMAIL.test(`@${domain}`) && siteOf(domain) === siteOf(base.hostname.replace(/^www\./, ""))) {
         const thin = !home || homeText.trim().length < THIN_PAGE_CHARS;
-        if (thin ? domainNamesLodging(domain, lead) : townNamed || hasLodgingWord(homeText)) {
+        if (namedDom ? !thin && townNamed : thin ? domainNamesLodging(domain, lead) : townNamed || hasLodgingWord(homeText)) {
           return { email: e, kind: "own_domain", url: base.href, at };
         }
       }
@@ -989,13 +1038,17 @@ async function findEvidence(
     const domain = e.slice(e.lastIndexOf("@") + 1);
     const mailSite = siteOf(domain);
     const ownKey = own ? siteOf(hostOf(own)) : "";
-    if (!pub && !contra && !FREEMAIL.test(`@${domain}`) && !freemailRe(lead.country).test(`@${domain}`) && mailSite !== ownKey && domainNamesLodging(domain, lead, false, true)) {
+    // The stored website on the same domain that did not load (a dead deep link: /en/impressum/) leaves its root to read.
+    if (!pub && !contra && !FREEMAIL.test(`@${domain}`) && !freemailRe(lead.country).test(`@${domain}`) && (mailSite !== ownKey || !ownLoaded) && domainNamesLodging(domain, lead, false, true)) {
       for (const url of [`https://${mailSite}/`, `https://www.${mailSite}/`, `http://${mailSite}/`]) {
         if (!ownWebsite(url)) break;
         const page = await fetchPage(url);
         if (!page) continue;
         const text = pageText(page);
-        if (namesTheLodging(text, lead.name, lead.city, true) && namesTheTown(text, lead.city)) {
+        // The name without a portal's room-type suffix („HorizOND Vendégház - Four-Bedroom House”: „four” is on no
+        // lodging's own page — prod 2026-12-04 blind sample, horizond.hu, juharwellness.hu).
+        const bare = lead.name.split(/\s+[-–—|]\s+/)[0] || lead.name;
+        if (namesTheLodging(text, bare, lead.city, true) && namesTheTown(text, lead.city)) {
           return { email: e, kind: "own_domain", url, at };
         }
         break;
@@ -1029,7 +1082,7 @@ async function findEvidence(
 
   // ④ the address carries the lodging's name on a free provider's or the lodging-named domain (no search
   //    spent on it).
-  const namedBox = contra || pub ? null : namedMailboxEvidence(lead, at);
+  const namedBox = contra || pub || namedDom ? null : namedMailboxEvidence(lead, at);
   if (namedBox) return namedBox;
 
   // ③ the open web: a page showing the address that names the lodging and its town. An address that
@@ -1088,7 +1141,16 @@ export function httpFetcher(timeoutMs = 12_000): Fetcher {
       if (!r.ok) return null;
       const ct = r.headers.get("content-type") ?? "";
       if (ct && !/html|text/i.test(ct)) return null;
-      return (await r.text()).slice(0, 2_000_000);
+      // Decode by the page's own charset (header, else <meta>): a Latin-2 page read as UTF-8 loses its accents, and
+      // „Pécs” is no longer found on it (prod 2026-12-04: napraforgopanzio.hu, ISO-8859-2).
+      const buf = Buffer.from(await r.arrayBuffer()).subarray(0, 2_000_000);
+      const head = buf.subarray(0, 4096).toString("latin1");
+      const cs = (/charset=["']?([a-z0-9_-]+)/i.exec(ct)?.[1] ?? /<meta[^>]+charset=["']?([a-z0-9_-]+)/i.exec(head)?.[1] ?? "utf-8").toLowerCase();
+      try {
+        return new TextDecoder(cs).decode(buf);
+      } catch {
+        return new TextDecoder("utf-8").decode(buf);
+      }
     } catch {
       return null;
     }

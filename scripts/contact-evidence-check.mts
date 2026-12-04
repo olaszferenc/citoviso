@@ -56,6 +56,7 @@ import {
   contradictionHold,
   publicDomainOf,
   placeholderMailbox,
+  namedDomainOf,
   type EvidenceLead,
   type Fetcher,
   type Searcher,
@@ -77,8 +78,9 @@ if ((await findContactEvidence({ ...base, email: "info@klaravendeghaz.hu", websi
   fails.push("a saját honlap domainjén álló cím nem igazolt");
 }
 // A stranger's site stored as the lead's website (prod: molnar.hu, a car dealer's, chevrolet@molnar.hu).
-if (storedEvidence({ name: "HÉDER Apartmanok", email: "apartman1@hederapartman.hu", city: "Balatonfenyves", country: "HU", website: "http://hederapartman.hu/" }, now)?.kind !== "own_domain") {
-  fails.push("a szállásról elnevezett saját domain (hederapartman.hu) nem igazolt");
+// CONTRA_RULE 4 (2026-12-04): a domain named after the lodging is no evidence without a page naming the town.
+if (storedEvidence({ name: "HÉDER Apartmanok", email: "apartman1@hederapartman.hu", city: "Balatonfenyves", country: "HU", website: "http://hederapartman.hu/" }, now)) {
+  fails.push("a szállásról elnevezett saját domain (hederapartman.hu) oldal-olvasás nélkül igazolt (4. szabály)");
 }
 const mh = "https://molnar.hu/";
 if (await findContactEvidence({ name: "Molnár panzió", email: "chevrolet@molnar.hu", city: "Kemence", country: "HU", website: mh }, pages({ [mh]: "<h1>Molnár Kft.</h1> Családi vállalkozásunkat Molnár János alapította — márkaszerviz, Budapest" }), null, now)) {
@@ -176,7 +178,8 @@ const nb = (name: string, email: string, city: string, country = "HU"): string |
   namedMailboxEvidence({ name, email, city, country }, now.toISOString())?.kind ?? null;
 if (nb("Börzsöny Aranya Vendégház", "borzsonyaranya29@gmail.com", "Nagybörzsöny") !== "named_mailbox") fails.push("a szállás nevét (két szavát) viselő gmail nem elég");
 if (nb("Kakasszéki Öko Tanya", "kakasszeki.okotanya@freemail.hu", "Székkutas") !== "named_mailbox") fails.push("a szállás nevét viselő hazai freemail nem elég");
-if (nb("Szilva Kert Vendégház", "info@szilvakertvendeghaz.hu", "Pécs") !== "named_mailbox") fails.push("a szállás nevét viselő saját domain nem elég");
+// CONTRA_RULE 4 (2026-12-04): the lodging-named domain's name alone no longer proves (a namesake elsewhere may own it).
+if (nb("Szilva Kert Vendégház", "info@szilvakertvendeghaz.hu", "Pécs")) fails.push("a szállás nevét viselő saját domain neve maga igazolt (4. szabály)");
 if (nb("Kistó Panzió", "kistopanzio.orfu@gmail.com", "Orfű") !== "named_mailbox") fails.push("egy névszó a településsel (kistopanzio.orfu@) nem elég");
 // One own word with no town: a first name or an everyday word is anyone's (coordinator 2026-12-02).
 if (nb("Apartmani Ljubica", "ljubica@gmail.com", "Baćina", "HR")) fails.push("egyetlen keresztnév (ljubica@) elég lett");
@@ -227,8 +230,9 @@ if (storedEvidence({ name: "Vila Agneza Rogoznica", email: "vilaagnezarogoznica@
 //     their own OSM object / Maps card).
 //   · same domain, the page does not load → the domain's name must name the lodging;
 const eg = "https://www.egreskert.hu/";
-if ((await findContactEvidence({ name: "Egres Kert Vendégház", email: "info@egreskert.hu", city: "Balinka", country: "HU", website: eg }, noPages, null, now))?.kind !== "own_domain") {
-  fails.push("a honlap domainjén álló cím (egreskert.hu) nem igazolt, ha a honlap nem tölt be");
+//     CONTRA_RULE 4 (2026-12-04): …unless the domain is named after the lodging — then a page must name the town.
+if (await findContactEvidence({ name: "Egres Kert Vendégház", email: "info@egreskert.hu", city: "Balinka", country: "HU", website: eg }, noPages, null, now)) {
+  fails.push("a névből képzett domainen álló cím (egreskert.hu) be nem töltő honlappal igazolt (4. szabály)");
 }
 const sz = "https://www.szoboszlo.com/";
 if (await findContactEvidence({ name: "Apartman szoboszló", email: "anita@szoboszlo.com", city: "Hajdúszoboszló", country: "HU", website: sz }, noPages, null, now)) {
@@ -383,7 +387,7 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   for (const kind of ["own_site", "portal", "maps"]) {
     if (contradictionHold(sosto.email, sosto, { email: sosto.email, kind, contraRule: CONTRA_RULE })) fails.push(`a kapu a mostani szabállyal talált ${kind} bizonyítékot sem hiszi el`);
   }
-  if (contradictionHold("info@sostoapartman.hu", sosto, { email: "info@sostoapartman.hu", kind: "own_domain" })) fails.push("a saját domainű cím is tartva");
+  if (contradictionHold("info@sostoapartman.hu", sosto, { email: "info@sostoapartman.hu", kind: "own_domain", contraRule: CONTRA_RULE })) fails.push("a saját domainű cím is tartva");
   //   · public institutions (coordinator 2026-12-04: tavasbarlang@bfnp.hu on „Tapolcai Barlang Apartman”).
   for (const e of ["tavasbarlang@bfnp.hu", "info@dinpi.hu", "titkarsag@jamuzeum.hu", "x@elte.hu", "info@sulinet.hu", "plebania@plebania-tihany.hu", "info@np-plitvicka-jezera.hr", "ured@unizg.hr", "x@skole.hr", "a@b.edu"]) {
     if (!publicDomainOf(e)) fails.push(`közintézményi domain nem ismerszik fel: ${e}`);
@@ -454,6 +458,53 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   //   · its own domain read as the lodging's site is no evidence for it.
   const t = { ...terasz, lat: null, lng: null, email: "info@hotelhelikon.hu", website: null } as unknown as EvidenceLead;
   if (await findContactEvidence(t, pages({ "https://hotelhelikon.hu/": "Hotel Helikon Keszthely — Helikon szálloda a Balaton partján" }), null, now)) fails.push("a más típusú szállás saját domainje igazolta a címet");
+}
+
+// 4m. A domain named after the lodging (coordinator 2026-12-04, CONTRA_RULE 4: „Borostyán Vendégház” Répáshuta ←
+//     info@borostyan-panzio.hu, whose site is the Debrecen „Borostyán Szálláshely”): the name is no evidence; only a
+//     page naming the lead's TOWN ties it.
+{
+  const bor = { name: "Borostyán Vendégház", city: "Répáshuta", country: "HU" };
+  const be = "info@borostyan-panzio.hu";
+  if (namedDomainOf(be, bor) !== "borostyan-panzio.hu") fails.push("a szállás nevéből képzett domain nem ismert fel (borostyan-panzio.hu)");
+  for (const e of ["borostyan@gmail.com", "borostyan@freemail.hu", "info@ohb.hu", "polgarmester@repashuta.hu"]) if (namedDomainOf(e, bor)) fails.push(`nem névből képzett domain annak számít: ${e}`);
+  if (namedMailboxEvidence({ ...bor, email: be }, now.toISOString())) fails.push("a névből képzett domain neve maga igazolta a címet (named_mailbox)");
+  //   · the gates: name-match kinds and pre-rule-4 own_domain / own_site are held; source-tied ones pass.
+  //     (a pre-rule-4 own_site / own_domain stays believed by the gates: the runner judges it again — wiring below.)
+  for (const ev of [null, { email: be, kind: "named_mailbox", rule: 4 }, { email: be, kind: "named_site" }, { email: "masik@gmail.com", kind: "portal" }]) {
+    if (!contradictionHold(be, bor, ev)) fails.push(`a kapu átengedi a névből képzett domaint ezzel: ${JSON.stringify(ev)}`);
+  }
+  for (const ev of [{ email: be, kind: "portal" }, { email: be, kind: "maps" }, { email: be, kind: "named_web" }, { email: be, kind: "own_domain", contraRule: CONTRA_RULE }, { email: be, kind: "own_site", contraRule: CONTRA_RULE }, { email: be, kind: "own_domain" }]) {
+    if (contradictionHold(be, bor, ev)) fails.push(`a kapu tartja a településhez kötött bizonyítékú címet: ${JSON.stringify(ev)}`);
+  }
+  //   · a contradicting address's rule-3 evidence stays believed (rule 4 changed nothing there).
+  const terasz = { name: "Helikon Terasz Apartman", city: "Keszthely", country: "HU" };
+  if (contradictionHold("info@hotelhelikon.hu", terasz, { email: "info@hotelhelikon.hu", kind: "own_site", contraRule: 3 })) fails.push("a 3. szabállyal igazolt ellentmondó cím a 4. bevezetésével tartva lett");
+  //   · the runner: the domain's site naming the lodging but ANOTHER town is no evidence; naming the town is.
+  const debrecen = "<title>Borostyán Szálláshely Debrecen</title> Borostyán panzió szállás Debrecen, Nagyerdő — info@borostyan-panzio.hu";
+  const lead = { ...bor, lat: null, lng: null, email: be, website: "http://www.bukkiszallasok.hu/" } as unknown as EvidenceLead;
+  if (await findContactEvidence(lead, pages({ "https://borostyan-panzio.hu/": debrecen }), null, now)) fails.push("a másik település névrokon honlapja igazolta a címet (Debrecen ← Répáshuta)");
+  const ok = await findContactEvidence(lead, pages({ "https://borostyan-panzio.hu/": "<h1>Borostyán Vendégház</h1> Répáshuta, Bánya-hegy — info@borostyan-panzio.hu" }), null, now);
+  if (ok?.kind !== "own_domain" || Number(ok?.contraRule) !== CONTRA_RULE) fails.push(`a települést megnevező saját domain nem igazolt 4. szabállyal: ${JSON.stringify(ok)}`);
+  //   · the lead's own stored website on that domain: a namesake page elsewhere showing the address is no evidence.
+  const own = { ...lead, website: "https://borostyan-panzio.hu/" } as unknown as EvidenceLead;
+  if (await findContactEvidence(own, pages({ "https://borostyan-panzio.hu/": debrecen }), null, now)) fails.push("a saját honlapként tárolt, másik települést nevező névrokon oldal igazolta a címet");
+  if (storedEvidence(own, now)) fails.push("oldal-olvasás nélkül igazolt a névből képzett domain (storedEvidence)");
+  //   · the open web: a page naming the town still ties it (named_web), one naming only another town does not.
+  const search: Searcher = async () => [{ link: "https://x.example/a", title: "", snippet: "" }];
+  const web = await findContactEvidence(lead, pages({ "https://x.example/a": "Borostyán Vendégház, Répáshuta — info@borostyan-panzio.hu" }), search, now);
+  if (web?.kind !== "named_web") fails.push(`a települést megnevező webes oldal nem igazolja a névből képzett domaint: ${JSON.stringify(web)}`);
+  //   · the stored website a dead deep link on the same domain: its root is read (boutiquehotelcenter.hu/en/impressum/).
+  const deep = { ...lead, website: "https://borostyan-panzio.hu/en/impressum/" } as unknown as EvidenceLead;
+  if ((await findContactEvidence(deep, pages({ "https://borostyan-panzio.hu/": "<h1>Borostyán Vendégház</h1> Répáshuta" }), null, now))?.kind !== "own_domain") fails.push("a be nem töltő mélylinkű honlap domain-gyökere nem olvasva");
+  //   · a portal's room-type suffix in the name is no word the own page must carry (horizond.hu).
+  const hz = { name: "HorizOND Vendégház - Four-Bedroom House", city: "Szerencs", country: "HU", lat: null, lng: null, email: "info@horizond.hu", website: null } as unknown as EvidenceLead;
+  if ((await findContactEvidence(hz, pages({ "https://horizond.hu/": "HorizOND Vendégház — pihenés Szerencs mellett" }), null, now))?.kind !== "own_domain") fails.push("a portál szobatípus-utótagja miatt a saját domain nem igazolt (horizond.hu)");
+  //   · regression: a name-bearing free mailbox still proves by its name.
+  if (namedMailboxEvidence({ name: "Pimpó Vendégház", email: "pimpovendeghaz@gmail.com", city: "Baj", country: "HU" }, now.toISOString())?.kind !== "named_mailbox") fails.push("a névviselő ingyenes postafiók már nem igazol");
+  //   · wiring: the runner judges a domain-named address's stored evidence again.
+  const rs = readFileSync(`${ROOT}scripts/contact-evidence-run.mts`, "utf8");
+  if (!/\|\| !!namedDomainOf\(r\.raw\.email as string, who\)/.test(rs) || !/'own_site', 'named_mailbox'/.test(rs)) fails.push("a futtató nem értékeli újra a névből képzett domain régi bizonyítékát");
 }
 
 // 4b. Not looked at = not held.
