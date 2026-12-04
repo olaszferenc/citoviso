@@ -146,6 +146,12 @@ async function main(): Promise<void> {
         const ah = await releaseAttachHolds();
         if (ah.released) console.log(`második terv újracsatolható, vissza a sorba: ${JSON.stringify(ah)}`);
       }
+      // ADR-XXXX (coordinator 12-04): an owner-approved plan held on a photo-rule VERSION refusal goes back on the queue.
+      {
+        const { releaseOwnerApprovedPhotoHolds } = await import("../src/outreach/autoDispatch.js");
+        const oy = await releaseOwnerApprovedPhotoHolds();
+        if (oy) console.log(`tulaj-jóváhagyott, fotószabály-verzió miatt tartott terv vissza a sorba: ${oy}`);
+      }
       // ADR-0555 (coordinator 12-03): a letter refused for our provider's IP (a blocklist) is retried once a day.
       {
         const { releaseListingWaits } = await import("../src/outreach/bounceResend.js");

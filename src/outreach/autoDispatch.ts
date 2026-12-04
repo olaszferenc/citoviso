@@ -1100,6 +1100,39 @@ export async function resendDecisionExclusion(leadId: string): Promise<string | 
   return null;
 }
 
+/** The send-time photo rule's version refusals (sendBatch.ts) a row was held with before ADR-XXXX. */
+export const PHOTO_VERSION_HOLD_LIKES = ["e-mail nem ment: a leadnek % saját képe van%újragenerálandó%", "e-mail nem ment: a mock a 2026-11-23-i generátor-javítás előtt készült%"] as const;
+/** The note of a row put back on the send queue by releaseOwnerApprovedPhotoHolds. */
+export const OWNER_YES_REQUEUE_NOTE = "tulaj jóváhagyta (jóváhagyó lap) — újra a sorba: a fotószabály verziója a tulaj Mehet-jét nem vétózza";
+
+/**
+ * ADR-XXXX (coordinator 12-04): a row the send held on a photo-rule VERSION refusal (PHOTO_VERSION_HOLD_LIKES) whose plan
+ * carries the owner's Mehet on THIS file goes back on the send queue — the send no longer vetoes it (sendBatch ownerYes).
+ * A plan without the owner's yes on its current file stays held: the chain's refresh / re-plan is its way.
+ */
+export async function releaseOwnerApprovedPhotoHolds(): Promise<number> {
+  const rows = await db
+    .selectFrom("outreach_dispatch")
+    .select(["id", "note", "artifact_id"])
+    .where("status", "=", "held")
+    .where("artifact_id", "is not", null)
+    .where((eb) => eb.or(PHOTO_VERSION_HOLD_LIKES.map((l) => eb("note", "like", l))))
+    .execute();
+  let n = 0;
+  for (const r of rows) {
+    if ((await ownerApprovalBlock(r.artifact_id!)) !== null) continue;
+    const u = await db
+      .updateTable("outreach_dispatch")
+      .set({ status: "queued", attempts: 0, note: OWNER_YES_REQUEUE_NOTE })
+      .where("id", "=", r.id)
+      .where("status", "=", "held")
+      .where("note", "=", r.note)
+      .executeTakeFirst();
+    n += Number(u.numUpdatedRows ?? 0);
+  }
+  return n;
+}
+
 /**
  * ADR-0551: a resend held for the owner's decision is no longer parked. Ruled out (resendDecisionExclusion) → held for
  * good with the reason; otherwise it joins the chain as a FRESH offer (QA_WAIT_NOTE): plan refresh, contact proof,

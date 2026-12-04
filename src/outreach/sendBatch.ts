@@ -361,9 +361,15 @@ export async function sendOutreachMail(
   if (p.contactBlockAt) {
     return { ...base, outcome: { kind: "skipped", reason: "a lead „ne keressük” jelet kapott (elutasító / nem érintett) — küldés tilos" } };
   }
+  // ADR-XXXX (coordinator 12-04): the photo rule's VERSION checks (generator, own-photo count, current town pick) are for the
+  // plans nobody looked at. A plan the owner said Mehet to — on THIS file (mtime, ownerApprovalBlock) — is not vetoed by
+  // them: 12-04 09:56–10:08, 9 owner-approved plans stopped at the send because the town picker's version rose after his yes
+  // (v27), while the refresh and the re-plan rightly never touch an owner-approved plan — a deadlock. The broken-photo
+  // check below (health.broken) still stops an approved plan.
+  const ownerYes = p.artifactId ? (await ownerApprovalBlock(p.artifactId)) === null : false;
   // 2026-11-24 (Zsejka Apartman: 60 own photos, the mock showed the town church three times): a lead
   // that HAS its own photos never gets a mock without them — every send path, the owner's sample too.
-  if (p.artifactId) {
+  if (p.artifactId && !ownerYes) {
     const photoGate = (
       await sql<{ leadPhotos: number; minOwn: number; mockOk: boolean; mockPhotos: number; mockCurrent: boolean }>`
         select ${LEAD_OWN_PHOTOS_SQL} as "leadPhotos", ${LEAD_MIN_OWN_PHOTOS_SQL} as "minOwn", ${MOCK_OWN_PHOTOS_OK_SQL} as "mockOk",
@@ -390,7 +396,7 @@ export async function sendOutreachMail(
   // 2026-11-25 (ADR-0479, plan kepnelkuli-hero ⑩): a lead with fewer own photos goes only with the town's
   // pictures picked by the CURRENT picker version and threshold — never the old single Wikipedia lookup,
   // never a typographic page.
-  if (p.artifactId) {
+  if (p.artifactId && !ownerYes) {
     const g = (
       await sql<{ leadPhotos: number; minOwn: number; townOk: boolean }>`
         select ${LEAD_OWN_PHOTOS_SQL} as "leadPhotos", ${LEAD_MIN_OWN_PHOTOS_SQL} as "minOwn", ${MOCK_TOWN_PICK_OK_SQL} as "townOk"

@@ -18,6 +18,7 @@
 //      lead) and the page waits for the new one; a stale heartbeat opens the gate and alerts the house once.
 //
 //   npx tsx scripts/approval-chain-e2e.mts
+import { readFileSync } from "node:fs";
 import pg from "pg";
 import { execFileSync } from "node:child_process";
 import { registerScratchDrop, scratchDbName, sweepStaleScratchDbs } from "./lib/scratch-db.mts";
@@ -600,6 +601,34 @@ console.log("⑥ a tulaj Mehet-je áll");
   check("levett sor: a bélyeg nem íródik felül", (await noteOf(taken)) === n1, await noteOf(taken));
   const again = await releaseResendDecisionHolds();
   check("a kizárt sor nem kerül újra elő", again.released === 0 && again.excluded === 0 && r.released >= 1, JSON.stringify({ r, again }));
+}
+
+// ⑧ ADR-XXXX (coordinator 12-04): the send's photo-rule VERSION refusal never vetoes the owner's Mehet on THIS file; a row held on
+// one goes back on the send queue. Prod 12-04 09:56–10:08: 9 owner-approved plans stopped at the send after the town picker's
+// version rose (v27) — the refresh and the re-plan rightly keep away from them, so nothing ever took them again.
+console.log("⑧ fotószabály-verzió nem vétózza a tulaj Mehet-jét");
+{
+  const { releaseOwnerApprovedPhotoHolds, OWNER_YES_REQUEUE_NOTE } = await import("../src/outreach/autoDispatch.js");
+  const held = "e-mail nem ment: a leadnek 0 saját képe van, és a mock nem az aktuális településkép-választással készült — újragenerálandó, így nem mehet ki · mobilüzenet nem indul: e-mail nélkül nem küldünk (tulaj 2026-11-20)";
+  const yes = await lead("Mehetelt Régi Településképes", cc2, { portalPhotos: 0 });
+  const yesPlan = await plan(yes, { template: "parallax", photos: 0, verdict: "pass", town: true });
+  await row(yes, yesPlan, held);
+  await db.updateTable("mock_artifact").set({ inputs: sql`inputs || jsonb_build_object('ownerApproval', jsonb_build_object('by', 'e2e', 'at', now()::text, 'mtime', (inputs->'renderGate'->>'mtime')::numeric))` as never }).where("id", "=", yesPlan).execute();
+  const no = await lead("Nem Mehetelt Régi Településképes", cc2, { portalPhotos: 0 });
+  const noPlan = await plan(no, { template: "parallax", photos: 0, verdict: "pass", town: true });
+  await row(no, noPlan, held);
+  const stale = await lead("Elavult Mehetű Régi Településképes", cc2, { portalPhotos: 0 });
+  const stalePlan = await plan(stale, { template: "parallax", photos: 0, verdict: "pass", town: true });
+  await row(stale, stalePlan, held);
+  await db.updateTable("mock_artifact").set({ inputs: sql`inputs || jsonb_build_object('ownerApproval', jsonb_build_object('by', 'e2e', 'at', now()::text, 'mtime', (inputs->'renderGate'->>'mtime')::numeric - 600))` as never }).where("id", "=", stalePlan).execute();
+  const n = await releaseOwnerApprovedPhotoHolds();
+  const st = async (l: string) => (await db.selectFrom("outreach_dispatch").select(["status", "note"]).where("lead_id", "=", l).executeTakeFirstOrThrow());
+  const [y, nn, sl] = [await st(yes), await st(no), await st(stale)];
+  check("a tulaj Mehet-je ERRE a fájlra: a verzió miatt tartott sor vissza a sorba", y.status === "queued" && y.note === OWNER_YES_REQUEUE_NOTE, JSON.stringify(y));
+  check("Mehet nélkül, vagy elavult (azóta változott fájlra szóló) Mehet-tel: marad tartva", nn.status === "held" && sl.status === "held" && n === 1, JSON.stringify({ nn, sl, n }));
+  const sb = readFileSync(new URL("../src/outreach/sendBatch.ts", import.meta.url), "utf8");
+  check("a küldés két fotószabály-ága a tulaj Mehet-jénél kimarad, a törött-kép ellenőrzés nem",
+    (sb.match(/if \(p\.artifactId && !ownerYes\) \{/g) ?? []).length === 2 && /health\.broken/.test(sb) && !/ownerYes[^\n]*health\.broken/.test(sb));
 }
 
 await parent.drop();
