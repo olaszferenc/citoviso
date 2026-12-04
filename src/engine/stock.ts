@@ -72,6 +72,14 @@ export interface StockEntry {
   /** Where the picture was taken (the Commons file's GPS), for the nearest-first order inside a region. */
   readonly lat?: number;
   readonly lon?: number;
+  /**
+   * A TOWNSCAPE, NOT A LANDSCAPE (12-04, owner via the coordinator: „Ez a kép is nagyon sokszor feljön úgy, hogy semmi köze adott
+   * balatoni településhez” — the Tagore promenade of Balatonfüred opened Balatonszabadi, Balatonkeresztúr, Balatonlelle and
+   * Keszthely): a picture of a recognisable place of one settlement (a promenade, a pier, a harbour, an old town, a castle, a
+   * hotel) opens only the pages of that settlement's leads. The settlement nearest the picture's own coordinate, written by
+   * scripts/stock-build.mts (stock-hero-regions.townscapeMass). A unit-level picture is a neutral landscape only.
+   */
+  readonly town?: string;
 }
 
 /**
@@ -143,6 +151,7 @@ export function stockHeroOutOfReach(url: string | undefined | null, d: Pick<Site
   if (!e) return null;
   const sd = d as SiteData;
   if (baseHeroInReach(sd, e)) return null;
+  if (e.town) return `településhez kötött helyszín (${e.town}) — nem a lead települése`;
   if (!e.region || e.lat == null) return "ismeretlen helyű tájkép (nem a lead tájegysége)";
   if (!sd.geo) return "a leadnek nincs koordinátája, tájkép nem társítható";
   const dist = baseHeroDistanceKm(sd, e);
@@ -543,7 +552,14 @@ export function baseHeroDistanceKm(d: SiteData, e: StockEntry): number | null {
  * be the lead's, and then it must lie within the ceiling (maxKm). A lead with no unit (a country without a unit map) takes
  * only a picture of its country within BASE_HERO_NO_UNIT_KM.
  */
+/** A settlement name compared across spelling: case, accents and spacing ignored. */
+export function settlementKey(name: string | null | undefined): string {
+  return (name ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
 export function baseHeroInReach(d: SiteData, e: StockEntry, maxKm = BASE_HERO_MAX_KM): boolean {
+  // a townscape opens only its own settlement's pages (StockEntry.town, 12-04)
+  if (e.town) return settlementKey(d.place?.city) !== "" && settlementKey(d.place?.city) === settlementKey(e.town);
   const dist = baseHeroDistanceKm(d, e);
   if (dist === null || !e.region) return false;
   const unit = leadUnit(d);

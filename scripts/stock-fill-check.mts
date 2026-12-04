@@ -199,9 +199,10 @@ console.log("⑤ own photos lead the gallery (galleryOrder templates)");
 
 console.log("⑥ no own photo, no town picture → the BASE HERO (owner 2026-11-29, ADR-0519): a landscape of the kind, „MINTA”, no empty about frame");
 {
-  // (Szántód — the Balaton, with its coordinate: since 12-03 the base hero is of the lead's landscape unit; the hills are retired, a kind that cannot spread gives no base hero since 12-02, ADR-0543)
-  const html = renderSite(recipe("wordmark-grow"), lead(0, { place: { city: "Szántód", country: "HU" }, geo: { lat: 46.87, lon: 17.9 } }), { phase: "mock" });
-  check("alap hős: a nyitókép a táj könyvtári képe (Szántód → Balaton), MINTA-jelöléssel", /data-cit-hero-img data-cit-sample="1" src="\/assets\/stock\/landscape-balaton\//.test(html));
+  // (Mátrafüred — the Mátra, with its coordinate: since 12-03 the base hero is of the lead's landscape unit; since 12-04 a townscape
+  // opens only its own settlement, and every Balaton picture of the library is one — the Mátra's are neutral landscapes)
+  const html = renderSite(recipe("wordmark-grow"), lead(0, { place: { city: "Mátrafüred", country: "HU" }, geo: { lat: 47.83, lon: 19.96 } }), { phase: "mock" });
+  check("alap hős: a nyitókép a táj könyvtári képe (Mátrafüred → Mátra), MINTA-jelöléssel", /data-cit-hero-img data-cit-sample="1" src="\/assets\/stock\/landscape-upland\//.test(html));
   check("az alap hős tájkép, nem belső tér", !/data-cit-hero-img[^>]*src="\/assets\/stock\/(?:bedroom|bathroom|kitchen|living|terrace|breakfast)/.test(html));
   check("a név a heróban", /<h1[^>]*>[\s\S]{0,200}Nyugalom Vendégház/.test(html));
   check("nincs „rólunk” kép: az alap hős csak nyitókép (nem kerül más képhelyre)", !/class="w-fig"[^>]*>[\s\S]{0,200}\/assets\/stock\/landscape-/.test(html));

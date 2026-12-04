@@ -28,7 +28,7 @@ import sharp from "sharp";
 
 import { dHashFromBuffer } from "../src/generator/photoHash.js";
 import { RETIRED_KINDS } from "../src/engine/stock.js";
-import { historicWorkWhy, markBarrenLandscapes, notLandscapeWhy } from "./stock-hero-regions.mjs";
+import { historicWorkWhy, markBarrenLandscapes, nearestSettlement, notLandscapeWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
 
 const ROOT = path.resolve(process.cwd(), "public/assets/stock");
 const MANIFEST = path.join(ROOT, "manifest.json");
@@ -268,6 +268,8 @@ const OWNER_REFUSED: Record<string, string> = {
   "landscape-plain/landscape-plain-64102.jpg": "a tulaj levette: ismétlődő, régióhoz nem illő tájkép (2026-12-03)",
   "landscape-coast/landscape-coast-c41c10fecb7.jpg": "a tulaj levette: ismétlődő, régióhoz nem illő tájkép (2026-12-03)",
   "landscape-balaton/landscape-balaton-cd550b7896f.jpg": "a tulaj levette: ismétlődő, régióhoz nem illő tájkép (2026-12-03)",
+  // 12-04 (owner via the coordinator, 8 offers off the page): the picture smears in the depth motion
+  "landscape-balaton/landscape-balaton-15227988.jpg": "a tulaj levette: a mélységi mozgásban elmosódik (2026-12-04)",
 };
 
 /** The place key of a manifest entry: its Commons title or its Pexels id. */
@@ -305,6 +307,7 @@ export interface StockManifestEntry {
   readonly region?: string;
   readonly lat?: number;
   readonly lon?: number;
+  readonly town?: string;
 }
 
 function arg(name: string): string | undefined {
@@ -488,6 +491,21 @@ const retired = [
 const marked = (await markBarrenLandscapes(entries as never, (s) => console.log(s))).entries as unknown as typeof entries;
 // every landscape's place and landscape unit (12-03 — PLACES above)
 entries.splice(0, entries.length, ...marked.map((e) => placed(e)).map((e) => (OWNER_REFUSED[e.file] ? { ...e, heroBarren: OWNER_REFUSED[e.file] } : e)));
+// a townscape opens only its own settlement's pages (12-04, stock-hero-regions.townscapeMass → StockEntry.town)
+for (let i = 0; i < entries.length; i++) {
+  const e = entries[i]! as StockManifestEntry & { town?: string; heroBarren?: string };
+  if (!e.category.startsWith("landscape-")) continue;
+  const { town: _t, ...rest } = e;
+  const mass = await townscapeMass(readFileSync(path.join(ROOT, e.file)));
+  if (mass == null || mass < TOWNSCAPE_MIN) {
+    entries[i] = rest as StockManifestEntry;
+    continue;
+  }
+  const country = /^([A-Z]{2})-/.exec(e.region ?? "")?.[1];
+  const town = e.lat != null && e.lon != null && country ? nearestSettlement(e.lat, e.lon, country) : null;
+  entries[i] = (town ? { ...rest, town } : { ...rest, heroBarren: rest.heroBarren ?? `felismerhető helyszín (településkép ${mass.toFixed(2)}), a település ismeretlen` }) as StockManifestEntry;
+  console.log(`⌂ ${e.file} → ${town ?? "ismeretlen település"} (településkép ${mass.toFixed(2)})`); // i18n-exempt: operator log
+}
 
 writeFileSync(
   MANIFEST,

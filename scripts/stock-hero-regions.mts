@@ -16,6 +16,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { clipImageEmbedding, photoKindAvailable } from "../src/media/photoKind.js";
 import { scoreTownEmbedding, townJudgeInput } from "../src/media/townPick.js";
+import TOWN_LABELS from "../src/media/townPickLabels.json" with { type: "json" };
 import { barrenHeroWhy } from "../src/media/heroRegions.js";
 import { hazyHeroWhy } from "../src/media/ownHeroFit.js";
 import { appealOfBuffer } from "../src/media/heroAppeal.js";
@@ -110,6 +111,58 @@ export const HISTORIC_WORK_CATEGORY = /PD-old|PD-Art|PD US|Artworks|paintings|Po
 export function historicWorkWhy(categories: string): string | null {
   const m = HISTORIC_WORK_CATEGORY.exec(categories);
   return m ? `nem mai fénykép: történeti mű (kategória: ${m[0]})` : null;
+}
+
+/**
+ * A TOWNSCAPE BINDS TO ITS SETTLEMENT (12-04, owner via the coordinator — the Balatonfüred Tagore promenade opened four other
+ * Balaton towns' pages): the probability mass of the town picker's townscape labels (a promenade, a harbour with an old town,
+ * a historic square, a church, a castle, a street, a skyline, a spa building, a town panorama — not „a beach”, which is open
+ * shore). At or above TOWNSCAPE_MIN the picture shows a place of one settlement and opens only that settlement's pages
+ * (StockEntry.town). Measured 12-04 on the 61 opening library landscapes: every promenade, pier, harbour, old town and the
+ * hotel scored ≥ 0.33 (the hotel 0.332, the Tagore promenade 0.58); open riverbanks and bays scored up to 0.66 too — the
+ * threshold binds those as well (a wrong place is worse than a picture fewer: the owner's call, 12-04).
+ */
+export const TOWNSCAPE_MIN = 0.33;
+const TOWNSCAPE_OPEN = new Set(["a beach with clear sea water"]);
+
+/** The townscape mass of a picture (0–1), or null without the model. */
+export async function townscapeMass(buf: Buffer): Promise<number | null> {
+  const emb = await clipImageEmbedding(await townJudgeInput(buf));
+  if (!emb) return null;
+  const labels = (TOWN_LABELS as unknown as { labels: { kind: string; label: string; embed: number[] }[] }).labels.filter((l) => !l.kind.startsWith("q"));
+  const n = Math.hypot(...emb) || 1;
+  const sim = labels.map((l) => (100 * l.embed.reduce((a, x, i) => a + x * (emb[i] ?? 0), 0)) / n);
+  const mx = Math.max(...sim);
+  const ex = sim.map((v) => Math.exp(v - mx));
+  const sum = ex.reduce((a, b) => a + b, 0);
+  return labels.reduce((a, l, i) => a + (l.kind === "town" && !TOWNSCAPE_OPEN.has(l.label) ? ex[i]! / sum : 0), 0);
+}
+
+/** The settlement nearest a point (the Wikidata settlement table of the country), within maxKm, or null. */
+export function nearestSettlement(lat: number, lon: number, country: string, maxKm = 8): string | null {
+  let rows: (string | number)[][];
+  try {
+    rows = JSON.parse(readFileSync(`src/countryLexicon/settlements/${country.toLowerCase()}.json`, "utf8")).settlements;
+  } catch {
+    return null;
+  }
+  let best: string | null = null;
+  let bestKm = maxKm;
+  const rad = Math.PI / 180;
+  for (const r of rows) {
+    for (let i = 1; i + 1 < r.length; i += 2) {
+      const la = r[i] as number;
+      const lo = r[i + 1] as number;
+      const x = (lo - lon) * rad * Math.cos(((la + lat) / 2) * rad);
+      const y = (la - lat) * rad;
+      const km = Math.hypot(x, y) * 6371;
+      if (km < bestKm) {
+        bestKm = km;
+        best = r[0] as string;
+      }
+    }
+  }
+  return best;
 }
 
 /** Measure the library's landscapes; returns the entries with `heroBarren` set or cleared, and how many changed. */

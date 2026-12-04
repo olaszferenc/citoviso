@@ -426,7 +426,9 @@ export const BARREN_BATCH = 40;
 // (scripts/stock-hero-regions.mts dullLandscapeWhy → StockEntry.heroBarren) — the owner's approved offers stay (ADR-0549)
 // 5 (owner 12-03, Beregi — Tiszaújváros on a far hill picture): a base hero of another landscape unit or beyond the distance
 // ceiling (engine/stock.stockHeroOutOfReach)
-export const BARREN_RULES = 5;
+// 6 (owner 12-04, the Balatonfüred Tagore promenade on four other Balaton towns' pages): a townscape of the library opens only
+// its own settlement's pages (StockEntry.town — engine/stock.baseHeroInReach)
+export const BARREN_RULES = 6;
 
 /** A town picture's bytes at a CLIP-sized width (Commons: the 960 px thumbnail of the page's 1280 / 1920 px file). */
 async function heroBytesOf(url: string): Promise<Buffer | null> {

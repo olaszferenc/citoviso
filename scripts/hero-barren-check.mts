@@ -130,13 +130,14 @@ check("létra: a kép nélküli várakozó tervek települése előbb válogatá
   check("készlet: az erdős domb fajta kivezetve (egy képe sincs), a dombos lead csak domb- és erdővidék képet kap (más fajtáét soha)", !lib.some((f) => f.startsWith("landscape-hills/")) && uplandOrNone(stockBaseHero(lead(1, "Parád"), "x")) && uplandOrNone(stockBaseHero(lead(2, "Felsőtárkány"), "x")));
   const heroes = new Map<string, number>();
   for (let i = 0; i < 200; i++) {
-    const h = stockBaseHero(lead(i, "Szántód", { geo: { lat: 46.87, lon: 17.9 } }), "x");
+    const h = stockBaseHero(lead(i, "Gospić", { place: { city: "Gospić", country: "HR" }, geo: { lat: 44.34, lon: 15.48 } }), "x");
     if (h) heroes.set(h.url, (heroes.get(h.url) ?? 0) + 1);
   }
   const top = Math.max(0, ...heroes.values());
   // 12-03 (owner: the landscape unit first, then the nearest): the near band leads, so a 4-picture unit spreads less evenly —
   // the repetition is held by the daily cap (BASE_HERO_DAILY_MAX, generator/baseHeroCap.ts), checked in chain-supply-check
-  check(`alap hős szórása: 200 balatoni leadből egy kép legfeljebb 40 %-on (mért: ${top}, ${heroes.size} kép)`, heroes.size >= 4 && top <= 80);
+  // (12-04: the spread is measured on the Velebit — 4 neutral landscapes; the Balaton's library pictures are all townscapes now)
+  check(`alap hős szórása: 200 velebiti leadből egy kép legfeljebb 40 %-on (mért: ${top}, ${heroes.size} kép)`, heroes.size >= 4 && top <= 80);
 }
 check("render-kapu: könyvtári belső / szoba-mintakép nem nyit (csak helyhez kötött tájkép, 12-03)", /könyvtári mintakép \(belső tér \/ szoba\) a nyitókép/.test(gate) && Number(/RENDER_GATE_VERSION = (\d+);/.exec(gate)?.[1]) >= 24);
 check("render-kapu: helye nélküli könyvtári tájkép nem nyit (régió-címke nélkül bukik, 12-03)", /else if \(!stockLandscapePlaced\(heroUrl\)\)/.test(gate) && Number(/RENDER_GATE_VERSION = (\d+);/.exec(gate)?.[1]) >= 23);
@@ -178,6 +179,16 @@ check("stock-build: minden új tájképet megmér", /await markBarrenLandscapes\
       if (why) refused.push(`${e.file}: ${why}`);
     }
     check("tárfelvétel: a könyvtár minden tájképe tájkép a bíró szerint", refused.length === 0, refused.join(" · "));
+  }
+  // a townscape binds to its settlement (12-04): the Tagore promenade opens Balatonfüred's pages only
+  {
+    const { baseHeroInReach, stockLibrary } = await import("../src/engine/stock.js");
+    const tagore = stockLibrary().find((e) => e.file.endsWith("landscape-balaton-c5e0cc3da71.jpg"));
+    const lead = (city: string, lat: number, lon: number) => ({ name: "x", photos: [], highlights: [], contact: {}, place: { city, country: "HU" }, geo: { lat, lon } }) as never;
+    check("településkép: a Tagore sétány Balatonfüredhez kötött", tagore?.town === "Balatonfüred", tagore?.town);
+    check("településkép: Keszthely és Balatonlelle nem kapja, Balatonfüred igen", !!tagore && !baseHeroInReach(lead("Keszthely", 46.77, 17.25), tagore) && !baseHeroInReach(lead("Balatonlelle", 46.78, 17.68), tagore) && baseHeroInReach(lead("Balatonfüred", 46.96, 17.89), tagore));
+    const neutral = stockLibrary().filter((e) => e.category.startsWith("landscape-") && !e.heroBarren && !e.town).length;
+    check("településkép: a tárban marad semleges tájkép", neutral >= 15, neutral);
   }
   const { historicWorkWhy } = await import("./stock-hero-regions.mjs");
   check(

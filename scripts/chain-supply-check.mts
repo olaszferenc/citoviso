@@ -340,8 +340,9 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   let okAll = true;
   const why: string[] = [];
   for (const t of ["parallax", "wordmark-grow", "gate-opening"]) {
-    // (a Balaton village with its coordinate: since 12-03 a library landscape opens only in the lead's own landscape unit)
-    const sd = base({ place: { city: "Szántód", country: "HU" }, geo: { lat: 46.87, lon: 17.9 } });
+    // (a Mátra village with its coordinate: since 12-03 a library landscape opens only in the lead's own landscape unit; since
+    // 12-04 a townscape only in its own settlement — the Balaton's library pictures all are, the Mátra's are neutral)
+    const sd = base({ place: { city: "Mátrafüred", country: "HU" }, geo: { lat: 47.83, lon: 19.96 } });
     const hero = renderedHeroUrl(sd) ?? "";
     const html = renderSite(rec(t), sd, { phase: "mock" });
     const marked = new RegExp(`data-cit-sample="1"[^>]*(?:src="|background-image:url\\(')${hero.replace(/[.]/g, "\\.")}`).test(html);
@@ -359,7 +360,7 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   check("kapu-újramérés: az ítélet nélküli sorok előre, a már ítéltek jegyzet-követése utánuk", /const rows = \[\.\.\.pending\.filter\(\(x\) => x\.todo\), \.\.\.pending\.filter\(\(x\) => !x\.todo\)\]/.test(read("../src/generator/mockRefresh.ts")));
   // spread: many leads of one landscape unit get several different pictures, as far as the unit's usable pool reaches (12-03)
   const { baseHeroPool: poolOf } = await import("../src/engine/stock.js");
-  for (const [unit, o] of [["HU-balaton", { place: { city: "Szántód", country: "HU" }, geo: { lat: 46.87, lon: 17.9 } }], ["HR-istria", { townStyle: "mediterranean", place: { city: "Rovinj", country: "HR" }, geo: { lat: 45.08, lon: 13.64 } }], ["HU-tisza-to", { place: { city: "Tiszafüred", country: "HU" }, geo: { lat: 47.62, lon: 20.76 } }]] as const) {
+  for (const [unit, o] of [["HU-matra", { place: { city: "Mátrafüred", country: "HU" }, geo: { lat: 47.83, lon: 19.96 } }], ["HR-istria", { townStyle: "mediterranean", place: { city: "Rovinj", country: "HR" }, geo: { lat: 45.08, lon: 13.64 } }], ["HU-tisza-to", { place: { city: "Tiszafüred", country: "HU" }, geo: { lat: 47.62, lon: 20.76 } }]] as const) {
     const pool = poolOf(base(o)).length;
     const got = new Set(Array.from({ length: 40 }, (_, i) => renderedHeroUrl(base({ ...o, stockSeed: `lead-${i}` })) ?? null));
     const pics = [...got].filter(Boolean).length;
@@ -377,7 +378,7 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
     const far = (e: { lat?: number; lon?: number }) => e.lat == null || Math.hypot((e.lat - 47.93) * 111, ((e.lon ?? 0) - 21.04) * 75) > BASE_HERO_MAX_KM + 5;
     check(`tájegység kemény: Tiszaújváros alap hőse csak a Borsodi-Mezőségből, ≤${BASE_HERO_MAX_KM} km (${bp.length} jelölt)`, bp.every((e) => e.region === "HU-borsodi-mezoseg" && !far(e)));
     check("tájegység kemény: koordináta nélküli lead nem kap könyvtári tájképet (képre vár)", baseHeroPool(base({ place: { city: "Siófok", country: "HU" }, stockSeed: "nogeo" })).length === 0);
-    const lead = base({ place: { city: "Szántód", country: "HU" }, geo: { lat: 46.87, lon: 17.9 }, stockSeed: "cap-1" });
+    const lead = base({ place: { city: "Mátrafüred", country: "HU" }, geo: { lat: 47.83, lon: 19.96 }, stockSeed: "cap-1" });
     const first = baseHeroPool(lead)[0]?.file;
     const next = baseHeroPool({ ...lead, baseHeroAvoid: first ? [first] : [] } as never)[0]?.file;
     check("napi korlát: a korlátot elért kép mögé kerül, a következő jelölt nyit", !first || baseHeroPool(lead).length < 2 || (next !== undefined && next !== first));
