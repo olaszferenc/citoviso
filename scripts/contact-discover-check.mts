@@ -210,7 +210,7 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
 
 // 9 e-mail search from the box's IP
 {
-  const { budgetLeft, engineOf, runShare } = await import("./contact-search-run.mts");
+  const { budgetLeft, engineOf, runShare, learntCap } = await import("./contact-search-run.mts");
   const { nextEmptyStreak, EMPTY_STREAK_BLOCK, EMPTY_PAGE } = await import("../src/scraper/sources/contactSearch.ts");
   const { externalLink, contactQuery, engineRedirect } = await import("../src/scraper/sources/contactSearch.js");
   const { config } = await import("../src/config.js");
@@ -279,6 +279,13 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
     ok(nextEmptyStreak(2, other) === 2, "9c más hiba (HTTP 500) nem üres oldal: nem számít, nem is nulláz", "");
     ok(/const soft = softBlock\(engine, out\);\s*if \(soft\) \{[\s\S]{0,900}blockedNow\.add\(engine\);\s*break;/.test(run), "9c az utánpótlás-szakasz a puha tiltásnál aznapra leáll", "");
     ok(!/softBlock\(engine, res\)/.test(run), "9c a bizonyíték-szakasz (pontos címre keres) üres oldala nem tiltás-jel", "");
+    // 9d the cap learnt from a block (coordinator 2026-12-04): 80 % of the latest blocked day, for 7 days.
+    ok(learntCap(300, [{ ageDays: 1, n: 190, blocked: true }]) === 152, "9d tegnapi tiltás 190 keresésnél → ma 152 (80%)", String(learntCap(300, [{ ageDays: 1, n: 190, blocked: true }])));
+    ok(learntCap(300, [{ ageDays: 2, n: 100, blocked: true }, { ageDays: 1, n: 150, blocked: false }]) === 80, "9d a legutóbbi tiltásos nap számít, a tiszta nap nem emeli vissza 7 napon belül", "");
+    ok(learntCap(300, [{ ageDays: 5, n: 400, blocked: true }]) === 300, "9d a tanult keret sosem több a beállítottnál", "");
+    ok(learntCap(300, [{ ageDays: 8, n: 100, blocked: true }]) === 300 && learntCap(300, []) === 300, "9d 7 napnál régebbi tiltás / nincs tiltás → a beállított keret", "");
+    ok(learntCap(300, [{ ageDays: 3, n: 120, blocked: true }, { ageDays: 1, n: 50, blocked: true }]) === 40, "9d két tiltásos nap közül a frissebb dönt", "");
+    ok(/left\.set\(e, budgetLeft\(caps\.get\(e\) \?\? 0, /.test(run), "9d a futtató a tanult keretből számol", "");
   }
   ok((config.contactSearchEvidenceCaps.google ?? 0) <= (config.contactSearchCaps.google ?? 0), "9b a bizonyíték-keret a napi plafonon belül van");
   const unit = readFileSync(new URL("../deploy/systemd/citoviso-contact-search.service", import.meta.url), "utf8");

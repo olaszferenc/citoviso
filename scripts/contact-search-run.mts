@@ -100,6 +100,22 @@ export function runShare(left: number, now: Date, everyMin = RUN_EVERY_MIN): num
   return Math.min(left, Math.ceil(left / runsLeft), RUN_MAX_QUERIES);
 }
 
+/** How many days a blocked day lowers the cap, and to what share of that day's queries. */
+export const BLOCK_MEMORY_DAYS = 7;
+export const BLOCK_CAP_SHARE = 0.8;
+/**
+ * The day's cap of an engine, learnt from its blocks: the configured cap, but at most 80 % of the queries the
+ * engine took on its latest blocked day within the last 7 (the day's queries up to the block — a block ends the
+ * day). The engine told us its limit that day; the next days stay under it (coordinator 2026-12-04: prod got a
+ * 429 after ~190 Google queries; „a 429 előtti napi darabszám 80%-a legyen a következő napi keret”). `days`:
+ * earlier Budapest days (not today), each with its query count and whether it was blocked.
+ */
+export function learntCap(configCap: number, days: readonly { readonly ageDays: number; readonly n: number; readonly blocked: boolean }[]): number {
+  const last = days.filter((d) => d.blocked && d.ageDays >= 1 && d.ageDays <= BLOCK_MEMORY_DAYS).sort((a, b) => a.ageDays - b.ageDays)[0];
+  if (!last || !Number.isFinite(configCap)) return configCap;
+  return Math.min(configCap, Math.floor(last.n * BLOCK_CAP_SHARE));
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function main(): Promise<void> {
@@ -128,11 +144,30 @@ async function main(): Promise<void> {
                   and raw->'contactEvidenceSearchTried'->>'engine' is not null) x
         group by 1`.execute(db)
   ).rows;
+  // The earlier days' use per engine (both phases' markers; a lead's marker is its latest search, which is close:
+  // a lead is searched once, again only a day after an error) → the cap learnt from the latest blocked day.
+  const history = (
+    await sql<{ engine: string; age: number; n: number; blocked: boolean }>`select engine, age, count(*)::int as n, bool_or(blocked) as blocked
+        from (select raw->'contactSearchTried'->>'engine' as engine, raw->'contactSearchTried'->>'at' as at,
+                     coalesce((raw->'contactSearchTried'->>'blocked')::boolean, false) as blocked from lead
+               where raw->'contactSearchTried'->>'engine' is not null
+              union all
+              select raw->'contactEvidenceSearchTried'->>'engine', raw->'contactEvidenceSearchTried'->>'at',
+                     coalesce((raw->'contactEvidenceSearchTried'->>'blocked')::boolean, false) from lead
+               where raw->'contactEvidenceSearchTried'->>'engine' is not null) x,
+             lateral (select ((now() at time zone 'Europe/Budapest')::date - (at::timestamptz at time zone 'Europe/Budapest')::date) as age) a
+       where age between 1 and ${BLOCK_MEMORY_DAYS}
+       group by engine, age`.execute(db)
+  ).rows;
+  const caps = new Map<ContactSearchEngine, number>();
+  for (const e of CONTACT_SEARCH_ENGINES) {
+    caps.set(e, learntCap(config.contactSearchCaps[e] ?? 0, history.filter((h) => h.engine === e).map((h) => ({ ageDays: h.age, n: h.n, blocked: h.blocked }))));
+  }
   const left = new Map<ContactSearchEngine, number>();
   const evLeft = new Map<ContactSearchEngine, number>();
   for (const e of CONTACT_SEARCH_ENGINES) {
     const u = used.find((r) => r.engine === e);
-    left.set(e, budgetLeft(config.contactSearchCaps[e] ?? 0, u?.n ?? 0, !!u?.blocked));
+    left.set(e, budgetLeft(caps.get(e) ?? 0, u?.n ?? 0, !!u?.blocked));
     evLeft.set(e, Math.min(left.get(e)!, budgetLeft(config.contactSearchEvidenceCaps[e] ?? 0, u?.ev ?? 0, !!u?.blocked)));
   }
   // This run takes only its share of what is left today; both phases come out of it.
@@ -177,7 +212,7 @@ async function main(): Promise<void> {
   const dayLeft = new Map(left);
   for (const e of CONTACT_SEARCH_ENGINES) left.set(e, Math.max(0, (share.get(e) ?? 0) - (evByEngine.get(e)?.length ?? 0)));
   console.log(
-    `[contact-search] mai keret: ${CONTACT_SEARCH_ENGINES.map((e) => `${e} ${dayLeft.get(e)}/${config.contactSearchCaps[e] ?? 0} (e futás: ${share.get(e)})`).join(", ")}` +
+    `[contact-search] mai keret: ${CONTACT_SEARCH_ENGINES.map((e) => `${e} ${dayLeft.get(e)}/${caps.get(e) ?? 0}${caps.get(e) !== (config.contactSearchCaps[e] ?? 0) ? ` (tanult: a legutóbbi tiltásos nap 80%-a; beállítva ${config.contactSearchCaps[e] ?? 0})` : ""} (e futás: ${share.get(e)})`).join(", ")}` +
       ` · bizonyíték-szakasz: ${[...evByEngine].map(([e, l]) => `${e} ${l.length}`).join(", ") || "0"}`,
   );
   let rows = (

@@ -106,6 +106,7 @@
 - Alapból KI: `CONTACT_SEARCH=on` nélkül a futás egy sort ír, és kilép.
 - Motoronkénti napi plafon: `CONTACT_SEARCH_CAP_GOOGLE` (alap 300; 2026-12-04, koordinátor: a 150 hajnali 3-ra elfogyott), `CONTACT_SEARCH_CAP_YANDEX` (alap 40). A plafont a nap (Europe/Budapest) `raw.contactSearchTried` jelöléseiből számolja, így egy újraindulás sem lépheti túl.
 - A napi keret egyenletesen oszlik el (2026-12-04): minden félórás futás a nap maradékának a hátralévő futásokra jutó részét keresi (`runShare`), így a keret egész nap kitart, és a napközben e-mail nélkülivé vált lead aznap sorra kerül.
+- Tiltás-védelem (2026-12-04, élesen az éles IP este üres oldalakat, majd 429-et kapott 176 keresés után): futásonként legfeljebb 10 keresés; egymás után 3 üres találati oldal = aznapi leállás; a napi keret a legutóbbi, 7 napon belüli tiltásos nap keresésszámának 80%-a (legfeljebb a beállított keret).
 - Az első blokk után az a motor aznap már nem keres.
 - Egy motor egyszerre egy keresést futtat: Google 40–80 s, Yandex 30–60 s szünettel.
 - Egy leadet egyszer keres. Motorhiba esetén másnap újra próbálja, blokk esetén a következő napon.
