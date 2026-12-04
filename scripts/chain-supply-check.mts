@@ -142,13 +142,30 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   check("a generátor a közös befejező lépésben futtatja (minden sablon)", /const noted = withUniqueSectionHeadings\(withLongWordBreak\(/.test(read("../src/engine/render.ts")));
   check("a kapu két azonos h2-t ismétlésnek vesz, modultól függetlenül", /két szakasz ugyanazzal a címmel/.test(read("../src/outreach/mockRenderGate.ts")) && /tag: el\.classList\.contains\("t-quote"\) \? "caption" : el\.tagName\.toLowerCase\(\)/.test(read("../src/outreach/mockRenderGate.ts")));
 }
+/** The library-landscape pattern matches a library URL and nothing else (a town or own photo). */
+function LIBRARY_RE_OK(cs: string): boolean {
+  const m = /const LIBRARY_LANDSCAPE_RE = (\/.+\/);/.exec(cs);
+  if (!m) return false;
+  const re = new Function(`return ${m[1]}`)() as RegExp;
+  return re.test("https://citoviso.com/assets/stock/landscape-coast/landscape-coast-c570ed6ff2c.jpg") && !re.test("https://x/photos/landscape-view.jpg") && !re.test("https://commons/1280px-tihany.jpg");
+}
 // ⑤ a page with no opening picture (12-04, áteresztés: 239 rows held as an exhausted gate retry): the unit's library picture
 // when there is one now, once per picture-source fingerprint; else the row waits for a picture (released when a source changes)
 {
   const cs = read("../src/generator/chainSupply.ts");
   const step = cs.slice(cs.indexOf("const noPicture ="), cs.indexOf("const noPicture =") + 2200);
   check("⑤ kép nélküli terv: a tájegység képe újrarenderel, ujjlenyomatonként egyszer", /baseHeroPool\(sdNow/.test(step) && /heroWaitSig !== sig/.test(step) && /refreshMock\(/.test(step));
-  check("⑤ kép nélküli terv tájegységi kép nélkül: nyitóképre vár (nem kimerült bukás), a forrás változása visszaengedi", /note: `\$\{REGEN_NO_HERO_NOTE\} \$\{heroMark\(sig\)\}`/.test(step) && /\.where\("note", "like", `\$\{REGEN_NO_HERO_NOTE\}%`\)/.test(cs));
+  check("⑤ kép nélküli terv tájegységi kép nélkül: nyitóképre vár (nem kimerült bukás), a forrás változása visszaengedi", /note: `\$\{REGEN_NO_HERO_NOTE\} \$\{heroMark\(sig\)\} \$\{regenTriedMark\(\)\}`/.test(step) && /\.where\("note", "like", `\$\{REGEN_NO_HERO_NOTE\}%`\)/.test(cs));
+  // 12-04 (áteresztés: 147 + 114 rows held as exhausted, never reached): a failed LIBRARY landscape opens the same way; an
+  // exhausted row's stale verdict (older gate version) may take it; the rows with no new way do not take the step's places
+  check("⑤ bukott könyvtári tájkép (levett / kopár / ismeretlen helyű) is a kép nélküli út: újrarenderelés a mai tárból",
+    /const libraryHero = gate\.findings\.some\(\(f\) => typeof f\.url === "string" && LIBRARY_LANDSCAPE_RE\.test\(f\.url\)\)/.test(cs) && /const noPicture = libraryOpens && [^;]*libraryHero/.test(cs)
+      && LIBRARY_RE_OK(cs));
+  check("⑤ kimerült sor régebbi kapu-verziós bukása: csak a kép nélküli út és a településkép veheti fel, más út nem",
+    /const stale = !cached && opts\.exhausted && stored\?\.verdict === "fail"/.test(cs) && /if \(stale && !\(town && heroFailed\)\) return "tartva: nincs új út";\s*const plan5 = stale \? \(\{ step: "town" \} as const\) : retryPlanFor/.test(cs)
+      && cs.indexOf("if (stale && !(town") > cs.indexOf("const noPicture ="));
+  check("⑤ út nélküli kimerült sor nem foglal helyet: nem számít a korlátba, megnézési bélyeget kap, a legrégebben nézett jön előbb",
+    /if \(acted >= limit/.test(cs) && /'\{retryLookedAt\}'/.test(cs) && /a\.exhausted \? a\.looked\.localeCompare\(b\.looked\)/.test(cs) && !/work\.slice\(0, limit\)/.test(cs));
 }
 // ⑭ no e-mail → no chain (owner 2026-11-20; coordinator 11-27)
 {

@@ -267,6 +267,8 @@ const REGEN_NO_PAIR_PREFIX = "lánc-utánpótlás: kép és településkép nél
 const REGEN_NO_HERO = "nyitóképre vár — nincs saját kép, településkép és a tájegységben alap-nyitókép";
 const REGEN_NO_HERO_NOTE = `lánc-utánpótlás: ${REGEN_NO_HERO}`;
 const heroMark = (sig: string): string => `[kép ${sig}]`;
+/** A library landscape's URL (public/assets/stock/landscape-<kind>/…) — the base hero, the page's opening picture. */
+const LIBRARY_LANDSCAPE_RE = /landscape-[a-z]+\/landscape-[a-z]+-[0-9a-f]+\.jpe?g/;
 
 /**
  * The fingerprint of everything a lead's opening picture can come from: its own photos (the lead's raw payload — the
@@ -500,7 +502,14 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
   // the owner's Mehet stands (mockPhotoGate.MOCK_OWNER_KEPT_SQL): an approved plan is not re-planned for a verdict
   if (await ownerKeepsLive(plan.inputs, plan.path)) return "tulaj jóváhagyta — nem tervezzük újra";
   const mtime = await mtimeOf(plan.path);
-  const gate = mtime == null ? null : cachedRenderGate(plan.inputs, mtime, (plan.inputs as { renderGate?: { stockOk?: boolean } }).renderGate?.stockOk ?? true, plan.path);
+  const cached = mtime == null ? null : cachedRenderGate(plan.inputs, mtime, (plan.inputs as { renderGate?: { stockOk?: boolean } }).renderGate?.stockOk ?? true, plan.path);
+  // AN EXHAUSTED ROW JUDGED UNDER AN OLDER RULE SET (12-04, áteresztés: 114 rows held since 12-03 „könyvtári tájkép, régió-címke
+  // nélkül” at gate v23–25 while the gate is v27): the re-judging step does not take exhausted rows, so their verdict never
+  // became current and the ladder never saw them again. Their stored fail still tells what the page lacks: it may open the
+  // no-picture way below (a re-render takes today's library) — no other way acts on a stale verdict.
+  const stored = (plan.inputs as { renderGate?: RenderGateResult } | null)?.renderGate;
+  const stale = !cached && opts.exhausted && stored?.verdict === "fail" && Array.isArray(stored.findings) ? stored : null;
+  const gate = cached ?? stale;
   if (!gate || gate.verdict !== "fail") return "nincs friss bukás";
   const plans = await db.selectFrom("mock_artifact").select(["id", "inputs"]).where("lead_id", "=", d.lead_id).execute();
   const leadTries = plans.reduce((s, p) => s + (gateRetryOf(p.inputs)?.n ?? 0), 0);
@@ -517,7 +526,9 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
   const nowPhotos = sdNow?.photos ?? [];
   // the page's opening picture: the town's when it carries one, else the first own photo (the generator's hero pick)
   const heroKey = sdNow?.townPhoto ? sizelessPhotoKey(sdNow.townPhoto.url) : nowPhotos[0] ? sizelessPhotoKey(nowPhotos[0].url) : null;
-  const heroFailed = gate.findings.some((f) => f.code === "contrast" || (f.url && heroKey && sizelessPhotoKey(f.url) === heroKey) || /nyitókép/.test(f.detail));
+  // a library landscape named by a finding is the page's opening picture (the base hero is the hero, never a slot)
+  const libraryHero = gate.findings.some((f) => typeof f.url === "string" && LIBRARY_LANDSCAPE_RE.test(f.url));
+  const heroFailed = libraryHero || gate.findings.some((f) => f.code === "contrast" || (f.url && heroKey && sizelessPhotoKey(f.url) === heroKey) || /nyitókép/.test(f.detail));
   // HR tölcsér (11-29): the town hero as the last way — once a plan, never on a page that already opens with the town
   const townTried = plans.some((p) => p.id === plan.id && gateRetryOf(p.inputs)?.step === "town") || Boolean(sdNow?.townPhoto);
   // …and when the failed pictures would take the own photos under the minimum (ADR-0546, 12-02: 54 rows held „a hibás
@@ -532,7 +543,11 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
   // now (the library grew), the plan is rendered again once per picture-source fingerprint; when it has none, the row waits
   // for a picture with the regeneration's waiting note (releaseHeroWaits steps it back when a source changes) — never held
   // as an exhausted failure, never re-rendered every five minutes.
-  const noPicture = nowPhotos.length === 0 && !sdNow?.townPhoto && !town && gate.findings.some((f) => /nincs nyitókép-fotó|szürke sáv/.test(f.detail));
+  // …and a page whose opening LIBRARY landscape failed (12-04: refused, barren or of unknown place — 121 rows; the library
+  // picture is chosen at render time from baseHeroPool, so a re-render takes the unit's next usable one or none), also
+  // when its own photos all fell below the opening bar (ownHeroBelowBar: the hero is the library's, not theirs)
+  const libraryOpens = nowPhotos.length === 0 || (sdNow as { ownHeroBelowBar?: boolean } | undefined)?.ownHeroBelowBar === true;
+  const noPicture = libraryOpens && !sdNow?.townPhoto && !town && (libraryHero || gate.findings.some((f) => /nincs nyitókép-fotó|szürke sáv/.test(f.detail)));
   if (noPicture) {
     const sig = await heroSourcesSig(plan.lead_id);
     const unitPictures = sdNow ? baseHeroPool(sdNow as never).length : 0;
@@ -542,10 +557,15 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
       await db.updateTable("outreach_dispatch").set({ status: "held", note: QA_WAIT_NOTE }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
       return `alap-nyitókép a tájegységből (${unitPictures} kép)`;
     }
-    await db.updateTable("outreach_dispatch").set({ status: "held", note: `${REGEN_NO_HERO_NOTE} ${heroMark(sig)}` }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
+    // the generator mark too: releaseFailedRegenerations steps a waiting note without it back every firing (a loop that
+    // re-judged the same file and took the retry step's places — 12-04); releaseHeroWaits frees it when a source changes
+    await db.updateTable("outreach_dispatch").set({ status: "held", note: `${REGEN_NO_HERO_NOTE} ${heroMark(sig)} ${regenTriedMark()}` }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
     return `nyitóképre vár (tájegység: ${(sdNow && leadUnit(sdNow as never)) ?? "ismeretlen"})`;
   }
-  const plan5 = retryPlanFor(gate, {
+  // a stale verdict opens no other way but the town hero for a failed opening picture (the photo and template steps answer
+  // today's findings only)
+  if (stale && !(town && heroFailed)) return "tartva: nincs új út";
+  const plan5 = stale ? ({ step: "town" } as const) : retryPlanFor(gate, {
     planPhoto: own?.step === "photos" ? own.n : 0,
     lead: leadTries,
     templateLeft: freeTemplate != null,
@@ -713,30 +733,41 @@ export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ 
     .where(MOCK_CURRENT_GENERATOR_SQL)
     .orderBy(FAIR_ORDER)
     .execute();
-  const failedNow = (inputs: unknown): boolean => {
+  // an exhausted row's stale fail counts too (retryFailedPlan: only the no-picture way may act on it)
+  const failedNow = (inputs: unknown, exhausted: boolean): boolean => {
     const g = (inputs as { renderGate?: RenderGateResult } | null)?.renderGate;
-    return g?.version === RENDER_GATE_VERSION && g.verdict === "fail" && !g.findings.some((f) => f.code === "render");
+    return (exhausted || g?.version === RENDER_GATE_VERSION) && g?.verdict === "fail" && Array.isArray(g.findings) && !g.findings.some((f) => f.code === "render");
   };
-  const work: { dispatchId: string; planId: string; half: boolean; exhausted: boolean }[] = [];
+  const work: { dispatchId: string; planId: string; half: boolean; exhausted: boolean; looked: string }[] = [];
+  const lookedOf = (inputs: unknown): string => String((inputs as { retryLookedAt?: string } | null)?.retryLookedAt ?? "");
   for (const r of rows) {
     const exhausted = (r.note ?? "").startsWith(GATE_EXHAUSTED_PREFIX);
     const alt = await secondPlanOf(r.leadId, r.mainId).catch(() => null);
     const altIn = alt ? (await db.selectFrom("mock_artifact").select("inputs").where("id", "=", alt.id).executeTakeFirst())?.inputs : null;
-    const mainFail = failedNow(r.inputs);
-    const altFail = alt ? failedNow(altIn) : false;
+    const mainFail = failedNow(r.inputs, exhausted);
+    const altFail = alt ? failedNow(altIn, exhausted) : false;
     const pass = (i: unknown) => (i as { renderGate?: RenderGateResult } | null)?.renderGate?.verdict === "pass";
-    if (mainFail) work.push({ dispatchId: r.dispatchId, planId: r.mainId, half: pass(altIn), exhausted });
-    else if (alt && altFail) work.push({ dispatchId: r.dispatchId, planId: alt.id, half: pass(r.inputs), exhausted });
+    if (mainFail) work.push({ dispatchId: r.dispatchId, planId: r.mainId, half: pass(altIn), exhausted, looked: lookedOf(r.inputs) });
+    else if (alt && altFail) work.push({ dispatchId: r.dispatchId, planId: alt.id, half: pass(r.inputs), exhausted, looked: lookedOf(altIn) });
   }
-  // the waiting rows first, the exhausted ones after them; a half-done offer first within each
-  work.sort((a, b) => Number(a.exhausted) - Number(b.exhausted) || Number(b.half) - Number(a.half));
+  // the waiting rows first, the exhausted ones after them; a half-done offer first within each; the exhausted ones looked at
+  // longest ago first (12-04: 1297 exhausted rows, the same first 20 with no new way took every firing's places — the 147
+  // no-picture rows the 08:33 way was made for were never reached)
+  work.sort((a, b) => Number(a.exhausted) - Number(b.exhausted) || (a.exhausted ? a.looked.localeCompare(b.looked) : 0) || Number(b.half) - Number(a.half));
   let tried = 0;
   let held = 0;
-  for (const w of work.slice(0, limit)) {
-    if (Date.now() - started > budgetMs || !boxHasRoom()) break;
+  let acted = 0;
+  for (const w of work) {
+    if (acted >= limit || Date.now() - started > budgetMs || !boxHasRoom()) break;
     try {
       const what = await retryFailedPlan(w.dispatchId, w.planId, { exhausted: w.exhausted });
-      if (what === "tartva: nincs új út") continue;   // an exhausted row with no new way: untouched, not counted, not logged
+      if (what === "tartva: nincs új út") {
+        // an exhausted row with no new way: untouched, not counted against the limit, not logged — its look is stamped so the
+        // next firing starts with the rows not looked at yet
+        await db.updateTable("mock_artifact").set({ inputs: sql`jsonb_set(coalesce(inputs, '{}'::jsonb), '{retryLookedAt}', to_jsonb(${new Date().toISOString()}::text))` as never }).where("id", "=", w.planId).execute();
+        continue;
+      }
+      acted++;
       if (what.startsWith("tartva")) held++;
       else tried++;
       console.log(`  ⟲ ${w.planId.slice(0, 8)} ${what}`); // i18n-exempt: operator log
