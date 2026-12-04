@@ -187,7 +187,7 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
 // QUANTITY (coordinator 11-27 evening): the gate's CPU first
 {
   const cs = read("./chain-supply.mts");
-  check("mennyiség: a régi mock újragenerálása szünetel, amíg a frissítés / kapu sora > REGEN_MAX_GATE_BACKLOG", /const backlog = await gateWorkBacklog\(\);\s*if \(backlog > REGEN_MAX_GATE_BACKLOG\)/.test(cs) && /export async function gateWorkBacklog/.test(read("../src/generator/mockRefresh.ts")));
+  check("mennyiség: a frissítés / kapu sora > REGEN_MAX_GATE_BACKLOG fölött a régi mock újragenerálása körönként 1 sor (12-04)", /const backlog = await gateWorkBacklog\(\);[\s\S]{0,600}if \(backlog > REGEN_MAX_GATE_BACKLOG\) \{\s*const g = await regenerateOldQueue\([^\n]*, 1\);/.test(cs) && /export async function gateWorkBacklog/.test(read("../src/generator/mockRefresh.ts")));
   const g = read("../src/outreach/mockRenderGate.ts");
   check("mennyiség: a mérő-böngésző nem tölti a Google-térképet (mobil + asztali), a térkép-dobozt az iframe megléte dönti el", (g.match(/maps\\\.google\\\.com\|www\\\.google\\\.com\\\/maps/g) ?? []).length >= 2 && /mapBlank = !\(await page\.\$\("\.cit-map-box iframe\[src\]"\)\)/.test(g));
 }

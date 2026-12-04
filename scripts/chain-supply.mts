@@ -71,8 +71,12 @@ async function main(): Promise<void> {
       // QUANTITY (11-27 evening): with work queued for the gate (refresh / verdict), the regeneration does not run at all —
       // one lead a firing still cost ~3 min of the 2 vCPU the gate needs; it resumes when the gate has caught up.
       const backlog = await gateWorkBacklog();
+      // ABOVE THE BRAKE, ONE A FIRING (coordinator 12-04): measured on prod the brake never released for 72 h+ (the gate's
+      // queue min 63, median 102 — the 30 was set for the 2-vCPU box; now 8 vCPU and a 3.5× faster gate, 38b2797c) while
+      // 4 069 waiting rows pointed at old plans. Above it the old stock still moves, one lead a firing, in the same order.
       if (backlog > REGEN_MAX_GATE_BACKLOG) {
-        console.log(`régi mock újragenerálás: szünetel — a kapu sora ${backlog} (> ${REGEN_MAX_GATE_BACKLOG}) · ${Math.round((Date.now() - started) / 1000)} s`);
+        const g = await regenerateOldQueue(Math.min(REGEN_YIELD_BUDGET_MS, Math.max(0, REGEN_BUDGET_MS - (Date.now() - started))), 1);
+        console.log(`régi mock újragenerálás: fék — a kapu sora ${backlog} (> ${REGEN_MAX_GATE_BACKLOG}), 1 sor: ${JSON.stringify(g)} · ${Math.round((Date.now() - started) / 1000)} s`);
         return;
       }
       const g = await regenerateOldQueue(
