@@ -452,7 +452,7 @@ export async function buildOutgoingPreview(
   const portalProof = onBigPortal(p.leadSearchRaw) ? await cachedPartnerProof().catch(() => null) : null;
   const c = composeOutgoingLetter(d, p.leadCity, v, false, portalProof);
   if (!c.letter) return { reason: `a tulaj levele nem állítható össze: ${senderMissingReason(d.market.country)} — a régi levél nem mehet ki` };
-  if (c.vcheck?.verdict === "FLAG") return { reason: `a §C-kapu nem engedi ki: ${c.vcheck.reasons.join(" · ")}` };
+  if (c.vcheck?.verdict === "FLAG") return { reason: `a levél jogi ellenőrzése nem engedi ki: ${c.vcheck.reasons.join(" · ")}` };
   if (d.lang !== DEFAULT_LANG && c.letter.untranslated?.length) return { reason: babelHoldReason(d.lang, c.letter.untranslated.length) };
   const msg = buildOutreachEmail(c.letter, opts.to ?? p.contactEmail ?? "cimzett@example.com", {
     heroShotPath: opts.heroShotPath ?? null,
