@@ -36,15 +36,37 @@ export interface Bounce {
 
 export type SenderBlockKind = "filter" | "listing";
 
-/** An IP-blocklist answer (RBL / DNSBL: Spamhaus, CBL, Barracuda, SpamCop …) — checked FIRST: „spamhaus” is no spam verdict. */
-const LISTING_WORDS =
-  /\b(?:blocked using|listed (?:at|on|in|by)|block ?list(?:ed)?|black ?list(?:ed)?|dnsbl|rbl)\b|\b(?:cbl|spamhaus|barracuda|spamcop|sorbs|uceprotect)/i;
+/**
+ * An IP-blocklist answer (RBL / DNSBL: Spamhaus, CBL, Barracuda, SpamCop …) — checked FIRST: „spamhaus” is no spam verdict.
+ * STRONG = the server names the list it used; that alone is a listing.
+ */
+const LISTING_STRONG = /\b(?:blocked using|dnsbl|rbl)\b|\b(?:cbl|spamhaus|barracuda|spamcop|sorbs|uceprotect)/i;
+/**
+ * WEAK = a word a listing answer uses, but so do other answers (12-04 08:20 / 08:24, the cold lane stopped on two of them):
+ * „In case of abuse reports, use the inbox LISTED AT abuse.net” under a plain spam verdict, and a generic „550 … the account
+ * or domain may not exist, they MAY BE BLACKLISTED, or missing the proper dns entries”. A weak word counts only when it is
+ * not hedged (may / might / could / possibly) and not about the abuse-report inbox (abuseWeakSpan).
+ */
+const LISTING_WEAK = /\b(?:listed (?:at|on|in|by)|block ?list(?:ed)?|black ?list(?:ed)?)\b/gi;
+const HEDGE_BEFORE = /\b(?:may|might|could|possibly|perhaps|or)\b[^.;]{0,25}$/i;
+const ABUSE_INBOX = /\b(?:abuse|report|inbox|false.?positive)/i;
+
+function weakListing(diagnostic: string): boolean {
+  for (const m of diagnostic.matchAll(LISTING_WEAK)) {
+    const at = m.index ?? 0;
+    const before = diagnostic.slice(Math.max(0, at - 40), at);
+    const around = diagnostic.slice(Math.max(0, at - 30), at + m[0].length + 30);
+    if (HEDGE_BEFORE.test(before) || ABUSE_INBOX.test(around)) continue;
+    return true;
+  }
+  return false;
+}
 
 /**
  * The wording of a content / sender-reputation rejection. Matched on the diagnostic only: the
  * address-type failures (5.1.x unknown user, 5.2.2 mailbox full, „Access denied”, relay refused)
  * never carry it. Covers eXpurgate („identified as spam”), Gmail („likely unsolicited mail”,
- * „low reputation”). The blocklist answers are LISTING_WORDS (checked first).
+ * „low reputation”). The blocklist answers are LISTING_STRONG / weakListing (checked first).
  */
 const SENDER_BLOCK_WORDS =
   /\b(?:spam|unsolicited|expurgate|bulk mail|(?:low|poor|bad) reputation|reputation of the (?:sender|domain|ip)|content (?:rejected|policy)|message content rejected)\b/i;
@@ -52,8 +74,10 @@ const SENDER_BLOCK_WORDS =
 /** The sender block a permanent failure's diagnostic reports, or null (the address's own failure). */
 export function senderBlockKind(status: string, diagnostic: string | null): SenderBlockKind | null {
   if (!diagnostic || !status.startsWith("5.")) return null;
-  if (LISTING_WORDS.test(diagnostic)) return "listing";
-  return SENDER_BLOCK_WORDS.test(diagnostic) ? "filter" : null;
+  if (LISTING_STRONG.test(diagnostic)) return "listing";
+  // An explicit spam verdict is the filter's, whatever weak word follows it.
+  if (SENDER_BLOCK_WORDS.test(diagnostic)) return "filter";
+  return weakListing(diagnostic) ? "listing" : null;
 }
 
 /** True when a permanent failure's diagnostic says the SENDER / content was refused, not the address. */

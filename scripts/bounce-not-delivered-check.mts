@@ -10,7 +10,7 @@
 //   npx tsx scripts/bounce-not-delivered-check.mts
 import { readFileSync } from "node:fs";
 import { isSenderBlock, parseBounce, senderBlockKind } from "../src/replies/bounce.js";
-import { judgeListing } from "../src/outreach/bounceResend.js";
+import { judgeListing, wideFilter } from "../src/outreach/bounceResend.js";
 
 let failures = 0;
 const check = (label: string, pass: boolean, detail?: unknown): void => {
@@ -33,6 +33,17 @@ console.log("① feladó-oldali elutasítás ≠ a cím hibája");
   const cbl = parseBounce(dsn("info@x.hu", "5.7.1", "smtp; 554 5.7.1 Service unavailable; Client host [45.13.137.47] blocked using cbl.mailcore.net"), at);
   check("„Client host … blocked using cbl.mailcore.net” (16:48) → listing, nem filter", cbl?.senderBlock === true && cbl.blockKind === "listing", cbl);
   check("Spamhaus-válasz → listing (a „spamhaus” nem spam-ítélet)", senderBlockKind("5.7.1", "550 5.7.1 rejected: listed in zen.spamhaus.org") === "listing");
+  // 12-04 08:20 / 08:24: the lane stopped on two answers the old rule read as a listing.
+  check("„Spam message rejected … use the inbox listed at abuse.net” → filter, nem listing",
+    senderBlockKind("5.7.1", "smtp; 554 5.7.1 Spam message rejected, ID 155859::1796372421 (QID: 6D0D43008AB, From: a@getcitoviso.com, To: info@villa-pavlinka.com) - In case of abuse reports, use the inbox listed at abuse.net. To report false-positives with blocked samples") === "filter");
+  check("általános 550 „may not exist, they may be blacklisted, or missing … dns” → a cím hibája, nem feladó-tiltás",
+    senderBlockKind("5.0.0", "smtp; 550-The mail server could not deliver mail to info@csokonyathermal.hu. The 550-account or domain may not exist, they may be blacklisted, or missing the 550 proper dns entries.") === null);
+  check("egy címzett saját spam-szűrője nem állítja le a sávot azonnal (széles-kör mérésbe megy); az eXpurgate / Gmail-hírnév igen",
+    !wideFilter("smtp; 554 5.7.1 Spam message rejected, ID 155859 - In case of abuse reports, use the inbox listed at abuse.net")
+      && wideFilter("554 5.7.1 This mail is identified as spam (eXpurgate)") && wideFilter("550 5.7.1 likely unsolicited mail") && wideFilter("421 low reputation of the sending domain"));
+  check("feltétel nélküli „your IP is blacklisted” → listing; a mailcore CBL-válasz → listing",
+    senderBlockKind("5.7.1", "550 5.7.1 Your IP address is blacklisted") === "listing"
+      && senderBlockKind("5.7.1", "smtp; 554 5.7.1 Client host 45.13.137.12 blocked using cbl.mailcore.net") === "listing");
   check("Gmail „unsolicited” → filter", g?.blockKind === "filter");
   const u = parseBounce(dsn("caritasp@dravanet.hu", "5.1.1", "smtp; 550 5.1.1 <caritasp@dravanet.hu>: Recipient address rejected: User unknown"), at);
   check("5.1.1 ismeretlen címzett → a cím hibája", u?.senderBlock === false && u.status === "5.1.1", u);

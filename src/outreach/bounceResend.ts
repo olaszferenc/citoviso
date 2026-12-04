@@ -99,6 +99,14 @@ export type ListingVerdict =
   | { readonly stop: false; readonly why: string };
 
 /** Pure: does the last hour's listing pattern stop the lane? `sentLastHour` = the cold letters of that hour. */
+/**
+ * A filter verdict on OUR sending, not on one recipient's taste: the provider's outbound filter (eXpurgate, 11-30 10:56) or a
+ * reputation / unsolicited verdict of a large provider (Gmail). Every next letter fails the same way — the lane stops at once.
+ */
+export function wideFilter(diagnostic: string | null | undefined): boolean {
+  return /\b(?:expurgate|identified as spam|unsolicited|(?:low|poor|bad) reputation|reputation of the (?:sender|domain|ip))\b/i.test(diagnostic ?? "");
+}
+
 export function judgeListing(hits: readonly ListingHit[], sentLastHour: number, now: Date): ListingVerdict {
   const recent = hits.filter((h) => now.getTime() - Date.parse(h.at) <= LISTING_WINDOW_MS);
   const addresses = new Set(recent.map((h) => h.address));
@@ -153,8 +161,11 @@ async function coldLettersSince(since: Date): Promise<number> {
 export async function applySenderBlocks(blocks: readonly Bounce[], now: Date = new Date()): Promise<SenderBlockOutcome> {
   if (!blocks.length) return { requeued: 0, refused: 0, switchedOff: false };
   const { getAutoDispatchSettings, setAutoDispatchSettings } = await import("./autoDispatch.js");
-  const filters = blocks.filter((b) => b.blockKind !== "listing");
-  const listings = blocks.filter((b) => b.blockKind === "listing");
+  // 12-04 08:20 (villa-pavlinka.com: one small host's „Spam message rejected”): one RECIPIENT's own filter says nothing
+  // about the next recipient — it is judged by breadth with the listings; only a verdict on our sending itself (the provider's
+  // outbound filter, a reputation verdict — wideFilter) stops the lane at once.
+  const filters = blocks.filter((b) => b.blockKind !== "listing" && wideFilter(b.diagnostic));
+  const listings = blocks.filter((b) => b.blockKind === "listing" || !wideFilter(b.diagnostic));
 
   // Requeue first: the listing share counts the taken-back letters too.
   let requeued = 0;
