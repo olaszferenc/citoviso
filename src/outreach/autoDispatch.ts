@@ -1102,6 +1102,8 @@ export async function resendDecisionExclusion(leadId: string): Promise<string | 
 
 /** The send's shared-PHONE holds (sharedPhoneHold): the old all-members hold (before ADR-0567) and the group's twins. */
 export const SHARED_PHONE_HOLD_LIKES = ["e-mail sem ment: ez a telefonszám (%) egy másik szálláshoz is tartozik%", "e-mail sem ment: TARTVA iker: ez a telefonszám%", "e-mail sem ment: TARTVA: ezen a telefonszámon%"] as const;
+/** How long a run may spend confirming releases with the send's own gate (~3.5 s each on prod — a whole-stock read). */
+const SHARED_PHONE_CONFIRM_BUDGET_MS = 90_000;
 /** The note of an owner-approved row put back on the send queue by releaseSharedPhoneHolds. */
 export const SHARED_PHONE_REQUEUE_NOTE = "tulaj jóváhagyta (jóváhagyó lap) — újra a sorba: a közös telefonszám csoportjából ő kapja az egy megkeresést";
 
@@ -1123,14 +1125,21 @@ export async function releaseSharedPhoneHolds(): Promise<{ released: number; req
   if (!rows.length) return { released: 0, requeued: 0, kept: 0 };
   // ONE read of the stock for the whole batch (phoneHoldsFor — the page's view of the same gate), not a whole-table scan
   // per row: 12-04 916 rows stood on the old all-members hold.
-  const holds = await phoneHoldsFor(rows.map((r) => ({ leadId: r.lead_id, name: r.name })));
+  const holds = await phoneHoldsFor(rows.map((r) => ({ leadId: r.lead_id, name: r.name })), { wholeGroup: true });
   let released = 0;
   let requeued = 0;
   let kept = 0;
+  const started = Date.now();
   for (const r of rows) {
     // The batch view picks the keeper among the held rows; a release is confirmed by the send's own gate (a handful a run —
     // one per group), so a row the send would hold again never bounces between the queue and the hold.
-    const hold = holds.get(r.lead_id) ?? (await sharedPhoneHold(r.lead_id));
+    // Confirmations only within SHARED_PHONE_CONFIRM_BUDGET_MS a run (each reads the whole stock): the rest wait.
+    // 12-04: an unbounded confirmation per row ran the maintenance unit into its 600 s timeout every firing.
+    let hold = holds.get(r.lead_id) ?? null;
+    if (hold === null) {
+      if (Date.now() - started > SHARED_PHONE_CONFIRM_BUDGET_MS) { kept++; continue; }
+      hold = await sharedPhoneHold(r.lead_id);
+    }
     if (hold && r.note === `e-mail sem ment: ${hold}`) { kept++; continue; }
     const ownerYes = hold === null && r.artifact_id ? (await ownerApprovalBlock(r.artifact_id)) === null : false;
     const set = hold

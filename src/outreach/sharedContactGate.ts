@@ -456,6 +456,7 @@ export async function refusedHoldersOf(
  */
 export async function phoneHoldsFor(
   leads: readonly { readonly leadId: string; readonly name?: string | null }[],
+  opts: { readonly wholeGroup?: boolean } = {},
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const askedIds = leads.filter((l) => !isTestLeadName(l.name ?? "")).map((l) => l.leadId);
@@ -470,7 +471,9 @@ export async function phoneHoldsFor(
       sql<boolean>`lifecycle_status not in (${sql.join([...INACTIVE])})`.as("active"),
       sql<boolean>`${REFUSED_LEAD_SQL}`.as("refused"),
     ])
-    .where((eb) => eb.or([eb("lifecycle_status", "not in", [...INACTIVE]), REFUSED_LEAD_SQL]))
+    // The asked leads themselves whatever their lifecycle (a held row of a since-disqualified lead must get an answer here
+    // too — 12-04: without it every such row fell back to a whole-table scan and the maintenance unit timed out).
+    .where((eb) => eb.or([eb("lifecycle_status", "not in", [...INACTIVE]), REFUSED_LEAD_SQL, eb("id", "in", askedIds)]))
     .where(sql<boolean>`(raw->>'phone' is not null or jsonb_typeof(raw->'contacts') = 'array')`)
     .execute();
   const byKey = new Map<string, { id: string; name: string; city: string | null; active: boolean; refused: boolean }[]>();
@@ -520,7 +523,9 @@ export async function phoneHoldsFor(
       continue;
     }
     const group = new Map([id, ...others.map((o) => o.id)].map((m) => [m, states.get(m) ?? { going: false, order: `9999|${m}` }]));
-    const onPage = [...group.keys()].filter((m) => asked.has(m));
+    // The page picks among what it offers; the re-judging of held rows (wholeGroup) picks as the send does — over the
+    // whole group — so a row it releases is one the send lets through.
+    const onPage = opts.wholeGroup ? undefined : [...group.keys()].filter((m) => asked.has(m));
     const keeper = pickTwinKeeper(group, onPage);
     if (keeper !== id) {
       const kk = others.find((o) => o.id === keeper);
