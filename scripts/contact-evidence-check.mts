@@ -52,6 +52,7 @@ import {
   evidenceLeadFromRaw,
   CONTRA_RULE,
   contradictingMailbox,
+  otherTypeMailbox,
   contradictionHold,
   publicDomainOf,
   placeholderMailbox,
@@ -425,6 +426,34 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
     ["roomsmarija@gmail.com", { name: "Rooms Marija", city: "Split", country: "HR" }],
     ["sunnyhouse.kovacs@gmail.com", { name: "Sunny House Kovács", city: "Siófok", country: "HU" }],
   ] as const) if (foreignTypeWithStranger(email, lead) || isPlaceWord(email.split("@")[0]!)) fails.push(`a tulaj saját címét a 4. szabály elveti: ${email}`);
+}
+
+// 4l. Another lodging TYPE under a shared brand (coordinator 2026-12-04: „Helikon Terasz Apartman” and „Helikon Terrace
+//     Susanne Apartment”, Keszthely ← info@hotelhelikon.hu — the Hotel Helikon's): contradicting, source-tied only.
+{
+  const terasz = { name: "Helikon Terasz Apartman", city: "Keszthely", country: "HU" };
+  for (const [e, lead] of [
+    ["info@hotelhelikon.hu", terasz],
+    ["info@hotelhelikon.hu", { name: "Helikon Terrace Susanne Apartment", city: "Keszthely", country: "HU" }],
+    ["reservation@annagrandhotel.hu", { name: "Anna Vendégház", city: "Balatonfüred", country: "HU" }],
+    ["hotelkovacs@t-online.hu", { name: "Kovács nyaraló", city: "Vásárosnamény", country: "HU" }],
+  ] as const) if (!otherTypeMailbox(e, lead) || !contradictingMailbox(e, lead)) fails.push(`más szállástípus közös márkanéven nem ellentmondó: ${e} („${lead.name}”)`);
+  // The lead itself, the same class, a type-less name, two shared words, and a panzió (neutral) stay the lead's.
+  for (const [e, lead] of [
+    ["info@hotelhelikon.hu", { name: "Helikon Hotel", city: "Keszthely", country: "HU" }],
+    ["info@wolfhotel.hu", { name: "Wolf panzió", city: "Sárvár", country: "HU" }],
+    ["info@helikonterasz-hotel.hu", terasz],
+    ["info@helikonapartman.hu", terasz],
+    ["villaana@gmail.com", { name: "Apartmani Ana", city: "Split", country: "HR" }],
+    ["info@hotelhelikon.hu", { name: "Helikon", city: "Keszthely", country: "HU" }],
+  ] as const) if (otherTypeMailbox(e, lead)) fails.push(`a saját cím más szállástípusnak számít: ${e} („${lead.name}”)`);
+  const ev = { email: "info@hotelhelikon.hu" };
+  if (!contradictionHold(ev.email, terasz, { ...ev, kind: "named_mailbox" })) fails.push("a kapu névegyezéssel átengedi a más típusú szállás címét");
+  if (!contradictionHold(ev.email, terasz, { ...ev, kind: "own_domain", contraRule: 2 })) fails.push("a kapu a régi szabállyal talált own_domain bizonyítékot elhiszi");
+  if (contradictionHold(ev.email, terasz, { ...ev, kind: "own_site", contraRule: CONTRA_RULE })) fails.push("a saját oldalán álló cím is tartva");
+  //   · its own domain read as the lodging's site is no evidence for it.
+  const t = { ...terasz, lat: null, lng: null, email: "info@hotelhelikon.hu", website: null } as unknown as EvidenceLead;
+  if (await findContactEvidence(t, pages({ "https://hotelhelikon.hu/": "Hotel Helikon Keszthely — Helikon szálloda a Balaton partján" }), null, now)) fails.push("a más típusú szállás saját domainje igazolta a címet");
 }
 
 // 4b. Not looked at = not held.

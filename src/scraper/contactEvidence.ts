@@ -60,7 +60,10 @@ export interface ContactEvidence {
  * apartmanikazimir@ verified off visitsolta.com's „Apartmani Kažimir” page, which named the island „Šolta”)
  * a page or profile that names the address's OTHER lodging is that lodging's, never this lead's.
  */
-export const CONTRA_RULE = 2;
+export const CONTRA_RULE = 3;
+/* 3 = (coordinator 2026-12-04, „Helikon Terasz Apartman” ← info@hotelhelikon.hu) a contradicting address includes
+ * another TYPE of lodging under the shared brand (otherTypeMailbox), on any domain; its own domain read as the
+ * lodging's site no longer vouches (only the lead's own stored website does), so own_domain evidence is judged again too. */
 
 /**
  * PUBLIC-BODY DOMAIN (coordinator 2026-12-04, the quality colleague's report: „Sóstó Apartman”, Székesfehérvár ←
@@ -515,6 +518,9 @@ export function contradictingMailbox(
   const e = normEmail(email);
   const at = e.lastIndexOf("@");
   if (at <= 0) return null;
+  // Another TYPE of lodging under the shared brand (otherTypeMailbox): any provider, any domain.
+  const otherType = otherTypeMailbox(e, lead);
+  if (otherType) return otherType;
   const domain = e.slice(at + 1);
   if (!FREEMAIL.test(`@${domain}`) && !freemailRe(lead.country).test(`@${domain}`)) return null;
   const local = foldWord(e.slice(0, at));
@@ -571,6 +577,61 @@ export function contradictingMailbox(
   return null;
 }
 
+let typeClassCache: Map<string, string> | null = null;
+/** word → its lodging-type class (lexicon `lodgingTypeClasses`: hotel, camping, private …), every country's. */
+function typeClassOf(): Map<string, string> {
+  if (typeClassCache) return typeClassCache;
+  const m = new Map<string, string>();
+  for (const l of allCountryLexicons()) {
+    const v = (l as Record<string, unknown>).lodgingTypeClasses;
+    if (!v || typeof v !== "object") continue;
+    for (const [cls, words] of Object.entries(v as Record<string, unknown>)) {
+      if (Array.isArray(words)) for (const w of words) if (typeof w === "string" && placeKey(w).length >= 4) m.set(placeKey(w), cls);
+    }
+  }
+  typeClassCache = m;
+  return m;
+}
+
+/** The lodging-type classes a text names (word → class), longest words first so „apartmanhaz” is read whole. */
+function typeClassesIn(text: string): Map<string, string> {
+  const t = placeKey(text);
+  const out = new Map<string, string>();
+  for (const [w, c] of [...typeClassOf()].sort((a, b) => b[0].length - a[0].length)) if (t.includes(w) && ![...out.keys()].some((k) => k.includes(w))) out.set(w, c);
+  return out;
+}
+
+/**
+ * ANOTHER TYPE OF LODGING UNDER A SHARED BRAND (coordinator 2026-12-04: „Helikon Terasz Apartman” and „Helikon
+ * Terrace Susanne Apartment”, Keszthely ← info@hotelhelikon.hu — the Hotel Helikon's): the address (a free mailbox's
+ * local part, or the domain) names a lodging type of another class (hotel ↔ apartment / guesthouse / villa; camping)
+ * than the lead's name does, and the two share at most ONE distinctive word — the brand. Then it is that other
+ * lodging's address: a contradicting one (contradictingMailbox), proven only by a source tied to THIS lead.
+ * Returns the address's type word, or null. A lead naming no type, or the same class, is not judged here.
+ */
+export function otherTypeMailbox(
+  email: string | null | undefined,
+  lead: { readonly name: string; readonly city?: string | null; readonly country?: string | null },
+): string | null {
+  const e = normEmail(email);
+  const at = e.lastIndexOf("@");
+  if (at <= 0) return null;
+  const domain = e.slice(at + 1);
+  const free = FREEMAIL.test(`@${domain}`) || freemailRe(lead.country).test(`@${domain}`);
+  // The registrable part without its TLD (hotelhelikon.hu → hotelhelikon; mail.x.hu → x).
+  const label = domain.split(".").slice(-2)[0] ?? "";
+  const addr = free ? e.slice(0, at) : `${e.slice(0, at)} ${label}`;
+  const addrTypes = typeClassesIn(addr);
+  if (!addrTypes.size) return null;
+  const nameClasses = new Set(typeClassesIn(lead.name).values());
+  if (!nameClasses.size) return null;
+  if ([...addrTypes.values()].some((c) => nameClasses.has(c))) return null;
+  const a = placeKey(addr);
+  const shared = distinctiveNameWords(lead.name, lead.city).filter((w) => a.includes(w));
+  if (shared.length >= 2) return null;
+  return [...addrTypes.keys()][0] ?? null;
+}
+
 /** Evidence kinds that tie an address to THIS lead by a source, not by a name match. */
 const SOURCE_TIED_KINDS: ReadonlySet<string> = new Set(["own_site", "own_domain", "portal", "maps"]);
 
@@ -606,7 +667,7 @@ export function contradictionHold(
   const foreign = contradictingMailbox(email, lead);
   if (!foreign) return null;
   // A third party's page (portal) counts only when judged by the current contradiction rule (CONTRA_RULE).
-  const current = evidence?.kind !== "portal" || Number(evidence?.contraRule ?? 1) >= CONTRA_RULE;
+  const current = !["portal", "own_domain"].includes(evidence?.kind ?? "") || Number(evidence?.contraRule ?? 1) >= CONTRA_RULE;
   if (evidence && normEmail(evidence.email) === normEmail(email) && SOURCE_TIED_KINDS.has(evidence.kind ?? "") && current) return null;
   return `a(z) ${normEmail(email)} egy másik szállás nevét viseli („${foreign}”), és semmilyen forrás nem köti ehhez a szálláshoz — másik címet keresünk`;
 }
@@ -928,7 +989,7 @@ async function findEvidence(
     const domain = e.slice(e.lastIndexOf("@") + 1);
     const mailSite = siteOf(domain);
     const ownKey = own ? siteOf(hostOf(own)) : "";
-    if (!pub && !FREEMAIL.test(`@${domain}`) && !freemailRe(lead.country).test(`@${domain}`) && mailSite !== ownKey && domainNamesLodging(domain, lead, false, true)) {
+    if (!pub && !contra && !FREEMAIL.test(`@${domain}`) && !freemailRe(lead.country).test(`@${domain}`) && mailSite !== ownKey && domainNamesLodging(domain, lead, false, true)) {
       for (const url of [`https://${mailSite}/`, `https://www.${mailSite}/`, `http://${mailSite}/`]) {
         if (!ownWebsite(url)) break;
         const page = await fetchPage(url);

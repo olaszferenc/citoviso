@@ -76,10 +76,12 @@ const staleNamed = (a: string) =>
         and ${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email'))
         and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'rule')::int, 1) < ${NAMED_MAILBOX_LOOSENED}))`;
 
-// A contradicting address's portal evidence judged by an older contradiction rule (CONTRA_RULE): judged again in
-// pass 1 (kept only for a contradicting address — the JS filter below; a page naming the OTHER lodging no longer counts).
+// A contradicting address's evidence judged by an older contradiction rule (CONTRA_RULE): judged again in pass 1
+// (kept only for a contradicting address — the JS filter below; a page naming the OTHER lodging no longer counts; rule 3:
+// another lodging type under a shared brand, whatever the evidence's kind).
+const STALE_CONTRA_KINDS: ReadonlySet<string> = new Set(["portal", "own_domain", "named_mailbox", "named_web", "named_site"]);
 const staleContra = (a: string) =>
-  sql`(coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind', '') = 'portal'
+  sql`(coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind', '') in ('portal', 'own_domain', 'named_mailbox', 'named_web', 'named_site')
         and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'contraRule')::int, 1) < ${CONTRA_RULE}
         and ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email')))`;
 
@@ -151,7 +153,7 @@ async function main(): Promise<void> {
     // Only the contradicting addresses' stale portal evidence comes back (staleContra); any other stays.
     const ev = r.raw.contactEvidence as { email?: string; kind?: string; contraRule?: number } | undefined;
     const onlyContra =
-      !!ev && normEmail(ev.email) === normEmail(r.raw.email as string) && ev.kind === "portal" && Number(ev.contraRule ?? 1) < CONTRA_RULE;
+      !!ev && normEmail(ev.email) === normEmail(r.raw.email as string) && STALE_CONTRA_KINDS.has(ev.kind ?? "") && Number(ev.contraRule ?? 1) < CONTRA_RULE;
     return !onlyContra || stalePublic.includes(r.id) || !!contradictingMailbox(r.raw.email as string, { name: (r.raw.name as string) || r.name, city: r.raw.city as string, country: r.raw.country as string });
   });
   // Pass 2: looked at, due again.

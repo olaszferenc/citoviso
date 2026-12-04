@@ -204,3 +204,19 @@ Mérve az élesen tárolt 588 named_mailbox bizonyítékon (csak olvasva):
   - Keret: `CONTACT_SEARCH_EVIDENCE_CAP_GOOGLE` 30, ez a próba. Ha a hozam legalább 15%, napi 50 lesz. Amit a bizonyíték-szakasz nem használ fel, az az utánpótlásé.
   - Saját jelölőt kap, hogy a visszaküldött leadet az utánpótlás továbbra is kereshesse. Hivatali-domainű és sablon-címre nem keres.
 - **FB-oldal:** az utánpótlás által `{ source: "facebook", sourceUrl: <facebook.com/…> }` alakban írt, elfogadott ledger-sor a szállás saját oldalaként (`own_site`) igazol. A ledger-írást az utánpótlás a konzol adat-végpontján köti be. A 267-ből ma 31-nek van FB-URL-je.
+
+### Más szállástípus közös márkanéven: ellentmondó cím (12-04, CONTRA_RULE 3)
+
+A nap negyedik névegyezéses téves címzettje a tulaj lapján a „Helikon Terasz Apartman” és a „Helikon Terrace Susanne Apartment” (Keszthely) volt, mindkettő `info@hotelhelikon.hu` címmel, ami a Hotel Helikoné. **Szabály (koordinátor, `otherTypeMailbox` a `contradictingMailbox`-ban):**
+- Ha a cím (az ingyenes postafiók helyi része vagy a domain) más szállástípus-osztályt nevez meg, mint a lead neve, és a kettőnek legfeljebb egy közös különleges szava van (a márka), akkor a cím a másik szállásé. Ilyenkor ellentmondó címnek számít, és csak forráshoz kötött bizonyíték igazolja.
+  - Az osztályok országonként a lexikon `lodgingTypeClasses` kulcsában vannak: hotel, kemping és magánszállás (apartman, vendégház, villa …).
+  - A panzió és a motel semleges.
+- A cím saját domainje, ha a lead honlapja nem az, nem bizonyíték az ellentmondó címre (`own_domain` csak a lead saját tárolt honlapjáról).
+- A régi `portal` és `own_domain` bizonyítékot a kapuk nem hiszik el, a futtató újraítéli (`CONTRA_RULE` 3).
+
+Mérve az élesen tárolt 1194 bizonyítékon (csak olvasva):
+- Az első változat 10 címet talált. A „panzió ↔ hotel” párok (`wolfhotel.hu` a „Wolf panzió”-nál, `gondolahotel.hu`, `laczhazyhotelinfo@`) valószínűleg ugyanazé a gazdáé, ezért a panzió és a motel semleges lett.
+- A végleges szabály 5 címet talál, mind a jelzett hibafajta: Helikon ×2, `annagrandhotel.hu` (Anna Vendégház), `thermalhotelszivek@` (Szivek Apartman) és `hotelkovacs@` (Kovács nyaraló). Hamis találat a kézi átnézés szerint: 0.
+- A lapon most 2 van belőlük, az Anna Vendégház és a Helikon Terrace; mindkettő lekerül.
+
+**Két lapsor egy címre:** élesen mérve az `emailHoldsFor` jól dönt. A „Helikon” csoport 5 leadje közül a lapon most csak a Helikon Terrace áll, a Helikon Terasz „TARTVA iker” okkal tartva: egy gazda, egy megkeresés. A közös cím maga nem tartja a lapról az első tagot, mert a szabály a gazda több szállására egy levelet enged. A hiba tehát a téves cím volt, nem a közös-kontakt kapu.
