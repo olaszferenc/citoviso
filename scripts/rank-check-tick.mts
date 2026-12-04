@@ -69,8 +69,14 @@ try {
           console.log(`  – ${c.siteId}: kihagyva (${o.why})`);
         } else {
           console.log(`  ↻ ${c.siteId}: nincs mérés (${o.status}) — a következő futás újrapróbálja`);
-          if (o.status === "blocked" || o.status === "disabled") {
-            console.log(`  ⛔ a kereső ${o.status === "blocked" ? "bot-ellenőrzést kért" : "ki van kapcsolva (WEB_SEARCH_BROWSER=on kell)"} — a futás itt megáll`);
+          if (o.status === "blocked" || o.status === "busy" || o.status === "disabled") {
+            const why =
+              o.status === "blocked"
+                ? "bot-ellenőrzést kért, vagy a közös keresősor szünetel"
+                : o.status === "busy"
+                  ? "a közös keresősor nem adott helyet a várakozási időn belül"
+                  : "ki van kapcsolva (WEB_SEARCH_BROWSER=on kell)";
+            console.log(`  ⛔ a kereső ${why} — a futás itt megáll`);
             break;
           }
         }

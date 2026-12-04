@@ -18,6 +18,7 @@
     "citoviso-contact-search.timer": { "target": "prod" },
     "citoviso-search-console.timer": { "target": "prod" },
     "citoviso-rank-check.timer": { "target": "prod" },
+    "citoviso-portal-search.timer": { "target": "prod" },
     "citoviso-gate-hourly.timer": {
       "target": "dev",
       "why": "a landot nem blokkoló böngészős kapukat futtatja óránként az origin/main-en a dev gépen (ADR-0446); élesen nincs fejlesztői fa és kapu"

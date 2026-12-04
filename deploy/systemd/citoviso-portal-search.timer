@@ -1,0 +1,11 @@
+[Unit]
+Description=Citoviso portál-felmérés óránként a közös keresősoron (ADR-XXXX)
+
+[Timer]
+# Óránként; egy futás legfeljebb 50 percig keres, amennyit a közös keresősor enged (a sor maga adagol és szüneteltet).
+OnCalendar=*-*-* *:05:00
+RandomizedDelaySec=120
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -16,15 +16,21 @@
  * így keresi meg a Google-ben. Ugyanabból a találati oldalból két dolog lesz: a portál-jelenlét (hits) és a
  * SORREND (`serp`: ki áll elöl — a portál vagy a szállás saját oldala). A levél csak Google-találatból
  * (Startpage) állíthat sorrendet; a Brave saját index, abból csak jelenlét lesz (serpPortalAhead).
- * Egy lead egyszer kerül sorra (`raw.portalSearch.serp`); üres találati lista NEM számít kereséssnek (a kereső
- * lehet, hogy éppen tilt) — azt a következő futás újrapróbálja. 8 egymás utáni üres eredmény után a futás
- * megáll (valószínű tiltás), és ezt hangosan kiírja.
+ * Egy lead egyszer kerül sorra (`raw.portalSearch.serp`); üres találati lista NEM számít kereséssnek — azt a
+ * következő futás újrapróbálja.
+ *
+ * KÖZÖS KERESŐSOR (ADR-XXXX, 2026-12-04): a google-motor minden keresése a közös, adagolt soron megy át
+ * (src/scraper/searchQueue.ts) a LEGALSÓ osztályban: az ügyfelek heti helyezés-mérése és minden más hívó előbb
+ * megy, ez csak a maradék keretből fut. A 2026-12-03/04-i kézi 150-es körök (hozam 136, 148, 5, 6, 0, 0) helyett
+ * a citoviso-portal-search.timer óránként indítja: a futás annyit keres, amennyit a sor enged (`--budget-min`
+ * percig), és ha a sor tiltás után szünetel, kilép — a következő ablak folytatja. Nincs „8 üres → végleg megállok”.
  *
  *   (alap, READ-ONLY)  kiírja a sorrendet és a becsült időt, a DB-hez nem ír, nem keres.
  *   --go               keres és ír: `raw.portalSearch = {at, backend, hits:[{portal,url,band}], serp:{engine,query,top,firstBig,ownRank}}`.
  *   --engine google|auto  google = csak a böngészős (Startpage = Google-találat) kereső; auto (alap): google, ha
  *                      a böngészős kereső be van kapcsolva, különben a webSearch sorrendje (Brave).
- *   --limit N          legfeljebb N lead ebben a futásban (alap: 80 ≈ egy óra böngészős keresővel).
+ *   --limit N          legfeljebb N lead ebben a futásban (alap: 80).
+ *   --budget-min M     a google-motorral legfeljebb M percig fut (alap: 50 — az óránkénti timer alatt marad).
  *   --country HU,HR    csak ezek az országok.
  *
  * Futtatás:
@@ -39,7 +45,9 @@ import { deaccent } from "../src/scraper/enrichPresence.js";
 import { judgeSearchHit, summarizeSerp, type SearchHit, type SerpSummary } from "../src/scraper/portalPresence.js";
 import { nameCoverage } from "../src/scraper/sources/portalListing.js";
 import { webSearch, webSearchAvailable, webSearchBackend } from "../src/scraper/sources/webSearch.js";
-import { browserSearch, browserSearchEnabled } from "../src/scraper/sources/webSearchBrowser.js";
+import { browserSearchEnabled, browserSearchWithStatus } from "../src/scraper/sources/webSearchBrowser.js";
+import { readQueueState } from "../src/scraper/searchQueueDb.js";
+import { describeState } from "../src/scraper/searchQueue.js";
 
 const argv = process.argv.slice(2);
 const GO = argv.includes("--go");
@@ -48,6 +56,7 @@ const argOf = (k: string): string | null => {
   return i >= 0 ? (argv[i + 1] ?? null) : null;
 };
 const LIMIT = Number(argOf("--limit") ?? 80);
+const BUDGET_MS = Number(argOf("--budget-min") ?? 50) * 60_000;
 const ENGINE_ARG = (argOf("--engine") ?? "auto").toLowerCase();
 const ONLY = new Set(
   (argOf("--country") ?? "")
@@ -55,10 +64,10 @@ const ONLY = new Set(
     .map((s) => s.trim().toUpperCase())
     .filter(Boolean),
 );
-/** Consecutive empty answers after which the run stops: the search backend is most likely refusing. */
-const MAX_EMPTY_STREAK = 8;
-/** Measured 2026-11-22 (ADR-0463): ~200 browser queries in ~2.5 h. Brave runs ~1.1 s/query. */
-const SEC_PER_QUERY = { brave: 1.5, browser: 45, google_cse: 1.5, none: 0 } as const;
+/** Consecutive crashes (not blocks — those pause the shared queue) after which the run stops. */
+const MAX_ERROR_STREAK = 3;
+/** Brave runs ~1.1 s/query; the browser runs at the shared queue's rate (read live below). */
+const SEC_PER_QUERY = { brave: 1.5, browser: 180, google_cse: 1.5, none: 0 } as const;
 
 await refreshCountries();
 
@@ -119,25 +128,50 @@ if (!webSearchAvailable()) {
   process.exit(1);
 }
 
+if (useGoogle) console.log(describeState(await readQueueState(), Date.now()));
+const runStart = Date.now();
 let done = 0;
 let found = 0;
-let emptyStreak = 0;
+let errorStreak = 0;
+let stopWhy = "";
 const tally: Record<string, number> = {};
 for (const r of run) {
+  const left = BUDGET_MS - (Date.now() - runStart);
+  if (useGoogle && left <= 0) {
+    stopWhy = "a futás ideje lejárt — a következő ablak folytatja";
+    break;
+  }
   const cfg = await countryConfig(r.cc);
   const trade = cfg?.searchKeywords.accommodation?.[0];
   if (!cfg || !trade) continue;
   // The guest's own search: name + town (the trade word only when the town is unknown).
   const query = `${r.name} ${r.city ?? trade}`.replace(/\s+/g, " ").trim();
-  const results = useGoogle ? await browserSearch(query, 10, cfg.searchLang) : await webSearch(query, undefined, undefined, 10, cfg.searchLang);
-  if (!results.length) {
-    if (++emptyStreak >= MAX_EMPTY_STREAK) {
-      console.error(`⛔ ${MAX_EMPTY_STREAK} egymás utáni üres találat — a kereső valószínűleg tilt; megállok (${done} lead kész)`);
+  let results;
+  if (useGoogle) {
+    // The lowest class of the shared queue: it waits for a slot at most until the run's budget ends.
+    const out = await browserSearchWithStatus(query, 10, cfg.searchLang, { priority: "portal", maxWaitMs: left });
+    if (out.status === "blocked" || out.status === "busy" || out.status === "disabled") {
+      stopWhy =
+        out.status === "blocked"
+          ? "a közös keresősor tiltás után szünetel — a következő ablak folytatja"
+          : out.status === "busy"
+            ? "a közös keresősor nem adott több helyet ebben az ablakban"
+            : "a böngészős kereső ki van kapcsolva";
       break;
     }
-    continue; // not marked: the next run retries it
+    if (out.status === "error") {
+      if (++errorStreak >= MAX_ERROR_STREAK) {
+        stopWhy = `${MAX_ERROR_STREAK} egymás utáni keresési hiba`;
+        break;
+      }
+      continue;
+    }
+    errorStreak = 0;
+    results = out.results;
+  } else {
+    results = await webSearch(query, undefined, undefined, 10, cfg.searchLang);
   }
-  emptyStreak = 0;
+  if (!results.length) continue; // not marked: the next run retries it
   const town = deaccent((r.city ?? "").toLowerCase());
   const hits = new Map<string, SearchHit>();
   for (const res of results) {
@@ -163,5 +197,10 @@ for (const r of run) {
   for (const h of hits.values()) tally[`${h.portal}:${h.band}`] = (tally[`${h.portal}:${h.band}`] ?? 0) + 1;
   if (done % 10 === 0) console.log(`  ${done}/${run.length} · portálon talált: ${found} · ${JSON.stringify(tally)}`);
 }
-console.log(`✅ kész: ${done} lead keresve, ${found} nagy portálon (${JSON.stringify(tally)})`);
+console.log(
+  `✅ kész: ${done} lead keresve, ${found} nagy portálon (${JSON.stringify(tally)})` +
+    (stopWhy ? ` · megálltam: ${stopWhy}` : "") +
+    ` · hátra ${Math.max(0, todo.length - done)}`,
+);
+if (useGoogle) console.log(describeState(await readQueueState(), Date.now()));
 await db.destroy();

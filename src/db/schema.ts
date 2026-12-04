@@ -2046,6 +2046,27 @@ export interface SiteGuestContactTable {
  *  „{name} {town}” — the organic rank of the own site (sponsored results are not a place), who stands
  *  ahead, the Search Console average position beside it, and what the fix rule did.
  *  Writer: scripts/rank-check-tick.mts; rules: src/visibility/rankCheck.ts. */
+/** 0179: the shared browser-search queue's state, one row per engine (ADR-XXXX). Writer: src/scraper/searchQueueDb.ts. */
+export interface SearchQueueStateTable {
+  engine: string;
+  /** src/scraper/searchQueue.ts QueueState (normalizeState reads it back defensively). */
+  state: ColumnType<unknown, string | undefined, string>;
+  updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
+/** 0179: one closed clock hour of the browser-search queue (searches, results, blocks, rate). */
+export interface SearchQueueHourTable {
+  engine: string;
+  hour_start: ColumnType<Date, Date | string, Date | string>;
+  searches: number;
+  ok: number;
+  empty: number;
+  blocks: number;
+  errors: number;
+  rate: number;
+  paused_until: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+}
+
 export interface SiteRankCheckTable {
   id: Generated<string>;
   site_id: string;
@@ -2811,6 +2832,8 @@ export interface Database {
   search_console_event: SearchConsoleEventTable;
   search_console_query: SearchConsoleQueryTable;
   site_rank_check: SiteRankCheckTable;
+  search_queue_state: SearchQueueStateTable;
+  search_queue_hour: SearchQueueHourTable;
   site_guest_contact: SiteGuestContactTable;
   tenant_ai_call: TenantAiCallTable;
   scout_tile: ScoutTileTable;

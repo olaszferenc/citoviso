@@ -1,8 +1,8 @@
 // GOOGLE-HELYEZÉS HETI MÉRÉSE — the DB + search side (ADR-0563). The rules are pure in rankCheck.ts; this
 // file reads the clients, runs one search per client, stores a SUCCESSFUL measurement and applies the fix rule.
 //
-//   ⛔ One search per client, serialized, with a pause (Startpage asks for a bot check after ~200–250 queries in
-//      a row; the weekly client count is a fraction of that). A bot check stops the run — nothing is stored for
+//   ⛔ One search per client, through the shared search queue as its FIRST class (ADR-XXXX: one global hourly
+//      budget, backoff after a bot check; Startpage asks for a bot check after ~200–250 queries in a row). A bot check stops the run — nothing is stored for
 //      the unsearched clients, the next run (daily timer, a client is due when its latest measurement is older
 //      than RANK_RECHECK_DAYS) retries them. An empty page or an error stores nothing either.
 //   ⛔ The fix acts only through existing paths: rerenderTenantSnapshot (the generator now emits name + town in
@@ -34,6 +34,9 @@ import {
 
 /** The pause between two clients' searches (on top of the browser search's own 3 s gap). */
 export const RANK_PAUSE_MS = 20_000;
+/** The rank check's place in the shared search queue (ADR-XXXX): first class, and it waits for its slot up to
+ *  40 min (the queue's floor is 2 searches/hour = one slot per 30 min). */
+const RANK_QUEUE = { priority: "rank", maxWaitMs: 40 * 60_000 } as const;
 
 export interface RankClient {
   readonly siteId: string;
@@ -139,7 +142,7 @@ export async function checkClient(c: RankClient, opts: { write: boolean; alert: 
   if (!query) return { kind: "skipped", why: "nincs szállásnév vagy település" };
   if (!c.hosts.length) return { kind: "skipped", why: "nincs címe (slug / saját domain)" };
   const cfg = await countryConfig(c.country ?? "HU");
-  const outcome = await browserSearchOrganic(query, RANK_DEPTH, cfg?.searchLang ?? "hu");
+  const outcome = await browserSearchOrganic(query, RANK_DEPTH, cfg?.searchLang ?? "hu", RANK_QUEUE);
   const links = storableResults(outcome);
   if (!links) return { kind: "retry", status: outcome.status };
   const sum = rankOfSite(links, c.hosts);
@@ -149,7 +152,7 @@ export async function checkClient(c: RankClient, opts: { write: boolean; alert: 
   const altQ = compactQuery(c.name, c.town);
   if (altQ) {
     await new Promise((r) => setTimeout(r, RANK_PAUSE_MS / 2));
-    const altLinks = storableResults(await browserSearchOrganic(altQ, RANK_DEPTH, cfg?.searchLang ?? "hu"));
+    const altLinks = storableResults(await browserSearchOrganic(altQ, RANK_DEPTH, cfg?.searchLang ?? "hu", RANK_QUEUE));
     if (altLinks) alt = { query: altQ, ownRank: rankOfSite(altLinks, c.hosts).ownRank };
   }
 

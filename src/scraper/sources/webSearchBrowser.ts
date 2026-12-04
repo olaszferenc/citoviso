@@ -13,19 +13,27 @@
 //   - Brave HTML search: HTTP 429 / empty page.
 // Startpage itself is NOT unlimited: ~200 queries in ~2.5 h got the IP bounced to a 403
 // page (2026-11-22). It is a fallback for a few queries, not a bulk engine.
-// So Startpage is the only engine here. A block puts it on a cooldown (callers get an
-// empty result, loudly logged), it is never retried in a tight loop.
+// So Startpage is the only engine here.
 //
-// ONE browser per process, launched lazily, every query serialized with a minimum gap
-// (callers run 3 workers; a burst would trip the engine's bot check), and closed after a
-// short idle so a CLI run can exit and the console does not keep a Chromium resident.
+// ⛔ EVERY query goes through the SHARED SEARCH QUEUE first (ADR-XXXX, searchQueue.ts): one global, evenly spaced
+// hourly budget for all processes, kept in the database; a bot check or a timeout pauses EVERYONE (1 h → 3 h → 12 h)
+// and halves the rate. The per-process cooldown that used to live here could not see the other processes — the
+// 2026-12-03/04 portal-survey waves got the live IP banned harder each round (yield 136, 148, 5, 6, 0, 0).
+// Priority: the clients' weekly rank check (`rank`) first, other callers (`normal`), the portal survey (`portal`)
+// from what is left.
+//
+// ONE browser per process, launched lazily, every query serialized with a minimum gap, and
+// closed after a short idle so a CLI run can exit and the console does not keep a Chromium resident.
 
 import { config } from "../../config.js";
+import type { SearchOutcome, SearchPriority } from "../searchQueue.js";
+import { acquireSearchSlot, reportSearchOutcome } from "../searchQueueDb.js";
 import type { WebResult } from "./webSearch.js";
 
 const MIN_GAP_MS = 3_000;
 const IDLE_CLOSE_MS = 30_000;
-const BLOCK_COOLDOWN_MS = 60 * 60_000;
+/** How long a caller waits for its slot by default (a `normal` caller: an enricher's query). */
+const DEFAULT_MAX_WAIT_MS = 10 * 60_000;
 const UA =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 
@@ -45,7 +53,6 @@ export function browserSearchEnabled(): boolean {
 type Browser = import("playwright-core").Browser;
 let browserP: Promise<Browser> | null = null;
 let idleTimer: NodeJS.Timeout | null = null;
-let blockedUntil = 0;
 const warned = new Set<string>();
 function warnOnce(key: string, message: string): void {
   if (warned.has(key)) return;
@@ -155,11 +162,63 @@ async function startpage(query: string, num: number, searchLang: string): Promis
 
 /**
  * Why a browser search came back the way it did. `ok` = a results page with rows; `empty` = a genuine
- * empty results page; `blocked` = a bot check now or the cooldown after one; `error` = timeout/crash;
- * `disabled` = WEB_SEARCH_BROWSER off. Only `ok` is a measurement — the weekly rank check (ADR-0563)
- * stores nothing for the other four and retries later.
+ * empty results page; `blocked` = a bot check now or the shared queue's pause after one; `busy` = the shared
+ * queue gave no slot within the caller's wait; `error` = timeout/crash; `disabled` = WEB_SEARCH_BROWSER off.
+ * Only `ok` is a measurement — the weekly rank check (ADR-0563) stores nothing for the others and retries later.
  */
-export type BrowserSearchStatus = "ok" | "empty" | "blocked" | "error" | "disabled";
+export type BrowserSearchStatus = "ok" | "empty" | "blocked" | "busy" | "error" | "disabled";
+
+export interface QueuedSearchOptions {
+  /** The caller's class in the shared queue (default `normal`). */
+  readonly priority?: SearchPriority;
+  /** How long to wait for a slot before giving up with `busy`. */
+  readonly maxWaitMs?: number;
+}
+
+/** A thrown search error as the queue counts it: our own "blocked", or a timeout (ours or Playwright's). */
+export function classifySearchError(message: string): SearchOutcome {
+  if (message === "blocked") return "blocked";
+  if (message === "timeout" || /Timeout \d+ms exceeded|TimeoutError|net::ERR_TIMED_OUT/i.test(message)) return "timeout";
+  return "error";
+}
+
+const pauseNoted = new Set<number>();
+
+/** One query through the shared queue: slot → Startpage → report. Never throws. Rows keep the aux flag. */
+async function queuedStartpage(
+  query: string,
+  num: number,
+  searchLang: string,
+  opts: QueuedSearchOptions,
+): Promise<{ status: BrowserSearchStatus; rows: StartpageRow[] }> {
+  if (!browserSearchEnabled()) return { status: "disabled", rows: [] };
+  return serialized(async () => {
+    const slot = await acquireSearchSlot(opts.priority ?? "normal", opts.maxWaitMs ?? DEFAULT_MAX_WAIT_MS);
+    if (!slot.ok) {
+      if (slot.why === "paused") {
+        if (!pauseNoted.has(slot.until)) {
+          pauseNoted.add(slot.until);
+          console.error(`⏸ BÖNGÉSZŐS KERESÉS: a közös keresősor szünetel ${new Date(slot.until).toISOString()}-ig (tiltás után).`);
+        }
+        return { status: "blocked" as const, rows: [] };
+      }
+      return { status: slot.why === "busy" ? ("busy" as const) : ("error" as const), rows: [] };
+    }
+    try {
+      const rows = await startpage(query, num, searchLang);
+      await reportSearchOutcome(rows.some((r) => !r.aux) ? "ok" : "empty");
+      return { status: rows.length ? ("ok" as const) : ("empty" as const), rows };
+    } catch (e) {
+      const msg = String((e as Error)?.message ?? e);
+      const outcome = classifySearchError(msg);
+      await reportSearchOutcome(outcome);
+      if (outcome === "error") warnOnce(`browser-${msg.slice(0, 40)}`, `⚠️ BÖNGÉSZŐS KERESÉS HIBA: ${msg.slice(0, 200)}`);
+      return { status: outcome === "blocked" ? ("blocked" as const) : ("error" as const), rows: [] };
+    } finally {
+      scheduleIdleClose();
+    }
+  });
+}
 
 /**
  * The organic results of one query with the reason, for a caller that must tell "not found" from
@@ -171,50 +230,29 @@ export async function browserSearchOrganic(
   query: string,
   num: number,
   searchLang: string,
+  opts: QueuedSearchOptions = {},
 ): Promise<{ status: BrowserSearchStatus; results: WebResult[] }> {
-  if (!browserSearchEnabled()) return { status: "disabled", results: [] };
-  if (Date.now() < blockedUntil) return { status: "blocked", results: [] };
-  return serialized(async () => {
-    try {
-      const rows = await startpage(query, 30, searchLang);
-      const results = rows.filter((r) => !r.aux).map(({ aux: _aux, ...r }) => r).slice(0, num);
-      return { status: results.length ? ("ok" as const) : ("empty" as const), results };
-    } catch (e) {
-      const msg = String((e as Error)?.message ?? e);
-      if (msg === "blocked") {
-        blockedUntil = Date.now() + BLOCK_COOLDOWN_MS;
-        console.error(`⛔ BÖNGÉSZŐS KERESÉS: a Startpage bot-ellenőrzést kért → ${BLOCK_COOLDOWN_MS / 60_000} percig szünetel.`);
-        return { status: "blocked" as const, results: [] };
-      }
-      warnOnce(`browser-${msg.slice(0, 40)}`, `⚠️ BÖNGÉSZŐS KERESÉS HIBA: ${msg.slice(0, 200)}`);
-      return { status: "error" as const, results: [] };
-    } finally {
-      scheduleIdleClose();
-    }
-  });
+  const out = await queuedStartpage(query, 30, searchLang, opts);
+  if (out.status !== "ok") return { status: out.status, results: [] };
+  const results = out.rows.filter((r) => !r.aux).map(({ aux: _aux, ...r }) => r).slice(0, num);
+  return { status: results.length ? "ok" : "empty", results };
+}
+
+/** Every result row (auxiliary rows included, the way the portal survey reads a page) with the reason. Never throws. */
+export async function browserSearchWithStatus(
+  query: string,
+  num: number,
+  searchLang: string,
+  opts: QueuedSearchOptions = {},
+): Promise<{ status: BrowserSearchStatus; results: WebResult[] }> {
+  const out = await queuedStartpage(query, num, searchLang, opts);
+  return { status: out.status, results: out.rows.map(({ aux: _aux, ...r }) => r) };
 }
 
 /**
  * Search the open web in the browser. Never throws: a failure is an empty result with
  * a logged reason (the same contract as the Brave path in webSearch.ts).
  */
-export async function browserSearch(query: string, num: number, searchLang: string): Promise<WebResult[]> {
-  if (!browserSearchEnabled()) return [];
-  if (Date.now() < blockedUntil) return [];
-  return serialized(async () => {
-    try {
-      return (await startpage(query, num, searchLang)).map(({ aux: _aux, ...r }) => r);
-    } catch (e) {
-      const msg = String((e as Error)?.message ?? e);
-      if (msg === "blocked") {
-        blockedUntil = Date.now() + BLOCK_COOLDOWN_MS;
-        console.error(`⛔ BÖNGÉSZŐS KERESÉS: a Startpage bot-ellenőrzést kért → ${BLOCK_COOLDOWN_MS / 60_000} percig szünetel.`);
-      } else {
-        warnOnce(`browser-${msg.slice(0, 40)}`, `⚠️ BÖNGÉSZŐS KERESÉS HIBA: ${msg.slice(0, 200)}`);
-      }
-      return [];
-    } finally {
-      scheduleIdleClose();
-    }
-  });
+export async function browserSearch(query: string, num: number, searchLang: string, opts: QueuedSearchOptions = {}): Promise<WebResult[]> {
+  return (await browserSearchWithStatus(query, num, searchLang, opts)).results;
 }

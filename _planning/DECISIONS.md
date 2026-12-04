@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-kozos-bongeszos-keresosor-adagolt-utem-visszalepes.md) — Közös böngészős keresősor: adagolt ütem, visszalépés tiltásra, prioritás
 - [ADR-0564](decisions/0564-a-level-valtozata-a-leadhez-kotott-es-a-level.md) — A levél változata a leadhez kötött, és a „Levél” előnézet ugyanazt mutatja, ami kimegy
 - [ADR-0563](decisions/0563-a-google-helyezes-heti-merese-automatikus.md) — A Google-helyezés heti mérése, automatikus javítása és a mért ígéret a levélben
 - [ADR-0562](decisions/0562-a-kuldesi-fotoszabaly-verzio-ellenorzese-nem.md) — A küldési fotószabály verzió-ellenőrzése nem vétózza a tulaj Mehet-jét

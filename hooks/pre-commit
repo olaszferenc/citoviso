@@ -1939,6 +1939,15 @@ if [ -f scripts/rank-check-check.mts ] && \
   npx tsx scripts/rank-check-check.mts --self-test >"$GATE_LOG" || gate_failed
   npx tsx scripts/rank-check-check.mts >"$GATE_LOG" || gate_failed
 fi
+# KÖZÖS BÖNGÉSZŐS KERESŐSOR (`_planning/decisions/*-kozos-bongeszos-keresosor*.md`): minden böngészős (Startpage) keresés egy
+# közös, DB-ben zárolt, adagolt soron megy át — ütem, visszalépés tiltásra, visszanövés, prioritás (rank-check
+# előbb), és két párhuzamos hívó sem lépi túl a keretet. Ál-órás önteszt, valódi keresés nélkül.
+if [ -f scripts/search-queue-check.mts ] && \
+   changed_files | grep -qE '^src/scraper/(searchQueue|searchQueueDb)\.ts$|^src/scraper/sources/webSearch(Browser)?\.ts$|^src/visibility/rankCheckRun\.ts$|^scripts/(portal-presence-search|rank-check-tick|search-queue-check)\.mts$|^deploy/systemd/citoviso-portal-search\.(service|timer)$|^deploy/systemd/targets\.json$'; then
+  echo "[pre-commit] search-queue-check (közös böngészős keresősor: ütem, visszalépés, prioritás)…"
+  npx tsx scripts/search-queue-check.mts --self-test >"$GATE_LOG" || gate_failed
+  npx tsx scripts/search-queue-check.mts >"$GATE_LOG" || gate_failed
+fi
 # SAJÁT-FOTÓ NYOMÁS (tulaj-döntés 2026-10-02, Elek L1 ⑤): a vevő a képekről nyilatkozott
 # (src/legal.ts) — semmilyen felület/levél/KB/kontraktus nem kötheti az élesítést saját fotóhoz,
 # és nem sürgethet cserét („Cserélje sajátra”, „jogtiszta fotói kellenek”). MINDIG fut (szöveg-őr,

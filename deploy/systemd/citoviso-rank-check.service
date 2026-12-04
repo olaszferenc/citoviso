@@ -20,7 +20,8 @@ WorkingDirectory=/home/citoviso/citoviso
 # a már beállított változót nem írja felül, mérve). A Chromium útvonalát a config maga keresi (CHROMIUM_PATH felülírja).
 Environment=WEB_SEARCH_BROWSER=on
 ExecStart=/home/citoviso/citoviso/node_modules/.bin/tsx scripts/rank-check-tick.mts --go
-# Ügyfelenként egy böngészős keresés + 20 mp szünet; ez a végső fék.
-TimeoutStartSec=3600
+# Ügyfelenként egy böngészős keresés a közös keresősoron át (ADR-XXXX: első osztály, de a sor óránkénti ütemét ő is
+# tartja — egy keresés akár 40 percet is várhat a helyére); ez a végső fék.
+TimeoutStartSec=21600
 StandardOutput=append:/home/citoviso/.claude/citoviso-rank-check.log
 StandardError=inherit
