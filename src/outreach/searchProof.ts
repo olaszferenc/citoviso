@@ -1,4 +1,4 @@
-// THE PORTAL LETTER'S INPUTS (body_style `kereses`, owner 2026-12-04, ADR-XXXX; experimentCopy.portalParagraphs).
+// THE PORTAL LETTER'S INPUTS (body_style `kereses`, owner 2026-12-04, ADR-0566; experimentCopy.portalParagraphs).
 //
 //   ① WHO gets it — one switch, PORTAL_LETTER_TARGET (app setting, no deploy needed):
 //      "portal" (default) = the lead the survey found on a big portal (Booking, Szállás.hu, Airbnb) at medium or

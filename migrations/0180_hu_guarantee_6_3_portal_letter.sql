@@ -1,4 +1,4 @@
--- 0180 A PORTÁLOS LEVÉL (tulaj 2026-12-04, ADR-XXXX) + a magyar garancia 6/3.
+-- 0180 A PORTÁLOS LEVÉL (tulaj 2026-12-04, ADR-0566) + a magyar garancia 6/3.
 --
 -- ① A tulaj döntése: Magyarországon 6 hónap az ablak, 3 hónap jár ingyen (a 0176 a koordinátor 6/6 javaslatával
 --    indult). Csak akkor írja át, ha a HU sor még a 0176 alapértékén (6/6) áll — egy azóta az adminban beállított

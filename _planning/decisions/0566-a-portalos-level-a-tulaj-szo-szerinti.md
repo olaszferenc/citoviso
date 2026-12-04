@@ -1,4 +1,4 @@
-## ADR-XXXX — A portálos levél a tulaj szó szerinti szövegével; a magyar garancia 6/3
+## ADR-0566 — A portálos levél a tulaj szó szerinti szövegével; a magyar garancia 6/3
 
 **Dátum:** 2026-12-04 · **Döntött:** a tulaj (a szöveg betűre; „70-es évekbeli sales… bullshit” a 12-03-i „C” levélről), pontosítva a koordinátor `citbc5ac2c7` útján („egyetlen egy telementünk van… ne bonyolítsd túl”) · **Felülírja:** ADR-0559 1–5. pontját (a „C” bekezdés, a mért szám-mondat és a Google-lap feltétel) · **Épít rá:** ADR-0538 (portál-jelenlét), ADR-0560 (garancia), ADR-0462 (kísérlet-motor)
 

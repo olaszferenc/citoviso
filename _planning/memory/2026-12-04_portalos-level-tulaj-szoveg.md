@@ -1,6 +1,6 @@
 # 2026-12-04 — A portálos levél a tulaj szó szerinti szövegével, HU garancia 6/3
 
-Session `cit6ff8c5ce`, koordinátor `citbc5ac2c7`, brief `~/rc-briefs/portalos-level-tulaj-szoveg-20261204.md` + a koordinátor egyszerűsítése (fix „első hely + 8” mondat, célzás kapcsolón). ADR-XXXX.
+Session `cit6ff8c5ce`, koordinátor `citbc5ac2c7`, brief `~/rc-briefs/portalos-level-tulaj-szoveg-20261204.md` + a koordinátor egyszerűsítése (fix „első hely + 8” mondat, célzás kapcsolón). ADR-0566.
 
 ## Elvégezve
 - A `kereses` változat = a tulaj diktált levele (`experimentCopy.portalParagraphs`, `portalPriceSentence`, `ownerLetter(..., portal)`); a 12-03-i „C” bekezdés és a mért szám-mondat kódja kivezetve.

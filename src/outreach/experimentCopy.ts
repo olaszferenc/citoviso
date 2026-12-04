@@ -148,7 +148,7 @@ export function composePersonalBody(t: OutreachParts, l: { cta: string; unsub: s
   ].join("\n");
 }
 
-// ── body_style `kereses` — THE PORTAL LETTER (owner 2026-12-04, ADR-XXXX) ────────────────────────────────────
+// ── body_style `kereses` — THE PORTAL LETTER (owner 2026-12-04, ADR-0566) ────────────────────────────────────
 //
 // The owner dictated this letter word for word (12-04: the 12-03 „C” letter stacked too many claims — „70-es évekbeli
 // sales… bullshit”). Only the {…} slots are filled; nothing is added. Coordinator citbc5ac2c7, 12-04 („egyetlen egy

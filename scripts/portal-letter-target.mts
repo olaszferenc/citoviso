@@ -1,5 +1,5 @@
 /**
- * A PORTÁLOS LEVÉL CÉLZÁSA — egy kapcsoló (ADR-XXXX, tulaj 2026-12-04). Az app_setting `portal_letter_target`:
+ * A PORTÁLOS LEVÉL CÉLZÁSA — egy kapcsoló (ADR-0566, tulaj 2026-12-04). Az app_setting `portal_letter_target`:
  *   portal (alap) = csak a nagy portálon (Booking / Szállás.hu / Airbnb, közepes vagy erősebb jel) talált lead kapja;
  *   all           = minden lead a portálos levelet kapja.
  * Deploy nélkül hat (a küldés minden levélnél olvassa).

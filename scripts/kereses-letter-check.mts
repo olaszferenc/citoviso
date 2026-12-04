@@ -1,4 +1,4 @@
-// KAPU — a portálos levél (body_style `kereses`, a tulaj szó szerinti szövege, 2026-12-04, ADR-XXXX) és a jóváhagyó
+// KAPU — a portálos levél (body_style `kereses`, a tulaj szó szerinti szövege, 2026-12-04, ADR-0566) és a jóváhagyó
 // lap portál-jelölése.
 //
 //   ① célzás: „portal” kapcsolónál csak a nagy portálon közepes vagy erősebb jellel talált lead (weak → mai levél,

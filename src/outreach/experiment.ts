@@ -552,7 +552,7 @@ export interface LetterVariants {
    */
   readonly priceLine?: string;
   /**
-   * body_style `kereses` — THE PORTAL LETTER (owner 2026-12-04, ADR-XXXX): the owner's dictated text in the boxed
+   * body_style `kereses` — THE PORTAL LETTER (owner 2026-12-04, ADR-0566): the owner's dictated text in the boxed
    * owner's letter (experimentCopy.portalParagraphs). Set only then.
    */
   readonly portal?: PortalLetter;

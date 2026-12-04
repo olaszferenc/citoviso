@@ -150,7 +150,7 @@ ok(!oldAudit.titleTown && !oldAudit.descName && !oldAudit.ldName, "⑥ negatív 
 if (!SELF_ONLY) {
   const src = (p: string): string => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
   ok(/table: "site_rank_check"/.test(src("src/trial/retention.ts")), "⑦ site_rank_check a PURGE_TABLES-ben");
-  // ADR-XXXX (owner 12-04): the portal letter (v.portal) carries the owner's fixed text, no partner-proof sentences; the
+  // ADR-0566 (owner 12-04): the portal letter (v.portal) carries the owner's fixed text, no partner-proof sentences; the
   // proof stays only on today's letter of a portal lead (e.g. a foreign one before Bábel translated the portal letter).
   ok(/ownerLetter\([^)]*v\.portal \? null : portalProof\)/.test(src("src/outreach/sendBatch.ts")) && /onBigPortal\(p\.leadSearchRaw\)/.test(src("src/outreach/sendBatch.ts")), "⑦ a portálos lead mai tulaj-levele kapja");
   ok(/proof: text/.test(src("src/generator/configurator.ts")) && /CFG\.proof/.test(src("assets/runtime/cit-configurator.js")), "⑦ a mock-ajánlat blokkja kiírja");

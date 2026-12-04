@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-portalos-level-a-tulaj-szo-szerinti-szovegevel.md) — A portálos levél a tulaj szó szerinti szövegével; a magyar garancia 6/3
+- [ADR-0566](decisions/0566-a-portalos-level-a-tulaj-szo-szerinti.md) — A portálos levél a tulaj szó szerinti szövegével; a magyar garancia 6/3
 - [ADR-0565](decisions/0565-kozos-bongeszos-keresosor-adagolt-utem.md) — Közös böngészős keresősor: adagolt ütem, visszalépés tiltásra, prioritás
 - [ADR-0564](decisions/0564-a-level-valtozata-a-leadhez-kotott-es-a-level.md) — A levél változata a leadhez kötött, és a „Levél” előnézet ugyanazt mutatja, ami kimegy
 - [ADR-0563](decisions/0563-a-google-helyezes-heti-merese-automatikus.md) — A Google-helyezés heti mérése, automatikus javítása és a mért ígéret a levélben
