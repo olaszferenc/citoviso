@@ -7,6 +7,7 @@
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
 - [2026-12-04_ram-takaritas.md](2026-12-04_ram-takaritas.md) — 2026-12-04 — RAM-takarítás: kész SUB-ok leállítása (session `cit941daadb`)
+- [2026-12-04_portalos-level-tulaj-szoveg.md](2026-12-04_portalos-level-tulaj-szoveg.md) — 2026-12-04 — A portálos levél a tulaj szó szerinti szövegével, HU garancia 6/3
 - [2026-12-04_kozos-keresosor.md](2026-12-04_kozos-keresosor.md) — 2026-12-04 — Közös, adagolt böngészős keresősor (session `citbb04b4e4`)
 - [2026-12-04_jovahagyas-telefon-es-konverzios-fa-ki.md](2026-12-04_jovahagyas-telefon-es-konverzios-fa-ki.md) — 2026-12-04 — Jóváhagyás telefonon görgetés nélkül; a Konverziós mechanizmusfa kikerült a riportból
 - [2026-12-04_hr-indulas-feladonev-postafiok-galeria.md](2026-12-04_hr-indulas-feladonev-postafiok-galeria.md) — 2026-11-29 – 12-04 · HR-indulás koordinátor (cit9b4690e3): helyi feladónév, országos postafiók, Maps-galéria, takarékos Brave

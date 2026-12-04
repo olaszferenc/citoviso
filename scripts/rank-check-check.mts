@@ -16,7 +16,7 @@
  *   ⑤ az AI-mondat: nincs benne település-, ügyfél- vagy terméknév (ChatGPT, Gemini, Copilot…); a dátum benne van;
  *      a gépi kikapcsoló (app_setting) létezik
  *   ⑥ a generátor: a meta description-ben a név és a település, a JSON-LD-ben name + addressLocality + hasMap
- *   ⑦ bekötés (önteszt nélkül): a C-levél p2-je a Cornell-mondat után, a portálos tulaj-levél, a mock-ajánlat,
+ *   ⑦ bekötés (önteszt nélkül): a portálos lead mai tulaj-levele (a portálos levél a tulaj fix szövegével, bizonyíték-mondat nélkül), a mock-ajánlat,
  *      a PURGE_TABLES, az admin-sor, a timer
  */
 // gate-runner: land-blocking — a levél tényállítását (mért ígéret) őrzi
@@ -34,7 +34,7 @@ import {
   storableResults,
   type SeoAudit,
 } from "../src/visibility/rankCheck.js";
-import { partnerProofSentences, searchParagraph, CORNELL_BILLBOARD_URL } from "../src/outreach/experimentCopy.js";
+import { partnerProofSentences } from "../src/outreach/experimentCopy.js";
 import { metaDescription, renderSeoHead, seoTitle } from "../src/engine/seo.js";
 import type { SiteData } from "../src/engine/recipe.js";
 
@@ -99,10 +99,6 @@ ok(first.includes("a Google első helyén áll") && !first.includes("első háro
 ok(top3.includes("első három találata között van") && !top3.includes("első helyén"), "③ top3 → „első három” mondat");
 ok(partnerProofSentences("hu", { rank: null, ai: false }) === "", "③ null → nincs mondat");
 ok(partnerProofSentences("hu", null) === "", "③ nincs adat → nincs mondat");
-const para = searchParagraph("hu", { portal: "szallas", rank: 1, query: "Duna Vibe House Dömsöd", clientGuests: null, guarantee: null, proof: { rank: "first", ai: true } });
-const cornellAt = para.indexOf(CORNELL_BILLBOARD_URL);
-ok(cornellAt > 0 && para.indexOf("a Google első helyén áll") > cornellAt, "③ a C-levél p2-jében a Cornell-mondat UTÁN áll");
-ok(para.indexOf("mesterséges intelligencia") > para.indexOf("a Google első helyén áll"), "③ az AI-mondat a helyezés-mondat után");
 
 // ── ④ the fix rule ────────────────────────────────────────────────────────────────────────────────────────
 const full: SeoAudit = { titleName: true, titleTown: true, descName: true, descTown: true, ldName: true, ldTown: true, ldMap: true };
@@ -154,8 +150,9 @@ ok(!oldAudit.titleTown && !oldAudit.descName && !oldAudit.ldName, "⑥ negatív 
 if (!SELF_ONLY) {
   const src = (p: string): string => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
   ok(/table: "site_rank_check"/.test(src("src/trial/retention.ts")), "⑦ site_rank_check a PURGE_TABLES-ben");
-  ok(/searchLetterFor[\s\S]*proof: await cachedPartnerProof\(\)/.test(src("src/outreach/searchProof.ts")), "⑦ a C-levél kapja a partner-bizonyítékot");
-  ok(/ownerLetter\([^)]*v\.search \? null : portalProof\)/.test(src("src/outreach/sendBatch.ts")) && /onBigPortal\(p\.leadSearchRaw\)/.test(src("src/outreach/sendBatch.ts")), "⑦ a portálos lead mai tulaj-levele kapja");
+  // ADR-XXXX (owner 12-04): the portal letter (v.portal) carries the owner's fixed text, no partner-proof sentences; the
+  // proof stays only on today's letter of a portal lead (e.g. a foreign one before Bábel translated the portal letter).
+  ok(/ownerLetter\([^)]*v\.portal \? null : portalProof\)/.test(src("src/outreach/sendBatch.ts")) && /onBigPortal\(p\.leadSearchRaw\)/.test(src("src/outreach/sendBatch.ts")), "⑦ a portálos lead mai tulaj-levele kapja");
   ok(/proof: text/.test(src("src/generator/configurator.ts")) && /CFG\.proof/.test(src("assets/runtime/cit-configurator.js")), "⑦ a mock-ajánlat blokkja kiírja");
   ok(/googleRankRow\(/.test(src("src/server/adminViews.ts")) && /rankLineFor\(/.test(src("src/server/public.ts")), "⑦ az ügyfél-admin Forgalom-sora");
   ok(/"citoviso-rank-check\.timer"/.test(src("deploy/systemd/targets.json")), "⑦ a timer deklarálva");

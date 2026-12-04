@@ -49,7 +49,7 @@ import { planCountStill } from "./planSet.js";
 import { assignVariants, CONTROL_LETTER, controlOf, recordSendVariants, type LetterVariants } from "./experiment.js";
 import { fixLetterDraft } from "./fixLetterCopy.js";
 import { mailHeroUrl, remoteHeroActive, storeMailHero } from "./emailOpen.js";
-import { cachedPartnerProof, searchLetterFor } from "./searchProof.js";
+import { cachedPartnerProof, portalLetterFor } from "./searchProof.js";
 import { onBigPortal } from "../scraper/portalPresence.js";
 import { composePersonalBody, ownerLetter, personalParts, personalSenderName, priceSentence } from "./experimentCopy.js";
 import { senderMissingReason } from "./countrySender.js";
@@ -334,7 +334,7 @@ export function composeOutgoingLetter(
   const letterOf = (v: LetterVariants): OutreachDraft | null => {
     if (v.bodyStyle === "boxed") {
       // ADR-0563: today's letter to a portal lead gets the partner proof after the billboard paragraph.
-      const o = ownerLetter(d.input, d.draft, d.lang, d.market.country, city, v.search, v.search ? null : portalProof);
+      const o = ownerLetter(d.input, d.draft, d.lang, d.market.country, city, v.portal, v.portal ? null : portalProof);
       if (!o) return null;
       owner = { layout: o.layout, fromName: o.fromName };
       const untranslated = [...new Set([...(d.draft.untranslated ?? []), ...o.untranslated])];
@@ -400,7 +400,7 @@ export function outgoingMailOptions(d: BuiltDraft, c: ComposedLetter, fix: boole
 /** The variant's name as the approval page shows it above the letter. */
 export function variantLabel(v: LetterVariants): string {
   const body = v.keys.body_style ?? "control";
-  const names: Record<string, string> = { control: "kontroll — a tulaj levele", kereses: "kereses — a „C” portálos levél", plain: "egyszerű levél", szemelyes: "személyes levél" };
+  const names: Record<string, string> = { control: "kontroll — a tulaj levele", kereses: "kereses — a portálos levél (a tulaj szövege, 12-04)", plain: "egyszerű levél", szemelyes: "személyes levél" };
   const rest = Object.entries(v.keys).filter(([dim, k]) => dim !== "body_style" && k && k !== "control").map(([dim, k]) => `${dim}: ${k}`);
   return [names[body] ?? body, ...rest].join(" · ");
 }
@@ -445,7 +445,7 @@ export async function buildOutgoingPreview(
     price: d.draft.parts.priceList,
     offerPrice: d.draft.parts.priceOffer,
     country: d.market.country,
-    search: await searchLetterFor(p.leadSearchRaw, d.market.country).catch(() => null),
+    portal: await portalLetterFor(p.leadSearchRaw, d.market.country).catch(() => null),
     participate: !isTestLeadName(p.leadName) && !override,
     leadId: p.leadId,
   });
@@ -502,7 +502,7 @@ export async function sendOutreachMail(
       "lead.lat as leadLat",
       "lead.lng as leadLng",
       sql<string | null>`lead.raw->>'country'`.as("leadCountry"),
-      // body_style `kereses` (owner 2026-12-03): the measured Google page of „<name> <town>” (searchProof.ts)
+      // body_style `kereses` — the portal letter (owner 2026-12-04): the big-portal presence decides (searchProof.ts)
       // ADR-0563: + the big-portal presence keys (bigPortalPresence) — a portal lead's today letter carries the partner proof.
       sql<Record<string, unknown> | null>`jsonb_build_object('portalSearch', lead.raw->'portalSearch', 'website', lead.raw->'website',
         'websiteStatus', lead.raw->'websiteStatus', 'portalProfiles', lead.raw->'portalProfiles', 'listings', lead.raw->'listings',
@@ -719,8 +719,8 @@ export async function sendOutreachMail(
     price: d.draft.parts.priceList,
     offerPrice: d.draft.parts.priceOffer,
     country: d.market.country,
-    // Only a lead with a measured Google page where a big portal stands ahead can take the `kereses` letter.
-    search: opts.fixLetter ? null : await searchLetterFor(p.leadSearchRaw, d.market.country).catch(() => null),
+    // Only the lead the switch targets (a portal lead, or every lead with "all") takes the `kereses` portal letter.
+    portal: opts.fixLetter ? null : await portalLetterFor(p.leadSearchRaw, d.market.country).catch(() => null),
     // The owner's own wording for this lead (copyOverride) is never experimented on.
     participate: !testLead && !opts.dryRun && !opts.probe && !override && !opts.sampleTo,
     // The draw is the lead's own (pickVariantFor): the approval page's „Levél” tab shows this very variant.

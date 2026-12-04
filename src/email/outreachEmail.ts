@@ -208,7 +208,8 @@ function buildMail(
         hero +
         linkUnderHero +
         cta +
-        `<tr><td style="padding:0 ${PAD}px">${researchLinked(p(t.p2), owner)}</td></tr>` +
+        // The portal letter (owner 2026-12-04) carries several paragraphs in p2, one blank line apart — each its own <p>.
+        `<tr><td style="padding:0 ${PAD}px">${t.p2.split(/\n{2,}/).map((x) => researchLinked(p(x), owner)).join("")}</td></tr>` +
         priceBox +
         `<tr><td style="padding:0 ${PAD}px">${p(t.p4)}</td></tr>` +
         signature +
