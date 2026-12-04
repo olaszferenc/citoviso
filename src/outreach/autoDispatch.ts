@@ -37,7 +37,7 @@ import { emailLabelSuspect, leadEmails, outreachPrefill } from "../email/leadEma
 import { ownSiteSightingIsForeign } from "../scraper/qualify.js";
 import { ownCopySuspect } from "./ownCopyViews.js";
 import { typoVerdict } from "../email/typoDomain.js";
-import { contactedLeads, emailHoldsFor, sharedContactBlocks, twinAlreadyContacted } from "./sharedContactGate.js";
+import { contactedLeads, emailHoldsFor, phoneHoldsFor, sharedContactBlocks, twinAlreadyContacted } from "./sharedContactGate.js";
 import { contactUnproven, contradictionHold } from "../scraper/contactEvidence.js";
 import { isReservedTestMailbox } from "../scraper/foreignMailbox.js";
 import { lodgingMatchHold } from "../scraper/lodgingMatch.js";
@@ -1107,25 +1107,31 @@ export const SHARED_PHONE_REQUEUE_NOTE = "tulaj jóváhagyta (jóváhagyó lap) 
 
 /**
  * ADR-0567 (coordinator 12-04, „csoportból egy” on a shared phone): a row the send held on its shared phone is judged again
- * (at most `limit` a run — each judgement reads the stock): when the gate now lets it through (it is the group's one
+ (one read of the stock for the batch, phoneHoldsFor): when the gate now lets it through (it is the group's one
  * outreach), an owner-approved plan goes back on the send queue, any other back to the chain (the owner's page); when it
  * is still held, its note is brought up to the current reason. 12-04: 14 owner-approved rows stood on shared numbers
  * because the old rule held EVERY member and asked for a manual Duplikátumok ruling.
  */
-export async function releaseSharedPhoneHolds(limit = 20): Promise<{ released: number; requeued: number; kept: number }> {
+export async function releaseSharedPhoneHolds(): Promise<{ released: number; requeued: number; kept: number }> {
   const rows = await db
-    .selectFrom("outreach_dispatch")
-    .select(["id", "lead_id", "artifact_id", "note"])
-    .where("status", "=", "held")
-    .where((eb) => eb.or(SHARED_PHONE_HOLD_LIKES.map((l) => eb("note", "like", l))))
-    .orderBy("last_attempt_at", "asc")
-    .limit(limit)
+    .selectFrom("outreach_dispatch as d")
+    .innerJoin("lead as l", "l.id", "d.lead_id")
+    .select(["d.id", "d.lead_id", "d.artifact_id", "d.note", "l.name"])
+    .where("d.status", "=", "held")
+    .where((eb) => eb.or(SHARED_PHONE_HOLD_LIKES.map((l) => eb("d.note", "like", l))))
     .execute();
+  if (!rows.length) return { released: 0, requeued: 0, kept: 0 };
+  // ONE read of the stock for the whole batch (phoneHoldsFor — the page's view of the same gate), not a whole-table scan
+  // per row: 12-04 916 rows stood on the old all-members hold.
+  const holds = await phoneHoldsFor(rows.map((r) => ({ leadId: r.lead_id, name: r.name })));
   let released = 0;
   let requeued = 0;
   let kept = 0;
   for (const r of rows) {
-    const hold = await sharedPhoneHold(r.lead_id);
+    // The batch view picks the keeper among the held rows; a release is confirmed by the send's own gate (a handful a run —
+    // one per group), so a row the send would hold again never bounces between the queue and the hold.
+    const hold = holds.get(r.lead_id) ?? (await sharedPhoneHold(r.lead_id));
+    if (hold && r.note === `e-mail sem ment: ${hold}`) { kept++; continue; }
     const ownerYes = hold === null && r.artifact_id ? (await ownerApprovalBlock(r.artifact_id)) === null : false;
     const set = hold
       ? { note: `e-mail sem ment: ${hold}`, last_attempt_at: new Date() }
