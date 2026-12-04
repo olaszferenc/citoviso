@@ -210,11 +210,29 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
 
 // 9 e-mail search from the box's IP
 {
-  const { budgetLeft, engineOf } = await import("./contact-search-run.mts");
+  const { budgetLeft, engineOf, runShare } = await import("./contact-search-run.mts");
   const { externalLink, contactQuery, engineRedirect } = await import("../src/scraper/sources/contactSearch.js");
   const { config } = await import("../src/config.js");
   ok(engineOf("HU") === "google" && engineOf("HR") === "google" && engineOf("AT") === null, `9 a kereső az ország szótárából (HU ${engineOf("HU")}, HR ${engineOf("HR")}, AT ${engineOf("AT")})`);
   ok(budgetLeft(150, 0, false) === 150 && budgetLeft(150, 140, false) === 10 && budgetLeft(150, 150, false) === 0 && budgetLeft(150, 3, true) === 0 && budgetLeft(0, 0, false) === 0 && budgetLeft(NaN, 0, false) === 0, "9 napi plafon: elfogy, blokk után aznap 0, hiányzó plafon = 0");
+  {
+    // Budapest is UTC+1 in December: 00:13 local = 23:13Z the day before.
+    const at = (iso: string) => new Date(iso);
+    const first = runShare(300, at("2026-12-04T23:13:00Z")); // 00:13 Budapest, 48 runs left
+    ok(first === 7, "9 napi elosztás: éjfél után az első futás a 300-ból csak 7-et keres (nem mindet)", String(first));
+    ok(runShare(140, at("2026-12-05T10:43:00Z")) === 6, "9 napi elosztás: 11:43-kor 140 maradék / 25 futás → 5,6 felfelé 6", String(runShare(140, at("2026-12-05T10:43:00Z"))));
+    ok(runShare(5, at("2026-12-05T22:43:00Z")) === 5, "9 napi elosztás: a nap utolsó futása a teljes maradékot viszi", String(runShare(5, at("2026-12-05T22:43:00Z"))));
+    ok(runShare(0, at("2026-12-05T10:00:00Z")) === 0 && runShare(1, at("2026-12-05T00:13:00Z")) === 1, "9 napi elosztás: 0 maradék → 0, 1 maradék → 1", "");
+    // Simulate a day of runs at :13/:43 with no block: the cap lasts until the evening, not 03:00.
+    let left = 300, lastRun = "";
+    for (let i = 0; i < 48; i++) {
+      const t = new Date(Date.parse("2026-12-04T23:13:00Z") + i * 30 * 60_000);
+      const n = runShare(left, t);
+      left -= n;
+      if (n > 0) lastRun = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(t);
+    }
+    ok(left === 0 && lastRun >= "22:00", "9 napi elosztás: a 300 egész nap kitart, az utolsó keresés este van, és a keret elfogy", `maradék ${left}, utolsó futás ${lastRun}`);
+  }
   ok(process.env.CONTACT_SEARCH !== undefined || config.contactSearch === "off", "9 a keresés alapból KI (CONTACT_SEARCH nélkül)");
   const run = readFileSync(new URL("./contact-search-run.mts", import.meta.url), "utf8");
   const mainBody = run.slice(run.indexOf("async function main"));
@@ -244,7 +262,8 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
   ok(/raw->'contactEvidenceSearchTried'->>'at'/.test(run) && /union all/.test(run), "9b a napi számláló a bizonyíték-szakasz kereséseit is számolja");
   ok(/if \(Date\.now\(\) >= until \|\| blockedNow\.has\(engine\)\) break;/.test(run), "9b blokk után a bizonyíték-szakasz sem keres");
   ok(/findContactEvidence\(lead, fetchPage, search,/.test(run) && /contactEvidenceSearchTried/.test(run), "9b a bizonyíték-szakasz a kontakt-kapun ítél, saját jelölővel");
-  ok(/left\.set\(e, Math\.max\(0, \(left\.get\(e\) \?\? 0\) - list\.length\)\)/.test(run), "9b a bizonyíték-szakasz része levonódik az utánpótlás keretéből");
+  ok(/left\.set\(e, Math\.max\(0, \(share\.get\(e\) \?\? 0\) - \(evByEngine\.get\(e\)\?\.length \?\? 0\)\)\)/.test(run), "9b a bizonyíték-szakasz része levonódik az utánpótlás e futásra jutó részéből");
+  ok(/evLeft\.set\(e, Math\.min\(evLeft\.get\(e\) \?\? 0, share\.get\(e\)!\)\)/.test(run) && /share\.set\(e, runShare\(left\.get\(e\) \?\? 0, new Date\(\)\)\)/.test(run), "9 napi elosztás: a futás a runShare részét keresi (mindkét szakasz ebből)");
   ok((config.contactSearchEvidenceCaps.google ?? 0) <= (config.contactSearchCaps.google ?? 0), "9b a bizonyíték-keret a napi plafonon belül van");
   const unit = readFileSync(new URL("../deploy/systemd/citoviso-contact-search.service", import.meta.url), "utf8");
   ok(/ExecStart=.*scripts\/contact-search-run\.mts/.test(unit), "9 az egység futtatja a keresőt");

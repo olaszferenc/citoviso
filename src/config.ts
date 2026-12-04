@@ -485,10 +485,11 @@ export const config = {
    *  country's free engines (lexicon contactSearchEngines: HU google, HR yandex), every found address through
    *  the positive evidence gate. OFF unless CONTACT_SEARCH=on — the owner decides whether the prod IP may
    *  search at all. A per-engine DAILY CAP (CONTACT_SEARCH_CAP_<ENGINE>) and a stop for the day on the first
-   *  block keep a Google /sorry/ from reaching the rest of prod's calls. */
+   *  block keep a Google /sorry/ from reaching the rest of prod's calls. Google 300 (coordinator 2026-12-04; 150
+   *  ran out by 03:00 every day), spread over the day's runs by contact-search-run.mts (runShare). */
   contactSearch: env("CONTACT_SEARCH", "off"),
   contactSearchCaps: {
-    google: Number(env("CONTACT_SEARCH_CAP_GOOGLE", "150")),
+    google: Number(env("CONTACT_SEARCH_CAP_GOOGLE", "300")),
     yandex: Number(env("CONTACT_SEARCH_CAP_YANDEX", "40")),
   } as Record<string, number>,
   /** Of each engine's daily cap, the queries kept for the SECOND phase (contact-search-run.mts): an approval-waiting

@@ -6,7 +6,7 @@
 //
 // OFF unless CONTACT_SEARCH=on (the owner decides whether the prod IP may search). Guards, so that a Google block
 // cannot reach the rest of prod's calls:
-//   - a DAILY CAP per engine (CONTACT_SEARCH_CAP_GOOGLE, default 150; CONTACT_SEARCH_CAP_YANDEX, default 40), counted
+//   - a DAILY CAP per engine (CONTACT_SEARCH_CAP_GOOGLE, default 300 — spread over the day: each run takes its share of what is left, runShare; CONTACT_SEARCH_CAP_YANDEX, default 40), counted
 //     from the leads' raw.contactSearchTried markers of the day (Europe/Budapest), so a restart cannot overrun it;
 //   - the FIRST BLOCK of an engine stops it for the rest of the day (the marker carries blocked: true);
 //   - one query at a time per engine, 40–80 s apart (Google) / 30–60 s (Yandex).
@@ -81,6 +81,23 @@ export function budgetLeft(cap: number, usedToday: number, blockedToday: boolean
   return Math.max(0, cap - usedToday);
 }
 
+/**
+ * This run's share of an engine's day: what is left, spread evenly over the runs still to come today (the timer
+ * fires every RUN_EVERY_MIN, Europe/Budapest day). Without it the whole cap went in the first runs after midnight
+ * (prod 2026-12-04: 150/150 by 03:00, the timer idle for the other 21 hours) and a lead that became e-mail-less
+ * in the day waited for tomorrow.
+ */
+export const RUN_EVERY_MIN = 30;
+export function runShare(left: number, now: Date, everyMin = RUN_EVERY_MIN): number {
+  if (!(left > 0)) return 0;
+  const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .format(now)
+    .split(":")
+    .map(Number);
+  const runsLeft = Math.max(1, Math.ceil((24 * 60 - ((h ?? 0) * 60 + (m ?? 0))) / everyMin));
+  return Math.min(left, Math.ceil(left / runsLeft));
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function main(): Promise<void> {
@@ -116,6 +133,12 @@ async function main(): Promise<void> {
     left.set(e, budgetLeft(config.contactSearchCaps[e] ?? 0, u?.n ?? 0, !!u?.blocked));
     evLeft.set(e, Math.min(left.get(e)!, budgetLeft(config.contactSearchEvidenceCaps[e] ?? 0, u?.ev ?? 0, !!u?.blocked)));
   }
+  // This run takes only its share of what is left today; both phases come out of it.
+  const share = new Map<ContactSearchEngine, number>();
+  for (const e of CONTACT_SEARCH_ENGINES) {
+    share.set(e, runShare(left.get(e) ?? 0, new Date()));
+    evLeft.set(e, Math.min(evLeft.get(e) ?? 0, share.get(e)!));
+  }
   // Phase 2's leads: approval-waiting (or approved and queued / held for the contact), address searched on the
   // open web and still unproven, not yet searched as itself on an engine. A public body's or a template address
   // gets no search (contactEvidence.ts).
@@ -149,9 +172,10 @@ async function main(): Promise<void> {
     evByEngine.set(e, list);
   }
   // The supply phase keeps the rest of the day's cap.
-  for (const [e, list] of evByEngine) left.set(e, Math.max(0, (left.get(e) ?? 0) - list.length));
+  const dayLeft = new Map(left);
+  for (const e of CONTACT_SEARCH_ENGINES) left.set(e, Math.max(0, (share.get(e) ?? 0) - (evByEngine.get(e)?.length ?? 0)));
   console.log(
-    `[contact-search] mai keret: ${CONTACT_SEARCH_ENGINES.map((e) => `${e} ${left.get(e)}/${config.contactSearchCaps[e] ?? 0}`).join(", ")}` +
+    `[contact-search] mai keret: ${CONTACT_SEARCH_ENGINES.map((e) => `${e} ${dayLeft.get(e)}/${config.contactSearchCaps[e] ?? 0} (e futás: ${share.get(e)})`).join(", ")}` +
       ` · bizonyíték-szakasz: ${[...evByEngine].map(([e, l]) => `${e} ${l.length}`).join(", ") || "0"}`,
   );
   let rows = (
