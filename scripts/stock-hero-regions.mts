@@ -14,7 +14,8 @@
 // Exit 2 when the CLIP model is missing (nothing can be measured).
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { photoKindAvailable } from "../src/media/photoKind.js";
+import { clipImageEmbedding, photoKindAvailable } from "../src/media/photoKind.js";
+import { scoreTownEmbedding, townJudgeInput } from "../src/media/townPick.js";
 import { barrenHeroWhy } from "../src/media/heroRegions.js";
 import { hazyHeroWhy } from "../src/media/ownHeroFit.js";
 import { appealOfBuffer } from "../src/media/heroAppeal.js";
@@ -68,6 +69,47 @@ export async function dullLandscapeWhy(buf: Buffer): Promise<string | null> {
   const a = await appealOfBuffer(buf);
   if (a && a.aes < LIBRARY_AES_MIN) return `kevéssé vonzó mintakép (esztétika ${a.aes.toFixed(2)} < ${LIBRARY_AES_MIN})`;
   return null;
+}
+
+/**
+ * LIBRARY ADMISSION — ONLY A LANDSCAPE (12-04, coordinator, §2c: „a gép ítél, nem a szem”): a harvested picture that is not
+ * an outdoor view (food, a plate, a bus or train, an interior, a group of people, a map, a postcard or painting, a spa
+ * building) never enters the stock library. The judge is the town picker's subject round (media/townPick
+ * scoreTownEmbedding: town / landscape / 29 forbidden subjects) on the same CLIP embedding. Not the outdoor pair: it
+ * scored plain hill landscapes 0.30–0.43 (measured 12-04).
+ * Measured 12-04: the 100 library landscapes (opening and gallery) — all taken (forbidden mass ≤ 0.47, no single forbidden
+ * label above 0.18); 268 machine-screened harvest candidates by eye — every food, plate, bus, train, interior, spa hall,
+ * crowd, map and coat of arms refused. Paintings and old postcards slip through (artwork mass 0.05–0.26, the library's
+ * sunset photo 0.23): historicWorkWhy below refuses them by the file's categories.
+ */
+export const LIBRARY_BAD_MAX = 0.5;
+export const LIBRARY_BAD_LABEL_MAX = 0.25;
+const LIBRARY_REFUSED_TOP = new Set(["a thermal spa building"]);
+
+/** Why a picture is not a landscape the library may take (Hungarian, operator-facing), or null. Null too without the model. */
+export async function notLandscapeWhy(buf: Buffer): Promise<string | null> {
+  const emb = await clipImageEmbedding(await townJudgeInput(buf));
+  if (!emb) return null;
+  const s = scoreTownEmbedding(emb);
+  if (s.bad >= LIBRARY_BAD_MAX) return `nem tájkép: ${s.topBad} (tiltott tárgy ${s.bad.toFixed(2)} ≥ ${LIBRARY_BAD_MAX})`;
+  if (s.topBadP >= LIBRARY_BAD_LABEL_MAX) return `nem tájkép: ${s.topBad} (${s.topBadP.toFixed(2)} ≥ ${LIBRARY_BAD_LABEL_MAX})`;
+  if (LIBRARY_REFUSED_TOP.has(s.top)) return `nem tájkép: ${s.top}`;
+  return null;
+}
+
+/**
+ * A Commons file whose categories mark a historical work — a painting, an old postcard or print, a scanned archive photo
+ * (PD-old / PD-Art / PD US expiry, artworks, Library of Congress) — is not a present-day photograph of the place and never
+ * enters the library. The picture judge cannot tell them apart (12-04: paintings scored 0.05–0.26 on the artwork labels,
+ * the library's sunset photo 0.23); the file's categories can. Measured 12-04: the 91 Commons files of the library — 0
+ * matches; the 6 paintings and postcards the picture rule let through — all 6 match.
+ */
+export const HISTORIC_WORK_CATEGORY = /PD-old|PD-Art|PD US|Artworks|paintings|Postcards|Library of Congress|lithograph|engraving|drawings|old maps|photochrom/i;
+
+/** Why a Commons file's categories (extmetadata Categories, „|”-separated) refuse it from the library, or null. */
+export function historicWorkWhy(categories: string): string | null {
+  const m = HISTORIC_WORK_CATEGORY.exec(categories);
+  return m ? `nem mai fénykép: történeti mű (kategória: ${m[0]})` : null;
 }
 
 /** Measure the library's landscapes; returns the entries with `heroBarren` set or cleared, and how many changed. */

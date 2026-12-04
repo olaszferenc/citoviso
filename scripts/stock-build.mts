@@ -28,7 +28,7 @@ import sharp from "sharp";
 
 import { dHashFromBuffer } from "../src/generator/photoHash.js";
 import { RETIRED_KINDS } from "../src/engine/stock.js";
-import { markBarrenLandscapes } from "./stock-hero-regions.mjs";
+import { historicWorkWhy, markBarrenLandscapes, notLandscapeWhy } from "./stock-hero-regions.mjs";
 
 const ROOT = path.resolve(process.cwd(), "public/assets/stock");
 const MANIFEST = path.join(ROOT, "manifest.json");
@@ -369,6 +369,11 @@ for (const category of categories) {
       .resize(WIDTH, HEIGHT, { fit: "cover", position: sharp.strategy.attention })
       .toBuffer();
     const out = await encode(sharp(framed));
+    const notLandscape = category.startsWith("landscape-") ? await notLandscapeWhy(out) : null;
+    if (notLandscape) {
+      console.log(`✗ ${file} nem kerül a tárba — ${notLandscape}`); // i18n-exempt: operator log
+      continue;
+    }
     writeFileSync(path.join(ROOT, file), out);
     const prev = prevByFile.get(file);
     const a = authors[String(id)] ?? {};
@@ -397,6 +402,11 @@ for (const category of categories) {
     const builtFile = `${category}/${category}-c${createHash("sha1").update(title).digest("hex").slice(0, 10)}.jpg`;
     const built = prevByFile.get(builtFile);
     if (built && !refetch && existsSync(path.join(ROOT, builtFile))) {
+      const nl = category.startsWith("landscape-") ? await notLandscapeWhy(readFileSync(path.join(ROOT, builtFile))) : null;
+      if (nl) {
+        console.log(`✗ ${builtFile} kimarad a tárból — ${nl}`); // i18n-exempt: operator log
+        continue;
+      }
       entries.push(built);
       continue;
     }
@@ -411,6 +421,12 @@ for (const category of categories) {
     const licence = ii.extmetadata?.LicenseShortName?.value ?? "";
     // ⛔ CC0 / public domain only: a library picture prints no credit line
     if (!/^(CC0|Public domain)/i.test(licence)) throw new Error(`Commons: nem CC0 / közkincs (${licence}): ${title}`);
+    // a painting, an old postcard or an archive scan is no photograph of the place today (12-04)
+    const historic = historicWorkWhy(ii.extmetadata?.Categories?.value ?? "");
+    if (historic) {
+      console.log(`✗ ${title} nem kerül a tárba — ${historic}`); // i18n-exempt: operator log
+      continue;
+    }
     // Wikimedia answers 429 to a burst: back off and try again (polite, one file at a time)
     let res = await fetch(ii.thumburl, { headers: { "User-Agent": "citoviso-stock-build/1.0" } });
     for (let n = 1; res.status === 429 && n <= 10; n++) {
@@ -430,6 +446,12 @@ for (const category of categories) {
     const out = await encode(sharp(framed));
     const slug = createHash("sha1").update(title).digest("hex").slice(0, 10);
     const file = `${category}/${category}-c${slug}.jpg`;
+    // only a landscape enters the library (12-04, stock-hero-regions.notLandscapeWhy)
+    const notLandscape = category.startsWith("landscape-") ? await notLandscapeWhy(out) : null;
+    if (notLandscape) {
+      console.log(`✗ ${title} nem kerül a tárba — ${notLandscape}`); // i18n-exempt: operator log
+      continue;
+    }
     writeFileSync(path.join(ROOT, file), out);
     const author = (ii.extmetadata?.Artist?.value ?? "").replace(/<[^>]+>/g, "").trim() || null;
     entries.push({

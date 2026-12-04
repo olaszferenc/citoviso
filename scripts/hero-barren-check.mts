@@ -170,7 +170,25 @@ check("stock-build: minden új tájképet megmér", /await markBarrenLandscapes\
     const { dullLandscapeWhy } = await import("./stock-hero-regions.mjs");
     const w = await dullLandscapeWhy(readFileSync("public/assets/stock/landscape-balaton/landscape-balaton-29006673.jpg"));
     check("szürke-szabály: a ködös tókép bukik", w !== null, w);
+    // library admission (12-04): only a landscape enters — every library landscape passes the judge
+    const { notLandscapeWhy } = await import("./stock-hero-regions.mjs");
+    const refused: string[] = [];
+    for (const e of manifest.images.filter((x) => x.category.startsWith("landscape-"))) {
+      const why = await notLandscapeWhy(readFileSync(`public/assets/stock/${e.file}`));
+      if (why) refused.push(`${e.file}: ${why}`);
+    }
+    check("tárfelvétel: a könyvtár minden tájképe tájkép a bíró szerint", refused.length === 0, refused.join(" · "));
   }
+  const { historicWorkWhy } = await import("./stock-hero-regions.mjs");
+  check(
+    "tárfelvétel: festmény, régi képeslap, archív szken nem kerül a tárba; mai fotó igen",
+    historicWorkWhy("Landscape paintings|PD-old-70-expired|Ferenc Markó") !== null &&
+      historicWorkWhy("Houses in Rhode Island|PD US no notice|Postcards of Rhode Island") !== null &&
+      historicWorkWhy("Images from the Library of Congress|PD US expired") !== null &&
+      historicWorkWhy("CC-Zero|Sukošan|Self-published work") === null,
+  );
+  const build = readFileSync("scripts/stock-build.mts", "utf8");
+  check("tárfelvétel: a build mindkét szabályt alkalmazza, új és meglévő fájlra", (build.match(/notLandscapeWhy\(/g) ?? []).length >= 3 && /historicWorkWhy\(ii\.extmetadata/.test(build));
 }
 
 console.log(failures ? `\n✗ ${failures} hiba` : "\n✓ minden rendben");
