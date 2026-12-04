@@ -1,4 +1,4 @@
-## ADR-XXXX — Kivezetett sablonon élő oldal nem maradhat: a gép átállítja
+## ADR-0568 — Kivezetett sablonon élő oldal nem maradhat: a gép átállítja
 
 **Dátum:** 2026-12-04 · **Döntő:** tulaj („nem azzal van a baj, hogy kép nélkül …, hanem hogy rossz motort használtunk, olyat, ami le van már tiltva” → „igen”)
 
