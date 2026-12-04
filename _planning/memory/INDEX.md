@@ -6,6 +6,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [2026-12-04_szoba-galeria-osztott.md](2026-12-04_szoba-galeria-osztott.md) — 2026-12-04 — Egység-ablak galéria: „A · Osztott” (a kép nem vágott)
 - [2026-12-04_ram-takaritas.md](2026-12-04_ram-takaritas.md) — 2026-12-04 — RAM-takarítás: kész SUB-ok leállítása (session `cit941daadb`)
 - [2026-12-04_portalos-level-tulaj-szoveg.md](2026-12-04_portalos-level-tulaj-szoveg.md) — 2026-12-04 — A portálos levél a tulaj szó szerinti szövegével, HU garancia 6/3
 - [2026-12-04_kozos-keresosor.md](2026-12-04_kozos-keresosor.md) — 2026-12-04 — Közös, adagolt böngészős keresősor (session `citbb04b4e4`)

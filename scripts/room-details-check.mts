@@ -424,10 +424,31 @@ const PROBE_RD = `(function (want) {
   if (want.photos === 0 && !cardImg && painted(panel.querySelector(".cit-rd__gal"))) {
     bad("ures-fotodoboz-foto-nelkul", "kifestett galéria=" + JSON.stringify(box(panel.querySelector(".cit-rd__gal"))));
   }
+  // ⭐ szoba-galeria A (tulaj, 2026-12-04): A KÉP SOHA NEM VÁGOTT. A kép teljes egészében
+  // látszik (contain) — a régi 230px-es csík egy 3:2-es fotóból vékony szeletet mutatott.
+  var dots = panel.querySelector(".cit-rd__dots");
+  var track = panel.querySelector(".cit-rd__track");
+  var im0 = panel.querySelector(".cit-rd__img");
+  if (im0 && painted(im0)) {
+    if (getComputedStyle(im0).objectFit !== "contain") bad("a-kep-vagott", "object-fit=" + getComputedStyle(im0).objectFit);
+    var stR = panel.querySelector(".cit-rd__stage").getBoundingClientRect();
+    // a kép-színpad nem csík: legalább 4:3-nyi magasság mobilon, asztalin a panel fele
+    var minH = want.wide ? panel.getBoundingClientRect().height * 0.5 : stR.width * 0.7;
+    if (stR.height < minH) bad("a-kep-szinpad-csik", "színpad=" + Math.round(stR.width) + "×" + Math.round(stR.height));
+  }
   if (want.photos < 2) {
     if (live) bad("halott-lepteto-nyil-egy-kepnel", live + " nyíl kifestve");
     if (painted(thumbs)) bad("halott-indexkep-sav-egy-kepnel", "kifestett doboz=" + JSON.stringify(box(thumbs)));
     if (painted(count)) bad("halott-kepszamlalo-egy-kepnel", (count.textContent || "").trim());
+    if (painted(dots)) bad("halott-pottyok-egy-kepnel", "kifestett doboz=" + JSON.stringify(box(dots)));
+  } else if (!want.wide) {
+    // MOBIL: a lapozó a pöttysor + az ujjal húzható sáv (nyíl és indexkép-sáv nincs).
+    var dp = painted(dots);
+    if (!dp) bad("nincs-pottysor", want.photos + " kép van");
+    else if (dots.children.length !== want.photos) bad("rossz-potty-darabszam", dots.children.length + " / " + want.photos);
+    if (!track || track.scrollWidth < track.clientWidth * want.photos - 2) bad("nem-huzhato-a-kepsav", track ? track.scrollWidth + " / " + track.clientWidth : "nincs sáv");
+    if (live) bad("lepteto-nyil-mobilon", live + " nyíl kifestve");
+    if (!painted(count)) bad("nincs-kepszamlalo", want.photos + " kép van");
   } else {
     if (live < 2) bad("hianyzo-lepteto-nyil", live + " nyíl kifestve " + want.photos + " képnél");
     var tp = painted(thumbs);
@@ -557,9 +578,12 @@ const WIDGET_IN_VIEW = `(function(){
   return r.bottom > 0 && r.top < window.innerHeight;
 })()`;
 
-/** A kontraktus §2: görgetés nélkül legalább 6 tétel; asztalin MIND a 9. */
+/** A kontraktus §2: asztalin MIND a 9 görgetés nélkül.
+ *  ⭐ MOBIL (szoba-galeria A, tulaj 2026-12-04): a kép kap 4:3-at felül, és az egész lap EGYBEN
+ *  görget — a régi „6 tétel görgetés nélkül” a kép rovására ment (230px-es csík). Mobilon a
+ *  lista ELEJE legyen a hajtás fölött (≥ 2 tétel: a vendég látja, hogy lefelé folytatódik). */
 function minVisibleFor(width: number): number {
-  return width >= 900 ? 9 : 6;
+  return width >= 900 ? 9 : 2;
 }
 
 async function measure(page: Page, url: string, width: number, rooms: Room[]) {
@@ -636,7 +660,7 @@ async function measure(page: Page, url: string, width: number, rooms: Room[]) {
       if (!opened) { findings.push({ kind: "nincs-nyito-vezerlo", detail: want.name }); continue; }
       await page.waitForTimeout(220);
       const res = (await page.evaluate(
-        `${PROBE_RD}(${JSON.stringify({ ...want, emptySentence: EMPTY_SENTENCE, heading: AM_HEADING, dateNote: DATE_NOTE })})`,
+        `${PROBE_RD}(${JSON.stringify({ ...want, wide: width >= 900, emptySentence: EMPTY_SENTENCE, heading: AM_HEADING, dateNote: DATE_NOTE })})`,
       )) as { findings: Finding[] };
       findings.push(...res.findings);
 
@@ -773,6 +797,16 @@ const REVERTS = [
         "</head>",
         `<style data-cit-selftest>.cit-rd__gal{height:120px!important;overflow:hidden!important}` +
         `</style></head>`,
+      ),
+  },
+  {
+    key: "a kép újra vágott csík",
+    why: "a 2026-12-04-i hiba (tulaj: „nem látni semmit a képből”): 230px-es csík, object-fit: cover",
+    apply: (html: string) =>
+      html.replace(
+        "</head>",
+        `<style data-cit-selftest>.cit-rd__ph .cit-rd__img{object-fit:cover!important}` +
+        `.cit-rd__stage{aspect-ratio:auto!important;height:230px!important;flex:none!important}</style></head>`,
       ),
   },
   {

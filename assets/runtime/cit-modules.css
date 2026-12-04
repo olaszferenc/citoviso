@@ -1029,89 +1029,94 @@ a.cit-grat:hover {
   background: color-mix(in srgb, var(--cit-bg) 72%, transparent); color: var(--cit-ink);
 }
 .cit-rd__x:hover { color: var(--cit-accent); }
-.cit-rd__body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-
-/* gallery half — flex-shrink 1 so a long amenity list can reclaim its rows.
-   ⛔ IT IS A COLUMN FLEX ITSELF, and that is the whole point: when the wrapper gives
-   space back, the STAGE must absorb it and the thumb strip must keep its 68px. My own
-   first shrink-fix skipped this and the strip bled 5-13px OUT of its wrapper on three
-   templates — the same "the height sits on the wrapper" defect the plan already paid
-   for, re-created by the fix for something else. */
-.cit-rd__gal {
-  position: relative; flex: 0 1 auto; min-height: 0; background: #000;
-  display: flex; flex-direction: column;
+/* ⭐⭐ PLAN szoba-galeria A — „Osztott” (owner, 2026-12-04; contract
+   assets/design-refs/tenant-site/szoba-galeria/). Supersedes the old „the facts get the
+   space, the picture takes what is left” rule: that left a 230px-high full-width strip, a
+   thin horizontal slice of a 3:2 photo („nem látni semmit a képből”).
+   · THE PICTURE IS NEVER CROPPED: contain on a blurred copy of itself.
+   · PHONE: the whole sheet scrolls as one; a 4:3 swipe stage on top, dots under it,
+     the text below; the booking button stays pinned (.cit-rd__cta, outside the body).
+   · DESKTOP (≥ 900px container): two columns — the picture ~62% at full height with the
+     thumb strip under it, the facts beside it in their own scrolling column. */
+.cit-rd__body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.cit-rd__gal { position: relative; background: #0c1116; display: flex; flex-direction: column; }
+/* max-height: a landscape phone (844×390) would otherwise get a 633px-tall stage. */
+.cit-rd__stage { position: relative; aspect-ratio: 4 / 3; max-height: 72vh; width: 100%; cursor: zoom-in; overflow: hidden; }
+.cit-rd__track {
+  position: absolute; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden;
+  scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain;
 }
-.cit-rd__gal img { width: 100%; height: 100%; object-fit: cover; display: block; }
-/* ⭐⭐ THE FACTS GET THE SPACE; THE PICTURE TAKES WHAT IS LEFT.
-   Measured three times over: a 4/3 stage ate 292px of a 780px sheet and left 1 of 9
-   amenities in front of the guest. Tuning the stage to a fixed 16/10 then passed on
-   artdeco and still failed on arch-frames, tilted-gallery and wordmark-grow — because
-   the popover wears the SKIN's fonts, so a pixel budget that fits one skin is not a
-   rule, it is a coincidence (the "barely passing value" trap).
-   So the stage is ELASTIC (flex-shrink on the gallery, a vh target with a floor) and
-   the text column is what the layout protects. vh, not cq: this overlay is fixed to
-   the VIEWPORT — the @container rules below still own the LAYOUT. */
-.cit-rd__stage { flex: 0 1 auto; height: 24vh; min-height: 96px; max-height: 230px;
-  position: relative; cursor: zoom-in; }
+.cit-rd__track::-webkit-scrollbar { display: none; }
+.cit-rd__ph { position: relative; flex: 0 0 100%; height: 100%; overflow: hidden; scroll-snap-align: center; }
+.cit-rd__phbg {
+  position: absolute; inset: -30px; background-size: cover; background-position: center;
+  filter: blur(24px) brightness(.55);
+}
+.cit-rd__ph .cit-rd__img { position: relative; width: 100%; height: 100%; object-fit: contain; display: block; }
 .cit-rd__nav {
-  position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px;
-  border: 0; cursor: pointer; font-family: inherit; font-size: 20px;
-  background: color-mix(in srgb, var(--cit-bg) 60%, transparent); color: var(--cit-ink);
+  position: absolute; top: 50%; transform: translateY(-50%); z-index: 3; width: 44px; height: 44px;
+  border: 0; border-radius: 50%; cursor: pointer; font-family: inherit; font-size: 22px; line-height: 1;
+  background: color-mix(in srgb, var(--cit-bg) 82%, transparent); color: var(--cit-ink);
 }
 .cit-rd__nav:hover { background: var(--cit-accent); color: var(--cit-on-accent); }
-.cit-rd__nav--prev { left: 0; } .cit-rd__nav--next { right: 0; }
-.cit-rd__count {
-  position: absolute; bottom: 8px; right: 10px; font-size: 11px; letter-spacing: .14em;
-  padding: 4px 9px;
-  background: color-mix(in srgb, var(--cit-bg) 66%, transparent); color: var(--cit-ink);
+.cit-rd__nav--prev { left: 12px; } .cit-rd__nav--next { right: 12px; }
+.cit-rd__count, .cit-rd__zoom {
+  position: absolute; bottom: 10px; z-index: 3; font-size: 12px; letter-spacing: .14em; line-height: 1;
+  padding: 6px 10px; border-radius: 999px; border: 0;
+  background: color-mix(in srgb, var(--cit-ink) 62%, transparent); color: var(--cit-bg);
 }
+.cit-rd__count { left: 10px; }
+.cit-rd__zoom { right: 10px; cursor: pointer; padding: 6px 8px; display: flex; }
+.cit-rd__dots { display: flex; gap: 6px; justify-content: center; padding: 10px 0; background: var(--cit-bg); }
+.cit-rd__dots i { width: 7px; height: 7px; border-radius: 4px; background: color-mix(in srgb, var(--cit-ink) 18%, transparent); transition: width .2s; }
+.cit-rd__dots i[data-on] { width: 20px; background: var(--cit-accent); }
 .cit-rd__thumbs {
-  display: flex; gap: 6px; padding: 6px; overflow-x: auto; flex: none;
-  background: color-mix(in srgb, var(--cit-bg) 88%, #000);
+  display: flex; gap: 8px; padding: 8px; overflow-x: auto; flex: none;
+  background: color-mix(in srgb, var(--cit-ink) 92%, var(--cit-bg));
 }
 /* ⛔⛔ display:flex BEATS the [hidden] attribute's UA display:none. Measured: with a
    single photo the thumb strip still painted — a dead control the guest can SEE while
    el.hidden === true. Three of four test units have exactly one photo, so this is the
    BASE case, not the edge. Every hideable control below repeats the rule on purpose. */
-.cit-rd__thumbs[hidden], .cit-rd__nav[hidden], .cit-rd__count[hidden],
+.cit-rd__thumbs[hidden], .cit-rd__nav[hidden], .cit-rd__count[hidden], .cit-rd__dots[hidden],
 .cit-rd__desc[hidden], .cit-rd__cap[hidden], .cit-rd__price[hidden],
 .cit-rd__empty[hidden], .cit-rd__gal[hidden] { display: none; }
 /* Without a photo the text column is the top of the sheet — it steps below the
    44px close button instead of running under it. */
 .cit-rd[data-nophoto] .cit-rd__txt { padding-top: 64px; }
 .cit-rd__thumbs button {
-  flex: none; width: 74px; aspect-ratio: 4/3; border: 1px solid transparent; padding: 0;
-  cursor: pointer; background: 0;
+  flex: none; width: 88px; aspect-ratio: 3/2; border: 2px solid transparent; border-radius: 4px; padding: 0;
+  overflow: hidden; cursor: pointer; background: 0;
 }
 .cit-rd__thumbs button[aria-current="true"] { border-color: var(--cit-accent); }
-.cit-rd__thumbs img { width: 100%; height: 100%; object-fit: cover; opacity: .62; }
+.cit-rd__thumbs img { width: 100%; height: 100%; object-fit: cover; opacity: .55; display: block; }
 .cit-rd__thumbs button[aria-current="true"] img { opacity: 1; }
 
 /* text half */
-.cit-rd__txt { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 20px 18px; }
+.cit-rd__txt { padding: 18px 20px 18px; }
 .cit-rd__brow {
   font-size: 11px; letter-spacing: .4em; text-transform: uppercase;
   color: var(--cit-accent); font-weight: 600;
 }
 .cit-rd__txt h3 {
   font-family: var(--cit-font-display); font-weight: 400; letter-spacing: .06em;
-  font-size: clamp(26px, 6vw, 38px); margin: 8px 0 4px;
+  font-size: clamp(24px, 6vw, 34px); margin: 6px 0 4px;
 }
 .cit-rd__cap {
-  font-style: italic; font-size: 17px;
+  font-style: italic; font-size: 16px;
   color: color-mix(in srgb, var(--cit-accent) 60%, var(--cit-ink));
 }
 .cit-rd__price { font-weight: 600; font-size: 16px; margin-top: 6px; }
-.cit-rd__desc { color: var(--cit-muted); font-size: 15px; line-height: 1.7; margin-top: 12px; }
+.cit-rd__desc { color: var(--cit-muted); font-size: 15px; line-height: 1.65; margin-top: 10px; }
 .cit-rd__h4 {
-  font-size: 11px; letter-spacing: .34em; text-transform: uppercase; color: var(--cit-accent);
-  margin-top: 16px; padding-top: 12px;
+  font-size: 11px; letter-spacing: .3em; text-transform: uppercase; color: var(--cit-accent);
+  margin-top: 14px; padding-top: 12px;
   border-top: 1px solid color-mix(in srgb, var(--cit-accent) 24%, transparent);
 }
 /* ⛔⛔ TWO COLUMNS ALREADY ON A PHONE. One column measured 1 of 9 amenities in front of
    the guest — the contract binds SIX without scrolling, and "the <li> exists" is exactly
    the answer that once reported 9 while the guest saw none. */
-.cit-rd__am { display: grid; gap: 9px 14px; grid-template-columns: 1fr 1fr; margin: 12px 0 0; padding: 0; }
+.cit-rd__am { display: grid; gap: 9px 14px; grid-template-columns: 1fr 1fr; margin: 10px 0 0; padding: 0; }
 .cit-rd__am li {
   display: flex; align-items: center; gap: 10px; list-style: none; font-size: 14.5px;
   color: var(--cit-ink);
@@ -1119,34 +1124,38 @@ a.cit-grat:hover {
 .cit-rd__am svg { flex: none; color: var(--cit-accent); }
 .cit-rd__empty { color: var(--cit-muted); font-size: 13.5px; font-style: italic; margin-top: 18px; }
 .cit-rd__cta {
-  flex: none; padding: 14px 18px; background: var(--cit-bg);
+  flex: none; padding: 12px 18px; background: var(--cit-bg);
   border-top: 1px solid color-mix(in srgb, var(--cit-accent) 28%, transparent);
 }
 .cit-rd__cta a {
-  display: block; width: 100%; text-align: center; text-decoration: none;
+  display: block; width: 100%; text-align: center; text-decoration: none; box-sizing: border-box;
   background: var(--cit-accent); color: var(--cit-on-accent);
   font-size: 12px; letter-spacing: .24em; text-transform: uppercase; font-weight: 700;
   padding: 16px 38px; font-family: inherit; transition: .25s;
 }
 .cit-rd__cta a:hover { filter: brightness(1.08); }
+/* PHONE: the dots + swipe ARE the pager; arrows and thumbs would only crowd a 390px stage. */
+@container (max-width: 899px) {
+  .cit-rd__nav, .cit-rd__thumbs { display: none; }
+}
 /* ── DESKTOP ─────────────────────────────────────────────────────────────────
-   ⚠️ LAST in the file ON PURPOSE. The first version put this block right after
-   .cit-rd__stage, so every base rule below it — the 1-column amenity grid, the phone
-   padding — came LATER and silently won at equal specificity. Measured on a 1280px
-   viewport: 2 of 9 amenities in front of the guest where the contract binds all nine.
-   The rule read correctly and did nothing. */
+   ⚠️ LAST in the block ON PURPOSE: every base rule above must lose at equal specificity.
+   The panel gets a FIXED height (not max-height): a two-column sheet whose picture fills
+   the left column needs a height to fill. The CTA moves INTO the right column's foot
+   (grid area), so it sits under the facts, not under the picture. */
 @container (min-width: 900px) {
-  /* ⛔ Measured on the plan: height + overflow:hidden on the WRAPPER put the 68px thumb
-     strip entirely below the box and clipped it away — the gallery the owner approved
-     did not exist. The height belongs on the STAGE; the wrapper grows with it. */
-  /* ⚠️ A padló 120→96: a dátum-mondat hozzáadása ~25px-et vitt el, és két sablonon
-     a 9. felszereltség a hajtás alá esett. A KÉP enged, nem a tények. */
-  .cit-rd__stage { height: 22vh; min-height: 96px; max-height: 250px; }
-  .cit-rd__txt { text-align: center; padding: 22px 44px 18px; }
-  .cit-rd__desc { margin-top: 10px; }
-  .cit-rd__am { grid-template-columns: repeat(3, 1fr); justify-items: center; }
-  .cit-rd__cta { text-align: center; border-top: 0; padding-bottom: 34px; }
-  .cit-rd__cta a { display: inline-block; width: auto; min-width: 280px; }
+  .cit-rd__panel {
+    display: grid; grid-template-columns: 62fr 38fr; grid-template-rows: minmax(0, 1fr) auto;
+    height: calc(100% - 48px); width: min(1180px, 94%);
+  }
+  .cit-rd__body { display: contents; }
+  .cit-rd__gal { grid-column: 1; grid-row: 1 / 3; min-height: 0; }
+  .cit-rd__stage { aspect-ratio: auto; max-height: none; flex: 1; min-height: 0; }
+  .cit-rd__dots { display: none; }
+  .cit-rd__txt { grid-column: 2; grid-row: 1; min-height: 0; overflow-y: auto; padding: 60px 32px 12px; }
+  .cit-rd__cta { grid-column: 2; grid-row: 2; border-top: 0; padding: 12px 32px 22px; }
+  .cit-rd[data-nophoto] .cit-rd__panel { grid-template-columns: 1fr; height: auto; max-height: calc(100% - 48px); width: min(760px, 92%); }
+  .cit-rd[data-nophoto] .cit-rd__txt, .cit-rd[data-nophoto] .cit-rd__cta { grid-column: 1; }
 }
 
 /* ── whole-unit-band (contract design-refs/tenant-site/whole-unit-band, owner: „C”) ──

@@ -60,6 +60,13 @@ viselkedik.
 
 ## 2. A FELUGRÓ (a részletek)
 
+> ⭐ **2026-12-04 — a galéria-rész FELÜLÍRVA:** a tulaj „A · Osztott” tervet hagyta jóvá
+> (`../szoba-galeria/`). A kép soha nem vágott (teljes fotó, elmosott kitöltéssel); asztalin
+> két oszlop (kép bal ~62%, adatok jobb), mobilon 4:3-as, ujjal lapozható kép pöttysorral —
+> mobilon NINCS nyíl és indexkép-sáv, és a felszereltségből mobilon a lista ELEJE (≥ 2 tétel)
+> látszik görgetés nélkül (az egész lap egyben görget). Ahol az alábbi pontok ettől eltérnek,
+> a `szoba-galeria/README.md` köt.
+
 Felülről lefelé — **KÖT**:
 
 | # | Elem | Feltétel |

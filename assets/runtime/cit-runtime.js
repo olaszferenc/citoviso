@@ -2094,11 +2094,15 @@
       '<div class="cit-rd__body">' +
       '<div class="cit-rd__gal">' +
       '<div class="cit-rd__stage">' +
-      '<img class="cit-rd__img" alt="">' +
+      '<div class="cit-rd__track"></div>' +
       '<button class="cit-rd__nav cit-rd__nav--prev" type="button" data-rd="prev" aria-label="' + tr("Előző kép") + '">&#8249;</button>' +
       '<button class="cit-rd__nav cit-rd__nav--next" type="button" data-rd="next" aria-label="' + tr("Következő kép") + '">&#8250;</button>' +
       '<span class="cit-rd__count"></span>' +
+      '<button class="cit-rd__zoom" type="button" data-rd="zoom" aria-label="' + tr("Nagyítás") + '" title="' + tr("Nagyítás") + '">' +
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button>' +
       "</div>" +
+      '<div class="cit-rd__dots" aria-hidden="true"></div>' +
       '<div class="cit-rd__thumbs"></div>' +
       "</div>" +
       '<div class="cit-rd__txt">' +
@@ -2117,13 +2121,49 @@
     document.body.appendChild(root);
 
     var q = function (s) { return root.querySelector(s); };
-    var img = q(".cit-rd__img"), thumbs = q(".cit-rd__thumbs"), count = q(".cit-rd__count");
+    var track = q(".cit-rd__track"), thumbs = q(".cit-rd__thumbs"), count = q(".cit-rd__count"), dots = q(".cit-rd__dots");
     var state = { room: null, i: 0, opener: null };
+    /** The picture on screen now (the lightbox opens from it). */
+    function curImg() { var f = track.children[state.i]; return f ? f.querySelector("img") : null; }
+
+    /* ⭐ PLAN szoba-galeria A (owner, 2026-12-04): the picture is NEVER cropped. Each
+       photo sits whole (object-fit: contain) on a blurred copy of itself, in a native
+       scroll-snap track — a phone swipes it, the arrows / thumbs / keys scroll it.
+       The scroll position is the single source of the current index. */
+    function slide(p, n) {
+      var f = document.createElement("div");
+      f.className = "cit-rd__ph";
+      var bg = document.createElement("div");
+      bg.className = "cit-rd__phbg";
+      bg.style.backgroundImage = 'url("' + String(p.src).replace(/["\\]/g, "\\$&") + '")';
+      var im = document.createElement("img");
+      im.className = "cit-rd__img";
+      im.src = p.src; im.alt = p.alt || "";
+      if (n > 0) im.loading = "lazy";
+      f.appendChild(bg); f.appendChild(im);
+      return f;
+    }
+    function paint() {
+      var ph = state.room ? state.room.photos : [];
+      count.textContent = state.i + 1 + " / " + ph.length;
+      Array.prototype.forEach.call(thumbs.children, function (b, n) {
+        b.setAttribute("aria-current", n === state.i ? "true" : "false");
+      });
+      Array.prototype.forEach.call(dots.children, function (d, n) {
+        if (n === state.i) d.setAttribute("data-on", ""); else d.removeAttribute("data-on");
+      });
+    }
+    track.addEventListener("scroll", function () {
+      var w = track.clientWidth, n = track.children.length;
+      if (!w || !n) return;
+      var i = Math.max(0, Math.min(n - 1, Math.round(track.scrollLeft / w)));
+      if (i !== state.i) { state.i = i; paint(); }
+    }, { passive: true });
 
     /** ⛔ Paint the step, and hide EVERY dead control when there is a single photo.
      *  Measured: 3 of 4 units have exactly one photo, so this is the base case; and
      *  `hidden` alone is not enough because display:flex beats it (CSS repeats it). */
-    function show(i) {
+    function show(i, instant) {
       var ph = state.room ? state.room.photos : [];
       // ⛔ NO PHOTO → NO PHOTO BOX. Measured 2026-09-28 (FK-014, "A szállás egésze"):
       // the early return left the stage as a black box with two live arrows, and a
@@ -2133,19 +2173,16 @@
       q(".cit-rd__gal").hidden = none;
       if (none) root.setAttribute("data-nophoto", "");
       else root.removeAttribute("data-nophoto");
-      if (none) { img.removeAttribute("src"); return; }
+      if (none) { track.innerHTML = ""; return; }
       state.i = (i + ph.length) % ph.length;
-      img.src = ph[state.i].src;
-      img.alt = ph[state.i].alt;
-      count.textContent = state.i + 1 + " / " + ph.length;
       var many = ph.length > 1;
       count.hidden = !many;                 // "1 / 1" is noise, not information
       thumbs.hidden = !many;
+      dots.hidden = !many;
       q(".cit-rd__nav--prev").hidden = !many;
       q(".cit-rd__nav--next").hidden = !many;
-      Array.prototype.forEach.call(thumbs.children, function (b, n) {
-        b.setAttribute("aria-current", n === state.i ? "true" : "false");
-      });
+      track.scrollTo({ left: state.i * track.clientWidth, behavior: instant ? "auto" : "smooth" });
+      paint();
     }
 
     function open(room, opener) {
@@ -2201,8 +2238,12 @@
         '<a href="' + target + '"' +
         (ctaUnit ? ' data-cit-room-unit="' + esc(ctaUnit) + '"' : "") +
         ' data-rd-cta>' + esc(ctaText) + "</a>";
+      track.innerHTML = "";
+      dots.innerHTML = "";
       thumbs.innerHTML = "";
       room.photos.forEach(function (p, n) {
+        track.appendChild(slide(p, n));
+        dots.appendChild(document.createElement("i"));
         var b = document.createElement("button");
         b.type = "button";
         var im = document.createElement("img");
@@ -2211,9 +2252,10 @@
         b.addEventListener("click", function () { show(n); });
         thumbs.appendChild(b);
       });
-      show(0);
+      // Open FIRST, then show: a display:none track has no width to scroll to.
       root.setAttribute("data-open", "");
       root.setAttribute("aria-hidden", "false");
+      show(0, true);
       syncScrollLock();
       q(".cit-rd__x").focus();
     }
@@ -2222,7 +2264,7 @@
       root.removeAttribute("data-open");
       root.setAttribute("aria-hidden", "true");
       syncScrollLock();
-      img.src = "";
+      track.innerHTML = "";
       if (state.opener && state.opener.focus) state.opener.focus(); // back to its card
       state.opener = null;
     }
@@ -2237,11 +2279,12 @@
         if (a === "close") close();
         else if (a === "prev") show(state.i - 1);
         else if (a === "next") show(state.i + 1);
+        else if (a === "zoom" && state.room && state.room.photos.length) ensureLightbox().open(state.room.photos, state.i, curImg());
         return;
       }
       // The big photo opens FULL SIZE, in the shared lightbox — one layer above.
       if (e.target.closest(".cit-rd__stage") && state.room && state.room.photos.length) {
-        ensureLightbox().open(state.room.photos, state.i, img);
+        ensureLightbox().open(state.room.photos, state.i, curImg());
       }
     });
 
