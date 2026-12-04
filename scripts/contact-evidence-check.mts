@@ -500,11 +500,36 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   //   · a portal's room-type suffix in the name is no word the own page must carry (horizond.hu).
   const hz = { name: "HorizOND Vendégház - Four-Bedroom House", city: "Szerencs", country: "HU", lat: null, lng: null, email: "info@horizond.hu", website: null } as unknown as EvidenceLead;
   if ((await findContactEvidence(hz, pages({ "https://horizond.hu/": "HorizOND Vendégház — pihenés Szerencs mellett" }), null, now))?.kind !== "own_domain") fails.push("a portál szobatípus-utótagja miatt a saját domain nem igazolt (horizond.hu)");
+  const rs = readFileSync(`${ROOT}scripts/contact-evidence-run.mts`, "utf8");
+  //   · CONTRA_RULE 5: a page that refuses us (403 to the prod IP) decides nothing. The lead's own website on the
+  //     address's domain vouches then only when it came from its own Maps / OSM card (scrapedContact.website).
+  const nf = "http://notafaeger.hu/";
+  const nota = { name: "Nótafa Vendégház Eger", city: "Eger", country: "HU", lat: null, lng: null, email: "info@notafaeger.hu", website: nf, sourceKind: "magellan", sourceWebsite: nf } as unknown as EvidenceLead;
+  const refused = { isBlocked: (u: string) => u.includes("notafaeger.hu") };
+  const nv = await findContactEvidence(nota, noPages, null, now, refused);
+  if (nv?.kind !== "own_domain" || !nv.unread) fails.push(`a Maps-adatlapról jött, elutasító saját honlap nem igazol (Nótafa): ${JSON.stringify(nv)}`);
+  if (await findContactEvidence({ ...nota, sourceWebsite: null, sourceKind: "magellan" } as EvidenceLead, noPages, null, now, refused)) fails.push("a nem független forrásból jött (kontaktkeresés / névből képzett) honlap elutasítva igazolt");
+  if (await findContactEvidence(nota, noPages, null, now)) fails.push("a be nem töltő (nem elutasító, halott) honlap igazolt");
+  if (await findContactEvidence({ ...nota, sourceKind: "magellan" } as EvidenceLead, pages({ [nf]: "<h1>Nótafa Vendégház</h1> Debrecen" }), null, now, refused)) fails.push("a másik települést nevező, betöltő oldal igazolt");
+  if (await findContactEvidence({ ...lead, sourceKind: "magellan", sourceWebsite: "http://www.bukkiszallasok.hu/" } as EvidenceLead, noPages, null, now, { isBlocked: () => true })) fails.push("a Borostyán elutasító oldallal igazolt");
+  //   · the vak minta's wrong addresses stay out with every refusal too (another town on the loaded page).
+  for (const [name, city, e, page] of [
+    ["Fehér galamb apartman - Two-Bedroom Apartment", "Gyál", "info@feher-galamb-vendeghaz.hu", "A Tolmácson található Fehér Galamb Vendégház honlapja"],
+    ["Kiskakas Panzió", "Tótvázsony", "kiskakas@kiskakasetterem.hu", "Kiskakas Étterem – Étterem Székesfehérvár"],
+    ["Edina House Apartment", "Balatonboglár", "info@edinavendeghaz.hu", "Edina Vendégház – Mosonmagyaróváron"],
+  ] as const) {
+    const d = e.slice(e.indexOf("@") + 1);
+    const l = { name, city, country: "HU", lat: null, lng: null, email: e, website: null } as unknown as EvidenceLead;
+    if (await findContactEvidence(l, pages({ [`https://${d}/`]: page }), null, now, { isBlocked: () => false })) fails.push(`a vak minta rossz címe igazolt: ${e}`);
+  }
+  //   · the runner: keeps only an evidence that SAW the address on a refused page; judges portal / maps not again.
+  if (!/KEEP_ON_BLOCK_KINDS: ReadonlySet<string> = new Set\(\["own_site", "portal", "maps", "named_web"\]\)/.test(rs)) fails.push("a futtató név-alapú bizonyítékot is megtart elutasító oldalnál");
+  if (!/NAMED_DOMAIN_REJUDGE_KINDS: ReadonlySet<string> = new Set\(\["own_site", "own_domain", "named_mailbox", "named_site"\]\)/.test(rs)) fails.push("a futtató a portál-bizonyítékot is újraítéli a településszabállyal");
+  if (!/or \$\{staleTried\('w'\)\}/.test(rs) || !/contra: CONTRA_RULE,/.test(rs)) fails.push("a 4. szabállyal tévesen visszavont, bizonyíték nélküli leadet a futtató nem nézi újra");
   //   · regression: a name-bearing free mailbox still proves by its name.
   if (namedMailboxEvidence({ name: "Pimpó Vendégház", email: "pimpovendeghaz@gmail.com", city: "Baj", country: "HU" }, now.toISOString())?.kind !== "named_mailbox") fails.push("a névviselő ingyenes postafiók már nem igazol");
   //   · wiring: the runner judges a domain-named address's stored evidence again.
-  const rs = readFileSync(`${ROOT}scripts/contact-evidence-run.mts`, "utf8");
-  if (!/\|\| !!namedDomainOf\(r\.raw\.email as string, who\)/.test(rs) || !/'own_site', 'named_mailbox'/.test(rs)) fails.push("a futtató nem értékeli újra a névből képzett domain régi bizonyítékát");
+  if (!/\(named && NAMED_DOMAIN_REJUDGE_KINDS\.has\(ev\?\.kind \?\? ""\)\)/.test(rs) || !/'own_site', 'named_mailbox'/.test(rs)) fails.push("a futtató nem értékeli újra a névből képzett domain régi bizonyítékát");
 }
 
 // 4b. Not looked at = not held.

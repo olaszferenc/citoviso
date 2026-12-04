@@ -252,3 +252,20 @@ Mérve az élesen tárolt 1194 bizonyítékon (csak olvasva):
     - 4–5 halott domain, 2 botvédelmi lap;
     - 1 valószínűleg jó, de nem igazolható (`villa-sisa.com`, vékony oldal).
   - A régi szabály a rossz címek közül kettőt igazolt (`named_mailbox`, `named_site`); ezeket a futtató visszavonja.
+
+### Az olvashatatlan oldal nem dönt (2026-12-04 este, `CONTRA_RULE` 5)
+
+**Mit mértünk élesen a 4. szabály után:** a Borostyán és a hat várt sor lekerült (handback 7). Az éles IP-t (Contabo) viszont sok magyar tárhely 403-mal elutasítja, böngésző-azonosítóval is. Ilyen például a `notafaeger.hu`, az `almafaapartmanhaz.hu`, a `gondolaetterem.hu` és a `maywald.hu`; a dev gépről mind 200-at ad. A futtató az elutasítást „nincs bizonyíték”-nak vette, és nagyjából 12 jó címet is visszavont. A sorban 19 sor került KONTAKT-TARTÁS-ba. Levél rossz címre nem ment, csak késett.
+
+**Szabály:**
+- Az elutasító vagy nem válaszoló oldal nem dönt. Ide tartozik a 401, 403, 429, 451, 5xx válasz és az időtúllépés; a futtató `onBlocked`-ja jelzi. A nem létező domain és a 404 viszont dönt.
+- Ha a lead saját honlapja a cím domainjén van, és elutasít, igazol (`own_domain`, `unread: true`). Ehhez a honlapnak a lead saját forrás-objektumáról kell jönnie (Maps / OSM adatlap, `scrapedContact.website`). Kontaktkeresésből vagy a címből képzett honlap nem igazol. Így a cím nem igazolhatja önmagát: a koordinátor feltétele, mert a Borostyán is így ment volna át.
+- Elutasító oldalnál a tárolt bizonyíték csak akkor marad, ha látta a címet (`own_site`, `portal`, `maps`, `named_web`). A név-alapú nem marad (`named_mailbox`, `named_site`, és az `own_domain` sem, mert az oldal-olvasás nélküli formája nem különböztethető meg).
+- A portál- és a Maps-bizonyítékot a településszabály nem ítéli újra.
+- A 4. szabállyal bizonyíték nélkül megnézett, névből képzett domainű leadet a futtató újra megnézi (`contactEvidenceTried.contra`).
+
+**Mérve élesen, a javított kóddal, csak olvasva** (55 névből képzett domainű lead: a sor, a kontakt-tartottak és a vak minta):
+- 33 igazolt.
+- A tévesen tartottak közül visszajön a Nótafa, az Almafa, a Della Strada, a Club Hotel Pegasus és a Boros Kastély.
+- A Maywald és a Villa Nisa tartva marad: a bizonyítékukat a 4. szabály már törölte, a portál-, illetve a saját oldaluk az éles IP-nek elutasító.
+- A rossz címek továbbra is kiesnek: Borostyán, Fehér Galamb (Tolmács), Kiskakas (Székesfehérvár), Edina (Mosonmagyaróvár), `townhallbudapest.com`, `vagabondhotels.com`.

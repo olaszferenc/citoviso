@@ -51,6 +51,8 @@ export interface ContactEvidence {
   readonly rule?: number;
   /** A contradicting address's evidence only: the contradiction rule it was judged by (CONTRA_RULE). */
   readonly contraRule?: number;
+  /** CONTRA_RULE 5: the deciding page refused us (403 / 5xx / timeout); the evidence stands without its read. */
+  readonly unread?: boolean;
 }
 
 /**
@@ -60,7 +62,7 @@ export interface ContactEvidence {
  * apartmanikazimir@ verified off visitsolta.com's „Apartmani Kažimir” page, which named the island „Šolta”)
  * a page or profile that names the address's OTHER lodging is that lodging's, never this lead's.
  */
-export const CONTRA_RULE = 4;
+export const CONTRA_RULE = 5;
 /* 3 = (coordinator 2026-12-04, „Helikon Terasz Apartman” ← info@hotelhelikon.hu) a contradicting address includes
  * another TYPE of lodging under the shared brand (otherTypeMailbox), on any domain; its own domain read as the
  * lodging's site no longer vouches (only the lead's own stored website does), so own_domain evidence is judged again too.
@@ -69,7 +71,13 @@ export const CONTRA_RULE = 4;
  * TOWN: the name in the domain is no evidence (no named_mailbox, named_site), and the domain's own site vouches only
  * when its final page (after redirects) names the lead's town. Contradicting and public-body addresses are judged as
  * by rule 3 (CONTRA_SINCE): their rule-3 evidence stays believed. */
-/** The contradiction rule version whose evidence a contradicting / public-body address still needs (rule 4 changed neither). */
+/* 5 = (prod 2026-12-04 evening: the prod IP is refused — 403 — by many Hungarian hosts that serve a browser at home;
+ * rule 4 then took back ~12 right addresses: notafaeger.hu, almafaapartmanhaz.hu, maywald.hu …) a page that cannot be
+ * read (refused, 5xx, timeout: the fetcher's onBlocked) decides nothing: a stored own_site / own_domain stays; the
+ * lead's own stored website on the address's domain, refused, vouches as it did before rule 4 (the name and a lodging
+ * word in the domain); a portal / Maps evidence is not judged again by the town rule. A look without evidence judged
+ * by rule 4 is looked at again (contactEvidenceTried.contra). */
+/** The contradiction rule version whose evidence a contradicting / public-body address still needs (rules 4, 5 changed neither). */
 export const CONTRA_SINCE = 3;
 
 /**
@@ -162,6 +170,8 @@ export interface EvidenceLead {
    */
   readonly sourceKind?: string | null;
   readonly sourceEmail?: string | null;
+  /** The website THAT source object carried (raw.scrapedContact.website) — independent of any contact search. */
+  readonly sourceWebsite?: string | null;
 }
 
 /** Source objects that ARE the lodging at its place: an address they carry is the lodging's own (① maps). */
@@ -946,14 +956,21 @@ export async function findContactEvidence(
   fetchPage: Fetcher,
   search: Searcher | null,
   now: Date,
+  opts: FindOptions = {},
 ): Promise<ContactEvidence | null> {
   // A template address is never evidence (placeholderMailbox), even off the own site.
   if (placeholderMailbox(lead.email)) return null;
-  const ev = await findEvidence(lead, fetchPage, search, now);
+  const ev = await findEvidence(lead, fetchPage, search, now, opts);
   // A contradicting address's evidence carries the rule it was judged by (the gates believe only the current one).
   // So does a public-body domain's (publicDomainOf).
   // So does an address on a domain named after the lodging (namedDomainOf, CONTRA_RULE 4).
   return ev && (contradictingMailbox(ev.email, lead) || publicDomainOf(ev.email) || namedDomainOf(ev.email, lead)) ? { ...ev, contraRule: CONTRA_RULE } : ev;
+}
+
+/** Options of findContactEvidence. */
+export interface FindOptions {
+  /** Was this URL refused / unreachable (not a page that said something)? The fetcher's onBlocked records it. */
+  readonly isBlocked?: (url: string) => boolean;
 }
 
 async function findEvidence(
@@ -961,6 +978,7 @@ async function findEvidence(
   fetchPage: Fetcher,
   search: Searcher | null,
   now: Date,
+  opts: FindOptions,
 ): Promise<ContactEvidence | null> {
   const stored = storedEvidence(lead, now);
   if (stored) return stored;
@@ -990,6 +1008,16 @@ async function findEvidence(
     }
     const home = base ? await fetchPage(base.href) : null;
     ownLoaded = !!home;
+    // CONTRA_RULE 5: the lead's own website on the address's domain, which refuses us (403 to the prod IP) — not a
+    // page that names another town — vouches (the domain names the lodging: namedDom), but only
+    // when that website came from the lead's own source object (its Maps / OSM card: scrapedContact.website), never
+    // from a contact search or the address itself (coordinator 2026-12-04: else the address proves itself — the
+    // Borostyán's would have).
+    const fromSource =
+      !!lead.sourceKind && OWN_SOURCE_OBJECTS.has(lead.sourceKind) && !!lead.sourceWebsite && siteOf(hostOf(lead.sourceWebsite)) === namedDom;
+    if (!home && base && namedDom && fromSource && siteOf(base.hostname.replace(/^www\./, "")) === namedDom && opts.isBlocked?.(base.href)) {
+      return { email: e, kind: "own_domain", url: base.href, at, unread: true };
+    }
     // The site must be THIS lodging's: it names the lodging or its town (a namesake's site is not;
     // measured 2026-12-02: a lead's „website” molnar.hu was a car dealer's, chevrolet@molnar.hu).
     const homeText = home ? pageText(home) : "";
@@ -1126,11 +1154,19 @@ export function evidenceLeadFromRaw(name: string, lat: number | null, lng: numbe
       raw.scrapedContact && typeof raw.scrapedContact === "object"
         ? (((raw.scrapedContact as Record<string, unknown>).email as string | null) ?? null)
         : null,
+    sourceWebsite:
+      raw.scrapedContact && typeof raw.scrapedContact === "object"
+        ? (((raw.scrapedContact as Record<string, unknown>).website as string | null) ?? null)
+        : null,
   };
 }
 
 /** A page fetcher with a timeout and a size cap (HTML/text only). */
-export function httpFetcher(timeoutMs = 12_000): Fetcher {
+/**
+ * The page reader. `onBlocked`: told of a URL that refused us or did not answer (401 / 403 / 429 / 451 / 5xx, a network
+ * error, a timeout) — not a page that said something (CONTRA_RULE 5: the prod IP is refused by many Hungarian hosts).
+ */
+export function httpFetcher(timeoutMs = 12_000, onBlocked?: (url: string) => void): Fetcher {
   return async (url) => {
     try {
       const r = await fetch(url, {
@@ -1138,7 +1174,10 @@ export function httpFetcher(timeoutMs = 12_000): Fetcher {
         redirect: "follow",
         signal: AbortSignal.timeout(timeoutMs),
       });
-      if (!r.ok) return null;
+      if (!r.ok) {
+        if ([401, 403, 429, 451].includes(r.status) || r.status >= 500) onBlocked?.(url);
+        return null;
+      }
       const ct = r.headers.get("content-type") ?? "";
       if (ct && !/html|text/i.test(ct)) return null;
       // Decode by the page's own charset (header, else <meta>): a Latin-2 page read as UTF-8 loses its accents, and
@@ -1151,7 +1190,11 @@ export function httpFetcher(timeoutMs = 12_000): Fetcher {
       } catch {
         return new TextDecoder("utf-8").decode(buf);
       }
-    } catch {
+    } catch (err) {
+      // A timeout / reset is a page that did not answer; a name that does not resolve is a dead domain (decides).
+      const code = String((err as { cause?: { code?: string } })?.cause?.code ?? "");
+      const name = String((err as Error)?.name ?? "");
+      if (name === "TimeoutError" || name === "AbortError" || /ECONNRESET|ETIMEDOUT|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET|EPIPE/.test(code)) onBlocked?.(url);
       return null;
     }
   };

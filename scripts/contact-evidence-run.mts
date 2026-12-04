@@ -37,6 +37,8 @@ import {
   NAMED_MAILBOX_LOOSENED,
   NAMED_MAILBOX_RULE,
   namedDomainOf,
+  hostOf,
+  siteOf,
   normEmail,
   ownWebsite,
   placeholderMailbox,
@@ -86,6 +88,17 @@ const staleContra = (a: string) =>
   sql`(coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind', '') in ('portal', 'own_domain', 'own_site', 'named_mailbox', 'named_web', 'named_site')
         and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'contraRule')::int, 1) < ${CONTRA_RULE}
         and ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email')))`;
+
+// CONTRA_RULE 5: a domain-named address's evidence of these kinds is judged again by the town rule (not portal / maps / named_web).
+const NAMED_DOMAIN_REJUDGE_KINDS: ReadonlySet<string> = new Set(["own_site", "own_domain", "named_mailbox", "named_site"]);
+// On a refused page (403 / 5xx / timeout) a stored evidence that SAW the address stays; a name-based one never
+// (coordinator 2026-12-04: named_mailbox, named_site, own_domain — its no-read form cannot be told apart — do not).
+const KEEP_ON_BLOCK_KINDS: ReadonlySet<string> = new Set(["own_site", "portal", "maps", "named_web"]);
+// A look without evidence judged by an older contradiction rule (SQL candidates; kept for domain-named addresses in JS).
+const staleTried = (a: string) =>
+  sql`(coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email', '') <> lower(btrim(${sql.ref(`${a}.raw`)}->>'email'))
+        and ${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email'))
+        and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'contra')::int, 1) < ${CONTRA_RULE})`;
 
 interface Row {
   id: string;
@@ -147,6 +160,7 @@ async function main(): Promise<void> {
   const fresh = (
     await sql<Row>`select * from (${waiting}) w
       where coalesce(w.raw->'contactEvidenceTried'->>'email', '') <> lower(btrim(w.raw->>'email'))
+         or ${staleTried('w')}
          or ${staleNamed('w')}
          or ${staleContra('w')}
          or ${isStalePublic('w')}
@@ -157,10 +171,24 @@ async function main(): Promise<void> {
     const onlyContra =
       !!ev && normEmail(ev.email) === normEmail(r.raw.email as string) && STALE_CONTRA_KINDS.has(ev.kind ?? "") && Number(ev.contraRule ?? 1) < CONTRA_RULE;
     const who = { name: (r.raw.name as string) || r.name, city: r.raw.city as string, country: r.raw.country as string };
-    // …and a domain-named address's (namedDomainOf, CONTRA_RULE 4), whatever the stored kind.
-    return !onlyContra || stalePublic.includes(r.id) || !!contradictingMailbox(r.raw.email as string, who) || !!namedDomainOf(r.raw.email as string, who);
+    const named = !!namedDomainOf(r.raw.email as string, who);
+    // A look without evidence judged by an older contradiction rule comes back only for a domain-named address
+    // (CONTRA_RULE 5: rule 4 took back right addresses whose page refused the prod IP).
+    const tried = r.raw.contactEvidenceTried as { email?: string; contra?: number } | undefined;
+    const fresh1 = normEmail(tried?.email) !== normEmail(r.raw.email as string);
+    const onlyTried = !fresh1 && !(!!ev && normEmail(ev.email) === normEmail(r.raw.email as string)) && Number(tried?.contra ?? 1) < CONTRA_RULE;
+    if (onlyTried && !onlyContra) return named || stalePublic.includes(r.id);
+    // …and a domain-named address's (namedDomainOf, CONTRA_RULE 4) — its name-based or own-site / own-domain evidence;
+    // a portal page or Maps card showing the address is not the town rule's business.
+    return (
+      !onlyContra ||
+      stalePublic.includes(r.id) ||
+      !!contradictingMailbox(r.raw.email as string, who) ||
+      (named && NAMED_DOMAIN_REJUDGE_KINDS.has(ev?.kind ?? ""))
+    );
   });
-  // Pass 2: looked at, due again.
+  // Pass 2: looked at, due again (a lead pass 1 takes — staleTried — is not looked at twice).
+  const freshIds = new Set(fresh.map((r) => r.id));
   const due = backfill
     ? []
     : (
@@ -180,9 +208,8 @@ async function main(): Promise<void> {
           order by coalesce((w.raw->'contactEvidenceTried'->>'searched')::boolean, false) asc,
                    (w.raw->'contactEvidenceTried'->>'at') asc
           limit ${LIMIT}`.execute(db)
-      ).rows.filter((r) => !isTestLeadName(r.name));
+      ).rows.filter((r) => !isTestLeadName(r.name) && !freshIds.has(r.id));
 
-  const fetchPage = httpFetcher();
   let searchesLeft = 0;
   let found = 0;
   let handedBack = 0;
@@ -204,7 +231,20 @@ async function main(): Promise<void> {
             return webSearch(q, undefined, undefined, 5, lang);
           }
         : null;
-    const ev: ContactEvidence | null = await findContactEvidence(lead, fetchPage, search, new Date());
+    // Per lead: which URLs refused us (CONTRA_RULE 5) — a refused page decides nothing.
+    const blocked = new Set<string>();
+    const fetchPage = httpFetcher(12_000, (u) => blocked.add(u));
+    const ev: ContactEvidence | null = await findContactEvidence(lead, fetchPage, search, new Date(), { isBlocked: (u) => blocked.has(u) });
+    // No evidence, but the deciding site (the address's own domain or the lead's website) refused us: a stored evidence
+    // that SAW the address stays, stamped with the current rule (not judged again every run).
+    const oldEv = r.raw.contactEvidence as ContactEvidence | undefined;
+    const sitesOf = new Set([namedDomainOf(email, lead), ownWebsite(lead.website) ? siteOf(hostOf(ownWebsite(lead.website))) : null].filter(Boolean));
+    const refused = [...blocked].some((u) => sitesOf.has(siteOf(hostOf(u))));
+    if (!ev && refused && oldEv && normEmail(oldEv.email) === email && KEEP_ON_BLOCK_KINDS.has(oldEv.kind)) {
+      console.log(`· olvashatatlan (elutasított oldal), a régi bizonyíték marad ${r.id.slice(0, 8)} ${lead.name} ${email} — ${oldEv.kind}`);
+      if (!dry) await sql`update lead set raw = jsonb_set(raw, '{contactEvidence}', ${JSON.stringify({ ...oldEv, contraRule: CONTRA_RULE, unread: true })}::jsonb) where id = ${r.id}`.execute(db);
+      return;
+    }
     console.log(`${ev ? "✅ igazolt" : "· nincs bizonyíték"} ${r.id.slice(0, 8)} ${lead.name} (${lead.city ?? "-"}) ${email}${ev ? ` — ${ev.kind} ${ev.url ?? ""}` : searched ? " (webes kereséssel)" : ""}`);
     if (ev) found++;
     if (dry) return;
@@ -254,6 +294,7 @@ async function main(): Promise<void> {
         at: nowIso,
         searched: searched || searchedBefore,
         rule: NAMED_MAILBOX_RULE,
+        contra: CONTRA_RULE,
         looks,
         ...(handback ? { handback } : {}),
       };
