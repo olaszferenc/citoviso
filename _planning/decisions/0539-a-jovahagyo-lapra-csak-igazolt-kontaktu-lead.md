@@ -284,3 +284,9 @@ Mérve az élesen tárolt 1194 bizonyítékon (csak olvasva):
    - A lead saját forrásait (Maps, FB-sor, portál-adatlap) a futtató eddig is olvasta.
    - Ha nincs forrás, a lead a meglévő úton az utánpótláshoz kerül (handback, új jelölt).
 3. A Google-keret a hozamtól függ: ha legalább 15%, 50.
+
+**Kiegészítés (2026-12-04 este, a koordinátor „csak pozitív bizonyíték” döntése szerint, az utánpótlás kérésére):**
+- Az FB-sor (`source: "facebook"`) és a kurátori sor (`source: "curator"`) önmagában nem bizonyíték, az FB-oldal sem. A futtató mindkettő oldalát elolvassa.
+- Ha a cím rajta van, és az oldal a szállást és a települést is nevezi, igazol (`portal`, a lead saját honlapjánál `own_site`).
+- Az olvashatatlan oldal nem ad bizonyítékot: ilyen az FB bejelentkezési fala és a 403.
+- A korábbi „FB-oldal = `own_site`” szabály kivezetve. Élesen 0 ilyen tárolt bizonyíték és 0 ilyen ledger-sor volt, visszavonni nincs mit.

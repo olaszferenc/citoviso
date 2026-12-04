@@ -334,14 +334,18 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   if (storedEvidence(tamas, now)) fails.push("az aggregátor-oldalon látott cím tárolt bizonyíték lett");
 }
 
-// 4g2. The lodging's own Facebook page, as the supply writes it (source „facebook” + the matched page): source-tied.
+// 4g2. The supply's Facebook row (source „facebook” + the matched page) is no evidence by itself (coordinator
+//      2026-12-04: positive evidence only): its page is READ — address + lodging + town on it; a login wall gives none.
 {
   const fbLead = (src: string, url: string) =>
     ({ name: "Rozmaring Vendégház", city: "Tokaj", country: "HU", lat: null, lng: null, email: "kissanna77@gmail.com", website: null,
       contacts: [{ kind: "email", value: "kissanna77@gmail.com", source: src, sourceUrl: url, accepted: true }] }) as unknown as EvidenceLead;
-  const fb = storedEvidence(fbLead("facebook", "https://www.facebook.com/rozmaringtokaj/about"), now);
-  if (fb?.kind !== "own_site") fails.push("a szállás FB-oldaláról (Névjegy) jött cím nem forráshoz kötött bizonyíték");
-  if (storedEvidence(fbLead("facebook", "https://www.booking.com/hotel/hu/rozmaring.html"), now)) fails.push("a „facebook” forrású, de nem FB-oldalas sor is bizonyíték");
+  const fu = "https://www.facebook.com/rozmaringtokaj/about";
+  if (storedEvidence(fbLead("facebook", fu), now)) fails.push("az FB-sor oldal-olvasás nélkül bizonyíték (storedEvidence)");
+  if (await findContactEvidence(fbLead("facebook", fu), noPages, null, now)) fails.push("az olvashatatlan (bejelentkezési falas) FB-oldal igazolt");
+  const fr = await findContactEvidence(fbLead("facebook", fu), pages({ [fu]: "Rozmaring Vendégház · Tokaj · kissanna77@gmail.com" }), null, now);
+  if (fr?.kind !== "portal" || fr.url !== fu) fails.push(`az elolvasott FB-oldal (cím + szállás + település) nem igazol: ${JSON.stringify(fr)}`);
+  if (await findContactEvidence(fbLead("facebook", fu), pages({ [fu]: "Rozmaring Vendégház · Tokaj · írjon üzenetet" }), null, now)) fails.push("a címet nem mutató FB-oldal igazolt");
 }
 
 // 4h. An owner-approved row (queued, a resend too) with an unproven or contradicting address is held with the
@@ -548,7 +552,7 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   if (await findContactEvidence(cur(pv), pages({ [pv]: "<h1>Platános Apartman</h1> Tata — írjon nekünk" }), null, now)) fails.push("a címet nem mutató kurátor-forrás igazolt");
   if (await findContactEvidence(cur(pv), pages({ [pv]: "<h1>Platános Apartman</h1> Győr — szotyori.robi@gmail.com" }), null, now)) fails.push("a másik települést nevező kurátor-forrás igazolt");
   const fb = "https://www.facebook.com/platanosapartmantata";
-  if ((await findContactEvidence(cur(fb), noPages, null, now))?.kind !== "own_site") fails.push("a kurátor által megadott FB-oldal nem igazol (FB-szabály)");
+  if (await findContactEvidence(cur(fb), noPages, null, now)) fails.push("a kurátor által megadott, olvashatatlan FB-oldal igazolt");
   if (await findContactEvidence({ ...cur(pv), contacts: [] } as EvidenceLead, pages({ [pv]: okPage }), null, now)) fails.push("forrás nélküli kurátori cím igazolt");
   //   · the console: curatorSourceUrl + the ledger row; the evidence search takes curated addresses at once, first.
   if (curatorSourceUrl(" https://x.hu/a ") !== "https://x.hu/a" || curatorSourceUrl("javascript:alert(1)") || curatorSourceUrl("nem link")) fails.push("a kurátori forrás-URL ellenőrzése hibás");

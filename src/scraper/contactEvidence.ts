@@ -420,11 +420,8 @@ export function storedEvidence(lead: EvidenceLead, now: Date): ContactEvidence |
     // A public-body address: only a sighting on a page that is not a public body's own site (publicDomainOf).
     if (pub && c.source !== "places" && (!c.sourceUrl || onPublicSite(c.sourceUrl))) continue;
     if (c.source === "places") return { email: e, kind: "maps", at };
-    // The lodging's own Facebook page (coordinator 2026-12-04; the supply writes it with the page it matched to the
-    // lead): its „About” tab showing the address ties it to the lodging like its own site does.
-    if (c.source === "facebook" && c.sourceUrl && /(^|\.)facebook\.com$/.test(hostOf(c.sourceUrl))) {
-      return { email: e, kind: "own_site", url: c.sourceUrl, at };
-    }
+    // A Facebook / curator row is no evidence by itself: the runner reads its page (findEvidence ②a; coordinator
+    // 2026-12-04: positive evidence only — the machine reads the page, the chain's or the curator's word is not enough).
     // A ledger sighting on the "own site" counts by itself only for an address carrying the lodging's
     // name: the stored website can be a stranger's (chevrolet@molnar.hu was ledgered own_site for
     // „Molnár panzió”); any other is re-read by the runner (findContactEvidence ①).
@@ -1088,15 +1085,14 @@ async function findEvidence(
   //    names the lodging AND its town. ②③ are third parties: not for a town-named address.
   if (townNotLodgingMailbox(e, lead)) return null;
   const seen = new Set<string>();
-  // ②a the page a curator saw the address on (ledger source „curator”, console emailSource — coordinator 2026-12-04:
-  //     390 of 418 unproven waiting addresses were curated with no source). The lodging's Facebook page counts as its
-  //     own (as the supply's FB row); any other page must show the address AND name the lodging and its town — a
-  //     curator's link is a lead to check, not a proof by itself.
+  // ②a the page a curator (console emailSource) or the supply's Facebook match (source „facebook”) saw the address
+  //     on — coordinator 2026-12-04: 390 of 418 unproven waiting addresses were curated with no source; positive
+  //     evidence only: the page is READ and must show the address AND name the lodging and its town. A page that
+  //     cannot be read (Facebook's login wall, a 403) gives none — a link is a lead to check, never a proof.
   for (const c of lead.contacts ?? []) {
-    if (c.kind !== "email" || c.source !== "curator" || !c.sourceUrl || normEmail(c.value) !== e || seen.has(c.sourceUrl)) continue;
+    if (c.kind !== "email" || (c.source !== "curator" && c.source !== "facebook") || !c.sourceUrl || normEmail(c.value) !== e || seen.has(c.sourceUrl)) continue;
     if (isBotWallUrl(c.sourceUrl) || (pub && onPublicSite(c.sourceUrl))) continue;
     seen.add(c.sourceUrl);
-    if (!contra && !pub && /(^|\.)facebook\.com$/.test(hostOf(c.sourceUrl))) return { email: e, kind: "own_site", url: c.sourceUrl, at };
     const page = await fetchPage(c.sourceUrl);
     if (!page || !emailsOnPage(page).includes(e)) continue;
     const text = withoutHostWords(pageText(page), c.sourceUrl);
