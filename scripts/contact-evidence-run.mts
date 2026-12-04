@@ -34,6 +34,7 @@ import {
   evidenceLeadFromRaw,
   findContactEvidence,
   httpFetcher,
+  NAMED_MAILBOX_LOOSENED,
   NAMED_MAILBOX_RULE,
   normEmail,
   ownWebsite,
@@ -73,7 +74,7 @@ const staleNamed = (a: string) =>
         and ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email')))
     or (coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email', '') <> lower(btrim(${sql.ref(`${a}.raw`)}->>'email'))
         and ${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email'))
-        and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'rule')::int, 1) < ${NAMED_MAILBOX_RULE}))`;
+        and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'rule')::int, 1) < ${NAMED_MAILBOX_LOOSENED}))`;
 
 // A contradicting address's portal evidence judged by an older contradiction rule (CONTRA_RULE): judged again in
 // pass 1 (kept only for a contradicting address — the JS filter below; a page naming the OTHER lodging no longer counts).

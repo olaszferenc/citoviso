@@ -180,3 +180,17 @@ Az „Apartman Berki” (Hévíz) címe `azonemailcime@gmail.com` volt („az Ö
 - A vak mintán (16 975 egyedi élesi cím) ez a feltétel kellett: nélküle 19 valódi `mail@<szállás-domain>` cím esett volna bele.
 
 Mérve élesen, csak olvasva: a szabály 2 új címet talál. Az egyik az `azonemailcime@gmail.com` (Berki, a lapon: lekerül). A másik a `minta@gmail.com`, ennek nincs kiküldési sora. A sorban álló sorokból egyet sem tart vissza.
+
+### Névegyezés, 4. változat: idegen típusszó idegen szóval, helynév egymagában (12-04)
+
+A nap harmadik névegyezéses téves címzettje a tulaj lapján a „Palermo Kert Vendégház” (Dabas) volt, `aliceroompalermo@gmail.com` címmel: valószínűleg egy szicíliai „Alice Room” címe. **Szabály (koordinátor, `NAMED_MAILBOX_RULE` 4):**
+- **(a)** A lead országa nyelvén kívüli típusszó nem igazol, ha a cím mellette a leadhez nem tartozó szót is visel (`foreignTypeWithStranger`).
+  - Idegen típusszó: room, rooms, casa, és HU-leadnél az apartments is. Nem idegen, amit a lead saját országának lexikona felsorol, és ami a lead nevében szerepel.
+  - Nem számít idegen szónak a lead nevének bármely szava, a település, és az ismert helynevek.
+- **(b)** Ismert helynév egymagában nem különleges névszó (`isPlaceWord`); mellé kell egy második egyező szó vagy forrás. A helynevek a lexikon `mailboxPlaceWords` kulcsában vannak: külföldi városok, országok és régiók, valamint a sosto.
+- A régi névegyezéses bizonyítékot a futtató újraítéli. A bizonyíték nélküli megnézéseket nem nézi újra, mert a 4. változat csak szigorít (`NAMED_MAILBOX_LOOSENED` 3).
+
+Mérve az élesen tárolt 588 named_mailbox bizonyítékon (csak olvasva):
+- Első változat: a (b) a teljes településlistával (HU, HR) 8 újabbat vont volna vissza. Ezek többsége a tulaj saját, vezetéknevet viselő címe volt (`mnkbulic@`, `gerendascsur@`, `szekelyfogado@`, `residencebiocic@`), ezért a (b) csak a lexikon listáját használja.
+- A hazai régiószavak (balaton, tisza, istra …) kimaradtak, mert az `m16balaton@` a tulajé.
+- A végleges szabály 2 bizonyítékot von vissza: `aliceroompalermo@` (a lapról lekerül) és `rivieravizisport@` a „Riviera Apartmanok”-nál (Abádszalók, egy vízisport-cég címe; a sorban álló sorát a kontakt-tartás tartja). Hamis találat a kézi átnézés szerint: 0.

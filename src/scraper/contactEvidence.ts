@@ -106,7 +106,14 @@ function namesForeign(text: string | null | undefined, foreign: string): boolean
  *     4 letters or more, not a bare given name (lexicon `givenNames` + `chainKontaktGivenNames`).
  * A lead held by an older version (raw.contactEvidenceTried.rule) is looked at again by the runner as well.
  */
-export const NAMED_MAILBOX_RULE = 3;
+export const NAMED_MAILBOX_RULE = 4;
+/**
+ * 4 = (coordinator 2026-12-04, „Palermo Kert Vendégház” ← aliceroompalermo@) another language's lodging-type word
+ * beside a stranger's word never proves (foreignTypeWithStranger), and a known place's name (isPlaceWord) is no
+ * distinctive word on its own. Rule 4 only tightens: a lead looked at without evidence is looked at again only for
+ * the last LOOSENING (NAMED_MAILBOX_LOOSENED), its stored evidence for every version.
+ */
+export const NAMED_MAILBOX_LOOSENED = 3;
 
 let givenCache: Set<string> | null = null;
 /** Given names, every country's (a bare first name in a mailbox is anyone's: ljubica@, laurabanyasz95@). */
@@ -635,6 +642,74 @@ export function townNotLodgingMailbox(email: string, lead: { readonly name: stri
   return namesTheTown(e.replace(/@.*/, ""), lead.city) && !mailboxNamesLodging(e, lead);
 }
 
+// ── Name-match tightening (coordinator 2026-12-04, the day's third wrong recipient on the owner's page:
+//    „Palermo Kert Vendégház”, Dabas ← aliceroompalermo@gmail.com — a Sicilian „Alice Room”'s; before it
+//    sosto@ and tavasbarlang@). ─────────────────────────────────────────────────────────────────────────
+
+/** English lodging-type words, every country's foreign ones unless its own lexicon lists them („villa” is everyone's). */
+const EN_TYPE_WORDS = ["room", "rooms", "house", "home", "homes", "apartment", "apartments", "casa", "suite", "suites", "studio", "studios", "guesthouse", "cottage", "bnb", "lodge"];
+
+const ownTypeCache = new Map<string, Set<string>>();
+/** The lodging-type words of the lead's own country (typeWords, portalTypeWords, lodgingMailboxWords). */
+function ownTypeWords(country: string | null | undefined): Set<string> {
+  const cc = (country ?? "").trim().toUpperCase();
+  const hit = ownTypeCache.get(cc);
+  if (hit) return hit;
+  const s = new Set<string>(["villa"]);
+  for (const k of ["typeWords", "portalTypeWords", "lodgingMailboxWords"]) for (const w of lexList(cc, k)) s.add(placeKey(w));
+  ownTypeCache.set(cc, s);
+  return s;
+}
+
+let allTypeCache: string[] | null = null;
+function anyTypeWords(): string[] {
+  if (allTypeCache) return allTypeCache;
+  const s = new Set<string>(EN_TYPE_WORDS);
+  for (const l of allCountryLexicons()) for (const k of ["typeWords", "portalTypeWords", "lodgingMailboxWords"]) for (const w of lexList(l.iso2, k)) s.add(placeKey(w));
+  allTypeCache = [...s].filter((w) => w.length >= 3).sort((a, b) => b.length - a.length);
+  return allTypeCache;
+}
+
+let placeWordCache: Set<string> | null = null;
+/**
+ * A known place's name — a city / country / region of the lexicons' `mailboxPlaceWords` (palermo, roma, wien,
+ * sosto, istra …). Such a word is anyone's at that place.
+ */
+export function isPlaceWord(w: string): boolean {
+  const k = placeKey(w);
+  if (!placeWordCache) {
+    placeWordCache = new Set<string>();
+    for (const l of allCountryLexicons()) for (const x of lexList(l.iso2, "mailboxPlaceWords")) placeWordCache.add(placeKey(x));
+  }
+  // Only the lexicons' list: a settlement of the gazetteer is too often a surname (measured on prod 12-04, 588
+  // name-bearing mailboxes: bulic, gerendas, szekely, biocic — the owners' own — would have been lost).
+  return placeWordCache.has(k);
+}
+
+/**
+ * (a) A lodging-type word of ANOTHER language than the lead's country speaks (room, rooms, casa, apartments on a
+ * Hungarian lead — not one its own lexicon lists, not one of its name) together with a word that is not the lead's
+ * (aliceroompalermo@ — „alice”) names another lodging: the foreign type word, or null.
+ */
+export function foreignTypeWithStranger(email: string, lead: { readonly name: string; readonly city?: string | null; readonly country?: string | null }): string | null {
+  const e = normEmail(email);
+  const t = placeKey(e.slice(0, e.indexOf("@"))).replace(/[0-9]+/g, "|");
+  const nameWords = foldWord(lead.name).split(/[^a-z0-9]+/).map(placeKey).filter((w) => w.length >= 3);
+  const own = ownTypeWords(lead.country);
+  const foreign = anyTypeWords().find(
+    (w) => w.length >= 4 && !own.has(w) && t.includes(w) && !nameWords.some((n) => n.includes(w) || w.includes(n)),
+  );
+  if (!foreign) return null;
+  // What is left once the lead's own words, every lodging-type word, its town and known places are taken out.
+  let rest = t;
+  const cityKey = lead.city ? placeKey(lead.city) : "";
+  for (const w of [...nameWords, ...anyTypeWords(), ...(cityKey ? [cityKey] : [])].sort((a, b) => b.length - a.length)) {
+    if (w.length >= 3) rest = rest.split(w).join("|");
+  }
+  const leftover = rest.split("|").filter((x) => x.length >= 3 && !isPlaceWord(x));
+  return leftover.length ? foreign : null;
+}
+
 /**
  * ④ The address itself carries the lodging's name, on a mailbox nobody else owns that name on — a free
  * provider's (gmail, freemail, citromail, t-online, net.hr …) or a domain that itself names the lodging
@@ -665,10 +740,13 @@ export function namedMailboxEvidence(lead: EvidenceLead, at: string): ContactEvi
   // one beside the lead's town.
   const t = placeKey(text);
   const given = givenNameSet();
+  // (b) A known place's name (palermo, roma, sosto …) is no distinctive word on its own: anyone there may carry it.
   const distinct = distinctiveNameWords(lead.name, lead.city).filter(
-    (w) => !given.has(w) && (t.includes(w) || (w.length >= 6 && w.endsWith("i") && t.includes(w.slice(0, -1)))),
+    (w) => !given.has(w) && !isPlaceWord(w) && (t.includes(w) || (w.length >= 6 && w.endsWith("i") && t.includes(w.slice(0, -1)))),
   );
   if (!distinct.length && n < 2 && !(n >= 1 && namesTheTown(text, lead.city))) return null;
+  // (a) another language's lodging-type word beside a stranger's word: another lodging's mailbox.
+  if (foreignTypeWithStranger(e, lead)) return null;
   if (foreignMailboxReason(e, { name: lead.name, city: lead.city ?? null, country: lead.country ?? null, lat: lead.lat ?? null, lng: lead.lng ?? null, website: lead.website ?? null })) return null;
   return { email: e, kind: "named_mailbox", at, rule: NAMED_MAILBOX_RULE };
 }

@@ -43,6 +43,8 @@ import {
   isStreetName,
   namesTheLodging,
   NAMED_MAILBOX_RULE,
+  foreignTypeWithStranger,
+  isPlaceWord,
   hasContactEvidence,
   storedEvidence,
   ownWebsite,
@@ -396,6 +398,23 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   if (await findContactEvidence(lsh, pages({ "https://littleseahouse.com/": "Little Sea House Tkon apartments contact@yourmail.com" }), null, now)) fails.push("a saját honlapon maradt sablon-cím bizonyíték lett");
   if (!contradictionHold(lsh.email, lsh, { email: lsh.email, kind: "own_site", contraRule: CONTRA_RULE })) fails.push("a kapu átengedi a sablon-címet own_site bizonyítékkal");
   if (contactHoldDecision({ status: "queued", note: "x", name: lsh.name, city: "Tkon", country: "HR", email: lsh.email, evidence: { email: lsh.email, kind: "own_site" }, triedEmail: null })?.to !== "held") fails.push("a sorban álló sablon-című sor nincs tartva");
+}
+
+// 4k. Name-match rule 4 (coordinator 2026-12-04: „Palermo Kert Vendégház”, Dabas ← aliceroompalermo@gmail.com).
+{
+  const palermo = { name: "Palermo Kert Vendégház", city: "Dabas", country: "HU", email: "aliceroompalermo@gmail.com" };
+  if (namedMailboxEvidence(palermo, now.toISOString())) fails.push("az idegen típusszavas, idegen szót viselő cím névegyezésből igazolt (aliceroompalermo@)");
+  if (!foreignTypeWithStranger("aliceroompalermo@gmail.com", palermo)) fails.push("(a) nem ismeri fel: room + alice");
+  if (namedMailboxEvidence({ ...palermo, email: "palermo@gmail.com" }, now.toISOString())) fails.push("(b) egy helynév egymagában igazol (palermo@)");
+  if (!namedMailboxEvidence({ ...palermo, email: "palermokertvendeghaz@gmail.com" }, now.toISOString())) fails.push("a teljes nevet viselő cím nem igazolt");
+  // The owners' own, measured on prod: a surname that is also a village, a Croatian lead's „rooms”, the lead's own type word.
+  for (const [email, lead] of [
+    ["szekelyfogado@gmail.com", { name: "Székely Vendégház Csaroda", city: "Csaroda", country: "HU" }],
+    ["residencebiocic@gmail.com", { name: "Apartments Biočić", city: "Korčula", country: "HR" }],
+    ["m16balaton@gmail.com", { name: "M16 - Balaton apartman", city: "Siófok", country: "HU" }],
+    ["roomsmarija@gmail.com", { name: "Rooms Marija", city: "Split", country: "HR" }],
+    ["sunnyhouse.kovacs@gmail.com", { name: "Sunny House Kovács", city: "Siófok", country: "HU" }],
+  ] as const) if (foreignTypeWithStranger(email, lead) || isPlaceWord(email.split("@")[0]!)) fails.push(`a tulaj saját címét a 4. szabály elveti: ${email}`);
 }
 
 // 4b. Not looked at = not held.
