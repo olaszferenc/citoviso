@@ -13,14 +13,31 @@
 // Order: the e-mail-less TARTVA rows with a finished plan first, then no_site, then outdated; newest first.
 // A lead is searched once; an engine error (not a block) is retried the next day.
 //
+// SECOND PHASE — EVIDENCE (coordinator 2026-12-04, ADR-0539): an owner-approval-waiting lead whose address had its
+// web search (contact-evidence-run, Brave) and is still unproven gets ONE query of the engine: the address itself in
+// quotes; the hit pages go through findContactEvidence, the same gate. Same process, same browser, same gap, the
+// SAME daily counter (raw.contactEvidenceSearchTried markers count beside raw.contactSearchTried) and the same stop
+// on a block. Its share of the cap is CONTACT_SEARCH_EVIDENCE_CAP_<ENGINE> (Google 30, the trial); what it does not
+// use is the supply phase's. Its own marker, so that a handed-back lead is still the supply phase's to search.
+//
 // Usage: npx tsx scripts/contact-search-run.mts [--dry] [--limit N] [--secs S]
 //   --dry   searches (from the box it runs on!) and judges, writes nothing.
 import { sql } from "kysely";
 import { config } from "../src/config.js";
 import { lexList, lexString } from "../src/countryLexicon.js";
-import { NO_EMAIL_HOLD_NOTE, LEAD_HAS_EMAIL_SQL } from "../src/outreach/mockQaReview.js";
+import { CHAIN_WAIT_NOTES, NO_EMAIL_HOLD_NOTE, LEAD_HAS_EMAIL_SQL } from "../src/outreach/mockQaReview.js";
 import { isTestLeadName } from "../src/outreach/ownerTestPhone.js";
-import { emailsOnPage, evidenceLeadFromRaw, httpFetcher, normEmail } from "../src/scraper/contactEvidence.js";
+import {
+  emailsOnPage,
+  evidenceLeadFromRaw,
+  findContactEvidence,
+  httpFetcher,
+  normEmail,
+  placeholderMailbox,
+  publicDomainOf,
+  type Searcher,
+} from "../src/scraper/contactEvidence.js";
+import { CONTACT_HOLD_PREFIX } from "../src/outreach/contactHold.js";
 import { directorySitesOf, discoverContact, type DiscoverCandidate } from "../src/scraper/contactDiscover.js";
 import {
   CONTACT_SEARCH_ENGINES,
@@ -78,19 +95,61 @@ async function main(): Promise<void> {
     await db.destroy();
     return;
   }
-  // Today's use per engine (Europe/Budapest day), and whether it was blocked today.
+  // Today's use per engine (Europe/Budapest day), both phases' markers, and whether it was blocked today.
   const used = (
-    await sql<{ engine: string; n: number; blocked: boolean }>`select raw->'contactSearchTried'->>'engine' as engine, count(*)::int as n,
-          bool_or(coalesce((raw->'contactSearchTried'->>'blocked')::boolean, false)) as blocked
-        from lead where (raw->'contactSearchTried'->>'at')::timestamptz >= (date_trunc('day', now() at time zone 'Europe/Budapest') at time zone 'Europe/Budapest')
+    await sql<{ engine: string; n: number; ev: number; blocked: boolean }>`select engine, count(*)::int as n, count(*) filter (where phase = 'evidence')::int as ev,
+          bool_or(blocked) as blocked
+        from (select raw->'contactSearchTried'->>'engine' as engine, 'supply' as phase,
+                     coalesce((raw->'contactSearchTried'->>'blocked')::boolean, false) as blocked
+                from lead where (raw->'contactSearchTried'->>'at')::timestamptz >= (date_trunc('day', now() at time zone 'Europe/Budapest') at time zone 'Europe/Budapest')
+              union all
+              select raw->'contactEvidenceSearchTried'->>'engine', 'evidence',
+                     coalesce((raw->'contactEvidenceSearchTried'->>'blocked')::boolean, false)
+                from lead where (raw->'contactEvidenceSearchTried'->>'at')::timestamptz >= (date_trunc('day', now() at time zone 'Europe/Budapest') at time zone 'Europe/Budapest')
+                  and raw->'contactEvidenceSearchTried'->>'engine' is not null) x
         group by 1`.execute(db)
   ).rows;
   const left = new Map<ContactSearchEngine, number>();
+  const evLeft = new Map<ContactSearchEngine, number>();
   for (const e of CONTACT_SEARCH_ENGINES) {
     const u = used.find((r) => r.engine === e);
     left.set(e, budgetLeft(config.contactSearchCaps[e] ?? 0, u?.n ?? 0, !!u?.blocked));
+    evLeft.set(e, Math.min(left.get(e)!, budgetLeft(config.contactSearchEvidenceCaps[e] ?? 0, u?.ev ?? 0, !!u?.blocked)));
   }
-  console.log(`[contact-search] mai keret: ${CONTACT_SEARCH_ENGINES.map((e) => `${e} ${left.get(e)}/${config.contactSearchCaps[e] ?? 0}`).join(", ")}`);
+  // Phase 2's leads: approval-waiting (or approved and queued / held for the contact), address searched on the
+  // open web and still unproven, not yet searched as itself on an engine. A public body's or a template address
+  // gets no search (contactEvidence.ts).
+  const evRows = (
+    await sql<Row>`select distinct on (l.id) l.id, l.name, l.lat, l.lng, c.iso2, l.raw
+        from outreach_dispatch d
+        join lead l on l.id = d.lead_id
+        join mock_artifact a on a.id = d.artifact_id
+        join country c on (c.iso2 = upper(btrim(l.raw->>'country')) or c.aliases ? upper(btrim(l.raw->>'country')))
+       where c.iso2 in (${sql.join(isos)})
+         and a.status = 'approved'
+         and ((d.status = 'held' and d.note in (${sql.join(CHAIN_WAIT_NOTES)})) or d.status = 'queued'
+              or (d.status = 'held' and d.note like ${`${CONTACT_HOLD_PREFIX}%`}))
+         and coalesce(btrim(l.raw->>'email'), '') <> ''
+         and coalesce(l.raw->'contactEvidence'->>'email', '') <> lower(btrim(l.raw->>'email'))
+         and l.raw->'contactEvidenceTried'->>'email' = lower(btrim(l.raw->>'email'))
+         and coalesce((l.raw->'contactEvidenceTried'->>'searched')::boolean, false)
+         and coalesce(l.raw->'contactEvidenceSearchTried'->>'email', '') <> lower(btrim(l.raw->>'email'))
+       order by l.id`.execute(db)
+  ).rows.filter((r) => !isTestLeadName(r.name) && !publicDomainOf(r.raw.email as string) && !placeholderMailbox(r.raw.email as string));
+  const evByEngine = new Map<ContactSearchEngine, Row[]>();
+  for (const r of evRows) {
+    const e = engineOf(r.iso2);
+    if (!e || (evLeft.get(e) ?? 0) <= 0) continue;
+    const list = evByEngine.get(e) ?? [];
+    if (list.length < Math.min(evLeft.get(e)!, LIMIT)) list.push(r);
+    evByEngine.set(e, list);
+  }
+  // The supply phase keeps the rest of the day's cap.
+  for (const [e, list] of evByEngine) left.set(e, Math.max(0, (left.get(e) ?? 0) - list.length));
+  console.log(
+    `[contact-search] mai keret: ${CONTACT_SEARCH_ENGINES.map((e) => `${e} ${left.get(e)}/${config.contactSearchCaps[e] ?? 0}`).join(", ")}` +
+      ` · bizonyíték-szakasz: ${[...evByEngine].map(([e, l]) => `${e} ${l.length}`).join(", ") || "0"}`,
+  );
   let rows = (
     await sql<Row>`select l.id, l.name, l.lat, l.lng, c.iso2, l.raw from lead l
         join country c on (c.iso2 = upper(btrim(l.raw->>'country')) or c.aliases ? upper(btrim(l.raw->>'country')))
@@ -115,7 +174,7 @@ async function main(): Promise<void> {
     byEngine.set(e, list);
   }
   rows = [...byEngine.values()].flat();
-  if (!rows.length) {
+  if (!rows.length && ![...evByEngine.values()].some((l) => l.length)) {
     console.log("[contact-search] nincs keresendő lead (vagy a mai keret elfogyott / blokk)");
     await db.destroy();
     return;
@@ -133,10 +192,14 @@ async function main(): Promise<void> {
   const fetchPage = httpFetcher();
   const until = Date.now() + SECS * 1000;
   const stat = { searched: 0, blocked: 0, errors: 0, proven: 0, written: 0, shared: 0 };
+  const evStat = { searched: 0, proven: 0 };
+  const blockedNow = new Set<ContactSearchEngine>();
 
   // One worker per engine: its queries are serialized with the engine's gap; engines run side by side.
+  const engines = new Set<ContactSearchEngine>([...byEngine.keys(), ...evByEngine.keys()]);
   await Promise.all(
-    [...byEngine].map(async ([engine, list]) => {
+    [...engines].map(async (engine) => {
+      const list = byEngine.get(engine) ?? [];
       for (const row of list) {
         if (Date.now() >= until) break;
         const lead = evidenceLeadFromRaw(row.name, row.lat, row.lng, row.raw);
@@ -149,6 +212,7 @@ async function main(): Promise<void> {
           stat.blocked++;
           console.log(`⛔ ${engine} BLOKKOL (${out.why}) a(z) ${row.id.slice(0, 8)} leadnél — ma nem keresek vele többet`);
           if (!dry) await sql`update lead set raw = jsonb_set(raw, '{contactSearchTried}', ${JSON.stringify({ at, engine, blocked: true, why: out.why })}::jsonb) where id = ${row.id}`.execute(db);
+          blockedNow.add(engine);
           break;
         }
         if (out.kind === "error") {
@@ -198,9 +262,58 @@ async function main(): Promise<void> {
         }
         await sleep(ENGINE_GAP_MS[engine] * (1 + Math.random()));
       }
+      // Phase 2: the evidence queries, after the supply's, on the same tab and gap; never after a block.
+      for (const row of evByEngine.get(engine) ?? []) {
+        if (Date.now() >= until || blockedNow.has(engine)) break;
+        const lead = evidenceLeadFromRaw(row.name, row.lat, row.lng, row.raw);
+        const email = normEmail(lead.email);
+        const hl = row.iso2.toLowerCase();
+        const at = new Date().toISOString();
+        let out: Awaited<ReturnType<typeof searchContacts>> | null = null;
+        const search: Searcher = async (q) => {
+          out = await searchContacts(engine, q, { hl, gl: row.iso2, locale: `${hl}-${row.iso2}`, consentTexts: lexList(row.iso2, "chainConsentRejectText") });
+          return out.kind === "ok" ? out.blocks.flatMap((b) => (b.link ? [{ link: b.link, title: "", snippet: b.text }] : [])) : [];
+        };
+        const ev = await findContactEvidence(lead, fetchPage, search, new Date()).catch((e: Error) => (console.error(`hiba ${row.id.slice(0, 8)}: ${e.message}`), null));
+        const res = out as Awaited<ReturnType<typeof searchContacts>> | null;
+        if (res) evStat.searched++;
+        if (res?.kind === "blocked") {
+          stat.blocked++;
+          blockedNow.add(engine);
+          console.log(`⛔ ${engine} BLOKKOL (${res.why}) a bizonyíték-szakaszban (${row.id.slice(0, 8)}) — ma nem keresek vele többet`);
+        }
+        if (ev) evStat.proven++;
+        console.log(`${ev ? "✅ igazolt" : "· nincs bizonyíték"} [bizonyíték ${engine}] ${row.id.slice(0, 8)} ${lead.name} (${lead.city ?? "-"}) ${email}${ev ? ` — ${ev.kind} ${ev.url ?? ""}` : ""}`);
+        // The marker counts toward the day's cap only when a query ran (engine set).
+        const marker = {
+          at,
+          email,
+          engine: res ? engine : null,
+          ...(res?.kind === "blocked" ? { blocked: true, why: res.why } : {}),
+          ...(res?.kind === "error" ? { error: res.why } : {}),
+          ...(ev ? { proven: true } : {}),
+        };
+        if (!dry) {
+          await db.transaction().execute(async (trx) => {
+            await sql`update lead set raw = jsonb_set(raw, '{contactEvidenceSearchTried}', ${JSON.stringify(marker)}::jsonb) where id = ${row.id}`.execute(trx);
+            if (!ev) return;
+            // Only while the address is still the one judged.
+            const u = await sql`update lead set raw = jsonb_set(raw, '{contactEvidence}', ${JSON.stringify(ev)}::jsonb)
+                  where id = ${row.id} and lower(btrim(raw->>'email')) = ${email}`.execute(trx);
+            if (!Number(u.numAffectedRows ?? 0)) return;
+            await trx
+              .insertInto("lead_provenance")
+              .values({ lead_id: row.id, field: "contact_evidence", value: `${ev.email} — ${ev.kind}`, source: "contact_evidence", matched_entity: JSON.stringify({ url: ev.url ?? null, kind: ev.kind, engine }), confidence: null })
+              .execute();
+          });
+        }
+        if (res?.kind === "blocked") break;
+        if (res) await sleep(ENGINE_GAP_MS[engine] * (1 + Math.random()));
+      }
     }),
   );
   await closeContactSearch();
+  console.log(`[contact-search] bizonyíték-szakasz: ${evStat.searched} keresés, ${evStat.proven} igazolt cím${dry ? " (dry: írás nélkül)" : ""}`);
   console.log(
     `[contact-search] ${stat.searched} keresés (${stat.blocked} blokk, ${stat.errors} hiba), ${stat.proven} igazolt cím (${stat.shared} közös, nem írva), ${dry ? "dry: írás nélkül" : `${stat.written} beírva`}`,
   );

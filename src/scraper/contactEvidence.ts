@@ -399,6 +399,11 @@ export function storedEvidence(lead: EvidenceLead, now: Date): ContactEvidence |
     // A public-body address: only a sighting on a page that is not a public body's own site (publicDomainOf).
     if (pub && c.source !== "places" && (!c.sourceUrl || onPublicSite(c.sourceUrl))) continue;
     if (c.source === "places") return { email: e, kind: "maps", at };
+    // The lodging's own Facebook page (coordinator 2026-12-04; the supply writes it with the page it matched to the
+    // lead): its „About” tab showing the address ties it to the lodging like its own site does.
+    if (c.source === "facebook" && c.sourceUrl && /(^|\.)facebook\.com$/.test(hostOf(c.sourceUrl))) {
+      return { email: e, kind: "own_site", url: c.sourceUrl, at };
+    }
     // A ledger sighting on the "own site" counts by itself only for an address carrying the lodging's
     // name: the stored website can be a stranger's (chevrolet@molnar.hu was ledgered own_site for
     // „Molnár panzió”); any other is re-read by the runner (findContactEvidence ①).

@@ -328,6 +328,16 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   if (storedEvidence(tamas, now)) fails.push("az aggregátor-oldalon látott cím tárolt bizonyíték lett");
 }
 
+// 4g2. The lodging's own Facebook page, as the supply writes it (source „facebook” + the matched page): source-tied.
+{
+  const fbLead = (src: string, url: string) =>
+    ({ name: "Rozmaring Vendégház", city: "Tokaj", country: "HU", lat: null, lng: null, email: "kissanna77@gmail.com", website: null,
+      contacts: [{ kind: "email", value: "kissanna77@gmail.com", source: src, sourceUrl: url, accepted: true }] }) as unknown as EvidenceLead;
+  const fb = storedEvidence(fbLead("facebook", "https://www.facebook.com/rozmaringtokaj/about"), now);
+  if (fb?.kind !== "own_site") fails.push("a szállás FB-oldaláról (Névjegy) jött cím nem forráshoz kötött bizonyíték");
+  if (storedEvidence(fbLead("facebook", "https://www.booking.com/hotel/hu/rozmaring.html"), now)) fails.push("a „facebook” forrású, de nem FB-oldalas sor is bizonyíték");
+}
+
 // 4h. An owner-approved row (queued, a resend too) with an unproven or contradicting address is held with the
 //     reason; once the lead's address is proven it goes back to the queue with its own earlier note (coordinator
 //     2026-12-03: the owner's Mehet is for the lead; prod: „Margitka Faház” ← meggyesipanzio@, a resend row).

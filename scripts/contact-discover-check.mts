@@ -240,6 +240,12 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
     [{ email: "napfeny.kiado@gmail.com", seenIn: "search:google", url: "https://katalogus.example/egerszalok" }],
   );
   ok(!r2.chosen, `9 egy találati oldalon álló másik szállás címe nem igazolódik (kapott: ${r2.chosen?.email})`);
+  // 9b the evidence phase (coordinator 2026-12-04): same counter, same block stop, its own share of the cap.
+  ok(/raw->'contactEvidenceSearchTried'->>'at'/.test(run) && /union all/.test(run), "9b a napi számláló a bizonyíték-szakasz kereséseit is számolja");
+  ok(/if \(Date\.now\(\) >= until \|\| blockedNow\.has\(engine\)\) break;/.test(run), "9b blokk után a bizonyíték-szakasz sem keres");
+  ok(/findContactEvidence\(lead, fetchPage, search,/.test(run) && /contactEvidenceSearchTried/.test(run), "9b a bizonyíték-szakasz a kontakt-kapun ítél, saját jelölővel");
+  ok(/left\.set\(e, Math\.max\(0, \(left\.get\(e\) \?\? 0\) - list\.length\)\)/.test(run), "9b a bizonyíték-szakasz része levonódik az utánpótlás keretéből");
+  ok((config.contactSearchEvidenceCaps.google ?? 0) <= (config.contactSearchCaps.google ?? 0), "9b a bizonyíték-keret a napi plafonon belül van");
   const unit = readFileSync(new URL("../deploy/systemd/citoviso-contact-search.service", import.meta.url), "utf8");
   ok(/ExecStart=.*scripts\/contact-search-run\.mts/.test(unit), "9 az egység futtatja a keresőt");
 }

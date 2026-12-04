@@ -491,6 +491,13 @@ export const config = {
     google: Number(env("CONTACT_SEARCH_CAP_GOOGLE", "150")),
     yandex: Number(env("CONTACT_SEARCH_CAP_YANDEX", "40")),
   } as Record<string, number>,
+  /** Of each engine's daily cap, the queries kept for the SECOND phase (contact-search-run.mts): an approval-waiting
+   *  lead's unproven address searched as itself ("<address>"), the evidence gate judging the hits (coordinator
+   *  2026-12-04: Google 30 for the trial, 50 if ≥15 % proves). Not used by the phase → the supply phase's. */
+  contactSearchEvidenceCaps: {
+    google: Number(env("CONTACT_SEARCH_EVIDENCE_CAP_GOOGLE", "30")),
+    yandex: Number(env("CONTACT_SEARCH_EVIDENCE_CAP_YANDEX", "0")),
+  } as Record<string, number>,
   /** Persistent browser profile of the e-mail search (Google answers /sorry/ to a fresh profile sooner). */
   contactSearchProfileDir: env("CONTACT_SEARCH_PROFILE_DIR", `${env("HOME", "/tmp")}/.cache/citoviso-contact-search`),
   braveApiKeys: [

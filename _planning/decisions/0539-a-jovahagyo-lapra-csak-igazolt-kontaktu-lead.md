@@ -194,3 +194,13 @@ Mérve az élesen tárolt 588 named_mailbox bizonyítékon (csak olvasva):
 - Első változat: a (b) a teljes településlistával (HU, HR) 8 újabbat vont volna vissza. Ezek többsége a tulaj saját, vezetéknevet viselő címe volt (`mnkbulic@`, `gerendascsur@`, `szekelyfogado@`, `residencebiocic@`), ezért a (b) csak a lexikon listáját használja.
 - A hazai régiószavak (balaton, tisza, istra …) kimaradtak, mert az `m16balaton@` a tulajé.
 - A végleges szabály 2 bizonyítékot von vissza: `aliceroompalermo@` (a lapról lekerül) és `rivieravizisport@` a „Riviera Apartmanok”-nál (Abádszalók, egy vízisport-cég címe; a sorban álló sorát a kontakt-tartás tartja). Hamis találat a kézi átnézés szerint: 0.
+
+### Második kereső a bizonyítékhoz, közös napi keretből; FB-oldal mint forrás (12-04)
+
+Élesen mérve (12-04 05:xx, csak olvasva): a tulaj lapjára váró, nem igazolt 267 lead közül 236 a Brave-keresését már megkapta, 232 visszament az utánpótlásnak. A több Brave-keresés tehát nem segít. **Döntés (koordinátor):**
+- **Bizonyíték-szakasz** a `contact-search-run.mts`-ben (az éles IP-s Google/Yandex, ADR-0545), a második lépésben.
+  - Ugyanaz a folyamat, böngésző, gap és napi számláló (a `raw.contactEvidenceSearchTried` jelölő a `contactSearchTried` mellett számít), és ugyanaz a blokk-stop.
+  - A lekérdezés maga a cím idézőjelben, a találati oldalakat a `findContactEvidence` ítéli meg.
+  - Keret: `CONTACT_SEARCH_EVIDENCE_CAP_GOOGLE` 30, ez a próba. Ha a hozam legalább 15%, napi 50 lesz. Amit a bizonyíték-szakasz nem használ fel, az az utánpótlásé.
+  - Saját jelölőt kap, hogy a visszaküldött leadet az utánpótlás továbbra is kereshesse. Hivatali-domainű és sablon-címre nem keres.
+- **FB-oldal:** az utánpótlás által `{ source: "facebook", sourceUrl: <facebook.com/…> }` alakban írt, elfogadott ledger-sor a szállás saját oldalaként (`own_site`) igazol. A ledger-írást az utánpótlás a konzol adat-végpontján köti be. A 267-ből ma 31-nek van FB-URL-je.
