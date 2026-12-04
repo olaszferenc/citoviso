@@ -3925,9 +3925,6 @@ async function handle(
         country: form.get("country") ?? undefined,
         city: form.get("city") ?? undefined,
         ownerIntro: form.get("ownerIntro") ?? undefined,
-        ...(form.get("emailSource") && form.get("emailSourceUrl")
-          ? { emailSighting: { source: form.get("emailSource")!.trim(), sourceUrl: form.get("emailSourceUrl")!.trim() } }
-          : {}),
       },
       new Date(),
     );

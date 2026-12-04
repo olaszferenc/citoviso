@@ -27,9 +27,6 @@
  *     SEMMI nem íródik (a többi mező sem); üres lista mindkettőt törli; az űrlap soronként mutatja;
  *   ⑥ kurátori e-mail (curatorEmail.ts): az újragyűjtés nem írja felül / nem törli / nem tölti
  *     újra a kurátor címét, a soha nem szerkesztett hiányt viszont pótolhatja; az OSM „a;b” bontva.
- *   ⑧ forrásos e-mail (ADR-0539): az űrlap emailSource/emailSourceUrl párja (facebook: csak facebook.com-oldal;
- *     own_site) elfogadott ledger-sorként íródik a forrás oldalával; a cím korábbi, más forrású sora ezt veszi
- *     át (az első észlelés dátuma marad); más forrás (pl. places) űrlapból nem írható.
  *   ⑦ „Követett link készítése” (tulaj 2026-10-04: „igen töltse elő”, 4.: „Nem autofill ha van több
  *     email”): egycímes leadnél a címzett-mező az elsődleges címmel indul, többcímesnél és cím
  *     nélkül ÜRES — a renderelt lead-lapon mérve.
@@ -43,7 +40,7 @@
 process.env.CIT_SHOT = "1";
 
 const { db, pool } = await import("../src/db/client.js");
-const { saveLeadEdits, emailSightingProblem } = await import("../src/console/data.js");
+const { saveLeadEdits } = await import("../src/console/data.js");
 const { loadLead } = await import("../src/generator/persist.js");
 const { checkLeadContact } = await import("../src/console/leadContactRules.js");
 const { leadPage } = await import("../src/console/views.js");
@@ -162,28 +159,6 @@ try {
   const raw6 = (await read()).raw as Record<string, unknown>;
   ok(r6.ok === true && raw6.email === undefined && raw6.otherEmails === undefined, "üres lista mindkét mezőt törli", JSON.stringify(raw6));
   ok(typeof raw6.emailCuratedAt === "string" && curatorOwnsEmail(raw6), "a kiürítés kurátori döntésként bélyegzett (az újragyűjtés nem tölti vissza)", JSON.stringify(raw6));
-
-  // ⑧ source-tied sighting (ADR-0539): the colleague chain's address read on the lodging's Facebook page
-  // reaches the evidence gate as a ledgered facebook sighting with its page, not as a bare form edit.
-  console.log("⑧ forrásos e-mail — a mentés a ledgerbe a forrás oldalával írja");
-  const fb = "https://www.facebook.com/orteszt.vendeghaz";
-  await pool.query(
-    `update lead set raw = jsonb_set(raw, '{contacts}', $2::jsonb) where id = $1`,
-    [lead.id, JSON.stringify([{ kind: "email", value: "orteszt@gmail.com", source: "web_snippet", accepted: false, rejectedReason: "x", firstSeen: "2026-11-01" }])],
-  );
-  const r8 = await saveLeadEdits(lead.id, { emails: ["orteszt@gmail.com"], emailSighting: { source: "facebook", sourceUrl: fb } }, new Date());
-  const c8 = ((await read()).raw as { contacts?: Record<string, unknown>[] }).contacts ?? [];
-  const row8 = c8.find((c) => c.value === "orteszt@gmail.com");
-  ok(r8.ok === true && c8.length === 1, "egy ledger-sor a címre (nem kettő)", JSON.stringify(c8));
-  ok(row8?.source === "facebook" && row8?.sourceUrl === fb && row8?.accepted === true, "a korábbi webes, elutasított sor a Facebook-oldalt viseli, elfogadva", JSON.stringify(row8));
-  ok(row8?.firstSeen === "2026-11-01", "az első észlelés dátuma marad", String(row8?.firstSeen));
-  const r9 = await saveLeadEdits(lead.id, { emails: ["masik@gmail.com"], emailSighting: { source: "facebook", sourceUrl: "https://example.com/fb" } }, new Date());
-  const c9 = ((await read()).raw as { contacts?: Record<string, unknown>[] }).contacts ?? [];
-  ok(r9.ok === true && !c9.some((c) => c.value === "masik@gmail.com"), "nem facebook.com oldal „facebook” forrásként: nincs ledger-sor", JSON.stringify(c9));
-  const r10 = await saveLeadEdits(lead.id, { emails: ["harmadik@gmail.com"], emailSighting: { source: "places", sourceUrl: fb } }, new Date());
-  const c10 = ((await read()).raw as { contacts?: Record<string, unknown>[] }).contacts ?? [];
-  ok(r10.ok === true && !c10.some((c) => c.value === "harmadik@gmail.com"), "űrlapból nem írható „places” (Maps) forrás", JSON.stringify(c10));
-  ok(emailSightingProblem({ source: "own_site", sourceUrl: "https://orteszt.hu/kapcsolat" }) === null, "own_site forrás saját webcímmel átmegy", "");
 
   // Ⓝ rename (Hotel Fortuna, 2026-10-26): the console rename wrote only the name COLUMN, the
   // generator read raw.name → a regenerated mock carried the old SEO name.
