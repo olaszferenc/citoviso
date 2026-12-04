@@ -166,6 +166,8 @@ function LIBRARY_RE_OK(cs: string): boolean {
       && cs.indexOf("if (stale && !(town") > cs.indexOf("const noPicture ="));
   check("⑤ út nélküli kimerült sor nem foglal helyet: nem számít a korlátba, megnézési bélyeget kap, a legrégebben nézett jön előbb",
     /if \(acted >= limit/.test(cs) && /'\{retryLookedAt\}'/.test(cs) && /a\.exhausted \? a\.looked\.localeCompare\(b\.looked\)/.test(cs) && !/work\.slice\(0, limit\)/.test(cs));
+  check("⑤ a kimerült soroknak körönként EXHAUSTED_SHARE hely jár (a friss bukások nem töltik ki mind a 20-at)",
+    /const waitingCap = work\.some\(\(w\) => w\.exhausted\) \? Math\.max\(1, limit - EXHAUSTED_SHARE\) : limit;/.test(cs) && /if \(!w\.exhausted && actedWaiting >= waitingCap\) continue;/.test(cs) && /export const EXHAUSTED_SHARE = [1-9];/.test(cs));
 }
 // ⑭ no e-mail → no chain (owner 2026-11-20; coordinator 11-27)
 {

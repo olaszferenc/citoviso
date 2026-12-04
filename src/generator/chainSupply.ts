@@ -718,6 +718,9 @@ async function hold(dispatchId: string, reason: string): Promise<string> {
   return `tartva: ${reason.slice(0, 120)}`;
 }
 
+/** Places of retryFailedQueue's limit kept for the exhausted rows each firing (the waiting rows take the rest). */
+export const EXHAUSTED_SHARE = 5;
+
 /** ⑤ The timer's step: every waiting row's plan whose current verdict is a fail — a half-done offer first. */
 export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ tried: number; held: number }> {
   const started = Date.now();
@@ -757,8 +760,13 @@ export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ 
   let tried = 0;
   let held = 0;
   let acted = 0;
+  let actedWaiting = 0;
+  // EXHAUSTED_SHARE places a firing are kept for the exhausted rows while any is in the work (12-04, measured after
+  // 1003dddb: the waiting rows' fresh fails filled all 20 places in every firing, 0 of 1317 exhausted rows were looked at)
+  const waitingCap = work.some((w) => w.exhausted) ? Math.max(1, limit - EXHAUSTED_SHARE) : limit;
   for (const w of work) {
     if (acted >= limit || Date.now() - started > budgetMs || !boxHasRoom()) break;
+    if (!w.exhausted && actedWaiting >= waitingCap) continue;
     try {
       const what = await retryFailedPlan(w.dispatchId, w.planId, { exhausted: w.exhausted });
       if (what === "tartva: nincs új út") {
@@ -768,6 +776,7 @@ export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ 
         continue;
       }
       acted++;
+      if (!w.exhausted) actedWaiting++;
       if (what.startsWith("tartva")) held++;
       else tried++;
       console.log(`  ⟲ ${w.planId.slice(0, 8)} ${what}`); // i18n-exempt: operator log
