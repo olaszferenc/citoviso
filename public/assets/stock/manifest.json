@@ -1183,7 +1183,8 @@
       "lat": 46.958,
       "lon": 17.89,
       "region": "HU-balaton",
-      "town": "Balatonfüred"
+      "town": "Balatonfüred",
+      "heroBarren": "a tulaj levette: más település felismerhető képe (2026-12-04)"
     },
     {
       "file": "landscape-plain/landscape-plain-1095831.jpg",
@@ -1245,7 +1246,8 @@
       "bytes": 204972,
       "lat": 46.1838,
       "lon": 20.5252,
-      "region": "HU-also-tisza"
+      "region": "HU-also-tisza",
+      "heroBarren": "a tulaj megtiltotta a további használatát (2026-12-04)"
     },
     {
       "file": "landscape-plain/landscape-plain-ca7952320ff.jpg",

@@ -270,6 +270,10 @@ const OWNER_REFUSED: Record<string, string> = {
   "landscape-balaton/landscape-balaton-cd550b7896f.jpg": "a tulaj levette: ismétlődő, régióhoz nem illő tájkép (2026-12-03)",
   // 12-04 (owner via the coordinator, 8 offers off the page): the picture smears in the depth motion
   "landscape-balaton/landscape-balaton-15227988.jpg": "a tulaj levette: a mélységi mozgásban elmosódik (2026-12-04)",
+  // 12-04 (owner via the coordinator, 10:42 and 12:41): the Tagore promenade of Balatonfüred taken off every page; the plain
+  // waterside with reeds banned outright („megtiltom ennek a képnek a további használatát”)
+  "landscape-balaton/landscape-balaton-c5e0cc3da71.jpg": "a tulaj levette: más település felismerhető képe (2026-12-04)",
+  "landscape-plain/landscape-plain-c296e98e10f.jpg": "a tulaj megtiltotta a további használatát (2026-12-04)",
 };
 
 /** The place key of a manifest entry: its Commons title or its Pexels id. */
