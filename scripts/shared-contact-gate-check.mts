@@ -26,6 +26,8 @@
 //      refusing after the ruling; the mobile path calls the gate with the phone
 //   ⑫ ONE OWNER, ONE OUTREACH (coordinator 2026-11-29): an e-mail shared by a small group
 //      lets exactly ONE member through without a ruling — the keeper the approval page offers
+//   ⑬ the same on a shared PHONE (coordinator 2026-12-04): one member goes (going → owner's Mehet → queue order), the
+//      page holds the same twins, a refused lodging on the number holds the whole group
 //
 // Usage: npx tsx scripts/shared-contact-gate-check.mts
 
@@ -33,7 +35,7 @@ import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { sql } from "kysely";
 import { db } from "../src/db/client.js";
-import { pickTwinKeeper, sharedContactBlocks, twinStates } from "../src/outreach/sharedContactGate.js";
+import { phoneHoldsFor, pickTwinKeeper, sharedContactBlocks, twinStates } from "../src/outreach/sharedContactGate.js";
 import { sendOutreachMail } from "../src/outreach/sendBatch.js";
 import { ELEK_EMAIL } from "../src/elek/park.js";
 
@@ -181,6 +183,46 @@ try {
       /sharedContactBlocks\(leadId, "phone", to,/.test(smsSrc),
     "⑪ a mobil-út a normalizált számmal hívja a kaput",
   );
+
+  // ⑬ ONE OWNER, ONE OUTREACH on a shared PHONE (coordinator 12-04): a small group on one number lets exactly ONE member
+  // through without a ruling (the old rule held every member — 14 owner-approved rows on 12-04, none ever sent); the
+  // approval page holds the same twins; a refused lodging on the number holds the whole group (elutasító soha többé).
+  {
+    const n = `+36 20 5${tag.replace(/\D/g, "1").padEnd(6, "1").slice(0, 6)}`;
+    const e = await mkLead(`_sc E ${tag}`, { phone: n, city: "Egyfalu" });
+    const f = await mkLead(`_sc F ${tag}`, { phone: n, city: "Kétfalu" });
+    const re = await sharedContactBlocks(e, "phone", n);
+    const rf = await sharedContactBlocks(f, "phone", n);
+    ok((re === null) !== (rf === null), "⑬ közös telefonszám, ítélet nélkül: pontosan EGY megy át", `${re} | ${rf}`);
+    const held = re === null ? rf : re;
+    ok(Boolean(held?.startsWith("TARTVA iker: ez a telefonszám")), "⑬ a másik TARTVA iker, és megnevezi, ki kapja", String(held));
+    const keeper = pickTwinKeeper(await twinStates([e, f]));
+    ok((keeper === e ? re : rf) === null, "⑬ az megy át, akit a pickTwinKeeper választ");
+    const page = await phoneHoldsFor([{ leadId: e, name: `_sc E ${tag}` }, { leadId: f, name: `_sc F ${tag}` }]);
+    ok(page.size === 1 && page.has(keeper === e ? f : e), "⑬ a jóváhagyó lap ugyanazt az ikret veszi le, a kiválasztottat kínálja", JSON.stringify([...page]));
+    // a human ruling „unrelated” (two owners on one number): nobody goes, on the page neither
+    await rule(e, f, "unrelated");
+    const ru = [await sharedContactBlocks(e, "phone", n), await sharedContactBlocks(f, "phone", n)];
+    ok(ru.every((r) => Boolean(r?.includes("egy másik szálláshoz is tartozik"))), "⑬ „független” ítélet a csoportban → egyikük sem megy", ru.join(" | "));
+    ok((await phoneHoldsFor([{ leadId: e, name: `_sc E ${tag}` }, { leadId: f, name: `_sc F ${tag}` }])).size === 2, "⑬ „független” ítélet → a lap egyiket sem kínálja");
+    await db.deleteFrom("lead_link").where("lead_a", "in", [e, f]).execute();
+    // the owner's Mehet decides among members not yet going
+    const st = new Map([[e, { going: false, order: "a" }], [f, { going: false, order: "b", approved: true }]]);
+    ok(pickTwinKeeper(st) === f, "⑬ ha senki nincs úton, a tulaj Mehet-jét kapott tag megy");
+    ok(pickTwinKeeper(new Map([[e, { going: true, order: "z" }], [f, { going: false, order: "a", approved: true }]])) === e, "⑬ az úton lévő tag megelőzi a Mehet-est");
+    // a refused lodging on the number (an unsubscribed prospect): the whole group stands, on the page too
+    const g = await mkLead(`_sc G ${tag}`, { phone: n, city: "Hárfalu" });
+    await db.insertInto("prospect").values({ lead_id: g, token: `sc-${tag}-g`, contact_email: `sc-${tag}-g@example.invalid`, unsubscribed_at: new Date() } as never).execute();
+    const re2 = await sharedContactBlocks(e, "phone", n);
+    const rf2 = await sharedContactBlocks(f, "phone", n);
+    ok(Boolean(re2?.includes("elutasító")) && Boolean(rf2?.includes("elutasító")), "⑬ elutasító a számon → a csoport MINDEN tagja áll", `${re2} | ${rf2}`);
+    const page2 = await phoneHoldsFor([{ leadId: e, name: `_sc E ${tag}` }, { leadId: f, name: `_sc F ${tag}` }]);
+    ok(page2.size === 2, "⑬ elutasító a számon → a lap egyik tagot sem kínálja", JSON.stringify([...page2]));
+    const q = readFileSync("src/console/approvalQueue.ts", "utf8");
+    ok(/await phoneHoldsFor\(/.test(q) && /!phoneHolds\.has\(r\.lead_id\)/.test(q), "⑬ bekötés: a jóváhagyó lap szűr a telefonos tartásra");
+    const disp = readFileSync("scripts/outreach-dispatch.mts", "utf8");
+    ok(/releaseSharedPhoneHolds\(\)/.test(disp), "⑬ bekötés: a kiküldő karbantartása újraítéli a közös számon tartott sorokat");
+  }
 } finally {
   if (ids.leads.length) {
     await db.deleteFrom("prospect").where("lead_id", "in", ids.leads).execute();

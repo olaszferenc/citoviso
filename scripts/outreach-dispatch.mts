@@ -146,6 +146,12 @@ async function main(): Promise<void> {
         const ah = await releaseAttachHolds();
         if (ah.released) console.log(`második terv újracsatolható, vissza a sorba: ${JSON.stringify(ah)}`);
       }
+      // ADR-XXXX (coordinator 12-04): a row held on its shared phone is judged again under the „csoportból egy” rule.
+      {
+        const { releaseSharedPhoneHolds } = await import("../src/outreach/autoDispatch.js");
+        const sp = await releaseSharedPhoneHolds();
+        if (sp.released || sp.requeued) console.log(`közös telefonszám újraítélve: ${JSON.stringify(sp)}`);
+      }
       // ADR-0562 (coordinator 12-04): an owner-approved plan held on a photo-rule VERSION refusal goes back on the queue.
       {
         const { releaseOwnerApprovedPhotoHolds } = await import("../src/outreach/autoDispatch.js");

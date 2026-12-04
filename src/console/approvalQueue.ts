@@ -36,7 +36,7 @@ import type { FixLetterCounts, FixLetterView } from "../outreach/fixLetter.js";
 import { cachedRenderGate, stockOkFor } from "../outreach/mockRenderGate.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL } from "../outreach/mockPhotoGate.js";
 import { GALLERY_LATE_SQL, GALLERY_SETTLED_SQL, galleryFillTarget } from "../outreach/galleryGate.js";
-import { emailHoldsFor } from "../outreach/sharedContactGate.js";
+import { emailHoldsFor, phoneHoldsFor } from "../outreach/sharedContactGate.js";
 import { fixNotMeasuredWhy } from "../outreach/fixMark.js";
 import { isTestLeadName } from "../outreach/ownerTestPhone.js";
 import { contactUnproven, contradictionHold } from "../scraper/contactEvidence.js";
@@ -171,6 +171,10 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
     })),
   );
   if (mailHolds.size) rows.rows.splice(0, rows.rows.length, ...rows.rows.filter((r) => !mailHolds.has(r.lead_id)));
+  // Coordinator 12-04 („ne kérjünk Mehet-et olyanra, ami úgysem megy”): a lead the send would hold on its shared PHONE — a
+  // twin of the group's one outreach, an agency's number, a refused lodging on the number — is not offered either.
+  const phoneHolds = await phoneHoldsFor(rows.rows.map((r) => ({ leadId: r.lead_id, name: r.name })));
+  if (phoneHolds.size) rows.rows.splice(0, rows.rows.length, ...rows.rows.filter((r) => !phoneHolds.has(r.lead_id)));
   // Coordinator 2026-12-02 („Kocsér” → jegyzo@kocser.hu): a lead whose name is only a town's, or whose city lies
   // far from its own pin, is no lodging match — not offered (lodgingMatch.ts; the sender holds it the same way).
   rows.rows.splice(

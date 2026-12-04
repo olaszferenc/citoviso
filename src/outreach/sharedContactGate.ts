@@ -242,6 +242,8 @@ export interface TwinState {
   readonly going: boolean;
   /** Its earliest (non-cancelled) dispatch queue time, then its id — "9999|id" when it has none. */
   readonly order: string;
+  /** The owner said Mehet to one of its plans (inputs.ownerApproval) — preferred when none is going (coordinator 12-04). */
+  readonly approved?: boolean;
 }
 
 const byOrder = (st: ReadonlyMap<string, TwinState>) => (a: string, b: string): number =>
@@ -258,6 +260,9 @@ export function pickTwinKeeper(states: ReadonlyMap<string, TwinState>, candidate
   const going = ids.filter((id) => states.get(id)?.going).sort(byOrder(states));
   if (going.length) return going[0];
   const pool = candidates?.length ? [...candidates] : ids;
+  // Coordinator 12-04: of the members not yet going, one the owner already said Mehet to goes first.
+  const approved = pool.filter((id) => states.get(id)?.approved).sort(byOrder(states));
+  if (approved.length) return approved[0];
   return pool.sort(byOrder(states))[0];
 }
 
@@ -304,10 +309,12 @@ export async function twinStates(
                   or exists (select 1 from prospect p where p.lead_id = l.id and (p.sent_at is not null or p.email_sent_at is not null)))`.as("going"),
       sql<string | null>`(select to_char(min(d.queued_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US') from outreach_dispatch d
                           where d.lead_id = l.id and d.status <> 'cancelled')`.as("first_q"),
+      sql<boolean>`exists (select 1 from outreach_dispatch d join mock_artifact a on a.id = d.artifact_id
+                   where d.lead_id = l.id and d.status <> 'cancelled' and a.inputs ? 'ownerApproval')`.as("approved"),
     ])
     .where(sql<boolean>`l.id::text in (${sql.join([...ids])})`)
     .execute();
-  for (const r of rows) out.set(r.id, { going: r.going === true, order: `${r.first_q ?? "9999"}|${r.id}` });
+  for (const r of rows) out.set(r.id, { going: r.going === true, order: `${r.first_q ?? "9999"}|${r.id}`, approved: r.approved === true });
   return out;
 }
 
@@ -350,10 +357,18 @@ export async function sharedContactBlocks(
     if (contra) return `${contra}.`;
   }
 
+  const what = kind === "email" ? "e-mail-cím" : "telefonszám";
+  // ELUTASÍTÓ SOHA TÖBBÉ (owner 10-26; coordinator 12-04): a lodging on this contact refused or was ruled „ne keressük” —
+  // nobody on the shared contact gets a letter, whatever the group rule would pick.
+  const refused = await refusedHoldersOf(leadId, kind, value);
+  if (refused.length) {
+    const on = kind === "email" ? "ezen az e-mail-címen" : "ezen a telefonszámon";
+    return `TARTVA: ${on} (${value}) egy elutasító szállás is szerepel (${refused[0].name}) — a közös elérhetőségre senki nem kap levelet.`;
+  }
+
   const others = await foreignHoldersOf(leadId, kind, value);
   if (!others.length) return null;
 
-  const what = kind === "email" ? "e-mail-cím" : "telefonszám";
   if (others.length + 1 >= INTERMEDIARY_MIN) {
     return (
       `ez a ${what} (${value}) további ${others.length} szálláson is szerepel — közvetítő vagy iroda címe, ` +
@@ -374,15 +389,145 @@ export async function sharedContactBlocks(
       `azt ${k ? (k.city ? `${k.name} (${k.city})` : k.name) : "egy másik szállás"} kapja.`
     );
   }
-  const names = others
-    .slice(0, 3)
-    .map((o) => (o.city ? `${o.name} (${o.city})` : o.name))
-    .join(", ");
+  // ONE OWNER, ONE OUTREACH on a shared PHONE too (coordinator 12-04, „csoportból egy”): a small group on one number gets
+  // exactly one letter — the member already going, else one the owner said Mehet to, else the first by queue order; the
+  // rest are twins. 12-04: 14 owner-approved rows stood on a shared number with no member ever sent (a deadlock).
+  // A human ruled a member a DIFFERENT owner (`unrelated`): the number is at least one stranger's — nobody goes on it.
+  const unrelated = await db
+    .selectFrom("lead_link")
+    .select(["lead_a", "lead_b"])
+    .where("verdict", "=", "unrelated")
+    .where((eb) => eb.or([eb("lead_a", "=", leadId), eb("lead_b", "=", leadId)]))
+    .execute();
+  const strangers = new Set(unrelated.map((l) => (l.lead_a === leadId ? l.lead_b : l.lead_a)));
+  // A [TESZT] lead on the number (the house's own test identity) or a [TESZT] lead asking: no group rule — the owner's
+  // test number never makes a real lead the group's one outreach, and a test lead is exempt only by its own allowlist.
+  const selfName = (await db.selectFrom("lead").select("name").where("id", "=", leadId).executeTakeFirst())?.name ?? "";
+  if (isTestLeadName(selfName) || others.some((o) => isTestLeadName(o.name)) || others.some((o) => strangers.has(o.id))) {
+    const names = others.slice(0, 3).map((o) => (o.city ? `${o.name} (${o.city})` : o.name)).join(", ");
+    return (
+      `ez a ${what} (${value}) egy másik szálláshoz is tartozik: ${names}${others.length > 3 ? " …" : ""} — ` +
+      `lehet, hogy a szomszédé, és akkor a mock a konkurenshez menne. Ha azonos a tulaj, jelöld így a Duplikátumok lapon; ` +
+      `ha nem, javítsd a lead elérhetőségét.`
+    );
+  }
+  const st = await twinStates([leadId, ...others.map((o) => o.id)]);
+  const keeper = pickTwinKeeper(st);
+  if (keeper === leadId) return null;
+  const k = others.find((o) => o.id === keeper);
   return (
-    `ez a ${what} (${value}) egy másik szálláshoz is tartozik: ${names}${others.length > 3 ? " …" : ""} — ` +
-    `lehet, hogy a szomszédé, és akkor a mock a konkurenshez menne. Ha azonos a tulaj, jelöld így a Duplikátumok lapon; ` +
-    `ha nem, javítsd a lead elérhetőségét.`
+    `TARTVA iker: ez a telefonszám (${value}) egy gazda több szállásáé — egy megkeresés megy, ` +
+    `azt ${k ? (k.city ? `${k.name} (${k.city})` : k.name) : "egy másik szállás"} kapja.`
   );
+}
+
+/** A lead that refused (an unsubscribed prospect) or was ruled „ne keressük” (contact_block_at) — any lifecycle. */
+const REFUSED_LEAD_SQL = sql<boolean>`(lead.contact_block_at is not null
+  or exists (select 1 from prospect rp where rp.lead_id = lead.id and rp.unsubscribed_at is not null))`;
+
+/** Other leads on this contact that refused or were ruled „ne keressük” (ELUTASÍTÓ SOHA TÖBBÉ). */
+export async function refusedHoldersOf(
+  leadId: string,
+  kind: ContactKind,
+  value: string,
+  q: Pick<typeof db, "selectFrom"> = db,
+): Promise<{ id: string; name: string }[]> {
+  const own =
+    kind === "phone"
+      ? await q.selectFrom("lead").select(sql<string | null>`raw->>'country'`.as("country")).where("id", "=", leadId).executeTakeFirst()
+      : undefined;
+  const target = keyOf(kind, value, own ? rulesOfRaw({ country: own.country }) : null);
+  if (!target) return [];
+  const rows = await q.selectFrom("lead").select(["id", "name", "raw"]).where("id", "!=", leadId).where(REFUSED_LEAD_SQL).execute();
+  const out: { id: string; name: string }[] = [];
+  for (const r of rows) {
+    const raw = (typeof r.raw === "string" ? JSON.parse(r.raw) : r.raw) as QualifiedLead;
+    if (contactKeysOf(raw, kind).has(target)) out.push({ id: r.id, name: r.name });
+  }
+  return out;
+}
+
+/**
+ * The approval page's view of the PHONE gate (coordinator 12-04: „ne kérjünk Mehet-et olyanra, ami úgysem megy”): for each
+ * asked lead, the reason the send would hold it on its own phone, or nothing — the same rules as sharedContactBlocks: a
+ * refused lodging on the number holds the whole group; INTERMEDIARY_MIN or more lodgings → an agency's number; a smaller
+ * group → one member (pickTwinKeeper over the page's offer), the rest twins. A same_owner / duplicate ruling releases
+ * the pair. One read of the stock instead of a whole-table scan per lead.
+ */
+export async function phoneHoldsFor(
+  leads: readonly { readonly leadId: string; readonly name?: string | null }[],
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const askedIds = leads.filter((l) => !isTestLeadName(l.name ?? "")).map((l) => l.leadId);
+  if (!askedIds.length) return out;
+  const stock = await db
+    .selectFrom("lead")
+    .select([
+      "id",
+      "name",
+      sql<string | null>`raw->>'city'`.as("city"),
+      sql<QualifiedLead>`jsonb_build_object('phone', raw->'phone', 'contacts', raw->'contacts', 'country', raw->'country')`.as("raw"),
+      sql<boolean>`lifecycle_status not in (${sql.join([...INACTIVE])})`.as("active"),
+      sql<boolean>`${REFUSED_LEAD_SQL}`.as("refused"),
+    ])
+    .where((eb) => eb.or([eb("lifecycle_status", "not in", [...INACTIVE]), REFUSED_LEAD_SQL]))
+    .where(sql<boolean>`(raw->>'phone' is not null or jsonb_typeof(raw->'contacts') = 'array')`)
+    .execute();
+  const byKey = new Map<string, { id: string; name: string; city: string | null; active: boolean; refused: boolean }[]>();
+  const ownKey = new Map<string, string>();
+  const asked = new Set(askedIds);
+  for (const r of stock) {
+    const raw = (typeof r.raw === "string" ? JSON.parse(r.raw) : r.raw) as QualifiedLead;
+    for (const k of contactKeysOf(raw, "phone")) {
+      (byKey.get(k) ?? byKey.set(k, []).get(k)!).push({ id: r.id, name: r.name, city: r.city, active: r.active === true, refused: r.refused === true });
+    }
+    // The send reads the lead's OWN phone (autoDispatch.sharedPhoneHold) — the page asks the same number.
+    if (asked.has(r.id) && typeof raw.phone === "string" && raw.phone.trim()) {
+      const k = keyOf("phone", raw.phone, rulesOfRaw(raw));
+      if (k) ownKey.set(r.id, k);
+    }
+  }
+  const groups = [...ownKey.entries()].filter(([, k]) => (byKey.get(k)?.length ?? 0) > 1);
+  if (!groups.length) return out;
+  const memberIds = [...new Set(groups.flatMap(([, k]) => byKey.get(k)!.map((m) => m.id)))];
+  const links = await db
+    .selectFrom("lead_link")
+    .select(["lead_a", "lead_b"])
+    .select("verdict")
+    .where("verdict", "in", ["same_owner", "duplicate", "unrelated"])
+    .where((eb) => eb.or([eb("lead_a", "in", memberIds), eb("lead_b", "in", memberIds)]))
+    .execute();
+  const released = new Set(links.filter((l) => l.verdict !== "unrelated").map((l) => `${l.lead_a}|${l.lead_b}`));
+  const ruledApart = new Set(links.filter((l) => l.verdict === "unrelated").map((l) => `${l.lead_a}|${l.lead_b}`));
+  const isApart = (a: string, b: string) => ruledApart.has(`${a}|${b}`) || ruledApart.has(`${b}|${a}`);
+  const isReleased = (a: string, b: string) => released.has(`${a}|${b}`) || released.has(`${b}|${a}`);
+  const states = await twinStates(memberIds);
+  for (const [id, k] of groups) {
+    const members = byKey.get(k)!.filter((m) => m.id !== id && !isReleased(id, m.id));
+    const refused = members.find((m) => m.refused);
+    if (refused) {
+      out.set(id, `TARTVA: ezen a telefonszámon egy elutasító szállás is szerepel (${refused.name}) — a közös elérhetőségre senki nem kap levelet.`);
+      continue;
+    }
+    const others = members.filter((m) => m.active);
+    if (!others.length) continue;
+    if (others.length + 1 >= INTERMEDIARY_MIN) {
+      out.set(id, `ez a telefonszám további ${others.length} szálláson is szerepel — közvetítő vagy iroda száma`);
+      continue;
+    }
+    if (others.some((o) => isApart(id, o.id) || isTestLeadName(o.name))) {
+      out.set(id, "ez a telefonszám egy másik szálláshoz is tartozik (független tulaj vagy teszt-szám) — egyikük sem kap levelet");
+      continue;
+    }
+    const group = new Map([id, ...others.map((o) => o.id)].map((m) => [m, states.get(m) ?? { going: false, order: `9999|${m}` }]));
+    const onPage = [...group.keys()].filter((m) => asked.has(m));
+    const keeper = pickTwinKeeper(group, onPage);
+    if (keeper !== id) {
+      const kk = others.find((o) => o.id === keeper);
+      out.set(id, `TARTVA iker: ez a telefonszám egy gazda több szállásáé — egy megkeresés megy, azt ${kk ? (kk.city ? `${kk.name} (${kk.city})` : kk.name) : "egy másik szállás"} kapja.`);
+    }
+  }
+  return out;
 }
 
 /**
