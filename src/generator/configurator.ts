@@ -58,6 +58,8 @@ import { packForClientAsync } from "../i18n/packs.js";
 import { PHONE_NORM_JS } from "../text/phone.js";
 import { config } from "../config.js";
 import { injectRuntime } from "./runtime.js";
+import { partnerProofSentences } from "../outreach/experimentCopy.js";
+import { cachedPartnerProof } from "../outreach/searchProof.js";
 import { renewalQuoteForLead, type RenewalQuote } from "../payment/renewalQuote.js";
 import { EU_VAT_COUNTRIES } from "../billing/taxId.js";
 import { jsonForScript } from "../text/jsonForScript.js";
@@ -143,6 +145,12 @@ export interface ConfiguratorManifest {
    * instead of inventing a name (§B.17).
    */
   readonly product: { readonly name: string };
+  /**
+   * ADR-XXXX: the partners' measured Google rank promise + the dated AI sentence, already translated
+   * (experimentCopy.partnerProofSentences — an untranslated sentence is left out). The offer block
+   * („a Citoviso ajánlata”) prints it under its head line; absent / "" = nothing printed.
+   */
+  readonly proof?: string;
   /** ADR-0036: buyer-language pack for the client runtime's tr() — Hungarian → empty map. */
   readonly i18n: Record<string, string>;
   /** Pricing (HUF). annualFreeMonths: annual prepay = 12 − free months. */
@@ -492,6 +500,16 @@ export interface BillingPrefill {
 /** Build the module manifest the client renders: present (anchored) vs sample.
  *  Async: refreshes the operator-set pricing snapshot so the prospect always sees
  *  the current prices (the owner may have just edited them on /pricing). */
+/** ADR-XXXX: the offer's partner-proof text for the manifest; a failed read prints nothing. */
+async function offerProof(lang: string | undefined): Promise<{ proof?: string }> {
+  try {
+    const text = partnerProofSentences(lang ?? "hu", await cachedPartnerProof());
+    return text ? { proof: text } : {};
+  } catch {
+    return {};
+  }
+}
+
 export async function buildManifest(
   html: string,
   artifactId: string,
@@ -557,6 +575,7 @@ export async function buildManifest(
      * different "this is your place" in one purchase flow.
      */
     product: { name: leadName },
+    ...(await offerProof(opts.lang)),
     // §A single-source: the checkbox label IS the stamped wording (guard finding —
     // the recorded acceptance must equal what the prospect actually saw).
     photoRightsText: lp.t(PHOTO_RIGHTS_DECLARATION_V1),

@@ -4,7 +4,7 @@ title: Forgalom — hányan nézték meg az oldalát, és hányan kerestek meg
 audience: tenant
 category: my-site
 anchors: admin.traffic
-updated: 2026-10-14
+updated: 2026-12-04
 ---
 
 A **„Forgalom”** fülön egy kérdésre kap választ: **megérte-e?** Nem táblázatokat mutatunk,
@@ -27,6 +27,11 @@ keresték meg Önt.
 - **Google-ből érkezett** — a megnyitások hány százaléka jött a Google keresőjéből
   (bármelyik Google-címről: google.hu, google.com és a többi).
 - **Telefonon nézte** — a megnyitások hány százaléka történt mobilon vagy táblagépen.
+- **Google: »szállásnév település«** — hányadik helyen jelenik meg az oldala, ha valaki a Google-ben pontosan
+  a szállása nevére és a településre keres. Hetente egyszer gépileg megnézzük; a hirdetések nem számítanak bele,
+  csak a valódi találatok. Zárójelben a múlt heti hely áll, így látja, javult-e. Ha azt írja, „nincs az első 10
+  találatban”, az nem hiba: az új oldalakat a Google-nek idő kell előrébb sorolni. Önnek ezzel nincs teendője.
+  Ez a sor csak akkor jelenik meg, ha már volt mérés, és az időszak-gombok nem változtatják meg.
   (Jellemzően a többség — ezért is fontos, hogy az oldala telefonon is jól nézzen ki.)
 
 ## „Minden 20. látogatóból lesz megkeresés"
@@ -55,6 +60,9 @@ Ha az oldala nemrég indult, ezt az üzenetet látja. Ez **nem hiba**: egyszerű
 nyitotta meg senki. Amint az első vendég megérkezik, a számok maguktól megjelennek.
 
 Szándékosan nem mutatunk nullákkal teli táblázatot — az semmit nem mondana.
+
+A Google-helyezés sora ilyenkor is megjelenhet, ha már megmértük — ez független attól, hogy járt-e már
+vendég az oldalán.
 
 ## Miért nem egyezik más mérőprogramok számaival?
 

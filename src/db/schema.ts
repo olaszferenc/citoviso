@@ -2042,6 +2042,30 @@ export interface SiteGuestContactTable {
   created_at: ColumnType<Date, Date | string | undefined, Date | string>;
 }
 
+/** 0178 (ADR-XXXX): one SUCCESSFUL weekly Google rank measurement of a live paying site for
+ *  „{name} {town}” — the organic rank of the own site (sponsored results are not a place), who stands
+ *  ahead, the Search Console average position beside it, and what the fix rule did.
+ *  Writer: scripts/rank-check-tick.mts; rules: src/visibility/rankCheck.ts. */
+export interface SiteRankCheckTable {
+  id: Generated<string>;
+  site_id: string;
+  query: string;
+  engine: "google";
+  /** 1-based organic rank of the own site in the first 10, null = not in them. */
+  own_rank: number | null;
+  first_big: ColumnType<{ portal: string; rank: number } | null, string | null, string | null>;
+  /** The organic hosts in order (www. off), at most 10. */
+  top: ColumnType<string[], string | undefined, string>;
+  gsc_position: number | null;
+  /** SECONDARY measurement: the name written together + town („dunavibehouse dömsöd”) — stored for information
+   *  only; the promise and the fix rule read query / own_rank alone. Null = not measured (one-word name, or no page). */
+  alt_query: string | null;
+  alt_own_rank: number | null;
+  /** The fix rule's actions after this measurement (rankCheck.ts FixAction). */
+  actions: ColumnType<string[], string | undefined, string>;
+  checked_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
 /** 0175: Search Console search analytics per site · day · query. Writer: src/visibility/searchConsoleQueries.ts. */
 export interface SearchConsoleQueryTable {
   site_id: string;
@@ -2786,6 +2810,7 @@ export interface Database {
   search_console_target: SearchConsoleTargetTable;
   search_console_event: SearchConsoleEventTable;
   search_console_query: SearchConsoleQueryTable;
+  site_rank_check: SiteRankCheckTable;
   site_guest_contact: SiteGuestContactTable;
   tenant_ai_call: TenantAiCallTable;
   scout_tile: ScoutTileTable;

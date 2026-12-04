@@ -85,8 +85,11 @@ function serialized<T>(task: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/** One Startpage row: the result plus whether it is Startpage's auxiliary (non-ranked) row. */
+type StartpageRow = WebResult & { aux: boolean };
+
 /** One Startpage query in a fresh context. Throws "blocked" on a bot check. */
-async function startpage(query: string, num: number, searchLang: string): Promise<WebResult[]> {
+async function startpage(query: string, num: number, searchLang: string): Promise<StartpageRow[]> {
   const browser = await getBrowser();
   const ctx = await browser.newContext({
     userAgent: UA,
@@ -108,11 +111,14 @@ async function startpage(query: string, num: number, searchLang: string): Promis
       .waitForSelector(".w-gl .result, .no-results, [class*='no-results']", { timeout: 20_000 })
       .then(() => true)
       .catch(() => false);
-    let rows: WebResult[] = [];
+    let rows: StartpageRow[] = [];
     for (let i = 0; i < 3; i++) {
       try {
         rows = await page.evaluate(() =>
           [...document.querySelectorAll(".w-gl .result")].map((r) => ({
+            // ".result.h" = Startpage's own auxiliary row (a /clev re-link of an organic result, measured
+            // 2026-12-04) — not a ranked result; the organic reader skips it (rank-check, ADR-XXXX).
+            aux: r.classList.contains("h"),
             // the title link is sometimes a /clev tracking redirect: take the first real link
             link:
               [...r.querySelectorAll<HTMLAnchorElement>("a.wgl-display-url, a.wgl-site-title, a.result-title")]
@@ -148,6 +154,47 @@ async function startpage(query: string, num: number, searchLang: string): Promis
 }
 
 /**
+ * Why a browser search came back the way it did. `ok` = a results page with rows; `empty` = a genuine
+ * empty results page; `blocked` = a bot check now or the cooldown after one; `error` = timeout/crash;
+ * `disabled` = WEB_SEARCH_BROWSER off. Only `ok` is a measurement — the weekly rank check (ADR-XXXX)
+ * stores nothing for the other four and retries later.
+ */
+export type BrowserSearchStatus = "ok" | "empty" | "blocked" | "error" | "disabled";
+
+/**
+ * The organic results of one query with the reason, for a caller that must tell "not found" from
+ * "could not look". Startpage's auxiliary rows are dropped (they repeat an organic result); the ads
+ * are never in the list (Startpage serves them in their own iframes, measured 2026-12-04).
+ * Never throws.
+ */
+export async function browserSearchOrganic(
+  query: string,
+  num: number,
+  searchLang: string,
+): Promise<{ status: BrowserSearchStatus; results: WebResult[] }> {
+  if (!browserSearchEnabled()) return { status: "disabled", results: [] };
+  if (Date.now() < blockedUntil) return { status: "blocked", results: [] };
+  return serialized(async () => {
+    try {
+      const rows = await startpage(query, 30, searchLang);
+      const results = rows.filter((r) => !r.aux).map(({ aux: _aux, ...r }) => r).slice(0, num);
+      return { status: results.length ? ("ok" as const) : ("empty" as const), results };
+    } catch (e) {
+      const msg = String((e as Error)?.message ?? e);
+      if (msg === "blocked") {
+        blockedUntil = Date.now() + BLOCK_COOLDOWN_MS;
+        console.error(`⛔ BÖNGÉSZŐS KERESÉS: a Startpage bot-ellenőrzést kért → ${BLOCK_COOLDOWN_MS / 60_000} percig szünetel.`);
+        return { status: "blocked" as const, results: [] };
+      }
+      warnOnce(`browser-${msg.slice(0, 40)}`, `⚠️ BÖNGÉSZŐS KERESÉS HIBA: ${msg.slice(0, 200)}`);
+      return { status: "error" as const, results: [] };
+    } finally {
+      scheduleIdleClose();
+    }
+  });
+}
+
+/**
  * Search the open web in the browser. Never throws: a failure is an empty result with
  * a logged reason (the same contract as the Brave path in webSearch.ts).
  */
@@ -156,7 +203,7 @@ export async function browserSearch(query: string, num: number, searchLang: stri
   if (Date.now() < blockedUntil) return [];
   return serialized(async () => {
     try {
-      return await startpage(query, num, searchLang);
+      return (await startpage(query, num, searchLang)).map(({ aux: _aux, ...r }) => r);
     } catch (e) {
       const msg = String((e as Error)?.message ?? e);
       if (msg === "blocked") {

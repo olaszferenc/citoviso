@@ -49,7 +49,8 @@ import { planCountStill } from "./planSet.js";
 import { assignVariants, CONTROL_LETTER, controlOf, recordSendVariants, type LetterVariants } from "./experiment.js";
 import { fixLetterDraft } from "./fixLetterCopy.js";
 import { mailHeroUrl, remoteHeroActive, storeMailHero } from "./emailOpen.js";
-import { searchLetterFor } from "./searchProof.js";
+import { cachedPartnerProof, searchLetterFor } from "./searchProof.js";
+import { onBigPortal } from "../scraper/portalPresence.js";
 import { composePersonalBody, ownerLetter, personalParts, personalSenderName, priceSentence } from "./experimentCopy.js";
 import { senderMissingReason } from "./countrySender.js";
 import type { OwnerLayout } from "../email/outreachEmail.js";
@@ -383,7 +384,10 @@ export async function sendOutreachMail(
       "lead.lng as leadLng",
       sql<string | null>`lead.raw->>'country'`.as("leadCountry"),
       // body_style `kereses` (owner 2026-12-03): the measured Google page of „<name> <town>” (searchProof.ts)
-      sql<Record<string, unknown> | null>`jsonb_build_object('portalSearch', lead.raw->'portalSearch')`.as("leadSearchRaw"),
+      // ADR-XXXX: + the big-portal presence keys (bigPortalPresence) — a portal lead's today letter carries the partner proof.
+      sql<Record<string, unknown> | null>`jsonb_build_object('portalSearch', lead.raw->'portalSearch', 'website', lead.raw->'website',
+        'websiteStatus', lead.raw->'websiteStatus', 'portalProfiles', lead.raw->'portalProfiles', 'listings', lead.raw->'listings',
+        'portalPresence', lead.raw->'portalPresence')`.as("leadSearchRaw"),
       sql<string | null>`(select sd.country from scrape_run sr join scraper_definition sd on sd.id = sr.scraper_definition_id
                            where sr.id = lead.scrape_run_id)`.as("leadAreaCountry"),
     ])
@@ -605,11 +609,13 @@ export async function sendOutreachMail(
   // régi kinézettel”; the old letter must never go out again). Built for every boxed letter — the
   // control included; the plain / personal experiment layouts keep their own builders.
   let owner: { layout: OwnerLayout; fromName: string } | null = null;
+  const portalProof = !opts.fixLetter && onBigPortal(p.leadSearchRaw) ? await cachedPartnerProof().catch(() => null) : null;
   // The letter the variants make: subject, and for `price_line` the price part of the body (the
   // body is RE-COMPOSED from the parts, so the HTML and the gated text stay one, §I).
   const letterOf = (v: LetterVariants): OutreachDraft | null => {
     if (v.bodyStyle === "boxed") {
-      const o = ownerLetter(d.input, d.draft, d.lang, d.market.country, p.leadCity, v.search);
+      // ADR-XXXX: today's letter to a portal lead gets the partner proof after the billboard paragraph.
+      const o = ownerLetter(d.input, d.draft, d.lang, d.market.country, p.leadCity, v.search, v.search ? null : portalProof);
       if (!o) return null;
       owner = { layout: o.layout, fromName: o.fromName };
       const untranslated = [...new Set([...(d.draft.untranslated ?? []), ...o.untranslated])];

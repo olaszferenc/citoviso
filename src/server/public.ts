@@ -2135,6 +2135,12 @@ async function serveAdmin(
     const q = new URL(req.url ?? "/", "http://x").searchParams;
     traffic = await getTrafficReport(session.tenantId, q.get("nap") === "7" ? 7 : 30);
   }
+  // ADR-XXXX: the weekly Google rank line (latest + previous measurement) on the same tab; a failed read = no line.
+  let googleRank: AdminOpts["googleRank"] = null;
+  if (tab === "forgalom" && site?.id) {
+    const { rankLineFor } = await import("../visibility/rankCheckRun.js");
+    googleRank = await rankLineFor(site.id).catch(() => null);
+  }
 
   // ADR-0080 (approved B plan): the Modulok tab carries the subscription card +
   // the applied-changes confirmation. Loaded only on that tab.
@@ -2510,6 +2516,7 @@ async function serveAdmin(
       domain,
       domainView,
       traffic,
+      googleRank,
       documents,
       messages,
       legal,

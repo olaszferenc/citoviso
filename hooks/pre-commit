@@ -1930,6 +1930,15 @@ if [ -f scripts/kereses-letter-check.mts ] && \
   echo "[pre-commit] kereses-letter-check (C portálos levél + portál-jelölés)…"
   npx tsx scripts/kereses-letter-check.mts >"$GATE_LOG" || gate_failed
 fi
+# GOOGLE-HELYEZÉS HETI MÉRÉSE (tulaj 2026-12-04, ADR-XXXX): organikus rang (a hirdetés nem hely), bot-ellenőrzés /
+# üres találat → nincs tárolás, a mért ígéret-mondat két fokozata (mind 1. → „első helyén”, mind 1–3. → „első három”,
+# 4. / 15 napos / 0 ügyfél → kimarad), a javítási szabály, az AI-mondat név nélkül, és a bekötések.
+if [ -f scripts/rank-check-check.mts ] && \
+   changed_files | grep -qE '^src/visibility/rankCheck(Run)?\.ts$|^src/outreach/(experimentCopy|searchProof|sendBatch)\.ts$|^src/engine/seo\.ts$|^src/generator/configurator\.ts$|^assets/runtime/cit-configurator\.js$|^src/scraper/sources/webSearchBrowser\.ts$|^src/server/(adminViews|public)\.ts$|^src/trial/retention\.ts$|^scripts/rank-check-(check|tick)\.mts$'; then
+  echo "[pre-commit] rank-check-check (Google-helyezés: mérés, javítás, mért ígéret)…"
+  npx tsx scripts/rank-check-check.mts --self-test >"$GATE_LOG" || gate_failed
+  npx tsx scripts/rank-check-check.mts >"$GATE_LOG" || gate_failed
+fi
 # SAJÁT-FOTÓ NYOMÁS (tulaj-döntés 2026-10-02, Elek L1 ⑤): a vevő a képekről nyilatkozott
 # (src/legal.ts) — semmilyen felület/levél/KB/kontraktus nem kötheti az élesítést saját fotóhoz,
 # és nem sürgethet cserét („Cserélje sajátra”, „jogtiszta fotói kellenek”). MINDIG fut (szöveg-őr,

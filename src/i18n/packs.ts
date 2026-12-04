@@ -96,6 +96,21 @@ export function collectFallbacks<V>(fn: () => V): { value: V; fallbacks: string[
   }
 }
 
+/**
+ * collectFallbacks WITHOUT reporting to an enclosing measure (ADR-XXXX): for an OPTIONAL sentence the caller
+ * leaves out when it is untranslated — its fallback must not mark the whole letter untranslated.
+ */
+export function probeFallbacks<V>(fn: () => V): { value: V; fallbacks: string[] } {
+  const prev = fallbackSink;
+  const sink = new Set<string>();
+  fallbackSink = sink;
+  try {
+    return { value: fn(), fallbacks: [...sink] };
+  } finally {
+    fallbackSink = prev;
+  }
+}
+
 // ── 3/10 PLURALS (Elek HR: „1 noći”, „2 osoba”) ────────────────────────────────────────────
 // The catalogue key stays ONE Hungarian string („{n} éj” — Hungarian has no plural after a
 // numeral). A language that inflects writes the translation VALUE in plural form:

@@ -47,6 +47,10 @@ const EXCEPTIONS: Readonly<Record<string, string>> = {
   // (tenant/siteCountry.ts → country.ts), and the inbound request reads its pin's country
   // (intake/mockRequest.ts → scraper/enrichGeo.ts). Their Hungarian literals are operator
   // errors and logs (a fatal boot error, a progress line) — none reaches a customer.
+  // ADR-XXXX: the configurator (mock offer) now reads the partner proof from searchProof.ts. Its Hungarian
+  // literals are operator logs and the AI sentence's SOURCE note (AI_PROOF.source) — the letter/offer text
+  // itself is built with T() in experimentCopy.ts (partnerProofSentences).
+  "src/outreach/searchProof.ts": "operátori napló + az AI-mondat forrás-jegyzete — a vevő-szöveg T()-vel az experimentCopy.ts-ben",
   "src/country.ts": "operátori hiba-/naplószöveg (az ország-réteg nem olvasható) — vevőhöz nem jut",
   "src/scraper/enrichGeo.ts": "operátori napló (Nominatim-dúsítás folyamatjelzése) — vevőhöz nem jut",
   // NEMZETKÖZI B: the lead-clock's Hungarian literals are the operator-facing reasons a follow-up

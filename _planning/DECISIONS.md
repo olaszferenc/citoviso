@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-google-helyezes-heti-meres-es-mert-igeret.md) — A Google-helyezés heti mérése, automatikus javítása és a mért ígéret a levélben
 - [ADR-0562](decisions/0562-a-kuldesi-fotoszabaly-verzio-ellenorzese-nem.md) — A küldési fotószabály verzió-ellenőrzése nem vétózza a tulaj Mehet-jét
 - [ADR-0561](decisions/0561-hibas-jeloles-elobb-a-resz-aztan-az-ok-gepi.md) — „Hibás” jelölés: előbb a rész, aztán az ok gépi kóddal; a tulaj által elutasított főkép annál a leadnél többé nem nyit
 - [ADR-0560](decisions/0560-kozvetlen-vendeg-garancia-orszagonkent.md) — Közvetlen-vendég garancia: országonként állítható idő és ingyen hónapok, a mi mérésünk szerint

@@ -7574,7 +7574,10 @@
       '<section class="cit-pend" aria-label="' + esc(tr("Citoviso — ár, kérdések és indítás")) + '">' +
         '<div class="cit-pend__seam">' + esc(tr("A honlap-terv vége")) + "</div>" +
         '<div class="cit-pend__head"><span class="cit-pend__logo">citoviso<i></i></span><p>' +
-        esc(tr("Ez már nem a honlap része — a Citoviso ajánlata.")) + "</p></div>" +
+        esc(tr("Ez már nem a honlap része — a Citoviso ajánlata.")) + "</p>" +
+        // ADR-XXXX: the partners' measured Google rank (+ the dated AI sentence), translated on the server.
+        (CFG.proof ? '<p class="cit-pend__proof">' + esc(CFG.proof) + "</p>" : "") +
+        "</div>" +
         (PLANS
           ? '<div class="cit-pk-pick" id="cit-tervek"><h2>' + esc(tr("Melyik terv legyen?")) + '</h2><p class="cit-pk-sub">' + esc(sub) +
             '</p><div class="cit-pk-endcards"></div></div>'

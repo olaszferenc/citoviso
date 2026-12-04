@@ -35,6 +35,7 @@ import type { InboxItem } from "../booking/requests.js";
 import type { BookingsTabData } from "./bookingViews.js";
 import { domAnchorsOf } from "./modulePreview.js";
 import type { TrafficReport } from "../analytics/trafficReport.js";
+import type { RankLine } from "../visibility/rankCheck.js";
 import type { DomainAdminData, DomainCheckResult } from "../domains/domainAdmin.js";
 import type { WebcimAvailability } from "../domains/availability.js";
 import type { SubscriptionAdminData, SubscriptionSummary } from "../tenant/subscriptionAdmin.js";
@@ -4843,7 +4844,23 @@ function domainStatusB(d: DomainAdminData, lang: string, now: Date = new Date())
  * elmarad, amit nem tudunk igazul kimondani (arány minta nélkül, hoszt-bontás saját
  * domain nélkül) — a hiányzó adat itt KIHAGYÁS, sosem „0".
  */
-function trafficSection(r: TrafficReport, lang: string): string {
+/**
+ * ADR-XXXX: „Google: »Duna Vibe House Dömsöd« → 2. hely (múlt héten 3.)” — the weekly measured ORGANIC rank of
+ * the own site (a sponsored ad is not a place). Not in the first 10 → said so; no measurement yet → no line.
+ */
+function googleRankRow(g: RankLine | null, lang: string): string {
+  if (!g) return "";
+  const place = (n: number | null): string => (n === null ? T(lang, "nincs az első 10 találatban") : T(lang, "{n}. hely", { n: String(n) }));
+  const prev =
+    g.prevRank === undefined ? "" : ` ${g.prevRank === null ? T(lang, "(múlt héten: nem volt az első 10-ben)") : T(lang, "(múlt héten {n}.)", { n: String(g.prevRank) })}`;
+  return (
+    `<div class="adm-trow"><span>${esc(T(lang, "Google: »{query}«", { query: g.query }))}</span>` +
+    `<b>${esc(place(g.rank) + prev)}</b></div>`
+  );
+}
+
+function trafficSection(r: TrafficReport, lang: string, rank: RankLine | null = null): string {
+  const rankRow = googleRankRow(rank, lang);
   const head =
     `<div class="adm-card__head"><span class="adm-ico">${ic("report")}</span>` +
     `<h2>${T(lang, "Forgalom")}</h2>${helpLink("admin.traffic", lang)}</div>`;
@@ -4855,7 +4872,9 @@ function trafficSection(r: TrafficReport, lang: string): string {
       `<div class="adm-card">${head}` +
       `<div class="adm-tempty"><b>${T(lang, "Még nincs mit mutatni")}</b>` +
       `<span>${T(lang, "Az oldala nemrég indult. Amint az első vendég megnyitja, itt megjelennek a számok — és havonta levélben is elküldjük.")}</span>` +
-      `</div></div>`
+      `</div>` +
+      (rankRow ? `<div class="adm-blk"><div class="adm-trows">${rankRow}</div></div>` : "") +
+      `</div>`
     );
   }
 
@@ -4868,7 +4887,8 @@ function trafficSection(r: TrafficReport, lang: string): string {
     row(T(lang, "Megnyitások"), String(r.views)) +
     row(T(lang, "Megkeresés (foglalás, érdeklődés)"), String(r.contacts)) +
     (r.fromGooglePct !== null ? row(T(lang, "Google-ből érkezett"), `${r.fromGooglePct}%`) : "") +
-    (r.mobilePct !== null ? row(T(lang, "Telefonon nézte"), `${r.mobilePct}%`) : "");
+    (r.mobilePct !== null ? row(T(lang, "Telefonon nézte"), `${r.mobilePct}%`) : "") +
+    rankRow;
 
   // A megújításkor ez az egyetlen mondat, ami tényleg érvel — de csak mintával.
   const ratio =
@@ -7258,6 +7278,8 @@ export interface AdminOpts {
   readonly domainView?: DomainViewState;
   /** ADR-0108: a „Forgalom" fül adata (látogatók, megkeresés, forrás-bontás). */
   readonly traffic?: TrafficReport | null;
+  /** ADR-XXXX: the weekly Google rank of the own site for „{name} {town}” (latest + previous). */
+  readonly googleRank?: RankLine | null;
   /** ADR-0084: a „Dokumentumok" fül adata (számlák + elfogadott nyilatkozatok). */
   readonly documents?: DocumentsAdminData | null;
   /** ADR-0110: a „Jogi adatok" panel adata (Fiók fül). */
@@ -7678,7 +7700,7 @@ export function adminDashboard(
             ? // ADR-0108: adat nélkül is ÉRTELMES képernyő — a trafficSection maga
               // dönt az üres állapotról; itt csak a hiányzó lekérdezést fogjuk el.
               (opts.traffic
-                ? trafficSection(opts.traffic, lang)
+                ? trafficSection(opts.traffic, lang, opts.googleRank ?? null)
                 : `<div class="adm-card"><p class="citui-hint">${T(lang, "A forgalmi adatok akkor jelennek meg, ha a honlapja már él.")}</p></div>`)
           : tab === "dokumentumok"
             ? // ADR-0084: számlák + elfogadott nyilatkozatok. Adat nélkül (nincs még

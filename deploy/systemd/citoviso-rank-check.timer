@@ -1,0 +1,11 @@
+[Unit]
+Description=Citoviso Google-helyezés mérése naponta (ügyfelenként hetente, ADR-XXXX)
+
+[Timer]
+# Naponta egyszer, éjjel; egy ügyfél csak a legutóbbi sikeres mérése után 7 nappal kerül újra sorra.
+OnCalendar=*-*-* 03:40:00
+RandomizedDelaySec=900
+Persistent=true
+
+[Install]
+WantedBy=timers.target

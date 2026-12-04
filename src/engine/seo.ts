@@ -17,10 +17,24 @@ function attr(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
-/** A concise meta description from the real copy (tagline preferred, trimmed to ~160 chars). */
-function metaDescription(d: SiteData): string {
+/**
+ * A concise meta description from the real copy (tagline preferred, trimmed to ~160 chars).
+ * ADR-XXXX (Google rank check): the lodging's name and town must be in it — the guest searches
+ * „{name} {town}” — so when the copy lacks either, the title pattern („Name — Town”) leads it.
+ * Facts only (no translatable words), never invented.
+ */
+export function metaDescription(d: SiteData): string {
   const base = (d.tagline || d.intro || "").trim().replace(/\s+/g, " ");
-  return base.length > 160 ? base.slice(0, 157).trimEnd() + "…" : base;
+  const low = base.toLowerCase();
+  const city = d.place?.city?.trim();
+  const lacks = !low.includes(d.name.toLowerCase()) || (!!city && !low.includes(city.toLowerCase()));
+  const full = lacks ? (base ? `${seoTitle(d)}. ${base}` : seoTitle(d)) : base;
+  return full.length > 160 ? full.slice(0, 157).trimEnd() + "…" : full;
+}
+
+/** ADR-XXXX: the lodging's place on Google Maps (from its real coordinates) — the page links its map listing. */
+export function mapsLink(d: SiteData): string | undefined {
+  return d.geo ? `https://www.google.com/maps/search/?api=1&query=${d.geo.lat},${d.geo.lon}` : undefined;
 }
 
 /**
@@ -59,6 +73,8 @@ function jsonLd(d: SiteData, canonicalUrl?: string): string {
     };
   }
   if (d.geo) node.geo = { "@type": "GeoCoordinates", latitude: d.geo.lat, longitude: d.geo.lon };
+  const map = mapsLink(d);
+  if (map) node.hasMap = map;
   if (d.contact.phone) node.telephone = d.contact.phone;
   if (d.contact.email) node.email = d.contact.email;
   if (d.rating) {

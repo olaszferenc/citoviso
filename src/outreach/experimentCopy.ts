@@ -22,7 +22,7 @@
 // and the §C gate judge it exactly like today's letter. composePersonalBody is its plain-text body.
 
 import { T } from "../i18n/mail.js";
-import { collectFallbacks } from "../i18n/packs.js";
+import { collectFallbacks, probeFallbacks } from "../i18n/packs.js";
 import { pricingRegionForCountry } from "../country.js";
 import { carriesCurrencySign } from "../email/outreachEmail.js";
 import { getDomainFreeInPackage, getPackageAssignment, offeredTlds } from "../pricing.js";
@@ -171,6 +171,43 @@ export interface SearchLetter {
   readonly clientGuests: number | null;
   /** The country's guarantee; null or a 0 = the sentence is left out. */
   readonly guarantee: { readonly months: number; readonly freeMonths: number } | null;
+  /** ADR-XXXX: the partners' measured Google rank + the dated AI sentence (after the Cornell sentence). */
+  readonly proof?: PartnerProof | null;
+}
+
+/**
+ * ADR-XXXX — what we may say about OUR PARTNERS' standing (one value for every letter of a batch):
+ *  - `rank`: the weekly measured Google rank promise (src/visibility/rankCheck.ts promiseLevel) —
+ *    "first" = every live paying client is the 1st organic result for „{name} {town}”, "top3" = every one in
+ *    the first three, null = the sentence is left out;
+ *  - `ai`: the dated AI sentence (no product name) (AI_PROOF in searchProof.ts — an owner screenshot, not a measurement).
+ */
+export interface PartnerProof {
+  readonly rank: "first" | "top3" | null;
+  readonly ai: boolean;
+}
+
+/**
+ * The partner-proof sentences, or "". Each is its own T() literal; in a foreign letter a sentence Bábel has not
+ * translated yet is LEFT OUT (never a Hungarian fallback inside a foreign letter, and never a held letter because
+ * of it — a missing translation must not block anything). The AI sentence names no town and no client.
+ */
+export function partnerProofSentences(lang: string, proof: PartnerProof | null | undefined): string {
+  if (!proof) return "";
+  const out: string[] = [];
+  const keep = (make: () => string): void => {
+    const { value, fallbacks } = probeFallbacks(make);
+    if (!fallbacks.length && value) out.push(value);
+  };
+  if (proof.rank === "first") {
+    keep(() => T(lang, "Partnereink honlapja a »szállásnév + település« keresésre a Google első helyén áll, így aki a portálon kiválasztja a szállást és rákeres a nevére, a saját honlapján találja meg."));
+  } else if (proof.rank === "top3") {
+    keep(() => T(lang, "Partnereink honlapja a »szállásnév + település« keresésre a Google első három találata között van, így aki a portálon kiválasztja a szállást és rákeres a nevére, a saját honlapján találja meg."));
+  }
+  if (proof.ai) {
+    keep(() => T(lang, "2026 decemberében a mesterséges intelligencia is elsőként ügyfelünket ajánlotta a településén, a saját honlapjával, nem a portál oldalával."));
+  }
+  return out.join(" ");
 }
 
 /** The smallest measured count the letter may quote (brief 2026-12-03: „ha < 3, a mondat KIMARAD”). */
@@ -221,6 +258,7 @@ export function searchParagraph(lang: string, s: SearchLetter): string {
     T(lang, "Aki onnan foglal, annak a foglalása után Ön jutalékot fizet."),
     searchHabitSentence(lang, s.portal),
     T(lang, "A Cornell Egyetem kutatása szerint a közvetlenül foglalók 75%-a előtte egy foglalóoldalon nézte meg a szállást ({url}).", { url: CORNELL_BILLBOARD_URL }),
+    partnerProofSentences(lang, s.proof),
     clientGuestsSentence(lang, s.clientGuests),
     T(lang, "A saját honlappal erre a keresésre az Ön oldala is megjelenik, és aki ott foglal, az után nincs jutalék."),
     guaranteeSentence(lang, s.guarantee),
@@ -246,6 +284,8 @@ export function ownerLetter(
   city: string | null | undefined,
   /** body_style `kereses`: the measured search paragraph replaces the billboard paragraph (p2). */
   search?: SearchLetter | null,
+  /** ADR-XXXX: today's letter to a PORTAL lead — the partner-proof sentences follow the billboard paragraph. */
+  proof?: PartnerProof | null,
 ): { draft: OutreachDraft; layout: OwnerLayout; fromName: string; untranslated: readonly string[] } | null {
   const sender = personalSenderName(country);
   if (!sender) return null;
@@ -260,7 +300,10 @@ export function ownerLetter(
     const p2 = search ? searchParagraph(lang, search) : pp.p1;
     return { pp, layout, subject, priceLine, p2 };
   });
-  const { pp, layout, subject, priceLine, p2 } = value;
+  const { pp, layout, subject, priceLine } = value;
+  // Outside the fallback measure on purpose: an untranslated proof sentence is left out, it never holds the letter.
+  const proofText = search ? "" : partnerProofSentences(lang, proof);
+  const p2 = proofText && value.p2 ? `${value.p2} ${proofText}` : value.p2;
   // greet · hook · [hero, link, button] · billboard paragraph (p2) · price sentence (trial: plain text
   // only — the HTML shows it in the box) · „not mine” (p4) · today's discount sentence (p3) + its footnote.
   const parts: OutreachParts = {
