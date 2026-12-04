@@ -305,6 +305,106 @@ export async function describeMailSendability(prospectId: string): Promise<MailS
   }
 }
 
+type BuiltDraft = NonNullable<Awaited<ReturnType<typeof buildDraftForProspect>>>;
+export interface ComposedLetter {
+  readonly letter: OutreachDraft | null;
+  readonly variants: LetterVariants;
+  readonly owner: { layout: OwnerLayout; fromName: string } | null;
+  readonly vcheck: ReturnType<typeof checkOutreachDraft> | null;
+}
+
+/**
+ * THE LETTER OF A VARIANT — one composer for the send and the approval page's „Levél” tab (owner 12-04, „tényleg az
+ * látszódjon, ami kimegy”). The owner's letter replaces the old boxed letter (owner 2026-11-23: „a javított szöveg kell a
+ * régi kinézettel”; the old letter must never go out again), the plain / personal layouts keep their own builders; the
+ * §C gate judges the finished letter and a FLAGged variant falls back to the control (the owner's letter).
+ */
+export function composeOutgoingLetter(
+  d: BuiltDraft,
+  city: string | null,
+  v0: LetterVariants,
+  fix: boolean,
+  /** ADR-0563: the partner proof of a portal lead (cachedPartnerProof) — today's letter only, never the `kereses` one. */
+  portalProof: Parameters<typeof ownerLetter>[6] = null,
+): ComposedLetter {
+  let owner: { layout: OwnerLayout; fromName: string } | null = null;
+  let variants = v0;
+  // The letter the variants make: subject, and for `price_line` the price part of the body (the
+  // body is RE-COMPOSED from the parts, so the HTML and the gated text stay one, §I).
+  const letterOf = (v: LetterVariants): OutreachDraft | null => {
+    if (v.bodyStyle === "boxed") {
+      // ADR-0563: today's letter to a portal lead gets the partner proof after the billboard paragraph.
+      const o = ownerLetter(d.input, d.draft, d.lang, d.market.country, city, v.search, v.search ? null : portalProof);
+      if (!o) return null;
+      owner = { layout: o.layout, fromName: o.fromName };
+      const untranslated = [...new Set([...(d.draft.untranslated ?? []), ...o.untranslated])];
+      const draft = v.subject ? { ...o.draft, subject: v.subject } : o.draft;
+      return untranslated.length ? { ...draft, untranslated } : draft;
+    }
+    let out: OutreachDraft = v.subject ? { ...d.draft, subject: v.subject } : d.draft;
+    const links = { cta: out.link, unsub: out.unsubscribeLink, privacy: out.privacyLink, ...(out.whyLink ? { why: out.whyLink } : {}) };
+    if (v.bodyStyle === "personal") {
+      // The personal first-person letter (experimentCopy.ts): its own parts and body, the price line
+      // in its place; today's price sentence keeps its discount footnote.
+      // 3/10: a foreign letter's own texts join the fallback measure — a personal variant with any
+      // untranslated sentence fails the §C gate below and the (translated) control letter goes out.
+      const { value: parts, fallbacks } = collectFallbacks(() => personalParts(d.input, out, v.priceLine, personalSenderName(d.market.country)));
+      const { value: body, fallbacks: bodyFallbacks } = collectFallbacks(() => composePersonalBody(parts, links, d.lang));
+      // The price sentence was chosen in assignVariants (outside this measure) — re-measured here.
+      const priceFallbacks = v.keys.price_line === "mondat"
+        ? collectFallbacks(() => priceSentence(d.lang, d.draft.parts.priceOffer ?? "", d.market.country)).fallbacks
+        : [];
+      const untranslated = out.untranslated ? [...new Set([...out.untranslated, ...fallbacks, ...bodyFallbacks, ...priceFallbacks])] : out.untranslated;
+      return { ...out, parts, body, ...(untranslated ? { untranslated } : {}) };
+    }
+    if (v.priceLine !== undefined) {
+      // No discount in the letter → the discount's validity footnote has nothing to qualify.
+      const parts = { ...out.parts, p3: v.priceLine, fine: "" };
+      const body = composeBody(parts, { cta: out.link, unsub: out.unsubscribeLink, privacy: out.privacyLink, ...(out.whyLink ? { why: out.whyLink } : {}) }, d.lang);
+      out = { ...out, parts, body };
+    }
+    return out;
+  };
+  // The owner's letter has no inbox line (its first visible text is the greeting).
+  if (variants.bodyStyle === "boxed" && variants.firstLine) variants = { ...variants, firstLine: undefined };
+  const gated = (l: OutreachDraft) =>
+    checkOutreachDraft({ ...l, body: variants.firstLine ? `${variants.firstLine}\n\n${l.body}` : l.body }, d.input.leadName, d.lang, d.market);
+  let letter = fix ? fixLetterDraft(d.draft, d.input.leadName, d.lang) : letterOf(variants);
+  let vcheck = letter ? gated(letter) : null;
+  if (!fix && (!letter || vcheck?.verdict === "FLAG")) {
+    if (vcheck) console.warn(`[experiment] a változat elbukott a §C-kapun (${JSON.stringify(variants.keys)}): ${vcheck.reasons.join(" · ")} → kontroll-levél`);
+    // The control is the OWNER'S letter — never the old one (owner 2026-11-23).
+    variants = controlOf(variants);
+    owner = null;
+    letter = letterOf(variants);
+    vcheck = letter ? gated(letter) : null;
+  }
+  return { letter, variants, owner, vcheck };
+}
+
+/** The send's mail options for a composed letter (the preview uses the same; the hero source is the caller's). */
+export function outgoingMailOptions(d: BuiltDraft, c: ComposedLetter, fix: boolean) {
+  return {
+    lang: d.lang,
+    openVia: "e" as const,
+    country: d.input.country ?? null,
+    ...(c.variants.firstLine ? { firstLine: c.variants.firstLine } : {}),
+    ...(c.variants.fromName ? { fromName: c.variants.fromName } : c.owner ? { fromName: c.owner.fromName } : {}),
+    bodyStyle: fix ? ("fix" as const) : c.variants.bodyStyle,
+    ...(c.owner ? { owner: c.owner.layout } : {}),
+    noImage: !c.variants.image,
+    ...(c.variants.priceLine !== undefined ? { noPriceBox: true } : {}),
+  };
+}
+
+/** The variant's name as the approval page shows it above the letter. */
+export function variantLabel(v: LetterVariants): string {
+  const body = v.keys.body_style ?? "control";
+  const names: Record<string, string> = { control: "kontroll — a tulaj levele", kereses: "kereses — a „C” portálos levél", plain: "egyszerű levél", szemelyes: "személyes levél" };
+  const rest = Object.entries(v.keys).filter(([dim, k]) => dim !== "body_style" && k && k !== "control").map(([dim, k]) => `${dim}: ${k}`);
+  return [names[body] ?? body, ...rest].join(" · ");
+}
+
 /**
  * THE APPROVAL PAGE'S „Levél” TAB (owner 12-04 13:06, „ÉS EZ A RÉGI KURVA LEVÉL HONNAN A PICSÁBÓL JÖTT???”): the preview
  * showed the OLD draft (draft.ts, „– kész honlap”, two looks, 14 days free) and without the lead's language — so its button
@@ -316,32 +416,51 @@ export async function describeMailSendability(prospectId: string): Promise<MailS
 export async function buildOutgoingPreview(
   prospectId: string,
   opts: { heroShotPath?: string | null; to?: string } = {},
-): Promise<{ msg: ReturnType<typeof buildOutreachEmail>; lang: string; subject: string } | { reason: string }> {
+): Promise<{ msg: ReturnType<typeof buildOutreachEmail>; lang: string; subject: string; variant: string } | { reason: string }> {
   const p = await db
     .selectFrom("prospect")
     .innerJoin("lead", "lead.id", "prospect.lead_id")
-    .select(["prospect.contact_email as contactEmail", sql<string | null>`lead.raw->>'city'`.as("leadCity")])
+    .select([
+      "prospect.contact_email as contactEmail",
+      "lead.id as leadId",
+      "lead.name as leadName",
+      sql<string | null>`lead.raw->>'city'`.as("leadCity"),
+      // The same keys as the send (ADR-0563: + the big-portal presence keys for the partner proof).
+      sql<Record<string, unknown> | null>`jsonb_build_object('portalSearch', lead.raw->'portalSearch', 'website', lead.raw->'website',
+        'websiteStatus', lead.raw->'websiteStatus', 'portalProfiles', lead.raw->'portalProfiles', 'listings', lead.raw->'listings',
+        'portalPresence', lead.raw->'portalPresence')`.as("leadSearchRaw"),
+    ])
     .where("prospect.id", "=", prospectId)
     .executeTakeFirst();
   const d0 = await buildDraftForProspect(prospectId);
   if (!p || !d0) return { reason: "a piszkozat nem állítható elő" };
-  const d = { ...d0, draft: withMailOverride(d0.draft, await loadCopyOverride(prospectId), d0.lang) };
+  const override = await loadCopyOverride(prospectId);
+  const d = { ...d0, draft: withMailOverride(d0.draft, override, d0.lang) };
   if (d.lang !== DEFAULT_LANG) await loadPack(d.lang);
-  const o = ownerLetter(d.input, d.draft, d.lang, d.market.country, p.leadCity, null);
-  if (!o) return { reason: `a tulaj levele nem állítható össze: ${senderMissingReason(d.market.country)} — a régi levél nem mehet ki` };
-  const untranslated = [...new Set([...(d.draft.untranslated ?? []), ...o.untranslated])];
-  if (d.lang !== DEFAULT_LANG && untranslated.length) return { reason: babelHoldReason(d.lang, untranslated.length) };
-  const msg = buildOutreachEmail(o.draft, opts.to ?? p.contactEmail ?? "cimzett@example.com", {
-    heroShotPath: opts.heroShotPath ?? null,
+  // The same draw as the send (assignVariants, the lead's own variant) — read-only.
+  const v = await assignVariants({
     lang: d.lang,
-    openVia: "e",
-    country: d.input.country ?? null,
-    fromName: o.fromName,
-    bodyStyle: CONTROL_LETTER.bodyStyle,
-    owner: o.layout,
-    noImage: !CONTROL_LETTER.image,
+    leadName: d.input.leadName,
+    city: p.leadCity,
+    price: d.draft.parts.priceList,
+    offerPrice: d.draft.parts.priceOffer,
+    country: d.market.country,
+    search: await searchLetterFor(p.leadSearchRaw, d.market.country).catch(() => null),
+    participate: !isTestLeadName(p.leadName) && !override,
+    leadId: p.leadId,
   });
-  return { msg, lang: d.lang, subject: o.draft.subject };
+  const portalProof = onBigPortal(p.leadSearchRaw) ? await cachedPartnerProof().catch(() => null) : null;
+  const c = composeOutgoingLetter(d, p.leadCity, v, false, portalProof);
+  if (!c.letter) return { reason: `a tulaj levele nem állítható össze: ${senderMissingReason(d.market.country)} — a régi levél nem mehet ki` };
+  if (c.vcheck?.verdict === "FLAG") return { reason: `a §C-kapu nem engedi ki: ${c.vcheck.reasons.join(" · ")}` };
+  if (d.lang !== DEFAULT_LANG && c.letter.untranslated?.length) return { reason: babelHoldReason(d.lang, c.letter.untranslated.length) };
+  const msg = buildOutreachEmail(c.letter, opts.to ?? p.contactEmail ?? "cimzett@example.com", {
+    heroShotPath: opts.heroShotPath ?? null,
+    ...outgoingMailOptions(d, c, false),
+    // ADR-0529: from the lead's country's own mailbox (also in outgoingMailOptions; stated here for the wiring check).
+    country: d.input.country ?? null,
+  });
+  return { msg, lang: d.lang, subject: c.letter.subject, variant: variantLabel(c.variants) };
 }
 
 /**
@@ -604,62 +723,16 @@ export async function sendOutreachMail(
     search: opts.fixLetter ? null : await searchLetterFor(p.leadSearchRaw, d.market.country).catch(() => null),
     // The owner's own wording for this lead (copyOverride) is never experimented on.
     participate: !testLead && !opts.dryRun && !opts.probe && !override && !opts.sampleTo,
+    // The draw is the lead's own (pickVariantFor): the approval page's „Levél” tab shows this very variant.
+    leadId: p.leadId,
   });
-  // THE OWNER'S LETTER replaces the old boxed letter (owner 2026-11-23: „a javított szöveg kell a
-  // régi kinézettel”; the old letter must never go out again). Built for every boxed letter — the
-  // control included; the plain / personal experiment layouts keep their own builders.
-  let owner: { layout: OwnerLayout; fromName: string } | null = null;
+  // ADR-0563: today's letter to a portal lead gets the partner proof after the billboard paragraph.
   const portalProof = !opts.fixLetter && onBigPortal(p.leadSearchRaw) ? await cachedPartnerProof().catch(() => null) : null;
-  // The letter the variants make: subject, and for `price_line` the price part of the body (the
-  // body is RE-COMPOSED from the parts, so the HTML and the gated text stay one, §I).
-  const letterOf = (v: LetterVariants): OutreachDraft | null => {
-    if (v.bodyStyle === "boxed") {
-      // ADR-0563: today's letter to a portal lead gets the partner proof after the billboard paragraph.
-      const o = ownerLetter(d.input, d.draft, d.lang, d.market.country, p.leadCity, v.search, v.search ? null : portalProof);
-      if (!o) return null;
-      owner = { layout: o.layout, fromName: o.fromName };
-      const untranslated = [...new Set([...(d.draft.untranslated ?? []), ...o.untranslated])];
-      const draft = v.subject ? { ...o.draft, subject: v.subject } : o.draft;
-      return untranslated.length ? { ...draft, untranslated } : draft;
-    }
-    let out: OutreachDraft = v.subject ? { ...d.draft, subject: v.subject } : d.draft;
-    const links = { cta: out.link, unsub: out.unsubscribeLink, privacy: out.privacyLink, ...(out.whyLink ? { why: out.whyLink } : {}) };
-    if (v.bodyStyle === "personal") {
-      // The personal first-person letter (experimentCopy.ts): its own parts and body, the price line
-      // in its place; today's price sentence keeps its discount footnote.
-      // 3/10: a foreign letter's own texts join the fallback measure — a personal variant with any
-      // untranslated sentence fails the §C gate below and the (translated) control letter goes out.
-      const { value: parts, fallbacks } = collectFallbacks(() => personalParts(d.input, out, v.priceLine, personalSenderName(d.market.country)));
-      const { value: body, fallbacks: bodyFallbacks } = collectFallbacks(() => composePersonalBody(parts, links, d.lang));
-      // The price sentence was chosen in assignVariants (outside this measure) — re-measured here.
-      const priceFallbacks = v.keys.price_line === "mondat"
-        ? collectFallbacks(() => priceSentence(d.lang, d.draft.parts.priceOffer ?? "", d.market.country)).fallbacks
-        : [];
-      const untranslated = out.untranslated ? [...new Set([...out.untranslated, ...fallbacks, ...bodyFallbacks, ...priceFallbacks])] : out.untranslated;
-      return { ...out, parts, body, ...(untranslated ? { untranslated } : {}) };
-    }
-    if (v.priceLine !== undefined) {
-      // No discount in the letter → the discount's validity footnote has nothing to qualify.
-      const parts = { ...out.parts, p3: v.priceLine, fine: "" };
-      const body = composeBody(parts, { cta: out.link, unsub: out.unsubscribeLink, privacy: out.privacyLink, ...(out.whyLink ? { why: out.whyLink } : {}) }, d.lang);
-      out = { ...out, parts, body };
-    }
-    return out;
-  };
-  // The owner's letter has no inbox line (its first visible text is the greeting).
-  if (variants.bodyStyle === "boxed" && variants.firstLine) variants = { ...variants, firstLine: undefined };
-  const gated = (l: OutreachDraft) =>
-    checkOutreachDraft({ ...l, body: variants.firstLine ? `${variants.firstLine}\n\n${l.body}` : l.body }, d.input.leadName, d.lang, d.market);
-  let letter = opts.fixLetter ? fixLetterDraft(d.draft, d.input.leadName, d.lang) : letterOf(variants);
-  let vcheck = letter ? gated(letter) : null;
-  if (!opts.fixLetter && (!letter || vcheck?.verdict === "FLAG")) {
-    if (vcheck) console.warn(`[experiment] a változat elbukott a §C-kapun (${JSON.stringify(variants.keys)}): ${vcheck.reasons.join(" · ")} → kontroll-levél`);
-    // The control is the OWNER'S letter — never the old one (owner 2026-11-23).
-    variants = controlOf(variants);
-    owner = null;
-    letter = letterOf(variants);
-    vcheck = letter ? gated(letter) : null;
-  }
+  const composed = composeOutgoingLetter(d, p.leadCity, variants, Boolean(opts.fixLetter), portalProof);
+  variants = composed.variants;
+  const letter = composed.letter;
+  const vcheck = composed.vcheck;
+  const owner = composed.owner;
   if (!letter) {
     // ADR-0521 (owner 2026-11-30): the owner's letter is signed by a person of the LEAD'S country; a
     // foreign country without its own name never borrows the Hungarian one — the lead waits, and says why.
@@ -866,17 +939,10 @@ export async function sendOutreachMail(
     toAddress,
     {
       heroShotPath,
-      lang: d.lang,
-      openVia: "e",
-      // ADR-0529: from the lead's country's own mailbox.
-      country: d.input.country ?? null,
       ...(heroUrl ? { heroUrl } : {}),
-      ...(variants.firstLine ? { firstLine: variants.firstLine } : {}),
-      ...(variants.fromName ? { fromName: variants.fromName } : ownerNow ? { fromName: ownerNow.fromName } : {}),
-      bodyStyle: opts.fixLetter ? "fix" : variants.bodyStyle,
-      ...(ownerNow ? { owner: ownerNow.layout } : {}),
-      noImage: !variants.image,
-      ...(variants.priceLine !== undefined ? { noPriceBox: true } : {}),
+      ...outgoingMailOptions(d, composed, Boolean(opts.fixLetter)),
+      // ADR-0529: from the lead's country's own mailbox (also in outgoingMailOptions; stated here for the wiring check).
+      country: d.input.country ?? null,
     },
   ));
   // ADR-0488 (2026-11-26): the mail FRAME's own strings too (privacy line, footer, alt text) — the whole-pack

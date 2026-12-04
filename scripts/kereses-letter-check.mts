@@ -164,8 +164,21 @@ console.log("⑥ a jóváhagyó lap „Levél” előnézete = a kimenő levél"
     at > 0 && /buildOutgoingPreview\(/.test(route) && !/buildDraftForProspect|buildOutreachEmail\(d\.draft/.test(route));
   const sb = readFileSync(new URL("../src/outreach/sendBatch.ts", import.meta.url), "utf8");
   const fn = sb.slice(sb.indexOf("export async function buildOutgoingPreview("), sb.indexOf("export async function sendOutreachMail("));
-  check("a buildOutgoingPreview a tulaj levelét építi a lead nyelvén, a küldés feladójával és elrendezésével",
-    /ownerLetter\(/.test(fn) && /lang: d\.lang/.test(fn) && /fromName: o\.fromName/.test(fn) && /owner: o\.layout/.test(fn) && !/buildOutreachEmail\(d\.draft/.test(fn));
+  check("a buildOutgoingPreview ugyanazt a változatot sorsolja (leadId) és ugyanazzal az összeállítóval és levél-opciókkal épít, mint a küldés",
+    /assignVariants\(/.test(fn) && /leadId: p\.leadId/.test(fn) && /composeOutgoingLetter\(/.test(fn) && /outgoingMailOptions\(/.test(fn) && !/buildOutreachEmail\(d\.draft/.test(fn));
+  const send = sb.slice(sb.indexOf("export async function sendOutreachMail("));
+  check("a küldés is a lead saját sorsolásával (leadId), a közös összeállítóval és levél-opciókkal dolgozik",
+    /leadId: p\.leadId/.test(send) && /composeOutgoingLetter\(d, p\.leadCity/.test(send) && /outgoingMailOptions\(d, composed/.test(send));
+  check("az előnézet fejléce megnevezi a kimenő változatot", /Változat: \$\{escHtml\(variant\)\}/.test(srv));
+  const { pickVariantFor } = await import("../src/outreach/experiment.js");
+  const shares = { control: 0.7, kereses: 0.3 };
+  const ids = Array.from({ length: 4000 }, (_, i) => `lead-${i}-${(i * 2654435761) % 1000003}`);
+  const first = ids.map((id) => pickVariantFor(id, "body_style", shares, ["control", "kereses"]));
+  const again = ids.map((id) => pickVariantFor(id, "body_style", shares, ["control", "kereses"]));
+  const share = first.filter((k) => k === "kereses").length / ids.length;
+  check("a lead változata determinisztikus (ugyanaz a lead → ugyanaz a változat)", first.every((k, i) => k === again[i]));
+  check("a leadek között a nap arányában oszlik (30% ± 3 pont)", Math.abs(share - 0.3) < 0.03, share);
+  check("nem alkalmazható változatot soha nem kap", ids.every((id) => pickVariantFor(id, "body_style", shares, ["control"]) === "control"));
 }
 
 console.log(failures ? `\n✗ ${failures} hiba` : "\n✓ minden rendben");

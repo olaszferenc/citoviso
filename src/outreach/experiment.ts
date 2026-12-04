@@ -213,6 +213,30 @@ export function pickVariant(
   return best;
 }
 
+/**
+ * THE LEAD'S VARIANT (owner 12-04, „tényleg az látszódjon, ami kimegy”): drawn from the lead's id — a fixed point u in [0, 1)
+ * per lead and dimension — against the day's shares of the APPLICABLE keys (renormalised, keys sorted). The approval page's
+ * „Levél” tab and the send therefore show and send the same letter; across leads the draw stays random in the day's
+ * proportion, so the measurement is unchanged. A day whose shares move can move only the leads near a boundary.
+ */
+export function pickVariantFor(
+  leadId: string,
+  dimension: string,
+  shares: Readonly<Record<string, number>>,
+  applicable: readonly string[],
+): string | null {
+  const keys = applicable.filter((k) => k in shares && shares[k] > 0).sort();
+  if (keys.length === 0) return applicable.filter((k) => k in shares).sort()[0] ?? null;
+  const total = keys.reduce((t, k) => t + shares[k], 0);
+  const u = rngOf(seedOf(`${leadId}|${dimension}`))() * total;
+  let acc = 0;
+  for (const k of keys) {
+    acc += shares[k];
+    if (u < acc) return k;
+  }
+  return keys[keys.length - 1];
+}
+
 export interface GuardInput {
   readonly sends: number;
   readonly unsubs: number;
@@ -556,6 +580,8 @@ export async function assignVariants(input: {
    */
   readonly search?: SearchLetter | null;
   readonly participate: boolean;
+  /** The lead whose variant this is: the draw is fixed per lead (pickVariantFor) — the preview shows what goes out. */
+  readonly leadId?: string | null;
   readonly now?: Date;
 }): Promise<LetterVariants> {
   if (!input.participate) return CONTROL_LETTER;
@@ -617,7 +643,9 @@ export async function assignVariants(input: {
         })
         .map((v) => v.key);
       const today = Object.fromEntries(stats.filter((s) => s.dimension === dim).map((s) => [s.key, s.sentToday]));
-      const key = pickVariant(plan.shares[dim] ?? {}, today, plan.cap, applicable) ?? CONTROL_KEY;
+      const key = (input.leadId
+        ? pickVariantFor(input.leadId, dim, plan.shares[dim] ?? {}, applicable)
+        : pickVariant(plan.shares[dim] ?? {}, today, plan.cap, applicable)) ?? CONTROL_KEY;
       keys[dim] = key;
       if (key === CONTROL_KEY) continue;
       const row = rows.find((v) => v.key === key);

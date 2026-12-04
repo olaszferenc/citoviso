@@ -5869,7 +5869,7 @@ async function handle(
     if ("reason" in built) {
       return send(res, 200, layout("Levél", `<p>Ez a levél most nem menne ki: ${escHtml(built.reason)}</p>`)); // i18n-exempt: operátori előnézet, mint a 404-e
     }
-    const { msg } = built;
+    const { msg, variant } = built;
     // The CID-inline hero is substituted with the servable /hero.png URL for the preview.
     // The E4 logo is inlined as a data: URI (the preview is a browser page, not Gmail).
     const logo = msg.attachments?.find((a) => a.cid === LOGO_CID);
@@ -5879,7 +5879,9 @@ async function handle(
     // Own-view marker: a click in the preview is the operator, not the lead.
     const html = markOwnViewLinks(msg.html ?? msg.text)
       .replaceAll(`cid:${HERO_CID}`, `/prospect/${mailPrevMatch[1]}/hero.png`)
-      .replaceAll(`cid:${LOGO_CID}`, logoSrc);
+      .replaceAll(`cid:${LOGO_CID}`, logoSrc)
+      // The variant that goes out to THIS lead (owner 12-04: the tab shows what is sent, named) — operator chrome.
+      .replace(/<body([^>]*)>/i, (m) => `${m}<div style="font:600 14px/1.4 system-ui,sans-serif;padding:10px 14px">Változat: ${escHtml(variant)}</div>`); // i18n-exempt: operátori előnézet-fejléc
     return send(res, 200, html);
   }
   // GET /prospect/:id/hero.png — the cached hero shot for the e-mail preview.
