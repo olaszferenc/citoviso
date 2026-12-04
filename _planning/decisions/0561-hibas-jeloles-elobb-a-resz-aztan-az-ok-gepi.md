@@ -1,4 +1,4 @@
-## ADR-XXXX — „Hibás” jelölés: előbb a rész, aztán az ok gépi kóddal; a tulaj által elutasított főkép annál a leadnél többé nem nyit
+## ADR-0561 — „Hibás” jelölés: előbb a rész, aztán az ok gépi kóddal; a tulaj által elutasított főkép annál a leadnél többé nem nyit
 
 **Dátum:** 2026-12-03 · **Állapot:** elfogadva (a tulaj jóváhagyta a tervet 12-03 11:58 körül, a koordinátor cit96bd8170 közvetítésével)
 **Kiegészíti:** ADR-0537 (a „Hibás” jelölés), ADR-0550 („Javítva” csak mért javítással)

@@ -1,4 +1,4 @@
-// The owner's refused opening pictures of a lead (ADR-XXXX, coordinator 12-03) and the page readings they rest on — kept
+// The owner's refused opening pictures of a lead (ADR-0561, coordinator 12-03) and the page readings they rest on — kept
 // apart from ./fixMark.ts so the render gate can load them without the ADR reading (_planning) the fixer's side does.
 
 import { readFileSync } from "node:fs";
