@@ -62,6 +62,7 @@ import {
   type Searcher,
 } from "../src/scraper/contactEvidence.js";
 import { foreignMailboxReason } from "../src/scraper/foreignMailbox.js";
+import { curatorSourceUrl } from "../src/console/data.js";
 import { CONTACT_HOLD_PREFIX, contactHoldDecision } from "../src/outreach/contactHold.js";
 import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/scraper/qualify.js";
 
@@ -530,6 +531,32 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   if (namedMailboxEvidence({ name: "Pimpó Vendégház", email: "pimpovendeghaz@gmail.com", city: "Baj", country: "HU" }, now.toISOString())?.kind !== "named_mailbox") fails.push("a névviselő ingyenes postafiók már nem igazol");
   //   · wiring: the runner judges a domain-named address's stored evidence again.
   if (!/\(named && NAMED_DOMAIN_REJUDGE_KINDS\.has\(ev\?\.kind \?\? ""\)\)/.test(rs) || !/'own_site', 'named_mailbox'/.test(rs)) fails.push("a futtató nem értékeli újra a névből képzett domain régi bizonyítékát");
+}
+
+// 4n. A curator's source (coordinator 2026-12-04: 390 of 418 unproven waiting addresses were curated with no
+//     source): the page the curator saw the address on is read — it must show it AND name the lodging and its town.
+{
+  const pv = "https://szallas.example/tata/platanos";
+  const cur = (url: string) => ({
+    name: "Platános Apartman Tata - Two-Bedroom Apartment", city: "Tata", country: "HU", lat: null, lng: null,
+    email: "szotyori.robi@gmail.com", website: null,
+    contacts: [{ kind: "email", value: "szotyori.robi@gmail.com", source: "curator", sourceUrl: url, accepted: true }],
+  }) as unknown as EvidenceLead;
+  const okPage = "<h1>Platános Apartman</h1> Tata, Fekete út — kapcsolat: szotyori.robi@gmail.com";
+  const v = await findContactEvidence(cur(pv), pages({ [pv]: okPage }), null, now);
+  if (v?.kind !== "portal" || v.url !== pv) fails.push(`a kurátor forrás-oldala (cím + szállás + település) nem igazol: ${JSON.stringify(v)}`);
+  if (await findContactEvidence(cur(pv), pages({ [pv]: "<h1>Platános Apartman</h1> Tata — írjon nekünk" }), null, now)) fails.push("a címet nem mutató kurátor-forrás igazolt");
+  if (await findContactEvidence(cur(pv), pages({ [pv]: "<h1>Platános Apartman</h1> Győr — szotyori.robi@gmail.com" }), null, now)) fails.push("a másik települést nevező kurátor-forrás igazolt");
+  const fb = "https://www.facebook.com/platanosapartmantata";
+  if ((await findContactEvidence(cur(fb), noPages, null, now))?.kind !== "own_site") fails.push("a kurátor által megadott FB-oldal nem igazol (FB-szabály)");
+  if (await findContactEvidence({ ...cur(pv), contacts: [] } as EvidenceLead, pages({ [pv]: okPage }), null, now)) fails.push("forrás nélküli kurátori cím igazolt");
+  //   · the console: curatorSourceUrl + the ledger row; the evidence search takes curated addresses at once, first.
+  if (curatorSourceUrl(" https://x.hu/a ") !== "https://x.hu/a" || curatorSourceUrl("javascript:alert(1)") || curatorSourceUrl("nem link")) fails.push("a kurátori forrás-URL ellenőrzése hibás");
+  const dataSrc = readFileSync(`${ROOT}src/console/data.ts`, "utf8");
+  if (!/source: "curator", sourceUrl: src, accepted: true/.test(dataSrc)) fails.push("a konzol nem írja ledger-sorba a kurátor forrását");
+  if (!/emailSource: form\.get\("emailSource"\)/.test(readFileSync(`${ROOT}src/console/serv` + `er.ts`, "utf8"))) fails.push("a konzol mentése nem veszi át a forrás-URL-t");
+  const srch = readFileSync(`${ROOT}scripts/contact-search-run.mts`, "utf8");
+  if (!/or l\.raw \? 'emailCuratedAt'\)/.test(srch) || !/Number\(!!b\.raw\.emailCuratedAt\) - Number\(!!a\.raw\.emailCuratedAt\)/.test(srch)) fails.push("a bizonyíték-keresés nem veszi előre a kurátori címeket");
 }
 
 // 4b. Not looked at = not held.

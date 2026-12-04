@@ -933,6 +933,10 @@ export interface LeadEdits {
   /** The lead's e-mail addresses, PRIMARY FIRST (ADR-0321): [0] → `raw.email`, the rest →
    *  `raw.otherEmails`. An empty list clears both; omitted = untouched. */
   readonly emails?: readonly string[];
+  /** Where the curator SAW the primary address (a portal profile, the lodging's Facebook page, its own site):
+   *  kept as a ledger row (source „curator”) the evidence runner reads (ADR-0539, coordinator 2026-12-04: 390 of
+   *  418 unproven waiting addresses were curated with no source). Omitted / empty = no source. */
+  readonly emailSource?: string;
   readonly website?: string;
   readonly address?: string;
   /** ISO-2 country (ADR-0040 facet) — also the list filter, so a fix here fixes both. */
@@ -996,6 +1000,18 @@ export function withFormSighting(
   if (Object.hasOwn(FORM_SIGHTING_SOURCES, list[i]!.source) && list[i]!.accepted) return list;
   list[i] = { ...row, ...(list[i]!.firstSeen ? { firstSeen: list[i]!.firstSeen } : {}) };
   return list;
+}
+
+/** A curator's source URL, when it is one (http/https, a host): else null. Pure. */
+export function curatorSourceUrl(v: string | null | undefined): string | null {
+  const t = (v ?? "").trim();
+  if (!t) return null;
+  try {
+    const u = new URL(t);
+    return (u.protocol === "https:" || u.protocol === "http:") && u.hostname.includes(".") ? u.href : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -1070,6 +1086,17 @@ export async function saveLeadEdits(
     // The page the primary was read on → an accepted ledger sighting (the gate's source-tied evidence).
     if (primary && edits.emailSighting && !emailSightingProblem(edits.emailSighting)) {
       raw.contacts = withFormSighting(raw.contacts as readonly ContactCandidate[] | undefined, primary, edits.emailSighting, now);
+    }
+  }
+  // The curator's source of the primary address: a ledger row the evidence runner reads (curatorSourceEvidence).
+  const src = curatorSourceUrl(edits.emailSource);
+  const primaryNow = typeof raw.email === "string" ? raw.email.trim().toLowerCase() : "";
+  if (src && primaryNow) {
+    const ledger = Array.isArray(raw.contacts) ? (raw.contacts as Record<string, unknown>[]) : [];
+    const same = (c: Record<string, unknown>) =>
+      c.kind === "email" && c.source === "curator" && String(c.value ?? "").trim().toLowerCase() === primaryNow && c.sourceUrl === src;
+    if (!ledger.some(same)) {
+      raw.contacts = [...ledger, { kind: "email", value: primaryNow, source: "curator", sourceUrl: src, accepted: true, firstSeen: now.toISOString() }];
     }
   }
   // ISO-2 is what the sources write and what the facet filter groups on.

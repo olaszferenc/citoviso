@@ -132,10 +132,14 @@ async function main(): Promise<void> {
          and coalesce(btrim(l.raw->>'email'), '') <> ''
          and coalesce(l.raw->'contactEvidence'->>'email', '') <> lower(btrim(l.raw->>'email'))
          and l.raw->'contactEvidenceTried'->>'email' = lower(btrim(l.raw->>'email'))
-         and coalesce((l.raw->'contactEvidenceTried'->>'searched')::boolean, false)
+         -- searched on the open web already — or a CURATOR's address (raw.emailCuratedAt; coordinator 2026-12-04: 390
+         -- of 418 unproven waiting addresses, typed with no source): its own exact-address search comes at once.
+         and (coalesce((l.raw->'contactEvidenceTried'->>'searched')::boolean, false) or l.raw ? 'emailCuratedAt')
          and coalesce(l.raw->'contactEvidenceSearchTried'->>'email', '') <> lower(btrim(l.raw->>'email'))
        order by l.id`.execute(db)
-  ).rows.filter((r) => !isTestLeadName(r.name) && !publicDomainOf(r.raw.email as string) && !placeholderMailbox(r.raw.email as string));
+  ).rows
+    // The curated addresses first (the day's few evidence searches go to them), then the rest, stable.
+    .sort((a, b) => Number(!!b.raw.emailCuratedAt) - Number(!!a.raw.emailCuratedAt)).filter((r) => !isTestLeadName(r.name) && !publicDomainOf(r.raw.email as string) && !placeholderMailbox(r.raw.email as string));
   const evByEngine = new Map<ContactSearchEngine, Row[]>();
   for (const r of evRows) {
     const e = engineOf(r.iso2);

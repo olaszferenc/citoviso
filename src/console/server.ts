@@ -3918,6 +3918,8 @@ async function handle(
         name: form.get("name") ?? undefined,
         phone: form.get("phone") ?? undefined,
         emails: emailListFromForm(form),
+        // Where the curator saw the primary address (ADR-0539): read by the contact-evidence runner.
+        emailSource: form.get("emailSource") ?? undefined,
         website: form.get("website") ?? undefined,
         address: form.get("address") ?? undefined,
         country: form.get("country") ?? undefined,

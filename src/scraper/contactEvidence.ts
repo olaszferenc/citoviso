@@ -1088,6 +1088,25 @@ async function findEvidence(
   //    names the lodging AND its town. ②③ are third parties: not for a town-named address.
   if (townNotLodgingMailbox(e, lead)) return null;
   const seen = new Set<string>();
+  // ②a the page a curator saw the address on (ledger source „curator”, console emailSource — coordinator 2026-12-04:
+  //     390 of 418 unproven waiting addresses were curated with no source). The lodging's Facebook page counts as its
+  //     own (as the supply's FB row); any other page must show the address AND name the lodging and its town — a
+  //     curator's link is a lead to check, not a proof by itself.
+  for (const c of lead.contacts ?? []) {
+    if (c.kind !== "email" || c.source !== "curator" || !c.sourceUrl || normEmail(c.value) !== e || seen.has(c.sourceUrl)) continue;
+    if (isBotWallUrl(c.sourceUrl) || (pub && onPublicSite(c.sourceUrl))) continue;
+    seen.add(c.sourceUrl);
+    if (!contra && !pub && /(^|\.)facebook\.com$/.test(hostOf(c.sourceUrl))) return { email: e, kind: "own_site", url: c.sourceUrl, at };
+    const page = await fetchPage(c.sourceUrl);
+    if (!page || !emailsOnPage(page).includes(e)) continue;
+    const text = withoutHostWords(pageText(page), c.sourceUrl);
+    if (contra && namesForeign(text, contra)) continue;
+    const bare = lead.name.split(/\s+[-–—|]\s+/)[0] || lead.name;
+    if (namesTheLodging(text, bare, lead.city, true) && namesTheTown(text, lead.city)) {
+      const ownKey2 = own ? siteOf(hostOf(own)) : "";
+      return { email: e, kind: ownKey2 && siteOf(hostOf(c.sourceUrl)) === ownKey2 ? "own_site" : "portal", url: c.sourceUrl, at };
+    }
+  }
   for (const p of lead.portalProfiles ?? []) {
     if (!p.url || seen.has(p.url) || !profileIsSameLodging(p, lead)) continue;
     if (contra && namesForeign(p.title, contra)) continue;

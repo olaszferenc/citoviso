@@ -269,3 +269,18 @@ Mérve az élesen tárolt 1194 bizonyítékon (csak olvasva):
 - A tévesen tartottak közül visszajön a Nótafa, az Almafa, a Della Strada, a Club Hotel Pegasus és a Boros Kastély.
 - A Maywald és a Villa Nisa tartva marad: a bizonyítékukat a 4. szabály már törölte, a portál-, illetve a saját oldaluk az éles IP-nek elutasító.
 - A rossz címek továbbra is kiesnek: Borostyán, Fehér Galamb (Tolmács), Kiskakas (Székesfehérvár), Edina (Mosonmagyaróvár), `townhallbudapest.com`, `vagabondhotels.com`.
+
+### A kurátori cím forrással igazolható; a forrást a gép keresi (2026-12-04 este)
+
+**Mérés élesen, csak olvasva:** 418 jóváhagyásra vagy QA-ra váró sor akadt el „nem igazolt kontakt” miatt (HU 359, HR 59). Közülük 390 címet kurátor-kolléga írt be a konzolon (`raw.emailCuratedAt`), forrás nélkül: sem a `raw.contacts`, sem a `lead_provenance` nem mondja meg, hol látta. 309 közülük személynevű ingyenes postafiók. Ezt semmilyen név- vagy domain-szabály nem igazolja.
+
+**Döntés (koordinátor, 2026-12-04):**
+1. A konzol mentése (`POST /lead/:id/data`) `emailSource` mezőt kap: hol látta a kurátor az elsődleges címet. Ez ledger-sorként kerül a leadhez (`source: "curator"`, `sourceUrl`).
+   - A futtató elolvassa a forrás-oldalt. Ha a cím rajta van, és az oldal a szállást (a portál szobatípus-utótagja nélkül) és a lead települését is nevezi, az portál-bizonyíték, vagy saját-oldal bizonyíték, ha a lead saját honlapjáé.
+   - A kurátor által megadott Facebook-oldal az FB-szabállyal számít.
+   - A forrás-link magában nem bizonyíték.
+2. A meglévő kurátori címekre a gép maga keres forrást, kézi pótlásra nem várunk.
+   - A Google-bizonyíték szakasza (éles IP, a cím szó szerint) a kurátori címet előzetes nyílt webes keresés nélkül is azonnal sorra veszi, és elsőként.
+   - A lead saját forrásait (Maps, FB-sor, portál-adatlap) a futtató eddig is olvasta.
+   - Ha nincs forrás, a lead a meglévő úton az utánpótláshoz kerül (handback, új jelölt).
+3. A Google-keret a hozamtól függ: ha legalább 15%, 50.
