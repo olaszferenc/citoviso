@@ -27,12 +27,12 @@ keresték meg Önt.
 - **Google-ből érkezett** — a megnyitások hány százaléka jött a Google keresőjéből
   (bármelyik Google-címről: google.hu, google.com és a többi).
 - **Telefonon nézte** — a megnyitások hány százaléka történt mobilon vagy táblagépen.
-- **Google: »szállásnév település«** — hányadik helyen jelenik meg az oldala, ha valaki a Google-ben pontosan
+  (Jellemzően a többség — ezért is fontos, hogy az oldala telefonon is jól nézzen ki.)
+- **Google: »szállásnév település«** (az Ön szállásának nevével) — hányadik helyen jelenik meg az oldala, ha valaki a Google-ben pontosan
   a szállása nevére és a településre keres. Hetente egyszer gépileg megnézzük; a hirdetések nem számítanak bele,
   csak a valódi találatok. Zárójelben a múlt heti hely áll, így látja, javult-e. Ha azt írja, „nincs az első 10
   találatban”, az nem hiba: az új oldalakat a Google-nek idő kell előrébb sorolni. Önnek ezzel nincs teendője.
   Ez a sor csak akkor jelenik meg, ha már volt mérés, és az időszak-gombok nem változtatják meg.
-  (Jellemzően a többség — ezért is fontos, hogy az oldala telefonon is jól nézzen ki.)
 
 ## „Minden 20. látogatóból lesz megkeresés"
 

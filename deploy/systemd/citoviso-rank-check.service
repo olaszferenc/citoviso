@@ -15,6 +15,10 @@ Type=oneshot
 User=citoviso
 # A FŐ FÁBÓL fut, nem worktree-ből: a worktree-k jönnek-mennek (ADR-0052 integrációs pont).
 WorkingDirectory=/home/citoviso/citoviso
+# A böngészős kereső (Startpage) CSAK erre a szolgáltatásra kapcsolva — az éles .env-ben nincs bekapcsolva, és az
+# egész szolgáltatásra nem is akarjuk (koordinátor 2026-12-04). A systemd-környezet a .env fölött áll (loadEnvFile
+# a már beállított változót nem írja felül, mérve). A Chromium útvonalát a config maga keresi (CHROMIUM_PATH felülírja).
+Environment=WEB_SEARCH_BROWSER=on
 ExecStart=/home/citoviso/citoviso/node_modules/.bin/tsx scripts/rank-check-tick.mts --go
 # Ügyfelenként egy böngészős keresés + 20 mp szünet; ez a végső fék.
 TimeoutStartSec=3600
