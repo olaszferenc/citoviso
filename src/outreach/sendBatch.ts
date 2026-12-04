@@ -38,7 +38,7 @@ import { alertDayGuard, coldLettersFor, dayGuardReason, dropColdLetter, recordCo
 import { db } from "../db/client.js";
 import { sharedContactBlocks } from "./sharedContactGate.js";
 import { DEFAULT_LANG } from "../i18n/lang.js";
-import { collectFallbacks, ensureLanguagePack } from "../i18n/packs.js";
+import { collectFallbacks, ensureLanguagePack, loadPack } from "../i18n/packs.js";
 import { config } from "../config.js";
 import { countryConfigSync, countryOf } from "../country.js";
 import { lodgingMatchHold } from "../scraper/lodgingMatch.js";
@@ -302,6 +302,45 @@ export async function describeMailSendability(prospectId: string): Promise<MailS
       // sendable: a probe that SENT is a defect, not a green light.
       return { sendable: false, reason: "a próba tévedésből küldött — ez hiba, jelezd", gateBlocked: false, ...none };
   }
+}
+
+/**
+ * THE APPROVAL PAGE'S „Levél” TAB (owner 12-04 13:06, „ÉS EZ A RÉGI KURVA LEVÉL HONNAN A PICSÁBÓL JÖTT???”): the preview
+ * showed the OLD draft (draft.ts, „– kész honlap”, two looks, 14 days free) and without the lead's language — so its button
+ * and price box stayed Hungarian in a Croatian letter — while the send has built the OWNER'S letter since 11-23. The preview
+ * now builds the very letter the send builds when no experiment variant is drawn (the control = the owner's letter,
+ * ownerLetter), in the lead's language, with the owner's edited wording (copyOverride), the sender, the layout and the
+ * country mailbox the send uses. A letter that cannot be built is not replaced by the old one: the reason is returned.
+ */
+export async function buildOutgoingPreview(
+  prospectId: string,
+  opts: { heroShotPath?: string | null; to?: string } = {},
+): Promise<{ msg: ReturnType<typeof buildOutreachEmail>; lang: string; subject: string } | { reason: string }> {
+  const p = await db
+    .selectFrom("prospect")
+    .innerJoin("lead", "lead.id", "prospect.lead_id")
+    .select(["prospect.contact_email as contactEmail", sql<string | null>`lead.raw->>'city'`.as("leadCity")])
+    .where("prospect.id", "=", prospectId)
+    .executeTakeFirst();
+  const d0 = await buildDraftForProspect(prospectId);
+  if (!p || !d0) return { reason: "a piszkozat nem állítható elő" };
+  const d = { ...d0, draft: withMailOverride(d0.draft, await loadCopyOverride(prospectId), d0.lang) };
+  if (d.lang !== DEFAULT_LANG) await loadPack(d.lang);
+  const o = ownerLetter(d.input, d.draft, d.lang, d.market.country, p.leadCity, null);
+  if (!o) return { reason: `a tulaj levele nem állítható össze: ${senderMissingReason(d.market.country)} — a régi levél nem mehet ki` };
+  const untranslated = [...new Set([...(d.draft.untranslated ?? []), ...o.untranslated])];
+  if (d.lang !== DEFAULT_LANG && untranslated.length) return { reason: babelHoldReason(d.lang, untranslated.length) };
+  const msg = buildOutreachEmail(o.draft, opts.to ?? p.contactEmail ?? "cimzett@example.com", {
+    heroShotPath: opts.heroShotPath ?? null,
+    lang: d.lang,
+    openVia: "e",
+    country: d.input.country ?? null,
+    fromName: o.fromName,
+    bodyStyle: CONTROL_LETTER.bodyStyle,
+    owner: o.layout,
+    noImage: !CONTROL_LETTER.image,
+  });
+  return { msg, lang: d.lang, subject: o.draft.subject };
 }
 
 /**

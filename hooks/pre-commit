@@ -1926,7 +1926,7 @@ fi
 # (csak Google-mérés, első három, saját oldal nem előzi), a bekezdés pontos szövege portálonként és helyenként,
 # a szám-mondat (< 3 kimarad) és a garancia-mondat (0 kimarad), csak a p2 más, §C PASS, §I; weak nem „portálos”.
 if [ -f scripts/kereses-letter-check.mts ] && \
-   changed_files | grep -qE '^src/outreach/(experiment|experimentCopy|searchProof|outreachCheck|draft)\.ts$|^src/email/outreachEmail\.ts$|^src/console/(portalMark|approvalQueue)\.ts$|^src/scraper/portalPresence\.ts$|^scripts/kereses-letter-check\.mts$'; then
+   changed_files | grep -qE '^src/outreach/(experiment|experimentCopy|searchProof|outreachCheck|draft)\.ts$|^src/email/outreachEmail\.ts$|^src/console/(portalMark|approvalQueue|server)\.ts$|^src/outreach/sendBatch\.ts$|^src/scraper/portalPresence\.ts$|^scripts/kereses-letter-check\.mts$'; then
   echo "[pre-commit] kereses-letter-check (C portálos levél + portál-jelölés)…"
   npx tsx scripts/kereses-letter-check.mts >"$GATE_LOG" || gate_failed
 fi

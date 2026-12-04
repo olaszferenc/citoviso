@@ -230,7 +230,7 @@ import { formatMinor, majorToMinor } from "../text/money.js";
 import { OrderRegionError, regionForCountry, regionForLead, type OrderMoney } from "../payment/orderRegion.js";
 import { buildDraftForProspect } from "../outreach/draft.js";
 import { checkOutreachDraft } from "../outreach/outreachCheck.js";
-import { describeMailSendability, emailAlreadyMailed, sendOutreachMail } from "../outreach/sendBatch.js";
+import { buildOutgoingPreview, describeMailSendability, emailAlreadyMailed, sendOutreachMail } from "../outreach/sendBatch.js";
 import { isTestLeadName } from "../outreach/ownerTestPhone.js";
 import { testChargeForLead } from "../payment/testCharge.js";
 import { sendOutreachSms, smsAllowlistBlocks } from "../outreach/sendOutreachSms.js";
@@ -5857,18 +5857,19 @@ async function handle(
   // send (operator preview; renders in FLAG state too — viewing is not sending).
   const mailPrevMatch = /^\/prospect\/([0-9a-f-]{36})\/email-preview$/i.exec(path);
   if (method === "GET" && mailPrevMatch) {
-    const d0 = await buildDraftForProspect(mailPrevMatch[1]);
-    if (!d0) return send(res, 404, layout("404", "<p>Nincs ilyen prospect.</p>"));
-    const d = { ...d0, draft: withMailOverride(d0.draft, await loadCopyOverride(mailPrevMatch[1]), d0.lang) };
+    // The letter the SEND builds (owner letter, lead's language) — never the old draft (owner 12-04, buildOutgoingPreview).
     const p = await db
       .selectFrom("prospect")
-      .select(["contact_email", "mock_artifact_id"])
+      .select(["mock_artifact_id"])
       .where("id", "=", mailPrevMatch[1])
       .executeTakeFirst();
-    const shot = p?.mock_artifact_id ? await ensureHeroShot(p.mock_artifact_id) : null;
-    const msg = buildOutreachEmail(d.draft, p?.contact_email ?? "cimzett@example.com", {
-      heroShotPath: shot,
-    });
+    if (!p) return send(res, 404, layout("404", "<p>Nincs ilyen prospect.</p>"));
+    const shot = p.mock_artifact_id ? await ensureHeroShot(p.mock_artifact_id) : null;
+    const built = await buildOutgoingPreview(mailPrevMatch[1], { heroShotPath: shot });
+    if ("reason" in built) {
+      return send(res, 200, layout("Levél", `<p>Ez a levél most nem menne ki: ${escHtml(built.reason)}</p>`)); // i18n-exempt: operátori előnézet, mint a 404-e
+    }
+    const { msg } = built;
     // The CID-inline hero is substituted with the servable /hero.png URL for the preview.
     // The E4 logo is inlined as a data: URI (the preview is a browser page, not Gmail).
     const logo = msg.attachments?.find((a) => a.cid === LOGO_CID);

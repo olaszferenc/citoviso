@@ -151,5 +151,22 @@ check("Google-sorrend: Brave → nem", serpMarkOf(rawOf({ ...g("booking", 1), en
 check("Google-sorrend: nincs portál → nem", serpMarkOf(rawOf({ ...g("booking", 1), firstBig: null })) === null);
 
 await db.destroy();
+// ⑥ THE APPROVAL PAGE'S „Levél” TAB = the letter the send builds (owner 12-04 13:06: the preview showed the OLD draft, and a
+// Croatian letter's button / price box in Hungarian). The route builds it with buildOutgoingPreview — the owner's letter in
+// the lead's language — never the old draft; and buildOutgoingPreview builds the owner's letter with the lead's language.
+console.log("⑥ a jóváhagyó lap „Levél” előnézete = a kimenő levél");
+{
+  const { readFileSync } = await import("node:fs");
+  const srv = readFileSync(new URL("../src/console/server.ts", import.meta.url), "utf8");
+  const at = srv.indexOf("/email-preview$/i.exec(path)");
+  const route = srv.slice(at, srv.indexOf("// GET /prospect/:id/hero.png", at));
+  check("az előnézet útja a buildOutgoingPreview-t hívja, régi vázlatot (buildDraftForProspect / d.draft) nem renderel",
+    at > 0 && /buildOutgoingPreview\(/.test(route) && !/buildDraftForProspect|buildOutreachEmail\(d\.draft/.test(route));
+  const sb = readFileSync(new URL("../src/outreach/sendBatch.ts", import.meta.url), "utf8");
+  const fn = sb.slice(sb.indexOf("export async function buildOutgoingPreview("), sb.indexOf("export async function sendOutreachMail("));
+  check("a buildOutgoingPreview a tulaj levelét építi a lead nyelvén, a küldés feladójával és elrendezésével",
+    /ownerLetter\(/.test(fn) && /lang: d\.lang/.test(fn) && /fromName: o\.fromName/.test(fn) && /owner: o\.layout/.test(fn) && !/buildOutreachEmail\(d\.draft/.test(fn));
+}
+
 console.log(failures ? `\n✗ ${failures} hiba` : "\n✓ minden rendben");
 process.exit(failures ? 1 : 0);
