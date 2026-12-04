@@ -52,6 +52,7 @@ import {
   contradictingMailbox,
   contradictionHold,
   publicDomainOf,
+  placeholderMailbox,
   type EvidenceLead,
   type Fetcher,
   type Searcher,
@@ -370,6 +371,31 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
     if (contradictionHold(sosto.email, sosto, { email: sosto.email, kind, contraRule: CONTRA_RULE })) fails.push(`a kapu a mostani szabállyal talált ${kind} bizonyítékot sem hiszi el`);
   }
   if (contradictionHold("info@sostoapartman.hu", sosto, { email: "info@sostoapartman.hu", kind: "own_domain" })) fails.push("a saját domainű cím is tartva");
+  //   · public institutions (coordinator 2026-12-04: tavasbarlang@bfnp.hu on „Tapolcai Barlang Apartman”).
+  for (const e of ["tavasbarlang@bfnp.hu", "info@dinpi.hu", "titkarsag@jamuzeum.hu", "x@elte.hu", "info@sulinet.hu", "plebania@plebania-tihany.hu", "info@np-plitvicka-jezera.hr", "ured@unizg.hr", "x@skole.hr", "a@b.edu"]) {
+    if (!publicDomainOf(e)) fails.push(`közintézményi domain nem ismerszik fel: ${e}`);
+  }
+  for (const e of ["reception@museumhotel.hu", "szallas@uni-hotel.hu", "info@lovasiskola.hu", "info@barlangapartman.hu", "diving@skola-ronjenja.hr", "info@villakatolik.hr"]) {
+    if (publicDomainOf(e)) fails.push(`nem közintézményi domain annak számít: ${e} (${publicDomainOf(e)})`);
+  }
+  const tapolca = { name: "Tapolcai Barlang Apartman", city: "Tapolca", country: "HU" };
+  if (!contradictionHold("tavasbarlang@bfnp.hu", tapolca, { email: "tavasbarlang@bfnp.hu", kind: "named_mailbox", rule: NAMED_MAILBOX_RULE } as never)) fails.push("a nemzeti park címét névegyezés átengedi");
+}
+
+// 4j. A theme's template address is never a contact and never evidence, even off the own site (coordinator
+//     2026-12-04: „Little Sea House”, Tkon ← contact@yourmail.com).
+{
+  for (const e of ["contact@yourmail.com", "info@yourdomain.hu", "your.email@gmail.com", "name@mail.com", "email@email.com", "user@domain.com", "ime@mydomain.hr"]) {
+    if (!placeholderMailbox(e)) fails.push(`sablon-helyőrző cím nem ismerszik fel: ${e}`);
+    if (!foreignMailboxReason(e)) fails.push(`sablon-helyőrző cím kontaktnak számít: ${e}`);
+  }
+  for (const e of ["apartmanibuco@email.t-com.hr", "littleseahouse@gmail.com", "info@littleseahouse.hr", "younes@gmail.com", "emailhaz@gmail.com", "x@example.invalid"]) {
+    if (placeholderMailbox(e)) fails.push(`valódi cím sablonnak számít: ${e}`);
+  }
+  const lsh = { name: "Little Sea House", city: "Tkon", country: "HR", lat: null, lng: null, email: "contact@yourmail.com", website: "https://littleseahouse.com/" } as unknown as EvidenceLead;
+  if (await findContactEvidence(lsh, pages({ "https://littleseahouse.com/": "Little Sea House Tkon apartments contact@yourmail.com" }), null, now)) fails.push("a saját honlapon maradt sablon-cím bizonyíték lett");
+  if (!contradictionHold(lsh.email, lsh, { email: lsh.email, kind: "own_site", contraRule: CONTRA_RULE })) fails.push("a kapu átengedi a sablon-címet own_site bizonyítékkal");
+  if (contactHoldDecision({ status: "queued", note: "x", name: lsh.name, city: "Tkon", country: "HR", email: lsh.email, evidence: { email: lsh.email, kind: "own_site" }, triedEmail: null })?.to !== "held") fails.push("a sorban álló sablon-című sor nincs tartva");
 }
 
 // 4b. Not looked at = not held.
@@ -413,7 +439,7 @@ for (const [file, re] of [
   ["scripts/contact-evidence-run.mts", /or \$\{staleContra\('w'\)\}/],
   ["scripts/contact-evidence-run.mts", /or d\.status = 'queued'/],
   ["scripts/contact-evidence-run.mts", /const d = contactHoldDecision\(/],
-  ["scripts/contact-evidence-run.mts", /\.filter\(\(r\) => publicDomainOf\(r\.email\)\)/],
+  ["scripts/contact-evidence-run.mts", /\.filter\(\(r\) => publicDomainOf\(r\.email\) \|\| placeholderMailbox\(r\.email\)\)/],
   ["scripts/contact-evidence-run.mts", /or \$\{isStalePublic\('w'\)\}/],
   ["src/console/approvalQueue.ts", /contraRule: r\.evidence_contra/],
   ["src/outreach/autoDispatch.ts", /contraRule: l\.ev_contra/],

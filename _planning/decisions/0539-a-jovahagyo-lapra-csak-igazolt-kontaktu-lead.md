@@ -146,3 +146,23 @@ A minőségi kolléga jelezte a tulaj lapjáról: a „Sóstó Apartman” (Szé
 - Webes keresés nem megy rá, és bizonyíték nélkül azonnal visszamegy az utánpótlásnak.
 - A bizonyítékán `contraRule` bélyeg van, a három kapu (lap, küldés, második terv) csak a bélyeges forrás-bizonyítékot hiszi el. A régi bizonyítékot a futtató az első körben újraítéli, és visszavonja, ha nem áll meg.
 - Mérve élesen, csak olvasva (12-04, fd1f53cd + a szabály): a tulaj lapja 149 → 148 (csak a Sóstó esik le); a sorban álló 64 sorból egy sem kerül tartásba. Élesen további 4 lead tárol ilyen bizonyítékot: Regöly, Tiszasüly, Termál Kemping (`udulohazak@szentes.hu`) és Horváth tanya (`horvath.anita@mezotur.hu`). Egyik sincs a lapon; a futtató újraítéli őket.
+
+### Közintézményi domain és sablon-helyőrző cím (12-04 hajnal)
+
+A minőségi kolléga újabb két tételt jelzett a tulaj lapjáról. **Szabályok (koordinátor):**
+
+1. **Közintézményi domain.** A „Tapolcai Barlang Apartman” címe `tavasbarlang@bfnp.hu` volt: a Bükki Nemzeti Park, egy másik tájegység intézményének címe, „barlang”-névegyezéssel.
+   - A 3c9a51ae szabálya kiterjed a közintézményekre: nemzeti park, múzeum, egyetem, iskola, egyházi intézmény.
+   - A minták a lexikon `institutionMailDomainRegex` kulcsában vannak, országonként.
+   - Ugyanúgy csak forráshoz kötött bizonyíték igazolja (`own_site` / `portal` / `maps`).
+   - Ha a domain regisztrált neve szállás-szót visel (museumhotel.hu, uni-hotel.hu), az a szállásé, nem az intézményé.
+2. **Sablon-helyőrző cím.** A „Little Sea House” (Tkon) címe `contact@yourmail.com` volt, a saját honlapján maradt sablonból, valódi MX-szel.
+   - Sablon-cím soha nem kontakt, és akkor sem bizonyíték, ha a saját oldalról jött. A futtató a régi bizonyítékát visszavonja, a lead azonnal visszamegy az utánpótlásnak.
+   - Sablon-domainek: yourmail, yourdomain, mydomain, domain, example, valamint az email.com egészében. Az `email.t-com.hr` a horvát Telekom valódi levelezője, ezért csak a teljes `email.com` számít.
+   - Sablon-helyirészek: your…, name, email, user, username, firstname, ime.
+   - Az RFC szerint fenntartott tesztdomainek (example.com …) a ház fixture-jei maradnak: a küldő ezeket amúgy is elutasítja.
+
+Mérve élesen, csak olvasva (12-04):
+- A tulaj lapja 164 → 162: csak a két jelzett lead esik le. A sorban álló 64 sorból egy sem kerül tartásba.
+- Ilyen bizonyítékot élesen még egy lead tárol, és nincs a lapon: Aggteleki Szalamandra Vendégház (`szalamandra.haz@anpi.hu`, named_web). Ez valószínűleg a nemzeti park saját vendégháza; a szabály szerint forrás kell hozzá.
+- Vak minta mind a 19 914 élesi lead-címen. Az új sablon-minta 11 címre illik (pl. `info@yoursite.com`, `john.smith@yourmail.com`, `name@email.com`), köztük a vitatható `yourapartment1@gmail.com` és `vas@email.com` is. A közintézményi minta 32 címre illik, ebből 1 hamis találat maradt (`budapestmuseumcentral.com`, szállás-szó nélküli szállodanév); ennek is csak forrás kell.

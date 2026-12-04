@@ -65,8 +65,17 @@ const HASH_LOCAL_RE = /^[0-9a-f]{16,}@/i;
 // theme demo. The 2026-08-20 dry-run fished your@domain.com, info@domainem.hu
 // ("domain-em" = "my domain") and az@gmail.com ("az" = a two-letter filler).
 // Mailing these is either a bounce or a stranger.
+// 2026-12-04 (coordinator; „Little Sea House”, Tkon ← contact@yourmail.com, left in its own site's theme, with a
+// real MX): the template domains (yourmail, yourdomain, mydomain, domain, email.com, example.*) and the template
+// local parts (your…, name, email, user, username, firstname, ime) — never a contact, never evidence. email.com
+// only as the whole domain: email.t-com.hr is the Croatian Telekom's real mail server.
 const PLACEHOLDER_EMAIL_RE =
-  /@(domain|domainem|example|sajatdomain|yourdomain|valami|mysite)\.|^(your|youremail|email|sajat|nev|az|xy|pelda|example)@/i;
+  /@(domain|domainem|example|sajatdomain|yourdomain|yourmail|yourcompany|yoursite|mydomain|mymail|valami|mysite)\.|@email\.com$|^(your[a-z0-9._-]*|email|e-mail|name|yourname|user|username|firstname|lastname|ime|sajat|nev|az|xy|pelda|example)@/i;
+
+/** A theme's or form's template address (PLACEHOLDER_EMAIL_RE): never a lodging's contact, never its evidence. */
+export function isPlaceholderMailbox(email: string | null | undefined): boolean {
+  return PLACEHOLDER_EMAIL_RE.test((email ?? "").trim());
+}
 
 // ROLE MAILBOXES that no lodging answers (2026-11-29, measured on prod): the abuse desk of a
 // registrar (abuse@domainradar.hu on 3 leads), a data-protection officer (dpo-google@google.com

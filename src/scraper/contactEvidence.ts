@@ -28,7 +28,8 @@
 // when the runner last looked without success (it retries after RETRY_HOURS).
 import { foldWord, lexList, allCountryLexicons } from "../countryLexicon.js";
 import { FREEMAIL, freemailRe } from "./contactLedger.js";
-import { foreignMailboxReason } from "./foreignMailbox.js";
+import { isPlaceholderMailbox } from "./enrichWebSearch.js";
+import { foreignMailboxReason, isReservedTestMailbox } from "./foreignMailbox.js";
 import { publicBodyDomainOf } from "./publicBodyMailbox.js";
 import { isBotWallUrl, isPortalHost, isPortalMailDomain, ownSiteSightingIsForeign } from "./qualify.js";
 import { haversineKm, placeKey, settlementByKey } from "./settlementGazetteer.js";
@@ -75,6 +76,15 @@ export function publicDomainOf(email: string | null | undefined): string | null 
   const e = normEmail(email);
   const i = e.lastIndexOf("@");
   return i > 0 ? publicBodyDomainOf(e.slice(i + 1)) : null;
+}
+
+/**
+ * A theme's template address (coordinator 2026-12-04: „Little Sea House” ← contact@yourmail.com, left on its own
+ * site): never evidence, whatever page shows it. The house's reserved test domains (example.com …, the fixtures'
+ * — the sender refuses them anyway) are left to isReservedTestMailbox.
+ */
+export function placeholderMailbox(email: string | null | undefined): boolean {
+  return isPlaceholderMailbox(normEmail(email)) && !isReservedTestMailbox(email);
 }
 
 /** Is this page on a public body's own site (a town's, an office's, a state's)? */
@@ -358,7 +368,7 @@ export function profileIsSameLodging(p: PortalProfileLike, lead: EvidenceLead): 
  */
 export function storedEvidence(lead: EvidenceLead, now: Date): ContactEvidence | null {
   const e = normEmail(lead.email);
-  if (!e.includes("@")) return null;
+  if (!e.includes("@") || placeholderMailbox(e)) return null;
   const at = now.toISOString();
   const own = ownWebsite(lead.website);
   const ownSite = own ? siteOf(hostOf(own)) : "";
@@ -567,6 +577,9 @@ export function contradictionHold(
     | null
     | undefined,
 ): string | null {
+  if (placeholderMailbox(email)) {
+    return `a(z) ${normEmail(email)} egy sablon-helyőrző cím (a honlap mintájában maradt), nem a szállás kontaktja — másik címet keresünk`;
+  }
   const pub = publicDomainOf(email);
   if (pub) {
     // Every kind judged by the current rule (CONTRA_RULE): an older named_web / own_domain / town-page evidence is not believed.
@@ -749,6 +762,8 @@ export async function findContactEvidence(
   search: Searcher | null,
   now: Date,
 ): Promise<ContactEvidence | null> {
+  // A template address is never evidence (placeholderMailbox), even off the own site.
+  if (placeholderMailbox(lead.email)) return null;
   const ev = await findEvidence(lead, fetchPage, search, now);
   // A contradicting address's evidence carries the rule it was judged by (the gates believe only the current one).
   // So does a public-body domain's (publicDomainOf).

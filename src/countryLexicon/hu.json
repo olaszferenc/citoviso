@@ -214,6 +214,7 @@
   ],
   "publicBodyMailLocalRegex": "polgarmester|jegyzo|onkormanyzat|hivatal|varoshaza|kozseghaza|^pmh|pmh[0-9]|polghiv",
   "publicBodyMailDomainRegex": "(^|\\.)gov\\.hu$|onkormanyzat|polgarmesteri|phivatal|kozoshivatal|(^|\\.)police\\.hu$",
+  "institutionMailDomainRegex": "(^|\\.)[a-z]{1,5}npi?\\.hu$|nemzetipark|(^|\\.)ferto-hansag\\.hu$|muzeum|museum|(^|\\.)edu(\\.[a-z]{2})?$|(^|\\.)edu\\.hu$|egyetem|(^|\\.)uni-[a-z0-9-]+\\.hu$|(^|\\.)u-szeged\\.hu$|(^|\\.)unideb\\.hu$|(^|\\.)elte\\.hu$|(^|\\.)bme\\.hu$|(^|\\.)pte\\.hu$|(^|\\.)sulinet\\.hu$|altalanosiskola|szakiskola|zeneiskola|szakkepzo|gimnazium|ovoda|foiskola|egyhazmegye|ersekseg|puspokseg|egyhazkerulet|plebania|reformatus|katolikus|evangelikus|(^|\\.)hbk\\.hu$|(^|\\.)ref\\.hu$|(^|\\.)lutheran\\.hu$",
   "publicBodyMailAbbrevs": ["phiv", "pmhiv", "pmh", "ph", "polghiv", "hivatal", "onkormanyzat", "onkorm", "onk", "jegyzo", "titkarsag", "kozseghaza", "varoshaza", "kozoshivatal"],
   "landscapeWords": ["balaton", "matra", "bukk", "tisza", "duna", "zemplen", "orseg", "pilis", "hegyhat", "bakony", "hortobagy", "koros", "mecsek", "tokaj", "badacsony", "velence"],
   "commonPlaceWords": ["udvar", "lovas", "liget", "szarvas", "patak", "gyula", "szabolcs", "erzsebet", "csaszar", "timar", "marina", "fenyves", "kertes", "tanya", "major", "puszta", "halom", "barna", "kovacs", "varalja", "kisfalu"],

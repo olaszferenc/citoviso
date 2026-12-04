@@ -37,6 +37,7 @@ import {
   NAMED_MAILBOX_RULE,
   normEmail,
   ownWebsite,
+  placeholderMailbox,
   publicDomainOf,
   RETRY_HOURS,
   type ContactEvidence,
@@ -106,7 +107,7 @@ function handbackReason(lead: ReturnType<typeof evidenceLeadFromRaw>, searched: 
 async function main(): Promise<void> {
   const searchOn = SEARCHES > 0 && webSearchAvailable();
   // A public-body domain's address (publicDomainOf) whose stored evidence was judged before that rule (no
-  // contraRule): judged again in pass 1 — kept only on its own site, portal page or Maps card, else taken back.
+  // contraRule), or a template address's (placeholderMailbox — never evidence): judged again in pass 1 — kept only on its own site, portal page or Maps card, else taken back.
   // The domain test is the gazetteer's, so the candidates (a few columns) are filtered here, not in SQL.
   const stalePublic = (
     await sql<{ id: string; email: string }>`
@@ -120,7 +121,7 @@ async function main(): Promise<void> {
          and a.status = 'approved'
          and l.raw->'contactEvidence'->>'email' = lower(btrim(l.raw->>'email'))
          and coalesce((l.raw->'contactEvidence'->>'contraRule')::int, 1) < ${CONTRA_RULE}`.execute(db)
-  ).rows.filter((r) => publicDomainOf(r.email)).map((r) => r.id);
+  ).rows.filter((r) => publicDomainOf(r.email) || placeholderMailbox(r.email)).map((r) => r.id);
   const isStalePublic = (a: string) =>
     stalePublic.length ? sql`${sql.ref(`${a}.id`)} in (${sql.join(stalePublic)})` : sql`false`;
   const waiting = sql`
@@ -224,10 +225,14 @@ async function main(): Promise<void> {
       const foreignName = contradictingMailbox(email, lead);
       // So does an address on a public body's domain: no web search is spent on it (publicDomainOf).
       const pubDomain = publicDomainOf(email);
+      // A template address goes back at once as well: nothing will ever prove it (placeholderMailbox).
+      const placeholder = placeholderMailbox(email);
       const handback =
         keptHandback ??
         (foreignName
           ? { at: nowIso, email, reason: `a cím egy másik szállás nevét viseli („${foreignName}”), és semmilyen forrás nem köti ehhez a leadhez` }
+          : placeholder
+            ? { at: nowIso, email, reason: "a cím egy sablon-helyőrző (a honlap mintájában maradt), nem a szállás kontaktja" }
           : pubDomain
             ? { at: nowIso, email, reason: `a cím ${pubDomain} van, és sem a szállás saját oldala, sem a portál-lapja nem mutatja` }
           : // …otherwise only after the address had its one web search (searches ~25% of these: prod 12-02/03, 39 of

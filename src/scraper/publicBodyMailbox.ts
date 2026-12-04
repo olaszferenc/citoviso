@@ -63,6 +63,8 @@ const GOV_DOMAIN_RE = /(^|\.)gov(\.[a-z]{2})?$/;
 interface Patterns {
   readonly local: readonly RegExp[];
   readonly domain: readonly RegExp[];
+  /** A public institution's domain: national park, museum, university, school, church (lexicon `institutionMailDomainRegex`). */
+  readonly institution: readonly RegExp[];
   readonly lodgingWords: readonly string[];
   /** ccTLD → ISO-2 of the countries that have a lexicon. */
   readonly tldCountry: ReadonlyMap<string, string>;
@@ -81,6 +83,7 @@ function compiled(): Patterns {
   if (patterns) return patterns;
   const local: RegExp[] = [];
   const domain: RegExp[] = [];
+  const institution: RegExp[] = [];
   const words = new Set<string>();
   const tldCountry = new Map<string, string>();
   const abbrevs = new Set<string>();
@@ -100,12 +103,15 @@ function compiled(): Patterns {
     const dr = lexString(l.iso2, "publicBodyMailDomainRegex");
     if (lr) local.push(new RegExp(lr, "i"));
     if (dr) domain.push(new RegExp(dr, "i"));
+    const ir = lexString(l.iso2, "institutionMailDomainRegex");
+    if (ir) institution.push(new RegExp(ir, "i"));
     for (const w of lexList(l.iso2, "lodgingMailboxWords")) words.add(foldWord(w));
     tldCountry.set(l.iso2.toLowerCase(), l.iso2);
   }
   patterns = {
     local,
     domain,
+    institution,
     lodgingWords: [...words],
     tldCountry,
     abbrevs: [...abbrevs].filter(Boolean).sort((a, b) => b.length - a.length),
@@ -130,7 +136,7 @@ export function settlementOfDomain(domain: string): string | null {
 /**
  * What kind of public body owns this mail domain — a state's (*.gov, gov.hu …), a municipality's
  * (lexicon `publicBodyMailDomainRegex`), an office's mail server (ph.pecs.hu) or a settlement's own
- * domain (szekesfehervar.hu) — as a short Hungarian locative („… domainjén”), or null. Unlike publicBodyMailboxReason it
+ * domain (szekesfehervar.hu), or a public institution's (bfnp.hu, a museum, a school) — as a short Hungarian locative („… domainjén”), or null. Unlike publicBodyMailboxReason it
  * does not look at the local part: a lodging-named mailbox on such a domain (sosto@szekesfehervar.hu,
  * kulcsoshaz@morahalom.hu) is still on the body's domain, and its name proves nothing (contactEvidence.ts,
  * publicDomainHold — coordinator 2026-12-04).
@@ -140,6 +146,14 @@ export function publicBodyDomainOf(domain: string | null | undefined): string | 
   if (!d.includes(".")) return null;
   if (GOV_DOMAIN_RE.test(d) || compiled().domain.some((re) => re.test(d))) return "állami vagy önkormányzati domainen";
   if (officeSubdomainLabel(d)) return "hivatali levelezőszerveren";
+  // A public institution's (coordinator 2026-12-04: tavasbarlang@bfnp.hu — the Bükk National Park's — on
+  // „Tapolcai Barlang Apartman”, through the „barlang” name match): national parks, museums, universities,
+  // schools, church bodies. Every country's patterns on every address.
+  // A lodging's own domain that merely borrows the word (museumhotel.hu, uni-hotel.hu, budapestmuseumcentral…
+  // hotel names; measured on prod 12-04) is not the institution's: its registrable label carries no lodging word.
+  const reg = placeKey(d.split(".").slice(-2)[0] ?? "");
+  const lodgingLabel = compiled().lodgingWords.some((w) => w.length >= 4 && reg.includes(placeKey(w)));
+  if (!lodgingLabel && compiled().institution.some((re) => re.test(d))) return "közintézmény (nemzeti park, múzeum, oktatási vagy egyházi intézmény) domainjén";
   const town = settlementOfDomain(d);
   if (town) return `${town} település saját domainjén`;
   return null;
