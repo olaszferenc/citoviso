@@ -45,8 +45,7 @@ import {
   closeContactSearch,
   contactQuery,
   searchContacts,
-  type ContactSearchEngine,
-} from "../src/scraper/sources/contactSearch.js";
+  type ContactSearchEngine, EMPTY_STREAK_BLOCK, nextEmptyStreak } from "../src/scraper/sources/contactSearch.js";
 
 const argv = process.argv.slice(2);
 const arg = (k: string): string | undefined => {
@@ -222,6 +221,13 @@ async function main(): Promise<void> {
   const stat = { searched: 0, blocked: 0, errors: 0, proven: 0, written: 0, shared: 0 };
   const evStat = { searched: 0, proven: 0 };
   const blockedNow = new Set<ContactSearchEngine>();
+  // Consecutive empty result pages per engine in the supply phase (EMPTY_STREAK_BLOCK = a soft block for the day).
+  const emptyStreak = new Map<ContactSearchEngine, number>();
+  const softBlock = (engine: ContactSearchEngine, out: Awaited<ReturnType<typeof searchContacts>>): string | null => {
+    const n = nextEmptyStreak(emptyStreak.get(engine) ?? 0, out);
+    emptyStreak.set(engine, n);
+    return n >= EMPTY_STREAK_BLOCK ? `egymás után ${n} üres találati oldal — puha tiltás` : null;
+  };
 
   // One worker per engine: its queries are serialized with the engine's gap; engines run side by side.
   const engines = new Set<ContactSearchEngine>([...byEngine.keys(), ...evByEngine.keys()]);
@@ -240,6 +246,14 @@ async function main(): Promise<void> {
           stat.blocked++;
           console.log(`⛔ ${engine} BLOKKOL (${out.why}) a(z) ${row.id.slice(0, 8)} leadnél — ma nem keresek vele többet`);
           if (!dry) await sql`update lead set raw = jsonb_set(raw, '{contactSearchTried}', ${JSON.stringify({ at, engine, blocked: true, why: out.why })}::jsonb) where id = ${row.id}`.execute(db);
+          blockedNow.add(engine);
+          break;
+        }
+        const soft = softBlock(engine, out);
+        if (soft) {
+          stat.blocked++;
+          console.log(`⛔ ${engine} BLOKKOL (${soft}; utolsó: ${out.kind === "error" ? out.why : out.kind}) a(z) ${row.id.slice(0, 8)} leadnél — ma nem keresek vele többet`);
+          if (!dry) await sql`update lead set raw = jsonb_set(raw, '{contactSearchTried}', ${JSON.stringify({ at, engine, blocked: true, why: soft })}::jsonb) where id = ${row.id}`.execute(db);
           blockedNow.add(engine);
           break;
         }
@@ -303,6 +317,8 @@ async function main(): Promise<void> {
           return out.kind === "ok" ? out.blocks.flatMap((b) => (b.link ? [{ link: b.link, title: "", snippet: b.text }] : [])) : [];
         };
         const ev = await findContactEvidence(lead, fetchPage, search, new Date()).catch((e: Error) => (console.error(`hiba ${row.id.slice(0, 8)}: ${e.message}`), null));
+        // An exact address query is often genuinely empty (an unknown mailbox): this phase's empty pages are no
+        // soft-block signal, only the supply phase's name queries are.
         const res = out as Awaited<ReturnType<typeof searchContacts>> | null;
         if (res) evStat.searched++;
         if (res?.kind === "blocked") {

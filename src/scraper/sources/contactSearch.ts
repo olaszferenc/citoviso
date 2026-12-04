@@ -165,7 +165,7 @@ export async function searchContacts(
       const blocks = [...document.querySelectorAll(sel)]
         .filter((e) => eng !== "yandex" || !e.querySelector(".label_theme_direct, [data-fast-name='direct']"))
         .map((e) => ({ hrefs: [...e.querySelectorAll("a[href]")].map((a) => (a as HTMLAnchorElement).href), text: (e as HTMLElement).innerText ?? "" }));
-      return { blocks, body: (document.body?.innerText ?? "").slice(0, 600) };
+      return { blocks, body: (document.body?.innerText ?? "").slice(0, 600), title: document.title ?? "", list: !!document.querySelector(eng === "google" ? "#rso" : ".serp-list, ul#search-result") };
     }, engine)
     .catch(() => null);
   if (!raw) return { kind: "error", why: "az oldal nem olvasható" };
@@ -188,6 +188,25 @@ export async function searchContacts(
     }
     blocks.push({ link, text: b.text });
   }
-  // A real "name town email" query for a real lodging never has zero results: an empty page is no evidence.
-  return blocks.length ? { kind: "ok", blocks } : { kind: "error", why: "0 találat (nem bizonyíték)" };
+  // A real "name town email" query for a real lodging never has zero results: an empty page is no evidence. The
+  // page's path, title and whether it had a result list at all go into the reason (prod 2026-12-04 21:13: 7 of 8
+  // queries came back empty from the prod IP while the same queries gave 9 results from the dev box).
+  if (blocks.length) return { kind: "ok", blocks };
+  const where = `${new URL(at).pathname} · „${raw.title.slice(0, 60)}”`;
+  return { kind: "error", why: `${EMPTY_PAGE} · ${raw.list ? "üres találati lista" : "nincs találati lista"} · ${where}` };
+}
+
+/** The reason prefix of a result page with no result on it (see EMPTY_STREAK_BLOCK). */
+export const EMPTY_PAGE = "0 találat (nem bizonyíték)";
+/**
+ * Consecutive empty result pages after which an engine counts as blocked for the day. Real "name town email"
+ * queries are almost never empty (dev 2026-12-04: 0 of 150 in a night); a run of them is a soft block the engine
+ * gives without a captcha (prod 2026-12-04 21:13: 7 of 8 empty), and every further query would only burn the cap.
+ */
+export const EMPTY_STREAK_BLOCK = 3;
+
+/** The next empty-page streak of an engine after an outcome: +1 on an empty page, 0 on a page with results. */
+export function nextEmptyStreak(streak: number, out: SerpOutcome): number {
+  if (out.kind === "ok") return 0;
+  return out.kind === "error" && out.why.startsWith(EMPTY_PAGE) ? streak + 1 : streak;
 }

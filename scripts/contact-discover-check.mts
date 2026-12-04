@@ -211,6 +211,7 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
 // 9 e-mail search from the box's IP
 {
   const { budgetLeft, engineOf, runShare } = await import("./contact-search-run.mts");
+  const { nextEmptyStreak, EMPTY_STREAK_BLOCK, EMPTY_PAGE } = await import("../src/scraper/sources/contactSearch.ts");
   const { externalLink, contactQuery, engineRedirect } = await import("../src/scraper/sources/contactSearch.js");
   const { config } = await import("../src/config.js");
   ok(engineOf("HU") === "google" && engineOf("HR") === "google" && engineOf("AT") === null, `9 a kereső az ország szótárából (HU ${engineOf("HU")}, HR ${engineOf("HR")}, AT ${engineOf("AT")})`);
@@ -264,6 +265,20 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
   ok(/findContactEvidence\(lead, fetchPage, search,/.test(run) && /contactEvidenceSearchTried/.test(run), "9b a bizonyíték-szakasz a kontakt-kapun ítél, saját jelölővel");
   ok(/left\.set\(e, Math\.max\(0, \(share\.get\(e\) \?\? 0\) - \(evByEngine\.get\(e\)\?\.length \?\? 0\)\)\)/.test(run), "9b a bizonyíték-szakasz része levonódik az utánpótlás e futásra jutó részéből");
   ok(/evLeft\.set\(e, Math\.min\(evLeft\.get\(e\) \?\? 0, share\.get\(e\)!\)\)/.test(run) && /share\.set\(e, runShare\(left\.get\(e\) \?\? 0, new Date\(\)\)\)/.test(run), "9 napi elosztás: a futás a runShare részét keresi (mindkét szakasz ebből)");
+  {
+    // A run of empty result pages from the prod IP is a soft block (prod 2026-12-04 21:13: 7 of 8 empty, the same
+    // queries gave 9 results from the dev box): the engine stops for the day instead of burning the cap.
+    const empty = { kind: "error" as const, why: `${EMPTY_PAGE} · nincs találati lista · /search · „x”` };
+    const okPage = { kind: "ok" as const, blocks: [{ link: null, text: "x" }] };
+    const other = { kind: "error" as const, why: "HTTP 500" };
+    let n = 0;
+    for (let i = 0; i < EMPTY_STREAK_BLOCK; i++) n = nextEmptyStreak(n, empty);
+    ok(n === EMPTY_STREAK_BLOCK && EMPTY_STREAK_BLOCK === 3, "9c egymás után 3 üres oldal → puha tiltás", String(n));
+    ok(nextEmptyStreak(2, okPage) === 0, "9c egy találatos oldal nullázza a sorozatot", "");
+    ok(nextEmptyStreak(2, other) === 2, "9c más hiba (HTTP 500) nem üres oldal: nem számít, nem is nulláz", "");
+    ok(/const soft = softBlock\(engine, out\);\s*if \(soft\) \{[\s\S]{0,900}blockedNow\.add\(engine\);\s*break;/.test(run), "9c az utánpótlás-szakasz a puha tiltásnál aznapra leáll", "");
+    ok(!/softBlock\(engine, res\)/.test(run), "9c a bizonyíték-szakasz (pontos címre keres) üres oldala nem tiltás-jel", "");
+  }
   ok((config.contactSearchEvidenceCaps.google ?? 0) <= (config.contactSearchCaps.google ?? 0), "9b a bizonyíték-keret a napi plafonon belül van");
   const unit = readFileSync(new URL("../deploy/systemd/citoviso-contact-search.service", import.meta.url), "utf8");
   ok(/ExecStart=.*scripts\/contact-search-run\.mts/.test(unit), "9 az egység futtatja a keresőt");
