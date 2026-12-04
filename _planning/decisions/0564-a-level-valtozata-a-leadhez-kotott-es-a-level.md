@@ -1,4 +1,4 @@
-## ADR-XXXX — A levél változata a leadhez kötött, és a „Levél” előnézet ugyanazt mutatja, ami kimegy
+## ADR-0564 — A levél változata a leadhez kötött, és a „Levél” előnézet ugyanazt mutatja, ami kimegy
 
 **Dátum:** 2026-12-04 · **Kérte:** a tulaj („tényleg az látszódjon, ami kimegy”), a koordinátoron (`cit96bd8170`) át · **Kód:** áteresztés (`cit2fe66e73`) · **Épít rá:** ADR-0462 (kísérlet-motor), ADR-0559 (a „C” portálos levél)
 
