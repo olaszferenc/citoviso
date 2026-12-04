@@ -81,3 +81,13 @@ A Hibás-panel „Főkép” okai közé bekerül az **„elmosódik a mozgást�
   - Gyenge (0,044 és 0,055): 2. Enyhe kettőzés egy kerítés tetején és egy korláton; ezek átmennek.
   - Rossz (0,072): 1. A hinta kötele és a lépcsőkorlát kettőzik; ez bukik.
   - A horvát minták letöltése nem sikerült, ezért a vak minta csak magyar fotókból állt.
+
+**Javítás 12-04 délután (élesítés után mérve).** A 9b6843fa után a 20 elmosódó terv továbbra is „pass” ítéletet viselt.
+Az ok: a tulaj lapja (`cachedRenderGate`) és az újrakapuzó kör (`mockRefresh.currentVerdict`) csak a tárolt ítéletet olvasta,
+a gyorsítótár előtti ellenőrzéseket (elutasított főkép, mozgás-elmosódás) csak a kiküldés futtatta. Ugyanez a rés a tulaj által
+elutasított főképre is érvényes volt.
+
+A javítás: az újrakapuzó kör minden tárolt „pass”-ra lefuttatja ezeket az ellenőrzéseket (`preCacheFail`), böngésző nélkül.
+A bukást ítéletként tárolja, így a terv lekerül a lapról, és a lánc újrapróbája jön. A mérés eredménye a terven marad
+(`inputs.heroSmear`: térkép, szabályverzió, ok), ezért minden képet egyszer mér. Új térképből egy körben legfeljebb 30-at mér,
+a többi a következő körre marad.

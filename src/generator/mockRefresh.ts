@@ -33,7 +33,7 @@ import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { GALLERY_LATE_SQL } from "../outreach/galleryGate.js";
 import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, OWNER_APPROVAL_KEY, mockFileMtime, ownerApprovalOf, ownerKeepsLive, qaReviewState } from "../outreach/mockQaReview.js";
 import { planChainPassed, secondPlanOf } from "../outreach/secondPlan.js";
-import { auditPhaseStats, cachedRenderGate, missingLocalAssetsInHtml, RENDER_GATE_VERSION, renderGateFor, stockOkFor, type RenderGateResult } from "../outreach/mockRenderGate.js";
+import { auditPhaseStats, cachedRenderGate, missingLocalAssetsInHtml, preCacheFail, RENDER_GATE_VERSION, renderGateFor, stockOkFor, type RenderGateResult } from "../outreach/mockRenderGate.js";
 import { acquireRenderSlot } from "../outreach/heroShot.js";
 import { DEPTH_TEMPLATES, withDepthArm } from "./depthArm.js";
 import { baseHeroStamp, withBaseHeroCap, withoutBaseHeroCap } from "./baseHeroCap.js";
@@ -944,7 +944,11 @@ async function currentVerdict(artifactId: string): Promise<RenderGateResult | nu
   const a = await db.selectFrom("mock_artifact").select(["inputs", "path"]).where("id", "=", artifactId).executeTakeFirst();
   const mtime = await mockFileMtime(artifactId);
   if (mtime == null) return null;
-  return cachedRenderGate(a?.inputs, mtime, await stockOkFor(artifactId), a?.path);
+  const v = cachedRenderGate(a?.inputs, mtime, await stockOkFor(artifactId), a?.path);
+  // A stored PASS still meets the checks that came after it (the owner's refused opening picture, the motion smear —
+  // mockRenderGate.preCacheFail, 12-04): a hit is stored as a fail, and the plan leaves the owner's page.
+  if (v?.verdict === "pass") return (await preCacheFail(artifactId).catch(() => null)) ?? v;
+  return v;
 }
 
 /** One-line reason of the failed plans for the dispatch note (k = 0: the main plan, 1: the second). */

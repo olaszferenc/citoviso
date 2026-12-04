@@ -129,10 +129,10 @@ export function lh3Upsized(url: string): string | null {
 
 /**
  * MOTION SMEAR OF A STORED PLAN (owner 12-04, render gate): the reason the plan's depth cover (inputs.siteData.heroDepth)
- * melts under the motion, or null (clean, no depth cover, or not measurable now). The photo bytes come the way the arm
+ * melts under the motion, null when clean or without a depth cover, undefined when not measurable now. The photo bytes come the way the arm
  * took them (the library file on disk, else the photo proxy with the lead's rotation); the map from DEPTH_DIR.
  */
-export async function storedDepthSmearWhy(leadId: string | null, heroDepth: { source?: unknown; depth?: unknown } | null | undefined): Promise<string | null> {
+export async function storedDepthSmearWhy(leadId: string | null, heroDepth: { source?: unknown; depth?: unknown } | null | undefined): Promise<string | null | undefined> {
   const source = typeof heroDepth?.source === "string" ? heroDepth.source : null;
   const file = typeof heroDepth?.depth === "string" ? /\/configure\/depth\/([0-9a-f]{24}\.png)$/i.exec(heroDepth.depth)?.[1] : undefined;
   if (!source || !file) return null;

@@ -1385,20 +1385,9 @@ export async function renderGateFor(artifactId: string, opts: { readonly browser
   // bad „Főkép” of this lead never opens its page again. Checked before the cache — a mark comes after the plan's pass, and
   // the page file did not change. The fail names the plan's own picture URL, so the chain's retry drops it and takes the
   // next candidate through the opening bar. Stored like any verdict; the next render (new mtime) measures again.
-  // THE MOTION SMEAR (owner 12-04, media/depthSmear): a page whose depth cover melts under the motion fails the same way —
-  // checked before the cache too, the passes stored before the rule stay passes otherwise. Measured once per map and process.
-  const refused =
-    (a.lead_id ? await refusedHeroFinding(a.lead_id, a.inputs, mockAbs).catch(() => null) : null) ??
-    (await depthSmearFinding(a.lead_id, a.inputs).catch(() => null));
-  if (refused) {
-    const fail: RenderGateResult = { version: RENDER_GATE_VERSION, mtime, at: now, verdict: "fail", slots: 0, findings: [refused] };
-    await db
-      .updateTable("mock_artifact")
-      .set({ inputs: sql`jsonb_set(coalesce(inputs, '{}'::jsonb), '{renderGate}', ${JSON.stringify(fail)}::jsonb)` as never })
-      .where("id", "=", artifactId)
-      .execute();
-    return fail;
-  }
+  // THE MOTION SMEAR (owner 12-04, media/depthSmear): a page whose depth cover melts under the motion fails the same way.
+  const pre = await preCacheFailOf(artifactId, a, mtime, now, false);
+  if (pre) return pre;
   const stockOk = await stockOkFor(artifactId);
   const cached = cachedRenderGate(a.inputs, mtime, stockOk, a.path);
   if (cached) return cached;
@@ -1453,14 +1442,76 @@ async function refusedHeroFinding(leadId: string, inputs: unknown, mockAbs: stri
   return null;
 }
 
-/** The finding of a plan whose depth cover smears under the motion (null = clean or no depth cover). */
-async function depthSmearFinding(leadId: string | null, inputs: unknown): Promise<RenderFinding | null> {
-  const hd = (inputs as { siteData?: { heroDepth?: { source?: unknown; depth?: unknown } } } | null)?.siteData?.heroDepth;
-  if (!hd) return null;
-  const { storedDepthSmearWhy } = await import("../generator/depthArm.js");
-  const why = await storedDepthSmearWhy(leadId, hd);
-  if (!why || typeof hd.source !== "string") return null;
-  return { code: "subject", detail: `nyitókép: ${why} — ez a kép térhatással nem nyithat`, url: hd.source };
+/**
+ * THE CHECKS THAT RUN BEFORE THE CACHE (the owner's refused opening picture, the motion smear): a stored PASS does not
+ * protect a plan from them — the mark / the rule came after the verdict and the page file did not change. A hit is stored
+ * as the plan's verdict (fail, the picture's URL named), so the owner's page (cachedRenderGate) drops the plan and the
+ * chain's retry takes the next picture. `budgeted`: the queue's re-gate walk (mockRefresh.currentVerdict) measures at
+ * most SMEAR_MEASURES_PER_RUN new maps per process, the rest on the next firing (a measure is ~2–4 s on the loaded box).
+ */
+async function preCacheFailOf(
+  artifactId: string,
+  a: { readonly inputs: unknown; readonly lead_id: string | null; readonly path: string | null },
+  mtime: number,
+  now: string,
+  budgeted: boolean,
+): Promise<RenderGateResult | null> {
+  const mockAbs = path.resolve(process.cwd(), a.path ?? "");
+  const finding =
+    (a.lead_id ? await refusedHeroFinding(a.lead_id, a.inputs, mockAbs).catch(() => null) : null) ??
+    (await depthSmearFinding(artifactId, a.lead_id, a.inputs, budgeted).catch(() => null));
+  if (!finding) return null;
+  const fail: RenderGateResult = { version: RENDER_GATE_VERSION, mtime, at: now, verdict: "fail", slots: 0, findings: [finding] };
+  await db
+    .updateTable("mock_artifact")
+    .set({ inputs: sql`jsonb_set(coalesce(inputs, '{}'::jsonb), '{renderGate}', ${JSON.stringify(fail)}::jsonb)` as never })
+    .where("id", "=", artifactId)
+    .execute();
+  return fail;
+}
+
+/**
+ * The pre-cache checks for a plan whose stored verdict is a PASS on its current file (the queue's re-gate walk): the fail
+ * (stored) or null. No browser, no render.
+ */
+export async function preCacheFail(artifactId: string): Promise<RenderGateResult | null> {
+  const a = await db.selectFrom("mock_artifact").select(["path", "inputs", "lead_id"]).where("id", "=", artifactId).executeTakeFirst();
+  if (!a?.path) return null;
+  const mtime = await stat(path.resolve(process.cwd(), a.path)).then((s) => Math.floor(s.mtimeMs / 1000)).catch(() => null);
+  if (mtime == null) return null;
+  return preCacheFailOf(artifactId, a, mtime, new Date().toISOString(), true);
+}
+
+/** Bump when the smear measure changes: the plans' stored results (inputs.heroSmear) are measured again. */
+export const SMEAR_RULE = 1;
+export const SMEAR_MEASURES_PER_RUN = 30;
+let smearMeasures = 0;
+
+/**
+ * The finding of a plan whose depth cover smears under the motion (null = clean, no depth cover, or not measured yet).
+ * The result is stored on the plan (inputs.heroSmear: the map file, the rule, the reason), so a later process reads it.
+ */
+async function depthSmearFinding(artifactId: string, leadId: string | null, inputs: unknown, budgeted: boolean): Promise<RenderFinding | null> {
+  const i = inputs as { siteData?: { heroDepth?: { source?: unknown; depth?: unknown } }; heroSmear?: { map?: string; rule?: number; why?: string | null } } | null;
+  const hd = i?.siteData?.heroDepth;
+  if (!hd || typeof hd.source !== "string" || typeof hd.depth !== "string") return null;
+  let why: string | null | undefined;
+  if (i?.heroSmear?.map === hd.depth && i.heroSmear.rule === SMEAR_RULE) {
+    why = i.heroSmear.why ?? null;
+  } else {
+    if (budgeted && smearMeasures >= SMEAR_MEASURES_PER_RUN) return null;
+    smearMeasures++;
+    const { storedDepthSmearWhy } = await import("../generator/depthArm.js");
+    why = await storedDepthSmearWhy(leadId, hd);
+    if (why === undefined) return null; // not measurable now (photo or map unreadable): nothing stored, tried again later
+    const mark = { map: hd.depth, rule: SMEAR_RULE, why };
+    await db
+      .updateTable("mock_artifact")
+      .set({ inputs: sql`jsonb_set(coalesce(inputs, '{}'::jsonb), '{heroSmear}', ${JSON.stringify(mark)}::jsonb)` as never })
+      .where("id", "=", artifactId)
+      .execute();
+  }
+  return why ? { code: "subject", detail: `nyitókép: ${why} — ez a kép térhatással nem nyithat`, url: hd.source } : null;
 }
 
 /** The template a stored plan was rendered with (inputs.recipe.template, older rows inputs.template). */

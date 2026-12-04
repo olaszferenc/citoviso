@@ -130,12 +130,15 @@ export async function photoSmearWhy(photo: Buffer): Promise<string | null> {
   return map ? depthSmearWhy(photo, map) : null;
 }
 
-/** Memo for the gate and the arm: one measure per depth map file per process (the maps are content-addressed). */
+/**
+ * Memo for the gate and the arm: one measure per depth map file per process (the maps are content-addressed).
+ * undefined = not measurable now (photo or map unreadable): not remembered, the next call tries again.
+ */
 const memo = new Map<string, string | null>();
-export async function cachedDepthSmearWhy(key: string, load: () => Promise<{ photo: Buffer; depth: Buffer } | null>): Promise<string | null> {
+export async function cachedDepthSmearWhy(key: string, load: () => Promise<{ photo: Buffer; depth: Buffer } | null>): Promise<string | null | undefined> {
   if (memo.has(key)) return memo.get(key)!;
   const got = await load().catch(() => null);
-  if (!got) return null; // not measurable now: not remembered, the next call tries again
+  if (!got) return undefined;
   const why = await depthSmearWhy(got.photo, got.depth);
   if (memo.size > 5000) memo.clear();
   memo.set(key, why);
