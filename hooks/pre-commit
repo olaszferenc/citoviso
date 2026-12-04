@@ -1930,7 +1930,7 @@ if [ -f scripts/kereses-letter-check.mts ] && \
   echo "[pre-commit] kereses-letter-check (C portálos levél + portál-jelölés)…"
   npx tsx scripts/kereses-letter-check.mts >"$GATE_LOG" || gate_failed
 fi
-# GOOGLE-HELYEZÉS HETI MÉRÉSE (tulaj 2026-12-04, ADR-XXXX): organikus rang (a hirdetés nem hely), bot-ellenőrzés /
+# GOOGLE-HELYEZÉS HETI MÉRÉSE (tulaj 2026-12-04, ADR: _planning/decisions/*-google-helyezes-heti-meres-*): organikus rang (a hirdetés nem hely), bot-ellenőrzés /
 # üres találat → nincs tárolás, a mért ígéret-mondat két fokozata (mind 1. → „első helyén”, mind 1–3. → „első három”,
 # 4. / 15 napos / 0 ügyfél → kimarad), a javítási szabály, az AI-mondat név nélkül, és a bekötések.
 if [ -f scripts/rank-check-check.mts ] && \
