@@ -82,7 +82,7 @@ sorban. A **„Nem mehet ki”** csak lezárja a leadet; a **„Hibás”** jel�
    Minden kijelölt rész alatt megjelenik egy doboz:
    - a rész rövid okai, amelyekre rákoppinthatsz:
      - **„Főkép”**: „nem ez a hely”, „gagyi, csúnya kép”, „sötét, szürke, üres”, „rossz kivágás”,
-       „felirat, tábla vagy ember a képen”;
+       „felirat, tábla vagy ember a képen”, „elmosódik a mozgástól”;
      - **„Többi kép”**: „más szállásé”, „nem ide való (étel, logó, térkép, hirdetés)”, „csúnya, gagyi, régimódi kép”,
        „felirat, vízjel a képen”, „ugyanaz a kép többször”;
      - **„Szállás / szobák”**: „üres vagy félkész („minta”)”, „rossz szoba-adat (férőhely, ár, szobaszám)”,

@@ -31,6 +31,8 @@ function fixTexts(lang: string): Record<string, string> {
     "sötét, szürke, üres": T(lang, "sötét, szürke, üres"),
     "rossz kivágás": T(lang, "rossz kivágás"),
     "felirat, tábla vagy ember a képen": T(lang, "felirat, tábla vagy ember a képen"),
+    "elmosódik a mozgástól": T(lang, "elmosódik a mozgástól"),
+    "Render-kapu · mozgás-elmosódás mérce (a térhatású borító szétcsúszik-e)": T(lang, "Render-kapu · mozgás-elmosódás mérce (a térhatású borító szétcsúszik-e)"),
     "más szállásé": T(lang, "más szállásé"),
     "nem ide való (étel, logó, térkép, hirdetés)": T(lang, "nem ide való (étel, logó, térkép, hirdetés)"),
     "csúnya, gagyi, régimódi kép": T(lang, "csúnya, gagyi, régimódi kép"),

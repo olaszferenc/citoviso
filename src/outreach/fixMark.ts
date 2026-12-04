@@ -75,6 +75,7 @@ export const FIX_PARTS: readonly FixCategoryDef[] = [
       { code: "hero.dark", label: "sötét, szürke, üres", route: "Render-kapu · betöltés- és fényerő-mérce (a kép tényleg megjelenik-e)" },
       { code: "hero.crop", label: "rossz kivágás", route: "Hős-állomás · telefonos kivágás-szabály (a kép mely része látszik mobilon)" },
       { code: "hero.text_person", label: "felirat, tábla vagy ember a képen", route: "Kép-szűrő · felirat- és személy-felismerés" },
+      { code: "hero.motion", label: "elmosódik a mozgástól", route: "Render-kapu · mozgás-elmosódás mérce (a térhatású borító szétcsúszik-e)" },
     ],
   },
   {

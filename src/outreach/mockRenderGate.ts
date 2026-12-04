@@ -1385,7 +1385,11 @@ export async function renderGateFor(artifactId: string, opts: { readonly browser
   // bad „Főkép” of this lead never opens its page again. Checked before the cache — a mark comes after the plan's pass, and
   // the page file did not change. The fail names the plan's own picture URL, so the chain's retry drops it and takes the
   // next candidate through the opening bar. Stored like any verdict; the next render (new mtime) measures again.
-  const refused = a.lead_id ? await refusedHeroFinding(a.lead_id, a.inputs, mockAbs).catch(() => null) : null;
+  // THE MOTION SMEAR (owner 12-04, media/depthSmear): a page whose depth cover melts under the motion fails the same way —
+  // checked before the cache too, the passes stored before the rule stay passes otherwise. Measured once per map and process.
+  const refused =
+    (a.lead_id ? await refusedHeroFinding(a.lead_id, a.inputs, mockAbs).catch(() => null) : null) ??
+    (await depthSmearFinding(a.lead_id, a.inputs).catch(() => null));
   if (refused) {
     const fail: RenderGateResult = { version: RENDER_GATE_VERSION, mtime, at: now, verdict: "fail", slots: 0, findings: [refused] };
     await db
@@ -1447,6 +1451,16 @@ async function refusedHeroFinding(leadId: string, inputs: unknown, mockAbs: stri
     if (why) return { code: "subject", detail: `nyitókép: ${why} — ennél a leadnél többé nem nyithat (${pictureFileKey(u!)})`, ...(heroUrl ? { url: heroUrl } : {}) };
   }
   return null;
+}
+
+/** The finding of a plan whose depth cover smears under the motion (null = clean or no depth cover). */
+async function depthSmearFinding(leadId: string | null, inputs: unknown): Promise<RenderFinding | null> {
+  const hd = (inputs as { siteData?: { heroDepth?: { source?: unknown; depth?: unknown } } } | null)?.siteData?.heroDepth;
+  if (!hd) return null;
+  const { storedDepthSmearWhy } = await import("../generator/depthArm.js");
+  const why = await storedDepthSmearWhy(leadId, hd);
+  if (!why || typeof hd.source !== "string") return null;
+  return { code: "subject", detail: `nyitókép: ${why} — ez a kép térhatással nem nyithat`, url: hd.source };
 }
 
 /** The template a stored plan was rendered with (inputs.recipe.template, older rows inputs.template). */

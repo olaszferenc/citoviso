@@ -43,3 +43,41 @@ nyitóképpel tért vissza, mint amit a tulaj rossznak jelölt (ADR-0550 mérés
   jelölések leadjei közül **18 várakozó fő terv ma is a tulaj által rossznak jelölt képpel nyit** (2 a jóváhagyási
   lapon): ezek az élesítés után a kapun buknak, és a lánc a következő jelöltet adja. A tiltólista a 12-03 előtti
   jelölésekre is érvényes (a kép nélküli jelölésnél a látott terv nyitóképe tiltódik).
+
+### Kiegészítés 12-04 — a mozgástól elmosódó főkép (ugyanez a land)
+
+**Kiváltó ok.** A tulaj (12-04 09:35) a Gabriella Vendégház tervén ezt írta: „Ezt a típusú hírőképet se akarom egyesével visszaküldeni, hogy szar,
+elmosódott a mozgás miatt”. A nyitókép a könyvtári landscape-balaton-15227988 volt, térhatással: a fűz ágai az ég előtt hullámos
+csíkokra estek szét.
+
+**Döntés.** A mozgás okozta elmosódás gépi mérce (`media/depthSmear.ts`). A mérce a térhatású nyitókép shaderét
+(`engine/depthHero.ts`) másolja CPU-n, a mozgás 4 szélső fázisában, asztali 16:9 és mobil 390×844 kivágásban. Azt nézi, hány
+képpontnál nem áll be a mélységkövetés: ezeken az utolsó lépés még több mint 0,12-t változtat a szürkeértéken. Ha ez a képpontok
+legalább 6%-a (`SMEAR_MAX`), a kép „a mozgás miatt nagyon elmosódott”. Laplace- vagy élességarányt szándékosan nem mér: a 318 élő
+borítón mindegyik 0,94–1,00 lett, mert a csíkok ugyanolyan élesek, mint a fotó, csak szétesnek.
+
+A mérce három helyen fut, ugyanazzal a küszöbbel:
+1. **Térhatás-ág** (`depthArm.withDepthArm`). Az elmosódó borító nem kap mozgást (`skip:smear`). Mozgó nyitóképes sablonon a
+   render-kapu álló-hős szabálya ezután a kép URL-jével buktatja a tervet, a lánc pedig a következő képet veszi. A `skip:smear`
+   bekerül a `STILL_HERO_ARMS` közé, vagyis az ilyen terv nem számít késznek.
+2. **Render-kapu** (`renderGateFor`, a gyorsítótár előtt, mint a tulaj által elutasított főképnél). Ha egy már kész terv
+   térhatású borítója elmosódik, a terv „nyitókép: a mozgás miatt nagyon elmosódott …” okkal bukik, a kép URL-jével. Így lekerül
+   a lapról, és a lánc újrapróbája a következő képet adja. A mérés térképenként és folyamatonként egyszer fut.
+3. **Tárfelvétel** (`photoSmearWhy`: a mélységtérképet maga számolja, semmit nem tárol). A könyvtári build-be és a
+   hero-barren-checkbe a tár gazdája (cit1d37b0be) köti be.
+
+A Hibás-panel „Főkép” okai közé bekerül az **„elmosódik a mozgástól”** (`hero.motion` → Render-kapu · mozgás-elmosódás mérce).
+
+**Mérés (12-04).**
+- **Kalibrálás:** a 318 akkor élő térhatású borító (ebből 175 a tulaj lapján), a szimulált képkockákat szemmel is megnéztem.
+  - Rossz (biztosan elmosódott): a tulaj mintája 0,138; erkélykorlát 0,107; korlát borospoharakkal 0,098.
+  - Gyenge (kettőző pohár, illetve baluszter): 0,062 és 0,066.
+  - Tiszta (nyírfa ház előtt, szőlőlevél): 0,052 és az alatt.
+  - Összesen: jó 301 · gyenge 12 · rossz 5.
+- **A lapon:** 412 terv, mind térhatású. Ebből **20 terv (11 lead) bukik**: 14 terv a fenti könyvtári képpel, 6 terv saját fotóval
+  (Hotel Bella Vista, Hostel Sveti Rok, Nagydombi Vendégház).
+- **Vak mérés:** 40 új saját fotó, egyiket sem láttam korábban, a mélységtérképet frissen számoltam.
+  - Jó (< 0,045): 37.
+  - Gyenge (0,044 és 0,055): 2. Enyhe kettőzés egy kerítés tetején és egy korláton; ezek átmennek.
+  - Rossz (0,072): 1. A hinta kötele és a lépcsőkorlát kettőzik; ez bukik.
+  - A horvát minták letöltése nem sikerült, ezért a vak minta csak magyar fotókból állt.

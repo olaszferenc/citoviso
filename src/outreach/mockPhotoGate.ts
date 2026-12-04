@@ -135,7 +135,8 @@ export const MOCK_HEROFIX_STAMP = "2026-11-29-textoff1";
 // …EXCEPT a plan whose hero stands still on a moving-hero template (11-29, owner: the approval page's covers did not move —
 // the depth arm read photos[0], 257 town-picture plans got 'skip:no-photo'): the owner's rule (11-26) is a moving cover,
 // so a skipped depth arm is no ready offer — it is refreshed with the fixed arm (depthArm.renderedHeroUrl) and re-gated.
-export const STILL_HERO_ARMS: readonly string[] = ["skip:no-photo", "skip:paid", "skip:small", "skip:fetch", "skip:compute", "skip:no-model"];
+// 12-04: 'skip:smear' — the cover melts under the motion (media/depthSmear): the plan goes to the next picture.
+export const STILL_HERO_ARMS: readonly string[] = ["skip:no-photo", "skip:paid", "skip:small", "skip:fetch", "skip:compute", "skip:no-model", "skip:smear"];
 // …and a plan with a DEAD photo (inputs.deadPhotos, mockRefresh.markDeadPhotoPlans — 11-29, Bodzavirág's 6 empty gallery
 // frames) is never current: the refresher re-renders it without them. Nor a plan whose own opening photo is below the
 // opening bar (inputs.weakOwnHero, mockRefresh.markWeakHeroPlans — owner 11-30, Galagonya): re-rendered with the ladder.

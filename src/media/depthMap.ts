@@ -27,7 +27,7 @@
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { access, mkdir, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -139,6 +139,27 @@ export function computeDepthMap(bytes: Buffer, file: string): Promise<WorkerOut>
       return await runWorker(tmp, path.join(DEPTH_DIR, file));
     } finally {
       await rm(tmp, { force: true });
+    }
+  });
+  chain = job.catch(() => undefined);
+  return job;
+}
+
+/**
+ * A depth map for photo bytes, NOT cached and NOT stored (the library admission's smear check, scripts/stock-build:
+ * media/depthSmear.photoSmearWhy). Serialised with the other worker runs. Null without the model or when the worker fails.
+ */
+export function depthPngOf(bytes: Buffer): Promise<Buffer | null> {
+  const job = chain.then(async () => {
+    if (!(await depthModelReady())) return null;
+    const tmp = path.join(tmpdir(), `cit-depth-${process.pid}-${Date.now()}`);
+    await writeFile(tmp, bytes);
+    try {
+      const out = await runWorker(tmp, `${tmp}.png`);
+      return out.ok ? await readFile(`${tmp}.png`) : null;
+    } finally {
+      await rm(tmp, { force: true });
+      await rm(`${tmp}.png`, { force: true });
     }
   });
   chain = job.catch(() => undefined);

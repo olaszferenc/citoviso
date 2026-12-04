@@ -21,6 +21,9 @@
  *      the second ensureDepthMap for the same photo does NOT ask for the bytes again; a 600×900
  *      photo is recorded 'small' without running the worker
  *   ⑥ the route pattern serves only `/configure/depth/<24 hex>.png` (no path tricks)
+ *   ⑦ the motion smear (owner 12-04, media/depthSmear): its motion constants are the runtime's own; a flat map does not
+ *      smear; thin near stripes before a far ground (branches before the sky) smear above SMEAR_MAX; 'skip:smear' is a
+ *      still-hero arm (the plan goes to the next picture)
  *
  * --self-test: the coin is replaced by "always depth" — ① must go red.
  */
@@ -171,6 +174,31 @@ ok(
     !DEPTH_ROUTE.test("/configure/depth/0123456789abcdef0123456.png"),
   "⑥ az útvonal csak /configure/depth/<24 hex>.png-t fogad",
 );
+
+// ⑦ motion smear
+{
+  const { SMEAR_MOTION: M, SMEAR_MAX, depthSmear } = await import("../src/media/depthSmear.js");
+  const { depthHeroRuntime } = await import("../src/engine/depthHero.js");
+  const js = depthHeroRuntime();
+  const want = [`2*Math.PI/${M.cycle})*${M.offX}*a`, `2*Math.PI/${M.cycle})*${M.offY.toFixed(3)}*a`, `2*Math.PI/${M.zoomCycle}`, `${M.zoomBase}+${M.zoomAmp}*a+${M.zoomBreath}*a`, `(d-${M.pivot})`, `i<${M.steps}`];
+  const missing = want.filter((w) => !js.includes(w));
+  ok(!missing.length, `⑦ a mérce mozgás-állandói a futtatóéi (${missing.join(", ") || "mind egyezik"})`);
+  const W = 1200;
+  const H = 800;
+  const stripes = (on: number, off: number, a: number, b: number) => {
+    const px = Buffer.alloc(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) px[y * W + x] = y < H / 2 && x % (on + off) < on ? a : b;
+    return sharp(px, { raw: { width: W, height: H, channels: 1 } });
+  };
+  const photo = await stripes(6, 10, 20, 230).jpeg().toBuffer();
+  const branchy = await stripes(6, 10, 255, 0).resize(768, 512).png().toBuffer();
+  const flat = await sharp({ create: { width: 768, height: 512, channels: 3, background: { r: 128, g: 128, b: 128 } } }).png().toBuffer();
+  const sFlat = await depthSmear(photo, flat);
+  const sBranch = await depthSmear(photo, branchy);
+  ok(sFlat === 0, `⑦ egyenletes mélység → nincs elmosódás (${sFlat})`);
+  ok(sBranch >= SMEAR_MAX, `⑦ vékony közeli csíkok a távoli ég előtt → elmosódott (${sBranch.toFixed(3)} ≥ ${SMEAR_MAX})`);
+  ok(STILL_HERO_ARMS.includes("skip:smear"), "⑦ a 'skip:smear' álló-hős ág (a terv a következő képre megy)");
+}
 
 await db.destroy();
 if (failed) {

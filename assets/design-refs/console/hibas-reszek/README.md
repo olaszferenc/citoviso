@@ -41,6 +41,7 @@ Ez a terv **kontraktus**: a lenti viselkedést köti, nem stílus-javaslat.
 | | sötét, szürke, üres | `hero.dark` | Render-kapu · betöltés- és fényerő-mérce |
 | | rossz kivágás | `hero.crop` | Hős-állomás · telefonos kivágás-szabály |
 | | felirat, tábla vagy ember a képen | `hero.text_person` | Kép-szűrő · felirat- és személy-felismerés |
+| | elmosódik a mozgástól | `hero.motion` | Render-kapu · mozgás-elmosódás mérce (a térhatású borító szétcsúszik-e) — 12-04 kiegészítés |
 | Többi kép | más szállásé | `photos.foreign` | Kép-állomás · forrás-egyezés |
 | | nem ide való (étel, logó, térkép, hirdetés) | `photos.offtype` | Kép-szűrő · képfajta-szabály |
 | | csúnya, gagyi, régimódi kép | `photos.ugly` | Kép-szűrő · vonzerő-mérce (galéria, sáv) |
