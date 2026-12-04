@@ -222,7 +222,8 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
     const first = runShare(300, at("2026-12-04T23:13:00Z")); // 00:13 Budapest, 48 runs left
     ok(first === 7, "9 napi elosztás: éjfél után az első futás a 300-ból csak 7-et keres (nem mindet)", String(first));
     ok(runShare(140, at("2026-12-05T10:43:00Z")) === 6, "9 napi elosztás: 11:43-kor 140 maradék / 25 futás → 5,6 felfelé 6", String(runShare(140, at("2026-12-05T10:43:00Z"))));
-    ok(runShare(5, at("2026-12-05T22:43:00Z")) === 5, "9 napi elosztás: a nap utolsó futása a teljes maradékot viszi", String(runShare(5, at("2026-12-05T22:43:00Z"))));
+    ok(runShare(150, at("2026-12-05T21:13:00Z")) === 10 && runShare(300, at("2026-12-05T22:43:00Z")) === 10, "9 napi elosztás: lemaradásban sem több futásonként 10-nél (a maradék elvész, nem egyszerre megy ki)", String(runShare(150, at("2026-12-05T21:13:00Z"))));
+    ok(runShare(5, at("2026-12-05T22:43:00Z")) === 5, "9 napi elosztás: a nap utolsó futása a teljes maradékot viszi (ha ≤10)", String(runShare(5, at("2026-12-05T22:43:00Z"))));
     ok(runShare(0, at("2026-12-05T10:00:00Z")) === 0 && runShare(1, at("2026-12-05T00:13:00Z")) === 1, "9 napi elosztás: 0 maradék → 0, 1 maradék → 1", "");
     // Simulate a day of runs at :13/:43 with no block: the cap lasts until the evening, not 03:00.
     let left = 300, lastRun = "";
@@ -232,7 +233,7 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
       left -= n;
       if (n > 0) lastRun = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(t);
     }
-    ok(left === 0 && lastRun >= "22:00", "9 napi elosztás: a 300 egész nap kitart, az utolsó keresés este van, és a keret elfogy", `maradék ${left}, utolsó futás ${lastRun}`);
+    ok(left <= 10 && lastRun >= "22:00", "9 napi elosztás: a 300 egész nap kitart, az utolsó keresés este van (futásonként ≤10, a maradék legfeljebb egy futásnyi)", `maradék ${left}, utolsó futás ${lastRun}`);
   }
   ok(process.env.CONTACT_SEARCH !== undefined || config.contactSearch === "off", "9 a keresés alapból KI (CONTACT_SEARCH nélkül)");
   const run = readFileSync(new URL("./contact-search-run.mts", import.meta.url), "utf8");

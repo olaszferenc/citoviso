@@ -87,6 +87,9 @@ export function budgetLeft(cap: number, usedToday: number, blockedToday: boolean
  * in the day waited for tomorrow.
  */
 export const RUN_EVERY_MIN = 30;
+/** At most this many queries in one run, both phases together, however much of the day is left: a run behind
+ *  plan does not catch up in a burst (coordinator 2026-12-04: 38 in one run at 22:13); unused cap is lost. */
+export const RUN_MAX_QUERIES = 10;
 export function runShare(left: number, now: Date, everyMin = RUN_EVERY_MIN): number {
   if (!(left > 0)) return 0;
   const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Budapest", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
@@ -94,7 +97,7 @@ export function runShare(left: number, now: Date, everyMin = RUN_EVERY_MIN): num
     .split(":")
     .map(Number);
   const runsLeft = Math.max(1, Math.ceil((24 * 60 - ((h ?? 0) * 60 + (m ?? 0))) / everyMin));
-  return Math.min(left, Math.ceil(left / runsLeft));
+  return Math.min(left, Math.ceil(left / runsLeft), RUN_MAX_QUERIES);
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
