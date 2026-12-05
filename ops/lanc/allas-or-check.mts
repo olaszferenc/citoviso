@@ -1,7 +1,7 @@
 // Check of the allas-or decisions (ops/lanc/allasOr.ts) on synthetic histories: npx tsx ops/lanc/allas-or-check.mts
 
 import { strict as assert } from "node:assert";
-import { appendHistory, COORDINATOR, decide, due, ownerSessions, type Measurement, type Station } from "./allasOr.js";
+import { alertKey, appendHistory, COORDINATOR, decide, due, ownerSessions, paneIdle, type Measurement, type Station } from "./allasOr.js";
 
 const T0 = Date.parse("2026-12-05T12:00:00Z");
 const at = (min: number) => new Date(T0 + min * 60_000).toISOString();
@@ -48,10 +48,19 @@ assert.deepEqual(keys([ok(0, 200), fail(30)], 30), []);
 assert.deepEqual(keys([ok(0, 200), fail(30), fail(60)], 60), ["measure"]);
 assert.deepEqual(keys([ok(0, 200), fail(100)], 100), ["measure"]);
 
-// rate limit: same key at most hourly
-const al = [{ key: "page", to: [COORDINATOR], text: "x" }];
-assert.equal(due(al, { page: at(0) }, new Date(T0 + 30 * 60_000)).length, 0);
-assert.equal(due(al, { page: at(0) }, new Date(T0 + 60 * 60_000)).length, 1);
+// rate limit: same key at most hourly, per recipient
+const al = [{ key: "page", to: [COORDINATOR, "cit74042cf5"], text: "x" }];
+assert.equal(due(al, { [alertKey("page", COORDINATOR)]: at(0), [alertKey("page", "cit74042cf5")]: at(0) }, new Date(T0 + 30 * 60_000)).length, 0);
+assert.deepEqual(due(al, { [alertKey("page", COORDINATOR)]: at(0) }, new Date(T0 + 30 * 60_000))[0].to, ["cit74042cf5"], "a recipient not yet reached is still due");
+assert.equal(due(al, { [alertKey("page", COORDINATOR)]: at(0) }, new Date(T0 + 60 * 60_000))[0].to.length, 2);
+
+// never type into a working session
+assert.equal(paneIdle("idle", 0), true);
+assert.equal(paneIdle("busy", 10 * 60_000), false);
+assert.equal(paneIdle("shell", 10 * 60_000), false, "a long tool call is work, however still the transcript");
+assert.equal(paneIdle(undefined, 3 * 60_000), true);
+assert.equal(paneIdle(undefined, 60_000), false);
+assert.equal(paneIdle(undefined, null), false);
 
 // history keeps 6 hours
 const h = appendHistory([ok(0, 1), ok(300, 1)], ok(400, 1), new Date(T0 + 400 * 60_000));

@@ -111,9 +111,23 @@ export function decide(history: readonly Measurement[], now: Date): Alert[] {
   return out;
 }
 
-/** The alerts not sent within ALERT_EVERY_MS (same key). */
+/** The rate-limit key of one alert to one recipient. */
+export const alertKey = (key: string, to: string): string => `${key}>${to}`;
+
+/** The alerts with only the recipients not alerted within ALERT_EVERY_MS for the same key (empty ones dropped). */
 export function due(alerts: readonly Alert[], lastAlert: Readonly<Record<string, string>>, now: Date): Alert[] {
-  return alerts.filter((a) => !lastAlert[a.key] || now.getTime() - Date.parse(lastAlert[a.key]) >= ALERT_EVERY_MS);
+  const fresh = (k: string) => !lastAlert[k] || now.getTime() - Date.parse(lastAlert[k]) >= ALERT_EVERY_MS;
+  return alerts.map((a) => ({ ...a, to: a.to.filter((t) => fresh(alertKey(a.key, t))) })).filter((a) => a.to.length > 0);
+}
+
+/**
+ * May a line be typed into this session's pane now? Only an idle one (coordinator 2026-12-05: never into a working
+ * session's prompt). The session registry's status decides (idle / busy / shell); without one, a transcript still for
+ * 2 minutes counts as idle.
+ */
+export function paneIdle(status: string | undefined, transcriptAgeMs: number | null): boolean {
+  if (status) return status === "idle";
+  return transcriptAgeMs != null && transcriptAgeMs >= 2 * 60_000;
 }
 
 /** The history with `m` appended and entries older than KEEP_MS dropped. */

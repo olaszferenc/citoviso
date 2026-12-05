@@ -3,15 +3,20 @@
 // Measures with scripts/futoszalag.mts --json on prod, READ ONLY (the script forces a read-only DB session; it is piped
 // through stdin, nothing is written on the box), keeps a 6-hour history (~/.citoviso/allas-or.json) and alerts by
 // typing one line into the coordinator's and the affected station owner's tmux pane (ops/lanc/allasOr.ts decides).
+// Only into an IDLE pane (paneIdle — never into a working session's prompt): a busy one is asked again every minute
+// for up to 10 minutes, then left to the next run. Every alert is also written to ~/rc-briefs/allas-or.log.
 // The business owner is never alerted. Flags: --dry (measure + print the alerts; no state write, nothing sent).
 
 import { execFileSync, execSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
-import { appendHistory, COORDINATOR, decide, due, type GuardState, type Measurement, type Station } from "./allasOr.js";
+import { alertKey, appendHistory, COORDINATOR, decide, due, paneIdle, type GuardState, type Measurement, type Station } from "./allasOr.js";
 
 const HOME = process.env.HOME ?? "/home/citoviso";
 const STATE = `${HOME}/.citoviso/allas-or.json`;
+const LOG = `${HOME}/rc-briefs/allas-or.log`;
+/** How long a run waits for a busy pane to go idle (asked every minute). */
+const WAIT_MIN = 10;
 /** The coordinator's session name (its worktree is ~/wt/<name>); cit96bd8170 since 2026-12-02. */
 const COORD = process.env.ALLAS_OR_COORDINATOR ?? "cit96bd8170";
 const DRY = process.argv.includes("--dry");
@@ -37,16 +42,33 @@ function measure(): Measurement {
   }
 }
 
-/** The live tmux target of a session name („cit74042cf5”): the session registry entry whose cwd is ~/wt/<name>. */
-function tmuxOf(name: string): string | null {
+interface Pane {
+  readonly tmux: string;
+  readonly idle: () => boolean;
+}
+
+/** The live pane of a session name („cit74042cf5”): the session registry entry whose cwd is ~/wt/<name>. */
+function paneOf(name: string): Pane | null {
   const dir = `${HOME}/.claude/sessions`;
   if (!existsSync(dir)) return null;
   for (const f of readdirSync(dir).filter((x) => x.endsWith(".json"))) {
+    const file = `${dir}/${f}`;
+    const read = () => JSON.parse(readFileSync(file, "utf8")) as { pid?: number; cwd?: string; tmux?: string; sessionId?: string; status?: string };
     try {
-      const s = JSON.parse(readFileSync(`${dir}/${f}`, "utf8")) as { pid?: number; cwd?: string; tmux?: string };
+      const s = read();
       if (!s.tmux || !s.cwd || basename(s.cwd) !== name || !s.pid) continue;
       try { process.kill(s.pid, 0); } catch { continue; }
-      return s.tmux.split(":")[0];
+      const transcript = `${HOME}/.claude/projects/${s.cwd.replace(/[/.]/g, "-")}/${s.sessionId}.jsonl`;
+      return {
+        tmux: s.tmux.split(":")[0],
+        idle: () => {
+          let status: string | undefined;
+          try { status = read().status; } catch { status = undefined; }
+          let age: number | null = null;
+          try { age = Date.now() - statSync(transcript).mtimeMs; } catch { age = null; }
+          return paneIdle(status, age);
+        },
+      };
     } catch { /* a half-written entry */ }
   }
   return null;
@@ -73,15 +95,23 @@ const page = m.stations?.find((s) => s.no === "6")?.waiting;
 console.log(`${stamp} mérés ${m.ok ? `ok, lap ${page}` : `BUKOTT: ${m.error}`} · riasztás ${alerts.length}`);
 
 const lastAlert = { ...state.lastAlert };
-for (const a of alerts) {
-  const text = `Őr (allas-or, ${stamp} UTC): ${a.text}. Nézd meg és indítsd el; a tulajnak ne menjen.`;
-  for (const who of a.to) {
-    const name = who === COORDINATOR ? COORD : who;
-    const t = tmuxOf(name);
-    const sent = !DRY && !!t && type(t, text);
-    console.log(`${stamp} ${DRY ? "SZÁRAZ " : ""}${a.key} → ${name} (${t ?? "nincs élő panel"})${sent ? "" : " — nem ment"}: ${a.text}`);
+const log = (line: string) => {
+  console.log(line);
+  if (!DRY) try { appendFileSync(LOG, line + "\n"); } catch { /* the log is a copy */ }
+};
+// one pending line per recipient pane; delivered when that pane is idle
+const pending = alerts.flatMap((a) => a.to.map((who) => ({ a, who, name: who === COORDINATOR ? COORD : who })));
+for (const p of pending) {
+  const pane = paneOf(p.name);
+  if (!pane) { log(`${stamp} ${p.a.key} → ${p.name}: nincs élő panel — nem ment: ${p.a.text}`); continue; }
+  if (DRY) { log(`${stamp} SZÁRAZ ${p.a.key} → ${p.name} (${pane.tmux}, ${pane.idle() ? "tétlen" : "dolgozik"}): ${p.a.text}`); continue; }
+  let sent = false;
+  for (let i = 0; i <= WAIT_MIN && !sent; i++) {
+    if (i > 0) execFileSync("sleep", ["60"]);
+    if (pane.idle()) sent = type(pane.tmux, `Őr (allas-or, ${stamp} UTC): ${p.a.text}. Nézd meg és indítsd el; a tulajnak ne menjen.`);
   }
-  lastAlert[a.key] = now.toISOString();
+  log(`${stamp} ${p.a.key} → ${p.name} (${pane.tmux}) ${sent ? "elküldve" : `dolgozik ${WAIT_MIN} perce — a következő futás újra próbálja`}: ${p.a.text}`);
+  if (sent) lastAlert[alertKey(p.a.key, p.who)] = new Date().toISOString();
 }
 if (!DRY) {
   mkdirSync(dirname(STATE), { recursive: true });
