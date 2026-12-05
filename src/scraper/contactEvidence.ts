@@ -1343,11 +1343,15 @@ export function emailsOnPage(html: string): string[] {
  * never names a lodging (dry run on prod 2026-12-02: „The Villa Adriatic” · Gradac was „named” by every page of
  * croatian-adriatic.eu — the page was Villa Bosac's). Words of 4+ letters of the registrable domain are dropped.
  */
-export function withoutHostWords(text: string, url: string): string {
+export function withoutHostWords(text: string, url: string, city?: string | null): string {
+  // The lead's own town stays even when the domain is named after it: a town's tourist board (brela.hr, tz-lastovo.hr)
+  // names the town on every page, but so does the lodging's own entry there (HR-B 2026-12-05: Villa Esperansa · Brela
+  // on brela.hr lost its town and with it the proof). The lodging's name and the tie are still read on the rest.
+  const townWords = new Set((city ?? "").split(/[\s-]+/).map(placeKey).filter((w) => w.length >= 3));
   // The registrable domain only: a per-lodging subdomain (napsugar-apartman-sarvar.booked.hu) does carry its name.
   const words = siteOf(hostOf(url))
     .split(/[.-]/)
-    .filter((w) => w.length >= 4 && !/^(html?|www\d*)$/.test(w));
+    .filter((w) => w.length >= 4 && !/^(html?|www\d*)$/.test(w) && !townWords.has(placeKey(w)));
   if (!words.length) return text;
   const re = new RegExp(`\\b(${words.map((w) => w.replace(/[^a-z0-9]/g, "")).filter(Boolean).join("|")})\\b`, "gi");
   return text.replace(re, " ");
@@ -1621,7 +1625,7 @@ async function findEvidence(
     seen.add(c.sourceUrl);
     const page = await fetchPage(c.sourceUrl);
     if (!page || !emailsOnPage(page).includes(e)) continue;
-    const text = withoutHostWords(pageText(page), c.sourceUrl);
+    const text = withoutHostWords(pageText(page), c.sourceUrl, lead.city);
     if (contra && namesForeign(text, contra)) continue;
     const bare = lead.name.split(/\s+[-–—|]\s+/)[0] || lead.name;
     if (namesTheLodging(text, bare, lead.city, true) && namesTheTown(text, lead.city) && ties(text, c.sourceUrl)) {
@@ -1643,7 +1647,7 @@ async function findEvidence(
     seen.add(l.url);
     const page = await fetchPage(l.url);
     if (!page || !emailsOnPage(page).includes(e)) continue;
-    const text = withoutHostWords(pageText(page), l.url);
+    const text = withoutHostWords(pageText(page), l.url, lead.city);
     // A page naming the address's OTHER lodging is that lodging's (CONTRA_RULE 2).
     if (contra && namesForeign(text, contra)) continue;
     if (namesTheLodging(text, lead.name, lead.city, true) && namesTheTown(text, lead.city) && ties(text, l.url)) return { email: e, kind: "portal", url: l.url, at };
@@ -1665,7 +1669,7 @@ async function findEvidence(
     seen.add(url);
     const page = await fetchPage(url);
     if (!page || !emailsOnPage(page).includes(e)) return null;
-    const text = withoutHostWords(pageText(page), url);
+    const text = withoutHostWords(pageText(page), url, lead.city);
     if (!namesTheTown(text, lead.city)) return null;
     if (contra && namesForeign(text, contra)) return null;
     if (!(named || namesTheLodging(text, lead.name, lead.city, true)) || !ties(text, url)) return null;

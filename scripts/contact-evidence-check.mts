@@ -71,11 +71,21 @@ import {
 import { foreignMailboxReason } from "../src/scraper/foreignMailbox.js";
 import { curatorSourceUrl } from "../src/console/data.js";
 import { CONTACT_HOLD_PREFIX, contactHoldDecision, contactSendHold } from "../src/outreach/contactHold.js";
-import { cleanEmailAddress, validEmailSyntax, lookalikeProviderDomain, collectiveLodgingDomain, mailboxDefect, otherSettlementNamed } from "../src/scraper/contactEvidence.js";
+import { cleanEmailAddress, validEmailSyntax, lookalikeProviderDomain, collectiveLodgingDomain, mailboxDefect, otherSettlementNamed, withoutHostWords, namesTheTown } from "../src/scraper/contactEvidence.js";
 import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/scraper/qualify.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
+{
+  // A town's own tourist board keeps the town: brela.hr names Brela (HR-B 2026-12-05, Villa Esperansa).
+  const tz = withoutHostWords("Villa Esperansa, Biskupa Biankovića 5, Brela, e-mail", "https://brela.hr/sumic-mare-villa-esperansa", "Brela");
+  if (!namesTheTown(tz, "Brela")) fails.push("a település nevű TZ-domain (brela.hr) kiveszi a lead városát a szövegből");
+  const tz2 = withoutHostWords("Apartmani Ivo, Lastovo", "https://www.tz-lastovo.hr/smjestaj", "Lastovo");
+  if (!namesTheTown(tz2, "Lastovo")) fails.push("tz-lastovo.hr kiveszi a lead városát");
+  // A portal brand that is not the lead's town still goes (Villa Bosac · croatian-adriatic.eu).
+  if (/adriatic/i.test(withoutHostWords("The Villa Adriatic, Gradac", "https://croatian-adriatic.eu/x", "Gradac"))) fails.push("a portál márkaneve megmaradt a szövegben");
+  if (/brela/i.test(withoutHostWords("Villa Brela, Makarska", "https://brela.hr/x", "Makarska"))) fails.push("más település domainje megmaradt (Makarska lead, brela.hr)");
+}
 const now = new Date("2026-12-02T15:00:00Z");
 const pages = (m: Record<string, string>): Fetcher => async (u) => m[u] ?? null;
 const noPages: Fetcher = async () => null;
@@ -829,6 +839,7 @@ if (!/scripts\/contact-evidence-run\.mts/.test(src("deploy/systemd/citoviso-cont
   if (!/gatedQueueSet\(leadId, `\$\{APPROVED_NOTE\}/.test(src("src/console/approvalQueue.ts"))) fails.push("a tulaj Mehet-je nem a kapun át teszi sorba a leadet");
   if (/status: "queued"[^\n]*SHARED_PHONE_REQUEUE_NOTE|status: "queued", attempts: 0, note: OWNER_YES_REQUEUE_NOTE/.test(ad)) fails.push("kapu nélküli sorba töltés maradt");
   const rn = src("scripts/contact-evidence-run.mts");
+  if (!/or \$\{staleSource\('w'\)\}/.test(rn) || !/sources: sourceUrlsOf\(r\.raw, email\)/.test(rn)) fails.push("az új kurátor-forrás a visszaküldött leadet nem hozza vissza (staleSource)");
   if (!/if \(addrOnly\) restamp\.push\(r\.id\);/.test(rn)) fails.push("a régi ellentmondó-szabályú portál-bizonyíték nem bélyegződik át a címszabállyal");
   if (!/mailboxDefect\(lead\.email\)/.test(rn) || !/onDomainElsewhere/.test(rn) || !/cleanEmailAddress\(r\.email\)/.test(rn)) fails.push("a futtató nem ad vissza hibás / máshol lévő címet, vagy nem normalizál");
   void mailboxDefect;

@@ -135,6 +135,38 @@ const staleTried = (a: string) =>
         and ${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email'))
         and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'contra')::int, 1) < ${CONTRA_RULE})`;
 
+// A curator / Facebook source page for the current address that the last look did not read (HR-A 2026-12-05: a handed
+// back, searched lead never came back when the console brought a new source URL for the same address, so the saved
+// source was dead). The look records the source URLs it had (contactEvidenceTried.sources); a look before that field
+// counts a source first seen on or after its day.
+const staleSource = (a: string) =>
+  sql`(coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email', '') <> lower(btrim(${sql.ref(`${a}.raw`)}->>'email'))
+        and ${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email'))
+        and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(${sql.ref(`${a}.raw`)}->'contacts') = 'array' then ${sql.ref(`${a}.raw`)}->'contacts' else '[]'::jsonb end) c
+                     where c->>'kind' = 'email' and c->>'source' in ('curator', 'facebook') and coalesce(c->>'sourceUrl', '') <> ''
+                       and lower(btrim(c->>'value')) = lower(btrim(${sql.ref(`${a}.raw`)}->>'email'))
+                       and case when ${sql.ref(`${a}.raw`)}->'contactEvidenceTried' ? 'sources'
+                                then not (${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->'sources' ? (c->>'sourceUrl'))
+                                else coalesce(c->>'firstSeen', '') >= left(${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'at', 10) end))`;
+
+/** The curator / Facebook source URLs a look had for the address (staleSource). */
+function sourceUrlsOf(raw: Record<string, unknown>, email: string): string[] {
+  const cs = Array.isArray(raw.contacts) ? (raw.contacts as { kind?: string; source?: string; sourceUrl?: string; value?: string }[]) : [];
+  return [...new Set(cs.filter((c) => c.kind === "email" && (c.source === "curator" || c.source === "facebook") && !!c.sourceUrl && normEmail(c.value) === email).map((c) => c.sourceUrl!))];
+}
+
+/** JS twin of staleSource for a row already looked at for its current address. */
+function newSource(raw: Record<string, unknown>): boolean {
+  const email = normEmail(raw.email as string);
+  const t = raw.contactEvidenceTried as { at?: string; sources?: string[] } | undefined;
+  const cs = Array.isArray(raw.contacts) ? (raw.contacts as { kind?: string; source?: string; sourceUrl?: string; value?: string; firstSeen?: string }[]) : [];
+  return cs.some(
+    (c) =>
+      c.kind === "email" && (c.source === "curator" || c.source === "facebook") && !!c.sourceUrl && normEmail(c.value) === email &&
+      (Array.isArray(t?.sources) ? !t!.sources.includes(c.sourceUrl) : (c.firstSeen ?? "") >= (t?.at ?? "").slice(0, 10)),
+  );
+}
+
 interface Row {
   id: string;
   name: string;
@@ -246,6 +278,7 @@ async function main(): Promise<void> {
     await sql<Row>`select * from (${waiting}) w
       where coalesce(w.raw->'contactEvidenceTried'->>'email', '') <> lower(btrim(w.raw->>'email'))
          or ${staleTried('w')}
+         or ${staleSource('w')}
          or ${staleNamed('w')}
          or ${staleContra('w')}
          or ${staleAddr('w')}
@@ -263,6 +296,8 @@ async function main(): Promise<void> {
     const tried = r.raw.contactEvidenceTried as { email?: string; contra?: number } | undefined;
     const fresh1 = normEmail(tried?.email) !== normEmail(r.raw.email as string);
     const onlyTried = !fresh1 && !(!!ev && normEmail(ev.email) === normEmail(r.raw.email as string)) && Number(tried?.contra ?? 1) < CONTRA_RULE;
+    // A source page the last look did not read comes back (staleSource).
+    if (!fresh1 && !(!!ev && normEmail(ev.email) === normEmail(r.raw.email as string)) && newSource(r.raw)) return true;
     // A page evidence judged before the address rule comes back (staleAddr).
     if (addrStale(ev as Parameters<typeof addrStale>[0], r.raw, who)) return true;
     // An own_domain evidence that came in only by the SQL part of staleAddr, and its JS part does not bring back, stays.
@@ -299,6 +334,7 @@ async function main(): Promise<void> {
             and not ${staleContra('w')}
             and not ${staleAddr('w')}
             and not ${isStalePublic('w')}
+            and not ${staleSource('w')}
             and (
               -- not handed back: due by age, or not searched yet;
               (coalesce(w.raw->'contactEvidenceTried'->'handback'->>'email', '') <> lower(btrim(w.raw->>'email'))
@@ -426,6 +462,7 @@ async function main(): Promise<void> {
         rule: NAMED_MAILBOX_RULE,
         contra: CONTRA_RULE,
         looks,
+        sources: sourceUrlsOf(r.raw, email),
         ...(handback ? { handback } : {}),
       };
       if (handback && !keptHandback) handedBack++;
