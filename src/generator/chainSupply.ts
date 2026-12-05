@@ -38,7 +38,7 @@ import { enqueueDispatch } from "../outreach/autoDispatch.js";
 import { DEFAULT_MIN_OWN_PHOTOS, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT, recordUsablePhotos, TOWN_HERO_FALLBACK } from "../outreach/mockPhotoGate.js";
 import { CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, QA_HOLD_PREFIX, QA_WAIT_NOTE, ownerKeepsLive } from "../outreach/mockQaReview.js";
 import { TOWN_PICK_VERSION } from "../media/townPick.js";
-import { cachedRenderGate, RENDER_GATE_VERSION, type RenderGateResult, type RenderFindingCode } from "../outreach/mockRenderGate.js";
+import { cachedRenderGate, PAGE_TEXT_RULE, pageRecipientOf, RENDER_GATE_VERSION, type RenderGateResult, type RenderFindingCode } from "../outreach/mockRenderGate.js";
 import { copyHashOf, recordReview, reviewOf, reviewStateOf } from "../outreach/mockVerdictGate.js";
 import { secondPlanOf } from "../outreach/secondPlan.js";
 import { generateEngineMock } from "./generateEngine.js";
@@ -467,9 +467,11 @@ export function retryPlanFor(
   if (gate.verdict !== "fail") return { step: "hold", reason: "nem bukott" };
   const reason = gate.findings.slice(0, 3).map((f) => f.detail).join(" · ");
   if (gate.findings.some((f) => f.code === "render")) return { step: "hold", reason: `renderelési hiba (a kapu újramér): ${reason}` };
+  // a page-text finding the text step's re-render did not answer (retryFailedPlan, PAGE_TEXT_RULE): no picture or template answers it
+  if (gate.findings.some((f) => f.code === "text")) return { step: "hold", reason: `oldal-szöveg: ${reason}` };
   const town = tries.townLeft && tries.heroFailed ? ({ step: "town" } as const) : null;
   if (tries.lead >= GATE_RETRY_LEAD_MAX) return town ?? { step: "hold", reason };
-  const accentFix = tries.accentTried ? undefined : gate.findings.find((f) => f.fix)?.fix;
+  const accentFix = tries.accentTried ? undefined : gate.findings.map((f) => f.fix).find((x): x is "hero-accent-dark" | "hero-accent-light" => x === "hero-accent-dark" || x === "hero-accent-light");
   // a finding the re-allotment answers: a picture finding, or the faint accent the switch answers (not yet switched)
   const photoOnly = gate.findings.every((f) => PHOTO_CODES.has(f.code) || (f.fix && accentFix));
   const exclude = [...new Set(gate.findings.map((f) => f.url).filter((u): u is string => typeof u === "string" && /^https?:/i.test(u)))];
@@ -499,6 +501,26 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
   const d = await db.selectFrom("outreach_dispatch").select(["lead_id", "artifact_id"]).where("id", "=", dispatchId).executeTakeFirst();
   const plan = await db.selectFrom("mock_artifact").select(["id", "lead_id", "path", "inputs", "generated_at", "status"]).where("id", "=", planId).executeTakeFirst();
   if (!d || !plan) return "nincs";
+  // THE PAGE'S TEXT (coordinator 12-05: a portal id / a foreign unit name, no mailto though the letter goes to an address —
+  // mockRenderGate.pageTextFindings): one re-render per rule answers it — the render step names the units in the page's
+  // language without the portal's reference, and the contact block takes the letter's address. Before the owner's Mehet:
+  // a page with a „text” fail never goes out, the re-render brings it back to his page with the fixed text.
+  {
+    const m0 = await mtimeOf(plan.path);
+    const g0 = (plan.inputs as { renderGate?: RenderGateResult } | null)?.renderGate;
+    const textFail = g0?.verdict === "fail" && g0.mtime === m0 && g0.findings.some((f) => f.code === "text");
+    if (textFail && (plan.inputs as { pageTextRule?: number } | null)?.pageTextRule !== PAGE_TEXT_RULE) {
+      const inputs = { ...structuredClone((plan.inputs ?? {}) as Record<string, unknown>), pageTextRule: PAGE_TEXT_RULE } as Record<string, unknown> & {
+        siteData?: { contact?: { email?: string } };
+      };
+      const sd = inputs.siteData;
+      const recipient = await pageRecipientOf(plan.lead_id).catch(() => null);
+      if (sd && recipient && !sd.contact?.email) sd.contact = { ...(sd.contact ?? {}), email: recipient };
+      await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup") });
+      await db.updateTable("outreach_dispatch").set({ status: "held", note: QA_WAIT_NOTE }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
+      return "oldal-szöveg javítva (szobanevek / e-mail)";
+    }
+  }
   // the owner's Mehet stands (mockPhotoGate.MOCK_OWNER_KEPT_SQL): an approved plan is not re-planned for a verdict
   if (await ownerKeepsLive(plan.inputs, plan.path)) return "tulaj jóváhagyta — nem tervezzük újra";
   const mtime = await mtimeOf(plan.path);

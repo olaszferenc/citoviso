@@ -25,7 +25,7 @@ import { onePhoneIn } from "../text/phoneCountry.js";
 import { AMENITY_CATALOG } from "../tenant/amenityCatalog.js";
 import { countryConfigSync } from "../country.js";
 import { jsonForScript } from "../text/jsonForScript.js";
-import { hungarianBedNote, hungarianRoomName, localRoomName } from "./roomNames.js";
+import { hungarianBedNote, localRoomName } from "./roomNames.js";
 import { setHighlightSources } from "./copyFields.js";
 import { mockRatingShown } from "./rating.js";
 
@@ -1279,7 +1279,7 @@ export function renderSite(
     const hu = (data.lang ?? "hu") === "hu";
     const d = data;
     const rooms = data.rooms.map((r) => {
-      const name = hu ? hungarianRoomName(r.name) : localRoomName(r.name, d.lang, (t) => roomTypeName(d, t));
+      const name = localRoomName(r.name, d.lang, (t) => roomTypeName(d, t));
       const note = hu && r.note ? hungarianBedNote(r.note) : r.note;
       return name === r.name && note === r.note ? r : { ...r, name, ...(note ? { note } : {}) };
     });

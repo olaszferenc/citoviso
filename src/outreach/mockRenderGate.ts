@@ -57,6 +57,8 @@ import { townHeroRefusal, type TownHeroLike } from "../media/townCurated.js";
 import { SHARED_HERO_TOWNS, townName, townsSharingHero } from "../media/townPhotoSet.js";
 import { TEXT_MIN_CONTRAST } from "../engine/palette.js";
 import { headingKey } from "../text/headingKey.js";
+import { roomNameFault } from "../engine/roomNames.js";
+import { outreachPrefill } from "../email/leadEmails.js";
 
 /** Bump when the rules change: every cached verdict of an older version is re-checked. */
 // 17 (11-27, HR approval chain): a town picture is judged at the picker's width (media/townPick.townJudgeInput) —
@@ -257,7 +259,68 @@ const QUIET_MS = 500;
 /** Vision subjects that never belong on a lodging page shown to its owner. */
 const FORBIDDEN_SUBJECTS = new Set(["ad_banner", "sign_map", "people_doc", "toilet"]);
 
-export type RenderFindingCode = "repeat" | "subject" | "stock" | "overflow" | "broken" | "render" | "thin" | "gap" | "contrast";
+export type RenderFindingCode = "repeat" | "subject" | "stock" | "overflow" | "broken" | "render" | "thin" | "gap" | "contrast" | "text";
+
+/**
+ * Bump when the page-text rules (roomNamesWhy, contactMailtoWhy) or the render steps answering them change: the chain's
+ * retry re-renders a plan with a „text” finding once per rule (chainSupply, inputs.pageTextRule).
+ */
+export const PAGE_TEXT_RULE = 1;
+
+const unescHtml = (v: string): string =>
+  v.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
+/**
+ * UNIT NAMES A GUEST CANNOT READ (coordinator 12-05: Diana 969c5195 / Rasin 07384af9 „A2+1 (ID: 13172)”, Pavlović 0b04006b Polish
+ * names on a Croatian page). Every room card's name (data-cit-room-name) against the page's own language (<html lang>): a
+ * portal id or code, or a name in another language (roomNames.roomNameFault). Pure; the reason or null. The render step
+ * (render.ts → roomNames.localRoomName) answers each, so a re-render fixes the page.
+ */
+export function roomNamesWhy(html: string): string | null {
+  const lang = /<html\b[^>]*\blang="([a-z]{2})/i.exec(html)?.[1]?.toLowerCase() ?? "hu";
+  for (const m of html.matchAll(/\bdata-cit-room-name="([^"]*)"/g)) {
+    const name = unescHtml(m[1] ?? "");
+    const fault = name ? roomNameFault(name, lang) : null;
+    if (fault) return `szobanév: ${fault} — „${name.slice(0, 60)}” (a lap nyelve: ${lang})`;
+  }
+  return null;
+}
+
+/**
+ * NO E-MAIL ON THE PAGE (coordinator 12-05, Tenger-szem b368386d): the letter goes to an address, and the page it links to shows
+ * no mailto at all — the guest's contact block must offer the address the owner is reached at. Pure: `recipient` is the address
+ * the letter goes to (pageRecipientOf); the reason or null.
+ */
+export function contactMailtoWhy(html: string, recipient: string | null | undefined): string | null {
+  if (!recipient || /\bhref="mailto:/i.test(html)) return null;
+  return `a kontakt-blokkban nincs e-mail (mailto), pedig a levél ide megy: ${recipient}`;
+}
+
+/** The address the lead's letter goes to: the prospect's chosen address, else the lead's only address (autoDispatch.dispatchRecipient). */
+export async function pageRecipientOf(leadId: string): Promise<string | null> {
+  const chosen = await db
+    .selectFrom("prospect")
+    .select("contact_email")
+    .where("lead_id", "=", leadId)
+    .where("contact_email", "is not", null)
+    .orderBy("created_at", "desc")
+    .executeTakeFirst();
+  if (chosen?.contact_email) return chosen.contact_email;
+  const lead = await db.selectFrom("lead").select("raw").where("id", "=", leadId).executeTakeFirst();
+  return outreachPrefill((lead?.raw ?? null) as Parameters<typeof outreachPrefill>[0]) || null;
+}
+
+/** The page-text findings of a rendered page (no browser): unit names, the contact block's e-mail. */
+async function pageTextFindings(leadId: string | null, html: string): Promise<RenderFinding[]> {
+  const out: RenderFinding[] = [];
+  const rooms = roomNamesWhy(html);
+  if (rooms) out.push({ code: "text", detail: rooms, fix: "page-text" });
+  if (leadId && !/\bhref="mailto:/i.test(html)) {
+    const mail = contactMailtoWhy(html, await pageRecipientOf(leadId));
+    if (mail) out.push({ code: "text", detail: mail, fix: "page-text" });
+  }
+  return out;
+}
 
 /**
  * A SAMPLE UNIT OFFERED FOR BOOKING (owner 12-03, „fürdőszoba foglalható????? NEM MÁR!!!! … ILYENKOR NEM KÜLÖN FOGLALHATÓ
@@ -318,7 +381,7 @@ export interface RenderFinding {
   /** The picture the finding is about (photo findings): the retry step (gateRetry.ts) leaves it out of the next allotment. */
   readonly url?: string;
   /** A render switch that answers the finding without another picture or template (chainSupply.retryFailedPlan). */
-  readonly fix?: "hero-accent-dark" | "hero-accent-light";
+  readonly fix?: "hero-accent-dark" | "hero-accent-light" | "page-text";
 }
 
 export interface RenderGateResult {
@@ -1460,8 +1523,10 @@ async function preCacheFailOf(
   const finding =
     (a.lead_id ? await refusedHeroFinding(a.lead_id, a.inputs, mockAbs).catch(() => null) : null) ??
     (await depthSmearFinding(artifactId, a.lead_id, a.inputs, budgeted).catch(() => null));
-  if (!finding) return null;
-  const fail: RenderGateResult = { version: RENDER_GATE_VERSION, mtime, at: now, verdict: "fail", slots: 0, findings: [finding] };
+  // THE PAGE'S TEXT (12-05: unit names, the contact block's e-mail) — read from the file, so a stored pass and a queued row meet it
+  const findings = finding ? [finding] : await pageTextFindings(a.lead_id, await readFile(mockAbs, "utf8").catch(() => "")).catch(() => []);
+  if (!findings.length) return null;
+  const fail: RenderGateResult = { version: RENDER_GATE_VERSION, mtime, at: now, verdict: "fail", slots: 0, findings };
   await db
     .updateTable("mock_artifact")
     .set({ inputs: sql`jsonb_set(coalesce(inputs, '{}'::jsonb), '{renderGate}', ${JSON.stringify(fail)}::jsonb)` as never })

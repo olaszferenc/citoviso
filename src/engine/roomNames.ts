@@ -88,9 +88,117 @@ export function hungarianBedNote(note: string): string {
  */
 export function localRoomName(name: string, lang: string | undefined, typeName: (hungarianType: string) => string): string {
   const l = lang ?? "hu";
-  const n = name.trim();
-  if (l === "hu") return hungarianRoomName(n);
-  if (l === "en" || !n || !ENGLISH.test(n)) return n;
-  const type = TYPES.find(([re]) => re.test(n))?.[1] ?? "szoba";
-  return typeName(type);
+  // (12-05) a portal's own reference never stands in the name; a bare portal code reads as its type + capacity
+  const n = withoutPortalId(name.trim());
+  const code = portalCodeOf(n);
+  if (code) {
+    const t = l === "hu" ? cap(code.type) : typeName(code.type);
+    return code.capacity ? `${t} ${code.capacity}` : t;
+  }
+  if (l === "hu") {
+    // a name in a third language (not English — hungarianRoomName answers that) gives way to its type
+    if (n && !ENGLISH.test(n) && isForeignRoomName(n, l)) return cap(roomTypeOf(n));
+    return hungarianRoomName(n);
+  }
+  if (l !== "en" && n && ENGLISH.test(n)) {
+    const type = TYPES.find(([re]) => re.test(n))?.[1] ?? "szoba";
+    return typeName(type);
+  }
+  if (n && isForeignRoomName(n, l)) return typeName(roomTypeOf(n));
+  return n;
+}
+
+const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * A PORTAL'S REFERENCE IN A UNIT NAME (coordinator 12-05, Diana 969c5195 „A2+1 (ID: 13172)”, Rasin 07384af9 „A5+1 (ID: 85395)”):
+ * the listing's object number is the portal's bookkeeping, not a name a guest reads. Bracketed or labelled ids
+ * („(ID: 13172)”, „[Ref. 2201]”, „šifra: 44”, „#12345”, „(123456)”) leave the name.
+ */
+const PORTAL_ID_RES: readonly RegExp[] = [
+  /\s*[([]\s*(?:id|nr\.?|no\.?|ref\.?|šifra|sifra|kod|kód|code|obj(?:ekt)?\.?|object)\s*[:.#]?\s*[0-9][0-9-]*\s*[)\]]/giu,
+  /\s*(?<!\p{L})(?:id|ref\.?|šifra|sifra|kod|kód|code|obj(?:ekt)?\.?)\s*[:#]\s*[0-9][0-9-]*/giu,
+  /\s*(?<!\p{L})id\s+[0-9]{3,}/giu,
+  /\s*#\s*[0-9]{3,}/gu,
+  /\s*[([]\s*[0-9]{4,}\s*[)\]]/gu,
+];
+export function withoutPortalId(name: string): string {
+  let n = name;
+  for (const re of PORTAL_ID_RES) n = n.replace(re, " ");
+  return n.replace(/\s{2,}/g, " ").replace(/^[\s,;:–—-]+|[\s,;:–—-]+$/g, "").trim();
+}
+export function hasPortalId(name: string): boolean {
+  return PORTAL_ID_RES.some((re) => {
+    re.lastIndex = 0;
+    const hit = re.test(name);
+    re.lastIndex = 0;
+    return hit;
+  });
+}
+
+/** A bare portal unit code (the Adriatic listings' „A2+1”, „SA2”, „R3”): letter = type, digits = capacity. */
+const PORTAL_CODE = /^(app|ap|a|sa|st|s|r)\s*-?\s*([0-9]{1,2})(?:\s*\+\s*([0-9]{1,2}))?$/i;
+export function portalCodeOf(name: string): { readonly type: string; readonly capacity: string } | null {
+  const m = PORTAL_CODE.exec(name.trim());
+  if (!m) return null;
+  const k = m[1]!.toLowerCase();
+  const type = k.startsWith("a") ? "apartman" : k.startsWith("s") ? "stúdió" : "szoba";
+  return { type, capacity: m[3] ? `${m[2]}+${m[3]}` : m[2]! };
+}
+
+/**
+ * THE NAME'S LANGUAGE (coordinator 12-05, Pavlović 0b04006b: Polish unit names — „Apartament 4-osobowy Deluxe Standard z 2
+ * pomieszczeniami sypialnianymi” — on a Croatian page). Unit-name words by language group; a name is FOREIGN on a page when
+ * another group has more word hits than the page's own (shared words like „apartman” count for both, so a tie is no proof).
+ */
+const L = "(?<!\\p{L})";
+const ROOM_WORDS: Readonly<Record<string, RegExp>> = {
+  hu: new RegExp(`${L}(?:szob|apartman|lakosztály|stúdió|ház(?!\\p{L})|nyaraló|hálószob|személyes|franciaágy|erkély|terasz|kilátás|vendégház)`, "giu"),
+  en: new RegExp(`${L}(?:rooms?|apartments?|house|home|cottage|bedrooms?|double|twin|single|family|view|with|sea|garden|suite)(?!\\p{L})`, "giu"),
+  sh: new RegExp(`${L}(?:sob[aeiu]|sobom|apartman|apartma(?!\\p{L})|kuć|kuc[aei](?!\\p{L})|hiša|spavać|spavac|spalnic|pogled|obiteljsk|dvokrevetn|trokrevetn|jednokrevetn|krevet|balkon(?:om)|teras(?:om))`, "giu"),
+  pl: new RegExp(`${L}(?:pokój|apartament|osobow|sypialn|pomieszcz|widokiem|domek|rodzinn|łazienk|łóżk|z balkonem)`, "giu"),
+  cssk: new RegExp(`${L}(?:pokoj|apartmán|lůžk|lôžk|ložnic|spáln|izb[ay](?!\\p{L})|chat[ay](?!\\p{L}))`, "giu"),
+  de: new RegExp(`${L}(?:zimmer|ferienwohnung|wohnung|ferienhaus|schlafzimmer|doppelzimmer|einzelzimmer|mit(?!\\p{L})|appartement)`, "giu"),
+  it: new RegExp(`${L}(?:camer[ae](?!\\p{L})|appartament[oi]|matrimoniale|bilocale|trilocale|monolocale|vista(?!\\p{L}))`, "giu"),
+  fr: new RegExp(`${L}(?:chambre|appartement|vue(?!\\p{L})|maison)`, "giu"),
+  es: new RegExp(`${L}(?:habitaci[oó]n|apartamento|cama(?!\\p{L})|vistas)`, "giu"),
+  ro: new RegExp(`${L}(?:cameră|camera(?!\\p{L})|apartament(?!o)|dublă|vedere)`, "giu"),
+  nl: new RegExp(`${L}(?:kamer(?!\\p{L})|appartement|tweepersoons|vakantiehuis)`, "giu"),
+};
+/** The page language → its word group. */
+const GROUP_OF: Readonly<Record<string, string>> = { hr: "sh", sr: "sh", bs: "sh", sl: "sh", me: "sh", cs: "cssk", sk: "cssk" };
+export function isForeignRoomName(name: string, lang: string | undefined): boolean {
+  const own = GROUP_OF[lang ?? "hu"] ?? lang ?? "hu";
+  if (!ROOM_WORDS[own]) return false; // a page language without a word list: no judgement
+  const hits = (re: RegExp) => new Set((name.match(re) ?? []).map((w) => w.toLowerCase())).size;
+  const mine = hits(ROOM_WORDS[own]!);
+  return Object.entries(ROOM_WORDS).some(([g, re]) => g !== own && hits(re) > mine);
+}
+
+/** The unit's type in any of the listed languages (the Hungarian key roomTypeName translates), most specific first. */
+const ANY_TYPES: readonly (readonly [RegExp, string])[] = [
+  [/suite|lakosztály/iu, "lakosztály"],
+  [/studi[oó]|monolocale|garsonier/iu, "stúdió"],
+  [/apartm|apartament|appartament|appartement|ferienwohnung|wohnung|bilocale|trilocale/iu, "apartman"],
+  [/holiday\s+(?:house|home)|vakantiehuis|ferienhaus|nyaraló/iu, "nyaraló"],
+  [/house|ház|kuć|kuca|hiša|haus|domek|casa|maison|chata|chalupa|cottage|chalet/iu, "ház"],
+  [/bungalo/iu, "bungaló"],
+  [/double|doppel|dvokrevet|dwuosobow|dvoulůžk|dvojlôžk|matrimoniale|kétszemélyes|tweepersoons/iu, "kétszemélyes szoba"],
+  [/single|einzel|jednokrevet|jednoosobow|jednolůžk|egyszemélyes|singola/iu, "egyszemélyes szoba"],
+  [/triple|trokrevet|trzyosobow|třílůžk|háromszemélyes|tripla/iu, "háromszemélyes szoba"],
+  [/family|famili|obiteljsk|rodzinn|rodinn|családi/iu, "családi szoba"],
+];
+export function roomTypeOf(name: string): string {
+  return ANY_TYPES.find(([re]) => re.test(name))?.[1] ?? "szoba";
+}
+
+/**
+ * The page-text verdict on one unit name as it stands on a rendered page: a portal id or code, or a name in another
+ * language than the page's. Null = fine. (The render step localRoomName answers each of them.)
+ */
+export function roomNameFault(name: string, lang: string | undefined): string | null {
+  if (hasPortalId(name)) return "portál-azonosító";
+  if (portalCodeOf(name)) return "portál-kód";
+  if (isForeignRoomName(name, lang)) return "más nyelvű";
+  return null;
 }

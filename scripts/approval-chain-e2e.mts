@@ -94,7 +94,7 @@ async function lead(name: string, cc: string, material: Record<string, number>, 
 type Verdict = "pass" | "fail" | null;
 async function plan(leadId: string, o: { template: string; photos: number; town?: boolean; generatedAt?: Date; verdict?: Verdict; staleFile?: boolean }): Promise<string> {
   const file = `${dir}/${leadId}-${o.template}.html`;
-  writeFileSync(file, "<!doctype html><title>e2e</title>");
+  writeFileSync(file, `<!doctype html><title>e2e</title><a href="mailto:info@x.example">info@x.example</a>`); // the contact block carries the letter's address (pageTextFindings)
   const mtime = Math.floor(statSync(file).mtimeMs / 1000);
   const inputs: Record<string, unknown> = {
     recipe: { template: o.template },

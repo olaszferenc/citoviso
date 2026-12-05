@@ -17,6 +17,8 @@ import { bandCaption } from "../src/engine/templates/parallax.js";
 import { isRoomHero, withBestHeroFirst } from "../src/media/photoKind.js";
 import { cssRgb, groundContrast, heroScreenStats, HERO_SCREEN_DARK, HERO_SCREEN_DIM } from "../src/outreach/mockRenderGate.js";
 import { contrastRatio, parseHex, TEXT_MIN_CONTRAST } from "../src/engine/palette.js";
+import { contactMailtoWhy, roomNamesWhy } from "../src/outreach/mockRenderGate.js";
+import { localRoomName, roomNameFault } from "../src/engine/roomNames.js";
 
 let failed = 0;
 function check(label: string, ok: boolean): void {
@@ -440,6 +442,25 @@ function LIBRARY_RE_OK(cs: string): boolean {
       && /inputs\.langRecheck\?\.mtime === mtime\) continue;/.test(ml)
       && /export async function releaseVerdictHolds[\s\S]{0,900}ackCoversVerdicts\(verdictAckOf\(r\.inputs\), blocking\)\)\) continue;[\s\S]{0,200}gatedQueueSet\(r\.lead_id, "újra sorba/.test(ad)
       && /await recheckLanguageFlags\(\);[\s\S]{0,200}await releaseVerdictHolds\(\);/.test(read("chain-supply.mts")));
+}
+
+// OLDAL-SZÖVEG (koordinátor 12-05: Tenger-szem mailto nélkül, Pavlović lengyel szobanevek HR lapon, Diana / Rasin „(ID: …)”)
+{
+  const page = (lang: string, names: string[], mail = "") =>
+    `<html lang="${lang}"><body>${names.map((n) => `<div data-cit-room-name="${n}">`).join("")}${mail ? `<a href="mailto:${mail}">` : ""}</body></html>`;
+  check("szobanévben portál-azonosító → kapu-lelet", /portál-azonosító/.test(roomNamesWhy(page("hr", ["A2+1 (ID: 13172)", "Studio"])) ?? ""));
+  check("csupasz portál-kód (A5+1) → kapu-lelet", /portál-kód/.test(roomNamesWhy(page("hr", ["A5+1"])) ?? ""));
+  check("lengyel szobanév horvát lapon → kapu-lelet", /más nyelvű/.test(roomNamesWhy(page("hr", ["Apartament 4-osobowy Deluxe Standard z 2 pomieszczeniami sypialnianymi"])) ?? ""));
+  check("a lap nyelvén álló / közös szavú név nem lelet (Apartman Deluxe, Studio, Soba 2, Villa Rosa)", roomNamesWhy(page("hr", ["Apartman Deluxe", "Studio", "Soba 2", "Villa Rosa", "Apartman s pogledom na more"])) === null && roomNamesWhy(page("hu", ["Superior kétszemélyes szoba", "Family apartman"])) === null);
+  const tn = (t: string) => ({ apartman: "Apartman", "stúdió": "Studio" } as Record<string, string>)[t] ?? "Soba";
+  check("a render a portál-azonosítót leveszi, a kódot típus + férőhely névre fordítja", localRoomName("A2+1 (ID: 13172)", "hr", tn) === "Apartman 2+1" && localRoomName("Apartman 1 #44521", "hr", tn) === "Apartman 1");
+  check("a render a más nyelvű nevet a lap nyelvén álló típusnévre cseréli, és a kapu utána nem talál hibát", localRoomName("Apartament 4-osobowy Deluxe Family z 2 pomieszczeniami sypialnianymi", "hr", tn) === "Apartman" && localRoomName("Doppelzimmer mit Balkon", "hu", tn) === "Kétszemélyes szoba" && roomNameFault(localRoomName("A2+1 (ID: 13172)", "hr", tn), "hr") === null);
+  check("e-mail van, a lapon nincs mailto → kapu-lelet; van mailto → nem", /mailto/.test(contactMailtoWhy(page("hu", []), "recepcio@x.hu") ?? "") && contactMailtoWhy(page("hu", [], "a@x.hu"), "a@x.hu") === null && contactMailtoWhy(page("hu", []), null) === null);
+  const cs = read("../src/generator/chainSupply.ts");
+  const gate = read("../src/outreach/mockRenderGate.ts");
+  check("az oldal-szöveg a gyorsítótár előtt fut (tárolt pass és queued sor is), a lánc szabályonként egyszer újrarenderel, a kapcsolat a levél címét kapja",
+    /pageTextFindings\(a\.lead_id/.test(gate) && /pageTextRule !== PAGE_TEXT_RULE/.test(cs) && /sd\.contact = \{ \.\.\.\(sd\.contact \?\? \{\}\), email: recipient \}/.test(cs));
+  check("a választ nem adó oldal-szöveg lelet tartva (nem képcsere, nem sablon)", retryPlanFor(fail(f("text")), fresh).step === "hold");
 }
 
 console.log(failed ? `\n✗ chain-supply-check: ${failed} hiba` : "\n✓ chain-supply-check: minden szabály zöld");
