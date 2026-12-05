@@ -1,4 +1,4 @@
-// Weekend send trial (owner 2026-12-05, ADR-XXXX) — the pure part of the comparison: which kind of day a
+// Weekend send trial (owner 2026-12-05, ADR-0571) — the pure part of the comparison: which kind of day a
 // letter went out on, in the lead's country zone, and the fold of the 7-day outcomes per country and kind.
 // The report: scripts/weekend-trial-report.mts.
 

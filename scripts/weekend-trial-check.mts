@@ -1,5 +1,5 @@
 // gate-runner: land-blocking
-// Weekend send trial (owner 2026-12-05, ADR-XXXX): with Saturday and Sunday switched on in a country row,
+// Weekend send trial (owner 2026-12-05, ADR-0571): with Saturday and Sunday switched on in a country row,
 // the first cold letter's window opens on the weekend (same hours, holidays still closed), while the
 // non-opener letter / trial messages (leadClock.mockWindowBlocksIn) and the behaviour message stay on weekdays.
 //   npx tsx scripts/weekend-trial-check.mts

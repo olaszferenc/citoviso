@@ -1,5 +1,5 @@
 -- 0183 A NEM NYITÓKNAK SZÓLÓ LEVÉL VISSZA, ORSZÁGONKÉNT 50 (tulaj 2026-12-05, szó szerint: „Mindenképp kapcsold
--- vissza országonként 50.”; ADR-0442, ADR-XXXX).
+-- vissza országonként 50.”; ADR-0442, ADR-0571).
 --
 -- Minden aktív kiküldési ország (Indulás megnyomva, nincs szüneteltetve) sorában a nem-nyitó levél bekapcsol, és
 -- a napi kerete 50. Élesen előtte (2026-12-05 21:58 UTC, csak olvasva): HU nonopener_on = false, cap 0;

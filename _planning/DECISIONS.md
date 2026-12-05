@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-hetvegi-kikuldes-proba-es-nem-nyito-level-orszagonkent-50.md) — Hétvégi kiküldés próbája (az első hideg levél) és a nem nyitóknak szóló levél országonként 50, egyenletesen
+- [ADR-0571](decisions/0571-hetvegi-kikuldes-probaja-az-elso-hideg-level-es.md) — Hétvégi kiküldés próbája (az első hideg levél) és a nem nyitóknak szóló levél országonként 50, egyenletesen
 - [ADR-0570](decisions/0570-a-kikuldott-tervek-a-mai-lanccal-frissulnek.md) — A kiküldött tervek a mai lánccal frissülnek, ugyanazon a linken
 - [ADR-0569](decisions/0569-futoszalag-doktrina-a-teljes-gyartosor-gepi.md) — Futószalag-doktrína: a teljes gyártósor gépi leírása, lefedettség-mérés és kapu a leíratlan változás ellen
 - [ADR-0568](decisions/0568-kivezetett-sablonon-elo-oldal-nem-maradhat-a.md) — Kivezetett sablonon élő oldal nem maradhat: a gép átállítja

@@ -1,4 +1,4 @@
--- 0182 HÉTVÉGI KIKÜLDÉS PRÓBÁJA (tulaj 2026-12-05, ADR-XXXX).
+-- 0182 HÉTVÉGI KIKÜLDÉS PRÓBÁJA (tulaj 2026-12-05, ADR-0571).
 --
 -- A hideg első levél a HU és a HR soron hétvégén is mehet: a sor hétnap-maszkja (send_weekdays,
 -- 0155) a hétköznapok mellé a szombatot (32) és a vasárnapot (64) kapja. Ugyanaz az óra

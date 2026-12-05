@@ -1,4 +1,4 @@
-## ADR-XXXX — Hétvégi kiküldés próbája (az első hideg levél) és a nem nyitóknak szóló levél országonként 50, egyenletesen
+## ADR-0571 — Hétvégi kiküldés próbája (az első hideg levél) és a nem nyitóknak szóló levél országonként 50, egyenletesen
 
 **Dátum:** 2026-12-05 · **Döntéshozó:** tulaj (a koordinátor cit96bd8170 közvetítésével) · **Gazda:** cit2fe66e73 (⚙ kiküldés) · **Épít:** ADR-0334 (mock-ablak), ADR-0442 (nem-nyitó levél), ADR-0456 (ország-réteg)
 

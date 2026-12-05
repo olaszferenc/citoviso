@@ -1,4 +1,4 @@
-// Weekend send trial — the comparison (owner 2026-12-05, ADR-XXXX): the cold first letters split by the
+// Weekend send trial — the comparison (owner 2026-12-05, ADR-0571): the cold first letters split by the
 // day they went out (weekend / weekday, in the lead's country zone), each measured over a 7-day window
 // after its send: mail open, link open (a human mock_view from the e-mail), reply, trial. Only letters
 // whose 7 days have passed count in the rates; the younger ones are listed as „még érik”.
