@@ -4449,7 +4449,7 @@ if [ -f scripts/futoszalag-doctrine-check.mts ] && \
   npx tsx scripts/futoszalag-doctrine-check.mts --self-test >"$GATE_LOG" || gate_failed
   npx tsx scripts/futoszalag-doctrine-check.mts >"$GATE_LOG" || gate_failed
 fi
-# --- qa-verdict-check (tulaj 2026-12-05, ADR-XXXX): a minőségügyes kollégák vak ítélete — a tulaj „Hibás” okkódjai és
+# --- qa-verdict-check (tulaj 2026-12-05, ADR: _planning/decisions/*-qa-vak-benchmark-tulaj-qa-gep.md): a minőségügyes kollégák vak ítélete — a tulaj „Hibás” okkódjai és
 #     ellenőrzése, a kapcsoló vágása, a QA-sor foglalása (két ítélő nem kapja ugyanazt), az ítélet a terv-fájlhoz kötve
 #     (mtime → elévül). Dev DB, csak a saját sorait írja és törli, ~5 mp.
 #     ⚠️ ÖN-TRIGGER: a minta az ŐR SAJÁT fájlját is tartalmazza (guard-wiring-check ②).
