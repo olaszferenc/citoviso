@@ -707,7 +707,80 @@ export function namedAsLodging(text: string, name: string, city?: string | null)
  */
 export function townPageTies(text: string, lead: EvidenceLead): boolean {
   if (addressConflict(text, lead)) return false;
-  return showsLeadAddress(text, lead) || namedAsLodging(text, lead.name, lead.city);
+  // The page's own address label puts the place in another settlement (labelledAddressElsewhere).
+  if (labelledAddressElsewhere(text, lead)) return false;
+  if (showsLeadAddress(text, lead)) return true;
+  // A name whose only marks are given names („Apartman Renata”) is named by any owner of that first name: the page must
+  // carry the WHOLE name („Klára Vendégház”), or the lead's own street ties it (HR-A 2026-12-05: tz-milna.hr's Amare
+  // apartments, owner „Ime: Renata”, took silic.renata@ for „Apartman Renata”).
+  if (givenNameOnly(lead.name, lead.city) && !wholeNameOn(text, lead.name) && !wholeNameInMailbox(lead.email, lead.name)) return false;
+  return namedAsLodging(text, lead.name, lead.city);
+}
+
+/** The mailbox carries the lodging's whole name (klaravendeghaz@ for „Klára Vendégház”). */
+function wholeNameInMailbox(email: string | null | undefined, name: string): boolean {
+  const local = normEmail(email).split("@")[0]?.replace(/[^a-z0-9]/g, "") ?? "";
+  const k = foldWord((name.split(/\s+[-–—|]\s+/)[0] ?? name).trim()).replace(/[^a-z0-9]/g, "");
+  return k.length >= 6 && local.includes(k);
+}
+
+/** The lodging's whole name (before a „ - ” suffix), folded, as one phrase on the page. */
+function wholeNameOn(text: string, name: string): boolean {
+  const bare = (name.split(/\s+[-–—|]\s+/)[0] ?? name).trim();
+  const k = foldWord(bare).replace(/[^a-z0-9]+/g, " ").trim();
+  return k.length >= 5 && ` ${foldWord(text ?? "").replace(/[^a-z0-9]+/g, " ")} `.includes(` ${k} `);
+}
+
+/** Every distinctive word of the name is a given name (givenNameSet): „Apartman Renata”, „Villa Ana Marija”. */
+export function givenNameOnly(name: string, city?: string | null): boolean {
+  const bare = name.split(/\s+[-–—|]\s+/)[0] ?? name;
+  const words = distinctiveNameWords(bare, city);
+  const given = givenNameSet();
+  return words.length > 0 && words.every((w) => given.has(w));
+}
+
+/**
+ * THE PAGE'S OWN ADDRESS LABEL NAMES ANOTHER SETTLEMENT („Adresa kapaciteta: Kargadur 3, Bobovišće” for a Supetar lead —
+ * HR-A 2026-12-05; the lead's town stood only in an „Ambulanta Supetar” line). A label („adresa”, „address”, „adresse”,
+ * „anschrift”, „cím”, „indirizzo”, „lokacija” + colon) followed within 80 characters by a settlement of the lead's country
+ * other than the lead's town, while no labelled address names the lead's town; with the address on the page, only the
+ * labels within 600 characters of it count (a list's other places). Returns the settlement or null.
+ */
+export function labelledAddressElsewhere(
+  text: string,
+  lead: { readonly city?: string | null; readonly country?: string | null; readonly email?: string | null },
+): string | null {
+  const mine = lead.city ? placeKey(lead.city) : "";
+  if (mine.length < 3) return null;
+  const t = foldWord(text ?? "");
+  const e = normEmail(lead.email);
+  const marks: number[] = [];
+  if (e) for (let i = t.indexOf(e); i >= 0; i = t.indexOf(e, i + 1)) marks.push(i);
+  let other: string | null = null;
+  for (const m of t.matchAll(/\b(?:adresa(?: kapaciteta| objekta| smjestaja)?|address|adresse|anschrift|cim|indirizzo|lokacija)\s*:\s*([^|·•\n]{0,80})/g)) {
+    const at = m.index ?? 0;
+    if (marks.length && !marks.some((i) => Math.abs(i - at) <= 600)) continue;
+    // the address only: up to the next label („… Bobovišće Telefon: …”) or an e-mail address
+    const seg = (m[1] ?? "").split(/\s[a-z]+\s*:|\S+@\S+/)[0] ?? "";
+    if (placeKey(seg).includes(mine)) return null;
+    if (other) continue;
+    for (const w of seg.matchAll(/[a-z]+(?:[ -][a-z]+)?/g)) {
+      const ws = w[0].split(/[ -]/);
+      for (const k of [ws[0]!, ws.length > 1 ? w[0] : ""]) {
+        if (k.replace(/[ -]/g, "").length < 5) continue;
+        const key = placeKey(k);
+        if (key === mine || mine.includes(key)) continue;
+        // an inflected form too (Bobovišće ~ Bobovišća): the last vowel swapped
+        const hit = settlementByKey(lead.country ?? "hu", key) ?? (/[aeiou]$/.test(key) ? ["a", "e", "i", "o", "u"].map((v) => settlementByKey(lead.country ?? "hu", key.slice(0, -1) + v)).find(Boolean) ?? null : null);
+        if (hit && placeKey(hit.name) !== mine) {
+          other = hit.name;
+          break;
+        }
+      }
+      if (other) break;
+    }
+  }
+  return other;
 }
 
 export const hostOf = (u: string | null | undefined): string => {
@@ -1325,7 +1398,19 @@ const ASSET_RE = /\.(png|jpe?g|gif|webp|svg|css|js)$/i;
 
 /** The addresses on a page, de-obfuscated (&#64;, (kukac), [at], %40). */
 export function emailsOnPage(html: string): string[] {
-  const text = html
+  // A mailto whose link text is ANOTHER address is a template's leftover (HR-B 2026-12-05: kosovic-apartmani.com,
+  // <a href="mailto:info@webmail.com">dalsi.kosovic@gm…</a>): only the address the guest reads counts.
+  const unlinked = html.replace(/(<a\b[^>]*?)\bhref\s*=\s*["']mailto:([^"'?]+)[^"']*["']([^>]*>)([\s\S]{0,300}?)<\/a>/gi, (all, pre: string, href: string, post: string, inner: string) => {
+    const shown = inner.replace(/<[^>]+>/g, " ").match(EMAIL_RE)?.[0]?.toLowerCase();
+    let target = href;
+    try {
+      target = decodeURIComponent(href);
+    } catch {
+      /* keep it as written */
+    }
+    return shown && shown !== target.trim().toLowerCase() ? `${pre}${post}${inner}</a>` : all;
+  });
+  const text = unlinked
     .replace(/&#0*64;|&#x0*40;|&commat;/gi, "@")
     .replace(/&#0*46;|&#x0*2e;/gi, ".")
     .replace(/\s*[([{]\s*(kukac|at|et)\s*[)\]}]\s*/gi, "@")

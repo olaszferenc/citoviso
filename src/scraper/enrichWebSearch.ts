@@ -70,7 +70,7 @@ const HASH_LOCAL_RE = /^[0-9a-f]{16,}@/i;
 // local parts (your…, name, email, user, username, firstname, ime) — never a contact, never evidence. email.com
 // only as the whole domain: email.t-com.hr is the Croatian Telekom's real mail server.
 const PLACEHOLDER_EMAIL_RE =
-  /@(domain|domainem|example|sajatdomain|yourdomain|yourmail|yourcompany|yoursite|mydomain|mymail|valami|mysite)\.|@email\.com$|^(your[a-z0-9._-]*|email|e-mail|name|yourname|user|username|firstname|lastname|ime|sajat|nev|az|xy|pelda|example)@/i;
+  /@(domain|domainem|example|sajatdomain|yourdomain|yourmail|yourcompany|yoursite|mydomain|mymail|valami|mysite)\.|@(email|webmail)\.com$|^(your[a-z0-9._-]*|email|e-mail|name|yourname|user|username|firstname|lastname|ime|sajat|nev|az|xy|pelda|example)@/i;
 
 // A FORM's placeholder local part, any domain (coordinator 2026-12-04: „Apartman Berki”, Hévíz ←
 // azonemailcime@gmail.com — „az Ön e-mail címe”). Per country in the lexicon (`placeholderMailLocalParts`);

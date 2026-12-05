@@ -71,11 +71,32 @@ import {
 import { foreignMailboxReason } from "../src/scraper/foreignMailbox.js";
 import { curatorSourceUrl } from "../src/console/data.js";
 import { CONTACT_HOLD_PREFIX, contactHoldDecision, contactSendHold } from "../src/outreach/contactHold.js";
-import { cleanEmailAddress, validEmailSyntax, lookalikeProviderDomain, collectiveLodgingDomain, mailboxDefect, otherSettlementNamed, withoutHostWords, namesTheTown } from "../src/scraper/contactEvidence.js";
+import { cleanEmailAddress, validEmailSyntax, lookalikeProviderDomain, collectiveLodgingDomain, mailboxDefect, otherSettlementNamed, withoutHostWords, namesTheTown, givenNameOnly, labelledAddressElsewhere, townPageTies } from "../src/scraper/contactEvidence.js";
 import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/scraper/qualify.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
+{
+  // HR-B 2026-12-05: kosovic-apartmani.com — a template mailto under another visible address.
+  const { emailsOnPage, placeholderMailbox } = await import("../src/scraper/contactEvidence.js");
+  const pg = emailsOnPage(`<a href="mailto:info@webmail.com">dalsi.kosovic@gmail.com</a>`);
+  if (pg.includes("info@webmail.com") || !pg.includes("dalsi.kosovic@gmail.com")) fails.push(`a sablon-mailto (más látható címmel) számít az oldalon: ${pg.join(",")}`);
+  if (!emailsOnPage(`<a href="mailto:a@x.hu">a@x.hu</a>`).includes("a@x.hu") || !emailsOnPage(`<a href="mailto:a@x.hu">Írjon nekünk</a>`).includes("a@x.hu")) fails.push("a rendes mailto elveszett");
+  if (!placeholderMailbox("info@webmail.com")) fails.push("info@webmail.com nem sablon-helyőrző");
+}
+{
+  // HR-A 2026-12-05: tz-milna.hr Amare apartments (owner „Ime: Renata”, Kargadur 3, Bobovišće) for „Apartman Renata”, Supetar.
+  const amare = "Amare apartments · Ime: Renata · Prezime: Silić · Adresa kapaciteta: Kargadur 3, Bobovišće · silic.renata@gmail.com · smještaj · Ambulanta Supetar 2 km";
+  const renata = { name: "Apartman Renata", city: "Supetar", country: "hr", address: "Put Barba Maškova 5", email: "silic.renata@gmail.com" } as Parameters<typeof townPageTies>[1];
+  if (!givenNameOnly("Apartman Renata", "Supetar")) fails.push("a csak keresztnevű név (Apartman Renata) nem givenNameOnly");
+  if (givenNameOnly("Villa Esperansa", "Brela")) fails.push("Villa Esperansa givenNameOnly lett");
+  if (!/^Bobovišć/.test(labelledAddressElsewhere(amare, renata) ?? "")) fails.push(`a címke más települést ad, de nem látszik (${labelledAddressElsewhere(amare, renata)})`);
+  if (townPageTies(amare, renata)) fails.push("a tz-milna.hr Amare-lap köti az Apartman Renatát");
+  const own = "Apartman Renata · Adresa: Put Barba Maškova 5, Supetar · silic.renata@gmail.com · rezervacija";
+  if (labelledAddressElsewhere(own, renata) || !townPageTies(own, renata)) fails.push("a lead saját címét mutató lap nem köt");
+  const esp = { name: "Apartmani Esperansa", city: "Brela", country: "hr", address: "Biskupa Biankovića 5", email: "sumic.roko92@gmail.com" } as Parameters<typeof townPageTies>[1];
+  if (labelledAddressElsewhere("Villa Esperansa · Adresa: Biskupa Biankovića 5, Brela · sumic.roko92@gmail.com", esp)) fails.push("a saját településű címke máshol-nak számít");
+}
 {
   // A town's own tourist board keeps the town: brela.hr names Brela (HR-B 2026-12-05, Villa Esperansa).
   const tz = withoutHostWords("Villa Esperansa, Biskupa Biankovića 5, Brela, e-mail", "https://brela.hr/sumic-mare-villa-esperansa", "Brela");
