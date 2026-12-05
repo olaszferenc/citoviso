@@ -469,7 +469,7 @@ function LIBRARY_RE_OK(cs: string): boolean {
   // the bookable sample unit (ADR-0553, coordinator 12-05: Tina — a queued, owner-approved plan with a bookable bathroom,
   // its pass from gate v22): checked with the page text before the cache, so a stored pass and a queued row meet it
   check("foglalható minta-helyiség az oldal-szöveg szabályok között (tárolt pass, queued sor), a szabály-bélyeg emelve, a lánc ezeket veszi előre",
-    /const sample = sampleUnitBookingWhy\(html\);\s*if \(sample\) out\.push\(\{ code: "text"/.test(gate) && /PAGE_TEXT_RULE = 2;/.test(gate)
+    /const sample = sampleUnitBookingWhy\(html\);\s*if \(sample\) out\.push\(\{ code: "text"/.test(gate) && /PAGE_TEXT_RULE = [2-9];/.test(gate)
       && /Number\(b\.text\) - Number\(a\.text\)/.test(cs));
   // ADR-0549 ④ (prod 12-05: 7 owner-Mehet rows held „az újrapróba hibára futott: a tulaj jóváhagyta…”): the text step
   // re-renders an APPROVED plan too — a „text” fail never goes out — so the refresh's owner backstop must let it through

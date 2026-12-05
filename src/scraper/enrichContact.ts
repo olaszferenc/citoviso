@@ -43,6 +43,19 @@ export function resolveChannel(
   return "none";
 }
 
+/** The registrable part of a host or URL (last two labels; co.uk-style three when the second is short). */
+function registrable(hostOrUrl: string | null | undefined): string {
+  let h = (hostOrUrl ?? "").trim().toLowerCase();
+  try {
+    if (/^[a-z]+:\/\//.test(h)) h = new URL(h).hostname;
+  } catch {
+    return "";
+  }
+  const l = h.replace(/^www\./, "").split(".").filter(Boolean);
+  if (l.length <= 2) return l.join(".");
+  return (l[l.length - 2]!.length <= 3 ? l.slice(-3) : l.slice(-2)).join(".");
+}
+
 /** `region` = the scrape area — the country fallback of a lead whose own country is unknown. */
 export function enrichContact(leads: QualifiedLead[], region?: Pick<Region, "country"> | null): QualifiedLead[] {
   return leads.map((l) => {
@@ -55,8 +68,14 @@ export function enrichContact(leads: QualifiedLead[], region?: Pick<Region, "cou
     // A bot-protection page saved as the website (isBotWallUrl) carries no one's address: nothing is read off it
     // (prod 2026-12-02: block@njuskalo.hr, a perfdrive URL parameter, ledgered as „own_site”).
     // Nor does an aggregator's / portal's page saved as the website (ownSiteSightingIsForeign).
-    const siteEmails =
+    const rawSiteEmails =
       isBotWallUrl(l.website) || ownSiteSightingIsForeign({ source: "own_site", sourceUrl: l.website }) ? [] : (l.assessment?.emails ?? []);
+    // A page carrying addresses on three or more OTHER domains is a list of other businesses (a restaurant / programme
+    // guide — coordinator 2026-12-05, balatonpartiapartmanok.hu/ettermek → a pizzeria's address): only the site's own-domain
+    // addresses on it are the lodging's (contactEvidence.foreignAddressList).
+    const siteKey = registrable(l.website);
+    const foreignDomains = new Set(rawSiteEmails.map((e) => e.slice(e.lastIndexOf("@") + 1).toLowerCase()).filter((d) => registrable(d) !== siteKey));
+    const siteEmails = foreignDomains.size >= 3 ? rawSiteEmails.filter((e) => registrable(e.slice(e.lastIndexOf("@") + 1)) === siteKey) : rawSiteEmails;
     const fromSite = siteEmails.find((e) => isBusinessEmail(e, l.name));
     // A discovery address the own site shows in FULL is a truncated copy (a broken
     // OSM tag, 2026-10-08) — the site's form replaces it.

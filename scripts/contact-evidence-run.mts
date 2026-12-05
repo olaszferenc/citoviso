@@ -129,7 +129,9 @@ function addrStale(ev: { email?: string; kind?: string; url?: string; addrRule?:
 const NAMED_DOMAIN_REJUDGE_KINDS: ReadonlySet<string> = new Set(["own_site", "own_domain", "named_mailbox", "named_site"]);
 // On a refused page (403 / 5xx / timeout) a stored evidence that SAW the address stays; a name-based one never
 // (coordinator 2026-12-04: named_mailbox, named_site, own_domain — its no-read form cannot be told apart — do not).
-const KEEP_ON_BLOCK_KINDS: ReadonlySet<string> = new Set(["own_site", "portal", "maps", "named_web"]);
+// A third party's page (portal, named_web) that refuses us proves nothing any more — an unread page is no evidence
+// (coordinator 2026-12-05: Apartman Balaton's portal evidence stood unread while the address was gone from the page).
+const KEEP_ON_BLOCK_KINDS: ReadonlySet<string> = new Set(["own_site", "maps"]);
 // A look without evidence judged by an older contradiction rule (SQL candidates; kept for domain-named addresses in JS).
 const staleTried = (a: string) =>
   sql`(coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email', '') <> lower(btrim(${sql.ref(`${a}.raw`)}->>'email'))
@@ -154,6 +156,32 @@ const staleSource = (a: string) =>
 function sourceUrlsOf(raw: Record<string, unknown>, email: string): string[] {
   const cs = Array.isArray(raw.contacts) ? (raw.contacts as { kind?: string; source?: string; sourceUrl?: string; value?: string }[]) : [];
   return [...new Set(cs.filter((c) => c.kind === "email" && (c.source === "curator" || c.source === "facebook") && !!c.sourceUrl && normEmail(c.value) === email).map((c) => c.sourceUrl!))];
+}
+
+// A look WITHOUT evidence made under an older rule set (the name, contradiction or address rule's version — a handed-back
+// lead too): looked at again, oldest first, as many as the run's time budget takes (cit97b73b2b 2026-12-05: 315 waiting
+// leads judged at rule 3–5 never came back; today's code proves ~60% of them by the name alone, dev 89 of 150).
+const staleStamp = (a: string) =>
+  sql`(coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email', '') <> lower(btrim(${sql.ref(`${a}.raw`)}->>'email'))
+        and ${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email'))
+        and (coalesce((${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'rule')::int, 1) < ${NAMED_MAILBOX_RULE}
+             or coalesce((${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'contra')::int, 1) < ${CONTRA_RULE}
+             or coalesce((${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'addr')::int, 0) < ${ADDRESS_RULE}))`;
+// An own_site evidence read off a page that listed three or more other domains' addresses (the ledger shows them):
+// judged again under the list rule (foreignAddressList, coordinator 12-05).
+const staleList = (a: string) =>
+  sql`(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind' = 'own_site'
+        and ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email'))
+        and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'listRule')::int, 0) < 1
+        and (select count(distinct lower(split_part(c->>'value', '@', 2))) from jsonb_array_elements(case when jsonb_typeof(${sql.ref(`${a}.raw`)}->'contacts') = 'array' then ${sql.ref(`${a}.raw`)}->'contacts' else '[]'::jsonb end) c
+              where c->>'kind' = 'email' and c->>'source' = 'own_site' and c->>'sourceUrl' = ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'url') >= 3)`;
+/** JS twin of staleStamp. */
+function stampStale(raw: Record<string, unknown>): boolean {
+  const t = raw.contactEvidenceTried as { email?: string; rule?: number; contra?: number; addr?: number } | undefined;
+  const ev = raw.contactEvidence as { email?: string } | undefined;
+  const email = normEmail(raw.email as string);
+  if (!t || normEmail(t.email) !== email || (ev && normEmail(ev.email) === email)) return false;
+  return Number(t.rule ?? 1) < NAMED_MAILBOX_RULE || Number(t.contra ?? 1) < CONTRA_RULE || Number(t.addr ?? 0) < ADDRESS_RULE;
 }
 
 /** JS twin of staleSource for a row already looked at for its current address. */
@@ -280,11 +308,14 @@ async function main(): Promise<void> {
       where coalesce(w.raw->'contactEvidenceTried'->>'email', '') <> lower(btrim(w.raw->>'email'))
          or ${staleTried('w')}
          or ${staleSource('w')}
+         or ${staleStamp('w')}
+         or ${staleList('w')}
          or ${staleNamed('w')}
          or ${staleContra('w')}
          or ${staleAddr('w')}
          or ${isStalePublic('w')}
-      order by ${staleNamed('w')} asc`.execute(db)
+      -- the re-looks under a newer rule set after the rest, the oldest look first
+      order by ${staleNamed('w')} asc, ${staleStamp('w')} asc, (w.raw->'contactEvidenceTried'->>'at') asc nulls first`.execute(db)
   ).rows.filter((r) => !isTestLeadName(r.name)).filter((r) => {
     // Only the contradicting addresses' stale portal evidence comes back (staleContra); any other stays.
     const ev = r.raw.contactEvidence as { email?: string; kind?: string; contraRule?: number } | undefined;
@@ -297,6 +328,14 @@ async function main(): Promise<void> {
     const tried = r.raw.contactEvidenceTried as { email?: string; contra?: number } | undefined;
     const fresh1 = normEmail(tried?.email) !== normEmail(r.raw.email as string);
     const onlyTried = !fresh1 && !(!!ev && normEmail(ev.email) === normEmail(r.raw.email as string)) && Number(tried?.contra ?? 1) < CONTRA_RULE;
+    // A look without evidence under an older rule set comes back (staleStamp).
+    if (stampStale(r.raw)) return true;
+    // An own_site evidence off a page listing other businesses' addresses comes back (staleList).
+    if ((r.raw.contactEvidence as { kind?: string; listRule?: number } | undefined)?.kind === "own_site" && Number((r.raw.contactEvidence as { listRule?: number }).listRule ?? 0) < 1) {
+      const evu = (r.raw.contactEvidence as { url?: string }).url;
+      const cs = Array.isArray(r.raw.contacts) ? (r.raw.contacts as { kind?: string; source?: string; sourceUrl?: string; value?: string }[]) : [];
+      if (new Set(cs.filter((c) => c.kind === "email" && c.source === "own_site" && c.sourceUrl === evu).map((c) => (c.value ?? "").split("@")[1]?.toLowerCase())).size >= 3) return true;
+    }
     // A source page the last look did not read comes back (staleSource).
     if (!fresh1 && !(!!ev && normEmail(ev.email) === normEmail(r.raw.email as string)) && newSource(r.raw)) return true;
     // A page evidence judged before the address rule comes back (staleAddr).
@@ -336,6 +375,8 @@ async function main(): Promise<void> {
             and not ${staleAddr('w')}
             and not ${isStalePublic('w')}
             and not ${staleSource('w')}
+            and not ${staleStamp('w')}
+            and not ${staleList('w')}
             and (
               -- not handed back: due by age, or not searched yet;
               (coalesce(w.raw->'contactEvidenceTried'->'handback'->>'email', '') <> lower(btrim(w.raw->>'email'))
@@ -375,10 +416,12 @@ async function main(): Promise<void> {
     const fetchPage = httpFetcher(12_000, (u) => blocked.add(u));
     const conflicts: string[] = [];
     let elsewhere: { url: string; town: string } | null = null;
+    let ownOther: { url: string; email: string } | null = null;
     const ev: ContactEvidence | null = await findContactEvidence(lead, fetchPage, search, new Date(), {
       isBlocked: (u) => blocked.has(u),
       onAddressConflict: (u) => conflicts.push(u),
       onDomainElsewhere: (url, town) => (elsewhere = { url, town }),
+      onOwnSiteOther: (url, other) => (ownOther = { url, email: other }),
     });
     // No evidence, but the deciding site (the address's own domain or the lead's website) refused us: a stored evidence
     // that SAW the address stays, stamped with the current rule (not judged again every run).
@@ -400,7 +443,8 @@ async function main(): Promise<void> {
     if (dry) return;
     if (ev) {
       await db.transaction().execute(async (trx) => {
-        await sql`update lead set raw = jsonb_set(raw, '{contactEvidence}', ${JSON.stringify(ev)}::jsonb) where id = ${r.id}`.execute(trx);
+        // an own_site evidence judged under the list rule is stamped (staleList)
+        await sql`update lead set raw = jsonb_set(raw, '{contactEvidence}', ${JSON.stringify(ev.kind === "own_site" ? { ...ev, listRule: 1 } : ev)}::jsonb) where id = ${r.id}`.execute(trx);
         await trx
           .insertInto("lead_provenance")
           .values({
@@ -432,10 +476,13 @@ async function main(): Promise<void> {
       // The address itself is defective (mailboxDefect) — not well-formed, a misspelt provider, a collective domain.
       const defect = mailboxDefect(lead.email);
       const away = elsewhere as { url: string; town: string } | null;
+      const ownAddr = ownOther as { url: string; email: string } | null;
       const handback =
         keptHandback ??
         (defect
           ? { at: nowIso, email, reason: `a cím ${defect}` }
+          : ownAddr
+            ? { at: nowIso, email, reason: `a szállás saját honlapja (${ownAddr.url}) más címet ad: ${ownAddr.email}` }
           : away
             ? { at: nowIso, email, reason: `a cím domainjének saját oldala (${away.url}) ma egy másik helyé (${away.town}), nem ${lead.city ?? "a lead"} településé` }
           : foreignName
@@ -462,6 +509,7 @@ async function main(): Promise<void> {
         searched: searched || searchedBefore,
         rule: NAMED_MAILBOX_RULE,
         contra: CONTRA_RULE,
+        addr: ADDRESS_RULE,
         looks,
         sources: sourceUrlsOf(r.raw, email),
         ...(handback ? { handback } : {}),

@@ -865,7 +865,10 @@ export function storedEvidence(lead: EvidenceLead, now: Date): ContactEvidence |
     // A ledger sighting on the "own site" counts by itself only for an address carrying the lodging's
     // name: the stored website can be a stranger's (chevrolet@molnar.hu was ledgered own_site for
     // „Molnár panzió”); any other is re-read by the runner (findContactEvidence ①).
-    if ((c.source === "own_site" || (ownSite && c.sourceUrl && siteOf(hostOf(c.sourceUrl)) === ownSite)) && mailboxNamesLodging(e, lead)) {
+    // …never one off a page that listed three or more other domains' addresses (foreignAddressList: a guide's page).
+    const listedOn = (u: string | undefined): boolean =>
+      !!u && !onPageSite(e, u) && new Set((lead.contacts ?? []).filter((x) => x.kind === "email" && x.sourceUrl === u).map((x) => normEmail(x.value).split("@")[1]).filter((d) => !!d && siteOf(d) !== siteOf(hostOf(u)))).size >= 3;
+    if ((c.source === "own_site" || (ownSite && c.sourceUrl && siteOf(hostOf(c.sourceUrl)) === ownSite)) && mailboxNamesLodging(e, lead) && !listedOn(c.sourceUrl)) {
       return { email: e, kind: "own_site", ...(c.sourceUrl ? { url: c.sourceUrl } : {}), at };
     }
   }
@@ -1515,6 +1518,23 @@ export function withoutHostWords(text: string, url: string, city?: string | null
   return text.replace(re, " ");
 }
 
+/**
+ * A LIST OF OTHER BUSINESSES (coordinator 2026-12-05, QA-1: balatonpartiapartmanok.hu/ettermek — the apartments' restaurant
+ * guide gave info@fuzfagrillkert.hu, a pizzeria's, as the lodging's own): a page showing addresses on three or more domains
+ * other than its own site's. An address on it not on the site's own domain is another business's, never the lodging's.
+ */
+export function foreignAddressList(html: string, pageUrl: string): boolean {
+  const site = siteOf(hostOf(pageUrl));
+  const domains = new Set(emailsOnPage(html).map((x) => x.slice(x.lastIndexOf("@") + 1)).filter((d) => siteOf(d) !== site));
+  return domains.size >= 3;
+}
+
+/** Is this address on the page's own site's domain? */
+export function onPageSite(email: string, pageUrl: string): boolean {
+  const d = normEmail(email).slice(normEmail(email).lastIndexOf("@") + 1);
+  return !!d && siteOf(d) === siteOf(hostOf(pageUrl));
+}
+
 /** Plain text of a page (tags and scripts dropped) — what "the page names X" is read from. */
 export function pageText(html: string): string {
   return html
@@ -1599,6 +1619,8 @@ export interface FindOptions {
    * „Borostyán Vendégház” a portal still listed). No third party's page proves it; the runner hands the lead back.
    */
   readonly onDomainElsewhere?: (url: string, town: string) => void;
+  /** The lodging's own site gives another address on its own domain (OWN_SITE_RULE): no other source proves this one. */
+  readonly onOwnSiteOther?: (url: string, email: string) => void;
 }
 
 /**
@@ -1656,6 +1678,8 @@ async function findEvidence(
   // ① the own website: home + contact pages.
   const own = pub && onPublicSite(lead.website) ? null : ownWebsite(lead.website);
   let ownLoaded = false;
+  // The address the lodging's own site gives on its own domain, when it is not this one (OWN_SITE_RULE).
+  let ownSiteMail: { url: string; email: string } | null = null;
   if (own) {
     let base: URL | null = null;
     try {
@@ -1685,14 +1709,20 @@ async function findEvidence(
     // A domain-named address on the own site's own domain: that site must name the town (CONTRA_RULE 4).
     const onNamedSite = !!namedDom && !!base && siteOf(base.hostname.replace(/^www\./, "")) === namedDom;
     if (home && base && (townNamed || (!onNamedSite && lodgingNamed && hasLodgingWord(homeText)))) {
-      if (emailsOnPage(home).includes(e)) return { email: e, kind: "own_site", url: base.href, at };
+      // (an own page listing other businesses' addresses — a restaurant / programme guide — shows no contact of its own)
+      const listed = (html: string, url: string): boolean => foreignAddressList(html, url) && !onPageSite(e, url);
+      if (emailsOnPage(home).includes(e) && !listed(home, base.href)) return { email: e, kind: "own_site", url: base.href, at };
+      const siteKey = siteOf(base.hostname.replace(/^www\./, ""));
+      const onOwnDomain = (html: string): string[] => emailsOnPage(html).filter((x) => siteOf(x.slice(x.lastIndexOf("@") + 1)) === siteKey && !placeholderMailbox(x));
+      ownSiteMail ??= onOwnDomain(home)[0] ? { url: base.href, email: onOwnDomain(home)[0]! } : null;
       const domain = e.slice(e.lastIndexOf("@") + 1);
       if (!pub && !FREEMAIL.test(`@${domain}`) && siteOf(domain) === siteOf(base.hostname.replace(/^www\./, ""))) {
         return { email: e, kind: "own_domain", url: base.href, at };
       }
       for (const link of contactLinks(home, base)) {
         const page = await fetchPage(link);
-        if (page && !(pub && onPublicSite(link)) && emailsOnPage(page).includes(e)) return { email: e, kind: "own_site", url: link, at };
+        if (page && !(pub && onPublicSite(link)) && emailsOnPage(page).includes(e) && !listed(page, link)) return { email: e, kind: "own_site", url: link, at };
+        if (page && !ownSiteMail && onOwnDomain(page)[0]) ownSiteMail = { url: link, email: onOwnDomain(page)[0]! };
       }
       // ③ on the own site: the address carries the lodging's name and the site names the lodging AND
       //    its town (the address itself is shown as an image or behind a form there).
@@ -1711,6 +1741,14 @@ async function findEvidence(
         }
       }
     }
+  }
+
+  // THE LODGING'S OWN SITE GIVES ANOTHER ADDRESS ON ITS OWN DOMAIN (coordinator 2026-12-05: Apartman Balaton, Balatonlelle —
+  // apartman-balaton.eu/kapcsolat gives info@apartman-balaton.eu, a portal's freemail zsoltkruppai@ came from another listing):
+  // the own site's address wins — no portal, web page or name proves another one; the runner hands the lead back.
+  if (ownSiteMail && normEmail(ownSiteMail.email) !== e) {
+    opts.onOwnSiteOther?.(ownSiteMail.url, ownSiteMail.email);
+    return null;
   }
 
   // ① THE ADDRESS'S OWN DOMAIN AS THE SITE: when the stored website is a portal / missing / another
@@ -1773,6 +1811,16 @@ async function findEvidence(
     }
     return townPageTies(text, lead);
   };
+  // The lodging's OWN pages (its website, the address's own domain, a domain named after it — apartmanmarinerosibenik.com):
+  // their contact page is the lodging's, and the town anywhere on them is the lodging's (townNearAddress is for third parties).
+  const mailSite = FREEMAIL.test(`@${e.slice(e.indexOf("@") + 1)}`) ? "" : siteOf(e.slice(e.indexOf("@") + 1));
+  const ownish = (url: string): boolean => {
+    const site = siteOf(hostOf(url));
+    if (!site) return false;
+    if ((own && site === siteOf(hostOf(own))) || (mailSite && site === mailSite)) return true;
+    const label = site.split(".")[0] ?? "";
+    return namesTheLodging(label, lead.name, lead.city) && !isPortalHost(url);
+  };
   // ②a the page a curator (console emailSource) or the supply's Facebook match (source „facebook”) saw the address
   //     on — coordinator 2026-12-04: 390 of 418 unproven waiting addresses were curated with no source; positive
   //     evidence only: the page is READ and must show the address AND name the lodging and its town. A page that
@@ -1781,15 +1829,14 @@ async function findEvidence(
     if (c.kind !== "email" || (c.source !== "curator" && c.source !== "facebook") || !c.sourceUrl || normEmail(c.value) !== e || seen.has(c.sourceUrl)) continue;
     if (isBotWallUrl(c.sourceUrl) || (pub && onPublicSite(c.sourceUrl))) continue;
     // another site's own contact page is that site's address, not a lodging's (siteContactPage)
-    if (siteContactPage(c.sourceUrl) && !(own && siteOf(hostOf(c.sourceUrl)) === siteOf(hostOf(own)))) continue;
+    if (siteContactPage(c.sourceUrl) && !ownish(c.sourceUrl)) continue;
     seen.add(c.sourceUrl);
     const page = await fetchPage(c.sourceUrl);
     if (!page || !emailsOnPage(page).includes(e)) continue;
     const text = withoutHostWords(pageText(page), c.sourceUrl, lead.city);
     if (contra && namesForeign(text, contra)) continue;
     const bare = lead.name.split(/\s+[-–—|]\s+/)[0] || lead.name;
-    const ownPage = !!own && siteOf(hostOf(c.sourceUrl)) === siteOf(hostOf(own));
-    if (namesTheLodging(text, bare, lead.city, true) && (ownPage ? namesTheTown(text, lead.city) : townNearAddress(text, lead, e)) && ties(text, c.sourceUrl)) {
+    if (namesTheLodging(text, bare, lead.city, true) && (ownish(c.sourceUrl) ? namesTheTown(text, lead.city) : townNearAddress(text, lead, e)) && ties(text, c.sourceUrl)) {
       const ownKey2 = own ? siteOf(hostOf(own)) : "";
       return { email: e, kind: ownKey2 && siteOf(hostOf(c.sourceUrl)) === ownKey2 ? "own_site" : "portal", url: c.sourceUrl, at };
     }
@@ -1804,14 +1851,14 @@ async function findEvidence(
     if (page && emailsOnPage(page).includes(e)) return { email: e, kind: "portal", url: p.url, at };
   }
   for (const l of (lead.listings ?? []).slice(0, 6)) {
-    if (seen.has(l.url) || (pub && onPublicSite(l.url)) || siteContactPage(l.url)) continue;
+    if (seen.has(l.url) || (pub && onPublicSite(l.url)) || (siteContactPage(l.url) && !ownish(l.url))) continue;
     seen.add(l.url);
     const page = await fetchPage(l.url);
     if (!page || !emailsOnPage(page).includes(e)) continue;
     const text = withoutHostWords(pageText(page), l.url, lead.city);
     // A page naming the address's OTHER lodging is that lodging's (CONTRA_RULE 2).
     if (contra && namesForeign(text, contra)) continue;
-    if (namesTheLodging(text, lead.name, lead.city, true) && townNearAddress(text, lead, e) && ties(text, l.url)) return { email: e, kind: "portal", url: l.url, at };
+    if (namesTheLodging(text, lead.name, lead.city, true) && (ownish(l.url) ? namesTheTown(text, lead.city) : townNearAddress(text, lead, e)) && ties(text, l.url)) return { email: e, kind: "portal", url: l.url, at };
   }
 
   // ④ the address carries the lodging's name on a free provider's or the lodging-named domain (no search
@@ -1826,12 +1873,12 @@ async function findEvidence(
   //    town on the page rejects it, and without the lead's own street the page must name the lodging AS a lodging.
   const named = !pub && !contra && !trade && mailboxNamesLodging(e, lead);
   const webPage = async (url: string): Promise<ContactEvidence | null> => {
-    if (seen.has(url) || siteContactPage(url)) return null;
+    if (seen.has(url) || (siteContactPage(url) && !ownish(url))) return null;
     seen.add(url);
     const page = await fetchPage(url);
     if (!page || !emailsOnPage(page).includes(e)) return null;
     const text = withoutHostWords(pageText(page), url, lead.city);
-    if (!townNearAddress(text, lead, e)) return null;
+    if (!(ownish(url) ? namesTheTown(text, lead.city) : townNearAddress(text, lead, e))) return null;
     if (contra && namesForeign(text, contra)) return null;
     if (!(named || namesTheLodging(text, lead.name, lead.city, true)) || !ties(text, url)) return null;
     return { email: e, kind: named ? "named_web" : "portal", url, at };

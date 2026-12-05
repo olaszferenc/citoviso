@@ -78,6 +78,36 @@ const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
 {
   const m = await import("../src/scraper/contactEvidence.js");
+  // the lodging's own domain's /kontakt is its own contact page (not a portal's)
+  const mar = await m.findContactEvidence(
+    { name: "Apartman Marinero Sibenik", city: "Šibenik", country: "HR", email: "renatalf47@gmail.com", contacts: [{ kind: "email", value: "renatalf47@gmail.com", source: "curator", sourceUrl: "https://www.apartmanmarinerosibenik.com/kontakt/", accepted: true }] } as never,
+    async (u) => (u === "https://www.apartmanmarinerosibenik.com/kontakt/" ? `<h1>Apartman Marinero</h1> Šibenik apartman smještaj — renatalf47@gmail.com` : null), null, new Date(), {},
+  );
+  if (!mar) fails.push("a szállás saját domainjének /kontakt oldala nem igazol");
+  // an own page listing other businesses' addresses gives none of them
+  const guide = `<h1>balaton parti apartmanok</h1> Zamárdi szállás apartman — Éttermek: Fűzfa Grillkert info@fuzfagrillkert.hu · Hausmann hausmannresturant@t-online.hu · Paprika Csárda info@paprikacsarda.eu · Sáfrány info@safranyvolgy.hu`;
+  const piz = await m.findContactEvidence({ name: "balaton parti apartmanok", city: "Zamárdi", country: "HU", email: "info@fuzfagrillkert.hu", website: "http://www.balatonpartiapartmanok.hu/ettermek" } as never, async (u) => (u.includes("balatonpartiapartmanok") ? guide : null), null, new Date(), {});
+  if (piz) fails.push(`az ajánló lista (más vállalkozások címei) saját kontaktnak számít: ${piz.kind}`);
+}
+{
+  // coordinator 12-05: the own site's own-domain address wins over a portal's freemail (Apartman Balaton).
+  const m = await import("../src/scraper/contactEvidence.js");
+  const pages: Record<string, string> = {
+    "https://apartman-balaton.eu/": `<h1>Apartman Balaton</h1> Balatonlelle szállás apartman <a href="/kapcsolat">Kapcsolat</a>`,
+    "https://apartman-balaton.eu/kapcsolat": `Apartman Balaton, Balatonlelle — info@apartman-balaton.eu`,
+    "https://www.zimmerinfo.hu/x": `Apartman Balaton Balatonlelle szállás zsoltkruppai@gmail.com Rákóczi u. 5`,
+  };
+  let other = "";
+  const ev = await m.findContactEvidence(
+    { name: "Apartman Balaton", city: "Balatonlelle", country: "HU", email: "zsoltkruppai@gmail.com", website: "https://apartman-balaton.eu/", listings: [{ url: "https://www.zimmerinfo.hu/x" }] } as never,
+    async (u) => pages[u] ?? null, null, new Date(), { onOwnSiteOther: (_u, x) => (other = x) },
+  );
+  if (ev || other !== "info@apartman-balaton.eu") fails.push(`a saját honlap saját-domaines címe nem nyer a portálos freemail előtt (${ev?.kind ?? "-"}, ${other})`);
+  const rn2 = readFileSync(new URL("./contact-evidence-run.mts", import.meta.url), "utf8");
+  if (!/KEEP_ON_BLOCK_KINDS: ReadonlySet<string> = new Set\(\["own_site", "maps"\]\)/.test(rn2)) fails.push("olvasatlan portál/web bizonyíték megmarad");
+}
+{
+  const m = await import("../src/scraper/contactEvidence.js");
   const paula = { name: "Apartmani Paula", city: "Milna", country: "hr", address: "", email: "filipicjosipa@gmail.com" } as Parameters<typeof m.townPageTies>[1];
   if (!m.townPageTies("Apartman Paula · Milna · filipicjosipa@gmail.com · smještaj rezervacija", paula)) fails.push("„Apartman Paula” (ragozott típusszóval) nem köti az Apartmani Paulát");
 }
@@ -600,7 +630,8 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
     if (await findContactEvidence(l, pages({ [`https://${d}/`]: page }), null, now, { isBlocked: () => false })) fails.push(`a vak minta rossz címe igazolt: ${e}`);
   }
   //   · the runner: keeps only an evidence that SAW the address on a refused page; judges portal / maps not again.
-  if (!/KEEP_ON_BLOCK_KINDS: ReadonlySet<string> = new Set\(\["own_site", "portal", "maps", "named_web"\]\)/.test(rs)) fails.push("a futtató név-alapú bizonyítékot is megtart elutasító oldalnál");
+  // (coordinator 12-05: an unread third party's page keeps nothing — only the lodging's own site and the Maps card)
+  if (!/KEEP_ON_BLOCK_KINDS: ReadonlySet<string> = new Set\(\["own_site", "maps"\]\)/.test(rs)) fails.push("a futtató név-alapú vagy harmadik féltől való bizonyítékot is megtart elutasító oldalnál");
   if (!/tradeMailboxWord\(r\.email, \{ name: r\.name, city: r\.city \}\)/.test(rs) || !/: trade\n\s+\? \{ at: nowIso, email, reason: `a cím egy más tevékenységű cím/.test(rs)) fails.push("a futtató a névegyezéses más tevékenységű címet nem ítéli újra / nem adja vissza az utánpótlásnak");
   if (!/NAMED_DOMAIN_REJUDGE_KINDS: ReadonlySet<string> = new Set\(\["own_site", "own_domain", "named_mailbox", "named_site"\]\)/.test(rs)) fails.push("a futtató a portál-bizonyítékot is újraítéli a településszabállyal");
   if (!/or \$\{staleTried\('w'\)\}/.test(rs) || !/contra: CONTRA_RULE,/.test(rs)) fails.push("a 4. szabállyal tévesen visszavont, bizonyíték nélküli leadet a futtató nem nézi újra");
@@ -769,7 +800,8 @@ for (const [file, re] of [
 const presenceSrc = src("src/scraper/enrichPresence.ts");
 if (!/if \(isBotWallUrl\(r\.finalUrl\)\) continue;/.test(presenceSrc)) fails.push("a honlap-kereső (enrichPresence) a botvédelmi oldalra vivő átirányítást honlapnak veszi");
 const contactSrc = src("src/scraper/enrichContact.ts");
-if (!/const siteEmails =\s+isBotWallUrl\(l\.website\) \|\|/.test(contactSrc) || /l\.assessment\?\.emails\?\.find|\(l\.assessment\?\.emails \?\? \[\]\)\.(map|filter)/.test(contactSrc)) fails.push("a saját-oldal kontaktolvasó (enrichContact) botvédelmi oldalról is vesz címet");
+if (!/foreignDomains\.size >= 3 \? rawSiteEmails\.filter/.test(contactSrc)) fails.push("a saját-oldal kontaktolvasó más vállalkozások listájáról (3+ idegen domain) is vesz címet");
+if (!/const rawSiteEmails =\s+isBotWallUrl\(l\.website\) \|\|/.test(contactSrc) || /l\.assessment\?\.emails\?\.find|\(l\.assessment\?\.emails \?\? \[\]\)\.(map|filter)/.test(contactSrc)) fails.push("a saját-oldal kontaktolvasó (enrichContact) botvédelmi oldalról is vesz címet");
 // Classified-ads portals (Njuškalo, Jófogás …) are portals: their address is never a contact (migration 0174).
 const mig = src("migrations/0174_classifieds_portal_domains.sql");
 for (const d of ["njuskalo.hr", "index.hr", "jofogas.hu", "ingatlan.com"]) if (!mig.includes(`"${d}"`)) fails.push(`az apróhirdetési portál (${d}) nincs a portál-listában`);
@@ -877,6 +909,7 @@ if (!/scripts\/contact-evidence-run\.mts/.test(src("deploy/systemd/citoviso-cont
   if (!/gatedQueueSet\(leadId, `\$\{APPROVED_NOTE\}/.test(src("src/console/approvalQueue.ts"))) fails.push("a tulaj Mehet-je nem a kapun át teszi sorba a leadet");
   if (/status: "queued"[^\n]*SHARED_PHONE_REQUEUE_NOTE|status: "queued", attempts: 0, note: OWNER_YES_REQUEUE_NOTE/.test(ad)) fails.push("kapu nélküli sorba töltés maradt");
   const rn = src("scripts/contact-evidence-run.mts");
+  if (!/or \$\{staleStamp\('w'\)\}/.test(rn) || !/if \(stampStale\(r\.raw\)\) return true;/.test(rn) || !/addr: ADDRESS_RULE,/.test(rn)) fails.push("a régebbi szabállyal, bizonyíték nélkül nézett lead nem jön vissza (staleStamp)");
   if (!/or \$\{staleSource\('w'\)\}/.test(rn) || !/sources: sourceUrlsOf\(r\.raw, email\)/.test(rn)) fails.push("az új kurátor-forrás a visszaküldött leadet nem hozza vissza (staleSource)");
   if (!/if \(addrOnly\) restamp\.push\(r\.id\);/.test(rn)) fails.push("a régi ellentmondó-szabályú portál-bizonyíték nem bélyegződik át a címszabállyal");
   if (!/mailboxDefect\(lead\.email\)/.test(rn) || !/onDomainElsewhere/.test(rn) || !/cleanEmailAddress\(r\.email\)/.test(rn)) fails.push("a futtató nem ad vissza hibás / máshol lévő címet, vagy nem normalizál");
