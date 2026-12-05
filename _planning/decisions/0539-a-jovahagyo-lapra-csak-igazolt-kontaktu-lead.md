@@ -318,3 +318,15 @@ Mérve az élesen tárolt 1194 bizonyítékon (csak olvasva):
 - **Vak minta, (a):** 283 leadnek van utca- vagy településnév a nevében, 30-as mintát néztem meg.
   - Elkapott idegen cím: `szervezes@katonaszinhaz.hu` a „Katona József utcai Panzió”-nál (egy színház), és `zardadental@`.
   - 6 saját kinézetű cím elveszti a pusztán névből jövő igazolást: tomordivendeghaz.hu, baracsicsarda.hu, galambokironkhaz.hu, kunszentmiklosipanzio.hu, murmann.hu, debreteiharangszo@. Ezek közül 5 saját domain, ezeket a honlap olvasása még igazolhatja.
+
+**Kiegészítés (2026-12-05, koordinátor): a szállás saját cégcíme.** A cégforma (bt, kft, zrt, nyrt, doo, obrt, ltd, llc, gmbh) nem tiltja a névegyezést, ha mindhárom feltétel teljesül:
+- ingyenes postafiókról jön;
+- a postafiók neve a szállás megkülönböztető szavát viseli, ami 4+ betűs, és nem általános szó, nem szállástípus, nem utca- vagy településnév, és nem puszta keresztnév;
+- más tevékenység szava nincs a címben.
+
+Példák:
+- `perle.vin11kft@`: mehet.
+- `csaladipanziokft@`, `apartmancentrumkft@`: általános szavak, csak forrással mehet.
+- `hunyadivendeghaz@unikornkft.hu`: a domain más cégé, csak forrással mehet.
+
+Új szakmai szavak a listában: building, construction, epito, produkcio. A 200 fennakadt címből 24 kerül vissza a névegyezés útjára. Ilyen pl. a `noresakft@` (Noresa Panzió), a `szalmacsardakft@` és a `tavirozsavendeghazkft@`.

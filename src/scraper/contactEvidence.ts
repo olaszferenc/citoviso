@@ -720,7 +720,10 @@ export function namedDomainOf(
 }
 
 /** Another trade's words, every language's (the lexicons' `tradeMailboxWords` add their own). */
-const EN_TRADE_WORDS = ["dental", "dent", "clinic", "auto", "autoservice", "garage", "service", "law", "lawyer", "legal", "insurance", "realestate", "realty", "plumber", "electric", "pharma", "pharmacy", "beauty", "fitness", "consulting", "ltd", "llc", "gmbh"];
+const EN_TRADE_WORDS = ["dental", "dent", "clinic", "auto", "autoservice", "garage", "service", "law", "lawyer", "legal", "insurance", "realestate", "realty", "plumber", "electric", "pharma", "pharmacy", "beauty", "fitness", "consulting", "building", "construction", "ltd", "llc", "gmbh"];
+
+/** Company forms (every language's): the lodging's own company may carry them (tradeMailboxWord's exception). */
+const COMPANY_FORMS: ReadonlySet<string> = new Set(["bt", "kft", "zrt", "nyrt", "doo", "obrt", "ltd", "llc", "gmbh"]);
 
 let tradeCache: string[] | null = null;
 /**
@@ -729,7 +732,7 @@ let tradeCache: string[] | null = null;
  * believed only on a source tying it to THIS lodging (SOURCE_TIED_KINDS), never on a name match. A word of the
  * lead's own name does not count. The word, or null. Pure.
  */
-export function tradeMailboxWord(email: string | null | undefined, lead: { readonly name: string }): string | null {
+export function tradeMailboxWord(email: string | null | undefined, lead: { readonly name: string; readonly city?: string | null }): string | null {
   const e = normEmail(email);
   const at = e.lastIndexOf("@");
   if (at <= 0) return null;
@@ -744,8 +747,17 @@ export function tradeMailboxWord(email: string | null | undefined, lead: { reado
   const tokens = parts.flatMap((p) => p.split(/[^a-z0-9]+|[0-9]+/)).filter(Boolean);
   const joined = parts.map((p) => placeKey(p)).join("|");
   const nameKey = placeKey(lead.name);
+  // A company form (bt, kft, doo …) on a free mailbox whose name carries the lodging's DISTINCTIVE word — not an
+  // everyday or lodging word (családi, panzió, centrum, house), not a street's / the town's, 4+ letters, not a bare
+  // given name — is the lodging's own company (coordinator 2026-12-05: perle.vin11kft@ for „Perle Vendégház” yes;
+  // csaladipanziokft@, apartmancentrumkft@ no; a company's own domain — hunyadivendeghaz@unikornkft.hu — never).
+  const localKey = placeKey(e.slice(0, at));
+  const given = givenNameSet();
+  const ownCompany =
+    !label && distinctiveNameWords(lead.name, lead.city).some((w) => !given.has(w) && !isPlaceWord(w) && localKey.includes(w));
   for (const w of tradeCache) {
     if (nameKey.includes(w)) continue;
+    if (ownCompany && COMPANY_FORMS.has(w) && localKey.includes(w)) continue;
     // A short word (auto, doo, law) only as a word of its own; a vowel-less company form (bt, kft, ltd, gmbh) as the
     // address's ending too (kovacsbt@): „abtour”, „lawn” are not it.
     const hit =

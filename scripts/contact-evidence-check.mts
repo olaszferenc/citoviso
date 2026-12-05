@@ -589,6 +589,12 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   for (const e of ["abtour@gmail.com", "salona.apartmani@gmail.com", "lawn@gmail.com", "ev.kiss@gmail.com", "napsugarvendeghaz@gmail.com"]) {
     if (tradeMailboxWord(e, { name: "Napsugár Vendégház" })) fails.push(`(b) ártatlan címet más tevékenységűnek lát: ${e}`);
   }
+  // The lodging's own company: a company form beside its DISTINCTIVE word on a free mailbox (coordinator 2026-12-05).
+  if (tradeMailboxWord("perle.vin11kft@gmail.com", { name: "Perle Vendégház", city: "Kesztölc" })) fails.push("(b) a szállás megkülönböztető nevét viselő kft-s cím is csak forrással mehet");
+  if (namedMailboxEvidence({ name: "Perle Vendégház", city: "Kesztölc", country: "HU", lat: null, lng: null, email: "perle.vin11kft@gmail.com", website: null } as unknown as EvidenceLead, at)?.kind !== "named_mailbox") fails.push("(b) a perle.vin11kft@ névegyezéssel nem igazol");
+  for (const [e, n, c] of [["csaladipanziokft@gmail.com", "Családi Panzió Cigánd", "Cigánd"], ["apartmancentrumkft@gmail.com", "Centrum Apartman", "Nagykálló"], ["hunyadivendeghaz@unikornkft.hu", "Hunyadi Vendégház", "Dunaföldvár"], ["zardaapartmankft@gmail.com", "Zárda utcai Apartman", "Kaposvár"], ["perledental@gmail.com", "Perle Vendégház", "Kesztölc"]] as const) {
+    if (!tradeMailboxWord(e, { name: n, city: c })) fails.push(`(b) általános / utcanév / idegen domain / más szakma mellett a cég-cím forrás nélkül mehet: ${e}`);
+  }
   if (tradeMailboxWord("info@dentalapartman.hu", { name: "Dental Apartman" })) fails.push("(b) a szállás saját nevében álló szó is tiltott");
   if (NAMED_MAILBOX_RULE < 5) fails.push("a névviselő szabály változata nem lépett (a régi bizonyítékot a futtató nem ítéli újra)");
 }
