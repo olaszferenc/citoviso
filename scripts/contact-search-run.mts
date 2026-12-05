@@ -116,6 +116,29 @@ export function learntCap(configCap: number, days: readonly { readonly ageDays: 
   return Math.min(configCap, Math.floor(last.n * BLOCK_CAP_SHARE));
 }
 
+/**
+ * A blocked day's memory, kept apart from the per-lead markers. A marker is the lead's LATEST search, and the
+ * blocked lead is searched again the next day — on prod 2026-12-05 04:43 UTC that retry overwrote the only
+ * blocked marker of 12-04, the learnt cap (140) fell back to 300, and Google soft-blocked again an hour later.
+ * So each run first copies every blocked marker (with that day's query count, counted while the day's markers are
+ * still fresh) into raw.contactSearchBlock = { at, engine, n }, which no search overwrites; the history reads both.
+ * Pure: the history rows with the remembered blocks merged in (a remembered day is blocked, its n the larger).
+ */
+export function mergeBlockMemory<T extends { engine: string; age: number; n: number; blocked: boolean }>(
+  history: readonly T[],
+  blocks: readonly { engine: string; age: number; n: number }[],
+): { engine: string; age: number; n: number; blocked: boolean }[] {
+  const out = history.map((h) => ({ engine: h.engine, age: h.age, n: h.n, blocked: h.blocked }));
+  for (const b of blocks) {
+    const h = out.find((x) => x.engine === b.engine && x.age === b.age);
+    if (h) {
+      h.blocked = true;
+      h.n = Math.max(h.n, b.n);
+    } else out.push({ engine: b.engine, age: b.age, n: b.n, blocked: true });
+  }
+  return out;
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function main(): Promise<void> {
@@ -144,9 +167,32 @@ async function main(): Promise<void> {
                   and raw->'contactEvidenceSearchTried'->>'engine' is not null) x
         group by 1`.execute(db)
   ).rows;
+  // Remember every blocked marker before a retry can overwrite it (mergeBlockMemory): n = the engine's queries on
+  // the marker's Budapest day, counted now over both phases' markers. Only a newer block replaces a record.
+  if (!dry)
+    await sql`with b as (
+        select id, m->>'engine' as engine, m->>'at' as at from lead,
+               lateral (select raw->'contactSearchTried' as m union all select raw->'contactEvidenceSearchTried') x
+         where coalesce((m->>'blocked')::boolean, false) and m->>'engine' is not null
+           and m->>'at' > coalesce(raw->'contactSearchBlock'->>'at', '')),
+      d as (select e, (t::timestamptz at time zone 'Europe/Budapest')::date as day from (
+              select raw->'contactSearchTried'->>'engine' as e, raw->'contactSearchTried'->>'at' as t from lead
+               where raw->'contactSearchTried'->>'engine' is not null
+              union all
+              select raw->'contactEvidenceSearchTried'->>'engine', raw->'contactEvidenceSearchTried'->>'at' from lead
+               where raw->'contactEvidenceSearchTried'->>'engine' is not null) y)
+      update lead l set raw = jsonb_set(l.raw, '{contactSearchBlock}', jsonb_build_object('at', b.at, 'engine', b.engine,
+               'n', (select count(*) from d where d.e = b.engine and d.day = (b.at::timestamptz at time zone 'Europe/Budapest')::date)))
+        from b where l.id = b.id`.execute(db);
+  const remembered = (
+    await sql<{ engine: string; age: number; n: number }>`select raw->'contactSearchBlock'->>'engine' as engine,
+          ((now() at time zone 'Europe/Budapest')::date - ((raw->'contactSearchBlock'->>'at')::timestamptz at time zone 'Europe/Budapest')::date) as age,
+          max((raw->'contactSearchBlock'->>'n')::int) as n
+        from lead where raw->'contactSearchBlock'->>'engine' is not null group by 1, 2`.execute(db)
+  ).rows.filter((b) => b.age >= 1 && b.age <= BLOCK_MEMORY_DAYS);
   // The earlier days' use per engine (both phases' markers; a lead's marker is its latest search, which is close:
   // a lead is searched once, again only a day after an error) → the cap learnt from the latest blocked day.
-  const history = (
+  const historyRows = (
     await sql<{ engine: string; age: number; n: number; blocked: boolean }>`select engine, age, count(*)::int as n, bool_or(blocked) as blocked
         from (select raw->'contactSearchTried'->>'engine' as engine, raw->'contactSearchTried'->>'at' as at,
                      coalesce((raw->'contactSearchTried'->>'blocked')::boolean, false) as blocked from lead
@@ -159,6 +205,7 @@ async function main(): Promise<void> {
        where age between 1 and ${BLOCK_MEMORY_DAYS}
        group by engine, age`.execute(db)
   ).rows;
+  const history = mergeBlockMemory(historyRows, remembered);
   const caps = new Map<ContactSearchEngine, number>();
   for (const e of CONTACT_SEARCH_ENGINES) {
     caps.set(e, learntCap(config.contactSearchCaps[e] ?? 0, history.filter((h) => h.engine === e).map((h) => ({ ageDays: h.age, n: h.n, blocked: h.blocked }))));

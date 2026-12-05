@@ -29,6 +29,8 @@
 //   7e. HANDBACK: the gate's handed-back address is never chosen again; another proven address is;
 //   7g. OWN SITE FIRST: an address read on the own site (contact / imprint page, footer) beats every name-built or
 //      searched candidate, whatever the evidence kind; an „Impressum” link counts as a contact page;
+//   9e. a blocked day is remembered apart from the per-lead markers (raw.contactSearchBlock), so the blocked lead's
+//      retry cannot erase it and reset the learnt cap;
 //   9. E-MAIL SEARCH (contact-search-run.mts): off unless CONTACT_SEARCH=on; per-engine daily cap, none after a
 //      block; the engine per country from the lexicon; a search hit's address passes only through the same gate.
 //   8. WIRING: the runner writes raw.email + raw.contactEvidence only while the lead has no address, drops an
@@ -239,7 +241,7 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
 
 // 9 e-mail search from the box's IP
 {
-  const { budgetLeft, engineOf, runShare, learntCap } = await import("./contact-search-run.mts");
+  const { budgetLeft, engineOf, runShare, learntCap, mergeBlockMemory } = await import("./contact-search-run.mts");
   const { nextEmptyStreak, EMPTY_STREAK_BLOCK, EMPTY_PAGE } = await import("../src/scraper/sources/contactSearch.ts");
   const { externalLink, contactQuery, engineRedirect } = await import("../src/scraper/sources/contactSearch.js");
   const { config } = await import("../src/config.js");
@@ -315,6 +317,19 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
     ok(learntCap(300, [{ ageDays: 8, n: 100, blocked: true }]) === 300 && learntCap(300, []) === 300, "9d 7 napnál régebbi tiltás / nincs tiltás → a beállított keret", "");
     ok(learntCap(300, [{ ageDays: 3, n: 120, blocked: true }, { ageDays: 1, n: 50, blocked: true }]) === 40, "9d két tiltásos nap közül a frissebb dönt", "");
     ok(/left\.set\(e, budgetLeft\(caps\.get\(e\) \?\? 0, /.test(run), "9d a futtató a tanult keretből számol", "");
+    // 9e the blocked day survives the blocked lead's retry (prod 2026-12-05: the retry overwrote the only marker)
+    {
+      const retried = [{ engine: "google", age: 1, n: 175, blocked: false }];
+      const merged = mergeBlockMemory(retried, [{ engine: "google", age: 1, n: 176 }]);
+      const cap = learntCap(300, merged.filter((h) => h.engine === "google").map((h) => ({ ageDays: h.age, n: h.n, blocked: h.blocked })));
+      ok(cap === 140, "9e a felülírt tiltásjelző után is 140 a keret (a megőrzött tiltásból)", String(cap));
+      const only = mergeBlockMemory([], [{ engine: "google", age: 2, n: 23 }]);
+      ok(only.length === 1 && only[0]!.blocked && only[0]!.n === 23, "9e a megőrzött tiltás jelző nélkül is tiltásos nap", "");
+      const noYandex = mergeBlockMemory([{ engine: "yandex", age: 1, n: 40, blocked: false }], [{ engine: "google", age: 1, n: 50 }]);
+      ok(!noYandex.find((h) => h.engine === "yandex")!.blocked, "9e a tiltás csak a saját keresőjét érinti", "");
+      ok(/'\{contactSearchBlock\}'/.test(run) && /m->>'at' > coalesce\(raw->'contactSearchBlock'->>'at', ''\)/.test(run), "9e minden futás elején a tiltásjelző a megőrzött tiltásba kerül (csak frissebb írja felül)", "");
+      ok(/const history = mergeBlockMemory\(historyRows, remembered\)/.test(run), "9e a tanult keret a megőrzött tiltásokat is olvassa", "");
+    }
   }
   ok((config.contactSearchEvidenceCaps.google ?? 0) <= (config.contactSearchCaps.google ?? 0), "9b a bizonyíték-keret a napi plafonon belül van");
   const unit = readFileSync(new URL("../deploy/systemd/citoviso-contact-search.service", import.meta.url), "utf8");
