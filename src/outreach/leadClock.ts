@@ -70,13 +70,25 @@ export function behaviorWindowBlocksIn(now: Date, cfg: LeadClock | null): string
   return localWindowBlocks(now, cfg, { hours: SEND_WINDOW, weekdaysOnly: true, what: "viselkedés-üzenet" }, behaviorWindowBlocks);
 }
 
+/** The Monday–Friday bits of a weekday mask (countryClock WEEKDAY_BIT: Mon 1 … Fri 16, Sat 32, Sun 64). */
+export const MON_FRI_MASK = 31;
+
 /**
  * The non-opener letter and the trial messages: the mock-outreach window in the lead's country
- * (countryOutreach.ts — the row's send window ∩ the owner's hours, working days). The HU row →
- * mockOutreachWindowBlocks' sentence.
+ * (countryOutreach.ts — the row's send window ∩ the owner's hours), but on WEEKDAYS only. The weekend
+ * days the country row may switch on are for the first cold letter alone (weekend trial, owner
+ * 2026-12-05: „a nem nyitóknak szóló levél és a viselkedés-üzenet ablakát ne érintse”), so the row's
+ * mask is cut to Monday–Friday here. The HU row with its Mon–Fri mask → mockOutreachWindowBlocks'
+ * sentence, as before.
  */
 export function mockWindowBlocksIn(now: Date, cfg: CountryConfig | null): string | null {
-  return outreachWindowBlocksIn(now, cfg);
+  return outreachWindowBlocksIn(now, cfg && weekdaysOnlyOf(cfg));
+}
+
+/** The country row with its send days cut to Monday–Friday (the row is not touched). */
+export function weekdaysOnlyOf(cfg: CountryConfig): CountryConfig {
+  const weekdays = cfg.dispatch.weekdays & MON_FRI_MASK;
+  return weekdays === cfg.dispatch.weekdays ? cfg : { ...cfg, dispatch: { ...cfg.dispatch, weekdays } };
 }
 
 /** The calendar day `d` falls on in the row's zone (the HU row: the Budapest day). */

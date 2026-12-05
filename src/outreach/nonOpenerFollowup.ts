@@ -24,9 +24,11 @@
 //
 // ⛔ ONE SHOT, in code: nonopener_followup has one row per lead and one per address, claimed
 // BEFORE the send; a failed send releases the claim.
-// ⛔ PACE: the hourly tick (scripts/offer-followup.mts) sends at most NONOPENER_PER_TICK letters,
-// at most the daily cap (app_setting nonopener_followup_daily_cap) per Budapest day, inside the
-// mock-outreach window (weekday 8–17, ADR-0334) — never a burst from one mailbox.
+// ⛔ PACE: the hourly tick (scripts/offer-followup.mts) sends, per country, its share of what is left
+// of that country's daily cap (country.nonopener_daily_cap, Budapest day), spread evenly over the
+// window's remaining hourly ticks (nonOpenerTickShare; owner 2026-12-05 „országonként 50” — the old
+// global 5 per tick made ~45 a day for all countries together), inside the mock-outreach window on
+// weekdays (leadClock.mockWindowBlocksIn, ADR-0334) — never a burst from one mailbox.
 // ⛔ The image is the letter's point: no hero shot → no letter (the lead waits for the next tick).
 
 import { sql } from "kysely";
@@ -46,6 +48,9 @@ import { senderMissingReason } from "./countrySender.js";
 import { allCountriesSync, countryConfigSync, countryOfLeads } from "../country.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { leadCountryCfg, leadPhoneE164, mockWindowBlocksIn } from "./leadClock.js";
+import { outreachHoursOf } from "./countryOutreach.js";
+import { minutesIn } from "../text/zoneTime.js";
+import type { CountryConfig } from "../country.js";
 import { buildDraftForProspect } from "./draft.js";
 import { ensureHeroShot } from "./heroShot.js";
 import { assessMockPhotos, photoAcksOf, photoGateBlocks } from "./mockPhotoHealth.js";
@@ -63,8 +68,22 @@ import { artifactBlocks } from "./trialCampaign.js";
  * nonopener_days, nonopener_daily_cap); the old code constant and the global app_setting
  * 'nonopener_followup_daily_cap' were written into every row by the migration. One letter per lead.
  */
-/** Letters per hourly tick — spreads the day's letters over the window. */
-export const NONOPENER_PER_TICK = 5;
+/** The follow-up timer fires hourly (deploy/systemd/citoviso-offer-followup.timer). */
+export const NONOPENER_TICK_MIN = 60;
+
+/**
+ * This tick's share of a country's day: what is left of its cap, spread evenly over the ticks still to come
+ * inside its send window (local hours of the row; the tick at 8:00 of an 8–17 window is the first of 9). The
+ * last tick of the window takes all that is left. Outside the window: 0 (the window itself is checked per lead).
+ */
+export function nonOpenerTickShare(left: number, now: Date, cfg: Pick<CountryConfig, "timeZone" | "sendWindowFrom" | "sendWindowTo">, everyMin = NONOPENER_TICK_MIN): number {
+  if (!(left > 0)) return 0;
+  const { fromHour, toHour } = outreachHoursOf(cfg);
+  const m = minutesIn(now, cfg.timeZone);
+  if (m < fromHour * 60 || m >= toHour * 60) return 0;
+  const ticksLeft = Math.max(1, Math.ceil((toHour * 60 - m) / everyMin));
+  return Math.min(left, Math.ceil(left / ticksLeft));
+}
 
 export type NonOpenerExclusion =
   | "archived"
@@ -464,8 +483,8 @@ export interface NonOpenerTickResult {
 }
 
 /**
- * One hourly tick: at most NONOPENER_PER_TICK letters, never over the daily cap, only inside the
- * mock-outreach window. A skipped lead does not use up a slot — the tick walks on (bounded).
+ * One hourly tick: per country its share of the day's cap left (nonOpenerTickShare), never over the daily
+ * cap, only inside the mock-outreach window. A skipped lead does not use up a slot — the tick walks on (bounded).
  */
 export async function runNonOpenerFollowups(now: Date = new Date(), deps: NonOpenerDeps = {}): Promise<NonOpenerTickResult> {
   // Deferred only when no country's window is open (the HU row's sentence first, as before);
@@ -479,7 +498,15 @@ export async function runNonOpenerFollowups(now: Date = new Date(), deps: NonOpe
   if (allCountriesSync().every((cfg) => roomOf(cfg.iso2) <= 0)) {
     return { sent: 0, skipped: 0, eligible: 0, deferred: "a nem-nyitó levél minden országban ki van kapcsolva vagy elérte a napi keretét" }; // i18n-exempt: operátori kimenet
   }
-  const room = NONOPENER_PER_TICK;
+  // This tick's share per country: what is left of its day, spread over the window's remaining ticks.
+  const share = new Map<string, number>();
+  for (const cfg of allCountriesSync()) {
+    if (mockWindowBlocksIn(now, cfg) !== null) continue;
+    const s = nonOpenerTickShare(roomOf(cfg.iso2), now, cfg);
+    if (s > 0) share.set(cfg.iso2, s);
+  }
+  const room = [...share.values()].reduce((a, b) => a + b, 0);
+  if (room === 0) return { sent: 0, skipped: 0, eligible: 0, deferred: "e körre egyik országnak sem jut nem-nyitó levél" }; // i18n-exempt: operátori kimenet
   const list = (await listNonOpenerCandidates({ onlyLeads: deps.onlyLeads, now })).filter((c) => !c.excluded);
   let sent = 0;
   let skipped = 0;
@@ -487,10 +514,11 @@ export async function runNonOpenerFollowups(now: Date = new Date(), deps: NonOpe
   // Bounded walk: a lead skipped for a page problem must not stall the tick, nor make it crawl the whole list.
   for (const c of list.slice(0, room * 4)) {
     if (sent >= room) break;
-    if (roomOf(c.country) <= 0) continue;
+    if ((share.get(c.country ?? "") ?? 0) <= 0 || roomOf(c.country) <= 0) continue;
     const r = await sendNonOpenerFollowup(c, { ...deps, now });
     if (r.kind === "sent") {
       sent++;
+      share.set(c.country ?? "", (share.get(c.country ?? "") ?? 0) - 1);
       sentBy.set(c.country ?? "", (sentBy.get(c.country ?? "") ?? 0) + 1);
     } else {
       skipped++;
