@@ -44,6 +44,7 @@ import {
   placeholderMailbox,
   publicDomainOf,
   RETRY_HOURS,
+  ADDRESS_RULE,
   type ContactEvidence,
   type Searcher,
 } from "../src/scraper/contactEvidence.js";
@@ -87,6 +88,13 @@ const STALE_CONTRA_KINDS: ReadonlySet<string> = new Set(["portal", "own_domain",
 const staleContra = (a: string) =>
   sql`(coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind', '') in ('portal', 'own_domain', 'own_site', 'named_mailbox', 'named_web', 'named_site')
         and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'contraRule')::int, 1) < ${CONTRA_RULE}
+        and ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email')))`;
+
+// ADDRESS_RULE (coordinator 2026-12-05: otthon@pannonmento.hu): a third party's page evidence (portal / named_web) judged
+// before the address rule is judged again — its stored page is read again (findEvidence), no search spent on it.
+const staleAddr = (a: string) =>
+  sql`(coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind', '') in ('portal', 'named_web')
+        and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'addrRule')::int, 0) < ${ADDRESS_RULE}
         and ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email')))`;
 
 // CONTRA_RULE 5: a domain-named address's evidence of these kinds is judged again by the town rule (not portal / maps / named_web).
@@ -154,7 +162,7 @@ async function main(): Promise<void> {
            and a.status = 'approved'
            and coalesce(btrim(l.raw->>'email'), '') <> ''
            and (coalesce(l.raw->'contactEvidence'->>'email', '') <> lower(btrim(l.raw->>'email'))
-                or ${staleNamed('l')} or ${staleContra('l')} or ${isStalePublic('l')})
+                or ${staleNamed('l')} or ${staleContra('l')} or ${staleAddr('l')} or ${isStalePublic('l')})
          order by l.id`;
   // Pass 1: never looked at for the current address, or a name-bearing mailbox judged by an older rule.
   const fresh = (
@@ -163,6 +171,7 @@ async function main(): Promise<void> {
          or ${staleTried('w')}
          or ${staleNamed('w')}
          or ${staleContra('w')}
+         or ${staleAddr('w')}
          or ${isStalePublic('w')}
       order by ${staleNamed('w')} asc`.execute(db)
   ).rows.filter((r) => !isTestLeadName(r.name)).filter((r) => {
@@ -177,6 +186,8 @@ async function main(): Promise<void> {
     const tried = r.raw.contactEvidenceTried as { email?: string; contra?: number } | undefined;
     const fresh1 = normEmail(tried?.email) !== normEmail(r.raw.email as string);
     const onlyTried = !fresh1 && !(!!ev && normEmail(ev.email) === normEmail(r.raw.email as string)) && Number(tried?.contra ?? 1) < CONTRA_RULE;
+    // A page evidence judged before the address rule comes back (staleAddr).
+    if (!!ev && normEmail(ev.email) === normEmail(r.raw.email as string) && ["portal", "named_web"].includes(ev.kind ?? "") && Number((ev as { addrRule?: number }).addrRule ?? 0) < ADDRESS_RULE) return true;
     if (onlyTried && !onlyContra) return named || stalePublic.includes(r.id);
     // …and a domain-named address's (namedDomainOf, CONTRA_RULE 4) — its name-based or own-site / own-domain evidence;
     // a portal page or Maps card showing the address is not the town rule's business.
@@ -196,6 +207,7 @@ async function main(): Promise<void> {
           where coalesce(w.raw->'contactEvidenceTried'->>'email', '') = lower(btrim(w.raw->>'email'))
             and not ${staleNamed('w')}
             and not ${staleContra('w')}
+            and not ${staleAddr('w')}
             and not ${isStalePublic('w')}
             and (
               -- not handed back: due by age, or not searched yet;
@@ -239,10 +251,11 @@ async function main(): Promise<void> {
     // that SAW the address stays, stamped with the current rule (not judged again every run).
     const oldEv = r.raw.contactEvidence as ContactEvidence | undefined;
     const sitesOf = new Set([namedDomainOf(email, lead), ownWebsite(lead.website) ? siteOf(hostOf(ownWebsite(lead.website))) : null].filter(Boolean));
-    const refused = [...blocked].some((u) => sitesOf.has(siteOf(hostOf(u))));
+    // …or the page a stored page evidence came from refused us when read again (ADDRESS_RULE).
+    const refused = [...blocked].some((u) => sitesOf.has(siteOf(hostOf(u))) || (!!oldEv?.url && u === oldEv.url));
     if (!ev && refused && oldEv && normEmail(oldEv.email) === email && KEEP_ON_BLOCK_KINDS.has(oldEv.kind)) {
       console.log(`· olvashatatlan (elutasított oldal), a régi bizonyíték marad ${r.id.slice(0, 8)} ${lead.name} ${email} — ${oldEv.kind}`);
-      if (!dry) await sql`update lead set raw = jsonb_set(raw, '{contactEvidence}', ${JSON.stringify({ ...oldEv, contraRule: CONTRA_RULE, unread: true })}::jsonb) where id = ${r.id}`.execute(db);
+      if (!dry) await sql`update lead set raw = jsonb_set(raw, '{contactEvidence}', ${JSON.stringify({ ...oldEv, contraRule: CONTRA_RULE, addrRule: ADDRESS_RULE, unread: true })}::jsonb) where id = ${r.id}`.execute(db);
       return;
     }
     console.log(`${ev ? "✅ igazolt" : "· nincs bizonyíték"} ${r.id.slice(0, 8)} ${lead.name} (${lead.city ?? "-"}) ${email}${ev ? ` — ${ev.kind} ${ev.url ?? ""}` : searched ? " (webes kereséssel)" : ""}`);

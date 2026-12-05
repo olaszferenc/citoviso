@@ -53,6 +53,8 @@ export interface ContactEvidence {
   readonly contraRule?: number;
   /** CONTRA_RULE 5: the deciding page refused us (403 / 5xx / timeout); the evidence stands without its read. */
   readonly unread?: boolean;
+  /** The address rule it was judged by (ADDRESS_RULE); portal / named_web judged by an older one are judged again. */
+  readonly addrRule?: number;
 }
 
 /**
@@ -159,6 +161,8 @@ export interface EvidenceLead {
   readonly name: string;
   readonly email: string | null | undefined;
   readonly city?: string | null;
+  /** The lodging's street address (raw.address: „Petőfi u. 7-9”) — the address rule (addressConflict). */
+  readonly address?: string | null;
   readonly country?: string | null;
   readonly lat?: number | null;
   readonly lng?: number | null;
@@ -373,12 +377,19 @@ export function namesTheLodging(text: string, name: string, city?: string | null
         .filter((w) => w.length >= 4 && !lodging.has(w) && !isTypeCompound(w, lodging) && w !== cityKey && !place.has(w) && !/^[0-9]+$/.test(w)),
     ),
   ];
-  // A name of lodging-type words only („Kastélyszálló”, „Vendégház”) names no lodging, whole or in part.
+  // A name of lodging-type words only („Kastélyszálló”, „Vendégház”) names no lodging, whole or in part. Nor does
+  // ONE everyday word (coordinator 2026-12-05: „Otthon”, Kaposvár ← otthon@pannonmento.hu, a care home's — „otthon”,
+  // „home”, „fészek” stand in any name): only the whole name with its lodging word („Central Lodge” on a page) names
+  // it, never the bare word — and an address never (mailboxNamesLodging, singleEverydayName).
   if (!everyday.length) return false;
   const joined = placeKey(bare);
-  if (joined.length >= 6 && t.includes(joined) && !place.size) return true;
-  if (!everyday.every(has)) return false;
-  return everyday.length >= 2 || namesTheTown(text, city);
+  if (joined.length >= 6 && t.includes(joined) && !place.size && (everyday.length >= 2 || joined !== everyday[0])) return true;
+  if (everyday.length < 2) {
+    // The whole name without its own town („Central Lodge Székesfehérvár” → „Central Lodge”), lodging word kept.
+    const noTown = foldWord(bare).split(/[^a-z0-9]+/).map(placeKey).filter((w) => w && w !== cityKey).join("");
+    return noTown.length >= 6 && noTown !== everyday[0] && !place.size && t.includes(noTown);
+  }
+  return everyday.every(has);
 }
 
 /**
@@ -408,6 +419,175 @@ export function nameWordsIn(text: string, name: string, city?: string | null): n
 export function namesTheTown(text: string, city: string | null | undefined): boolean {
   const c = city ? placeKey(city) : "";
   return c.length >= 3 && placeKey(text).includes(c);
+}
+
+/**
+ * A name whose only mark is ONE everyday word („Otthon”, „Otthon Apartman”, „Home Vendégház”): no distinctive word
+ * and fewer than two everyday ones. Its name match proves nothing (coordinator 2026-12-05: otthon@pannonmento.hu, a
+ * care home's address, was taken for the Kaposvár „Otthon” on the name and the town).
+ */
+export function singleEverydayName(name: string, city?: string | null): boolean {
+  if (distinctiveNameWords(name, city).length) return false;
+  const bare = name.split(/\s+[-–—|]\s+/)[0] ?? name;
+  const cityKey = city ? placeKey(city) : "";
+  const lodging = nameTypeWordSet();
+  const place = placeNameWords(name, city);
+  // Every word but the lodging-type ones, the town and a street's: exactly one, and an everyday one („Villa Ana”,
+  // „Panoramic Art Apartment” are not: „ana”, „art” are words of their own).
+  const rest = new Set(
+    foldWord(bare)
+      .split(/[^a-z0-9]+/)
+      .map(placeKey)
+      .filter((w) => w.length >= 2 && !lodging.has(w) && !isTypeCompound(w, lodging) && w !== cityKey && !place.has(w) && !/^[0-9]+$/.test(w)),
+  );
+  return rest.size === 1 && commonNameWordSet().has([...rest][0]!);
+}
+
+/** A postal address on a page or of a lead: the street name's key (its last word) and its house number(s). */
+export interface PostalAddress {
+  readonly street: string;
+  /** The street name's words (up to three; „Kossuth Lajos” → kossuth, lajos) and its last two joined („ujkapu”). */
+  readonly words: readonly string[];
+  readonly numbers: readonly number[];
+  /** Where it stands in the folded text (for the town test around it). */
+  readonly at: number;
+}
+
+/**
+ * The address rule's version (addressConflict, namedAsLodging — coordinator 2026-12-05). The runner judges a
+ * portal / named_web evidence stamped with an older one again (it re-reads the stored page).
+ */
+export const ADDRESS_RULE = 1;
+
+let streetReCache: { hu: RegExp; other: RegExp } | null = null;
+function streetRes(): { hu: RegExp; other: RegExp } {
+  if (streetReCache) return streetReCache;
+  const hu = new Set<string>(["u", "krt", "korut", "fasor", "rakpart", "setany", "lakotelep", "dulo"]);
+  const other = new Set<string>();
+  for (const l of allCountryLexicons()) {
+    for (const w of lexList(l.iso2, "chainKontaktStreetStopWords")) {
+      const k = foldWord(w).replace(/[^a-z]/g, "");
+      if (k) (l.iso2.toUpperCase() === "HU" ? hu : other).add(k);
+    }
+  }
+  const alt = (s: Set<string>): string => [...s].sort((a, b) => b.length - a.length).join("|");
+  // Hungarian: „Petőfi u. 7-9”, „Füredi utca 53/A”; others: „ulica Kralja Tomislava 5”, „Obala 12”.
+  streetReCache = {
+    hu: new RegExp(`((?:[a-z]+\\.?\\s+){0,2}[a-z]+\\.?)\\s+(?:${alt(hu)})\\b\\.?\\s*(\\d{1,4})(?:\\s*[-–]\\s*(\\d{1,4}))?`, "g"),
+    other: new RegExp(`\\b(?:${alt(other)})\\b\\.?\\s+((?:[a-z]{2,}\\s+){0,2}[a-z]{3,})\\s+(\\d{1,4})(?:\\s*[-–]\\s*(\\d{1,4}))?`, "g"),
+  };
+  return streetReCache;
+}
+
+/** The postal addresses (street + house number) a text shows, folded (no accents, lower case). */
+export function postalAddresses(text: string): PostalAddress[] {
+  const t = foldWord(text ?? "");
+  const out: PostalAddress[] = [];
+  const nums = (a: string, b: string | undefined): number[] => {
+    const x = Number(a);
+    const y = b ? Number(b) : x;
+    if (y < x || y - x > 20) return [x];
+    return Array.from({ length: y - x + 1 }, (_, i) => x + i);
+  };
+  const { hu, other } = streetRes();
+  // An initial („Hunyadi J. út”, „Kazinczy F. utca”) is no street word.
+  const words = (g: string): string[] => g.trim().split(/\s+/).map((w) => placeKey(w.replace(/\./g, ""))).filter((w) => w.length >= 2);
+  for (const m of t.matchAll(hu)) {
+    const w = words(m[1]!);
+    out.push({ street: w[w.length - 1] ?? "", words: w, numbers: nums(m[2]!, m[3]), at: (m.index ?? 0) + m[0].length - m[0].trimStart().length });
+  }
+  for (const m of t.matchAll(other)) {
+    const w = words(m[1]!);
+    out.push({ street: w[w.length - 1] ?? "", words: w, numbers: nums(m[2]!, m[3]), at: m.index ?? 0 });
+  }
+  return out.filter((a) => a.street.length >= 2);
+}
+
+/**
+ * Does a page show a postal address in the lead's town that is NOT the lead's (another street, or the same street
+ * with another house number)? Then the page is another place's — the address on it is rejected (coordinator
+ * 2026-12-05: otthon@pannonmento.hu on the care home's page, Füredi u. 53, for the „Otthon” at Petőfi u. 7-9). An
+ * address counts only with the lead's town within 80 characters (a portal's own seat in its footer is not the
+ * lodging's); a page that also shows the lead's own address is no conflict. Unknown lead address → none.
+ */
+export function addressConflict(
+  text: string,
+  lead: { readonly address?: string | null; readonly city?: string | null; readonly email?: string | null; readonly name?: string },
+): boolean {
+  const mine = postalAddresses(lead.address ?? "")[0];
+  if (!mine) return false;
+  const t = foldWord(text ?? "");
+  const c = lead.city ? placeKey(lead.city) : "";
+  if (c.length < 3) return false;
+  // Only an address beside the address or the lodging's name (300 characters) is the page's word on THIS lodging: a
+  // town's list of lodgings shows the others' addresses too (prod 2026-12-05: balatonmariafurdo.hu/maganszallasok).
+  const marks: number[] = [];
+  const e = normEmail(lead.email);
+  if (e) for (let i = t.indexOf(e); i >= 0; i = t.indexOf(e, i + 1)) marks.push(i);
+  const bare = (lead.name ?? "").split(/\s+[-–—|]\s+/)[0] ?? "";
+  for (const w of distinctiveNameWords(bare, lead.city).slice(0, 3)) for (let i = t.indexOf(w); i >= 0; i = t.indexOf(w, i + 1)) marks.push(i);
+  const near = (a: PostalAddress): boolean => !marks.length || marks.some((i) => Math.abs(i - a.at) <= 300);
+  const inTown = postalAddresses(text).filter((a) => near(a) && placeKey(t.slice(Math.max(0, a.at - 80), a.at + 80)).includes(c));
+  if (!inTown.length) return false;
+  return !inTown.some((a) => sameAddress(a, mine, lead.city));
+}
+
+/** Does a page show the lead's own street (and, when both give one, its house number)? */
+export function showsLeadAddress(text: string, lead: { readonly address?: string | null; readonly city?: string | null }): boolean {
+  const mine = postalAddresses(lead.address ?? "")[0];
+  return !!mine && postalAddresses(text).some((a) => sameAddress(a, mine, lead.city));
+}
+
+function sameAddress(a: PostalAddress, b: PostalAddress, city?: string | null): boolean {
+  // „Kossuth u.” = „Kossuth Lajos u.”, „Újkapu u.” = „Új Kapu u.”: a word or the last two joined, shared.
+  const keys = (x: PostalAddress): Set<string> => {
+    // The town's name before the street („Kaposvár, Petőfi u.”) is no street word.
+    const c = city ? placeKey(city) : "";
+    const ws = x.words.filter((w) => w !== c);
+    const s = new Set(ws.filter((w) => w.length >= 3));
+    if (ws.length >= 2) s.add(ws.slice(-2).join(""));
+    s.add(x.street);
+    return s;
+  };
+  const ka = keys(a);
+  const kb = keys(b);
+  if (![...ka].some((k) => kb.has(k))) return false;
+  return !a.numbers.length || !b.numbers.length || a.numbers.some((n) => b.numbers.includes(n));
+}
+
+/** Booking / room / lodging words beside a name on a page (with the lexicon's lodging words, hasLodgingWord). */
+const AS_LODGING_WORDS = ["szallas", "foglal", "szoba", "booking", "book now", "room", "accommodation", "smjestaj", "rezerv", "unterkunft", "zimmer", "nocenje", "haus", "kamp", "camp", "kuca", "vila", "sobe"];
+
+/**
+ * Does a page name THIS lodging AS a lodging — a word of its name with a lodging, room or booking word within 60
+ * characters? Without the lead's own street on the page, the town alone ties nothing (coordinator 2026-12-05).
+ */
+export function namedAsLodging(text: string, name: string, city?: string | null): boolean {
+  const t = foldWord(text ?? "").replace(/\s+/g, " ");
+  const bare = name.split(/\s+[-–—|]\s+/)[0] ?? name;
+  let words = distinctiveNameWords(bare, city);
+  if (!words.length) {
+    const lodging = nameTypeWordSet();
+    words = foldWord(bare).split(/[^a-z0-9]+/).map(placeKey).filter((w) => w.length >= 4 && !lodging.has(w) && !isTypeCompound(w, lodging));
+  }
+  for (const w of words.slice(0, 3)) {
+    for (const m of t.matchAll(new RegExp(w.replace(/[^a-z0-9]/g, ""), "g"))) {
+      const i = m.index ?? 0;
+      const win = t.slice(Math.max(0, i - 60), i + w.length + 60);
+      if (hasLodgingWord(win) || AS_LODGING_WORDS.some((x) => win.includes(x))) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * The address rule on a third party's page that showed the address and named the town (and the lodging, or the
+ * address carries its name): no other address of the town on it, and — unless it shows the lead's own street — it
+ * names the lodging as a lodging.
+ */
+export function townPageTies(text: string, lead: EvidenceLead): boolean {
+  if (addressConflict(text, lead)) return false;
+  return showsLeadAddress(text, lead) || namedAsLodging(text, lead.name, lead.city);
 }
 
 export const hostOf = (u: string | null | undefined): string => {
@@ -809,6 +989,13 @@ export function contradictionHold(
   if (evidence && normEmail(evidence.email) === normEmail(email) && evidence.kind === "named_mailbox" && placeNameWords(lead.name, lead.city).size && !mailboxNamesLodging(normEmail(email), lead)) {
     return `a(z) ${normEmail(email)} csak egy utca vagy a település nevével egyezik („${lead.name}”), ez nem a szállás neve — másik címet keresünk`;
   }
+  // (c) a name-match evidence for a name whose only mark is one everyday word („Otthon”), or an open-web / own-site
+  // name match whose address no longer carries the name: the name proves nothing (coordinator 2026-12-05).
+  if (evidence && normEmail(evidence.email) === normEmail(email) && ["named_mailbox", "named_web", "named_site"].includes(evidence.kind ?? "")) {
+    if (singleEverydayName(lead.name, lead.city) || (evidence.kind !== "named_mailbox" && !mailboxNamesLodging(normEmail(email), lead))) {
+      return `a(z) ${normEmail(email)} csak egy hétköznapi szóval egyezik („${lead.name}”), ez nem köti a szálláshoz — másik címet keresünk`;
+    }
+  }
   const foreign = contradictingMailbox(email, lead);
   if (!foreign) {
     const named = namedDomainOf(email, lead);
@@ -851,6 +1038,8 @@ export function mailboxNamesLodging(email: string, lead: { readonly name: string
   const e = normEmail(email);
   const local = e.slice(0, e.indexOf("@"));
   const label = e.slice(e.indexOf("@") + 1).split(".")[0] ?? "";
+  // A name whose only mark is one everyday word („Otthon”): no address carries it (coordinator 2026-12-05).
+  if (singleEverydayName(lead.name, lead.city)) return false;
   // The domain counts only with a lodging word beside the name: a surname domain (molnar.hu) is anyone's.
   return namesTheLodging(local, lead.name, lead.city) || (namesTheLodging(label, lead.name, lead.city) && hasLodgingWord(label));
 }
@@ -862,7 +1051,10 @@ export function mailboxNamesLodging(email: string, lead: { readonly name: string
  */
 export function townNotLodgingMailbox(email: string, lead: { readonly name: string; readonly city?: string | null }): boolean {
   const e = normEmail(email);
-  return namesTheTown(e.replace(/@.*/, ""), lead.city) && !mailboxNamesLodging(e, lead);
+  // The bare name test, not mailboxNamesLodging: a name of one everyday word proves nothing, but its whole name in the
+  // address („napfenyapartman.bogacs@”) still says it is no town office's.
+  const local = e.replace(/@.*/, "");
+  return namesTheTown(local, lead.city) && !mailboxNamesLodging(e, lead) && !namesTheLodging(local, lead.name, lead.city);
 }
 
 // ── Name-match tightening (coordinator 2026-12-04, the day's third wrong recipient on the owner's page:
@@ -1075,7 +1267,9 @@ export async function findContactEvidence(
   // A contradicting address's evidence carries the rule it was judged by (the gates believe only the current one).
   // So does a public-body domain's (publicDomainOf).
   // So does an address on a domain named after the lodging (namedDomainOf, CONTRA_RULE 4).
-  return ev && (contradictingMailbox(ev.email, lead) || publicDomainOf(ev.email) || namedDomainOf(ev.email, lead)) ? { ...ev, contraRule: CONTRA_RULE } : ev;
+  // Every evidence carries the address rule it was judged by (ADDRESS_RULE).
+  const stamped = ev ? { ...ev, addrRule: ADDRESS_RULE } : null;
+  return stamped && (contradictingMailbox(stamped.email, lead) || publicDomainOf(stamped.email) || namedDomainOf(stamped.email, lead)) ? { ...stamped, contraRule: CONTRA_RULE } : stamped;
 }
 
 /** Options of findContactEvidence. */
@@ -1212,7 +1406,7 @@ async function findEvidence(
     const text = withoutHostWords(pageText(page), c.sourceUrl);
     if (contra && namesForeign(text, contra)) continue;
     const bare = lead.name.split(/\s+[-–—|]\s+/)[0] || lead.name;
-    if (namesTheLodging(text, bare, lead.city, true) && namesTheTown(text, lead.city)) {
+    if (namesTheLodging(text, bare, lead.city, true) && namesTheTown(text, lead.city) && townPageTies(text, lead)) {
       const ownKey2 = own ? siteOf(hostOf(own)) : "";
       return { email: e, kind: ownKey2 && siteOf(hostOf(c.sourceUrl)) === ownKey2 ? "own_site" : "portal", url: c.sourceUrl, at };
     }
@@ -1234,7 +1428,7 @@ async function findEvidence(
     const text = withoutHostWords(pageText(page), l.url);
     // A page naming the address's OTHER lodging is that lodging's (CONTRA_RULE 2).
     if (contra && namesForeign(text, contra)) continue;
-    if (namesTheLodging(text, lead.name, lead.city, true) && namesTheTown(text, lead.city)) return { email: e, kind: "portal", url: l.url, at };
+    if (namesTheLodging(text, lead.name, lead.city, true) && namesTheTown(text, lead.city) && townPageTies(text, lead)) return { email: e, kind: "portal", url: l.url, at };
   }
 
   // ④ the address carries the lodging's name on a free provider's or the lodging-named domain (no search
@@ -1245,20 +1439,32 @@ async function findEvidence(
   // ③ the open web: a page showing the address that names the lodging and its town. An address that
   //    carries the lodging's name needs only the town on that page.
   // A public-body address: the open web is no source of its own (a town's page shows the town's mailboxes).
+  //    The address rule (townPageTies, coordinator 2026-12-05): the town alone ties nothing — another address of the
+  //    town on the page rejects it, and without the lead's own street the page must name the lodging AS a lodging.
+  const named = !pub && !contra && mailboxNamesLodging(e, lead);
+  const webPage = async (url: string): Promise<ContactEvidence | null> => {
+    if (seen.has(url)) return null;
+    seen.add(url);
+    const page = await fetchPage(url);
+    if (!page || !emailsOnPage(page).includes(e)) return null;
+    const text = withoutHostWords(pageText(page), url);
+    if (!namesTheTown(text, lead.city)) return null;
+    if (contra && namesForeign(text, contra)) return null;
+    if (!(named || namesTheLodging(text, lead.name, lead.city, true)) || !townPageTies(text, lead)) return null;
+    return { email: e, kind: named ? "named_web" : "portal", url, at };
+  };
+  // The page a stored open-web evidence came from is read again (ADDRESS_RULE: an older rule's evidence is judged anew
+  // without spending a search on it).
+  const prior = lead.contactEvidence;
+  if (!pub && prior?.url && normEmail(prior.email) === e && (prior.kind === "named_web" || prior.kind === "portal") && !(pub && onPublicSite(prior.url))) {
+    const again = await webPage(prior.url);
+    if (again) return again;
+  }
   if (search && !pub) {
-    const named = !contra && mailboxNamesLodging(e, lead);
     const results = await search(`"${e}"`, (lead.country ?? "hu").toLowerCase());
     for (const r of results.slice(0, 5)) {
-      if (seen.has(r.link)) continue;
-      seen.add(r.link);
-      const page = await fetchPage(r.link);
-      if (!page || !emailsOnPage(page).includes(e)) continue;
-      const text = withoutHostWords(pageText(page), r.link);
-      if (!namesTheTown(text, lead.city)) continue;
-      if (contra && namesForeign(text, contra)) continue;
-      if (named || namesTheLodging(text, lead.name, lead.city, true)) {
-        return { email: e, kind: named ? "named_web" : "portal", url: r.link, at };
-      }
+      const hit = await webPage(r.link);
+      if (hit) return hit;
     }
   }
   return null;
@@ -1271,6 +1477,8 @@ export function evidenceLeadFromRaw(name: string, lat: number | null, lng: numbe
     name: (raw.name as string) || name,
     email: normEmail(raw.email as string),
     city: (raw.city as string) ?? null,
+    address: (raw.address as string) ?? null,
+    contactEvidence: raw.contactEvidence && typeof raw.contactEvidence === "object" ? (raw.contactEvidence as ContactEvidence) : null,
     country: (raw.country as string) ?? null,
     lat,
     lng,

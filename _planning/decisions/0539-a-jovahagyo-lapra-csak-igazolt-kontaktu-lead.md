@@ -332,3 +332,12 @@ Példák:
 Új szakmai szavak a listában: building, construction, epito, produkcio. A 200 fennakadt címből 24 kerül vissza a névegyezés útjára. Ilyen pl. a `noresakft@` (Noresa Panzió), a `szalmacsardakft@` és a `tavirozsavendeghazkft@`.
 
 **Pontosítás (2026-12-05, koordinátor):** befektetési és vagyonkezelő cégre utaló szakmaszavak is a listára kerülnek: invest, holding, property, management, befektetes, befekteto, vagyonkezelo. A `szinvahouseinvestkft@` így forrás-köteles marad; a 200 fennakadt címből 23 kerül vissza a névegyezés útjára.
+
+**Kiegészítés (2026-12-05, koordinátor): egy hétköznapi szó nem név, a település egyedül nem kötés.** Kiváltó eset: az „Otthon” nevű kaposvári szállás (Petőfi u. 7-9) címzettje az `otthon@pannonmento.hu` lett, ami a Pannon Mentő idősotthonáé (Füredi u. 53). Két általános szabály:
+- **Egyszavas hétköznapi név.** Ha a szállás nevének egyetlen jellegzetes szava egy hétköznapi szó („Otthon”, „Otthon Apartman”, „Fészek Vendégház”), a névegyezés semmit nem igazol: sem a postafiók neve, sem a kapu nem fogadja el. Oldalon csak a teljes név számít a szállástípus-szavával együtt (pl. „Central Lodge”). Két hétköznapi szó (pl. „Sunny Garden”) továbbra is név. Új hétköznapi szavak: fészek, otthonos, otthonom, otthonka, menedék, pihenőhely.
+- **Címszabály** (ADDRESS_RULE 1). Ez minden harmadik fél oldalára vonatkozik: kurátori forrás, listás oldal, nyílt webes találat.
+  - Ha az oldal a lead településén más postacímet mutat (más utca, vagy azonos utca más házszámmal), az ellentmondás, és a cím elutasítandó.
+  - Ha az oldal a lead saját utcáját mutatja, az köt.
+  - Ha egyik sem, a település csak akkor elég, ha az oldal a szállás nevét szállásként mutatja, vagyis a név mellett 60 karakteren belül szállás-, foglalás- vagy szobaszó áll.
+  - A portál más településen lévő székhelye a láblécben nem számít.
+- **Újraítélés.** A korábbi portal és named_web bizonyítékot a futtató újraítéli: a tárolt oldalt újraolvassa, keresést nem költ rá. Az elutasító oldal mellett a régi bizonyíték marad. Az egyszavas névre tárolt névegyezést a kapu azonnal tartja.

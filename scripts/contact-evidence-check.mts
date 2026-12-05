@@ -59,6 +59,11 @@ import {
   publicDomainOf,
   placeholderMailbox,
   namedDomainOf,
+  singleEverydayName,
+  addressConflict,
+  namedAsLodging,
+  postalAddresses,
+  ADDRESS_RULE,
   type EvidenceLead,
   type Fetcher,
   type Searcher,
@@ -208,7 +213,8 @@ if (nb("Sunny Garden Apartman", "sunnygardenapartman@gmail.com", "Siófok") !== 
 if (nb("Loyal Hidden Place", "loyalhiddenplace@gmail.com", "Korčula", "HR") !== "named_mailbox") fails.push("a köznév mellett álló sajátos szó (loyal) nem illeszkedik");
 // A name of everyday words only: every one of them, two or more, or one with the town; no room-type suffix.
 if (nb("Zöld Liget Vendégház - Two-Bedroom House", "zoldligetvendeghaz@gmail.com", "Balatonfenyves") !== "named_mailbox") fails.push("a csupa köznévből álló név (Zöld Liget) a szobatípus-utótag miatt nem illeszkedik");
-if (nb("Tisno Central apartments", "tisnocentral@gmail.com", "Tisno", "HR") !== "named_mailbox") fails.push("egy köznév a településsel (tisnocentral@) nem illeszkedik");
+// …but ONE everyday word, even with the town, is no name match (coordinator 2026-12-05: otthon@pannonmento.hu → „Otthon”).
+if (nb("Tisno Central apartments", "tisnocentral@gmail.com", "Tisno", "HR")) fails.push("egyetlen köznév a településsel (tisnocentral@) elég lett");
 if (nb("Golden vendégház", "goldenstarbull@gmail.com", "Balatonszabadi")) fails.push("egyetlen köznév település nélkül (goldenstarbull@) elég lett");
 
 // 4c. A street address as the name is no lodging's name (coordinator 2026-12-02: „Dákó utca” ← ferenc.dako@h36.hu).
@@ -563,6 +569,50 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   if (!/emailSource: form\.get\("emailSource"\)/.test(readFileSync(`${ROOT}src/console/serv` + `er.ts`, "utf8"))) fails.push("a konzol mentése nem veszi át a forrás-URL-t");
   const srch = readFileSync(`${ROOT}scripts/contact-search-run.mts`, "utf8");
   if (!/or l\.raw \? 'emailCuratedAt'\)/.test(srch) || !/Number\(!!b\.raw\.emailCuratedAt\) - Number\(!!a\.raw\.emailCuratedAt\)/.test(srch)) fails.push("a bizonyíték-keresés nem veszi előre a kurátori címeket");
+}
+
+// 4p. One everyday word is no name; the town alone ties nothing (coordinator 2026-12-05: „Otthon”, Kaposvár, Petőfi
+//     u. 7-9 ← otthon@pannonmento.hu off the Pannon Mentő care home's page, Füredi u. 53).
+{
+  const otthon = { name: "Otthon", email: "otthon@pannonmento.hu", city: "Kaposvár", address: "Petőfi u. 7-9", country: "HU", website: null } as EvidenceLead;
+  if (!singleEverydayName("Otthon", "Kaposvár") || !singleEverydayName("Otthon Apartman", "Kaposvár") || !singleEverydayName("Fészek Vendégház", "Eger")) fails.push("az egyetlen hétköznapi szóból álló név nem ismert fel");
+  if (singleEverydayName("Sunny Garden Apartman", "Siófok") || singleEverydayName("Nótafa Vendégház Eger", "Eger")) fails.push("két köznév / sajátos szó is egyszavas hétköznapi névnek számít");
+  if (nb("Otthon", "otthon@pannonmento.hu", "Kaposvár") || nb("Otthon Apartman", "otthonapartman@gmail.com", "Kaposvár")) fails.push("az „otthon” név a címben névegyezésnek számít");
+  const care = "<h1>Pannon Mentő</h1> Idősek otthona — 7400 Kaposvár, Füredi u. 53. Kapcsolat: otthon@pannonmento.hu";
+  if ((await findContactEvidence(otthon, webPage(care), web(""), now))) fails.push("az idősotthon oldala (más utca) igazolta az „Otthon” címét");
+  if (!contradictionHold(otthon.email, otthon, { email: otthon.email, kind: "named_web" })) fails.push("a kapu átengedi az egyszavas köznévre tárolt named_web bizonyítékot");
+  //   · the address rule: another address of the town rejects; the lead's own street ties; else the name AS a lodging.
+  const pa = postalAddresses("7400 Kaposvár, Füredi u. 53. és Fő utca 3/A, illetve ulica Kralja Tomislava 5");
+  if (!pa.some((a) => a.street === "furedi" && a.numbers.includes(53)) || !pa.some((a) => a.street === "fo" && a.numbers.includes(3)) || !pa.some((a) => a.street === "tomislava")) fails.push(`a postacímek kinyerése hibás: ${JSON.stringify(pa)}`);
+  const lead = { address: "Petőfi u. 7-9", city: "Kaposvár" };
+  if (!addressConflict(care, lead)) fails.push("a település más utcája nem ellentmondás");
+  if (addressConflict("Kaposvár, Petőfi utca 8 — szállás", lead)) fails.push("a lead saját címe (tartományon belül) ellentmondásnak számít");
+  if (!addressConflict("Kaposvár, Petőfi utca 21", lead)) fails.push("ugyanaz az utca más házszámmal nem ellentmondás");
+  if (addressConflict("Portál Kft., 1051 Budapest, Váci út 1", lead)) fails.push("a portál más településen álló székhelye ellentmondásnak számít");
+  if (addressConflict(care, { address: null, city: "Kaposvár" })) fails.push("ismeretlen lead-címnél ellentmondást jelez");
+  if (addressConflict("Pátyod, Kossuth u. 106 — Csillagház", { address: "Kossuth Lajos u. 106", city: "Pátyod" }) || addressConflict("9022 Győr, Újkapu u. 29.", { address: "Új Kapu u. 29", city: "Győr" }) || addressConflict("Recsk, Ady Endre utca 8", { address: "Ady u. 8-b", city: "Recsk" })) fails.push("a többszavas / egybeírt utcanév ellentmondásnak számít");
+  if (addressConflict("8630 Balatonboglár Hunyadi J. út 29.", { address: "Hunyadi u. 29", city: "Balatonboglár" }) || addressConflict("Balatonalmádi, Kazinczy F. utca 10.", { address: "Kazinczy u. 10", city: "Balatonalmádi" })) fails.push("a monogramos utcanév (Hunyadi J. út) ellentmondásnak számít");
+  if (!namedAsLodging("kamp „Adriana” Glavičine 9", "Kamp Adriana", "Tkon") || !namedAsLodging("Haus Fillum - Balatonboglár", "Fillum Apartman", "Balatonboglár")) fails.push("a kamp / haus szó mellett álló név nem számít szállásnak");
+  //   · a town's list of lodgings: the others' addresses, far from the address and the name, are no conflict.
+  const list = `Balatonmáriafürdő magánszállások. Viola Apartman, Balatonmáriafürdő, Viola u. 4. ${"x ".repeat(200)} Kaposi-lak — kaposi@gmail.com, szállás`;
+  if (addressConflict(list, { address: "Árpád u. 14", city: "Balatonmáriafürdő", email: "kaposi@gmail.com", name: "Kaposi-lak" })) fails.push("a település szálláslistáján álló MÁS szállás címe ellentmondásnak számít");
+  if (!singleEverydayName("Blue Apartman", "Makó") || singleEverydayName("Villa Ana", "Bol") || singleEverydayName("Panoramic Art Apartment", "Pécs")) fails.push("az egyszavas köznév-név felismerése hibás (Villa Ana / Panoramic Art)");
+  if (!namedAsLodging("Nótafa Vendégház — szobák, foglalás", "Nótafa Vendégház Eger", "Eger") || namedAsLodging("A Nótafa dalkör fellépése a művelődési házban volt tavaly ősszel, ahol sokan voltak jelen és hallgatták a dalokat", "Nótafa Vendégház Eger", "Eger")) fails.push("a szállásként nevezés felismerése hibás");
+  //   · the open web: a page naming the town and the lodging but not as a lodging, no street → not tied; with the street → tied.
+  const nf = { name: "Nótafa Vendégház Eger", email: "kjanos77@gmail.com", city: "Eger", address: "Kossuth utca 4", country: "HU", website: null } as EvidenceLead;
+  if (await findContactEvidence(nf, webPage("Eger városi hírek. A Nótafa dalkör tagjai idén is ott voltak a fesztiválon, a sok érdeklődő mellett: kjanos77@gmail.com"), web(""), now)) fails.push("a település + név (szállásként nem nevezve, utca nélkül) igazolt");
+  if ((await findContactEvidence(nf, webPage("Eger, Kossuth utca 4. Nótafa Vendégház: kjanos77@gmail.com"), web(""), now))?.kind !== "portal") fails.push("a lead utcáját mutató oldal nem igazol");
+  if ((await findContactEvidence(nf, webPage("Nótafa Vendégház Eger — szállás, foglalás: kjanos77@gmail.com"), web(""), now))?.kind !== "portal") fails.push("a szállásként nevező oldal nem igazol");
+  if (await findContactEvidence(nf, webPage("Nótafa Vendégház Eger, Dobó tér 9 — szállás: kjanos77@gmail.com"), web(""), now)) fails.push("a település más címét mutató oldal igazolt");
+  //   · a stored page evidence of an older rule: its page is read again, no search; stamped with ADDRESS_RULE.
+  const pu = "https://web.example/old";
+  const stored = { ...otthon, contactEvidence: { email: otthon.email, kind: "named_web", url: pu, at: "2026-12-03T00:00:00Z" } } as EvidenceLead;
+  if (await findContactEvidence(stored, pages({ [pu]: care }), null, now)) fails.push("a tárolt oldal újraolvasva is igazol (más utca)");
+  const nfStored = { ...nf, contactEvidence: { email: nf.email, kind: "portal", url: pu, at: "2026-12-03T00:00:00Z" } } as EvidenceLead;
+  const again = await findContactEvidence(nfStored, pages({ [pu]: "Nótafa Vendégház Eger — szállás: kjanos77@gmail.com" }), null, now);
+  if (again?.kind !== "portal" || again.addrRule !== ADDRESS_RULE) fails.push(`a tárolt oldal újraolvasása nem igazol a mostani szabállyal: ${JSON.stringify(again)}`);
+  const run = readFileSync(`${ROOT}scripts/contact-evidence-run.mts`, "utf8");
+  if (!/staleAddr\('w'\)/.test(run) || !/addrRule: ADDRESS_RULE, unread: true/.test(run)) fails.push("a futtató nem ítéli újra a régi címszabályú oldal-bizonyítékot");
 }
 
 // 4o. A street's / the town's word is no mark, another trade's address goes by a source only (coordinator 2026-12-05:
