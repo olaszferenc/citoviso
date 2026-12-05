@@ -239,17 +239,23 @@ export const RUNS: readonly RunDef[] = [
   {
     id: "keret15", station: "⚙", where: "dev-cron", schedule: "*/10 * * * *", entry: "/home/citoviso/rc-briefs/watch/keret15.sh",
     chain: "keret-őr", inRepo: false, writes: "—", guards: "—", stop: "/home/citoviso/rc-briefs/watch/keret15-DONE", threads: "1",
-    owner: "cit96bd8170", log: null, maxSilentH: 24 * 365, status: "halott", note: "11-05 óta a keret15-DONE megállítja (tulaj „Stop”)",
+    owner: "cit96bd8170", log: null, maxSilentH: 24 * 365, status: "halott", note: "11-05 óta a keret15-DONE megállítja (tulaj „Stop”); kiváltja: allas-or",
   },
   {
     id: "allas", station: "⚙", where: "dev-cron", schedule: "*/10 * * * *", entry: "/home/citoviso/rc-briefs/watch/allas.sh",
     chain: "stall-őr (álló csapat ébresztése)", inRepo: false, writes: "—", guards: "—", stop: "/home/citoviso/rc-briefs/watch/keret15-DONE",
-    threads: "1", owner: "cit96bd8170", log: null, maxSilentH: 24 * 365, status: "halott", note: "11-05 óta a keret15-DONE megállítja",
+    threads: "1", owner: "cit96bd8170", log: null, maxSilentH: 24 * 365, status: "halott", note: "11-05 óta a keret15-DONE megállítja; kiváltja: allas-or",
   },
   {
     id: "szivveres", station: "⚙", where: "dev-cron", schedule: "*/20 * * * *", entry: "/home/citoviso/rc-briefs/watch/szivveres.sh",
     chain: "koordinátor-szívverés", inRepo: false, writes: "—", guards: "—", stop: "/home/citoviso/rc-briefs/watch/keret15-DONE",
-    threads: "1", owner: "cit96bd8170", log: null, maxSilentH: 24 * 365, status: "halott", note: "11-05 óta a keret15-DONE megállítja",
+    threads: "1", owner: "cit96bd8170", log: null, maxSilentH: 24 * 365, status: "halott", note: "11-05 óta a keret15-DONE megállítja; kiváltja: allas-or",
+  },
+  {
+    id: "allas-or", station: "⚙", where: "dev-cron", schedule: "*/30 * * * *", entry: "ops/lanc/allas-or.mts",
+    chain: "állás-őr: scripts/futoszalag.mts --json élesen, csak olvasva → ops/lanc/allasOr.ts (lap 2 órája nem nő a cél alatt · állomás elakadt-száma két mérés óta nő · a mérés kétszer bukik) → egy sor a koordinátor és az állomásgazda TÉTLEN tmux-paneljébe, a tulajnak soha", inRepo: true,
+    writes: "~/.citoviso/allas-or.json, ~/rc-briefs/allas-or.log (élesen semmit)", guards: "csak tétlen panel (session-regiszter status), kulcsonként és címzettenként óránként egyszer", stop: null, threads: "1", owner: "cit2fe66e73",
+    log: "~/.claude/allas-or.log", maxSilentH: 1, status: "fut", note: "a halott keret15/allas/szivveres helyett (koordinátor 12-05)",
   },
   // ── éles VPS, systemd (deploy/systemd/) ───────────────────────────────────────────────
   {
