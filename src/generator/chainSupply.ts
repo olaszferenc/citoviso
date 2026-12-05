@@ -334,6 +334,21 @@ export async function releaseFailedRegenerations(): Promise<number> {
 }
 
 /** ① The timer's step: the oldest-generator waiting rows, a budget at a time — a half-done offer first, then own photos, the town pages last. */
+/**
+ * Regenerate a row (held or queued); a failure leaves the loop with its reason and the generator mark, exactly as the
+ * old-stock step does (releaseFailedRegenerations brings it back for the next generator). For the own-site step.
+ */
+export async function regenerateRowOrHold(dispatchId: string): Promise<{ ok: boolean; note: string }> {
+  try {
+    const o = await regenerateRow(dispatchId);
+    if (!o.ok) await db.updateTable("outreach_dispatch").set({ status: "held", note: `lánc-utánpótlás: ${o.note}`.slice(0, 480) + ` ${regenTriedMark()}` }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
+    return { ok: o.ok, note: o.note };
+  } catch (e) {
+    await db.updateTable("outreach_dispatch").set({ status: "held", note: `${REGEN_FAIL_PREFIX} ${(e as Error).message}`.slice(0, 480) + ` ${regenTriedMark()}` }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
+    return { ok: false, note: (e as Error).message };
+  }
+}
+
 export async function regenerateOldQueue(
   budgetMs: number,
   limit = 20,

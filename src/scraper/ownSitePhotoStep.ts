@@ -12,10 +12,13 @@
 // shared-set hold — and the photos join l.portalProfiles with provenance "website" (the lodging's own picture, not a
 // portal's). The material is recomputed there, so they COUNT as own photos (mockPhotoGate.LEAD_OWN_PHOTOS_SQL) and
 // the generator receives them like a listing's (generateEngine reads portalProfiles; its curation drops the
-// lettered, the person, the repeat). A held offer of such a lead that gained photos is regenerated (chainSupply
-// regenerateRow: same words, the photos now its own); an owner-approved (queued) one is left as it is.
+// lettered, the person, the repeat). An offer of such a lead that gained photos is regenerated (chainSupply
+// regenerateRowOrHold: same words, the photos now its own) — held or owner-approved (queued) alike (coordinator 12-05:
+// a library-stock plan of an own-site lead is not shown nor sent; the regenerated plan goes back to the owner's page).
 //
-// NEVER BLOCKS: the main plan does not wait for this step (coordinator 11-29, „ne lassíts a termelésen”).
+// NEVER BLOCKS: the main plan does not wait for this step (coordinator 11-29, „ne lassíts a termelésen”) — but the owner's
+// page and the send wait for it (mockPhotoGate.OWN_SITE_PENDING_SQL), so the rows there are read first. A read with no
+// photo is marked „saját oldalról 0 kép”, and the plan goes by today's hero and region rules.
 // One attempt per lead (raw.ownSiteRead), $0 (no search, no Places).
 
 import { sql } from "kysely";
@@ -29,6 +32,14 @@ import { getRegion, loadRegions } from "./regions.js";
 import type { QualifiedLead } from "./types.js";
 import { assessWebsite } from "./website.js";
 import { LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL } from "../outreach/mockPhotoGate.js";
+import { APPROVAL_PENDING_NOTE, QA_WAIT_NOTE } from "../outreach/mockQaReview.js";
+import { FREEMAIL } from "./contactLedger.js";
+import { RESERVED_TEST_DOMAIN_SOURCE } from "./foreignMailbox.js";
+
+/** The ownSiteRead note of a read that brought no photo (the plan then goes by today's hero and region rules). */
+export const OWN_SITE_NO_PHOTO = "saját oldalról 0 kép";
+/** Rows whose plan predates the own site's photos, regenerated per firing at most (each is two renders). */
+export const OWN_SITE_STALE_PER_FIRING = 4;
 
 /** Leads read per firing at most (each is one site, a few pages, polite per host). */
 export const OWN_SITE_READS_PER_FIRING = 12;
@@ -38,6 +49,8 @@ export interface OwnSiteStepResult {
   readonly gained: number;
   readonly photos: number;
   readonly regenerated: number;
+  /** Rows whose plan was older than the read's photos, regenerated this firing. */
+  readonly stale: number;
 }
 
 /** The leads whose own site is still to be read: outdated site, e-mail, nothing sent, below the photo minimum. */
@@ -54,12 +67,40 @@ export async function ownSiteCandidates(limit: number): Promise<{ id: string; we
        and l.name !~* ${CLOSED_NAME_SQL_PATTERN}
        and l.raw->'ownSiteRead' is null
        and ${LEAD_OWN_PHOTOS_SQL} < ${LEAD_MIN_OWN_PHOTOS_SQL}
-       and coalesce(d.status, '-') in ('-', 'held')
+       and coalesce(d.status, '-') in ('-', 'held', 'queued')
        and not exists (select 1 from prospect p where p.lead_id = l.id
                         and (p.sent_at is not null or p.email_sent_at is not null or p.sms_sent_at is not null or p.mms_sent_at is not null))
-     order by (d.id is not null) desc, l.created_at desc
+     order by (d.status = 'queued' or d.note = ${APPROVAL_PENDING_NOTE}) desc nulls last, (d.id is not null) desc, l.created_at desc
      limit ${limit}`.execute(db);
   return r.rows.map((x) => ({ id: x.id, website: x.website, dispatchId: x.dispatch_id, dispatchStatus: x.dispatch_status }));
+}
+
+/**
+ * The rows (on the owner's page or queued) whose plan was made before the own site's photos came — still the stock plan
+ * (coordinator 12-05). One regeneration per read: raw.ownSiteRead.regenAt (a failed one is held with its reason).
+ */
+export async function ownSiteStaleRows(limit: number): Promise<{ dispatchId: string; leadId: string }[]> {
+  const r = await sql<{ id: string; lead_id: string }>`
+    select d.id, d.lead_id
+      from outreach_dispatch d
+      join lead l on l.id = d.lead_id
+      join mock_artifact a on a.id = d.artifact_id
+     where (d.status = 'queued' or (d.status = 'held' and d.note = ${APPROVAL_PENDING_NOTE}))
+       and coalesce((l.raw->'ownSiteRead'->>'photos')::int, 0) > 0
+       and l.raw->'ownSiteRead'->'regenAt' is null
+       and a.generated_at < (l.raw->'ownSiteRead'->>'at')::timestamptz
+     order by d.queued_at
+     limit ${limit}`.execute(db);
+  return r.rows.map((x) => ({ dispatchId: x.id, leadId: x.lead_id }));
+}
+
+async function markRegen(leadId: string): Promise<void> {
+  await db
+    .updateTable("lead as l")
+    .set({ raw: sql`jsonb_set(l.raw, '{ownSiteRead,regenAt}', to_jsonb(${new Date().toISOString()}::text))` as never })
+    .where("l.id", "=", leadId)
+    .where(sql<boolean>`l.raw ? 'ownSiteRead'`)
+    .execute();
 }
 
 /** Mark the lead's one attempt (what came of it), so the step never reads the same site twice. */
@@ -97,17 +138,26 @@ export async function ownSitePhotoStep(
     } catch (e) {
       note = `hiba: ${(e as Error).message.slice(0, 200)}`;
     }
-    await markRead(c.id, { at: new Date().toISOString(), photos: added, note });
+    await markRead(c.id, { at: new Date().toISOString(), photos: added, note: added > 0 ? note : `${OWN_SITE_NO_PHOTO} — ${note}`.slice(0, 300) });
     if (added > 0) {
       gained++;
       photos += added;
-      if (c.dispatchId && c.dispatchStatus === "held") {
+      if (c.dispatchId && (c.dispatchStatus === "held" || c.dispatchStatus === "queued")) {
+        await markRegen(c.id);
         const g = await regenerate(c.dispatchId).catch(() => ({ ok: false }));
         if (g.ok) regenerated++;
       }
     }
   }
-  return { read, gained, photos, regenerated };
+  // a plan made before the read's photos (read earlier, regenerated never — the queued rows before 12-05)
+  let stale = 0;
+  for (const s of await ownSiteStaleRows(OWN_SITE_STALE_PER_FIRING)) {
+    if (Date.now() - started > budgetMs) break;
+    await markRegen(s.leadId);
+    const g = await regenerate(s.dispatchId).catch(() => ({ ok: false }));
+    if (g.ok) stale++;
+  }
+  return { read, gained, photos, regenerated, stale };
 }
 
 // ── THE SITE THE GATE FOUND (coordinator 11-29: „a VAN_HONLAP no_site leadek … továbbmennek-e?”) ──────────────────────
@@ -119,6 +169,10 @@ export async function ownSitePhotoStep(
 // stored site: the brand in the domain + the town on the page, or the lead's phone on the page — §F.17b); then the
 // site is assessed (outdated / modern, the scraper's own rule) and the lead re-qualified. Unproven → marked, left.
 // Only leads without a row or with a held one (a cancelled offer stays cancelled). One attempt per lead (raw.foundSiteRead).
+// THE ADDRESS'S DOMAIN TOO (coordinator 2026-12-05, Tenger-szem: recepcio@tenger-szem.hu on a „no site” lead, the gate said
+// NINCS): a lead whose address is not a free mailbox has its domain read the same way (https://<domain>/, the same identity
+// check — a provider's or another business's domain does not prove itself). The rows on the owner's page and in the queue
+// are read first: those wait for it (mockPhotoGate.OWN_SITE_PENDING_SQL), queued ones included.
 
 export interface FoundSiteStepResult {
   readonly read: number;
@@ -129,23 +183,53 @@ export interface FoundSiteStepResult {
 
 export async function foundSiteCandidates(limit: number): Promise<{ id: string; url: string }[]> {
   const r = await sql<{ id: string; url: string }>`
-    select l.id, l.raw->'ownSiteCheck'->>'url' as url
+    select l.id,
+           case when l.raw->'ownSiteCheck'->>'verdict' = 'VAN_HONLAP' and btrim(coalesce(l.raw->'ownSiteCheck'->>'url', '')) <> ''
+                then l.raw->'ownSiteCheck'->>'url'
+                else 'https://' || split_part(lower(btrim(l.raw->>'email')), '@', 2) || '/' end as url
       from lead l
       left join outreach_dispatch d on d.lead_id = l.id
      where l.qualification = 'no_site'
-       and l.raw->'ownSiteCheck'->>'verdict' = 'VAN_HONLAP'
-       and btrim(coalesce(l.raw->'ownSiteCheck'->>'url', '')) <> ''
+       and ((l.raw->'ownSiteCheck'->>'verdict' = 'VAN_HONLAP' and btrim(coalesce(l.raw->'ownSiteCheck'->>'url', '')) <> '')
+            or (position('@' in coalesce(l.raw->>'email', '')) > 0 and lower(btrim(l.raw->>'email')) !~* ${FREEMAIL.source}
+                and split_part(lower(btrim(l.raw->>'email')), '@', 2) !~* ${RESERVED_TEST_DOMAIN_SOURCE}))
        and btrim(coalesce(l.raw->>'email', '')) <> ''
        and l.contact_block_at is null
        and l.lifecycle_status not in ('disqualified', 'terminated')
        and l.name !~* ${CLOSED_NAME_SQL_PATTERN}
        and l.raw->'foundSiteRead' is null
-       and coalesce(d.status, '-') in ('-', 'held')
+       and (coalesce(d.status, '-') in ('-', 'held', 'queued') or (d.status = 'cancelled' and d.note like ${`%${OWN_SITE_CANCEL_MARK}%`}))
        and not exists (select 1 from prospect p where p.lead_id = l.id
                         and (p.sent_at is not null or p.email_sent_at is not null or p.sms_sent_at is not null or p.mms_sent_at is not null))
-     order by l.created_at desc
+     order by (d.status = 'queued' or d.note = ${APPROVAL_PENDING_NOTE}) desc nulls last, l.created_at desc
      limit ${limit}`.execute(db);
   return r.rows;
+}
+
+/**
+ * THE OLD „HAS ITS OWN SITE” CANCELS GO BACK TO THE CHAIN (coordinator 2026-12-05): until 12-04 the own-site gate cancelled a
+ * row („KIVÉVE: saját honlapja van (…)”) instead of only signalling — 17 such rows, a lead never told. Today's rule: the
+ * site is read (foundSiteStep) and the lead re-qualified; then the row goes back to the chain (held, waiting for the
+ * machine gate) and so to the owner's page for a new Mehet — an outdated lead like any other, a modern one ends up last in
+ * the send order (autoDispatch SITE_RANK_SQL, ADR-0409). No row is approved here (only the owner's Mehet approves).
+ * Released once the lead is no longer „no site” or its found site was read (proven or not); never a lead already mailed.
+ */
+export const OWN_SITE_CANCEL_MARK = "KIVÉVE: saját honlapja van (";
+
+export async function releaseOwnSiteCancels(): Promise<number> {
+  const u = await sql`
+    update outreach_dispatch d set status = 'held', note = ${QA_WAIT_NOTE}
+      from lead l
+     where l.id = d.lead_id
+       and d.status = 'cancelled'
+       and d.note like ${`%${OWN_SITE_CANCEL_MARK}%`}
+       and (l.qualification <> 'no_site' or l.raw->'foundSiteRead' is not null)
+       and btrim(coalesce(l.raw->>'email', '')) <> ''
+       and l.contact_block_at is null
+       and l.lifecycle_status not in ('disqualified', 'terminated')
+       and not exists (select 1 from prospect p where p.lead_id = l.id
+                        and (p.sent_at is not null or p.email_sent_at is not null or p.sms_sent_at is not null or p.mms_sent_at is not null))`.execute(db);
+  return Number(u.numAffectedRows ?? 0);
 }
 
 async function markFound(leadId: string, mark: Record<string, unknown>): Promise<void> {

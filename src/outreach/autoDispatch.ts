@@ -29,7 +29,7 @@ import { assessMockPhotos, photoAcksOf, photoGateBlocks } from "./mockPhotoHealt
 import { ackCoversVerdicts, blockingVerdicts, hasPendingReview, verdictAckOf } from "./mockVerdictGate.js";
 import { isEmailSuppressed, sendOutreachMail } from "./sendBatch.js";
 import { recipientKey } from "../email/address.js";
-import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL } from "./mockPhotoGate.js";
+import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL, OWN_SITE_PENDING_SQL } from "./mockPhotoGate.js";
 import { GATE_HOLD_PREFIX, MOCK_OWNER_APPROVED_SQL, QA_WAIT_NOTE, ownerApprovalBlock, qaBlockReason, qaReviewState } from "./mockQaReview.js";
 import { dailyCapFor, outreachWindowBlocksIn } from "./countryOutreach.js";
 import { planChainPassed, secondPlanBlock, secondPlanOf } from "./secondPlan.js";
@@ -606,6 +606,8 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
       // fewer goes too when its mock carries the CURRENT town pick (mockPhotoGate.DISPATCH_PHOTOS_OK_SQL).
       // The rest stay QUEUED, untouched, for a rerender (no hold churn, no lost place).
       .where(sql<boolean>`exists (select 1 from lead l, mock_artifact a where l.id = outreach_dispatch.lead_id and a.id = outreach_dispatch.artifact_id and ${DISPATCH_PHOTOS_OK_SQL} and ${MOCK_CURRENT_GENERATOR_SQL})`)
+      // coordinator 12-05: not while the lead's own site is unread or its photos came after the plan (OWN_SITE_PENDING_SQL)
+      .where(sql<boolean>`not exists (select 1 from lead l, mock_artifact a where l.id = outreach_dispatch.lead_id and a.id = outreach_dispatch.artifact_id and ${OWN_SITE_PENDING_SQL})`)
       // …and the OWNER approved it on his page (owner 2026-11-25). Owner 2026-11-26: the quality colleague's
       // pass is not asked here any more (mockQaReview.ts) — dispatchOne still holds a colleague-FAILED file.
       .where(sql<boolean>`exists (select 1 from mock_artifact a where a.id = outreach_dispatch.artifact_id and ${MOCK_OWNER_APPROVED_SQL})`)

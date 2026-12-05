@@ -10,7 +10,7 @@
 import { cpus } from "node:os";
 import { sql } from "kysely";
 import { db } from "../src/db/client.js";
-import { chainSupplyEnabled, enqueueReadyWithoutRow, regenerateLeadPlans, regenerateOldQueue, regenerateRow, restoreParallaxQueue, retryFailedPlan, retryFailedQueue } from "../src/generator/chainSupply.js";
+import { chainSupplyEnabled, enqueueReadyWithoutRow, regenerateLeadPlans, regenerateOldQueue, regenerateRow, regenerateRowOrHold, restoreParallaxQueue, retryFailedPlan, retryFailedQueue } from "../src/generator/chainSupply.js";
 import { MOCK_MIN_GENERATED_AT } from "../src/outreach/mockPhotoGate.js";
 import { pageRejudgePending, syncNoEmailHolds, gateWorkBacklog, REGEN_MAX_GATE_BACKLOG } from "../src/generator/mockRefresh.js";
 
@@ -72,7 +72,11 @@ async function main(): Promise<void> {
       // re-qualified (outdated → a main-plan candidate, its photos read by the step below on the next firing)
       const fs = await foundSiteStep(FOUND_SITE_BUDGET_MS);
       if (fs.read) console.log(`talált honlap: ${JSON.stringify(fs)}`);
-      const os = await ownSitePhotoStep(OWN_SITE_BUDGET_MS, (id) => regenerateRow(id));
+      // the old „has its own site” cancels (until 12-04) back to the chain once the site was read (coordinator 12-05)
+      const { releaseOwnSiteCancels } = await import("../src/scraper/ownSitePhotoStep.js");
+      const oc = await releaseOwnSiteCancels();
+      if (oc) console.log(`régi „saját honlapja van” törlés vissza a láncba: ${oc}`);
+      const os = await ownSitePhotoStep(OWN_SITE_BUDGET_MS, (id) => regenerateRowOrHold(id));
       if (os.read) console.log(`saját honlap képei: ${JSON.stringify(os)}`);
       // a portal's offer slider / banner / header frame, or a picture repeated over several lodgings' pages, is not the
       // lodging's (quality colleague 11-30): off the stored leads, and the plans that showed one are made again

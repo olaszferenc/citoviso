@@ -30,6 +30,8 @@ import { otherTownMailboxReason } from "./mailboxTownMismatch.js";
 import { publicBodyMailboxReason, type MailboxLead } from "./publicBodyMailbox.js";
 
 const RESERVED_TEST_DOMAIN_RE = /(^|\.)example\.[a-z]+$|\.(invalid|test|example|localhost)$/;
+/** The same rule as a pattern for SQL (`domain ~* …`): a reserved test domain has no website to read. */
+export const RESERVED_TEST_DOMAIN_SOURCE = RESERVED_TEST_DOMAIN_RE.source;
 
 /** An address on a reserved test domain (RFC 2606 / 6761) — the house's fixtures, see below. */
 export function isReservedTestMailbox(email: string | null | undefined): boolean {

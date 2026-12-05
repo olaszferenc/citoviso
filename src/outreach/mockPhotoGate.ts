@@ -13,6 +13,8 @@ import { db } from "../db/client.js";
 import { DISPATCH_DEFAULTS } from "../country.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION } from "../media/townPick.js";
+import { FREEMAIL } from "../scraper/contactLedger.js";
+import { RESERVED_TEST_DOMAIN_SOURCE } from "../scraper/foreignMailbox.js";
 
 /** The fallback minimum for a lead without a country row (such a lead is never sent — fail closed elsewhere). */
 export const DEFAULT_MIN_OWN_PHOTOS = DISPATCH_DEFAULTS.minOwnPhotos;
@@ -237,6 +239,32 @@ export const MOCK_TOWN_PICK_OK_SQL = sql<boolean>`(
  * Two-valued (coalesce): a mock without a town photo made the town branch NULL, and `not (…)` of a NULL rule
  * selects nothing — the re-plan step missed exactly the photo-less mocks it is for (approval-chain-e2e).
  */
+/**
+ * THE OWN SITE IS READ BEFORE THE PLAN IS SHOWN OR SENT (coordinator 2026-12-05, QA-2: own-site leads on the owner's page
+ * with a 100 % library-stock plan, websiteImages = 0). The main plan still never waits for the read (11-29, „ne lassíts”),
+ * but the owner's page and the send skip a row while (alias l = lead, a = the row's main plan):
+ *   · the lead has its own (outdated) website, below its country's own-photo minimum, and the read
+ *     (src/scraper/ownSitePhotoStep.ts, raw.ownSiteRead) has not run — the very set that step picks; or
+ *   · the lead is „no site”, but a site of its own may live: the own-site gate found one (ownSiteCheck VAN_HONLAP) or its
+ *     address is on a domain that is not a free mailbox — and the found-site read (foundSiteStep, raw.foundSiteRead:
+ *     identity check, assessment, re-qualification) has not run; or
+ *   · the read brought photos, but the plan was made before it (it is still the stock one).
+ * The step regenerates such a row (held or queued); a read with 0 photos is marked („saját oldalról 0 kép”) and the plan
+ * goes by today's hero and region rules. Two-valued (coalesce), like the photo gate below.
+ */
+export const OWN_SITE_PENDING_SQL = sql<boolean>`coalesce(
+  (l.qualification = 'outdated'
+    and btrim(coalesce(l.raw->>'website', '')) <> ''
+    and l.raw->'ownSiteRead' is null
+    and ${LEAD_OWN_PHOTOS_SQL} < ${LEAD_MIN_OWN_PHOTOS_SQL})
+  or (l.qualification = 'no_site'
+    and l.raw->'foundSiteRead' is null
+    and ((l.raw->'ownSiteCheck'->>'verdict' = 'VAN_HONLAP' and btrim(coalesce(l.raw->'ownSiteCheck'->>'url', '')) <> '')
+      or (position('@' in coalesce(l.raw->>'email', '')) > 0 and lower(btrim(l.raw->>'email')) !~* ${FREEMAIL.source}
+        and split_part(lower(btrim(l.raw->>'email')), '@', 2) !~* ${RESERVED_TEST_DOMAIN_SOURCE})))
+  or (coalesce((l.raw->'ownSiteRead'->>'photos')::int, 0) > 0
+    and a.generated_at < (l.raw->'ownSiteRead'->>'at')::timestamptz), false)`;
+
 export const DISPATCH_PHOTOS_OK_SQL = sql<boolean>`coalesce(
   ${MOCK_OWN_PHOTOS_OK_SQL}
   or (${LEAD_OWN_PHOTOS_SQL} < ${LEAD_MIN_OWN_PHOTOS_SQL} and ${MOCK_TOWN_PICK_OK_SQL})

@@ -291,8 +291,18 @@ function LIBRARY_RE_OK(cs: string): boolean {
   // the lead's own website into its photo set (11-29): the tick reads it, through the operator-link reader, once per lead
   const os = read("../src/scraper/ownSitePhotoStep.ts");
   check("saját honlap képei: az időzítő olvassa (ownSitePhotoStep), a meglévő olvasón át (attachPhotoLinks), leadenként egyszer, a tartott ajánlatot újragenerálja",
-    /ownSitePhotoStep\(OWN_SITE_BUDGET_MS, \(id\) => regenerateRow\(id\)\)/.test(tick) && /await attachPhotoLinks\(c\.id, c\.website\)/.test(os)
-      && /l\.raw->'ownSiteRead' is null/.test(os) && /'\{ownSiteRead\}'/.test(os) && /c\.dispatchStatus === "held"/.test(os) && /coalesce\(d\.status, '-'\) in \('-', 'held'\)/.test(os));
+    /ownSitePhotoStep\(OWN_SITE_BUDGET_MS, \(id\) => regenerateRowOrHold\(id\)\)/.test(tick) && /await attachPhotoLinks\(c\.id, c\.website\)/.test(os)
+      && /l\.raw->'ownSiteRead' is null/.test(os) && /'\{ownSiteRead\}'/.test(os) && /c\.dispatchStatus === "held" \|\| c\.dispatchStatus === "queued"/.test(os) && /coalesce\(d\.status, '-'\) in \('-', 'held', 'queued'\)/.test(os));
+  // coordinator 12-05 (QA-2: own-site leads with a 100 % stock plan on the page): the page and the send wait for the read
+  const pg = read("../src/console/approvalQueue.ts");
+  const ad = read("../src/outreach/autoDispatch.ts");
+  const pgate = read("../src/outreach/mockPhotoGate.ts");
+  check("saját honlap: a tulaj lapja és a kiküldés vár az olvasásra (OWN_SITE_PENDING_SQL), a 0 képes olvasás okkal jelölve, a régebbi terv újragenerálva",
+    /and not \$\{OWN_SITE_PENDING_SQL\}/.test(pg) && /not exists \(select 1 from lead l, mock_artifact a where l\.id = outreach_dispatch\.lead_id and a\.id = outreach_dispatch\.artifact_id and \$\{OWN_SITE_PENDING_SQL\}\)/.test(ad)
+      && /l\.raw->'ownSiteRead' is null/.test(pgate) && /a\.generated_at < \(l\.raw->'ownSiteRead'->>'at'\)::timestamptz/.test(pgate)
+      && /l\.raw->'foundSiteRead' is null/.test(pgate) && /!~\* \$\{FREEMAIL\.source\}/.test(pgate) && /'https:\/\/' \|\| split_part/.test(os)
+      && /releaseOwnSiteCancels\(\)/.test(read("./chain-supply.mts")) && /d\.status = 'cancelled' and d\.note like/.test(os) && /set status = 'held', note = \$\{QA_WAIT_NOTE\}/.test(os)
+      && /OWN_SITE_NO_PHOTO/.test(os) && /ownSiteStaleRows\(OWN_SITE_STALE_PER_FIRING\)/.test(os) && /export async function regenerateRowOrHold/.test(read("../src/generator/chainSupply.ts")));
 }
 {
   // the candidate query runs (dev DB, read only)

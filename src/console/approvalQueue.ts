@@ -34,7 +34,7 @@ import { gatedQueueSet, RESEND_NOTE_PREFIX } from "../outreach/autoDispatch.js";
 import { ownViewHref } from "./prospectPath.js";
 import type { FixLetterCounts, FixLetterView } from "../outreach/fixLetter.js";
 import { cachedRenderGate, stockOkFor } from "../outreach/mockRenderGate.js";
-import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL } from "../outreach/mockPhotoGate.js";
+import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL, OWN_SITE_PENDING_SQL } from "../outreach/mockPhotoGate.js";
 import { GALLERY_LATE_SQL, GALLERY_SETTLED_SQL, galleryFillTarget } from "../outreach/galleryGate.js";
 import { emailHoldsFor, phoneHoldsFor } from "../outreach/sharedContactGate.js";
 import { fixNotMeasuredWhy } from "../outreach/fixMark.js";
@@ -153,6 +153,8 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
        and ${LEAD_HAS_EMAIL_SQL}
        and ${DISPATCH_PHOTOS_OK_SQL}
        and ${MOCK_CURRENT_GENERATOR_SQL}
+       -- coordinator 12-05: an own-site lead's plan waits for its own site's read (mockPhotoGate.OWN_SITE_PENDING_SQL)
+       and not ${OWN_SITE_PENDING_SQL}
        -- ADR-0518 (coordinator 12-01): a plan made before the Maps gallery's photos is not shown (the row waits for
        -- the re-plan); a lead the gallery has not read yet only tops its country up to the quota (below) — galleryGate.ts
        and (${GALLERY_SETTLED_SQL} or not ${GALLERY_LATE_SQL})
