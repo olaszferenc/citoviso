@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-qa-vak-benchmark-tulaj-qa-gep.md) — Vak minőség-benchmark: a tulaj lapjára csak a minőségügyes kolléga ítéletével bíró ajánlat kerül, a tulaj · QA · gép döntése kategóriánként összemérve
 - [ADR-0572](decisions/0572-viselkedes-uzenet-regi-tervre-nem-hiv-vissza.md) — Viselkedés-üzenet: régi tervre nem hív vissza, előbb frissül (a visszatérőkre visszakapcsolás előkészítése)
 - [ADR-0571](decisions/0571-hetvegi-kikuldes-probaja-az-elso-hideg-level-es.md) — Hétvégi kiküldés próbája (az első hideg levél) és a nem nyitóknak szóló levél országonként 50, egyenletesen
 - [ADR-0570](decisions/0570-a-kikuldott-tervek-a-mai-lanccal-frissulnek.md) — A kiküldött tervek a mai lánccal frissülnek, ugyanazon a linken
