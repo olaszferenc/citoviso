@@ -27,6 +27,8 @@
 //      Villa Bosac, Gradac (withoutHostWords, contactEvidence.ts — the typed-address gate shares it); a per-lodging
 //      subdomain (maris-blace.example-portal.hr) still names its lodging;
 //   7e. HANDBACK: the gate's handed-back address is never chosen again; another proven address is;
+//   7g. OWN SITE FIRST: an address read on the own site (contact / imprint page, footer) beats every name-built or
+//      searched candidate, whatever the evidence kind; an „Impressum” link counts as a contact page;
 //   9. E-MAIL SEARCH (contact-search-run.mts): off unless CONTACT_SEARCH=on; per-engine daily cap, none after a
 //      block; the engine per country from the lexicon; a search hit's address passes only through the same gate.
 //   8. WIRING: the runner writes raw.email + raw.contactEvidence only while the lead has no address, drops an
@@ -43,7 +45,7 @@
 //   · isDeepPage → false → 7c catalogue red (both lines); the glued-digits filter removed → 7c digits red.
 import { readFileSync } from "node:fs";
 import type { EvidenceLead, Fetcher } from "../src/scraper/contactEvidence.js";
-import { directorySitesOf, discoverContact, discoverOwnSite } from "../src/scraper/contactDiscover.js";
+import { directorySitesOf, discoverContact, discoverOwnSite, ownSiteFirst } from "../src/scraper/contactDiscover.js";
 
 let fails = 0;
 const ok = (cond: boolean, msg: string): void => {
@@ -196,6 +198,33 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
   const lead = base({ name: "Papoula Vendégház", website: "https://papoula.hu/" });
   const r = await discoverContact(lead, pages({ "https://papoula.hu/": "<h1>Papoula Vendégház Tihany</h1> info@papoula.hu · papoula.tihany@gmail.com" }), none, now, new Set(["info@papoula.hu"]));
   ok(r.chosen?.email === "papoula.tihany@gmail.com" && !r.candidates.some((c) => c.email === "info@papoula.hu"), `7e a visszaküldött cím nem választható, másik igazolt igen (kapott: ${r.chosen?.email})`);
+}
+// 7g OWN SITE FIRST (coordinator 2026-12-05, Hotel Mediteran, Zadar): the own site's contact / imprint page address
+// beats a name-built or searched candidate; an „Impressum” link is read as a contact page
+{
+  const lead = base({
+    name: "Hotel Mediteran", city: "Zadar", country: "HR", lat: 44.12, lng: 15.23, website: "http://www.mediteran.hr/", address: "Put Matije Gupca 19",
+    contacts: [{ kind: "email", value: "info@hotelmediteran-zd.hr", source: "web_snippet", accepted: false, firstSeen: "2026-12-02" }],
+  });
+  const site = pages({
+    "http://www.mediteran.hr/": '<h1>Hotel Mediteran Zadar</h1><a href="/kontakt/">Kontakt</a>',
+    "http://www.mediteran.hr/kontakt/": "<h1>Hotel Mediteran</h1> Put Matije Gupca 19, 23000 Zadar · info@mediteran.hr",
+  });
+  const r = await discoverContact(lead, site, none, now, new Set(), [{ email: "hotelmediteran.zadar@gmail.com", seenIn: "search:google" }]);
+  ok(r.chosen?.email === "info@mediteran.hr" && r.chosen.seen.seenIn === "own_site", `7g a saját honlap kapcsolat-oldalának címe nyer a névből képzett / keresőből jött jelölttel szemben (kapott: ${r.chosen?.email} [${r.chosen?.seen.seenIn}])`);
+  ok(ownSiteFirst({ email: "a@b.hr", seenIn: "own_site" }) === 0 && ownSiteFirst({ email: "a@b.hr", seenIn: "search:google" }) === 1 && ownSiteFirst({ email: "a@b.hr", seenIn: "contacts:web_snippet" }) === 1, "7g ownSiteFirst: csak a saját oldalon látott cím áll elöl");
+  const dr = readFileSync(new URL("../src/scraper/contactDiscover.ts", import.meta.url), "utf8");
+  ok(/proven\.sort\(\(a, b\) => \{\s*const o = ownSiteFirst\(a\.seen\) - ownSiteFirst\(b\.seen\);\s*if \(o\) return o;/.test(dr), "7g a választás ELŐSZÖR a saját oldalt nézi, csak utána a bizonyíték fajtáját");
+  const de = await discoverContact(
+    base({ name: "Haus Alpenblick", city: "Mittenwald", country: "DE", lat: 47.44, lng: 11.26, website: "https://alpenblick-mittenwald.de/" }),
+    pages({
+      "https://alpenblick-mittenwald.de/": '<h1>Haus Alpenblick Mittenwald</h1><footer><a href="/impressum">Impressum</a></footer>',
+      "https://alpenblick-mittenwald.de/impressum": "<h1>Haus Alpenblick</h1> Mittenwald · urlaub@alpenblick-mittenwald.de",
+    }),
+    none,
+    now,
+  );
+  ok(de.chosen?.email === "urlaub@alpenblick-mittenwald.de", `7g az „Impressum” link kapcsolat-oldalként olvasva (kapott: ${de.chosen?.email})`);
 }
 // 8 wiring
 {

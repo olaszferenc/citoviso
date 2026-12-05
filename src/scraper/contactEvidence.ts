@@ -1216,7 +1216,7 @@ export function pageText(html: string): string {
 }
 
 const CONTACT_LINK_WORDS =
-  /kapcsolat|elerhetoseg|elérhetőség|impresszum|kontakt|contact|about|rolunk|rólunk|foglal|booking|reserv|rezerv|o-nama/i;
+  /kapcsolat|elerhetoseg|elérhetőség|impresszum|impressum|impresum|imprint|kontakt|contact|about|rolunk|rólunk|foglal|booking|reserv|rezerv|o-nama/i;
 
 function safeDecode(s: string): string {
   try {

@@ -79,6 +79,16 @@ const KIND_RANK: Record<EvidenceKind, number> = {
   named_mailbox: 6,
 };
 
+/**
+ * An address read on the lead's own website (home, contact, imprint page, footer) comes before every other proven
+ * candidate — one built from the name, found by a search, or on a portal — whatever the evidence kind. Coordinator
+ * 2026-12-05 (Hotel Mediteran, Zadar): the recipient became info@hotelmediteran-zd.hr, while the own site's contact
+ * page printed info@mediteran.hr with the lead's street. Pure: 0 = own site, 1 = elsewhere.
+ */
+export function ownSiteFirst(seen: DiscoverCandidate): 0 | 1 {
+  return seen.seenIn === "own_site" ? 0 : 1;
+}
+
 /** Is the URL a page below a site's root (a path other than an index, or a query)? */
 export function isDeepPage(url: string | null | undefined): boolean {
   try {
@@ -232,6 +242,8 @@ export async function discoverContact(
     if (ev && !thirdPartyMailbox(c.email, ev, gateLead, ownSite)) proven.push({ email: c.email, evidence: ev, seen: c });
   }
   proven.sort((a, b) => {
+    const o = ownSiteFirst(a.seen) - ownSiteFirst(b.seen);
+    if (o) return o;
     const k = KIND_RANK[a.evidence.kind] - KIND_RANK[b.evidence.kind];
     if (k) return k;
     const ad = ownSite && siteOf(a.email.slice(a.email.lastIndexOf("@") + 1)) === ownSite ? 0 : 1;
