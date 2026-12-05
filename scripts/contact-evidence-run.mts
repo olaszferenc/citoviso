@@ -44,6 +44,7 @@ import {
   placeholderMailbox,
   publicDomainOf,
   RETRY_HOURS,
+  tradeMailboxWord,
   ADDRESS_RULE,
   type ContactEvidence,
   type Searcher,
@@ -148,6 +149,26 @@ async function main(): Promise<void> {
          and l.raw->'contactEvidence'->>'email' = lower(btrim(l.raw->>'email'))
          and coalesce((l.raw->'contactEvidence'->>'contraRule')::int, 1) < ${CONTRA_RULE}`.execute(db)
   ).rows.filter((r) => publicDomainOf(r.email) || placeholderMailbox(r.email)).map((r) => r.id);
+  // Another trade's address (tradeMailboxWord: mjenjacnica, dental …) whose stored evidence is only a name match
+  // (named_mailbox / named_site / named_web — the gate holds it): judged again in pass 1, then handed back at once
+  // (coordinator 2026-12-05: mjenjacnica.dioklecijan@ sat on a named_site evidence). The words are the lexicons'.
+  stalePublic.push(
+    ...(
+      await sql<{ id: string; email: string; name: string; city: string | null }>`
+        select distinct l.id, lower(btrim(l.raw->>'email')) as email, coalesce(l.raw->>'name', l.name) as name, l.raw->>'city' as city
+          from outreach_dispatch d
+          join lead l on l.id = d.lead_id
+          join mock_artifact a on a.id = d.artifact_id
+         where ((d.status = 'held' and d.note in (${sql.join(CHAIN_WAIT_NOTES)}))
+                or d.status = 'queued'
+                or (d.status = 'held' and d.note like ${`${CONTACT_HOLD_PREFIX}%`}))
+           and a.status = 'approved'
+           and l.raw->'contactEvidence'->>'email' = lower(btrim(l.raw->>'email'))
+           and l.raw->'contactEvidence'->>'kind' in ('named_mailbox', 'named_site', 'named_web')`.execute(db)
+    ).rows
+      .filter((r) => !stalePublic.includes(r.id) && tradeMailboxWord(r.email, { name: r.name, city: r.city }))
+      .map((r) => r.id),
+  );
   const isStalePublic = (a: string) =>
     stalePublic.length ? sql`${sql.ref(`${a}.id`)} in (${sql.join(stalePublic)})` : sql`false`;
   const waiting = sql`
@@ -293,6 +314,9 @@ async function main(): Promise<void> {
       const namedDom = namedDomainOf(email, lead);
       // A template address goes back at once as well: nothing will ever prove it (placeholderMailbox).
       const placeholder = placeholderMailbox(email);
+      // And another trade's address (tradeMailboxWord): only its own site / portal page / Maps card ties it, the
+      // supply looks for the lodging's own address now.
+      const trade = tradeMailboxWord(email, lead);
       const handback =
         keptHandback ??
         (foreignName
@@ -301,6 +325,8 @@ async function main(): Promise<void> {
             ? { at: nowIso, email, reason: "a cím egy sablon-helyőrző (a honlap mintájában maradt), nem a szállás kontaktja" }
           : pubDomain
             ? { at: nowIso, email, reason: `a cím ${pubDomain} van, és sem a szállás saját oldala, sem a portál-lapja nem mutatja` }
+          : trade
+            ? { at: nowIso, email, reason: `a cím egy más tevékenységű cím („${trade}”), és sem a szállás saját oldala, sem a portál-lapja nem mutatja` }
           : // The page showing the address gives another postal address in the town (ADDRESS_RULE): another place's
             // address, or the lead's own address is off — either way the supply looks for another address now; the
             // lead's address is never rewritten here (coordinator 2026-12-05).

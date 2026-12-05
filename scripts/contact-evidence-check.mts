@@ -100,6 +100,15 @@ const manci = { name: "Manci Apartman", email: "manci.apartman@t-online.hu", cit
 if ((await findContactEvidence(manci, pages({ [mc]: "<h1>Manci Apartman</h1> Siófok, Petőfi sétány" }), null, now))?.kind !== "named_site") {
   fails.push("a szállás nevét viselő cím a saját (szállást és települést megnevező) honlap mellett nem igazolt");
 }
+// …but another trade's address never by its name on the own site (mjenjacnica.dioklecijan@ for „Room Dioklecijan”).
+const rd = "https://room-dioklecijan.com/";
+const room = { name: "Room Dioklecijan", email: "mjenjacnica.dioklecijan@gmail.com", city: "Split", country: "HR", website: rd };
+if (await findContactEvidence(room, pages({ [rd]: "<h1>Room Dioklecijan</h1> Split, Reića ul. 8 — apartment, rooms" }), null, now)) {
+  fails.push("más tevékenységű cím a saját honlap mellett névegyezéssel igazolt (named_site)");
+}
+if ((await findContactEvidence(room, pages({ [rd]: "<h1>Room Dioklecijan</h1> Split, Reića ul. 8 — contact: mjenjacnica.dioklecijan@gmail.com" }), null, now))?.kind !== "own_site") {
+  fails.push("a saját honlapon kiírt más tevékenységű cím nem igazolt");
+}
 if (await findContactEvidence({ ...manci, email: "kovacs.bela@t-online.hu" }, pages({ [mc]: "<h1>Manci Apartman</h1> Siófok" }), null, now)) {
   fails.push("névtelen magáncím a honlap mellett igazolt");
 }
@@ -537,6 +546,7 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   }
   //   · the runner: keeps only an evidence that SAW the address on a refused page; judges portal / maps not again.
   if (!/KEEP_ON_BLOCK_KINDS: ReadonlySet<string> = new Set\(\["own_site", "portal", "maps", "named_web"\]\)/.test(rs)) fails.push("a futtató név-alapú bizonyítékot is megtart elutasító oldalnál");
+  if (!/tradeMailboxWord\(r\.email, \{ name: r\.name, city: r\.city \}\)/.test(rs) || !/: trade\n\s+\? \{ at: nowIso, email, reason: `a cím egy más tevékenységű cím/.test(rs)) fails.push("a futtató a névegyezéses más tevékenységű címet nem ítéli újra / nem adja vissza az utánpótlásnak");
   if (!/NAMED_DOMAIN_REJUDGE_KINDS: ReadonlySet<string> = new Set\(\["own_site", "own_domain", "named_mailbox", "named_site"\]\)/.test(rs)) fails.push("a futtató a portál-bizonyítékot is újraítéli a településszabállyal");
   if (!/or \$\{staleTried\('w'\)\}/.test(rs) || !/contra: CONTRA_RULE,/.test(rs)) fails.push("a 4. szabállyal tévesen visszavont, bizonyíték nélküli leadet a futtató nem nézi újra");
   //   · regression: a name-bearing free mailbox still proves by its name.
@@ -638,7 +648,7 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   if (!placeNameWords("Apartmani Ulica Matije Gupca", "Split").has("matije")) fails.push("(a) a horvát utcanevet nem ismeri fel");
   // The lodging's own name stays a mark: a distinctive word beside the street's is still enough.
   if (namedMailboxEvidence({ ...z, name: "Pimpó Apartman Zárda utca", email: "pimpoapartman@gmail.com" } as EvidenceLead, at)?.kind !== "named_mailbox") fails.push("(a) a szállás saját neve elveszett az utcanév mellett");
-  for (const [e, w] of [["kovacsbt@gmail.com", "bt"], ["info@kissandraskft.hu", "kft"], ["info@autoszervizkaposvar.hu", "autoszerviz"], ["drkiss.fogaszat@gmail.com", "fogaszat"], ["stomatolog.ana@gmail.com", "stomatolog"]] as const) {
+  for (const [e, w] of [["kovacsbt@gmail.com", "bt"], ["info@kissandraskft.hu", "kft"], ["info@autoszervizkaposvar.hu", "autoszerviz"], ["drkiss.fogaszat@gmail.com", "fogaszat"], ["stomatolog.ana@gmail.com", "stomatolog"], ["mjenjacnica.dioklecijan@gmail.com", "mjenjacnica"], ["frizerski.salon.ivana@gmail.com", "frizerski"], ["info@trgovina-mara.hr", "trgovina"], ["ljekarna.split@gmail.com", "ljekarna"]] as const) {
     if (tradeMailboxWord(e, { name: "Napsugár Vendégház" }) !== w) fails.push(`(b) a más tevékenységű címet nem ismeri fel: ${e}`);
   }
   for (const e of ["abtour@gmail.com", "salona.apartmani@gmail.com", "lawn@gmail.com", "ev.kiss@gmail.com", "napsugarvendeghaz@gmail.com"]) {
@@ -651,7 +661,14 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
     if (!tradeMailboxWord(e, { name: n, city: c })) fails.push(`(b) általános / utcanév / idegen domain / más szakma mellett a cég-cím forrás nélkül mehet: ${e}`);
   }
   if (tradeMailboxWord("info@dentalapartman.hu", { name: "Dental Apartman" })) fails.push("(b) a szállás saját nevében álló szó is tiltott");
-  if (NAMED_MAILBOX_RULE < 5) fails.push("a névviselő szabály változata nem lépett (a régi bizonyítékot a futtató nem ítéli újra)");
+  // Croatian trade words (lexicon, with or without diacritics): another trade's address beside the lodging's name needs a source.
+  const dio = { name: "Room Dioklecijan", city: "Split", country: "HR", lat: null, lng: null, email: "mjenjacnica.dioklecijan@gmail.com", website: null } as unknown as EvidenceLead;
+  if (namedMailboxEvidence(dio, at)) fails.push("(b) a pénzváltó címe (mjenjacnica.dioklecijan@) névegyezéssel igazol");
+  if (!contradictionHold(dio.email, dio, { email: dio.email, kind: "named_mailbox", rule: 5 } as never)) fails.push("(b) a kapu átengedi a régi névegyezéses mjenjacnica.dioklecijan@-ot");
+  if (contradictionHold(dio.email, dio, { email: dio.email, kind: "own_site" })) fails.push("(b) a saját oldalon álló pénzváltó-cím is tartva");
+  if (tradeMailboxWord("mjenjačnica.split@gmail.com", { name: "Vila Ana" }) !== "mjenjacnica") fails.push("(b) ékezetes szakmaszót nem ismeri fel");
+  if (tradeMailboxWord("roomdioklecijan@gmail.com", { name: "Room Dioklecijan", city: "Split" })) fails.push("(b) a szállás saját címét más tevékenységűnek látja");
+  if (NAMED_MAILBOX_RULE < 6) fails.push("a névviselő szabály változata nem lépett (a régi bizonyítékot a futtató nem ítéli újra)");
 }
 
 // 4b. Not looked at = not held.

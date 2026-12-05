@@ -129,7 +129,7 @@ function namesForeign(text: string | null | undefined, foreign: string): boolean
  *     is no mark, and an address of another trade (tradeMailboxWord: dental, szerviz, kft …) never goes by its name.
  * A lead held by an older version (raw.contactEvidenceTried.rule) is looked at again by the runner as well.
  */
-export const NAMED_MAILBOX_RULE = 5;
+export const NAMED_MAILBOX_RULE = 6;
 /**
  * 4 = (coordinator 2026-12-04, „Palermo Kert Vendégház” ← aliceroompalermo@) another language's lodging-type word
  * beside a stranger's word never proves (foreignTypeWithStranger), and a known place's name (isPlaceWord) is no
@@ -908,7 +908,8 @@ const COMPANY_FORMS: ReadonlySet<string> = new Set(["bt", "kft", "zrt", "nyrt", 
 let tradeCache: string[] | null = null;
 /**
  * (b) A word of ANOTHER trade in the address — its mailbox name or its domain (dental, fogaszat, auto, szerviz, bt,
- * kft, ugyved …; coordinator 2026-12-05: zardadental@gmail.com on „Zárda utcai Apartman”): a business's address,
+ * kft, ugyved, mjenjacnica …; coordinator 2026-12-05: zardadental@gmail.com on „Zárda utcai Apartman”,
+ * mjenjacnica.dioklecijan@gmail.com on „Room Dioklecijan” — every country's words from its lexicon): a business's address,
  * believed only on a source tying it to THIS lodging (SOURCE_TIED_KINDS), never on a name match. A word of the
  * lead's own name does not count. The word, or null. Pure.
  */
@@ -985,7 +986,7 @@ export function contradictionHold(
     return `a(z) ${normEmail(email)} egy más tevékenységű cím („${trade}”): csak a szállás saját oldala, portál-lapja vagy térképes adatlapja igazolhatja — másik címet keresünk`;
   }
   // (a) a name-match evidence whose match was only a street's / the town's word (placeNameWords): no longer believed —
-  // the runner judges it again (NAMED_MAILBOX_RULE 5); until then the gate holds it.
+  // the runner judges it again (NAMED_MAILBOX_RULE 5, 6: the lexicons' trade words grew); until then the gate holds it.
   if (evidence && normEmail(evidence.email) === normEmail(email) && evidence.kind === "named_mailbox" && placeNameWords(lead.name, lead.city).size && !mailboxNamesLodging(normEmail(email), lead)) {
     return `a(z) ${normEmail(email)} csak egy utca vagy a település nevével egyezik („${lead.name}”), ez nem a szállás neve — másik címet keresünk`;
   }
@@ -1305,6 +1306,9 @@ async function findEvidence(
   // An address on a domain named after the lodging (namedDomainOf, CONTRA_RULE 4): only a page naming the lead's
   // TOWN ties it — never the name, never a site that names the lodging but not the town (a namesake elsewhere).
   const namedDom = contra ? null : namedDomainOf(e, lead);
+  // An address of another trade (tradeMailboxWord: mjenjacnica, dental, szerviz …) likewise: never on a name match —
+  // a page must show it AND name the lodging (coordinator 2026-12-05: mjenjacnica.dioklecijan@ was named_site).
+  const trade = !!tradeMailboxWord(e, lead);
 
   // ① the own website: home + contact pages.
   const own = pub && onPublicSite(lead.website) ? null : ownWebsite(lead.website);
@@ -1349,7 +1353,7 @@ async function findEvidence(
       }
       // ③ on the own site: the address carries the lodging's name and the site names the lodging AND
       //    its town (the address itself is shown as an image or behind a form there).
-      if (!contra && !pub && !namedDom && lodgingNamed && townNamed && mailboxNamesLodging(e, lead)) return { email: e, kind: "named_site", url: base.href, at };
+      if (!contra && !trade && !pub && !namedDom && lodgingNamed && townNamed && mailboxNamesLodging(e, lead)) return { email: e, kind: "named_site", url: base.href, at };
     }
     // ① SAME DOMAIN (coordinator 2026-12-02 night: „a domain gyökér-egyezése is legyen bizonyíték”):
     //    the address is on the own website's domain. A page with real text vouches when it speaks of
@@ -1454,7 +1458,7 @@ async function findEvidence(
   // A public-body address: the open web is no source of its own (a town's page shows the town's mailboxes).
   //    The address rule (townPageTies, coordinator 2026-12-05): the town alone ties nothing — another address of the
   //    town on the page rejects it, and without the lead's own street the page must name the lodging AS a lodging.
-  const named = !pub && !contra && mailboxNamesLodging(e, lead);
+  const named = !pub && !contra && !trade && mailboxNamesLodging(e, lead);
   const webPage = async (url: string): Promise<ContactEvidence | null> => {
     if (seen.has(url)) return null;
     seen.add(url);

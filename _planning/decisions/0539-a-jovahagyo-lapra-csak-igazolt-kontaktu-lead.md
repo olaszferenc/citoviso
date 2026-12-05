@@ -341,3 +341,19 @@ Példák:
   - Ha egyik sem, a település csak akkor elég, ha az oldal a szállás nevét szállásként mutatja, vagyis a név mellett 60 karakteren belül szállás-, foglalás- vagy szobaszó áll.
   - A portál más településen lévő székhelye a láblécben nem számít.
 - **Újraítélés.** A korábbi portal és named_web bizonyítékot a futtató újraítéli: a tárolt oldalt újraolvassa, keresést nem költ rá. Az elutasító oldal mellett a régi bizonyíték marad. Az egyszavas névre tárolt névegyezést a kapu azonnal tartja.
+
+### Kiegészítés 2026-12-05 (este): más tevékenység szavai országonként (koordinátor, Room Dioklecijan)
+
+- **Eset:** a lead a Room Dioklecijan (Split), a címzett `mjenjacnica.dioklecijan@gmail.com`. A „mjenjačnica” pénzváltót jelent, csak a „Dioklecijan” szó egyezett, és a bizonyíték named_site volt.
+- **Szabály:** a más tevékenységre utaló szavak minden ország lexikonjából jönnek (`tradeMailboxWords`), és a kód ékezettel és ékezet nélkül is felismeri őket. A horvát lista bővült: mjenjacnica, frizerski, trgovina, market, apoteka, gradnja, knjigovodstvo, ordinacija, poliklinika, veterinar, optika, zlatarna, cvjecarna, mesnica, pekara, vulkanizer, salonljepote. A csupasz „salon” szó szándékosan kimaradt: a Salona (Solin) szállásneveket hamisan fogná.
+- **A szakmaszavas címet név nem igazolja:**
+  - a saját honlapon nem kap named_site bizonyítékot;
+  - a nyílt weben csak az az oldal köti, amely a címet mutatja ÉS a szállást megnevezi (ez portal bizonyíték, nem named_web).
+- **Futtató:**
+  - NAMED_MAILBOX_RULE 6;
+  - a várakozó láncban a csak névegyezéses (named_mailbox, named_site, named_web) szakmaszavas címeket az 1. menetben újraítéli;
+  - bizonyíték nélkül azonnal visszaadja az utánpótlásnak. Az ok: „a cím egy más tevékenységű cím („…”), és sem a szállás saját oldala, sem a portál-lapja nem mutatja”.
+- **Mérés élesen (20 729 e-mailes lead, csak olvasás):**
+  - 13 új találat van, mind a 13 helyesen tartva. A „market” szó mind a „marketing@”-címeket fogja: színház, szállodalánc, ügynökség. Ide tartozik egy pénzváltó, egy bolt és egy építőcég is.
+  - A lap 182 → 182, a sorban 1 új tartás van.
+  - A futtató 2 várakozó leadet adna vissza: Room Dioklecijan és City-Apartman (`cityapartmankft@`).
