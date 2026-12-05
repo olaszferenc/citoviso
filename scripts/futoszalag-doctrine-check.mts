@@ -8,7 +8,8 @@
 //       of the registry (and every dev-cron run has its line), with the same schedule and entry;
 //   B · every timer in deploy/systemd/ is either a prod-timer run of the registry (same schedule,
 //       its ExecStart holds the entry) or listed as NOT part of the line — a new timer must choose;
-//       prod-service runs have their unit with the entry;
+//       prod-service runs have their unit with the entry; dev-service runs have their systemd --user unit under
+//       ops/lanc/ (<id>.service, ExecStart holds the entry), and every such unit is a described run;
 //   C · every source has ≥ 1 country, a known measure kind, resolvable areas (a lexicon with
 //       subdivisions), runners that exist, and a station that exists; every run's station exists;
 //       every station has an owner; ids are unique;
@@ -27,6 +28,7 @@ interface Inputs {
   reg: Registry;
   crontab: string;
   units: Record<string, string>; // file name → text (deploy/systemd)
+  devUnits: Record<string, string>; // ops/lanc/**/<name>.service → text (file name, no dir)
   doc: string;
   claude: string;
   subdivisions: (cc: string) => number;
@@ -85,6 +87,20 @@ export function check(i: Inputs): string[] {
     else if (!svc.includes(r.entry)) err.push(`B · ${r.id}.service ExecStart-ja nem a leírt belépőt hívja (${r.entry})`);
   }
 
+  // B · dev-box systemd --user services (ops/lanc/**)
+  const devSvc = RUNS.filter((x) => x.where === "dev-service");
+  for (const r of devSvc) {
+    const u = i.devUnits[`${r.id}.service`];
+    if (!u) err.push(`B · a(z) ${r.id} dev-szolgáltatás le van írva, de nincs ops/lanc/…/${r.id}.service`);
+    else if (!u.split("\n").some((l) => l.startsWith("ExecStart=") && l.includes(r.entry))) err.push(`B · ${r.id}.service ExecStart-ja nem a leírt belépőt hívja (${r.entry})`);
+  }
+  const devIds = new Set(devSvc.map((r) => r.id));
+  for (const f of Object.keys(i.devUnits)) {
+    const id = f.replace(/\.service$/, "");
+    // a unit that only supports a described run (its tunnel, …) is named <run-id>-<part>
+    if (!devIds.has(id) && ![...devIds].some((d) => id.startsWith(`${d}-`))) err.push(`B · ops/lanc/…/${f}: dev-szolgáltatás leírás nélkül (registry dev-service futás kell)`);
+  }
+
   // C · sources
   const srcIds = new Set<string>();
   for (const s of SOURCES) {
@@ -118,10 +134,19 @@ function liveInputs(): Inputs {
   const dir = "deploy/systemd";
   const units: Record<string, string> = {};
   for (const f of readdirSync(dir)) if (/\.(timer|service)$/.test(f)) units[f] = readFileSync(join(dir, f), "utf8");
+  const devUnits: Record<string, string> = {};
+  const walk = (d: string): void => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      if (e.isDirectory()) walk(join(d, e.name));
+      else if (e.name.endsWith(".service")) devUnits[e.name] = readFileSync(join(d, e.name), "utf8");
+    }
+  };
+  if (existsSync("ops/lanc")) walk("ops/lanc");
   return {
     reg: REG,
     crontab: readFileSync("ops/lanc/crontab.txt", "utf8"),
     units,
+    devUnits,
     doc: existsSync(DOC_PATH) ? readFileSync(DOC_PATH, "utf8") : "",
     claude: readFileSync("CLAUDE.md", "utf8"),
     subdivisions: (cc) => {
@@ -149,6 +174,9 @@ function selfTest(): number {
   expect("új, besorolatlan időzítő", { ...base, units: { ...base.units, "citoviso-uj.timer": "[Timer]\nOnCalendar=hourly\n", "citoviso-uj.service": "ExecStart=x" } }, /sem a lánc/);
   const t = base.reg.RUNS.find((r) => r.where === "prod-timer")!;
   expect("átírt időzítő-ütem", { ...base, units: { ...base.units, [`${t.id}.timer`]: "[Timer]\nOnCalendar=*:0/59\n" } }, /időzítő ütemezése/);
+  expect("leíratlan dev-szolgáltatás", { ...base, devUnits: { ...base.devUnits, "citoviso-uj-dev.service": "ExecStart=/bin/true\n" } }, /leírás nélkül/);
+  const ds = base.reg.RUNS.find((r) => r.where === "dev-service");
+  if (ds) expect("dev-szolgáltatás egységfájl nélkül", { ...base, devUnits: Object.fromEntries(Object.entries(base.devUnits).filter(([k]) => k !== `${ds.id}.service`)) }, /nincs ops\/lanc/);
   expect("forrás ismeretlen futtatóval", { ...base, reg: { ...base.reg, SOURCES: [...base.reg.SOURCES, { ...base.reg.SOURCES[0]!, id: "uj", runBy: ["nincs-ilyen"] }] } }, /nincs a futások között/);
   expect("forrás szótár nélküli országgal", { ...base, reg: { ...base.reg, SOURCES: [...base.reg.SOURCES, { ...base.reg.SOURCES[0]!, id: "uj2", countries: { XX: { areas: "lexicon", live: true } } }] } }, /szótárában/);
   expect("indoklás nélküli nem-éles", { ...base, reg: { ...base.reg, SOURCES: [...base.reg.SOURCES, { ...base.reg.SOURCES[0]!, id: "uj3", countries: { HU: { areas: "country", live: false } } }] } }, /miért/);
@@ -157,7 +185,7 @@ function selfTest(): number {
   const live = check(base);
   if (live.length) fails.push(`a valódi állapot sem zöld: ${live.join(" | ")}`);
   if (fails.length) { console.error(`futoszalag-doctrine-check --self-test BUKOTT:\n  ${fails.join("\n  ")}`); return 1; }
-  console.log("futoszalag-doctrine-check --self-test: mind a 12 szabály harap, a valódi állapot zöld");
+  console.log("futoszalag-doctrine-check --self-test: mind a 14 szabály harap, a valódi állapot zöld");
   return 0;
 }
 

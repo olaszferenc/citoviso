@@ -17,8 +17,8 @@ export function renderTables(): string {
   for (const s of STATIONS)
     L.push(`| ${s.no} | ${cell(s.name)} | ${cell(s.input)} | ${cell(s.output)} | ${s.owners.join(", ")} | ${cell(s.metric)} | ${cell(s.sendBack.join("; "))} |`);
   L.push("", "### Futások (hol, mikor, mi, milyen őrrel)", "");
-  const whereLabel = { "dev-cron": "dev gép · cron (ops/lanc/crontab.txt)", "prod-timer": "éles · systemd-időzítő (deploy/systemd/)", "prod-service": "éles · systemd-szolgáltatás", manual: "kézi session-futás (cron nélkül)" } as const;
-  for (const where of ["dev-cron", "prod-timer", "prod-service", "manual"] as const) {
+  const whereLabel = { "dev-cron": "dev gép · cron (ops/lanc/crontab.txt)", "dev-service": "dev gép · systemd --user szolgáltatás (ops/lanc/…/<id>.service)", "prod-timer": "éles · systemd-időzítő (deploy/systemd/)", "prod-service": "éles · systemd-szolgáltatás", manual: "kézi session-futás (cron nélkül)" } as const;
+  for (const where of ["dev-cron", "dev-service", "prod-timer", "prod-service", "manual"] as const) {
     const rows = RUNS.filter((r) => r.where === where);
     if (!rows.length) continue;
     L.push(`#### ${whereLabel[where]}`, "", "| id | áll. | ütem | belépő → lánc | ír | őrök · szálak | STOP | gazda | repóban | állapot |", "|---|---|---|---|---|---|---|---|---|---|");

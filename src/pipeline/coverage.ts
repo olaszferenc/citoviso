@@ -286,7 +286,7 @@ export function evaluateRuns(local: LocalMeasure | null, units: Record<string, s
     const base = { id: r.id, station: r.station, where: r.where, status: r.status, owner: r.owner };
     if (r.status === "halott") return { ...base, lastAt: null, red: true, why: `HALOTT${r.note ? ` — ${r.note}` : ""}` };
     if (r.where === "manual") return { ...base, lastAt: null, red: true, why: `csak kézi futás, cron nélkül${r.note ? ` — ${r.note}` : ""}` };
-    const at = r.where === "dev-cron" ? (local ? local.runs[r.id] ?? null : undefined) : units ? units[r.id] ?? null : undefined;
+    const at = r.where === "dev-cron" || r.where === "dev-service" ? (local ? local.runs[r.id] ?? null : undefined) : units ? units[r.id] ?? null : undefined;
     if (at === undefined) return { ...base, lastAt: null, red: false, why: "nem mérve ezen a gépen" };
     if (r.status === "csendes") return { ...base, lastAt: at, red: true, why: `CSENDES${r.note ? ` — ${r.note}` : ""}` };
     if (!at) return { ...base, lastAt: null, red: !!r.log || r.where !== "dev-cron", why: r.log ? "nincs napló" : "nincs életjel-forrás" };

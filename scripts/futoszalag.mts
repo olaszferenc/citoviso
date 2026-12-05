@@ -36,7 +36,7 @@ if (process.argv.includes("--helyi")) {
   // DEV half only — no DB connection is opened at all.
   const local = COV.measureLocal();
   const cells = COV.evaluate(COV.expectedCells(), null, local.cells).filter((c) => COV.kindOf(c.source) === "forras");
-  const runs = COV.evaluateRuns(local, null).filter((r) => r.where === "dev-cron" || r.where === "manual");
+  const runs = COV.evaluateRuns(local, null).filter((r) => r.where === "dev-cron" || r.where === "dev-service" || r.where === "manual");
   printCoverage({ cells, runs, crontab: local.crontab }, process.argv.includes("--json"));
   process.exit(0);
 }

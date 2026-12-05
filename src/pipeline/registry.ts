@@ -26,7 +26,8 @@ export interface StationDef {
   readonly sendBack: readonly string[];
 }
 
-export type RunWhere = "dev-cron" | "prod-timer" | "prod-service" | "manual";
+/** dev-service: a long-running systemd --user unit on the dev box, unit file in ops/lanc/<dir>/<id>.service (proof of life: `log`). */
+export type RunWhere = "dev-cron" | "dev-service" | "prod-timer" | "prod-service" | "manual";
 export type RunStatus = "fut" | "halott" | "kézi" | "csendes";
 
 export interface RunDef {
@@ -314,6 +315,15 @@ export const RUNS: readonly RunDef[] = [
     writes: "éles lead kontakt-mezők", guards: "flock (szeletenként); LOADMAX 48, MEMMIN 3072 MB; crawl --par 8 --pages 1500",
     stop: `${UJ}/kontakt-tz/out/STOP`, threads: "1 (+ crawl 8 kérés)", owner: "cita974f8ee", log: `${UJ}/kontakt-tz/out/run.log`, maxSilentH: 2, status: "fut",
     note: "SLICE=B (md5-partíció)",
+  },
+  // ── dev-szolgáltatások (systemd --user a dev gépen, egységfájl: ops/lanc/<mappa>/<id>.service) ─────
+  {
+    id: "citoviso-fetch-relay", station: "2", where: "dev-service", schedule: "folyamatos", entry: "ops/lanc/fetch-relay/server.mts",
+    chain: "server.mts (127.0.0.1:4791, csak GET, nyilvános cím, hoszt- és napi plafon) ← citoviso-fetch-relay-tunnel (fordított SSH-alagút: éles 127.0.0.1:4791) ← az éles kontakt-kapu httpFetchere CSAK 403/429 után (src/scraper/fetchRelay.ts)",
+    inRepo: true, writes: "semmit (csak olvas; a szöveget az éles kapu ítéli)",
+    guards: "nice 10, MemoryMax 512M; 4 olvasás egyszerre; hosztonként 40/nap, összesen 3000/nap; 2 MB; titok a fejlécben",
+    stop: `${UJ}/STOP-fetch-relay`, threads: "4 olvasás", owner: "citd23bfeb2", log: "~/.citoviso/fetch-relay.log", maxSilentH: 1, status: "fut",
+    note: "életjel: 10 percenként „alive” sor, csak ha élesről az alagút válaszol; kiesésnél a kapu régi viselkedése marad",
   },
   {
     id: "eg-forras", station: "2", where: "manual", schedule: "kézi", entry: `${UJ}/kontakt/eg-forras.mts`,

@@ -103,6 +103,12 @@ is; a kapu ezt tartja egyben. Sorrend és határidő:
 | kontakt-hr-a | 2 | `*/30 * * * *` | ~/rc-briefs/uj-lanc/kontakt-hr-a/forras-run.sh — forras-run.sh → forras-igazolo.mts (gyors, --no-search, majd keresés ≤10) → csere.mts (CSERE_FILE lista) → apply | éles lead kontakt-mezők | flock; LOADMAX=70 (cron), MEMMIN 3072 MB; FAST_LIMIT 150, SEARCH_LIMIT 10; timeout 2400/1800; nice 10 · 1 | ~/rc-briefs/uj-lanc/kontakt-hr-a/STOP | citd679e207 | **NEM** | fut — SLICE=A, COUNTRY=HR, a 271-es csere-lista |
 | kontakt-tz | 2 | `*/30 * * * *` | ~/rc-briefs/uj-lanc/kontakt-tz/tz-run.sh — tz-run.sh → tz-crawl.mjs (háttér, nice 10) → tz-hosts.mjs → tz-match.mts → apply | éles lead kontakt-mezők | flock (szeletenként); LOADMAX 48, MEMMIN 3072 MB; crawl --par 8 --pages 1500 · 1 (+ crawl 8 kérés) | ~/rc-briefs/uj-lanc/kontakt-tz/out/STOP | cita974f8ee | **NEM** | fut — SLICE=B (md5-partíció) |
 
+#### dev gép · systemd --user szolgáltatás (ops/lanc/…/<id>.service)
+
+| id | áll. | ütem | belépő → lánc | ír | őrök · szálak | STOP | gazda | repóban | állapot |
+|---|---|---|---|---|---|---|---|---|---|
+| citoviso-fetch-relay | 2 | `folyamatos` | ops/lanc/fetch-relay/server.mts — server.mts (127.0.0.1:4791, csak GET, nyilvános cím, hoszt- és napi plafon) ← citoviso-fetch-relay-tunnel (fordított SSH-alagút: éles 127.0.0.1:4791) ← az éles kontakt-kapu httpFetchere CSAK 403/429 után (src/scraper/fetchRelay.ts) | semmit (csak olvas; a szöveget az éles kapu ítéli) | nice 10, MemoryMax 512M; 4 olvasás egyszerre; hosztonként 40/nap, összesen 3000/nap; 2 MB; titok a fejlécben · 4 olvasás | ~/rc-briefs/uj-lanc/STOP-fetch-relay | citd23bfeb2 | igen | fut — életjel: 10 percenként „alive” sor, csak ha élesről az alagút válaszol; kiesésnél a kapu régi viselkedése marad |
+
 #### éles · systemd-időzítő (deploy/systemd/)
 
 | id | áll. | ütem | belépő → lánc | ír | őrök · szálak | STOP | gazda | repóban | állapot |

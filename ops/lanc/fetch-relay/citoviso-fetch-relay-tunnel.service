@@ -1,0 +1,13 @@
+# FETCH RELAY tunnel (dev box, systemd --user): prod 127.0.0.1:4791 → dev 127.0.0.1:4791. Prod-side bind is loopback only
+# (sshd GatewayPorts no). Exits when the forward cannot be made (port taken) and is restarted.
+[Unit]
+Description=Citoviso fetch relay — reverse SSH tunnel to prod (citoprod 127.0.0.1:4791)
+After=network-online.target citoviso-fetch-relay.service
+
+[Service]
+ExecStart=/usr/bin/ssh -N -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -R 127.0.0.1:4791:127.0.0.1:4791 citoprod
+Restart=always
+RestartSec=20
+
+[Install]
+WantedBy=default.target

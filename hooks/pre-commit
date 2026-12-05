@@ -2108,6 +2108,13 @@ if [ -f scripts/mms-relay-check.mts ] && \
   echo "[pre-commit] mms-relay-check (MMS-relay: az MMS sorból a modemre, az ack zárja a párt, a kísérő SMS igazoltan kimegy a következő MMS előtt — modem-sáv)…"
   npx tsx scripts/mms-relay-check.mts >"$GATE_LOG" || gate_failed
 fi
+# A kontakt-kapu fetch-relaya (koordinátor 12-05): a dev gép olvas az éles kapunak 403/429 után — csak nyilvános cím, csak GET, titok,
+# hoszt- és napi plafon, botvédelmi oldal soha. Offline: a saját szerverét egy magán porton indítja, internetről nem olvas.
+if [ -f scripts/fetch-relay-check.mts ] && \
+   changed_files | grep -qE '^src/scraper/fetchRelay\.ts$|^src/scraper/qualify\.ts$|^ops/lanc/fetch-relay/|^scripts/fetch-relay-check'; then
+  echo "[pre-commit] fetch-relay-check (fetch-relay: cím-, cél-, plafon-, kliens- és szerver-szabályok)…"
+  npx tsx scripts/fetch-relay-check.mts >"$GATE_LOG" || gate_failed
+fi
 # ADR-0430 (messenger-első megkeresés): a pár Viberen/WhatsAppon megy az S10-ről — kapcsoló, fék,
 # csatorna az ackban kísérő SMS nélkül, olvasás- és válasz-visszaolvasás; napi keret NINCS (tulaj 11-08). MOCK telefon.
 if [ -f scripts/messenger-relay-check.mts ] && \

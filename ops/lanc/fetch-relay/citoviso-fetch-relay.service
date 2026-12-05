@@ -1,0 +1,17 @@
+# FETCH RELAY reader (dev box, systemd --user) — ops/lanc/fetch-relay/server.mts; registry run „citoviso-fetch-relay”.
+# Runs the LANDED code from the main tree. Install / update (after land):
+#   bash ops/lanc/fetch-relay/install.sh
+[Unit]
+Description=Citoviso fetch relay — GET-only page reader for the prod contact gate (127.0.0.1:4791)
+After=network-online.target
+
+[Service]
+WorkingDirectory=/home/citoviso/citoviso
+ExecStart=/home/citoviso/citoviso/node_modules/.bin/tsx ops/lanc/fetch-relay/server.mts
+Nice=10
+MemoryMax=512M
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target
