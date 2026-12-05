@@ -22,6 +22,7 @@
 // --backfill: pass 1 only (by hand, e.g. right after a deploy).
 //
 // Usage: npx tsx scripts/contact-evidence-run.mts [--dry] [--backfill] [--limit N]
+import { agencyLead } from "../src/scraper/contactEvidence.js";
 import { sql } from "kysely";
 import { db } from "../src/db/client.js";
 import { CHAIN_WAIT_NOTES } from "../src/outreach/mockQaReview.js";
@@ -175,6 +176,8 @@ const staleList = (a: string) =>
         and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'listRule')::int, 0) < 1
         and (select count(distinct lower(split_part(c->>'value', '@', 2))) from jsonb_array_elements(case when jsonb_typeof(${sql.ref(`${a}.raw`)}->'contacts') = 'array' then ${sql.ref(`${a}.raw`)}->'contacts' else '[]'::jsonb end) c
               where c->>'kind' = 'email' and c->>'source' = 'own_site' and c->>'sourceUrl' = ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'url') >= 3)`;
+// The agencies' listing hosts (contactEvidence.agencyLead) for the SQL pre-filter; the JS test decides.
+const AGENCY_SQL_RE = "(interhome|novasol|e-?domizil|belvilla|casamundo|dansommer|atraveo|holidu|hometogo|fewo-direkt|vrbo|homeaway|tuivillas|villaforyou)\\.";
 /** JS twin of staleStamp. */
 function stampStale(raw: Record<string, unknown>): boolean {
   const t = raw.contactEvidenceTried as { email?: string; rule?: number; contra?: number; addr?: number } | undefined;
@@ -310,6 +313,7 @@ async function main(): Promise<void> {
          or ${staleSource('w')}
          or ${staleStamp('w')}
          or ${staleList('w')}
+         or (coalesce(w.raw->'contactEvidence'->>'kind', 'maps') <> 'maps' and w.raw->>'website' ~* ${AGENCY_SQL_RE})
          or ${staleNamed('w')}
          or ${staleContra('w')}
          or ${staleAddr('w')}
@@ -328,6 +332,9 @@ async function main(): Promise<void> {
     const tried = r.raw.contactEvidenceTried as { email?: string; contra?: number } | undefined;
     const fresh1 = normEmail(tried?.email) !== normEmail(r.raw.email as string);
     const onlyTried = !fresh1 && !(!!ev && normEmail(ev.email) === normEmail(r.raw.email as string)) && Number(tried?.contra ?? 1) < CONTRA_RULE;
+    // An agency's holiday home's evidence other than its own card comes back (agencyLead, QA-2 12-05).
+    const evA = r.raw.contactEvidence as { email?: string; kind?: string } | undefined;
+    if (evA && evA.kind !== "maps" && normEmail(evA.email) === normEmail(r.raw.email as string) && agencyLead({ website: r.raw.website as string | null })) return true;
     // A look without evidence under an older rule set comes back (staleStamp).
     if (stampStale(r.raw)) return true;
     // An own_site evidence off a page listing other businesses' addresses comes back (staleList).

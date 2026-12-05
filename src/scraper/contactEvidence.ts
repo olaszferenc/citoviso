@@ -717,6 +717,8 @@ export function townPageTies(text: string, lead: EvidenceLead): boolean {
   // The page's own address label puts the place in another settlement (labelledAddressElsewhere).
   if (labelledAddressElsewhere(text, lead)) return false;
   if (showsLeadAddress(text, lead)) return true;
+  // One bare word, no lodging word („Okit”): only the lead's own street ties it (bareSingleName).
+  if (bareSingleName(lead.name, lead.city)) return false;
   // A name whose only marks are given names („Apartman Renata”) is named by any owner of that first name: the page must
   // carry the WHOLE name („Klára Vendégház”), or the lead's own street ties it (HR-A 2026-12-05: tz-milna.hr's Amare
   // apartments, owner „Ime: Renata”, took silic.renata@ for „Apartman Renata”).
@@ -743,6 +745,56 @@ function wholeNameOn(text: string, name: string): boolean {
   const words = distinctiveNameWords(bare);
   const toks = flat.trim().split(" ").map(placeKey);
   return toks.some((w, i) => words.includes(w) && ((i > 0 && types.has(toks[i - 1]!)) || (i + 1 < toks.length && types.has(toks[i + 1]!))));
+}
+
+/**
+ * A name of ONE bare word and no lodging-type word („Okit”, „Versi”): a hill's, a family's or a club's name as much as a
+ * lodging's — a page naming it ties it only with the lead's own street (QA-2 2026-12-05: „Okit”, Vodice, an Interhome house
+ * named after a hill, took ak.okit.vodice@, an athletics club's address).
+ */
+export function bareSingleName(name: string, city?: string | null): boolean {
+  const bare = name.split(/\s+[-–—|]\s+/)[0] ?? name;
+  const cityKey = city ? placeKey(city) : "";
+  const types = nameTypeWordSet();
+  const ws = foldWord(bare).split(/[^a-z0-9]+/).map(placeKey).filter((w) => w.length >= 2 && w !== cityKey && !/^[0-9]+$/.test(w));
+  return ws.length === 1 && !types.has(ws[0]!) && !isTypeCompound(ws[0]!, types);
+}
+
+const EN_ORG_WORDS = ["club", "association", "school", "church", "parish", "municipality", "foundation", "federation", "academy", "kindergarten", "society"];
+let orgCache: Set<string> | null = null;
+/** Words of a non-lodging organisation (club, association, school, church, municipality …): the lexicons' orgPageWords. */
+function orgWordSet(): Set<string> {
+  if (orgCache) return orgCache;
+  const s = new Set<string>(EN_ORG_WORDS);
+  for (const l of allCountryLexicons()) for (const w of lexList(l.iso2, "orgPageWords")) s.add(placeKey(w));
+  orgCache = s;
+  return s;
+}
+
+/**
+ * A page that presents a NON-LODGING ORGANISATION (QA-2 2026-12-05: akokit-vodice.com/kontakt, „ATLETSKI KLUB OKIT-VODICE”):
+ * its head (the first 300 characters) carries an organisation word the lodging's name does not, and no lodging-type word.
+ * Its address is the organisation's — never a lodging's. Returns the word or null.
+ */
+export function organisationPage(text: string, lead: { readonly name: string }): string | null {
+  const toks = foldWord(text ?? "").slice(0, 300).split(/[^a-z0-9]+/).map(placeKey).filter(Boolean);
+  const own = new Set(foldWord(lead.name).split(/[^a-z0-9]+/).map(placeKey));
+  const org = orgWordSet();
+  const hit = toks.find((t) => org.has(t) && !own.has(t));
+  if (!hit) return null;
+  const types = nameTypeWordSet();
+  return toks.some((t) => types.has(t)) ? null : hit;
+}
+
+/** Holiday-home agencies: a lead whose website is one of their listings is the agency's object, not an owner's site. */
+const AGENCY_LABELS = new Set(["interhome", "novasol", "e-domizil", "edomizil", "belvilla", "casamundo", "dansommer", "atraveo", "holidu", "hometogo", "fewo-direkt", "vrbo", "homeaway", "tuivillas", "villaforyou"]);
+/**
+ * An AGENCY'S HOLIDAY HOME (QA-2 2026-12-05: „Okit”, website interhome.cz/HR4400.205.1): the owner is reached through the
+ * agency; no third party found by a name match is its contact. Only its own Maps / OSM card's address proves one.
+ */
+export function agencyLead(lead: { readonly website?: string | null }): boolean {
+  const label = siteOf(hostOf(lead.website)).split(".")[0] ?? "";
+  return AGENCY_LABELS.has(label);
 }
 
 /** Every distinctive word of the name is a given name (givenNameSet): „Apartman Renata”, „Villa Ana Marija”. */
@@ -1129,7 +1181,7 @@ export function tradeMailboxWord(email: string | null | undefined, lead: { reado
   if (at <= 0) return null;
   if (!tradeCache) {
     const set = new Set<string>(EN_TRADE_WORDS);
-    for (const l of allCountryLexicons()) for (const w of lexList(l.iso2, "tradeMailboxWords")) set.add(placeKey(w));
+    for (const l of allCountryLexicons()) for (const k of ["tradeMailboxWords", "orgPageWords"]) for (const w of lexList(l.iso2, k)) set.add(placeKey(w));
     tradeCache = [...set].filter(Boolean).sort((a, b) => b.length - a.length);
   }
   const domain = e.slice(at + 1);
@@ -1656,6 +1708,11 @@ async function findEvidence(
 ): Promise<ContactEvidence | null> {
   // A defective address (mailboxDefect) is never proven, whatever page shows it.
   if (mailboxDefect(lead.email)) return null;
+  // An agency's holiday home (agencyLead): only its own Maps / OSM card's address.
+  if (agencyLead(lead)) {
+    const st = storedEvidence(lead, now);
+    return st?.kind === "maps" ? st : null;
+  }
   const stored = storedEvidence(lead, now);
   if (stored) return stored;
   const e = normEmail(lead.email);
@@ -1835,6 +1892,8 @@ async function findEvidence(
     if (!page || !emailsOnPage(page).includes(e)) continue;
     const text = withoutHostWords(pageText(page), c.sourceUrl, lead.city);
     if (contra && namesForeign(text, contra)) continue;
+    // a club's / an association's / a school's page (organisationPage): its address is not a lodging's
+    if (organisationPage(pageText(page), lead)) continue;
     const bare = lead.name.split(/\s+[-–—|]\s+/)[0] || lead.name;
     if (namesTheLodging(text, bare, lead.city, true) && (ownish(c.sourceUrl) ? namesTheTown(text, lead.city) : townNearAddress(text, lead, e)) && ties(text, c.sourceUrl)) {
       const ownKey2 = own ? siteOf(hostOf(own)) : "";
@@ -1858,6 +1917,7 @@ async function findEvidence(
     const text = withoutHostWords(pageText(page), l.url, lead.city);
     // A page naming the address's OTHER lodging is that lodging's (CONTRA_RULE 2).
     if (contra && namesForeign(text, contra)) continue;
+    if (organisationPage(pageText(page), lead)) continue;
     if (namesTheLodging(text, lead.name, lead.city, true) && (ownish(l.url) ? namesTheTown(text, lead.city) : townNearAddress(text, lead, e)) && ties(text, l.url)) return { email: e, kind: "portal", url: l.url, at };
   }
 
@@ -1878,6 +1938,7 @@ async function findEvidence(
     const page = await fetchPage(url);
     if (!page || !emailsOnPage(page).includes(e)) return null;
     const text = withoutHostWords(pageText(page), url, lead.city);
+    if (organisationPage(pageText(page), lead)) return null;
     if (!(ownish(url) ? namesTheTown(text, lead.city) : townNearAddress(text, lead, e))) return null;
     if (contra && namesForeign(text, contra)) return null;
     if (!(named || namesTheLodging(text, lead.name, lead.city, true)) || !ties(text, url)) return null;

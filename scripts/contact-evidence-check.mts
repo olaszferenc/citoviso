@@ -77,6 +77,19 @@ import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
 {
+  // QA-2 12-05: „Okit”, Vodice — an Interhome house named after a hill took an athletics club's address.
+  const m = await import("../src/scraper/contactEvidence.js");
+  if (!m.bareSingleName("Okit", "Vodice") || m.bareSingleName("Villa Okit", "Vodice") || m.bareSingleName("Apartmani Versi", "Tučepi")) fails.push("az egyszavas, típusszó nélküli név rosszul ismerve");
+  if (m.organisationPage("ATLETSKI KLUB OKIT-VODICE · Kontakt · ak.okit.vodice@gmail.com", { name: "Okit" }) == null) fails.push("az atlétikai klub oldala nem szervezeti oldal");
+  if (m.organisationPage("Apartmani Klub · smještaj Vodice · rezervacija", { name: "Apartmani Klub" })) fails.push("a szállás nevében álló szó szervezetnek számít");
+  if (!m.agencyLead({ website: "https://www.interhome.cz/HR4400.205.1?partnerid=IH1000229" }) || m.agencyLead({ website: "https://villa-okit.hr/" })) fails.push("az ügynökségi nyaraló rosszul ismerve");
+  const okit = await m.findContactEvidence(
+    { name: "Okit", city: "Vodice", country: "HR", email: "ak.okit.vodice@gmail.com", website: "https://www.interhome.cz/HR4400.205.1", contacts: [{ kind: "email", value: "ak.okit.vodice@gmail.com", source: "curator", sourceUrl: "https://akokit-vodice.com/kontakt", accepted: true }] } as never,
+    async () => "ATLETSKI KLUB OKIT-VODICE · Okit Vodice · ak.okit.vodice@gmail.com", null, new Date(), {},
+  );
+  if (okit) fails.push(`az Okit (Interhome) leadet a klub címe igazolja: ${okit.kind}`);
+}
+{
   const m = await import("../src/scraper/contactEvidence.js");
   // the lodging's own domain's /kontakt is its own contact page (not a portal's)
   const mar = await m.findContactEvidence(
