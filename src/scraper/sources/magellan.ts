@@ -19,6 +19,12 @@ import type { PortalListing, QualifiedLead, RawLead, ScrapeQuery } from "../type
 
 export const MAGELLAN_SOURCE = "magellan";
 
+/** The OSM object ref ("node/123") of a worksheet row whose link is that object's page, else null. */
+export function osmRefOf(link: string | null | undefined): string | null {
+  const m = /^https?:\/\/(?:www\.)?openstreetmap\.org\/((?:node|way|relation)\/\d+)\/?$/.exec((link ?? "").trim());
+  return m ? m[1] : null;
+}
+
 /** What the worksheet knows about a row beyond the RawLead fields. */
 export interface ScoutExtra {
   readonly placeId: string;
@@ -71,7 +77,11 @@ export class MagellanSource implements LeadSource {
     for (const r of rows) {
       // The close gate already checked this; a row edited around it is not guessed at.
       if (!rowComplete({ ...r, status: "new" })) continue;
-      const sourceId = r.ftid ?? `scout_place:${r.id}`;
+      // A row the chain's OSM pass wrote (link = the OSM object's page, 2026-12-05) is OSM data: it is
+      // saved as source "osm" with the object ref, so the ODbL attribution and the coverage count follow it
+      // like any OSM lead (persist.discoveryEntity, the console's source line).
+      const osmRef = osmRefOf(r.link);
+      const sourceId = osmRef ?? r.ftid ?? `scout_place:${r.id}`;
       const site = webClass(r.website) === "invalid" ? undefined : webUrl(r.website) ?? undefined;
       const links = foundLinks(r.found_links)
         .map((l) => webUrl(l))
@@ -86,7 +96,7 @@ export class MagellanSource implements LeadSource {
         mapsUrl: scoutReviewsUrl({ ftid: r.ftid, link: r.link, name: r.name, address: r.address, city: r.city }),
       });
       out.push({
-        source: MAGELLAN_SOURCE,
+        source: osmRef ? "osm" : MAGELLAN_SOURCE,
         sourceId,
         name: r.name,
         lat: r.lat,
@@ -115,7 +125,7 @@ export class MagellanSource implements LeadSource {
  */
 export function applyScoutExtras(leads: QualifiedLead[], extras: ReadonlyMap<string, ScoutExtra>): QualifiedLead[] {
   return leads.map((l) => {
-    const ex = extras.get(l.sourceRefs?.[MAGELLAN_SOURCE] ?? "");
+    const ex = extras.get(l.sourceRefs?.[MAGELLAN_SOURCE] ?? "") ?? extras.get(l.sourceRefs?.osm ?? "");
     if (!ex) return l;
     let next: QualifiedLead = l;
     if (ex.verdict === "own" && ex.ownSite && l.websiteStatus !== "has_own") {

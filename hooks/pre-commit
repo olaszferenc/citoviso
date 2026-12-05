@@ -2722,6 +2722,14 @@ if [ -f scripts/scrape-known-skip-check.mts ] && \
   echo "[pre-commit] scrape-known-skip-check (az ismert lead nem megy át a fizetős dúsításon)…"
   npx tsx scripts/scrape-known-skip-check.mts
 fi
+# The store-dedupe grid index decides like the old full scan (2026-12-05: prod ~62 000 leads × Croatia's 7 964 OSM
+# objects never finished), and an OSM row of the worksheet is saved as OSM (ODbL attribution, coverage count).
+# Synthetic data, no DB, no network.
+if [ -f scripts/scrape-dedupe-index-check.mts ] && \
+   changed_files | grep -qE '^src/scraper/(dedupe|sources/magellan)\.ts$|^scripts/scrape-dedupe-index-check'; then
+  echo "[pre-commit] scrape-dedupe-index-check (a rácsos store-dedup = a teljes összevetés)…"
+  npx tsx scripts/scrape-dedupe-index-check.mts
+fi
 # Save as you go (_planning/decisions: scrape-save-as-you-go, 2026-10-06): the 10-05 Székesfehérvár run died in the enrichment (OOM)
 # holding every paid answer in memory — 0 leads, 490 USD. Every paid Details answer is stored by
 # place id at once, the source result is checkpointed with the run (a restart resumes without

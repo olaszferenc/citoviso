@@ -167,26 +167,68 @@ function near(a: LeadIdentity, b: LeadIdentity): boolean {
  * re-scrape — or two OVERLAPPING scrape areas (circles legitimately overlap) — from
  * inserting the same business twice. Matching against ALL existing leads (any
  * lifecycle) also means a disqualified player is not silently resurrected by a
- * re-scrape. O(n·m); fine at pilot volume, a spatial index is a later optimization.
+ * re-scrape.
+ *
+ * Both rules (isSamePlayer, the script twin) need BOTH coordinates within 250 m, so only
+ * the stored leads of the neighbouring grid cells can match — a grid index instead of the
+ * old O(n·m) scan over every lead (2026-12-05: prod ~62 000 leads × the 7 964 OSM objects
+ * of Croatia never finished in 25 minutes). Same verdicts, same first-twin order.
  */
+const CELL_DEG = 0.0025; // ≈ 278 m of latitude: a 250 m match lies in the same or an adjacent latitude row
+const M_PER_DEG = 111_195; // the haversine radius (6 371 km) per degree
+
+function cellOf(id: LeadIdentity): [number, number] | null {
+  return typeof id.lat === "number" && typeof id.lon === "number" && Number.isFinite(id.lat) && Number.isFinite(id.lon)
+    ? [Math.floor(id.lat / CELL_DEG), Math.floor(id.lon / CELL_DEG)]
+    : null;
+}
+
 export function partitionNewLeads(
   incoming: QualifiedLead[],
   existing: LeadIdentity[],
 ): { fresh: QualifiedLead[]; duplicates: QualifiedLead[] } {
-  const store = [...existing];
+  // cell → [store position, identity]; a lead without both coordinates can never match
+  const cells = new Map<string, Array<[number, LeadIdentity]>>();
+  let pos = 0;
+  const add = (id: LeadIdentity): void => {
+    const c = cellOf(id);
+    const at = pos++;
+    if (!c) return;
+    const k = `${c[0]}:${c[1]}`;
+    const list = cells.get(k);
+    if (list) list.push([at, id]);
+    else cells.set(k, [[at, id]]);
+  };
+  for (const e of existing) add(e);
+  const candidates = (id: LeadIdentity): Array<[number, LeadIdentity]> => {
+    const c = cellOf(id);
+    if (!c) return [];
+    // columns to look at: 250 m of longitude at the poleward edge of the rows searched (+1 for the cell edge)
+    const edge = Math.min(89, Math.abs(id.lat as number) + 2 * CELL_DEG);
+    const span = Math.ceil(250 / (CELL_DEG * M_PER_DEG * Math.cos((edge * Math.PI) / 180))) + 1;
+    const out: Array<[number, LeadIdentity]> = [];
+    for (let r = c[0] - 1; r <= c[0] + 1; r++) {
+      for (let q = c[1] - span; q <= c[1] + span; q++) {
+        const list = cells.get(`${r}:${q}`);
+        if (list) out.push(...list);
+      }
+    }
+    return out.sort((x, y) => x[0] - y[0]); // store order, so the first twin is the one the full scan found
+  };
   const fresh: QualifiedLead[] = [];
   const duplicates: QualifiedLead[] = [];
   for (const lead of incoming) {
     const id: LeadIdentity = { name: lead.name, lat: lead.lat, lon: lead.lon };
-    if (store.some((e) => isSamePlayer(id, e))) {
+    const near250 = candidates(id);
+    if (near250.some(([, e]) => isSamePlayer(id, e))) {
       duplicates.push(lead);
     } else {
       // Same name in another script, nearby: still a new lead, but flagged (ADR-0455).
-      const twin = store.find((e) => sameNameOtherScript(id.name, e.name) && near(id, e));
+      const twin = near250.find(([, e]) => sameNameOtherScript(id.name, e.name) && near(id, e))?.[1];
       fresh.push(twin ? { ...lead, scriptTwinOf: twin.name } : lead);
       // A just-accepted lead joins the store so a second incoming row for the same
       // new player (should not happen post within-run dedup, but be safe) is caught.
-      store.push(id);
+      add(id);
     }
   }
   return { fresh, duplicates };
