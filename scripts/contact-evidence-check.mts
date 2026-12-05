@@ -70,7 +70,8 @@ import {
 } from "../src/scraper/contactEvidence.js";
 import { foreignMailboxReason } from "../src/scraper/foreignMailbox.js";
 import { curatorSourceUrl } from "../src/console/data.js";
-import { CONTACT_HOLD_PREFIX, contactHoldDecision } from "../src/outreach/contactHold.js";
+import { CONTACT_HOLD_PREFIX, contactHoldDecision, contactSendHold } from "../src/outreach/contactHold.js";
+import { cleanEmailAddress, validEmailSyntax, lookalikeProviderDomain, collectiveLodgingDomain, mailboxDefect, otherSettlementNamed } from "../src/scraper/contactEvidence.js";
 import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/scraper/qualify.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -257,8 +258,13 @@ if (await findContactEvidence({ name: "Apartman szoboszló", email: "anita@szobo
   fails.push("a település nevét viselő domain (szoboszlo.com) betöltés nélkül igazolt");
 }
 //   · same domain, a real page that speaks of lodging → own_domain (the town need not be named);
+//     but a collective domain of lodging words only (hostels.hu — coordinator 2026-12-05) never (mailboxDefect).
 const hb = "http://www.hostels.hu/";
-if ((await findContactEvidence({ name: "Hostel Bánki", email: "info@hostels.hu", city: "Budapest", country: "HU", website: hb }, pages({ [hb]: "<h1>Hostels in Budapest</h1> Olcsó szállás, hostel szobák, foglalás online, reggeli" }), null, now))?.kind !== "own_domain") {
+if (await findContactEvidence({ name: "Hostel Bánki", email: "info@hostels.hu", city: "Budapest", country: "HU", website: hb }, pages({ [hb]: "<h1>Hostels in Budapest</h1> Olcsó szállás, hostel szobák, foglalás online, reggeli" }), null, now)) {
+  fails.push("a gyűjtő-domain (hostels.hu) címe igazolt");
+}
+const kb = "http://www.rozsahostel.hu/";
+if ((await findContactEvidence({ name: "Hostel Bánki", email: "info@rozsahostel.hu", city: "Budapest", country: "HU", website: kb }, pages({ [kb]: "<h1>Rózsa Hostel</h1> Olcsó szállás, hostel szobák, foglalás online, reggeli" }), null, now))?.kind !== "own_domain") {
   fails.push("a honlap domainjén álló cím a szállásról szóló honlap mellett nem igazolt");
 }
 //   · the address's own domain read as the site: names the lodging AND the town → own_domain;
@@ -665,7 +671,9 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   if (namedMailboxEvidence({ ...z, email: "zardaapartman@gmail.com" } as EvidenceLead, at)) fails.push("(a) az utcanév egymagában igazol (zardaapartman@)");
   if (!contradictionHold(z.email, z, { email: z.email, kind: "named_mailbox" })) fails.push("(a/b) a kapu átengedi a régi névegyezéses zardadental@-ot");
   if (!contradictionHold(z.email, z, { email: z.email, kind: "named_web" })) fails.push("(b) a más tevékenységű cím névegyezéses webes találattal átmegy");
-  if (contradictionHold(z.email, z, { email: z.email, kind: "portal" })) fails.push("(b) a portál-lapon álló más tevékenységű cím is tartva");
+  // A portal listing a trade's address is the trade's ad (coordinator 2026-12-05: improbau.projekt@ for „Retron Villa”).
+  if (!contradictionHold(z.email, z, { email: z.email, kind: "portal" })) fails.push("(b) a portál-lapon álló más tevékenységű cím átmegy");
+  if (contradictionHold(z.email, z, { email: z.email, kind: "own_site" })) fails.push("(b) a saját oldalon álló más tevékenységű cím is tartva");
   if (!contradictionHold("zardaapartman@gmail.com", z, { email: "zardaapartman@gmail.com", kind: "named_mailbox" })) fails.push("(a) a kapu átengedi az utcanévvel egyező régi bizonyítékot");
   const kv = { name: "Kaposvári Vendégház", city: "Kaposvár", country: "HU", lat: null, lng: null, email: "kaposvari@gmail.com", website: null } as unknown as EvidenceLead;
   if (namedMailboxEvidence(kv, at)) fails.push("(a) a település mellékneve egymagában igazol (kaposvari@)");
@@ -765,6 +773,65 @@ if (!/contactEvidenceTried'->>'rule'/.test(runner) || !/rule: NAMED_MAILBOX_RULE
 if (namedMailboxEvidence({ name: "Pimpó Vendégház", email: "pimpovendeghaz@gmail.com", city: "Baj", country: "HU" }, now.toISOString())?.rule !== NAMED_MAILBOX_RULE) fails.push("a névviselő bizonyíték nem viseli a szabály változatát");
 if (!/"citoviso-contact-evidence\.timer": \{ "target": "prod" \}/.test(src("deploy/systemd/targets.json"))) fails.push("az időzítő nincs élesre jelölve (targets.json)");
 if (!/scripts\/contact-evidence-run\.mts/.test(src("deploy/systemd/citoviso-contact-evidence.service"))) fails.push("az egység nem a futtatót indítja");
+
+// 4q. The queued rows (coordinator 2026-12-05, the queue 112 → 178 with wrong recipients): the address's own defects,
+//     another place's domain, a trade on a portal — and the gate at the moment of sending / on every way onto the queue.
+{
+  // 7) a link's residue: cleaned, then strictly valid; as stored, never valid, never proven, never mailed.
+  if (cleanEmailAddress("czanekne@freemail.hu%20n") !== "czanekne@freemail.hu") fails.push("a cím végi URL-szemét nem tisztul le");
+  for (const [a, b] of [["hello@csendeskert.hu\u200b", "hello@csendeskert.hu"], ["kismokusapartman@gmail.com\\", "kismokusapartman@gmail.com"], ["revfulopitabor@gmail.comlinks", "revfulopitabor@gmail.com"], ["%20info@adamvendeghaz.hu%20", "info@adamvendeghaz.hu"], ["in%66%6f@nyerges%68%6ftel%2ehu", "info@nyergeshotel.hu"]] as const) if (cleanEmailAddress(a) !== b) fails.push(`a cím nem tisztul: ${a} → ${cleanEmailAddress(a)}`);
+  if (validEmailSyntax("czanekne@freemail.hu%20n") || !validEmailSyntax("czanekne@freemail.hu") || validEmailSyntax("a..b@x.hu") || validEmailSyntax("a@b@x.hu") || validEmailSyntax("a b@x.hu")) fails.push("a szigorú e-mail-formátum hibás");
+  const cz = { name: "Czanek Apartman", email: "czanekne@freemail.hu%20n", city: "Komárom", country: "HU", website: "https://www.komaromiapartman.fw.hu/" } as EvidenceLead;
+  if (await findContactEvidence(cz, pages({ [cz.website!]: "Czanek Apartman Komárom czanekne@freemail.hu%20n" }), null, now)) fails.push("a hibás formátumú cím igazolt");
+  if (!contradictionHold(cz.email, cz, { email: cz.email, kind: "own_site" })) fails.push("a kapu átengedi a hibás formátumú címet");
+  // 2) a misspelt provider: gmail.hu, gmial.com, gmail.co, hotmial.com, freemail.com — never gmail.com, citromail.hu, hotmail.de.
+  for (const e of ["a@gmail.hu", "a@gmial.com", "a@gmail.co", "a@hotmial.com", "a@freemail.com", "a@gmaill.com"]) if (!lookalikeProviderDomain(e)) fails.push(`elgépelt szolgáltató nem felismert: ${e}`);
+  for (const e of ["a@gmail.com", "a@citromail.hu", "a@hotmail.de", "a@freemail.hu", "a@gmx.net", "a@t-online.hu", "a@outlook.hu", "a@mail.com", "a@email.com", "a@mail.ohb.hu", "a@freemail.sulinet.hu"]) if (lookalikeProviderDomain(e)) fails.push(`valódi szolgáltató elgépeltnek látva: ${e}`);
+  const sw = { name: "Sweet Home Apartman", email: "shomeapartman@gmail.hu", city: "Szilvásvárad", country: "HU", website: "https://shomeapartman.hu/" } as EvidenceLead;
+  if (await findContactEvidence(sw, pages({ [sw.website!]: "Sweet Home Apartman Szilvásvárad shomeapartman@gmail.hu" }), null, now)) fails.push("az elgépelt szolgáltató-domain címe a saját oldalon igazolt");
+  if (!contradictionHold(sw.email, sw, { email: sw.email, kind: "own_site" })) fails.push("a kapu átengedi az elgépelt szolgáltató-domain címét");
+  // 5) a collective lodging domain: hostels.hu, szallas.hu; a lodging's own (kalinahostel.hu, apartmanok-balaton.hu) not.
+  if (!collectiveLodgingDomain("info@hostels.hu") || !collectiveLodgingDomain("info@szallas.hu")) fails.push("a gyűjtő-domain nem felismert");
+  if (collectiveLodgingDomain("info@kalinahostel.hu") || collectiveLodgingDomain("info@apartmanok-balaton.hu") || collectiveLodgingDomain("info@tanya360.hu") || collectiveLodgingDomain("x@gmail.com")) fails.push("saját domain gyűjtőnek látva");
+  // 3) a trade on a portal: improbau.projekt@ (projekt, bau) — the lodging's own source only.
+  const rv = { name: "Retron Villa", email: "improbau.projekt@gmail.com", city: "Miskolc", address: "Balogh Ádám u. 18", country: "HU", website: null } as EvidenceLead;
+  if (tradeMailboxWord(rv.email, rv) !== "projekt") fails.push("a „projekt” szakmaszó nem felismert");
+  if (!contradictionHold(rv.email, rv, { email: rv.email, kind: "portal", contraRule: CONTRA_RULE, addrRule: ADDRESS_RULE })) fails.push("a portál-lapos szakmaszavas cím átmegy");
+  const rvu = "https://munkasszallok.example/miskolc-12-szoba";
+  if (await findContactEvidence({ ...rv, contactEvidence: { email: rv.email, kind: "portal", url: rvu, at: "2026-12-05T00:00:00Z" } } as EvidenceLead, pages({ [rvu]: "Retron Villa — munkásszálló, szobák, Miskolc, Balogh Ádám u. 18. Email: improbau.projekt@gmail.com" }), null, now)) fails.push("a portál igazolja a szakmaszavas címet");
+  // 6) the address's own domain is another place's now: no portal page proves it, the runner is told.
+  const bo = { name: "Borostyán Vendégház", email: "info@borostyan-panzio.hu", city: "Répáshuta", address: "Bánya-hegy", country: "HU", website: null } as EvidenceLead;
+  const bp = "https://www.iranymagyarorszag.example/borostyan_panzio/";
+  const away: string[] = [];
+  const boRes = await findContactEvidence({ ...bo, contactEvidence: { email: bo.email, kind: "named_web", url: bp, at: "2026-12-05T00:00:00Z" } } as EvidenceLead, pages({
+    "https://borostyan-panzio.hu/": "<h1>Borostyán Szálláshely Debrecen</h1> Szobatípusaink, árak, foglalás. Kapcsolat: info@borostyan-szallashely.hu",
+    [bp]: "Répáshuta szállás — Borostyán Panzió, Cím: 3559 Répáshuta, Bánya-hegy 1, Email: info@borostyan-panzio.hu",
+  }), null, now, { onDomainElsewhere: (u, t) => away.push(`${u} ${t}`) });
+  if (boRes) fails.push(`a máshová költözött domain címét a portál igazolja: ${JSON.stringify(boRes)}`);
+  if (!away.length || !/Debrecen/.test(away[0]!)) fails.push("a domain máshol-léte nem jelentődik a futtatónak");
+  if (otherSettlementNamed("Borostyán Szálláshely Répáshuta", { city: "Répáshuta", country: "HU" })) fails.push("a lead települése más településnek számít");
+  if (otherSettlementNamed(`Villa Pavlinka — Familienurlaub in Kroatien. ${"Text ".repeat(80)} Ihre Familie Klanac & das gesamte Team`, { city: "Posedarje", country: "HR" })) fails.push("egy családnév (Klanac) a lap végén településnek számít");
+  if (otherSettlementNamed(`Borostyán Vendégház — szobák. ${"szöveg ".repeat(80)} Cím: 4032 Debrecen, Fő u. 1.`, { city: "Répáshuta", country: "HU" }) !== "Debrecen") fails.push("az irányítószám utáni település nem számít");
+  // 1) Central Studio: the gate holds the stored rule-1 evidence (ADDRESS_RULE).
+  const cs = { name: "Central Studio Apartment", city: "Székesfehérvár", country: "HU", email: "recepcio@centralvendeghaz.hu", triedEmail: null };
+  if (!contactSendHold({ ...cs, evidence: { email: cs.email, kind: "own_domain" } })) fails.push("a kiküldési kapu átengedi a Central Studio régi bizonyítékát");
+  // The send gate: never looked at = not mailed; a proven, current one goes; a portal page judged by an older rule waits.
+  const ok = { name: "Nótafa Vendégház", city: "Eger", country: "HU", email: "notafa@gmail.com", triedEmail: null };
+  if (!contactSendHold({ ...ok, evidence: null })) fails.push("a kiküldési kapu átengedi a még nem nézett címet");
+  if (contactSendHold({ ...ok, evidence: { email: ok.email, kind: "portal", contraRule: CONTRA_RULE, addrRule: ADDRESS_RULE } })) fails.push("a kiküldési kapu tartja az igazolt, mai szabályú címet");
+  if (!contactSendHold({ ...ok, evidence: { email: ok.email, kind: "portal", addrRule: 1 } })) fails.push("a kiküldési kapu átengedi a régebbi címszabályú portál-bizonyítékot");
+  if (contactHoldDecision({ status: "held", note: `${CONTACT_HOLD_PREFIX}x ⟨előtte⟩ tulaj jóváhagyta`, ...ok, evidence: { email: ok.email, kind: "portal", addrRule: 1 } })) fails.push("a régebbi szabályú bizonyíték kiengedi a tartott sort");
+  // Wiring: the send and every way onto the queue go through the gate.
+  const ad = src("src/outreach/autoDispatch.ts");
+  if (!/const gate = await contactSendHoldOf\(/.test(ad)) fails.push("a kiküldés nem hívja élőben a kontakt-kaput");
+  const fillers = (ad.match(/gatedQueueSet\(r\.lead_id|gatedQueueSet\(leadId/g) ?? []).length;
+  if (fillers < 4) fails.push(`a sorba töltő utak nem mind a kapun át mennek (${fillers})`);
+  if (!/gatedQueueSet\(leadId, `\$\{APPROVED_NOTE\}/.test(src("src/console/approvalQueue.ts"))) fails.push("a tulaj Mehet-je nem a kapun át teszi sorba a leadet");
+  if (/status: "queued"[^\n]*SHARED_PHONE_REQUEUE_NOTE|status: "queued", attempts: 0, note: OWNER_YES_REQUEUE_NOTE/.test(ad)) fails.push("kapu nélküli sorba töltés maradt");
+  const rn = src("scripts/contact-evidence-run.mts");
+  if (!/mailboxDefect\(lead\.email\)/.test(rn) || !/onDomainElsewhere/.test(rn) || !/cleanEmailAddress\(r\.email\)/.test(rn)) fails.push("a futtató nem ad vissza hibás / máshol lévő címet, vagy nem normalizál");
+  void mailboxDefect;
+}
 
 if (fails.length) {
   console.error(`[contact-evidence-check] PIROS (${fails.length}):\n  · ${fails.join("\n  · ")}`);

@@ -27,6 +27,7 @@
 // THAT address (a changed e-mail needs new evidence); raw.contactEvidenceTried = { email, at } —
 // when the runner last looked without success (it retries after RETRY_HOURS).
 import { foldWord, lexList, allCountryLexicons } from "../countryLexicon.js";
+import { TYPO_DOMAINS } from "../email/typoDomain.js";
 import { FREEMAIL, freemailRe } from "./contactLedger.js";
 import { isPlaceholderMailbox } from "./enrichWebSearch.js";
 import { foreignMailboxReason, isReservedTestMailbox } from "./foreignMailbox.js";
@@ -96,6 +97,120 @@ export function publicDomainOf(email: string | null | undefined): string | null 
   const e = normEmail(email);
   const i = e.lastIndexOf("@");
   return i > 0 ? publicBodyDomainOf(e.slice(i + 1)) : null;
+}
+
+/**
+ * An address as a page or a link wrote it, cleaned (coordinator 2026-12-05: „czanekne@freemail.hu%20n” on the
+ * Czanek Apartman): URL-decoded, „mailto:” and a query dropped, cut at the first space, comma, semicolon or bracket,
+ * trailing punctuation off. Not lower-cased. The cleaned address still has to pass validEmailSyntax.
+ */
+export function cleanEmailAddress(raw: string | null | undefined): string {
+  let t = (raw ?? "").trim();
+  try {
+    t = decodeURIComponent(t.replace(/%(?![0-9a-f]{2})/gi, "%25"));
+  } catch {
+    /* keep it as written */
+  }
+  t = t.replace(/[\u200b-\u200d\u2060\ufeff]/g, "").replace(/^mailto:/i, "").split("?")[0]!.trim();
+  t = t.split(/[\s,;<>()[\]"'|\\&]/)[0] ?? "";
+  t = t.replace(/[.\-_]+$/, "");
+  // Letters glued onto a big provider's domain („…@gmail.coma”, „…@gmail.comlinks”): the provider's domain.
+  const at = t.lastIndexOf("@");
+  if (at > 0) {
+    const d = t.slice(at + 1).toLowerCase();
+    for (const [p, tlds] of Object.entries(PROVIDERS)) {
+      for (const tld of tlds ?? []) if (d.startsWith(`${p}.${tld}`) && /^[a-z]+$/.test(d.slice(p.length + tld.length + 1))) return `${t.slice(0, at)}@${p}.${tld}`;
+    }
+  }
+  return t;
+}
+
+/**
+ * Strict address syntax: a local part of letters, digits and . _ + - (no leading, trailing or double dot), one @, a
+ * domain of hostname labels and a letter TLD. A „%”, a space, a second @ — no.
+ */
+export function validEmailSyntax(email: string | null | undefined): boolean {
+  const e = (email ?? "").trim();
+  const m = /^([A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*)@((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24})$/.exec(e);
+  return !!m && m[1]!.length <= 64 && e.length <= 254;
+}
+
+/** The big providers' mailbox domains: the label and its only real TLDs (null = many). */
+const PROVIDERS: Readonly<Record<string, readonly string[] | null>> = {
+  gmail: ["com"],
+  googlemail: ["com"],
+  hotmail: null,
+  outlook: null,
+  yahoo: null,
+  freemail: ["hu"],
+  citromail: ["hu"],
+  icloud: ["com"],
+};
+/** Real mail providers one letter off a big one's name (email.com vs gmail): never a look-alike. */
+const REAL_MAIL_LABELS: ReadonlySet<string> = new Set(["email", "mail", "ymail", "gmx", "aol", "live", "msn", "proton", "protonmail", "yandex", "zoho", "inbox", "hotmail", "outlook", "freemail", "citromail", "icloud", "gmail", "googlemail", "yahoo"]);
+
+/** Is a one-letter edit (or a swap of two neighbours) apart? */
+function oneEditApart(a: string, b: string): boolean {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  if (a.length === b.length) {
+    const d = [...a].map((c, i) => (c !== b[i] ? i : -1)).filter((i) => i >= 0);
+    return d.length === 1 || (d.length === 2 && d[1] === d[0]! + 1 && a[d[0]!] === b[d[1]!] && a[d[1]!] === b[d[0]!]);
+  }
+  const [s, l] = a.length < b.length ? [a, b] : [b, a];
+  for (let i = 0; i < l.length; i++) if (l.slice(0, i) + l.slice(i + 1) === s) return true;
+  return false;
+}
+/**
+ * A misspelt big provider's domain (coordinator 2026-12-05: shomeapartman@gmail.hu on „Sweet Home Apartman”): the
+ * listed typos (typoDomain.ts), a provider's name with a TLD it does not have (gmail.hu, gmail.co, freemail.com) or
+ * one letter off a provider's name (gmial.com, hotmial.com, freemial.hu). Such an address is no proof of anything —
+ * the chain looks for the right one. The domain, or null.
+ */
+export function lookalikeProviderDomain(email: string | null | undefined): string | null {
+  const e = normEmail(email);
+  const at = e.lastIndexOf("@");
+  if (at <= 0) return null;
+  const domain = e.slice(at + 1);
+  if (TYPO_DOMAINS[domain]) return domain;
+  // Only a bare „name.tld” is a provider's look-alike: mail.ohb.hu, freemail.sulinet.hu are an ISP's / a school's.
+  const labels = domain.split(".");
+  if (labels.length !== 2) return null;
+  const [label, tld] = labels as [string, string];
+  for (const [p, tlds] of Object.entries(PROVIDERS)) {
+    if (label === p) return tlds && !tlds.includes(tld) ? domain : null;
+  }
+  // One letter changed, swapped or added (gmial, gmaill, hotmial); a letter dropped only when listed (mail.com is real).
+  if (REAL_MAIL_LABELS.has(label)) return null;
+  for (const p of Object.keys(PROVIDERS)) if (p.length >= 5 && label.length >= p.length && oneEditApart(label, p)) return domain;
+  return null;
+}
+
+/** Words for „lodging” itself, never one lodging's name. */
+const COLLECTIVE_STAY_WORDS: ReadonlySet<string> = new Set(["szallas", "szallashely", "szallasok", "smjestaj", "accommodation", "unterkunft", "nocenje"]);
+
+/**
+ * A collective domain of lodging words only (coordinator 2026-12-05: info@hostels.hu on „Hostel Bánki”): hostels,
+ * szallasok, apartmanok, hotels, panziok … — a portal's or a list's, never one lodging's own. The domain, or null.
+ */
+export function collectiveLodgingDomain(email: string | null | undefined): string | null {
+  const e = normEmail(email);
+  const at = e.lastIndexOf("@");
+  if (at <= 0) return null;
+  const domain = e.slice(at + 1);
+  if (FREEMAIL.test(`@${domain}`)) return null;
+  // The registrable label (udulo.mta.hu → mta; cottage.co.hu → cottage).
+  const ls = domain.split(".");
+  const label = (ls.length >= 3 && /^(co|com|org|net|ac|gov|edu)$/.test(ls[ls.length - 2]!) ? ls[ls.length - 3] : ls[ls.length - 2]) ?? "";
+  // A number makes the name its own (tanya360.hu is „Tanya 360°”'s).
+  if (/[0-9]/.test(label)) return null;
+  const parts = label.split(/[^a-z]+/).filter(Boolean);
+  if (!parts.length) return null;
+  const types = nameTypeWordSet();
+  const plural = (w: string): boolean => !types.has(w) && [/s$/, /ok$/, /ek$/, /ak$/, /k$/].some((re) => re.test(w) && types.has(w.replace(re, "")));
+  // Lodging words only, and a PLURAL among them (hostels, hotelek, apartments) or a bare word for „lodging” itself
+  // (szallas, smjestaj): a singular type word is many a lodging's own name (villa-porta.de, centrum-panzio.hu, deluxe-apartman.hu).
+  if (!parts.every((w) => types.has(w) || plural(w) || COLLECTIVE_STAY_WORDS.has(w))) return null;
+  return parts.some((w) => plural(w) || COLLECTIVE_STAY_WORDS.has(w)) ? domain : null;
 }
 
 /**
@@ -458,8 +573,10 @@ export interface PostalAddress {
  * portal / named_web evidence stamped with an older one again (it re-reads the stored page). Rule 2: the address's own
  * domain read as the lodging's site (own_domain off the lead's website) obeys it too, and a single everyday name
  * there needs the lead's own street (recepcio@centralvendeghaz.hu on „Central Studio Apartment”).
+ * Rule 3: the address's own domain naming another settlement and not the lead's town (otherSettlementNamed) is another
+ * place's — a portal / named_web evidence on such a domain is judged again (borostyan-panzio.hu → Debrecen).
  */
-export const ADDRESS_RULE = 2;
+export const ADDRESS_RULE = 3;
 
 let streetReCache: { hu: RegExp; other: RegExp } | null = null;
 function streetRes(): { hu: RegExp; other: RegExp } {
@@ -903,7 +1020,7 @@ export function namedDomainOf(
 }
 
 /** Another trade's words, every language's (the lexicons' `tradeMailboxWords` add their own). */
-const EN_TRADE_WORDS = ["dental", "dent", "clinic", "auto", "autoservice", "garage", "service", "law", "lawyer", "legal", "insurance", "realestate", "realty", "plumber", "electric", "pharma", "pharmacy", "beauty", "fitness", "consulting", "building", "construction", "invest", "holding", "property", "management", "ltd", "llc", "gmbh"];
+const EN_TRADE_WORDS = ["dental", "dent", "clinic", "auto", "autoservice", "garage", "service", "law", "lawyer", "legal", "insurance", "realestate", "realty", "plumber", "electric", "pharma", "pharmacy", "beauty", "fitness", "consulting", "building", "construction", "project", "invest", "holding", "property", "management", "ltd", "llc", "gmbh"];
 
 /** Company forms (every language's): the lodging's own company may carry them (tradeMailboxWord's exception). */
 const COMPANY_FORMS: ReadonlySet<string> = new Set(["bt", "kft", "zrt", "nyrt", "doo", "obrt", "ltd", "llc", "gmbh"]);
@@ -953,6 +1070,8 @@ export function tradeMailboxWord(email: string | null | undefined, lead: { reado
 
 /** Evidence kinds that tie an address to THIS lead by a source, not by a name match. */
 const SOURCE_TIED_KINDS: ReadonlySet<string> = new Set(["own_site", "own_domain", "portal", "maps"]);
+/** …and for another trade's address (tradeMailboxWord): the lodging's OWN source only, a portal listing is not. */
+const TRADE_TIED_KINDS: ReadonlySet<string> = new Set(["own_site", "own_domain", "maps"]);
 
 /**
  * The send / page / release gates' hold for a contradicting free mailbox (contradictingMailbox): the address
@@ -972,6 +1091,10 @@ export function contradictionHold(
   if (placeholderMailbox(email)) {
     return `a(z) ${normEmail(email)} egy sablon-helyőrző cím (a honlap mintájában maradt), nem a szállás kontaktja — másik címet keresünk`;
   }
+  // The address itself is not well-formed, misspells a big provider, or sits on a collective lodging domain
+  // (coordinator 2026-12-05): never proven, never mailed — the chain looks for the right one.
+  const bad = mailboxDefect(email);
+  if (bad) return `a(z) ${(email ?? "").trim()} ${bad} — másik címet keresünk`;
   const pub = publicDomainOf(email);
   if (pub) {
     // Every kind judged by the current rule (CONTRA_RULE): an older named_web / own_domain / town-page evidence is not believed.
@@ -985,8 +1108,8 @@ export function contradictionHold(
   }
   // (b) another trade's address (tradeMailboxWord): only a source tying it to THIS lodging.
   const trade = tradeMailboxWord(email, lead);
-  if (trade && !(evidence && normEmail(evidence.email) === normEmail(email) && SOURCE_TIED_KINDS.has(evidence.kind ?? ""))) {
-    return `a(z) ${normEmail(email)} egy más tevékenységű cím („${trade}”): csak a szállás saját oldala, portál-lapja vagy térképes adatlapja igazolhatja — másik címet keresünk`;
+  if (trade && !(evidence && normEmail(evidence.email) === normEmail(email) && TRADE_TIED_KINDS.has(evidence.kind ?? ""))) {
+    return `a(z) ${normEmail(email)} egy más tevékenységű cím („${trade}”): csak a szállás saját oldala vagy térképes adatlapja igazolhatja — másik címet keresünk`;
   }
   // (a) a name-match evidence whose match was only a street's / the town's word (placeNameWords): no longer believed —
   // the runner judges it again (NAMED_MAILBOX_RULE 5, 6: the lexicons' trade words grew); until then the gate holds it.
@@ -1024,6 +1147,20 @@ export function contradictionHold(
   const current = !["portal", "own_domain"].includes(evidence?.kind ?? "") || Number(evidence?.contraRule ?? 1) >= CONTRA_SINCE;
   if (evidence && normEmail(evidence.email) === normEmail(email) && SOURCE_TIED_KINDS.has(evidence.kind ?? "") && current) return null;
   return `a(z) ${normEmail(email)} egy másik szállás nevét viseli („${foreign}”), és semmilyen forrás nem köti ehhez a szálláshoz — másik címet keresünk`;
+}
+
+/**
+ * What is wrong with the address itself, whatever page shows it (Hungarian, after the address), or null: not
+ * well-formed (validEmailSyntax — „…@freemail.hu%20n”), a misspelt big provider (lookalikeProviderDomain — gmail.hu),
+ * a collective lodging domain (collectiveLodgingDomain — hostels.hu). Pure.
+ */
+export function mailboxDefect(email: string | null | undefined): string | null {
+  if (!validEmailSyntax(email)) return "hibás formátumú cím (nem érvényes e-mail-cím)";
+  const look = lookalikeProviderDomain(email);
+  if (look) return `elgépelt szolgáltató-domainen van (${look}), ilyen postafiók nincs`;
+  const coll = collectiveLodgingDomain(email);
+  if (coll) return `egy gyűjtő-domainen van (${coll}: csak szállás-szavakból áll), portál vagy lista címe, nem a szállásé`;
+  return null;
 }
 
 /** A fetched page with this little text is a script shell or a frame set: it vouches for nothing either way. */
@@ -1273,7 +1410,10 @@ export async function findContactEvidence(
 ): Promise<ContactEvidence | null> {
   // A template address is never evidence (placeholderMailbox), even off the own site.
   if (placeholderMailbox(lead.email)) return null;
-  const ev = await findEvidence(lead, fetchPage, search, now, opts);
+  const found = await findEvidence(lead, fetchPage, search, now, opts);
+  // Another trade's address only on the lodging's OWN source (TRADE_TIED_KINDS): a portal listing it is the trade's
+  // ad for the lodging (coordinator 2026-12-05: improbau.projekt@ on the workers' hostel portal for „Retron Villa”).
+  const ev = found && !TRADE_TIED_KINDS.has(found.kind) && tradeMailboxWord(found.email, lead) ? null : found;
   // A contradicting address's evidence carries the rule it was judged by (the gates believe only the current one).
   // So does a public-body domain's (publicDomainOf).
   // So does an address on a domain named after the lodging (namedDomainOf, CONTRA_RULE 4).
@@ -1291,6 +1431,36 @@ export interface FindOptions {
    * the runner hands such a lead back to the supply at once (coordinator 2026-12-05) — never rewrites the lead's address.
    */
   readonly onAddressConflict?: (url: string) => void;
+  /**
+   * The address's own domain is another place's now: its home (redirects followed) names another settlement and not
+   * the lead's town (coordinator 2026-12-05: borostyan-panzio.hu → Borostyán Szálláshely, Debrecen, for the Répáshuta
+   * „Borostyán Vendégház” a portal still listed). No third party's page proves it; the runner hands the lead back.
+   */
+  readonly onDomainElsewhere?: (url: string, town: string) => void;
+}
+
+/**
+ * A settlement (5+ letters, the lead's country's gazetteer) a page names AS ITS PLACE other than the lead's town, or
+ * null: in its head (the first 300 characters — title, heading) or after a postal code („4032 Debrecen”). A word
+ * elsewhere is no place: „Ihre Familie Klanac” on villa-pavlinka.com is a family's name (blind sample 2026-12-05).
+ */
+export function otherSettlementNamed(text: string, lead: { readonly city?: string | null; readonly country?: string | null }): string | null {
+  const mine = lead.city ? placeKey(lead.city) : "";
+  const t = foldWord(text ?? "");
+  for (const m of t.matchAll(/[a-z]+(?:[ -][a-z]+)?/g)) {
+    const at = m.index ?? 0;
+    const placed = at < 300 || /\b\d{4,5}[ ,]*$/.test(t.slice(Math.max(0, at - 10), at));
+    if (!placed) continue;
+    const ws = m[0].split(/[ -]/);
+    for (const k of [ws[0]!, ws.length > 1 ? m[0] : ""]) {
+      if (k.replace(/[ -]/g, "").length < 5) continue;
+      const key = placeKey(k);
+      if (key === mine || mine.includes(key)) continue;
+      const hit = settlementByKey(lead.country ?? "hu", key);
+      if (hit) return hit.name;
+    }
+  }
+  return null;
 }
 
 async function findEvidence(
@@ -1300,6 +1470,8 @@ async function findEvidence(
   now: Date,
   opts: FindOptions,
 ): Promise<ContactEvidence | null> {
+  // A defective address (mailboxDefect) is never proven, whatever page shows it.
+  if (mailboxDefect(lead.email)) return null;
   const stored = storedEvidence(lead, now);
   if (stored) return stored;
   const e = normEmail(lead.email);
@@ -1396,6 +1568,13 @@ async function findEvidence(
         const page = await fetchPage(url);
         if (!page) continue;
         const text = pageText(page);
+        // The domain's own home names another settlement and not the lead's town: another place's address now —
+        // no portal or web page proves it (opts.onDomainElsewhere).
+        const other = text.trim().length >= THIN_PAGE_CHARS && !namesTheTown(text, lead.city) ? otherSettlementNamed(text, lead) : null;
+        if (other) {
+          opts.onDomainElsewhere?.(url, other);
+          return null;
+        }
         // The name without a portal's room-type suffix („HorizOND Vendégház - Four-Bedroom House”: „four” is on no
         // lodging's own page — prod 2026-12-04 blind sample, horizond.hu, juharwellness.hu).
         const bare = lead.name.split(/\s+[-–—|]\s+/)[0] || lead.name;

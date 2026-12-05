@@ -376,3 +376,20 @@ Példák:
 - **Írásmód:** utcanév végi -y = -i („Lónyay” = „Lónyai”), különben hamis címeltérés.
 - **Tárolt pass-ok:** a futtató a 2-nél régebbi szabályú, a lead honlapján kívül olvasott own_domain bizonyítékot újraolvassa. Elutasító oldalnál a régi marad. A lead saját honlapján olvasottat olvasás nélkül átbélyegzi. Addig a kapuk (contradictionHold) az egyszavas hétköznapi nevű own_domain bizonyítékot tartják.
 - **Mérés (178 élesben tárolt own_domain, dev gépről olvasva, írás nélkül):** 41 olvasott a cím saját domainjén: 37 újra igazolt (a Central Lodge is), 2 címeltérés miatt visszamegy (turr@turr.hu egy bajai iskoláé, bodnar@hegyaljabor.hu egy pincészeté más utcában), 2 visszavéve (a Central Studio, és egy már kiküldött). Élesen, csak olvasva: a lap 210 → 209 (csak a Central Studio), a sor 112-ből 1 átmeneti tartás a következő futásig (Napfény Camping, átbélyegzés).
+
+### Kiegészítés — 2026-12-05 dél: a kiküldési sor is a kapu alá tartozik (ADDRESS_RULE 3)
+
+- **Eset (koordinátor):** a sor 10:35 és 11:35 között 112-ről 178-ra nőtt, és a tulaj Mehet-jei között rossz címzettek is voltak. A kiküldés élőben csak az ellentmondó-cím szabályt hívta (sharedContactBlocks → contradictionHold); azt nem nézte, hogy a cím igazolt-e. A sorba visszatöltő utak (közös telefon, fotószabály, őr-lelet, kézi újrasorolás, a tulaj Mehet-je) egyáltalán nem kérdezték a kontakt-kaput.
+- **Kapu a kiküldés pillanatában (contactSendHold):** a mai szabályok (contactHoldReason). Ezen felül a cím IGAZOLT legyen, és a portál/web/saját-domain bizonyíték a mai címszabállyal készüljön. Ami bukik, KONTAKT-TARTÁS lesz (a meglévő út, a Mehet megmarad), és a futtató igazolt címmel visszateszi. **Minden sorba töltő út** ugyanezen megy át (gatedQueueSet): a tulaj Mehet-je, a kézi újrasorolás, a közös telefonos, a fotószabály és az őr-lelet miatti visszatöltés.
+- **A cím saját hibái (mailboxDefect, soha nem igazolt, soha nem megy ki, a futtató azonnal visszaadja):**
+  - nem érvényes formátum (szigorú szintaxis);
+  - elgépelt nagy szolgáltató: a listás elírások, egy betűnyi eltérés vagy rossz TLD (gmail.hu, gmail.co, gmial.com, freemail.com);
+  - csak szállás-szavakból álló gyűjtő-domain, többes számmal vagy a „szállás” szóval (hostels.hu, hotelek.hu, szallodak.hu, smjestaj.com.hr).
+  - A link-maradékos cím („…@freemail.hu%20n”, „%20info@…”, záró `\`, láthatatlan szóköz, „gmail.coma”) gépi úton tisztul (cleanEmailAddress), ha a tisztított cím hibátlan.
+- **Szakmaszó:** + projekt, bau, bauunternehmen, project. Szakmaszavas címet csak a szállás SAJÁT forrása igazol (saját oldal, saját domain, térképes adatlap), a portál-hirdetés nem (improbau.projekt@ a munkásszálló-portálon a Retron Villánál).
+- **A cím domainje máshol (ADDRESS_RULE 3):** ha a cím saját domainjének kezdőlapja (átirányítás után) más települést nevez meg helyeként (a lap elején vagy irányítószám után), a lead települését pedig nem, akkor harmadik fél oldala nem igazolja, és a lead azonnal visszamegy. Példa: a borostyan-panzio.hu ma a debreceni Borostyán Szálláshelyé, a répáshutai portál-adat elavult. A régi portál/web bizonyítékot a futtató újraolvassa, ha a domain a szállás nevét viseli; a többit olvasás nélkül átbélyegzi.
+- **A Két Gólya (mercato@euromail.hu):** nem a szabály hibája. Az 1hungary.com lapja a címet a Két Gólya Fogadónál, a lead címén (Kalocsa, Móra F. u. 12.) mutatja.
+- **Vak mérés:**
+  - 20 779 éles lead címén 103 hibás formátumú, 51 elgépelt szolgáltatós és 9 gyűjtő-domaines cím; a hamis találatokat az első kör után szabályként javítottam (mail.com, mail.ohb.hu, villa-porta.de, tanya360.hu, „Familie Klanac”).
+  - A cím saját domainjén olvasott 41 bizonyítékon és a sor 10 újraítélendő során a máshol-szabálynak 1 találata van, a Borostyán.
+  - Élesen, csak olvasva: a sor 176 sorából 46-ot tart azonnal. Ebből 4 végleges (gyűjtő-domain, szakmaszó, elírt domain, hibás formátum); 42 csak az első futtató-körig áll (régebbi szabályú bizonyíték). A régi szabályú bizonyítékokból 33 olvasás nélkül átbélyegződik, 10 újraolvasásra kerül, és ebből 1 (a Borostyán) megy vissza.

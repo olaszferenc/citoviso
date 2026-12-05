@@ -39,6 +39,7 @@ import { ownCopySuspect } from "./ownCopyViews.js";
 import { typoVerdict } from "../email/typoDomain.js";
 import { contactedLeads, emailHoldsFor, phoneHoldsFor, sharedContactBlocks, twinAlreadyContacted } from "./sharedContactGate.js";
 import { contactUnproven, contradictionHold } from "../scraper/contactEvidence.js";
+import { contactHoldNote, contactSendHold, type ContactHoldRow } from "./contactHold.js";
 import { isReservedTestMailbox } from "../scraper/foreignMailbox.js";
 import { lodgingMatchHold } from "../scraper/lodgingMatch.js";
 import { isAllowlistedTestNumber } from "./sendOutreachSms.js";
@@ -200,9 +201,10 @@ export async function enqueueDispatch(input: {
 
 /** Put a held / cancelled / skipped row back to the queue (a human decided). */
 export async function requeueDispatch(leadId: string, by: string): Promise<boolean> {
+  const set = await gatedQueueSet(leadId, `újra sorba: ${by}`);
   const r = await db
     .updateTable("outreach_dispatch")
-    .set({ status: "queued", note: `újra sorba: ${by}` })
+    .set({ status: set.status, note: set.note })
     .where("lead_id", "=", leadId)
     .where("status", "in", ["held", "cancelled", "skipped"])
     .executeTakeFirst();
@@ -666,7 +668,7 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
       ? { status: "skipped", note: "nem küldjük: a lead már válaszolt vagy leiratkozott (tulaj-szabály 2026-10-26)" }
       : !claimed.country
         ? { status: "held", note: "a lead országa nincs az ország-rétegben — nem küldhető (zárva)" }
-        : await dispatchOne(claimed.lead_id, claimed.artifact_id, { resend: Boolean(claimed.note?.startsWith(RESEND_NOTE_PREFIX)) });
+        : await dispatchOne(claimed.lead_id, claimed.artifact_id, { resend: Boolean(claimed.note?.startsWith(RESEND_NOTE_PREFIX)), earlierNote: claimed.note });
   } catch (e) {
     result = { status: "held", note: `hiba: ${(e as Error).message}`.slice(0, 500) };
   }
@@ -696,7 +698,7 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
 async function dispatchOne(
   leadId: string,
   artifactId: string,
-  opts: { resend?: boolean } = {},
+  opts: { resend?: boolean; earlierNote?: string | null } = {},
 ): Promise<{ status: "sent" | "held" | "skipped"; note: string; prospectId?: string }> {
   // A RESEND row (requeueResend) is contacted by definition — its own lost letter is why it is
   // here — so only the twin half of the gate applies; everything downstream runs unchanged.
@@ -766,6 +768,7 @@ async function dispatchOne(
   // letter goes; the repair step stores it, this is the last moment (coordinator 11-30).
   // ADR-0555 (coordinator 12-03): a listed typo domain (gmail.hu …) never gets the letter; its corrected pair only when another
   // source of the lead names it — else the row is held.
+  const typoFrom = rcpt.contactEmail;
   const typo = typoVerdict(rcpt.contactEmail, await knownEmailsOf(leadId));
   if (typo?.kind === "hold") {
     return { status: "held", note: `${TYPO_HOLD_PREFIX} (${typo.domain}): a javított címet (${typo.to}) a lead más forrása nem igazolja — elírt címre nem küldünk` };
@@ -779,6 +782,12 @@ async function dispatchOne(
   if (emailLabelSuspect(rcpt.contactEmail)) {
     return { status: "held", note: `gyanús e-mail-cím: címke a cím elején (${rcpt.contactEmail})` };
   }
+  // THE CONTACT GATE AT THE MOMENT OF SENDING (coordinator 2026-12-05: the queue grew 112 → 178 in an hour with wrong
+  // recipients among the owner's Mehets): today's rules, the address proven (contactSendHold). A row it stops goes the
+  // hold way (KONTAKT-TARTÁS); the evidence runner puts it back once the address is proven. A listed typo corrected
+  // above from another source of the lead (ADR-0555) carries the original's evidence.
+  const gate = await contactSendHoldOf(leadId, rcpt.contactEmail, typoFixed ? { from: typoFrom ?? null } : undefined);
+  if (gate) return { status: "held", note: contactHoldNote(gate, opts.earlierNote ?? null) };
   // A phone that also belongs to ANOTHER lodging means the whole contact set is suspect, not only
   // the mobile pair (owner 2026-11-09, Benó Balatongyörök ↔ BeNo Kőröshegy: the pair was held on
   // the shared number, the e-mail — attached by the same wrong match — still went to the other
@@ -968,7 +977,7 @@ export async function releaseVerdictHolds(): Promise<number> {
   const rows = await db
     .selectFrom("outreach_dispatch as d")
     .innerJoin("mock_artifact as a", "a.id", "d.artifact_id")
-    .select(["d.id as id", "a.inputs as inputs"])
+    .select(["d.id as id", "d.lead_id as lead_id", "a.inputs as inputs"])
     .where("d.status", "=", "held")
     .where("d.note", "=", VERDICT_HOLD_NOTE)
     .execute();
@@ -978,7 +987,7 @@ export async function releaseVerdictHolds(): Promise<number> {
     if (blocking.length > 0 && (hasPendingReview(blocking) || !ackCoversVerdicts(verdictAckOf(r.inputs), blocking))) continue;
     const u = await db
       .updateTable("outreach_dispatch")
-      .set({ status: "queued", note: "újra sorba: az őr-lelet megszűnt (a kiküldés minden kaput újra mér)" })
+      .set(await gatedQueueSet(r.lead_id, "újra sorba: az őr-lelet megszűnt (a kiküldés minden kaput újra mér)"))
       .where("id", "=", r.id)
       .where("status", "=", "held")
       .where("note", "=", VERDICT_HOLD_NOTE)
@@ -986,6 +995,36 @@ export async function releaseVerdictHolds(): Promise<number> {
     n += Number(u.numUpdatedRows ?? 0);
   }
   return n;
+}
+
+/**
+ * The contact gate (contactSendHold) for one lead and the address about to be mailed, read live. `typo.from`: the
+ * misspelt address a listed typo was corrected from — its evidence stands for the corrected one (ADR-0555).
+ */
+export async function contactSendHoldOf(leadId: string, email: string | null | undefined, typo?: { from: string | null }): Promise<string | null> {
+  const l = (
+    await sql<{ name: string; city: string | null; country: string | null; area_country: string | null; ev: ContactHoldRow["evidence"]; tried: string | null }>`
+      select coalesce(l.raw->>'name', l.name) as name, l.raw->>'city' as city, l.raw->>'country' as country,
+             (select sd.country from scrape_run sr join scraper_definition sd on sd.id = sr.scraper_definition_id where sr.id = l.scrape_run_id) as area_country,
+             l.raw->'contactEvidence' as ev, l.raw->'contactEvidenceTried'->>'email' as tried
+        from lead l where l.id = ${leadId}`.execute(db)
+  ).rows[0];
+  if (!l) return "a lead nem található";
+  const from = typo?.from ? typo.from.trim().toLowerCase() : null;
+  const ev = from && l.ev && (l.ev.email ?? "").trim().toLowerCase() === from ? { ...l.ev, email } : l.ev;
+  return contactSendHold({ name: l.name, city: l.city, country: countryOf({ country: l.country }, l.area_country), email: email ?? null, evidence: ev, triedEmail: l.tried });
+}
+
+/**
+ * EVERY WAY ONTO THE SEND QUEUE goes through the contact gate (coordinator 2026-12-05: the Borostyán, held yesterday,
+ * stood in the queue again): the row is queued with `queuedNote` only when contactSendHold lets the lead's address go;
+ * otherwise it is held the contact-hold way with that note kept (the owner's Mehet lives on, the runner queues it once
+ * the address is proven).
+ */
+export async function gatedQueueSet(leadId: string, queuedNote: string): Promise<{ status: "queued" | "held"; note: string }> {
+  const email = (await sql<{ email: string | null }>`select raw->>'email' as email from lead where id = ${leadId}`.execute(db)).rows[0]?.email ?? null;
+  const reason = await contactSendHoldOf(leadId, email);
+  return reason ? { status: "held", note: contactHoldNote(reason, queuedNote) } : { status: "queued", note: queuedNote };
 }
 
 /**
@@ -1145,7 +1184,7 @@ export async function releaseSharedPhoneHolds(): Promise<{ released: number; req
     const set = hold
       ? { note: `e-mail sem ment: ${hold}`, last_attempt_at: new Date() }
       : ownerYes
-        ? { status: "queued" as const, attempts: 0, note: SHARED_PHONE_REQUEUE_NOTE }
+        ? { ...(await gatedQueueSet(r.lead_id, SHARED_PHONE_REQUEUE_NOTE)), attempts: 0 }
         : { note: QA_WAIT_NOTE };
     if (!Object.keys(set).length) continue;
     const u = await db.updateTable("outreach_dispatch").set(set).where("id", "=", r.id).where("status", "=", "held").where("note", "=", r.note).executeTakeFirst();
@@ -1170,7 +1209,7 @@ export const OWNER_YES_REQUEUE_NOTE = "tulaj jóváhagyta (jóváhagyó lap) —
 export async function releaseOwnerApprovedPhotoHolds(): Promise<number> {
   const rows = await db
     .selectFrom("outreach_dispatch")
-    .select(["id", "note", "artifact_id"])
+    .select(["id", "lead_id", "note", "artifact_id"])
     .where("status", "=", "held")
     .where("artifact_id", "is not", null)
     .where((eb) => eb.or(PHOTO_VERSION_HOLD_LIKES.map((l) => eb("note", "like", l))))
@@ -1180,7 +1219,7 @@ export async function releaseOwnerApprovedPhotoHolds(): Promise<number> {
     if ((await ownerApprovalBlock(r.artifact_id!)) !== null) continue;
     const u = await db
       .updateTable("outreach_dispatch")
-      .set({ status: "queued", attempts: 0, note: OWNER_YES_REQUEUE_NOTE })
+      .set({ ...(await gatedQueueSet(r.lead_id, OWNER_YES_REQUEUE_NOTE)), attempts: 0 })
       .where("id", "=", r.id)
       .where("status", "=", "held")
       .where("note", "=", r.note)

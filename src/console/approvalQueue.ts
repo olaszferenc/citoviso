@@ -30,7 +30,7 @@ import {
 
 import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, LEAD_HAS_EMAIL_SQL, mockFileMtime, qaReviewState, recordOwnerApproval } from "../outreach/mockQaReview.js";
 import { planChainPassed, secondPlanOf } from "../outreach/secondPlan.js";
-import { RESEND_NOTE_PREFIX } from "../outreach/autoDispatch.js";
+import { gatedQueueSet, RESEND_NOTE_PREFIX } from "../outreach/autoDispatch.js";
 import { ownViewHref } from "./prospectPath.js";
 import type { FixLetterCounts, FixLetterView } from "../outreach/fixLetter.js";
 import { cachedRenderGate, stockOkFor } from "../outreach/mockRenderGate.js";
@@ -426,9 +426,12 @@ export async function decideApproval(leadId: string, approve: boolean, by: strin
     const alt = await secondPlanOf(leadId, row.artifact_id);
     if (!alt || !(await recordOwnerApproval(alt.id, by))) return false;
   }
+  // The owner's yes goes through the contact gate like every way onto the queue (gatedQueueSet): an address today's rules
+  // stop is held the contact-hold way, the yes kept (coordinator 2026-12-05).
+  const set = approve ? await gatedQueueSet(leadId, `${APPROVED_NOTE} · ${by}`) : { status: "cancelled" as const, note: `${REJECTED_NOTE} · ${by}` };
   const r = await db
     .updateTable("outreach_dispatch")
-    .set({ status: approve ? "queued" : "cancelled", note: `${approve ? APPROVED_NOTE : REJECTED_NOTE} · ${by}` })
+    .set({ status: set.status, note: set.note })
     .where("lead_id", "=", leadId)
     .where("status", "=", "held")
     .where("note", "in", [...CHAIN_WAIT_NOTES])

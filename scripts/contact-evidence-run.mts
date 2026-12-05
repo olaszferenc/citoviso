@@ -45,8 +45,11 @@ import {
   publicDomainOf,
   RETRY_HOURS,
   tradeMailboxWord,
-  singleEverydayName,
   ADDRESS_RULE,
+  cleanEmailAddress,
+  validEmailSyntax,
+  mailboxDefect,
+  domainNamesLodging,
   type ContactEvidence,
   type Searcher,
 } from "../src/scraper/contactEvidence.js";
@@ -98,20 +101,25 @@ const staleContra = (a: string) =>
 // too — in JS only the one read off the lead's website (the address's own domain as the site); one read on the lead's
 // own website is stamped with the rule unread (rule 2 changed nothing there; the gates hold a single everyday name's
 // until then: contradictionHold). Portal / named_web: rule 1 is enough.
-const PAGE_ADDR_SINCE = 1;
+// Rule 3 (borostyan-panzio.hu → Debrecen): a portal / named_web evidence of an address on a domain naming the lodging
+// is judged again (its domain's home is read); any other one judged before it is stamped unread.
+const RESTAMP_KINDS: ReadonlySet<string> = new Set(["own_domain", "portal", "named_web"]);
 const staleAddr = (a: string) =>
-  sql`(((coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind', '') in ('portal', 'named_web')
-          and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'addrRule')::int, 0) < ${PAGE_ADDR_SINCE})
-         or (coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind', '') = 'own_domain'
-          and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'addrRule')::int, 0) < ${ADDRESS_RULE}))
+  sql`(coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind', '') in ('portal', 'named_web', 'own_domain')
+        and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'addrRule')::int, 0) < ${ADDRESS_RULE}
         and ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email')))`;
 /** Does a stored evidence come back under the address rule (staleAddr, with its JS part)? */
-function addrStale(ev: { email?: string; kind?: string; url?: string; addrRule?: number } | undefined, raw: Record<string, unknown>, who: { name: string; city?: string | null }): boolean {
+function addrStale(ev: { email?: string; kind?: string; url?: string; addrRule?: number } | undefined, raw: Record<string, unknown>, who: { name: string; city?: string | null; country?: string | null }): boolean {
   if (!ev || normEmail(ev.email) !== normEmail(raw.email as string)) return false;
   const rule = Number(ev.addrRule ?? 0);
-  if (["portal", "named_web"].includes(ev.kind ?? "")) return rule < PAGE_ADDR_SINCE;
-  if (ev.kind !== "own_domain" || rule >= ADDRESS_RULE) return false;
-  void who;
+  if (rule >= ADDRESS_RULE) return false;
+  const email = normEmail(raw.email as string);
+  const domain = email.slice(email.lastIndexOf("@") + 1);
+  if (["portal", "named_web"].includes(ev.kind ?? "")) {
+    // Rule 1 not yet applied: the page is read again; rule 3: only for a domain naming the lodging.
+    return rule < 1 || (!FREEMAIL.test(`@${domain}`) && !publicDomainOf(email) && domainNamesLodging(domain, who as Parameters<typeof domainNamesLodging>[1], false, true));
+  }
+  if (ev.kind !== "own_domain") return false;
   const site = ownWebsite(raw.website as string | null) ? siteOf(hostOf(raw.website as string)) : "";
   return !!ev.url && siteOf(hostOf(ev.url)) !== site;
 }
@@ -182,11 +190,39 @@ async function main(): Promise<void> {
                 or (d.status = 'held' and d.note like ${`${CONTACT_HOLD_PREFIX}%`}))
            and a.status = 'approved'
            and l.raw->'contactEvidence'->>'email' = lower(btrim(l.raw->>'email'))
-           and l.raw->'contactEvidence'->>'kind' in ('named_mailbox', 'named_site', 'named_web')`.execute(db)
+           and l.raw->'contactEvidence'->>'kind' in ('named_mailbox', 'named_site', 'named_web', 'portal')`.execute(db)
     ).rows
       .filter((r) => !stalePublic.includes(r.id) && tradeMailboxWord(r.email, { name: r.name, city: r.city }))
       .map((r) => r.id),
   );
+  // An address with a defect of its own (mailboxDefect: not well-formed, a misspelt provider, a collective lodging
+  // domain — coordinator 2026-12-05), whatever its stored evidence: judged again, then handed back at once. One that only
+  // carries a link's residue („…@freemail.hu%20n”) is cleaned first (cleanEmailAddress) — a machine rule, the lead keeps
+  // the address it was found with, written well.
+  const defectRows = (
+    await sql<{ id: string; email: string }>`
+      select distinct l.id, btrim(l.raw->>'email') as email
+        from outreach_dispatch d
+        join lead l on l.id = d.lead_id
+        join mock_artifact a on a.id = d.artifact_id
+       where ((d.status = 'held' and d.note in (${sql.join(CHAIN_WAIT_NOTES)}))
+              or d.status = 'queued'
+              or (d.status = 'held' and d.note like ${`${CONTACT_HOLD_PREFIX}%`}))
+         and a.status = 'approved'
+         and coalesce(btrim(l.raw->>'email'), '') <> ''`.execute(db)
+  ).rows.filter((r) => !!mailboxDefect(r.email));
+  for (const r of defectRows) {
+    const clean = cleanEmailAddress(r.email);
+    if (clean !== r.email && validEmailSyntax(clean) && !mailboxDefect(clean)) {
+      console.log(`· cím normalizálva ${r.id.slice(0, 8)} ${r.email} → ${clean}`);
+      if (!dry) {
+        await sql`update lead set raw = raw || ${JSON.stringify({ email: clean })}::jsonb where id = ${r.id} and btrim(raw->>'email') = ${r.email}`.execute(db);
+        await sql`update prospect set contact_email = ${clean} where lead_id = ${r.id} and email_sent_at is null and btrim(contact_email) = ${r.email}`.execute(db);
+      }
+      continue;
+    }
+    if (!stalePublic.includes(r.id)) stalePublic.push(r.id);
+  }
   const isStalePublic = (a: string) =>
     stalePublic.length ? sql`${sql.ref(`${a}.id`)} in (${sql.join(stalePublic)})` : sql`false`;
   const waiting = sql`
@@ -231,7 +267,7 @@ async function main(): Promise<void> {
     if (addrStale(ev as Parameters<typeof addrStale>[0], r.raw, who)) return true;
     // An own_domain evidence that came in only by the SQL part of staleAddr, and its JS part does not bring back, stays.
     const evOwn = ev as { email?: string; kind?: string; addrRule?: number } | undefined;
-    if (!onlyContra && !stalePublic.includes(r.id) && !!evOwn && normEmail(evOwn.email) === normEmail(r.raw.email as string) && evOwn.kind === "own_domain" && Number(evOwn.addrRule ?? 0) < ADDRESS_RULE) {
+    if (!onlyContra && !stalePublic.includes(r.id) && !!evOwn && normEmail(evOwn.email) === normEmail(r.raw.email as string) && RESTAMP_KINDS.has(evOwn.kind ?? "") && Number(evOwn.addrRule ?? 0) < ADDRESS_RULE) {
       restamp.push(r.id);
       return false;
     }
@@ -246,10 +282,10 @@ async function main(): Promise<void> {
     );
   });
   if (restamp.length) {
-    console.log(`[contact-evidence] címszabály ${ADDRESS_RULE}: ${restamp.length} saját honlapos own_domain bizonyíték olvasás nélkül átbélyegezve`);
+    console.log(`[contact-evidence] címszabály ${ADDRESS_RULE}: ${restamp.length} bizonyíték olvasás nélkül átbélyegezve (a szabály változása nem érinti)`);
     if (!dry)
       await sql`update lead set raw = jsonb_set(raw, '{contactEvidence,addrRule}', ${String(ADDRESS_RULE)}::jsonb)
-                 where id in (${sql.join(restamp)}) and raw->'contactEvidence'->>'kind' = 'own_domain'`.execute(db);
+                 where id in (${sql.join(restamp)}) and raw->'contactEvidence'->>'kind' in ('own_domain', 'portal', 'named_web')`.execute(db);
   }
   // Pass 2: looked at, due again (a lead pass 1 takes — staleTried — is not looked at twice).
   const freshIds = new Set(fresh.map((r) => r.id));
@@ -300,9 +336,11 @@ async function main(): Promise<void> {
     const blocked = new Set<string>();
     const fetchPage = httpFetcher(12_000, (u) => blocked.add(u));
     const conflicts: string[] = [];
+    let elsewhere: { url: string; town: string } | null = null;
     const ev: ContactEvidence | null = await findContactEvidence(lead, fetchPage, search, new Date(), {
       isBlocked: (u) => blocked.has(u),
       onAddressConflict: (u) => conflicts.push(u),
+      onDomainElsewhere: (url, town) => (elsewhere = { url, town }),
     });
     // No evidence, but the deciding site (the address's own domain or the lead's website) refused us: a stored evidence
     // that SAW the address stays, stamped with the current rule (not judged again every run).
@@ -353,9 +391,16 @@ async function main(): Promise<void> {
       // And another trade's address (tradeMailboxWord): only its own site / portal page / Maps card ties it, the
       // supply looks for the lodging's own address now.
       const trade = tradeMailboxWord(email, lead);
+      // The address itself is defective (mailboxDefect) — not well-formed, a misspelt provider, a collective domain.
+      const defect = mailboxDefect(lead.email);
+      const away = elsewhere as { url: string; town: string } | null;
       const handback =
         keptHandback ??
-        (foreignName
+        (defect
+          ? { at: nowIso, email, reason: `a cím ${defect}` }
+          : away
+            ? { at: nowIso, email, reason: `a cím domainjének saját oldala (${away.url}) ma egy másik helyé (${away.town}), nem ${lead.city ?? "a lead"} településé` }
+          : foreignName
           ? { at: nowIso, email, reason: `a cím egy másik szállás nevét viseli („${foreignName}”), és semmilyen forrás nem köti ehhez a leadhez` }
           : placeholder
             ? { at: nowIso, email, reason: "a cím egy sablon-helyőrző (a honlap mintájában maradt), nem a szállás kontaktja" }

@@ -438,7 +438,7 @@ function LIBRARY_RE_OK(cs: string): boolean {
   check("a régi nyelvi zászló újramérése a fájlon, újrarenderelés NÉLKÜL (a Mehet él), fájl-mtime-onként egyszer; a tartott sor visszamegy, ha az őr-lelet megszűnt",
     /export async function recheckLanguageFlags[\s\S]{0,1500}hungarianOnPage\(await readFile\(abs, "utf8"\), list\)/.test(ml) && !/recheckLanguageFlags[\s\S]{0,2500}(writeFile|renderSite|refreshMock)\(/.test(ml.slice(ml.indexOf("export async function recheckLanguageFlags")))
       && /inputs\.langRecheck\?\.mtime === mtime\) continue;/.test(ml)
-      && /export async function releaseVerdictHolds[\s\S]{0,900}ackCoversVerdicts\(verdictAckOf\(r\.inputs\), blocking\)\)\) continue;[\s\S]{0,200}status: "queued"/.test(ad)
+      && /export async function releaseVerdictHolds[\s\S]{0,900}ackCoversVerdicts\(verdictAckOf\(r\.inputs\), blocking\)\)\) continue;[\s\S]{0,200}gatedQueueSet\(r\.lead_id, "újra sorba/.test(ad)
       && /await recheckLanguageFlags\(\);[\s\S]{0,200}await releaseVerdictHolds\(\);/.test(read("chain-supply.mts")));
 }
 
