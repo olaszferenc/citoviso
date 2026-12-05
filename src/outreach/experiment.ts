@@ -585,7 +585,7 @@ export async function assignVariants(input: {
   readonly leadId?: string | null;
   readonly now?: Date;
 }): Promise<LetterVariants> {
-  if (!input.participate) return CONTROL_LETTER;
+  if (!input.participate) return nonParticipantLetter(input);
   // NEMZETKÖZI B (brief 2026-11-22): the experiment runs in EVERY language whose wording of the
   // variant exists. A foreign letter takes a variant only when its text is translated in full
   // (Bábel's pack — no AI, no Hungarian fallback); a missing translation → that dimension's
@@ -675,6 +675,35 @@ export async function assignVariants(input: {
     };
   } catch (e) {
     console.error(`[experiment] hozzárendelés hiba → kontroll-levél, nem rögzítve: ${(e as Error).message}`);
+    return CONTROL_LETTER;
+  }
+}
+
+/**
+ * The letter of a NON-participant (the owner's sample, the approval page's preview, the dry-run, a test lead): no draw,
+ * nothing recorded (`keys` empty → recordSendVariants writes nothing). The targeted lead (input.portal) still takes the
+ * `kereses` portal letter — every targeted lead gets it without a draw (owner 12-04, ADR-0566), so the owner's sample
+ * and the preview must show it, not the old control letter (owner 12-05). The same conditions as the send: the portal
+ * letter's sender exists, its text is complete in the letter's language, and the catalog row `kereses` is enabled.
+ * The caller passes no `portal` where the owner's own wording (copyOverride) or the correction letter goes out.
+ */
+async function nonParticipantLetter(input: {
+  readonly lang: string;
+  readonly offerPrice?: string | null;
+  readonly country?: string | null;
+  readonly portal?: PortalLetter | null;
+}): Promise<LetterVariants> {
+  const pl = input.portal;
+  if (!pl || !personalSenderName(input.country)) return CONTROL_LETTER;
+  try {
+    const m = collectFallbacks(() => portalLetterTexts(input.lang, pl, input.offerPrice ?? ""));
+    // In full in the letter's language (the source language has no fallback): else today's letter, as the send does.
+    if (m.fallbacks.length) return CONTROL_LETTER;
+    const catalog = await loadCatalog();
+    if (!catalog.some((v) => v.dimension === "body_style" && v.key === "kereses" && v.enabled)) return CONTROL_LETTER;
+    return { keys: {}, bodyStyle: "boxed", image: true, portal: pl };
+  } catch (e) {
+    console.error(`[experiment] a portálos levél nem állítható össze (nem résztvevő) → kontroll-levél: ${(e as Error).message}`);
     return CONTROL_LETTER;
   }
 }

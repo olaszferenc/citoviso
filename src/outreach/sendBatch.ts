@@ -399,7 +399,8 @@ export function outgoingMailOptions(d: BuiltDraft, c: ComposedLetter, fix: boole
 
 /** The variant's name as the approval page shows it above the letter. */
 export function variantLabel(v: LetterVariants): string {
-  const body = v.keys.body_style ?? "control";
+  // A non-participant (sample, preview) carries the portal letter without a recorded key.
+  const body = v.keys.body_style ?? (v.portal ? "kereses" : "control");
   const names: Record<string, string> = { control: "kontroll — a tulaj levele", kereses: "kereses — a portálos levél (a tulaj szövege, 12-04)", plain: "egyszerű levél", szemelyes: "személyes levél" };
   const rest = Object.entries(v.keys).filter(([dim, k]) => dim !== "body_style" && k && k !== "control").map(([dim, k]) => `${dim}: ${k}`);
   return [names[body] ?? body, ...rest].join(" · ");
@@ -422,6 +423,7 @@ export async function buildOutgoingPreview(
     .innerJoin("lead", "lead.id", "prospect.lead_id")
     .select([
       "prospect.contact_email as contactEmail",
+      "prospect.mock_artifact_id as artifactId",
       "lead.id as leadId",
       "lead.name as leadName",
       sql<string | null>`lead.raw->>'city'`.as("leadCity"),
@@ -445,7 +447,8 @@ export async function buildOutgoingPreview(
     price: d.draft.parts.priceList,
     offerPrice: d.draft.parts.priceOffer,
     country: d.market.country,
-    portal: await portalLetterFor(p.leadSearchRaw, d.market.country).catch(() => null),
+    // The targeted lead's portal letter (no draw, ADR-0566) — not where the owner's own wording goes out.
+    portal: override ? null : await portalLetterFor(p.leadSearchRaw, d.market.country).catch(() => null),
     participate: !isTestLeadName(p.leadName) && !override,
     leadId: p.leadId,
   });
@@ -454,8 +457,14 @@ export async function buildOutgoingPreview(
   if (!c.letter) return { reason: `a tulaj levele nem állítható össze: ${senderMissingReason(d.market.country)} — a régi levél nem mehet ki` };
   if (c.vcheck?.verdict === "FLAG") return { reason: `a levél jogi ellenőrzése nem engedi ki: ${c.vcheck.reasons.join(" · ")}` };
   if (d.lang !== DEFAULT_LANG && c.letter.untranslated?.length) return { reason: babelHoldReason(d.lang, c.letter.untranslated.length) };
+  // The same picture as the send (owner 12-05: the sample came without it): the caller's shot, else ensureHeroShot here.
+  // A letter that should carry it and has none would not go out (the send's guard) — the preview says so.
+  const heroShotPath = !c.variants.image ? null
+    : opts.heroShotPath !== undefined ? opts.heroShotPath
+    : p.artifactId ? await ensureHeroShot(p.artifactId) : null;
+  if (p.artifactId && c.variants.image && !heroShotPath) return { reason: "a levélbe szánt mock-kép nem készült el — a levél kép nélkül nem mehet ki" }; // i18n-exempt: operátori ok
   const msg = buildOutreachEmail(c.letter, opts.to ?? p.contactEmail ?? "cimzett@example.com", {
-    heroShotPath: opts.heroShotPath ?? null,
+    heroShotPath,
     ...outgoingMailOptions(d, c, false),
     // ADR-0529: from the lead's country's own mailbox (also in outgoingMailOptions; stated here for the wiring check).
     country: d.input.country ?? null,
@@ -720,7 +729,8 @@ export async function sendOutreachMail(
     offerPrice: d.draft.parts.priceOffer,
     country: d.market.country,
     // Only the lead the switch targets (a portal lead, or every lead with "all") takes the `kereses` portal letter.
-    portal: opts.fixLetter ? null : await portalLetterFor(p.leadSearchRaw, d.market.country).catch(() => null),
+    // Sample, dry-run and probe too (no draw, nothing recorded) — never the owner's own wording or the correction letter.
+    portal: opts.fixLetter || override ? null : await portalLetterFor(p.leadSearchRaw, d.market.country).catch(() => null),
     // The owner's own wording for this lead (copyOverride) is never experimented on.
     participate: !testLead && !opts.dryRun && !opts.probe && !override && !opts.sampleTo,
     // The draw is the lead's own (pickVariantFor): the approval page's „Levél” tab shows this very variant.

@@ -9,6 +9,7 @@
 //      levél (portal nélkül) változatlan; tárgy és feladó változatlan
 //   ⑤ portál-jelvény: weak nem jelenik meg; confirmed/strong/medium igen, URL csak http(s); Google-sorrend csak
 //      google motorból
+//   ⑦ minta / előnézet / dry-run (nem résztvevő): a célzott lead a portálos levelet kapja, rögzítés nélkül, a küldés képével
 // Olvas (ország-tábla), nem ír.
 //
 //   npx tsx scripts/kereses-letter-check.mts
@@ -152,6 +153,38 @@ check("nincs jel → üres", portalMarksOf({}).length === 0 && portalMarksOf(nul
 check("Google-sorrend: google → látszik", JSON.stringify(serpMarkOf(rawOf(g("booking", 2)))) === JSON.stringify({ portal: "booking", rank: 2 }));
 check("Google-sorrend: Brave → nem", serpMarkOf(rawOf({ ...g("booking", 1), engine: "brave" })) === null);
 check("Google-sorrend: nincs portál → nem", serpMarkOf(rawOf({ ...g("booking", 1), firstBig: null })) === null);
+
+// ⑦ THE OWNER'S SAMPLE, THE PREVIEW AND THE DRY-RUN = THE LETTER THAT GOES OUT (owner 12-05: with the switch on „all” every
+// lead takes the `kereses` letter, but the sample (`participate: false`) brought the old control letter, without a picture).
+// A non-participant targeted lead takes the portal letter without a draw and without a recorded variant; the owner's own
+// wording (copyOverride) and the correction letter never do; the preview and the sample attach the send's picture.
+console.log("⑦ minta / előnézet / dry-run = a kimenő portálos levél, képpel");
+{
+  const { readFileSync } = await import("node:fs");
+  const { assignVariants, CONTROL_LETTER } = await import("../src/outreach/experiment.js");
+  const base = { lang: "hu", leadName: "Rozé Fogadó", city: "Tihany", price: draft.parts.priceList, offerPrice: price, country: "HU", leadId: "lead-minta-1" };
+  const enabled = (await db.selectFrom("outreach_variant").select("enabled").where("dimension", "=", "body_style").where("key", "=", "kereses").executeTakeFirst())?.enabled === true;
+  const sample = await assignVariants({ ...base, portal: { guarantee: G63 }, participate: false });
+  check("nem résztvevő célzott lead (minta, előnézet, dry-run) → portálos levél, sorsolás és rögzítendő változat nélkül",
+    enabled ? sample.bodyStyle === "boxed" && sample.portal?.guarantee === G63 && Object.keys(sample.keys).length === 0 && sample.image : sample === CONTROL_LETTER, { enabled, sample });
+  const none = await assignVariants({ ...base, portal: null, participate: false });
+  check("nem résztvevő, nem célzott lead → a mai (kontroll) levél", none === CONTROL_LETTER);
+  const foreignSender = await assignVariants({ ...base, country: "ZZ", portal: { guarantee: G63 }, participate: false });
+  check("feladó nélküli ország → a mai levél (mint a küldésnél)", foreignSender === CONTROL_LETTER);
+  const sb = readFileSync(new URL("../src/outreach/sendBatch.ts", import.meta.url), "utf8");
+  const fn = sb.slice(sb.indexOf("export async function buildOutgoingPreview("), sb.indexOf("export async function sendOutreachMail("));
+  const send = sb.slice(sb.indexOf("export async function sendOutreachMail("));
+  check("a küldés (minta, dry-run is) a célzott lead portál-adatát adja — a tulaj saját szövegénél és a javító levélnél nem",
+    /portal: opts\.fixLetter \|\| override \? null : await portalLetterFor\(p\.leadSearchRaw/.test(send) && !/portal:[^\n]*sampleTo/.test(send));
+  check("az előnézet a portál-adatot adja, a tulaj saját szövegénél nem", /portal: override \? null : await portalLetterFor\(p\.leadSearchRaw/.test(fn));
+  check("a minta a küldés képét csatolja (ensureHeroShot a sampleTo ága előtt, kép nélkül nem megy)",
+    send.indexOf("await ensureHeroShot(p.artifactId)") > 0 && send.indexOf("await ensureHeroShot(p.artifactId)") < send.indexOf("if (opts.sampleTo) {") &&
+    /if \(p\.artifactId && variants\.image && !heroShotPath\) \{/.test(send));
+  check("az előnézet maga készíti a képet, ha a hívó nem ad (ensureHeroShot), és kép nélkül nem mutat kimenőnek levelet",
+    /p\.artifactId \? await ensureHeroShot\(p\.artifactId\)/.test(fn) && /if \(p\.artifactId && c\.variants\.image && !heroShotPath\) return \{ reason/.test(fn) && /heroShotPath,/.test(fn));
+  const { variantLabel } = await import("../src/outreach/sendBatch.js");
+  check("az előnézet fejléce a nem rögzített portálos levelet is kereses-nek nevezi", variantLabel(sample).startsWith("kereses") || !enabled, variantLabel(sample));
+}
 
 await db.destroy();
 // ⑥ THE APPROVAL PAGE'S „Levél” TAB = the letter the send builds (owner 12-04 13:06: the preview showed the OLD draft, and a
