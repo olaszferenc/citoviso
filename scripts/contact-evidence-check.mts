@@ -829,6 +829,7 @@ if (!/scripts\/contact-evidence-run\.mts/.test(src("deploy/systemd/citoviso-cont
   if (!/gatedQueueSet\(leadId, `\$\{APPROVED_NOTE\}/.test(src("src/console/approvalQueue.ts"))) fails.push("a tulaj Mehet-je nem a kapun át teszi sorba a leadet");
   if (/status: "queued"[^\n]*SHARED_PHONE_REQUEUE_NOTE|status: "queued", attempts: 0, note: OWNER_YES_REQUEUE_NOTE/.test(ad)) fails.push("kapu nélküli sorba töltés maradt");
   const rn = src("scripts/contact-evidence-run.mts");
+  if (!/if \(addrOnly\) restamp\.push\(r\.id\);/.test(rn)) fails.push("a régi ellentmondó-szabályú portál-bizonyíték nem bélyegződik át a címszabállyal");
   if (!/mailboxDefect\(lead\.email\)/.test(rn) || !/onDomainElsewhere/.test(rn) || !/cleanEmailAddress\(r\.email\)/.test(rn)) fails.push("a futtató nem ad vissza hibás / máshol lévő címet, vagy nem normalizál");
   void mailboxDefect;
 }

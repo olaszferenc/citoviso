@@ -267,10 +267,11 @@ async function main(): Promise<void> {
     if (addrStale(ev as Parameters<typeof addrStale>[0], r.raw, who)) return true;
     // An own_domain evidence that came in only by the SQL part of staleAddr, and its JS part does not bring back, stays.
     const evOwn = ev as { email?: string; kind?: string; addrRule?: number } | undefined;
-    if (!onlyContra && !stalePublic.includes(r.id) && !!evOwn && normEmail(evOwn.email) === normEmail(r.raw.email as string) && RESTAMP_KINDS.has(evOwn.kind ?? "") && Number(evOwn.addrRule ?? 0) < ADDRESS_RULE) {
-      restamp.push(r.id);
-      return false;
-    }
+    // Stamped with the rule whatever else brings it back (an older contradiction rule's portal evidence too — prod
+    // 2026-12-05 12:47: 23 freemail portal rows stayed rule 1 and the send gate held them).
+    const addrOnly = !!evOwn && normEmail(evOwn.email) === normEmail(r.raw.email as string) && RESTAMP_KINDS.has(evOwn.kind ?? "") && Number(evOwn.addrRule ?? 0) < ADDRESS_RULE;
+    if (addrOnly) restamp.push(r.id);
+    if (addrOnly && !onlyContra && !stalePublic.includes(r.id)) return false;
     if (onlyTried && !onlyContra) return named || stalePublic.includes(r.id);
     // …and a domain-named address's (namedDomainOf, CONTRA_RULE 4) — its name-based or own-site / own-domain evidence;
     // a portal page or Maps card showing the address is not the town rule's business.
