@@ -77,6 +77,23 @@ import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
 {
+  const m = await import("../src/scraper/contactEvidence.js");
+  const paula = { name: "Apartmani Paula", city: "Milna", country: "hr", address: "", email: "filipicjosipa@gmail.com" } as Parameters<typeof m.townPageTies>[1];
+  if (!m.townPageTies("Apartman Paula · Milna · filipicjosipa@gmail.com · smještaj rezervacija", paula)) fails.push("„Apartman Paula” (ragozott típusszóval) nem köti az Apartmani Paulát");
+}
+{
+  // 12-05 evening: coordinator (Frank) and HR-B (frame town, place words, a site's contact page).
+  const m = await import("../src/scraper/contactEvidence.js");
+  if (m.mailboxOtherSettlement("frankveszpremvarsany", { name: "Frank vendégház", city: "Kővágóörs", country: "hu" }) == null) fails.push("frankveszpremvarsany@ más települést nevez, nem látszik");
+  if (m.mailboxOtherSettlement("pitypangtarkany", { name: "Pitypang Apartman", city: "Felsőtárkány", country: "hu" }) != null) fails.push("pitypangtarkany@ (Felsőtárkány) más településnek számít");
+  if (m.mailboxOtherSettlement("mindoljevickovacickatija", { name: "Apartments Kovačić", city: "Hvar", country: "hr" }) != null) fails.push("a név szava (Kovačić) más településnek számít");
+  const frame = "Makarska rivijera · Brela · Smještaj · " + "x ".repeat(200) + "Villa Daniela · Novak Mate · Obala 5, Brela · daniela@gmail.com";
+  if (m.townNearAddress(frame, { name: "Daniela", city: "Makarska" }, "daniela@gmail.com")) fails.push("a fejléc régió-neve (Makarska rivijera) a lead településének számít");
+  if (!m.townNearAddress(frame, { name: "Villa Daniela", city: "Brela" }, "daniela@gmail.com")) fails.push("a cím melletti település nem számít");
+  if (!m.siteContactPage("https://visitdrasnice.com/kontakt") || !m.siteContactPage("https://x.hr/en/contact.htm") || m.siteContactPage("https://brela.com/pikolo/contact.htm")) fails.push("a portál saját kapcsolati oldala rosszul ismerve");
+  if (m.distinctiveNameWords("Hotel Croatia", "Baška Voda").length || m.distinctiveNameWords("Dalmatia luxury villas", "Split").includes("dalmatia") || m.distinctiveNameWords("Villa Ivy Brac Island", "Selca").some((w) => w === "brac" || w === "island")) fails.push("ország-/régió-/szigetnév megkülönböztető névszó maradt");
+}
+{
   // HR-B 2026-12-05: kosovic-apartmani.com — a template mailto under another visible address.
   const { emailsOnPage, placeholderMailbox } = await import("../src/scraper/contactEvidence.js");
   const pg = emailsOnPage(`<a href="mailto:info@webmail.com">dalsi.kosovic@gmail.com</a>`);

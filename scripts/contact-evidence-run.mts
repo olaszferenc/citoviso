@@ -117,7 +117,8 @@ function addrStale(ev: { email?: string; kind?: string; url?: string; addrRule?:
   const domain = email.slice(email.lastIndexOf("@") + 1);
   if (["portal", "named_web"].includes(ev.kind ?? "")) {
     // Rule 1 not yet applied: the page is read again; rule 3: only for a domain naming the lodging.
-    return rule < 1 || (!FREEMAIL.test(`@${domain}`) && !publicDomainOf(email) && domainNamesLodging(domain, who as Parameters<typeof domainNamesLodging>[1], false, true));
+    // Rule 4: every third party's page is read again (townNearAddress, siteContactPage, the labelled address).
+    return rule < 4 || (!FREEMAIL.test(`@${domain}`) && !publicDomainOf(email) && domainNamesLodging(domain, who as Parameters<typeof domainNamesLodging>[1], false, true));
   }
   if (ev.kind !== "own_domain") return false;
   const site = ownWebsite(raw.website as string | null) ? siteOf(hostOf(raw.website as string)) : "";
