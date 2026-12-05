@@ -21,7 +21,7 @@ export interface ContactHoldRow {
   readonly city: string | null;
   readonly country: string | null;
   readonly email: string | null;
-  readonly evidence: { readonly email?: string | null; readonly kind?: string | null; readonly contraRule?: number | string | null } | null;
+  readonly evidence: { readonly email?: string | null; readonly kind?: string | null; readonly contraRule?: number | string | null; readonly addrRule?: number | string | null } | null;
   readonly triedEmail: string | null;
 }
 

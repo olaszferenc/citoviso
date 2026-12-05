@@ -119,6 +119,7 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
     evidence_email: string | null;
     evidence_kind: string | null;
     evidence_contra: string | null;
+    evidence_addr: string | null;
     tried_email: string | null;
     portal_raw: Record<string, unknown> | null;
   }>`
@@ -126,6 +127,7 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
            l.raw->'contactEvidence'->>'email' as evidence_email,
            l.raw->'contactEvidence'->>'kind' as evidence_kind,
            l.raw->'contactEvidence'->>'contraRule' as evidence_contra,
+           l.raw->'contactEvidence'->>'addrRule' as evidence_addr,
            l.raw->'contactEvidenceTried'->>'email' as tried_email,
            -- only the keys bigPortalPresence reads (portalMark.ts), not the whole raw
            jsonb_build_object('website', l.raw->'website', 'websiteStatus', l.raw->'websiteStatus',
@@ -190,7 +192,7 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
         // The house's own fixtures on reserved test domains (RFC 2606/6761, undeliverable by definition) need none.
         // A free mailbox carrying ANOTHER lodging's name needs source-tied evidence, looked at or not (contradictionHold).
         ((!contactUnproven({ email: r.email, evidenceEmail: r.evidence_email, triedEmail: r.tried_email }) || isReservedTestMailbox(r.email)) &&
-          !contradictionHold(r.email, { name: r.name, city: r.city, country: countryOf({ country: r.country }, r.area_country) }, { email: r.evidence_email, kind: r.evidence_kind, contraRule: r.evidence_contra }) &&
+          !contradictionHold(r.email, { name: r.name, city: r.city, country: countryOf({ country: r.country }, r.area_country) }, { email: r.evidence_email, kind: r.evidence_kind, contraRule: r.evidence_contra, addrRule: r.evidence_addr }) &&
           !lodgingMatchHold({
           name: r.name,
           city: r.city,

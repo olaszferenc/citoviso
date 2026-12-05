@@ -263,8 +263,9 @@ if ((await findContactEvidence({ name: "Hostel Bánki", email: "info@hostels.hu"
 }
 //   · the address's own domain read as the site: names the lodging AND the town → own_domain;
 const cv = "https://centralvendeghaz.hu/";
-const central = { name: "Central Lodge Székesfehérvár", email: "recepcio@centralvendeghaz.hu", city: "Székesfehérvár", country: "HU", website: "https://www.booking.com/hotel/hu/central-lodge.html" };
-if ((await findContactEvidence(central, pages({ [cv]: "<h1>Central Lodge</h1> Vendégház Székesfehérvár belvárosában" }), null, now))?.kind !== "own_domain") {
+// (one everyday word — „Central” — needs the lead's own street there: ADDRESS_RULE 2)
+const central = { name: "Central Lodge Székesfehérvár", email: "recepcio@centralvendeghaz.hu", city: "Székesfehérvár", address: "Arany János u. 14", country: "HU", website: "https://www.booking.com/hotel/hu/central-lodge.html" };
+if ((await findContactEvidence(central, pages({ [cv]: "<h1>Central Lodge</h1> Vendégház Székesfehérvár belvárosában, Arany János utca 14." }), null, now))?.kind !== "own_domain") {
   fails.push("a cím saját domainje (centralvendeghaz.hu), ami a szállást és a települést megnevezi, nem igazolt");
 }
 if (await findContactEvidence({ ...central, city: "Győr" }, pages({ [cv]: "<h1>Central Lodge</h1> Vendégház Székesfehérvár belvárosában" }), null, now)) {
@@ -628,6 +629,31 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   const run = readFileSync(`${ROOT}scripts/contact-evidence-run.mts`, "utf8");
   if (!/conflicts\.length\s*\?\s*\{ at: nowIso, email, reason:/.test(run)) fails.push("a futtató a címeltérésnél nem ad azonnali handbacket");
   if (!/staleAddr\('w'\)/.test(run) || !/addrRule: ADDRESS_RULE, unread: true/.test(run)) fails.push("a futtató nem ítéli újra a régi címszabályú oldal-bizonyítékot");
+  //   · ADDRESS_RULE 2 — the address's own domain read as the site (coordinator 2026-12-05): recepcio@centralvendeghaz.hu
+  //     is the Central Lodge's (Arany János u. 14), not the „Central Studio Apartment”'s (Mészöly Géza u. 10). Per lead.
+  if (ADDRESS_RULE < 2) fails.push("ADDRESS_RULE < 2: a cím saját domainjén olvasott oldal nem esik a címszabály alá");
+  const cvh = "https://centralvendeghaz.hu/";
+  const cvhPage = "<h1>Central Lodge</h1> <h2>Central Studio Apartment</h2> Szobák, foglalás. 8000 Székesfehérvár Arany János utca 14. recepcio@centralvendeghaz.hu";
+  const studio = { name: "Central Studio Apartment", email: "recepcio@centralvendeghaz.hu", city: "Székesfehérvár", address: "Mészöly Géza utca 10.", country: "HU", website: null } as EvidenceLead;
+  const lodge = { name: "Central Lodge", email: "recepcio@centralvendeghaz.hu", city: "Székesfehérvár", address: "Arany János u. 14", country: "HU", website: null } as EvidenceLead;
+  const cvConf: string[] = [];
+  if (await findContactEvidence(studio, pages({ [cvh]: cvhPage }), null, now, { onAddressConflict: (u) => cvConf.push(u) })) fails.push("a más postacímet adó saját-domain oldal igazolja a Central Studio címét");
+  if (cvConf[0] !== cvh) fails.push("a saját-domain oldal címeltérése nem jelentődik a futtatónak");
+  if ((await findContactEvidence(lodge, pages({ [cvh]: cvhPage }), null, now))?.kind !== "own_domain") fails.push("a lead utcáját mutató saját-domain oldal nem igazolja a Central Lodge címét");
+  //     the real page says „Centrál Vendégház”: the lead's own street and house number tie it; another lead's do not.
+  const cvhReal = "Centrál Vendégház Székesfehérvár +36 20 519 2318 8000 Székesfehérvár Arany János utca 14. Szobafoglalás recepcio@centralvendeghaz.hu";
+  if ((await findContactEvidence(lodge, pages({ [cvh]: cvhReal }), null, now))?.kind !== "own_domain") fails.push("a lead utcáját és házszámát mutató saját-domain oldal (Centrál Vendégház) nem köti a Central Lodge címét");
+  if (await findContactEvidence(studio, pages({ [cvh]: cvhReal }), null, now)) fails.push("a Centrál Vendégház oldala a Central Studio címét köti");
+  if (await findContactEvidence({ ...lodge, address: "Arany János u." } as EvidenceLead, pages({ [cvh]: cvhReal.replace("Arany János utca 14.", "Arany János utca") }), null, now)) fails.push("házszám nélküli utca-egyezés a név nélkül is köt");
+  //     one everyday word („Central”) and no street on the page: the name proves nothing.
+  const cvhBare = "<h1>Central Lodge</h1> Székesfehérvár — szobák, foglalás. recepcio@centralvendeghaz.hu";
+  if (await findContactEvidence(lodge, pages({ [cvh]: cvhBare }), null, now)) fails.push("egyszavas köznév-név, utca nélkül, a saját-domain oldalon igazol");
+  //     the gates hold a stored own_domain of such a name until it is judged again, and let it go after.
+  if (!contradictionHold(studio.email, studio, { email: studio.email, kind: "own_domain", contraRule: CONTRA_RULE })) fails.push("a kapu átengedi a régi szabállyal igazolt Central Studio címét");
+  if (contradictionHold(lodge.email, lodge, { email: lodge.email, kind: "own_domain", contraRule: CONTRA_RULE, addrRule: ADDRESS_RULE })) fails.push("a kapu tartja az újraítélt Central Lodge címét");
+  if (contradictionHold("info@hederapartman.hu", { name: "HÉDER Apartmanok", city: "Eger" }, { email: "info@hederapartman.hu", kind: "own_domain", contraRule: CONTRA_RULE })) fails.push("a kapu a jellegzetes nevű saját-domaines címet is tartja");
+  if (addressConflict("Kapcsolat: 3994 Bózsva, Lónyai út 22 — Örömvölgy Vendégház", { address: "Lónyay útca 22", city: "Bózsva", email: "foglalas@oromvolgyvendeghaz.eu", name: "Örömvölgy Vendégház" })) fails.push("a régies -y / -i írásmód (Lónyay = Lónyai) címeltérésnek számít");
+  if (!/function addrStale/.test(run) || !/readOwnDomain/.test(run)) fails.push("a futtató nem ítéli újra a cím saját domainjén olvasott régi bizonyítékot");
 }
 
 // 4o. A street's / the town's word is no mark, another trade's address goes by a source only (coordinator 2026-12-05:

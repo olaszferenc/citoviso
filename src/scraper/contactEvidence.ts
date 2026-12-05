@@ -455,9 +455,11 @@ export interface PostalAddress {
 
 /**
  * The address rule's version (addressConflict, namedAsLodging — coordinator 2026-12-05). The runner judges a
- * portal / named_web evidence stamped with an older one again (it re-reads the stored page).
+ * portal / named_web evidence stamped with an older one again (it re-reads the stored page). Rule 2: the address's own
+ * domain read as the lodging's site (own_domain off the lead's website) obeys it too, and a single everyday name
+ * there needs the lead's own street (recepcio@centralvendeghaz.hu on „Central Studio Apartment”).
  */
-export const ADDRESS_RULE = 1;
+export const ADDRESS_RULE = 2;
 
 let streetReCache: { hu: RegExp; other: RegExp } | null = null;
 function streetRes(): { hu: RegExp; other: RegExp } {
@@ -543,10 +545,11 @@ function sameAddress(a: PostalAddress, b: PostalAddress, city?: string | null): 
   const keys = (x: PostalAddress): Set<string> => {
     // The town's name before the street („Kaposvár, Petőfi u.”) is no street word.
     const c = city ? placeKey(city) : "";
-    const ws = x.words.filter((w) => w !== c);
+    // A family name's old spelling ends in -y for -i („Lónyay” = „Lónyai”, „Teleky” = „Teleki”).
+    const ws = x.words.filter((w) => w !== c).map((w) => w.replace(/y$/, "i"));
     const s = new Set(ws.filter((w) => w.length >= 3));
     if (ws.length >= 2) s.add(ws.slice(-2).join(""));
-    s.add(x.street);
+    s.add(x.street.replace(/y$/, "i"));
     return s;
   };
   const ka = keys(a);
@@ -962,7 +965,7 @@ export function contradictionHold(
   email: string | null | undefined,
   lead: { readonly name: string; readonly city?: string | null; readonly country?: string | null },
   evidence:
-    | { readonly email?: string | null; readonly kind?: string | null; readonly contraRule?: number | string | null }
+    | { readonly email?: string | null; readonly kind?: string | null; readonly contraRule?: number | string | null; readonly addrRule?: number | string | null }
     | null
     | undefined,
 ): string | null {
@@ -996,6 +999,12 @@ export function contradictionHold(
     if (singleEverydayName(lead.name, lead.city) || (evidence.kind !== "named_mailbox" && !mailboxNamesLodging(normEmail(email), lead))) {
       return `a(z) ${normEmail(email)} csak egy hétköznapi szóval egyezik („${lead.name}”), ez nem köti a szálláshoz — másik címet keresünk`;
     }
+  }
+  // (d) a domain evidence for a name whose only mark is one everyday word, judged before ADDRESS_RULE 2: the domain may be
+  // a namesake's („Central”: recepcio@centralvendeghaz.hu is the Central Lodge's, not the Central Studio Apartment's —
+  // coordinator 2026-12-05); held until the runner reads the page again (the lead's own street, no other in the town).
+  if (evidence && normEmail(evidence.email) === normEmail(email) && evidence.kind === "own_domain" && Number(evidence.addrRule ?? 0) < ADDRESS_RULE && singleEverydayName(lead.name, lead.city)) {
+    return `a(z) ${normEmail(email)} domainje csak egy hétköznapi szóval egyezik („${lead.name}”), az oldalt a szállás címével újra kell olvasni — addig nem megy ki`;
   }
   const foreign = contradictingMailbox(email, lead);
   if (!foreign) {
@@ -1390,7 +1399,20 @@ async function findEvidence(
         // The name without a portal's room-type suffix („HorizOND Vendégház - Four-Bedroom House”: „four” is on no
         // lodging's own page — prod 2026-12-04 blind sample, horizond.hu, juharwellness.hu).
         const bare = lead.name.split(/\s+[-–—|]\s+/)[0] || lead.name;
-        if (namesTheLodging(text, bare, lead.city, true) && namesTheTown(text, lead.city)) {
+        // …or, the domain naming the lodging, its home shows the lead's own street AND house number (the Central Lodge
+        // at Arany János u. 14 on centralvendeghaz.hu, whose page says „Centrál Vendégház”).
+        const streetTie = !!postalAddresses(lead.address ?? "")[0]?.numbers.length && showsLeadAddress(text, lead);
+        if ((namesTheLodging(text, bare, lead.city, true) || streetTie) && namesTheTown(text, lead.city)) {
+          // The domain is tied to THIS lead by nothing but its name, so the address rule holds (ADDRESS_RULE 2,
+          // coordinator 2026-12-05: recepcio@centralvendeghaz.hu is the Central Lodge's at Arany János u. 14, not the
+          // „Central Studio Apartment”'s at Mészöly Géza u. 10): a home giving another postal address in the town is
+          // another place's, and a name whose only mark is one everyday word („Central”, „Otthon”) needs the lead's
+          // own street on the page. Judged per lead: one lead's proof never carries over to another.
+          if (addressConflict(text, lead)) {
+            opts.onAddressConflict?.(url);
+            break;
+          }
+          if (singleEverydayName(bare, lead.city) && !showsLeadAddress(text, lead)) break;
           return { email: e, kind: "own_domain", url, at };
         }
         break;

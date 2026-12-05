@@ -368,3 +368,11 @@ Példák:
 - **Elutasítás:** a cím nem íródik át, a többi mező mentődik. A válasz HTTP 422, `x-citoviso-refused: emailSource` fejléccel, és az oldal megmondja az okot. Az űrlapon új mező van: „Az új cím forrása”. A súgó (console-lead) a valós feliratokkal leírja.
 - **Mérés élesen:** a 12-05-i 237 e-mail-mentésből 148-at utasított volna el. A mentő a „neo” operátor: 3 nap alatt 2402 data.edit.
 - **A régi 359** az utánpótlásnál marad (cit97b73b2b), nekik másik cím kell.
+
+### Kiegészítés — 2026-12-05 délután: címszabály a cím saját domainjén is (ADDRESS_RULE 2)
+
+- **Eset (koordinátor):** Central Studio Apartment (Székesfehérvár, Mészöly Géza u. 10.) a tulaj lapján recepcio@centralvendeghaz.hu címmel. A centralvendeghaz.hu az Arany János u. 14-et adja, ez a Central Lodge címe. A bizonyíték az a felfedező-ág volt, amely a cím saját domainjét olvassa honlapként: ott a címszabály (addressConflict) nem futott.
+- **Szabály:** ezen az ágon (a domaint csak a neve köti a leadhez) a kezdőlap a településen más postacímet ad → nem igazol, és a futtató azonnal visszaadja az utánpótlásnak. Egyetlen hétköznapi szóból álló névnél („Central”, „Otthon”) az oldalnak a lead saját utcáját kell mutatnia. Ha a lead utcája ÉS házszáma az oldalon áll, az a név egyezése nélkül is köt (a Centrál Vendégház oldala a Central Lodge-ot). Leadenként dönt: egy másik leadnél igazolt cím igazolása nem száll át.
+- **Írásmód:** utcanév végi -y = -i („Lónyay” = „Lónyai”), különben hamis címeltérés.
+- **Tárolt pass-ok:** a futtató a 2-nél régebbi szabályú, a lead honlapján kívül olvasott own_domain bizonyítékot újraolvassa. Elutasító oldalnál a régi marad. A lead saját honlapján olvasottat olvasás nélkül átbélyegzi. Addig a kapuk (contradictionHold) az egyszavas hétköznapi nevű own_domain bizonyítékot tartják.
+- **Mérés (178 élesben tárolt own_domain, dev gépről olvasva, írás nélkül):** 41 olvasott a cím saját domainjén: 37 újra igazolt (a Central Lodge is), 2 címeltérés miatt visszamegy (turr@turr.hu egy bajai iskoláé, bodnar@hegyaljabor.hu egy pincészeté más utcában), 2 visszavéve (a Central Studio, és egy már kiküldött). Élesen, csak olvasva: a lap 210 → 209 (csak a Central Studio), a sor 112-ből 1 átmeneti tartás a következő futásig (Napfény Camping, átbélyegzés).
