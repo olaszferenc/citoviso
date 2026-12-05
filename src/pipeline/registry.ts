@@ -1,0 +1,397 @@
+// FUTÓSZALAG REGISTRY — the machine-readable half of the production-line doctrine
+// (ops/lanc/DOKTRINA.md; owner 2026-12-05: „nincsen szabályszerűen rögzítve a teljes
+// production pipeline … tök ad hoc az egész”). Every station, every scheduled run (dev cron,
+// prod systemd timer, prod service, manual session run) and every data source × country × area
+// of the line lives HERE, once:
+//   · the doctrine's tables are generated from it (scripts/futoszalag-doc.mts build),
+//   · the coverage measurement reads it (src/pipeline/coverage.ts, scripts/futoszalag.mts),
+//   · the land-blocking gate holds the line to it (scripts/futoszalag-doctrine-check.mts):
+//     a cron line (ops/lanc/crontab.txt), a pipeline timer (deploy/systemd/) or a source that
+//     changes without its entry here fails the commit.
+// Text fields are operator-facing Hungarian (the coordinator and the station owners read them);
+// nothing here reaches a guest or a customer.
+
+export type StationNo = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "↺" | "⚙" | "📊";
+
+export interface StationDef {
+  readonly no: StationNo;
+  readonly name: string;
+  readonly input: string;
+  readonly output: string;
+  /** Session id(s) of the owner(s); the first is accountable (ADR-0547 rule 1). */
+  readonly owners: readonly string[];
+  /** What the daily sheet measures for it (scripts/futoszalag.mts). */
+  readonly metric: string;
+  /** Why an item goes back from here, and to which station (ADR-0547 rule 2). */
+  readonly sendBack: readonly string[];
+}
+
+export type RunWhere = "dev-cron" | "prod-timer" | "prod-service" | "manual";
+export type RunStatus = "fut" | "halott" | "kézi" | "csendes";
+
+export interface RunDef {
+  /** dev-cron: the `# lanc:<id>` tag in ops/lanc/crontab.txt; prod-timer/-service: the unit name. */
+  readonly id: string;
+  readonly station: StationNo;
+  readonly where: RunWhere;
+  /** dev-cron: the five cron fields exactly; prod-timer: the OnCalendar / OnUnitActiveSec value. */
+  readonly schedule: string;
+  /** The entry point that must appear in the cron line / ExecStart (path or script name). */
+  readonly entry: string;
+  /** The chain behind the entry (what it calls), in order. */
+  readonly chain: string;
+  /** Whether the entry's code is versioned in this repo (false = still under ~/rc-briefs/, to be moved to ops/lanc/). */
+  readonly inRepo: boolean;
+  readonly writes: string;
+  readonly guards: string;
+  /** The STOP switch (a file whose presence stops the run), or null. */
+  readonly stop: string | null;
+  readonly threads: string;
+  readonly owner: string;
+  /** Dev path whose mtime proves the run is alive (dev-cron/manual); null = no log. */
+  readonly log: string | null;
+  /** Hours of log silence after which the run is red on the sheet. */
+  readonly maxSilentH: number;
+  readonly status: RunStatus;
+  readonly note?: string;
+}
+
+/** How a source × country cell is measured. */
+export type Measure =
+  /** scrape runs + leads of scraper_definition rows whose `sources` hold `key`, per area (prod DB). */
+  | { readonly kind: "scraper"; readonly key: string }
+  /** the contact chain's source-health log (dev: ~/rc-briefs/uj-lanc/forras-egeszseg.jsonl), `src` = key. */
+  | { readonly kind: "forras"; readonly key: string }
+  /** leads stamped by the gallery step (raw.material.galleryAt), per country (prod DB). */
+  | { readonly kind: "gallery" }
+  /** the last run of a prod systemd unit (prod journal). */
+  | { readonly kind: "timer"; readonly unit: string };
+
+export interface CountryCell {
+  /** "lexicon" = every first-level subdivision of the country (src/countryLexicon/<cc>.json); or explicit area ids; or "country" = no area split. */
+  readonly areas: "lexicon" | "country" | readonly string[];
+  /** false = the source does not reach production for this country today (a known gap: red until fixed). */
+  readonly live: boolean;
+  readonly note?: string;
+}
+
+export interface SourceDef {
+  readonly id: string;
+  readonly station: StationNo;
+  readonly label: string;
+  readonly measure: Measure;
+  /** Hours since the last run / hit after which a cell is red. */
+  readonly maxAgeH: number;
+  readonly countries: Readonly<Record<string, CountryCell>>;
+  readonly runBy: readonly string[];
+}
+
+const UJ = "~/rc-briefs/uj-lanc";
+
+export const STATIONS: readonly StationDef[] = [
+  {
+    no: "1", name: "Felderítés", input: "a nyitott piacok (country.launched_at, nem szüneteltetett) területei a szótárból",
+    output: "új szállás-lead (kártya, pont, név, város) élesen, Maps-azonosítóval",
+    owners: ["cit09f1d8f0", "citac9073ad"], metric: "területenként: utolsó futás, lead összesen, lead 24 h (lefedettség)",
+    sendBack: ["—: az első állomás; a captcha / Overpass-hiba a saját sorában ismétlődik"],
+  },
+  {
+    no: "2", name: "Kontakt", input: "a felderített lead (no_site → outdated → modern sorrend)",
+    output: "igazolt e-mail (ADR-0539 pozitív bizonyítékkal)",
+    owners: ["cit74042cf5", "cit97b73b2b", "citd679e207", "cita974f8ee", "citd23bfeb2"],
+    metric: "vár · ma igazolt · ma visszaküldve szabály szerint · elakadt (nincs e-mail)",
+    sendBack: ["igazolás bukott (szabály N) → a kontakt-utánpótlás sorába (handback)", "új kurátor-/Facebook-forrás → vissza a keresésbe (staleSource)"],
+  },
+  {
+    no: "3", name: "Képek", input: "igazolt e-mailes lead, a tulaj lapjának sorai elöl",
+    output: "a szállás saját fotói (Maps-galéria, 3 fiók)",
+    owners: ["cit09f1d8f0"], metric: "ma galériázott · kép-hiányos félretett · elakadt",
+    sendBack: ["kevés saját kép → településképes nyitó (cit617c72bb) vagy félretéve okkal"],
+  },
+  {
+    no: "4", name: "Terv", input: "lead saját fotókkal", output: "2 kész terv jó hőssel",
+    owners: ["cit1d37b0be", "cit36a0a5b8", "cit617c72bb", "citc5d2ddc9"],
+    metric: "vár · ma generált · elakadt (REPLAN, FŐKÉP, 2. terv…)",
+    sendBack: ["hős-kapu bukott → új hős-választás", "régi generátor → frissítés ugyanazon a linken (citc5d2ddc9)"],
+  },
+  {
+    no: "5", name: "Gépi kapu", input: "kész terv", output: "a tulaj lapjára engedett terv (render-ítélet)",
+    owners: ["cit1d37b0be", "cit4155cc10", "citce65f22a", "cit1f129066"],
+    metric: "ma átment · ma visszaküldve kódonként · ítélet nélkül > 24 h",
+    sendBack: ["render-kapu leletkódja → 4 Terv", "kimerült próbák → ↺ Javítás"],
+  },
+  {
+    no: "6", name: "Tulaj", input: "listPendingApprovals() országonként", output: "Mehet / Nem mehet ki / Hibás",
+    owners: ["tulaj"], metric: "a lapon országonként / cél (HU 100, HR 50) · ma Mehet · ma Hibás",
+    sendBack: ["Hibás → ↺ Javítás (fixMark, általános szabály)"],
+  },
+  {
+    no: "7", name: "Kiküldés", input: "Mehet-tel sorba tett levél", output: "elküldött levél (napi keret országonként)",
+    owners: ["cit2fe66e73", "cite84a26a8"], metric: "ma elküldve / keret · sorban · küldés > 1 h · visszapattant",
+    sendBack: ["visszapattant → 2 Kontakt", "tartva (ablak, ország-keret) → a sorban marad"],
+  },
+  {
+    no: "↺", name: "Javítás", input: "Hibás jelölés (fix_mark)", output: "általános szabály → vissza a 4 Tervre",
+    owners: ["cit36a0a5b8"], metric: "nyitott fix_mark · > 24 h", sendBack: ["—"],
+  },
+  {
+    no: "⚙", name: "Áteresztés", input: "a teljes tölcsér mérése", output: "erő a szűk állomásra",
+    owners: ["cit2fe66e73"], metric: "a mérőlap cél-alatti állomásai", sendBack: ["—"],
+  },
+  {
+    no: "📊", name: "Mérőlap + doktrína", input: "a futószalag élő állapota", output: "napi mérőlap 08/20 + lefedettség + ez a leírás",
+    owners: ["cita715e15a"], metric: "piros cellák száma (lefedettség), cél alatti állomások", sendBack: ["—"],
+  },
+];
+
+export const RUNS: readonly RunDef[] = [
+  // ── dev gép, cron (ops/lanc/crontab.txt) ──────────────────────────────────────────────
+  {
+    id: "felderites-orzo", station: "1", where: "dev-cron", schedule: "*/30 * * * *", entry: `${UJ}/felderito/orzo.sh`,
+    chain: "orzo.sh → országonként egy sáv (osszes.sh COUNTRY=<CC>) → teruletek.py (éles discovery-areas.mts) → felderito.py (OSM, csak dryrun) → maps_crawl.mjs (Playwright Maps) → elesit.py --go → éles run.ts <terület> --scout → maps-card-photos.mts",
+    inRepo: false, writes: "éles scout_place, scout_tile, lead (mentés /opt/citoviso/backups/maps-<ts>)",
+    guards: "sávonkénti zár out/.osszes-<CC>.lock; területenként .walk.lock; rész: CHUNK=10 csempe vagy 45 perc; pótsáv: MEM_MIN_MB=5000, LOAD_MAX=3×nproc; captcha → a sáv kilép",
+    stop: `${UJ}/felderito/out/OSSZES-STOP`, threads: "országonként 1 sáv (+ out/SAVOK: HR 2)", owner: "cit09f1d8f0",
+    log: `${UJ}/felderito/out/osszes.log`, maxSilentH: 2, status: "fut",
+  },
+  {
+    id: "galeria", station: "3", where: "dev-cron", schedule: "*/20 * * * *", entry: `${UJ}/felderito/galeria.sh`,
+    chain: "galeria.sh → galeria_potlas.py tick → galeria.mjs (bejelentkezett böngésző, fiók: fo/sc1/sc2) → repó maps-card-photos.mts --via maps_gallery",
+    inRepo: false, writes: "éles lead_places_cache, lead.raw.material.galleryAt",
+    guards: "fiók-keret fo 300/nap 30/óra, sc1/sc2 100/nap 15/óra; GALERIA_MEMMIN_MB=1500",
+    stop: "~/.cache/maps-galeria-STOP · ~/.cache/maps-galeria-state{,-sc1,-sc2}/galeria-STOP · lanc-STOP", threads: "fiókonként 1 böngésző",
+    owner: "cit09f1d8f0", log: `${UJ}/felderito/out/galeria/galeria.log`, maxSilentH: 2, status: "fut",
+  },
+  {
+    id: "kontakt-futtato", station: "2", where: "dev-cron", schedule: "*/10 * * * *", entry: `${UJ}/kontakt/futtato.sh`,
+    chain: "valaszt.mjs → felre.mjs (csak nyitott piac) → kontakt.mjs → apply.mjs --go", inRepo: false,
+    writes: "éles lead.raw.contacts / email (apply.mjs, konzolon át)", guards: "flock; BATCH=30, BACKLOG=300", stop: null, threads: "1",
+    owner: "cit74042cf5", log: `${UJ}/kontakt/out/futtato.log`, maxSilentH: 1, status: "fut",
+  },
+  {
+    id: "kontakt-tomeges", station: "2", where: "dev-cron", schedule: "*/30 * * * *", entry: `${UJ}/kontakt/tomeges.sh`,
+    chain: "valaszt.mjs → kontakt.mjs (WORKERS=6, CHUNK=10) → apply.mjs --go", inRepo: false,
+    writes: "éles lead kontakt-mezők", guards: "LOADMAX=24, MEMMIN_MB=5120, SWAPMAX=101, RUN_MAX=3000, ITEM_SEC=300, STRIKES=2",
+    stop: `${UJ}/kontakt/out/TOMEGES-STOP`, threads: "6 worker", owner: "cit74042cf5",
+    log: `${UJ}/kontakt/out/tomeges.log`, maxSilentH: 1, status: "fut", note: "terhelés > 24 alatt nem indít új köteget",
+  },
+  {
+    id: "eg-pool", station: "2", where: "dev-cron", schedule: "*/15 * * * *", entry: `${UJ}/kontakt/eg-pool.sh`,
+    chain: "eg-pool.sh → eg-valaszt.mjs (élesből töltődő pool) → email-google.mjs, országonként 100-as köteg", inRepo: false,
+    writes: "out/eg-pool-* (találat-fájl; beírás: eg-apply)", guards: "saját zár (out/.eg-cron.lock); captcha → 60 perc szünet",
+    stop: `${UJ}/kontakt/out/EG-POOL-STOP`, threads: "1", owner: "cit97b73b2b",
+    log: `${UJ}/kontakt/out/eg-pool.log`, maxSilentH: 1, status: "fut",
+    note: "12-05 óta a jóváhagyásra várókat is ez viszi (eg-valaszt.mjs pendRows); a külön óránkénti email-google --pending sor kivezetve",
+  },
+  {
+    id: "eg-apply", station: "2", where: "dev-cron", schedule: "*/30 * * * *", entry: `${UJ}/kontakt/eg-apply.sh`,
+    chain: "eg-apply.sh → apply.mjs --only data|source --go", inRepo: false, writes: "éles lead kontakt-mezők",
+    guards: "—", stop: null, threads: "1", owner: "cit97b73b2b", log: `${UJ}/kontakt/out/eg-apply.log`, maxSilentH: 1, status: "fut",
+  },
+  {
+    id: "ketes-review", station: "2", where: "dev-cron", schedule: "25 * * * *", entry: `${UJ}/kontakt/ketes-review/run.sh`,
+    chain: "build.py → claude --print --tools \"\" --model sonnet (3 párhuzamos) → éles psql → apply.mjs --go", inRepo: false,
+    writes: "éles lead kontakt-ítélet", guards: "—", stop: null, threads: "3", owner: "cit74042cf5",
+    log: `${UJ}/kontakt/ketes-review/run.log`, maxSilentH: 2, status: "fut",
+  },
+  {
+    id: "honlapcheck", station: "2", where: "dev-cron", schedule: "*/30 * * * *", entry: `${UJ}/honlapcheck/kor.sh`,
+    chain: "hc-cand.sql (éles) → ingyenes_jel.py → free_site.mjs → brave_check.py → web_check.py (Startpage)", inRepo: false,
+    writes: "éles lead.raw.ownSiteCheck", guards: ".kor.lock; LIM=500", stop: null, threads: "1", owner: "cit74042cf5",
+    log: `${UJ}/honlapcheck/out/kor.log`, maxSilentH: 2, status: "fut",
+  },
+  {
+    id: "contact-checked-push", station: "2", where: "dev-cron", schedule: "*/20 * * * *", entry: "scripts/contact-checked-push.mts --go",
+    chain: "repó contact-checked-push.mts (ADR-0487): a kontakt-ellenőrzés jele a konzolba", inRepo: true,
+    writes: "éles lead.contact_checked_at", guards: "—", stop: null, threads: "1", owner: "cit74042cf5",
+    log: "~/.claude/contact-checked-push.log", maxSilentH: 1, status: "fut",
+  },
+  {
+    id: "lanc", station: "4", where: "dev-cron", schedule: "*/5 * * * *", entry: `${UJ}/lanc.sh`,
+    chain: "lanc.sh szakaszai saját zárral (≤ 1500 s): elo (telepkep, nevjav, replan.py, tried.py --release, forras-orzo.py, kontakt/jegyzek.sh, uj-lanc-javito/javito-atnezo.sh + javito-iro.sh) · fo (fo-terv.sh: write.py + claude -p → VPS zz-foterv.mts, köteg 8) · p2 (masodik-terv/plan2.mts → VPS zz-plan2.mts, köteg 40) · ck (egylepes-elo/kor.sh: claude -p → fill-live.mts → MEHET, köteg 15)",
+    inRepo: false, writes: "éles mock_artifact, outreach_dispatch (jóváhagyási lap), town_photo_set",
+    guards: "keret: 5 órás < 80 %, heti < 90 %; MAX_BACKLOG=4000 országonként; nyitott piac (orszag.py open-sql); konzol-süti (suti.sh)",
+    stop: `${UJ}/lanc-STOP`, threads: "fo · p2 · ck párhuzamosan", owner: "cit1d37b0be",
+    log: `${UJ}/lanc.log`, maxSilentH: 1, status: "fut",
+  },
+  {
+    id: "masodik-terv", station: "4", where: "dev-cron", schedule: "*/10 * * * *", entry: "/home/citoviso/rc-briefs/watch/masodik-terv.sh",
+    chain: "masodik-terv.sh (régi 2. terv-sor)", inRepo: false, writes: "—", guards: "—", stop: null, threads: "1", owner: "cit1d37b0be",
+    log: "/home/citoviso/rc-briefs/watch/masodik-terv.log", maxSilentH: 24 * 365, status: "csendes",
+    note: "10-27 óta üres a bemenete (a lanc.sh p2 szakasza váltotta ki)",
+  },
+  {
+    id: "sorba", station: "7", where: "dev-cron", schedule: "*/10 * * * *", entry: "/home/citoviso/rc-briefs/watch/sorba.sh",
+    chain: "sorba.sh: kikuldesi-sor-<nap>.txt → éles sor (régi fájl-alapú sorba tétel)", inRepo: false, writes: "éles outreach_dispatch (queued)",
+    guards: "éles memória < 800 MB → kihagy", stop: null, threads: "1", owner: "cit2fe66e73",
+    log: "/home/citoviso/rc-briefs/watch/sorba.log", maxSilentH: 24 * 365, status: "csendes", note: "11-28 óta üres a bemenete",
+  },
+  {
+    id: "pipemeter", station: "📊", where: "dev-cron", schedule: "3 * * * *", entry: "/home/citoviso/rc-briefs/watch/pipemeter.py",
+    chain: "pipemeter.py --log (óránkénti tölcsér-pillanatkép)", inRepo: false, writes: "watch/pipemeter.jsonl", guards: "—", stop: null,
+    threads: "1", owner: "cita715e15a", log: "/home/citoviso/rc-briefs/watch/pipemeter.jsonl", maxSilentH: 2, status: "fut",
+  },
+  {
+    id: "terheles-naplo", station: "⚙", where: "dev-cron", schedule: "*/5 * * * *", entry: "load-5min.log",
+    chain: "loadavg + MemAvailable ötpercenként (a kontaktlánc időzítéséhez)", inRepo: true, writes: `${UJ}/kontakt/out/load-5min.log`,
+    guards: "—", stop: null, threads: "—", owner: "cit2fe66e73", log: `${UJ}/kontakt/out/load-5min.log`, maxSilentH: 1, status: "fut",
+  },
+  {
+    id: "keret15", station: "⚙", where: "dev-cron", schedule: "*/10 * * * *", entry: "/home/citoviso/rc-briefs/watch/keret15.sh",
+    chain: "keret-őr", inRepo: false, writes: "—", guards: "—", stop: "/home/citoviso/rc-briefs/watch/keret15-DONE", threads: "1",
+    owner: "cit96bd8170", log: null, maxSilentH: 24 * 365, status: "halott", note: "11-05 óta a keret15-DONE megállítja (tulaj „Stop”)",
+  },
+  {
+    id: "allas", station: "⚙", where: "dev-cron", schedule: "*/10 * * * *", entry: "/home/citoviso/rc-briefs/watch/allas.sh",
+    chain: "stall-őr (álló csapat ébresztése)", inRepo: false, writes: "—", guards: "—", stop: "/home/citoviso/rc-briefs/watch/keret15-DONE",
+    threads: "1", owner: "cit96bd8170", log: null, maxSilentH: 24 * 365, status: "halott", note: "11-05 óta a keret15-DONE megállítja",
+  },
+  {
+    id: "szivveres", station: "⚙", where: "dev-cron", schedule: "*/20 * * * *", entry: "/home/citoviso/rc-briefs/watch/szivveres.sh",
+    chain: "koordinátor-szívverés", inRepo: false, writes: "—", guards: "—", stop: "/home/citoviso/rc-briefs/watch/keret15-DONE",
+    threads: "1", owner: "cit96bd8170", log: null, maxSilentH: 24 * 365, status: "halott", note: "11-05 óta a keret15-DONE megállítja",
+  },
+  // ── éles VPS, systemd (deploy/systemd/) ───────────────────────────────────────────────
+  {
+    id: "citoviso-chain-supply", station: "4", where: "prod-timer", schedule: "*:0/5", entry: "scripts/chain-supply.mts tick",
+    chain: "chain-supply.mts tick: terv-utánpótlás a láncnak", inRepo: true, writes: "éles mock_artifact / outreach_dispatch", guards: "Nice=15",
+    stop: null, threads: "1", owner: "cit1d37b0be", log: null, maxSilentH: 1, status: "fut",
+  },
+  {
+    id: "citoviso-outreach-maintain", station: "5", where: "prod-timer", schedule: "*:1/2", entry: "scripts/outreach-dispatch.mts maintain",
+    chain: "outreach-dispatch.mts maintain: render-kapu, hős-mércék, lap-karbantartás", inRepo: true, writes: "éles outreach_dispatch / mock inputs",
+    guards: "Nice=10", stop: null, threads: "1", owner: "cit1d37b0be", log: null, maxSilentH: 1, status: "fut",
+  },
+  {
+    id: "citoviso-outreach-dispatch", station: "7", where: "prod-timer", schedule: "*:0/2", entry: "scripts/outreach-dispatch.mts tick",
+    chain: "outreach-dispatch.mts tick (ADR-0405): a sor kiküldése a napi keretig, hétköznap 8–17", inRepo: true,
+    writes: "levél + éles outreach_dispatch", guards: "napi keret országonként; küldési ablak", stop: "app_setting outreach_auto", threads: "1",
+    owner: "cit2fe66e73", log: null, maxSilentH: 1, status: "fut",
+  },
+  {
+    id: "citoviso-contact-evidence", station: "2", where: "prod-timer", schedule: "*:7/20", entry: "scripts/contact-evidence-run.mts",
+    chain: "contact-evidence-run.mts → contact-discover-run.mts (ADR-0539)", inRepo: true, writes: "éles lead.raw.contactEvidence(Tried)",
+    guards: "Nice=10", stop: null, threads: "1", owner: "cit74042cf5", log: null, maxSilentH: 1, status: "fut",
+  },
+  {
+    id: "citoviso-contact-search", station: "2", where: "prod-timer", schedule: "*:13/30", entry: "scripts/contact-search-run.mts",
+    chain: "contact-search-run.mts: e-mail-keresés az éles IP-ről, napi plafonnal (ADR-0545)", inRepo: true, writes: "éles lead kontakt-mezők",
+    guards: "Nice=10; napi plafon; 3 üres Google-oldal = stop", stop: null, threads: "1", owner: "cit97b73b2b", log: null, maxSilentH: 1, status: "fut",
+  },
+  {
+    id: "citoviso-portal-search", station: "2", where: "prod-timer", schedule: "*-*-* *:05:00", entry: "scripts/portal-presence-search.mts",
+    chain: "portal-presence-search.mts --go --engine google --limit 1000 --budget-min 50 (közös keresősor)", inRepo: true,
+    writes: "éles lead.raw.portalPresence", guards: "közös böngészős keresősor (adagolt)", stop: null, threads: "1", owner: "cit74042cf5",
+    log: null, maxSilentH: 2, status: "fut",
+  },
+  {
+    id: "citoviso-behavior-message", station: "7", where: "prod-timer", schedule: "*:0/10", entry: "scripts/behavior-message.mts",
+    chain: "viselkedés-üzenet (ADR-0439)", inRepo: true, writes: "levél a visszatérőknek", guards: "főkapcsoló (11-18 óta KI)",
+    stop: "app_setting", threads: "1", owner: "cite84a26a8", log: null, maxSilentH: 1, status: "fut",
+  },
+  {
+    id: "citoviso-worker", station: "1", where: "prod-service", schedule: "folyamatos", entry: "src/worker/main.ts",
+    chain: "dolgozó: a DB-feladatsor hosszú munkái (felderítés, scrape, mock-generálás, szöveg-újraírás)", inRepo: true,
+    writes: "éles scrape_run, lead, mock_artifact", guards: "—", stop: null, threads: "1", owner: "cit09f1d8f0", log: null, maxSilentH: 24, status: "fut",
+  },
+  // ── kézi session-futások (cron nélkül) ────────────────────────────────────────────────
+  {
+    id: "kontakt-hr-a", station: "2", where: "manual", schedule: "kézi", entry: "~/rc-briefs/kontakt-hr-a/forras-igazolo.mts",
+    chain: "forras-igazolo.mts, csere.mts, jegyzek-meres.mts, probe.mjs", inRepo: false, writes: "éles lead kontakt-mezők", guards: "limit 3000",
+    stop: null, threads: "1", owner: "citd679e207", log: null, maxSilentH: 24, status: "kézi", note: "csak session indítja",
+  },
+  {
+    id: "kontakt-tz", station: "2", where: "manual", schedule: "kézi", entry: "~/rc-briefs/kontakt-tz/tz-run.sh",
+    chain: "tz-run.sh → tz-crawl.mjs → tz-hosts.mjs → tz-match.mts", inRepo: false, writes: "éles lead kontakt-mezők", guards: "—",
+    stop: null, threads: "1", owner: "cita974f8ee", log: null, maxSilentH: 24, status: "kézi", note: "cron-biztosnak készült, de nincs a crontabban",
+  },
+  {
+    id: "eg-forras", station: "2", where: "manual", schedule: "kézi", entry: `${UJ}/kontakt/eg-forras.mts`,
+    chain: "eg-forras.mts (timeout 1500)", inRepo: false, writes: "éles lead kontakt-forrás", guards: "timeout 1500",
+    stop: null, threads: "1", owner: "citd23bfeb2", log: null, maxSilentH: 24, status: "kézi",
+  },
+];
+
+/** deploy/systemd timers that are NOT part of the production line (the gate makes every new timer choose a side). */
+export const NOT_PIPELINE_TIMERS: readonly string[] = [
+  "citoviso-backup-dev", "citoviso-billing", "citoviso-booking-maintenance", "citoviso-domain-renewal", "citoviso-domain-resume",
+  "citoviso-events-pending", "citoviso-events", "citoviso-gate-hourly", "citoviso-google-cost-report", "citoviso-messenger-watch",
+  "citoviso-mms-relay", "citoviso-multilang-resume", "citoviso-offer-followup", "citoviso-pair-repair", "citoviso-rank-check",
+  "citoviso-replies-email", "citoviso-replies-sms", "citoviso-search-console", "citoviso-sms-relay", "citoviso-tenant-tls",
+  "citoviso-traffic-mail",
+];
+
+export const SOURCES: readonly SourceDef[] = [
+  {
+    id: "maps-bejaras", station: "1", label: "Google Maps bejárás (Magellan, API nélkül)", measure: { kind: "scraper", key: "magellan" }, maxAgeH: 24,
+    countries: { HU: { areas: "lexicon", live: true }, HR: { areas: "lexicon", live: true, note: "12-05: 21 megyéből 5 járt (13, 15, 17, 19, 18 indult)" } },
+    runBy: ["felderites-orzo", "citoviso-worker"],
+  },
+  {
+    id: "osm", station: "1", label: "OpenStreetMap (Overpass)", measure: { kind: "scraper", key: "osm" }, maxAgeH: 24 * 30,
+    countries: {
+      HU: { areas: "lexicon", live: false, note: "a láncban csak dryrun (ROLLBACK); élesben egyetlen futás 10-08 (HE, JN, NO nélkül)" },
+      HR: { areas: "lexicon", live: false, note: "élesben soha; dryrun-adat: 13, 15, 17, 18, 19" },
+    },
+    runBy: ["felderites-orzo"],
+  },
+  {
+    id: "google-places", station: "1", label: "Google Places API (fizetős)", measure: { kind: "scraper", key: "google_places" }, maxAgeH: 24 * 365,
+    countries: { HU: { areas: ["balaton-kelet", "keszthely-es-kornyeke", "szekesfehervar"], live: false, note: "2026-10 óta nem fut; a szalag része-e: tisztázandó" } },
+    runBy: [],
+  },
+  {
+    id: "maps-galeria", station: "3", label: "Maps-galéria (bejelentkezett fiókok)", measure: { kind: "gallery" }, maxAgeH: 24,
+    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true } }, runBy: ["galeria"],
+  },
+  {
+    id: "google-email", station: "2", label: "Google e-mail-kereső", measure: { kind: "forras", key: "google-email" }, maxAgeH: 24,
+    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: false, note: "HR-re nem fut" } }, runBy: ["eg-pool"],
+  },
+  {
+    id: "bing", station: "2", label: "Bing", measure: { kind: "forras", key: "bing" }, maxAgeH: 24,
+    countries: { HU: { areas: "country", live: true } }, runBy: ["kontakt-tomeges", "kontakt-futtato"],
+  },
+  {
+    id: "brave", station: "2", label: "Brave", measure: { kind: "forras", key: "brave" }, maxAgeH: 24,
+    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true } }, runBy: ["kontakt-tomeges", "kontakt-futtato", "honlapcheck"],
+  },
+  {
+    id: "brave-html", station: "2", label: "Brave (HTML)", measure: { kind: "forras", key: "brave-html" }, maxAgeH: 24,
+    countries: { HU: { areas: "country", live: true, note: "11-30 óta blokkolva (forras-allapot.json)" } }, runBy: ["kontakt-tomeges"],
+  },
+  {
+    id: "startpage", station: "2", label: "Startpage", measure: { kind: "forras", key: "startpage" }, maxAgeH: 24,
+    countries: { HR: { areas: "country", live: true } }, runBy: ["kontakt-tomeges", "honlapcheck"],
+  },
+  {
+    id: "yandex", station: "2", label: "Yandex", measure: { kind: "forras", key: "yandex" }, maxAgeH: 24,
+    countries: { HR: { areas: "country", live: true } }, runBy: ["kontakt-tomeges"],
+  },
+  {
+    id: "qwant", station: "2", label: "Qwant", measure: { kind: "forras", key: "qwant" }, maxAgeH: 24,
+    countries: { HR: { areas: "country", live: true, note: "11-30 óta blokkolva" } }, runBy: ["kontakt-tomeges"],
+  },
+  {
+    id: "apartmanija", station: "2", label: "apartmanija.hr település-index", measure: { kind: "forras", key: "town-index:apartmanija.hr" }, maxAgeH: 24,
+    countries: { HR: { areas: "country", live: true } }, runBy: ["kontakt-tomeges"],
+  },
+  {
+    id: "hovamenjek", station: "2", label: "hovamenjek.hu", measure: { kind: "forras", key: "hovamenjek" }, maxAgeH: 24 * 7,
+    countries: { HU: { areas: "country", live: true } }, runBy: ["kontakt-tomeges"],
+  },
+  {
+    id: "tz-jegyzek", station: "2", label: "HR turisztikai egyesületek (TZ) szállásjegyzékei", measure: { kind: "forras", key: "tz" }, maxAgeH: 24 * 7,
+    countries: { HR: { areas: ["terulet-hr-17", "terulet-hr-19"], live: false, note: "28 jegyzék, csak Split-Dalmácia és Dubrovnik; kézi futás (kontakt-tz)" } },
+    runBy: ["kontakt-tz"],
+  },
+  {
+    id: "portal-jelenlet", station: "2", label: "Portál-jelenlét (Google, közös keresősor)", measure: { kind: "timer", unit: "citoviso-portal-search" }, maxAgeH: 2,
+    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true } }, runBy: ["citoviso-portal-search"],
+  },
+];
+
+/** The area ids of one country's first-level subdivisions as the scraper names them (src/scraper/regions.ts). */
+export function lexiconAreaId(cc: string, code: string): string {
+  return cc.toUpperCase() === "HU" ? `megye-${code.toLowerCase()}` : `terulet-${cc.toLowerCase()}-${code.toLowerCase()}`;
+}

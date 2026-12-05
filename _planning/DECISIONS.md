@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-futoszalag-doktrina-registry-lefedettseg-kapu.md) — Futószalag-doktrína: a teljes gyártósor gépi leírása, lefedettség-mérés és kapu a leíratlan változás ellen
 - [ADR-0568](decisions/0568-kivezetett-sablonon-elo-oldal-nem-maradhat-a.md) — Kivezetett sablonon élő oldal nem maradhat: a gép átállítja
 - [ADR-0567](decisions/0567-kozos-telefonszam-a-csoportbol-egy-megkereses-a.md) — Közös telefonszám: a csoportból egy megkeresés, a többi „TARTVA iker”
 - [ADR-0566](decisions/0566-a-portalos-level-a-tulaj-szo-szerinti.md) — A portálos levél a tulaj szó szerinti szövegével; a magyar garancia 6/3

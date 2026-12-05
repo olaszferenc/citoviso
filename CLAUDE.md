@@ -134,6 +134,15 @@ A gép által generált kimenet (mock, kép, hero, szöveg, levél, kontakt-tal�
 
 ---
 
+## 2d. FUTÓSZALAG-DOKTRÍNA (⚠️ MEGKERÜLHETETLEN, tulaj 2026-12-05)
+
+A teljes gyártósor (állomások, futások, források × ország × terület, őrök, STOP, gazdák) leírása: **`ops/lanc/DOKTRINA.md`**
++ gépi része `src/pipeline/registry.ts`. Cron-sor (`ops/lanc/crontab.txt`), éles időzítő (`deploy/systemd/`), forrás, ország vagy
+terület CSAK a leírásával együtt változhat, egy commitban — a `scripts/futoszalag-doctrine-check.mts` land-blocking kapu tartja.
+Lánc-munka ELŐTT kötelező elolvasni. Lefedettség: `bash ops/lanc/meres.sh`.
+
+---
+
 ## 3. SESSION ZÁRÁSA (MIELŐTT A FELHASZNÁLÓ ELMEGY)
 
 ⚠️ Ha a felhasználó zárást kér, MIND A HÁROM lépés jár, külön kérés nélkül. Nem emlékeztetsz rá — MEGCSINÁLOD.

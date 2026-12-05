@@ -4403,6 +4403,17 @@ if [ -f scripts/guarantee-check.mts ] && \
   echo "[pre-commit] guarantee-check (vendég-garancia: ablak, ingyen hónapok, egyszeriség)…"
   npx tsx scripts/guarantee-check.mts >"$GATE_LOG" || gate_failed
 fi
+# --- futoszalag-doctrine-check (tulaj 2026-12-05, ops/lanc/DOKTRINA.md): a gyártósor csak a leírásával együtt
+#     változhat — ops/lanc/crontab.txt minden sora leírt dev-cron futás, deploy/systemd minden időzítője leírt lánc-futás vagy
+#     „nem lánc”, a forrás × ország × terület mérhető, a doktrína generált táblái frissek, a CLAUDE.md hivatkozik rá.
+#     Tiszta szöveg-ellenőrzés, adatbázis nélkül, ~3 mp.
+#     ⚠️ ÖN-TRIGGER: a minta az ŐR SAJÁT fájlját is tartalmazza (guard-wiring-check ②).
+if [ -f scripts/futoszalag-doctrine-check.mts ] && \
+   changed_files | grep -qE '^ops/lanc/|^deploy/systemd/|^src/pipeline/|^CLAUDE\.md$|^src/countryLexicon/[a-z]{2}\.json$|^scripts/futoszalag-(doc|doctrine-check)\.mts$'; then
+  echo "[pre-commit] futoszalag-doctrine-check (a lánc csak a leírásával együtt változik)…"
+  npx tsx scripts/futoszalag-doctrine-check.mts --self-test >"$GATE_LOG" || gate_failed
+  npx tsx scripts/futoszalag-doctrine-check.mts >"$GATE_LOG" || gate_failed
+fi
 # Every gate above was only RECORDED in parallel mode — here they run (see the header).
 gate_flush
 echo "[pre-commit] ✅ minden kapu zöld"

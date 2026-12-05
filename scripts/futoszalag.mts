@@ -14,6 +14,13 @@
 //     | ssh citoprod 'cd /opt/citoviso/app && sudo -u citoviso node --import tsx --input-type=module -'
 //   (tsx does not transpile TypeScript read from stdin; the box's own tsx loader resolves ./src/*.js → .ts)
 // Flags: --json (machine-readable only) · --stuck-list (the stuck items' lead ids + reasons in the JSON)
+//        --helyi (the DEV half only, no DB: cron-run log freshness, contact source health, crontab
+//        drift — run it on the dev machine; the prod run carries the DB half of the coverage)
+//
+// COVERAGE (futószalag doctrine, ops/lanc/DOKTRINA.md): after the stations, every
+// source × country × area and every scheduled run of src/pipeline/registry.ts — red when it never
+// ran, is older than its limit, or is a known gap (live: false). Both halves in one go (dev):
+//   bash ops/lanc/meres.sh   (before the deploy the prod half is piped by ops/lanc/prod-bundle.mjs)
 //
 // Proxies (there is no updated_at on outreach_dispatch or lead): a row's „since” is its
 // queued_at (rewritten when the chain re-queues it) or last_attempt_at, whichever is later; the
@@ -23,6 +30,16 @@
 export {}; // module (top-level await, also when piped through stdin)
 
 process.env.PGOPTIONS = `${process.env.PGOPTIONS ?? ""} -c default_transaction_read_only=on`.trim();
+
+const COV = await import("../src/pipeline/coverage.js");
+if (process.argv.includes("--helyi")) {
+  // DEV half only — no DB connection is opened at all.
+  const local = COV.measureLocal();
+  const cells = COV.evaluate(COV.expectedCells(), null, local.cells).filter((c) => COV.kindOf(c.source) === "forras");
+  const runs = COV.evaluateRuns(local, null).filter((r) => r.where === "dev-cron" || r.where === "manual");
+  printCoverage({ cells, runs, crontab: local.crontab }, process.argv.includes("--json"));
+  process.exit(0);
+}
 
 const { sql } = await import("kysely");
 const { db } = await import("../src/db/client.js");
@@ -372,12 +389,22 @@ S7.extra = { "automata kiküldés": ds.settings.enabled ? "be" : "KI" };
 
 const stations = [S1, S2, S3, S4, S5, S6, S7, SFIX];
 const below = (s: Station): boolean => s.target > 0 && (s.targetOn === "waiting" ? s.waiting : s.movedOnToday) < s.target;
+// ── coverage: the DB half here (prod), the dev half too when this machine carries it ──
+const { CompiledQuery } = await import("kysely");
+const covDb = await COV.measureDb(async (text, params = []) => (await db.executeQuery(CompiledQuery.raw(text, params))).rows as Record<string, unknown>[]);
+const covLocal = COV.hasLocalHalf() ? COV.measureLocal() : null;
+const coverage = {
+  cells: COV.evaluate(COV.expectedCells(), covDb.cells, covLocal?.cells ?? null),
+  runs: COV.evaluateRuns(covLocal, Object.values(covDb.units).some((v) => v !== null) ? covDb.units : null),
+  crontab: covLocal?.crontab ?? { checked: false, missing: [], extra: [] },
+};
 const out = {
   measuredAt: new Date().toISOString(),
   dayStart: dayStart.toISOString(),
   readOnly: true,
   dayTarget: DAY_TARGET,
   stations: stations.map((s) => ({ ...s, belowTarget: below(s) })),
+  coverage,
 };
 
 if (JSON_ONLY) {
@@ -397,6 +424,35 @@ if (JSON_ONLY) {
     if (off && Object.keys(off).length) console.log(`     a jegyzet ellenére NINCS a lapon ${Object.values(off).reduce((a, b) => a + b, 0)}: ${top(off, 7)}`);
     if (s.byCountry) console.log(`     ország: ${Object.entries(s.byCountry).map(([c, e]) => `${c} ${s.no === "6" ? e.waiting : e.movedOnToday}/${e.target}${s.no === "7" ? ` (sor ${e.waiting})` : ""}`).join(" · ")}`);
   }
+  printCoverage(coverage, false);
   console.log("\nJSON: --json");
 }
 await db.destroy();
+
+type Coverage = {
+  cells: ReturnType<typeof COV.evaluate>;
+  runs: ReturnType<typeof COV.evaluateRuns>;
+  crontab: { checked: boolean; missing: string[]; extra: string[] };
+};
+/** The coverage block: counts, then every RED cell / run grouped (a green cell is not printed). */
+function printCoverage(c: Coverage, json: boolean): void {
+  if (json) { console.log(JSON.stringify({ measuredAt: new Date().toISOString(), coverage: c }, null, 2)); return; }
+  const redCells = c.cells.filter((x) => x.red);
+  const redRuns = c.runs.filter((x) => x.red);
+  const unmeasured = c.cells.filter((x) => !x.measured).length;
+  console.log(`\nLefedettség — forrás × ország × terület: ${c.cells.length} cella, PIROS ${redCells.length}` +
+    `${unmeasured ? ` (nem mérve ezen a gépen: ${unmeasured})` : ""} · futások: ${c.runs.length}, PIROS ${redRuns.length}`);
+  const groups = new Map<string, typeof redCells>();
+  for (const x of redCells) {
+    const k = `${x.station} ${x.label} · ${x.country} · ${x.why}`;
+    groups.set(k, [...(groups.get(k) ?? []), x]);
+  }
+  for (const [k, xs] of groups) {
+    const areas = xs.map((x) => x.area === x.country ? "" : x.area.replace(/^(megye|terulet-[a-z]{2})-/, "")).filter(Boolean);
+    console.log(`  ✖ ${k}${areas.length ? ` — ${areas.length} terület: ${areas.join(" ")}` : ""}`);
+  }
+  for (const r of redRuns) console.log(`  ✖ futás ${r.station} ${r.id} (${r.where}, gazda ${r.owner}): ${r.why}`);
+  if (c.crontab.checked && (c.crontab.missing.length || c.crontab.extra.length))
+    console.log(`  ✖ crontab eltér az ops/lanc/crontab.txt-től — hiányzik: ${c.crontab.missing.join(", ") || "—"} · leíratlan sor: ${c.crontab.extra.length}`);
+  for (const l of c.crontab.extra) console.log(`      ${l}`);
+}

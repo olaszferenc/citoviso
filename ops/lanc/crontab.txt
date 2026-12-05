@@ -1,0 +1,39 @@
+# Futószalag — a dev gép crontabjának lánc-blokkja (doktrína: ops/lanc/DOKTRINA.md).
+# Minden sor előtt `# lanc:<id>`: a futás leírása a src/pipeline/registry.ts-ben, ugyanezzel az id-vel.
+# ⛔ Változtatás csak itt + a registry-ben + land után; telepítés: node ops/lanc/crontab-install.mjs --go
+# (a kapu: scripts/futoszalag-doctrine-check.mts). A sorok bájtra a 2026-12-05-i crontabból valók.
+
+# lanc:pipemeter
+3 * * * * /usr/bin/python3 /home/citoviso/rc-briefs/watch/pipemeter.py --log >/dev/null 2>&1
+# lanc:sorba
+*/10 * * * * /bin/bash /home/citoviso/rc-briefs/watch/sorba.sh >/dev/null 2>&1
+# lanc:masodik-terv
+*/10 * * * * /bin/bash /home/citoviso/rc-briefs/watch/masodik-terv.sh >/dev/null 2>&1
+# lanc:keret15
+*/10 * * * * /home/citoviso/rc-briefs/watch/keret15.sh
+# lanc:allas
+*/10 * * * * /home/citoviso/rc-briefs/watch/allas.sh
+# lanc:szivveres
+*/20 * * * * /home/citoviso/rc-briefs/watch/szivveres.sh
+# lanc:lanc
+*/5 * * * * MAX_BACKLOG=4000 /bin/bash /home/citoviso/rc-briefs/uj-lanc/lanc.sh >/dev/null 2>&1  # futószalag 2026-11-30 (fo/p2/ck párhuzamos, koordinátor); új lánc (tulaj 11-06): 2. terv szkript + egylépéses átnéző + sor; STOP: lanc-STOP; MAX_BACKLOG=4000 tulaj 11-10 „mock generálás folytatódjon!”
+# lanc:kontakt-futtato
+*/10 * * * * APPLY_GO=1 PHOTOS=1 BATCH=30 BACKLOG=300 /home/citoviso/rc-briefs/uj-lanc/kontakt/futtato.sh >> /home/citoviso/rc-briefs/uj-lanc/kontakt/out/futtato.log 2>&1  # új lánc: kontaktgyűjtő (Neo helyett), tulaj 11-06 „élesre is vidd ki”
+# lanc:honlapcheck
+*/30 * * * * LIM=500 /home/citoviso/rc-briefs/uj-lanc/honlapcheck/kor.sh >> /home/citoviso/rc-briefs/uj-lanc/honlapcheck/out/cron.log 2>&1  # saját-honlap kapu: ingyenes réteg + Brave, tulaj 11-06 „Ok”
+# lanc:eg-apply
+*/30 * * * * /home/citoviso/rc-briefs/uj-lanc/kontakt/eg-apply.sh >> /home/citoviso/rc-briefs/uj-lanc/kontakt/out/eg-apply.log 2>&1  # Google e-mail-kereső találatainak beírása (tulaj 11-08)
+# lanc:contact-checked-push
+*/20 * * * * cd /home/citoviso/citoviso && npx tsx scripts/contact-checked-push.mts --go >> /home/citoviso/.claude/contact-checked-push.log 2>&1  # F4 (ADR-0487, 2026-11-26): kontakt-ellenőrzés jele a konzolba (a régi checked-ids feltöltés + auto-approve helyett); 24/7 2026-11-29 (tulaj: éjjel is)
+# lanc:ketes-review
+25 * * * * /home/citoviso/rc-briefs/uj-lanc/kontakt/ketes-review/run.sh >/dev/null 2>&1  # kétes kontakt-elbíráló (tulaj 11-12)
+# lanc:felderites-orzo
+*/30 * * * * /bin/bash /home/citoviso/rc-briefs/uj-lanc/felderito/orzo.sh >/dev/null 2>&1  # felderítés-őr (tulaj 11-19 „Haladjunk”); STOP: out/OSSZES-STOP
+# lanc:kontakt-tomeges
+*/30 * * * * APPLY_GO=1 WORKERS=6 CHUNK=10 LIMIT=7000 LOADMAX=24 MEMMIN_MB=5120 SWAPMAX=101 /bin/bash /home/citoviso/rc-briefs/uj-lanc/kontakt/tomeges.sh >/dev/null 2>&1  # kontakt tömeges, folyamatos (tulaj 11-19 „tolja fullba”); memória-őr: MemAvailable < 5G → nem indít új munkát (koordinátor 12-04)
+# lanc:galeria
+*/20 * * * * GALERIA_GO=1 /bin/bash /home/citoviso/rc-briefs/uj-lanc/felderito/galeria.sh >/dev/null 2>&1  # Maps-galéria bejelentkezve (tulaj 11-30); STOP: ~/.cache/maps-galeria-state/galeria-STOP
+# lanc:eg-pool
+*/15 * * * * /bin/bash /home/citoviso/rc-briefs/uj-lanc/kontakt/eg-pool.sh >/dev/null 2>&1  # Google e-mail-pool, élesből töltődő bemenet (eg-valaszt.mjs); saját zár, ha fut: kilép (koordinátor 12-02)
+# lanc:terheles-naplo
+*/5 * * * * echo "$(date +\%FT\%H:\%M) $(cut -d" " -f1-3 /proc/loadavg) $(awk "/MemAvailable/{print int(\$2/1024)}" /proc/meminfo)" >> /home/citoviso/rc-briefs/uj-lanc/kontakt/out/load-5min.log  # terhelés-profil óránként (kontaktlánc időzítéséhez, 12-02)
