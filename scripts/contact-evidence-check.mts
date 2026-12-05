@@ -77,6 +77,24 @@ import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
 {
+  // QA-2 12-05: „Pannonia Vintage Apartment” (Pannonia u. 44) — a pension fund's site on a guessed domain is not its own
+  const m = await import("../src/scraper/contactEvidence.js");
+  const fund = "<h1>Pannónia Nyugdíjpénztár</h1> Budapest · Ügyfélszolgálat · kuldott@pannonianyp.hu · 1134 Budapest, Váci út 23";
+  const pv = await m.findContactEvidence({ name: "Pannonia Vintage Apartment", city: "Budapest", country: "HU", address: "Pannonia Utca 44", email: "kuldott@pannonianyp.hu", website: "https://pannonianyp.hu/" } as never, async () => fund, null, new Date(), {});
+  if (pv) fails.push(`a nyugdíjpénztár oldala a szállás saját oldalaként igazol: ${pv.kind}`);
+  const real = "<h1>Pannonia Vintage Apartment</h1> Budapest, Pannonia u. 44 · apartman foglalás · info@pannoniavintage.hu";
+  const ok = await m.findContactEvidence({ name: "Pannonia Vintage Apartment", city: "Budapest", country: "HU", address: "Pannonia Utca 44", email: "info@pannoniavintage.hu", website: "https://pannoniavintage.hu/" } as never, async () => real, null, new Date(), {});
+  if (!ok) fails.push("a szállás valódi saját oldala (szállás-szó + cím + teljes név) nem igazol");
+  if (!m.showsLeadPhone("Tel: +36 30 243 7843", "+36302437843") || m.showsLeadPhone("Tel: 06 1 234 5678", "+36302437843")) fails.push("a telefon-egyezés hibás");
+}
+{
+  // kontakt-kereső HU 12-05: a city's aggregator (budapest.com) or a collective domain as the website is no lodging's own
+  const m = await import("../src/scraper/contactEvidence.js");
+  if (m.ownWebsite("https://budapest.com/") || m.ownWebsite("https://www.hostels.hu/x") || !m.ownWebsite("https://budagardenapartment.hu/")) fails.push("gyűjtő- vagy helynév-domain a lead saját honlapjának számít");
+  const bg = await m.findContactEvidence({ name: "Buda Garden Apartment", city: "Budapest", country: "HU", email: "info@budapest.com", website: "https://budapest.com/" } as never, async () => "Budapest.com — Buda Garden Apartment Budapest, info@budapest.com", null, new Date(), {});
+  if (bg) fails.push(`a városi gyűjtőoldal címe igazolja a leadet: ${bg.kind}`);
+}
+{
   // QA-2 12-05: „Okit”, Vodice — an Interhome house named after a hill took an athletics club's address.
   const m = await import("../src/scraper/contactEvidence.js");
   if (!m.bareSingleName("Okit", "Vodice") || m.bareSingleName("Villa Okit", "Vodice") || m.bareSingleName("Apartmani Versi", "Tučepi")) fails.push("az egyszavas, típusszó nélküli név rosszul ismerve");
@@ -355,7 +373,11 @@ if (await findContactEvidence({ name: "Hostel Bánki", email: "info@hostels.hu",
   fails.push("a gyűjtő-domain (hostels.hu) címe igazolt");
 }
 const kb = "http://www.rozsahostel.hu/";
-if ((await findContactEvidence({ name: "Hostel Bánki", email: "info@rozsahostel.hu", city: "Budapest", country: "HU", website: kb }, pages({ [kb]: "<h1>Rózsa Hostel</h1> Olcsó szállás, hostel szobák, foglalás online, reggeli" }), null, now))?.kind !== "own_domain") {
+// (OWN_SITE_TIE_RULE, QA-2 12-05: the page must also show THIS lodging — its address, phone or whole name)
+if (await findContactEvidence({ name: "Hostel Bánki", email: "info@rozsahostel.hu", city: "Budapest", country: "HU", website: kb }, pages({ [kb]: "<h1>Rózsa Hostel</h1> Olcsó szállás, hostel szobák, foglalás online, reggeli" }), null, now)) {
+  fails.push("a honlap domainjén álló cím egy másik szállás oldalán (a lead címe, telefonja, teljes neve nélkül) igazolt");
+}
+if ((await findContactEvidence({ name: "Hostel Bánki", email: "info@rozsahostel.hu", city: "Budapest", country: "HU", address: "Bánki Donát u. 3", website: kb }, pages({ [kb]: "<h1>Rózsa Hostel</h1> Olcsó szállás, hostel szobák, foglalás online, reggeli — Budapest, Bánki Donát u. 3" }), null, now))?.kind !== "own_domain") {
   fails.push("a honlap domainjén álló cím a szállásról szóló honlap mellett nem igazolt");
 }
 //   · the address's own domain read as the site: names the lodging AND the town → own_domain;
@@ -425,7 +447,7 @@ if (!contradictionHold("ruttkaivendeghaz@gmail.com", nadins, { email: "ruttkaive
   const vs = "https://visitsolta.com/en/accommodation/317";
   const viaWeb = await findContactEvidence(mia, pages({ [vs]: "Discover Šolta · Apartmani Kažimir · Ulica zašćitka 17 Nečujam apartmanikazimir@gmail.com" }), async () => [{ title: "Apartmani Kažimir", link: vs, snippet: "" }], now);
   if (viaWeb) fails.push(`a másik szállás oldala igazolta az ellentmondó címet (${viaWeb.kind})`);
-  const own = await findContactEvidence({ ...mia, website: "https://apartmani-mia.hr/" } as EvidenceLead, pages({ "https://apartmani-mia.hr/": "Apartmani Mia Nečujam Šolta apartmanikazimir@gmail.com" }), null, now);
+  const own = await findContactEvidence({ ...mia, website: "https://apartmani-mia.hr/" } as EvidenceLead, pages({ "https://apartmani-mia.hr/": "Apartmani Mia Šolta · Nečujam · apartmanikazimir@gmail.com" }), null, now);
   if (own?.kind !== "own_site" || own.contraRule !== CONTRA_RULE) fails.push("a saját honlap nem igazolja az ellentmondó címet, vagy nincs rajta a szabály-változat");
   if (!contradictionHold(mia.email, mia, { email: mia.email, kind: "portal" })) fails.push("a régi szabállyal talált portál-bizonyíték átengedi az ellentmondó címet");
   if (contradictionHold(mia.email, mia, { email: mia.email, kind: "portal", contraRule: CONTRA_RULE })) fails.push("a mostani szabállyal talált portál-bizonyíték nem engedi át");

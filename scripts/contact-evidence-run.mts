@@ -47,6 +47,7 @@ import {
   RETRY_HOURS,
   tradeMailboxWord,
   ADDRESS_RULE,
+  OWN_SITE_TIE_RULE,
   cleanEmailAddress,
   validEmailSyntax,
   mailboxDefect,
@@ -122,7 +123,7 @@ function addrStale(ev: { email?: string; kind?: string; url?: string; addrRule?:
     return rule < 4 || (!FREEMAIL.test(`@${domain}`) && !publicDomainOf(email) && domainNamesLodging(domain, who as Parameters<typeof domainNamesLodging>[1], false, true));
   }
   if (ev.kind !== "own_domain") return false;
-  const site = ownWebsite(raw.website as string | null) ? siteOf(hostOf(raw.website as string)) : "";
+  const site = ownWebsite(raw.website as string | null, who.name) ? siteOf(hostOf(raw.website as string)) : "";
   return !!ev.url && siteOf(hostOf(ev.url)) !== site;
 }
 
@@ -176,6 +177,12 @@ const staleList = (a: string) =>
         and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'listRule')::int, 0) < 1
         and (select count(distinct lower(split_part(c->>'value', '@', 2))) from jsonb_array_elements(case when jsonb_typeof(${sql.ref(`${a}.raw`)}->'contacts') = 'array' then ${sql.ref(`${a}.raw`)}->'contacts' else '[]'::jsonb end) c
               where c->>'kind' = 'email' and c->>'source' = 'own_site' and c->>'sourceUrl' = ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'url') >= 3)`;
+// An own_site / own_domain evidence judged before the own-site tie (OWN_SITE_TIE_RULE: lodging words AND the lead's
+// address, phone or whole name on the site — QA-2 12-05, pannonianyp.hu) is judged again.
+const staleTie = (a: string) =>
+  sql`(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind' in ('own_site', 'own_domain')
+        and ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email'))
+        and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'tieRule')::int, 0) < ${OWN_SITE_TIE_RULE})`;
 // The agencies' listing hosts (contactEvidence.agencyLead) for the SQL pre-filter; the JS test decides.
 const AGENCY_SQL_RE = "(interhome|novasol|e-?domizil|belvilla|casamundo|dansommer|atraveo|holidu|hometogo|fewo-direkt|vrbo|homeaway|tuivillas|villaforyou)\\.";
 /** JS twin of staleStamp. */
@@ -211,7 +218,7 @@ interface Row {
 function handbackReason(lead: ReturnType<typeof evidenceLeadFromRaw>, searched: boolean): string {
   const domain = lead.email.slice(lead.email.lastIndexOf("@") + 1);
   const free = FREEMAIL.test(`@${domain}`);
-  const site = ownWebsite(lead.website);
+  const site = ownWebsite(lead.website, lead.name);
   const parts = [
     `kontakt nem igazolt ${HANDBACK_AFTER} nézés után`,
     free ? "ingyenes postafiók a szállás neve nélkül" : "saját domain, amit sem a honlap, sem a domain neve nem köt a szálláshoz",
@@ -313,6 +320,7 @@ async function main(): Promise<void> {
          or ${staleSource('w')}
          or ${staleStamp('w')}
          or ${staleList('w')}
+         or ${staleTie('w')}
          or (coalesce(w.raw->'contactEvidence'->>'kind', 'maps') <> 'maps' and w.raw->>'website' ~* ${AGENCY_SQL_RE})
          or ${staleNamed('w')}
          or ${staleContra('w')}
@@ -343,6 +351,9 @@ async function main(): Promise<void> {
       const cs = Array.isArray(r.raw.contacts) ? (r.raw.contacts as { kind?: string; source?: string; sourceUrl?: string; value?: string }[]) : [];
       if (new Set(cs.filter((c) => c.kind === "email" && c.source === "own_site" && c.sourceUrl === evu).map((c) => (c.value ?? "").split("@")[1]?.toLowerCase())).size >= 3) return true;
     }
+    // An own_site / own_domain evidence judged before the own-site tie comes back (staleTie).
+    { const t = r.raw.contactEvidence as { kind?: string; email?: string; tieRule?: number } | undefined;
+      if (t && (t.kind === "own_site" || t.kind === "own_domain") && normEmail(t.email) === normEmail(r.raw.email as string) && Number(t.tieRule ?? 0) < OWN_SITE_TIE_RULE) return true; }
     // A source page the last look did not read comes back (staleSource).
     if (!fresh1 && !(!!ev && normEmail(ev.email) === normEmail(r.raw.email as string)) && newSource(r.raw)) return true;
     // A page evidence judged before the address rule comes back (staleAddr).
@@ -384,6 +395,7 @@ async function main(): Promise<void> {
             and not ${staleSource('w')}
             and not ${staleStamp('w')}
             and not ${staleList('w')}
+            and not ${staleTie('w')}
             and (
               -- not handed back: due by age, or not searched yet;
               (coalesce(w.raw->'contactEvidenceTried'->'handback'->>'email', '') <> lower(btrim(w.raw->>'email'))
@@ -433,16 +445,16 @@ async function main(): Promise<void> {
     // No evidence, but the deciding site (the address's own domain or the lead's website) refused us: a stored evidence
     // that SAW the address stays, stamped with the current rule (not judged again every run).
     const oldEv = r.raw.contactEvidence as ContactEvidence | undefined;
-    const sitesOf = new Set([namedDomainOf(email, lead), ownWebsite(lead.website) ? siteOf(hostOf(ownWebsite(lead.website))) : null].filter(Boolean));
+    const sitesOf = new Set([namedDomainOf(email, lead), ownWebsite(lead.website, lead.name) ? siteOf(hostOf(ownWebsite(lead.website, lead.name))) : null].filter(Boolean));
     // …or the page a stored page evidence came from refused us when read again (ADDRESS_RULE).
     const refused = [...blocked].some((u) => sitesOf.has(siteOf(hostOf(u))) || (!!oldEv?.url && u === oldEv.url));
     // An own_domain evidence read off the address's own domain (not the lead's website, not the no-read form) SAW the
     // page: refused when read again under ADDRESS_RULE 2, it stays too.
     const readOwnDomain =
-      oldEv?.kind === "own_domain" && !oldEv.unread && !!oldEv.url && blocked.has(oldEv.url) && siteOf(hostOf(oldEv.url)) !== (ownWebsite(lead.website) ? siteOf(hostOf(ownWebsite(lead.website))) : "");
+      oldEv?.kind === "own_domain" && !oldEv.unread && !!oldEv.url && blocked.has(oldEv.url) && siteOf(hostOf(oldEv.url)) !== (ownWebsite(lead.website, lead.name) ? siteOf(hostOf(ownWebsite(lead.website, lead.name))) : "");
     if (!ev && refused && oldEv && normEmail(oldEv.email) === email && (KEEP_ON_BLOCK_KINDS.has(oldEv.kind) || readOwnDomain)) {
       console.log(`· olvashatatlan (elutasított oldal), a régi bizonyíték marad ${r.id.slice(0, 8)} ${lead.name} ${email} — ${oldEv.kind}`);
-      if (!dry) await sql`update lead set raw = jsonb_set(raw, '{contactEvidence}', ${JSON.stringify({ ...oldEv, contraRule: CONTRA_RULE, addrRule: ADDRESS_RULE, unread: true })}::jsonb) where id = ${r.id}`.execute(db);
+      if (!dry) await sql`update lead set raw = jsonb_set(raw, '{contactEvidence}', ${JSON.stringify({ ...oldEv, contraRule: CONTRA_RULE, addrRule: ADDRESS_RULE, unread: true, tieRule: OWN_SITE_TIE_RULE })}::jsonb) where id = ${r.id}`.execute(db);
       return;
     }
     console.log(`${ev ? "✅ igazolt" : "· nincs bizonyíték"} ${r.id.slice(0, 8)} ${lead.name} (${lead.city ?? "-"}) ${email}${ev ? ` — ${ev.kind} ${ev.url ?? ""}` : searched ? " (webes kereséssel)" : ""}`);
@@ -451,7 +463,7 @@ async function main(): Promise<void> {
     if (ev) {
       await db.transaction().execute(async (trx) => {
         // an own_site evidence judged under the list rule is stamped (staleList)
-        await sql`update lead set raw = jsonb_set(raw, '{contactEvidence}', ${JSON.stringify(ev.kind === "own_site" ? { ...ev, listRule: 1 } : ev)}::jsonb) where id = ${r.id}`.execute(trx);
+        await sql`update lead set raw = jsonb_set(raw, '{contactEvidence}', ${JSON.stringify(ev.kind === "own_site" || ev.kind === "own_domain" ? { ...ev, ...(ev.kind === "own_site" ? { listRule: 1 } : {}), tieRule: OWN_SITE_TIE_RULE } : ev)}::jsonb) where id = ${r.id}`.execute(trx);
         await trx
           .insertInto("lead_provenance")
           .values({

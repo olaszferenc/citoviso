@@ -142,8 +142,8 @@ export function memoFetcher(fetchPage: Fetcher): Fetcher {
 }
 
 /** The lead's own website, unless its registrable domain is a directory's (several leads' website). */
-export function discoverOwnSite(website: string | null | undefined, directorySites: ReadonlySet<string>): string | null {
-  const own = ownWebsite(website);
+export function discoverOwnSite(website: string | null | undefined, directorySites: ReadonlySet<string>, name?: string | null): string | null {
+  const own = ownWebsite(website, name);
   if (!own) return null;
   return directorySites.has(siteOf(hostOf(own))) ? null : own;
 }
@@ -165,7 +165,7 @@ export async function gatherCandidates(
     out.push({ email: e, seenIn, ...(url ? { url } : {}) });
   };
   for (const c of lead.contacts ?? []) if (c.kind === "email") add(c.value, `contacts:${c.source}`, c.sourceUrl);
-  const own = discoverOwnSite(lead.website, directorySites);
+  const own = discoverOwnSite(lead.website, directorySites, lead.name);
   if (own) {
     let base: URL | null = null;
     try {
@@ -232,7 +232,7 @@ export async function discoverContact(
     else if (candidates.length < MAX_CANDIDATES) candidates.push(c);
   }
   // The gate's own-site step must not take a directory for the own site either.
-  const gateLead: EvidenceLead = { ...lead, website: discoverOwnSite(lead.website, directorySites), contactEvidence: null };
+  const gateLead: EvidenceLead = { ...lead, website: discoverOwnSite(lead.website, directorySites, lead.name), contactEvidence: null };
   const ownSite = gateLead.website ? siteOf(hostOf(gateLead.website)) : "";
   const proven: { email: string; evidence: ContactEvidence; seen: DiscoverCandidate }[] = [];
   for (const c of candidates) {

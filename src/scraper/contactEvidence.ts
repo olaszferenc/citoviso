@@ -296,6 +296,8 @@ export interface EvidenceLead {
   readonly sourceEmail?: string | null;
   /** The website THAT source object carried (raw.scrapedContact.website) — independent of any contact search. */
   readonly sourceWebsite?: string | null;
+  /** The lodging's phone (raw.phone) — a site showing it is the lodging's (ownSiteIsLodgings). */
+  readonly phone?: string | null;
 }
 
 /** Source objects that ARE the lodging at its place: an address they carry is the lodging's own (① maps). */
@@ -584,6 +586,8 @@ export interface PostalAddress {
  * another settlement and a given-name-only name are no tie — every portal / named_web evidence is read again.
  */
 export const ADDRESS_RULE = 4;
+/** OWN_SITE_TIE_RULE (ownSiteIsLodgings): own_site / own_domain evidence stamped below it is judged again. */
+export const OWN_SITE_TIE_RULE = 1;
 
 let streetReCache: { hu: RegExp; other: RegExp } | null = null;
 function streetRes(): { hu: RegExp; other: RegExp } {
@@ -656,6 +660,26 @@ export function addressConflict(
   const inTown = postalAddresses(text).filter((a) => near(a) && placeKey(t.slice(Math.max(0, a.at - 80), a.at + 80)).includes(c));
   if (!inTown.length) return false;
   return !inTown.some((a) => sameAddress(a, mine, lead.city));
+}
+
+/** Does a page show the lead's phone (its last 8 digits, in any spacing)? */
+export function showsLeadPhone(text: string, phone: string | null | undefined): boolean {
+  const d = (phone ?? "").replace(/\D/g, "");
+  if (d.length < 8) return false;
+  return (text ?? "").replace(/\D/g, "").includes(d.slice(-8));
+}
+
+/**
+ * OWN_SITE_TIE_RULE (QA-2 2026-12-05: „Pannonia Vintage Apartment”, Pannonia u. 44 — its guessed website pannonianyp.hu
+ * is a pension fund's, kuldott@ was taken as own_domain): a site taken for the lodging's own vouches only when its pages
+ * speak of lodging (hasLodgingWord) AND show the lead's address, its phone or its WHOLE name — one word of the name, or a
+ * street's, is not enough.
+ */
+export function ownSiteIsLodgings(text: string, lead: { readonly name: string; readonly address?: string | null; readonly city?: string | null; readonly phone?: string | null }): boolean {
+  const whole = wholeNameOn(text, lead.name);
+  // (the whole name shown, itself carrying a lodging word — „Apartmani Mia”, „Room Dioklecijan” — speaks of lodging)
+  const typed = whole && foldWord(lead.name).split(/[^a-z0-9]+/).map(placeKey).some((w) => nameTypeWordSet().has(w));
+  return (hasLodgingWord(text) || typed) && (showsLeadAddress(text, lead) || showsLeadPhone(text, lead.phone) || whole);
 }
 
 /** Does a page show the lead's own street (and, when both give one, its house number)? */
@@ -864,10 +888,16 @@ export const siteOf = (host: string): string => {
 };
 
 /** The lodging's own website (not a portal, not a search/redirect page), or null. */
-export function ownWebsite(website: string | null | undefined): string | null {
+export function ownWebsite(website: string | null | undefined, name?: string | null): string | null {
   const h = hostOf(website);
   // A bot-protection page saved as the website is no one's site (isBotWallUrl, prod 2026-12-02: perfdrive).
   if (!h || isPortalHost(website!) || isPortalMailDomain(h) || isBotWallUrl(website)) return null;
+  // A collective lodging domain (hostels.hu, szallasok.hu) or a bare place's (budapest.com, a city's aggregator —
+  // kontakt-kereső HU 12-05: „Buda Garden Apartment” with website budapest.com) is a list's, never one lodging's own.
+  const site = siteOf(h);
+  // (a place word the lodging's own name carries — „Hotel Mediteran” on mediteran.hr — stays its own)
+  const label = site.split(".")[0] ?? "";
+  if (collectiveLodgingDomain(`x@${site}`) || (isPlaceWord(label) && !(name && placeKey(name).includes(placeKey(label))))) return null;
   return website!;
 }
 
@@ -889,7 +919,7 @@ export function storedEvidence(lead: EvidenceLead, now: Date): ContactEvidence |
   const e = normEmail(lead.email);
   if (!e.includes("@") || placeholderMailbox(e)) return null;
   const at = now.toISOString();
-  const own = ownWebsite(lead.website);
+  const own = ownWebsite(lead.website, lead.name);
   const ownSite = own ? siteOf(hostOf(own)) : "";
   // A domain named after the lodging — its name AND a lodging word (hederapartman.hu for „HÉDER
   // Apartmanok”) — that is also the lead's website is its own, even while that site does not load.
@@ -1733,7 +1763,7 @@ async function findEvidence(
   const trade = !!tradeMailboxWord(e, lead);
 
   // ① the own website: home + contact pages.
-  const own = pub && onPublicSite(lead.website) ? null : ownWebsite(lead.website);
+  const own = pub && onPublicSite(lead.website) ? null : ownWebsite(lead.website, lead.name);
   let ownLoaded = false;
   // The address the lodging's own site gives on its own domain, when it is not this one (OWN_SITE_RULE).
   let ownSiteMail: { url: string; email: string } | null = null;
@@ -1765,22 +1795,29 @@ async function findEvidence(
     // then the page must also speak of lodging.
     // A domain-named address on the own site's own domain: that site must name the town (CONTRA_RULE 4).
     const onNamedSite = !!namedDom && !!base && siteOf(base.hostname.replace(/^www\./, "")) === namedDom;
+    // OWN_SITE_TIE_RULE: the home (or the contact page showing the address) speaks of lodging and shows THIS lodging.
+    const homeTie = !!home && ownSiteIsLodgings(homeText, lead);
     if (home && base && (townNamed || (!onNamedSite && lodgingNamed && hasLodgingWord(homeText)))) {
       // (an own page listing other businesses' addresses — a restaurant / programme guide — shows no contact of its own)
       const listed = (html: string, url: string): boolean => foreignAddressList(html, url) && !onPageSite(e, url);
-      if (emailsOnPage(home).includes(e) && !listed(home, base.href)) return { email: e, kind: "own_site", url: base.href, at };
+      if (homeTie && emailsOnPage(home).includes(e) && !listed(home, base.href)) return { email: e, kind: "own_site", url: base.href, at };
       const siteKey = siteOf(base.hostname.replace(/^www\./, ""));
       const onOwnDomain = (html: string): string[] => emailsOnPage(html).filter((x) => siteOf(x.slice(x.lastIndexOf("@") + 1)) === siteKey && !placeholderMailbox(x));
       ownSiteMail ??= onOwnDomain(home)[0] ? { url: base.href, email: onOwnDomain(home)[0]! } : null;
       const domain = e.slice(e.lastIndexOf("@") + 1);
-      if (!pub && !FREEMAIL.test(`@${domain}`) && siteOf(domain) === siteOf(base.hostname.replace(/^www\./, ""))) {
+      if (homeTie && !pub && !FREEMAIL.test(`@${domain}`) && siteOf(domain) === siteOf(base.hostname.replace(/^www\./, ""))) {
         return { email: e, kind: "own_domain", url: base.href, at };
       }
+      let anyTie = homeTie;
       for (const link of contactLinks(home, base)) {
         const page = await fetchPage(link);
-        if (page && !(pub && onPublicSite(link)) && emailsOnPage(page).includes(e) && !listed(page, link)) return { email: e, kind: "own_site", url: link, at };
+        const tie = homeTie || (!!page && ownSiteIsLodgings(`${homeText} ${pageText(page)}`, lead));
+        anyTie ||= tie;
+        if (page && tie && !(pub && onPublicSite(link)) && emailsOnPage(page).includes(e) && !listed(page, link)) return { email: e, kind: "own_site", url: link, at };
         if (page && !ownSiteMail && onOwnDomain(page)[0]) ownSiteMail = { url: link, email: onOwnDomain(page)[0]! };
       }
+      // the address on the site's own domain, the contact page showing THIS lodging (its address on „Elérhetőségek”)
+      if (anyTie && !homeTie && !pub && !FREEMAIL.test(`@${domain}`) && siteOf(domain) === siteKey) return { email: e, kind: "own_domain", url: base.href, at };
       // ③ on the own site: the address carries the lodging's name and the site names the lodging AND
       //    its town (the address itself is shown as an image or behind a form there).
       if (!contra && !trade && !pub && !namedDom && lodgingNamed && townNamed && mailboxNamesLodging(e, lead)) return { email: e, kind: "named_site", url: base.href, at };
@@ -1793,7 +1830,10 @@ async function findEvidence(
       const domain = e.slice(e.lastIndexOf("@") + 1);
       if (!FREEMAIL.test(`@${domain}`) && siteOf(domain) === siteOf(base.hostname.replace(/^www\./, ""))) {
         const thin = !home || homeText.trim().length < THIN_PAGE_CHARS;
-        if (namedDom ? !thin && townNamed : thin ? domainNamesLodging(domain, lead) : townNamed || hasLodgingWord(homeText)) {
+        // (a page that does not load proves only a website off the lead's own Maps / OSM card — never a guessed one;
+        // a page with text must show THIS lodging: OWN_SITE_TIE_RULE)
+        const fromCard = !!lead.sourceKind && OWN_SOURCE_OBJECTS.has(lead.sourceKind) && !!lead.sourceWebsite && siteOf(hostOf(lead.sourceWebsite)) === siteOf(domain);
+        if (thin ? !namedDom && fromCard && domainNamesLodging(domain, lead) : homeTie && (namedDom ? townNamed : true)) {
           return { email: e, kind: "own_domain", url: base.href, at };
         }
       }
@@ -1838,7 +1878,7 @@ async function findEvidence(
         // …or, the domain naming the lodging, its home shows the lead's own street AND house number (the Central Lodge
         // at Arany János u. 14 on centralvendeghaz.hu, whose page says „Centrál Vendégház”).
         const streetTie = !!postalAddresses(lead.address ?? "")[0]?.numbers.length && showsLeadAddress(text, lead);
-        if ((namesTheLodging(text, bare, lead.city, true) || streetTie) && namesTheTown(text, lead.city)) {
+        if ((namesTheLodging(text, bare, lead.city, true) || streetTie) && namesTheTown(text, lead.city) && hasLodgingWord(text)) {
           // The domain is tied to THIS lead by nothing but its name, so the address rule holds (ADDRESS_RULE 2,
           // coordinator 2026-12-05: recepcio@centralvendeghaz.hu is the Central Lodge's at Arany János u. 14, not the
           // „Central Studio Apartment”'s at Mészöly Géza u. 10): a home giving another postal address in the town is
@@ -1986,6 +2026,7 @@ export function evidenceLeadFromRaw(name: string, lat: number | null, lng: numbe
       raw.scrapedContact && typeof raw.scrapedContact === "object"
         ? (((raw.scrapedContact as Record<string, unknown>).website as string | null) ?? null)
         : null,
+    phone: typeof raw.phone === "string" ? raw.phone : null,
   };
 }
 
