@@ -310,6 +310,7 @@ Utolsó frissítés: 2026-10-02 (🧾 **Elek M1 — tenant-admin + foglalás kö
 - A mai szabály-űrlap az Online foglalás képernyőn a „Haladó beállítások” alatt maradt. Őr: `scripts/booking-setup-check.mts`. Jegyzet: `_planning/memory/2026-10-13_foglalas_kerdezz_felelek.md`.
 - Következő: 2. kör (javaslat-kártya „Alkalmaz”, majd írás) — új terv-kör kell.
 ## Tények és döntések
+- 2026-12-05 · Portálos levél célzása: a tulaj döntése „menjen mindenkinek” → élesen `portal-letter-target.mts all`; az ár-doboz (áthúzott ár, −25%) marad (tulaj, 12-05).
 - 2026-12-04 · portálos levél: a tulaj betűre diktált szövege megy minden portálos (közepes+ jel) leadnek, sorsolás nélkül; az ügyfél-mondat fix („első hely … 8 közvetlen megkeresés”), garancia az ország-sorból; HU garancia 6 hónap / 3 ingyen hónap; célzás kapcsoló `portal_letter_target` (ADR-0566, tulaj + koordinátor citbc5ac2c7)
 - 2026-12-04 · szoba-felugró galéria: a kép SOHA nem vágott (contain + elmosott kitöltés); asztalin kép bal ~62% / adatok jobb, mobilon 4:3 húzható kép; a régi „a tények kapják a helyet, a kép a maradékot” szabály felülírva (tulaj „A)”, kontraktus `design-refs/tenant-site/szoba-galeria/`)
 - 2026-12-04 · közös telefonszám (ADR-0567, koordinátor): csoportból egy megy (úton lévő → tulaj-Mehet-es → sorrendben első), a többi „TARTVA iker” és lekerül a lapról; elutasító a számon/címen → az egész csoport áll; „független” ítélet → egyik sem; a régi tartott sorokat a kiküldő karbantartása újraítéli. Ok: 12-04 14 tulaj-Mehet állt a régi „mindenkit tart” szabály miatt.
