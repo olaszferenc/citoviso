@@ -12,6 +12,8 @@
 //      old visits → no candidate; 'panel_open' → 'price'; 'trial_open' → 'start' (strongest wins); a
 //      trial_open our own #inditas link opened (via "link") is NOT a trigger; due = last activity + 20
 //      min; the channel is the SMS for a texted mobile, else the mail; a trigger older than 4 days is out;
+//      a sent plan the old chain made and today's refresh has not yet passed waits ('stale_plan', owner
+//      2026-12-05), and is due once it is refreshed;
 //   ④ the stops: unsubscribed · „ne keressük” · replied · trialing · archived · order intent · no channel —
 //      and at PERSON level: a same-owner twin (same mobile / mail) of a replier or a blocked lead is out;
 //   ⑤ ONE SHOT: outside the window nothing is claimed; inside, the mail goes once, a second run sends
@@ -246,9 +248,13 @@ if (!SELF_TEST) {
     const sameDay = await fixture("sameday", { visits: [at("08:28"), at("09:20")], sentAt: at("08:25") });
     const smsLead = await fixture("sms", { email: null, phone: mobile(), smsSent: true, visits: [at("09:00"), at("09:20")] });
     const oldTrig = await fixture("oldtrig", { visits: [at("09:00", "2026-11-09"), at("09:20", "2026-11-09")] });
+    // Owner 2026-12-05: a plan made by the old chain is refreshed first — the lead waits ('stale_plan').
+    const stalePlan = await fixture("staleplan", { visits: [at("09:00"), at("09:20")] });
+    const staleIds = new Set([stalePlan.prospectId]);
+    const planFresh = async (prospectId: string): Promise<boolean> => !staleIds.has(prospectId);
     const only = leads.slice();
     const list = async (now = WED10): Promise<Map<string, BehaviorCandidate>> =>
-      new Map((await listBehaviorCandidates({ since: SINCE, now, onlyLeads: leads })).map((c) => [c.leadId, c]));
+      new Map((await listBehaviorCandidates({ since: SINCE, now, onlyLeads: leads, planFresh })).map((c) => [c.leadId, c]));
     let L = await list();
     check("③ két látogatás a kapcsoló után → 'return'", L.get(two.leadId)?.trigger === "return" && !L.get(two.leadId)?.excluded, JSON.stringify(L.get(two.leadId)?.excluded));
     check("③ régi + új látogatás → 'return'", L.get(oldNew.leadId)?.trigger === "return");
@@ -262,6 +268,10 @@ if (!SELF_TEST) {
       L.get(sameDay.leadId)?.dueAt?.toISOString());
     check("③ mobilra ment a hideg üzenet → SMS-csatorna", L.get(smsLead.leadId)?.channel === "sms");
     check("③ e-mailben ment → e-mail-csatorna", L.get(two.leadId)?.channel === "email");
+    check("③ tulaj 12-05: régi lánccal készült, még nem frissült terv → vár ('stale_plan')", L.get(stalePlan.leadId)?.excluded === "stale_plan", String(L.get(stalePlan.leadId)?.excluded));
+    staleIds.clear();
+    check("③ a frissítés után ugyanaz a lead esedékes", !(await list()).get(stalePlan.leadId)?.excluded);
+    staleIds.add(stalePlan.prospectId);
     L = await list(new Date("2026-11-20T10:00:00+01:00"));
     check("③ 10 napnál régebbi kiváltó → kiesik ('too_old')", L.get(oldTrig.leadId)?.excluded === "too_old", String(L.get(oldTrig.leadId)?.excluded));
 
@@ -310,7 +320,7 @@ if (!SELF_TEST) {
     console.log("⑤ egy lövés");
     const mailer = new RecordingMailer();
     const smsSent: SmsMessage[] = [];
-    const deps = { mailer, sms: async (m: SmsMessage) => (smsSent.push(m), { provider: "mock" as const, id: "s" }), offline: true, since: SINCE, onlyLeads: only };
+    const deps = { mailer, sms: async (m: SmsMessage) => (smsSent.push(m), { provider: "mock" as const, id: "s" }), offline: true, since: SINCE, onlyLeads: only, planFresh };
     L = await list();
     const cTwo = L.get(two.leadId)!;
     const sat = await sendBehaviorMessage(cTwo, { ...deps, now: SAT10 });
@@ -353,7 +363,7 @@ if (!SELF_TEST) {
     await setSetting(BEHAVIOR_SETTING_KEY, JSON.stringify({ enabled: true }));
     check("⑥ BE, de `since` nélkül = KI (nincs visszamenőleges kör)", (await getBehaviorSettings()).enabled === false);
     await setSetting(BEHAVIOR_SETTING_KEY, JSON.stringify({ enabled: false }));
-    const off = await runBehaviorMessages({ now: WED10, mailer, onlyLeads: only, offline: true });
+    const off = await runBehaviorMessages({ now: WED10, mailer, onlyLeads: only, offline: true, planFresh });
     check("⑥ kikapcsolva a tick semmit nem küld", off.off === true && off.sent === 0);
     const on = await setBehaviorEnabled(true, "őr", WED10);
     check("⑥ bekapcsoláskor `since` = most", on.enabled && on.since?.getTime() === WED10.getTime());

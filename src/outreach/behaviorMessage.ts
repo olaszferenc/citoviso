@@ -25,7 +25,10 @@
 // reply goes to the owner's approval queue; automatic answers are NOT enabled) · trialing / tried ·
 // bought · order intent · disqualified / terminated · test lead · archived (no live link) · a shared
 // mobile or address another lead already used (ADR-0353) · un-approved or FLAGged mock (the mobile
-// gate chain / artifactBlocks).
+// gate chain / artifactBlocks) · a SENT plan made by the old chain that has not yet passed today's gates
+// (owner 2026-12-05: „minden ilyen régi fost nézzünk már át … az új motorral generáljunk újat” — the
+// message calls the lead back to a page, so that page is refreshed first, on the same link, by
+// src/generator/sentPlanRefresh.ts; until then the lead waits: 'stale_plan').
 //
 // ⛔ The master switch is OFF by default (app_setting 'behavior_message'): a deploy installs the timer,
 // but nothing goes out until the owner turns it on in the console (CRM → Viselkedés-üzenetek).
@@ -55,6 +58,7 @@ import { isEmailSuppressed } from "./sendBatch.js";
 import { isPhoneSuppressed, mobileOutreachGates } from "./sendOutreachSms.js";
 import { INACTIVE, sharedContactBlocks } from "./sharedContactGate.js";
 import { artifactBlocks, trialCampaignHost } from "./trialCampaign.js";
+import { sentLinkFresh } from "../generator/sentPlanRefresh.js";
 import {
   BEHAVIOR_TRIGGER_RANK,
   buildBehaviorMail,
@@ -118,7 +122,8 @@ export type BehaviorExclusion =
   | "intent"
   | "no_channel"
   | "duplicate_address"
-  | "too_old";
+  | "too_old"
+  | "stale_plan";
 
 /** Operator-facing names of the exclusion reasons (CLI / console, never lead-facing). */
 export const BEHAVIOR_EXCLUSION_LABEL: Record<BehaviorExclusion, string> = {
@@ -136,6 +141,7 @@ export const BEHAVIOR_EXCLUSION_LABEL: Record<BehaviorExclusion, string> = {
   no_channel: "nincs csatorna (a hideg megkeresés nem ért el se magyar mobilt, se e-mail-címet)", // i18n-exempt: operátori kimenet
   duplicate_address: "ugyanez a cím / szám egy másik lead üzenetéhez tartozik", // i18n-exempt: operátori kimenet
   too_old: "a kiváltó 10 napnál régebbi — késve nem küldjük", // i18n-exempt: operátori kimenet
+  stale_plan: "a terv a régi lánccal készült, és még nem ment át a mai kapukon — előbb frissül ugyanazon a linken, utána mehet", // i18n-exempt: operátori kimenet
 };
 
 export interface BehaviorCandidate {
@@ -181,7 +187,13 @@ const ms = (v: unknown): number => +new Date(v as string);
  * the stored switch time (guard only).
  */
 export async function listBehaviorCandidates(
-  opts: { readonly now?: Date; readonly since?: Date; readonly onlyLeads?: readonly string[] } = {},
+  opts: {
+    readonly now?: Date;
+    readonly since?: Date;
+    readonly onlyLeads?: readonly string[];
+    /** Test seam: the plan-freshness judge (the guard's fixtures have no refreshed page file). */
+    readonly planFresh?: (prospectId: string) => Promise<boolean>;
+  } = {},
 ): Promise<BehaviorCandidate[]> {
   const now = opts.now ?? new Date();
   const since = opts.since ?? (await getBehaviorSettings()).since;
@@ -362,9 +374,19 @@ export async function listBehaviorCandidates(
     if (!channel || !addressKey) { no("no_channel"); continue; }
     if (takenKeys.has(`${channel}:${addressKey}`)) { no("duplicate_address"); continue; }
     if (triggerAt && +now - +triggerAt > BEHAVIOR_MAX_AGE_MS) { no("too_old"); continue; }
+    if (!(await (opts.planFresh ?? sentLinkFresh)(live.id))) { no("stale_plan"); continue; }
     out.push({ ...base, excluded: null });
   }
   return out;
+}
+
+/**
+ * The plan gate of the message (owner 2026-12-05): every plan on the lead's live link (the main plan and
+ * its prospect_variant twins) must be refreshed by today's chain with a pass — the message never calls
+ * the lead back to a page the old chain made. null = the link may be called back to.
+ */
+export async function planRefreshBlocks(prospectId: string): Promise<string | null> {
+  return (await sentLinkFresh(prospectId)) ? null : BEHAVIOR_EXCLUSION_LABEL.stale_plan;
 }
 
 /**
@@ -424,6 +446,8 @@ export interface BehaviorDeps {
   /** Test seam: the re-judgement reads only these leads; `since` overrides the stored switch. */
   readonly onlyLeads?: readonly string[];
   readonly since?: Date;
+  /** Test seam: the plan-freshness judge (listBehaviorCandidates' planFresh). */
+  readonly planFresh?: (prospectId: string) => Promise<boolean>;
 }
 
 async function claim(c: BehaviorCandidate): Promise<string | null> {
@@ -456,7 +480,7 @@ async function markSent(id: string, trigger: BehaviorTrigger, detail: string, bo
 
 /** Right before the claim the lead is judged AGAIN (a reply, an opt-out or a trial may have landed). */
 async function rejudge(c: BehaviorCandidate, deps: BehaviorDeps): Promise<string | null> {
-  const fresh = (await listBehaviorCandidates({ now: deps.now, since: deps.since, onlyLeads: deps.onlyLeads ?? [c.leadId] })).find((x) => x.leadId === c.leadId);
+  const fresh = (await listBehaviorCandidates({ now: deps.now, since: deps.since, onlyLeads: deps.onlyLeads ?? [c.leadId], planFresh: deps.planFresh })).find((x) => x.leadId === c.leadId);
   if (!fresh) return "a lead közben kikerült"; // i18n-exempt: operátori kimenet
   if (fresh.excluded) return `${BEHAVIOR_EXCLUSION_LABEL[fresh.excluded]} (küldéskor újramérve)`; // i18n-exempt: operátori kimenet
   if (fresh.channel !== c.channel || fresh.addressKey !== c.addressKey || fresh.prospectId !== c.prospectId) {
@@ -609,7 +633,7 @@ export async function runBehaviorMessages(deps: BehaviorDeps = {}): Promise<Beha
     ? (behaviorWindowBlocks(now) ?? "egyik ország viselkedés-ablaka sincs nyitva") // i18n-exempt: operátori kimenet
     : null;
   if (block && !deps.dryRun) return { deferred: block, due: 0, sent: 0, skipped: [], dry: [] };
-  const all = await listBehaviorCandidates({ now, since: deps.since, onlyLeads: deps.onlyLeads });
+  const all = await listBehaviorCandidates({ now, since: deps.since, onlyLeads: deps.onlyLeads, planFresh: deps.planFresh });
   const due = all.filter((c) => !c.excluded && c.dueAt && +c.dueAt <= +now);
   let sent = 0;
   const skipped: { lead: string; reason: string }[] = [];

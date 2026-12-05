@@ -10,6 +10,8 @@
 //   npx tsx scripts/behavior-message.mts --dry           every due candidate through its gates,
 //                                                        nothing claimed or sent (window ignored)
 //   npx tsx scripts/behavior-message.mts --list          the candidates since the switch, with verdicts
+//   npx tsx scripts/behavior-message.mts --refreshed     who WOULD get „a terved frissült” (prepared, OFF:
+//                                                        no copy yet — src/outreach/behaviorRefreshed.ts)
 //   … --now=2026-11-12T10:00:00+01:00                    judge at another instant
 
 import { db } from "../src/db/client.js";
@@ -29,7 +31,13 @@ if (Number.isNaN(now.getTime())) {
 }
 
 try {
-  if (args.includes("--list")) {
+  if (args.includes("--refreshed")) {
+    const { listRefreshedCandidates, refreshedMessageEnabled } = await import("../src/outreach/behaviorRefreshed.js");
+    console.log(`„a terved frissült”: ${(await refreshedMessageEnabled()) ? "BE" : "KI (nincs még tulaj-szöveg)"}`);
+    for (const c of await listRefreshedCandidates()) {
+      console.log(`${c.leadName} · ${c.visits} látogatás · frissült ${c.refreshedAt.toISOString()}`);
+    }
+  } else if (args.includes("--list")) {
     const s = await getBehaviorSettings();
     console.log(`főkapcsoló: ${s.enabled ? "BE" : "KI"} · kiváltó-határ: ${s.since?.toISOString() ?? "—"}`);
     for (const c of await listBehaviorCandidates({ now })) {

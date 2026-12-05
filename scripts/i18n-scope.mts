@@ -42,6 +42,10 @@ const EXCEPTIONS: Readonly<Record<string, string>> = {
   "src/legal.ts": "jogi szöveg — országonkénti JOGI csomag, nem gépi fordítás",
   // HR dev-próba 2026-11-23: booking/requests.ts imports DEFAULT_UNIT_NAME to translate it for the guest
   // (shownUnitName). The literal is a STORED identifier (the whole-place unit's DB name), never printed as is.
+  // 2026-12-05: the behaviour message (outreach/behaviorMessage.ts) asks sentLinkFresh() before it calls a lead back
+  // to the page (ADR-0570 freshness gate). The refresher's Hungarian literals are refresh-ladder reasons for the
+  // coordinator's list and logs — the gate answers a boolean, no string of it reaches a letter.
+  "src/generator/sentPlanRefresh.ts": "a régi tervek frissítőjének operátori okai/naplói — a viselkedés-üzenet csak a boolean kapuját (sentLinkFresh) hívja",
   "src/tenant/units.ts": "tárolt egység-azonosító („A szállás egésze” a site_unit.name-ben) — kiírásnál shownUnitName / unitLabel fordítja",
   // ADR-0450 (ország-réteg 3/2): the guest letter's tax row asks the lodging's country
   // (tenant/siteCountry.ts → country.ts), and the inbound request reads its pin's country

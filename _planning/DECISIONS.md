@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-viselkedes-uzenet-regi-terv-elobb-frissul.md) — Viselkedés-üzenet: régi tervre nem hív vissza, előbb frissül (a visszatérőkre visszakapcsolás előkészítése)
 - [ADR-0571](decisions/0571-hetvegi-kikuldes-probaja-az-elso-hideg-level-es.md) — Hétvégi kiküldés próbája (az első hideg levél) és a nem nyitóknak szóló levél országonként 50, egyenletesen
 - [ADR-0570](decisions/0570-a-kikuldott-tervek-a-mai-lanccal-frissulnek.md) — A kiküldött tervek a mai lánccal frissülnek, ugyanazon a linken
 - [ADR-0569](decisions/0569-futoszalag-doktrina-a-teljes-gyartosor-gepi.md) — Futószalag-doktrína: a teljes gyártósor gépi leírása, lefedettség-mérés és kapu a leíratlan változás ellen
