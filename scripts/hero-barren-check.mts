@@ -145,7 +145,7 @@ check("render-kapu: városnál nincs minta-táj, a minta-kép településsel buk
 const curate = readFileSync("src/generator/photoCurate.ts", "utf8");
 const townHero = readFileSync("src/generator/townHero.ts", "utf8");
 check("saját kép: a válogatás és a település-ág a nézet-szabályt is kéri (ownHeroViewWhy)", /await ownHeroViewWhy\(p\.url\)/.test(curate) && /heroView !== null/.test(curate) && /ownHeroViewWhy\(first\.url\)/.test(townHero));
-check("várakozó tervek: a saját kép teljes szabálya, verziózott újranézés, a sajátkép-bukás utáni alap hős, a város", /await ownHeroWhy\(r\.hero, v\)/.test(ref) && /heroBarRules/.test(ref) && /barrenRules/.test(ref) && /r\.noOwn \|\| r\.belowBar/.test(ref) && /pop >= CITY_POPULATION_MIN/.test(ref) && /wikidataPopulation\(r\.wikidata\)/.test(ref) && /TOWN_PICK_RULES = 7;/.test(pick));
+check("várakozó tervek: a saját kép teljes szabálya, verziózott újranézés, a sajátkép-bukás utáni alap hős, a város", /await ownHeroWhy\(r\.hero, v\)/.test(ref) && /heroBarRules/.test(ref) && /barrenRules/.test(ref) && /r\.noOwn \|\| r\.belowBar/.test(ref) && /pop >= CITY_POPULATION_MIN/.test(ref) && /wikidataPopulation\(r\.wikidata\)/.test(ref) && /TOWN_PICK_RULES = \d+;/.test(pick));
 check("stock: a minta-kép település-szabálya a jelölésben", /\{ foreign: true \}/.test(readFileSync("scripts/stock-hero-regions.mts", "utf8")));
 check("választó: a lakosság a készletben, a bíró a vízpartról és a műtárgyról", /net\.stats\.population = /.test(pick) && /vízparti üdülőhely/.test(judge) && /víztorony/.test(judge));
 check("alap hős: a jelölt tájképet kihagyja", /!e\.heroBarren && baseHeroInReach\(d, e, maxKm\)/.test(stock));

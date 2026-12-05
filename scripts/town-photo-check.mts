@@ -203,6 +203,12 @@ check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/me
   const g = src("scripts/town-photo-gather.mts");
   check("lánc: --upgrade a várakozó tervek településeit választja újra és jelöli", /--upgrade/.test(g) && /stats->>'rules'/.test(g) && /townRepickDue/.test(g));
   check("lánc: a gyűjtő a MÉRT képszámot nézi (mint a kapu és a fo-cand), a néma kimaradás riaszt", /usablePhotos'->'n'/.test(g) && /usablePhotos'->>'n'/.test(src("src/outreach/mockPhotoGate.ts")) && /RIASZTÁS: a lánc/.test(g));
+  // rules 8 (12-05: owner-approved Kaposvár / Debrecen / Szeged / Miskolc plans waited with an empty city set): more town
+  // passes when the judge refused all, the town core of the coordinate search competes as the town, the upgrade lane re-picks
+  // only an empty set with pictures left unscored
+  check("8-as szabály: a bíró után újabb városkép-körök, a magban készült kép a település jelöltje, a frissítő az üres készletet választja újra",
+    /TOWN_PICK_RULES = 8;/.test(pick) && /pass < TOWN_EXTRA_PASSES && !good\.length/.test(pick) && /<= TOWN_CORE_KM \? \{ \.\.\.c, tier: "town" \}/.test(pick)
+      && /await ownTown\(before\)/.test(pick) && /'nem pontozva'\)::int, 0\) > 0/.test(g));
   check("forrás-kiesés ≠ „nincs jó kép”: nem mentődik, nem tesz félre", /sourceError/.test(pick) && /r\.stats\.sourceError/.test(g) && /r\.stats\.sourceError\) return null/.test(src("src/media/townPhotoSet.ts")) && /if \(cc\) countryMemo\.set/.test(pick));
 }
 

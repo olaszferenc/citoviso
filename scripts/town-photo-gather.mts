@@ -225,12 +225,16 @@ if (upgradeMax > 0) {
         select tps.country, tps.city_key as k, tps.city, tps.lat, tps.lon, count(distinct a.id) as plans
           from town_photo_set tps
           -- …or a base-hero page of the town (brief hero-kopar-szikla-vis, 12-01: its barren town hero left — mockRefresh.markBarrenHeroPlans)
-          join mock_artifact a on coalesce(a.inputs->'siteData'->'townPhoto'->>'city', case when a.inputs->>'baseHero' = 'true' or a.inputs ? 'barrenHero' then a.inputs->'siteData'->>'city' end) = tps.city and a.status <> 'rejected'
+          -- …or (rules 8, 12-05) any plan of a town whose set came out empty: its waiting plans show no town hero at all
+          join mock_artifact a on (coalesce(a.inputs->'siteData'->'townPhoto'->>'city', case when a.inputs->>'baseHero' = 'true' or a.inputs ? 'barrenHero' then a.inputs->'siteData'->>'city' end) = tps.city
+                or (jsonb_array_length(tps.heroes) = 0 and a.inputs->'siteData'->>'city' = tps.city)) and a.status <> 'rejected'
           join lead l on l.id = a.lead_id
           join country cy on (cy.iso2 = ${LEAD_CC} or cy.aliases ? ${LEAD_CC})
          where cy.iso2 = tps.country
            and tps.version = ${TOWN_PICK_VERSION} and tps.threshold = ${dq(TOWN_PICK_THRESHOLD)}
-           and coalesce((tps.stats->>'rules')::int, 0) < ${TOWN_PICK_RULES}
+           -- the crop rules (7) re-pick every older set; rules 8 only an empty set with town pictures left unscored
+           and (coalesce((tps.stats->>'rules')::int, 0) < 7
+                or (coalesce((tps.stats->>'rules')::int, 0) < ${TOWN_PICK_RULES} and jsonb_array_length(tps.heroes) = 0 and coalesce((tps.stats->'rejected'->>'nem pontozva')::int, 0) > 0))
            and tps.lat is not null and tps.lon is not null
            and exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and d.status in ('queued', 'held'))
          group by 1, 2, 3, 4, 5

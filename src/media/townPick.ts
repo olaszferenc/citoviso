@@ -50,7 +50,13 @@ export const TOWN_PICK_VERSION = 6;
 // reach the sets through the picker (heroRegions before the judge) and the waiting-plan look (mockRefresh.markBarrenHeroPlans
 // marks a failing set hero and sends only that set back to the upgrade lane, like a set of a city with a base hero whose
 // population is not stored yet) — a bump would re-judge every set at once.
-export const TOWN_PICK_RULES = 7;
+// 8 (12-05): a town with fewer than HEROES_WANT hero candidates after the first 60 town pictures has the rest judged too (TOWN_EXTRA_PASSES) — the upgrade
+// lane re-picks only the sets that came out empty with pictures left unscored (scripts/town-photo-gather.mts)
+export const TOWN_PICK_RULES = 8;
+/** Rules 8: more passes of 60 town pictures while the town has given no hero. */
+export const TOWN_EXTRA_PASSES = 3;
+/** Rules 8: a coordinate-search picture this near the town's centre competes as a picture of the town (own-settlement checked). */
+export const TOWN_CORE_KM = 4;
 /** A town of at least this many people is a CITY: its page opens on a townscape — a library landscape never (render gate). */
 export const CITY_POPULATION_MIN = 50_000;
 
@@ -861,13 +867,24 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
   const accepted: { c: Cand; s: TownScores; rank: number; km?: number; dhash?: string; buf: Buffer; verdict?: JudgeItem; focus?: { fx: number; fy: number } }[] = [];
   const seen = new Set<string>();
 
+  // the candidates past a pass's cap wait here (rules 8): a town whose first pass gave no hero has them judged too
+  const deferred: Cand[] = [];
+  const byQuality = (a: Cand, b: Cand): number => Number(b.origin === "wikidata P18") - Number(a.origin === "wikidata P18") || Number(b.quality) - Number(a.quality);
   const judge = async (cands: Cand[], max: number): Promise<void> => {
     const fresh = cands.filter((c) => !seen.has(c.title));
     for (const c of fresh) seen.add(c.title);
-    fresh.sort((a, b) => Number(b.origin === "wikidata P18") - Number(a.origin === "wikidata P18") || Number(b.quality) - Number(a.quality));
+    fresh.sort(byQuality);
     net.stats.candidates += fresh.length;
-    const take = fresh.slice(0, max);
-    for (const c of fresh.slice(max)) net.reject("nem pontozva (keret)");
+    deferred.push(...fresh.slice(max));
+    await scoreAll(fresh.slice(0, max));
+  };
+  const judgeDeferred = async (tier: TownTier, max: number): Promise<number> => {
+    const mine = deferred.filter((c) => c.tier === tier).sort(byQuality).slice(0, max);
+    for (const c of mine) deferred.splice(deferred.indexOf(c), 1);
+    await scoreAll(mine);
+    return mine.length;
+  };
+  const scoreAll = async (take: Cand[]): Promise<void> => {
     // Downloads 4 at a time, CLIP one by one.
     for (let i = 0; i < take.length; i += 4) {
       const bufs = await Promise.all(take.slice(i, i + 4).map((c) => net.buf(c.thumb330)));
@@ -926,7 +943,8 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
   // settlement (Nominatim, the OSM boundary — country-agnostic), or — without a coordinate — its title or
   // categories name the town. Else it may only stand as a LANDSCAPE of the area (the fallback rule, „környéke”).
   const townCats = claim(wd?.it, "P373").filter((x): x is string => typeof x === "string");
-  for (let i = accepted.length - 1; i >= 0; i--) {
+  const ownTown = async (from: number): Promise<void> => {
+  for (let i = accepted.length - 1; i >= from; i--) {
     const a = accepted[i]!;
     if (personRefusal(a.c.title, a.c.cats, t.city)) {
       net.reject("személy képe");
@@ -962,8 +980,11 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
       accepted[i] = { ...a, c: asLand, rank: rankOf(a.s, asLand) };
     }
   }
+  };
+  await ownTown(0);
 
   const heroCount = () => accepted.filter((a) => a.c.w >= HERO_MIN_W && a.c.w >= a.c.h * HERO_MIN_RATIO && heroView(a.s, a.c.tier)).length;
+
 
   // ② the landscape around — ONLY when the town itself gave fewer than HEROES_WANT good heroes (coordinator
   // 2026-11-25, speed: the geosearch rings were ~40 % of a town's time and rarely changed the pick).
@@ -981,7 +1002,10 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
       net.reject("tartalék: nincs koordináta");
       continue;
     }
-    own.push(c);
+    // rules 8: a picture taken in the town's core is a candidate picture OF the town (a city's own streets and squares
+    // are found by the coordinate search, not by its name) — the own-settlement check below confirms it or makes it
+    // a landscape of the area again
+    own.push(kmBetween(t, { lat: c.lat, lon: c.lon }) <= TOWN_CORE_KM ? { ...c, tier: "town" } : c);
   }
   const before = accepted.length;
   await judge(own, 60);
@@ -996,8 +1020,20 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
       accepted.splice(i, 1);
     }
   }
+  await ownTown(before);
   };
   if (heroCount() < HEROES_WANT) await collectLand();
+
+  // rules 8 (12-05, coordinator: owner-approved plans of Debrecen, Szeged, Miskolc and Kaposvár waited with no opening
+  // picture — a city takes no library landscape, and their sets had 0 heroes with 66–115 town pictures never scored, the
+  // pass judged the first 60 by quality only; the few CLIP let through, the final judge refused): while the town gives fewer
+  // than HEROES_WANT hero candidates, the next town pictures are judged too, up to TOWN_EXTRA_PASSES more passes of the same
+  // size, before the region is looked at
+  for (let pass = 0; pass < TOWN_EXTRA_PASSES && heroCount() < HEROES_WANT; pass++) {
+    const from = accepted.length;
+    if (!(await judgeDeferred("town", 60))) break;
+    await ownTown(from);
+  }
 
   // ③ the region — only when no hero has turned up yet (and again when the judge found no good one, below).
   let regionDone = false;
@@ -1083,8 +1119,10 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
       }));
       pool = pool.filter((a) => !out.has(a));
     }
-    pool = pool.slice(0, 6);
-    if (!pool.length || judged.has(tier)) return pool.filter((a) => a.verdict?.verdict === "jó");
+    // rules 8: a tier is judged again only on pictures the judge has not seen (the extra town passes, below)
+    const kept = pool.filter((a) => a.verdict?.verdict === "jó");
+    pool = (judged.has(tier) ? pool.filter((a) => !a.verdict) : pool).slice(0, 6);
+    if (!pool.length) return kept;
     judged.add(tier);
     const note = tier === "town" ? "A képek a település saját képei." : tier === "land" ? "A képek a település KÖRNYÉKÉNEK tájképei (a lapon „a környék tája” felirattal jelennek meg)." : "A képek a település RÉGIÓJÁNAK tájképei.";
     // CROP RULES — THE CROP THE GUEST SEES (heroCrop.ts): each candidate at its best focus point, as the wide desktop band and
@@ -1127,9 +1165,18 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
       if (v) a.verdict = v;
       net.reject(`bíró: ${v?.verdict ?? "nincs ítélet"}`);
     });
-    return pool.filter((a) => a.verdict?.verdict === "jó");
+    return [...kept, ...pool.filter((a) => a.verdict?.verdict === "jó")];
   };
   let good = await goodOf("town");
+  // rules 8 (12-05): the judge refused every town candidate CLIP let through (Debrecen: 25 town pictures never scored) —
+  // the next town pictures are scored and judged, up to TOWN_EXTRA_PASSES passes, before the landscape around stands in
+  for (let pass = 0; pass < TOWN_EXTRA_PASSES && !good.length; pass++) {
+    const from = accepted.length;
+    if (!(await judgeDeferred("town", 60))) break;
+    await ownTown(from);
+    rebuild();
+    good = await goodOf("town");
+  }
   if (!good.length) {
     await collectLand();
     rebuild();
@@ -1227,6 +1274,7 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     if (!added) break;
   }
 
+  for (const _ of deferred) net.reject("nem pontozva (keret)");
   net.stats.seconds = Math.round((Date.now() - t0) / 1000);
   return {
     tier: heroes[0]?.c.tier ?? "none",
