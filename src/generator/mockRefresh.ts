@@ -71,14 +71,16 @@ export interface RefreshResult {
  * it (inputs.terhatasAt = MOCK_HEROFIX_STAMP). `backupDir`: the HTML (gzipped) is kept there the first
  * time the mock is touched. Throws when the mock has no inputs or file.
  */
-export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: string } = {}): Promise<RefreshResult> {
+export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: string; readonly sendBlockingFix?: boolean } = {}): Promise<RefreshResult> {
   const inputs = (row.inputs ?? {}) as Record<string, unknown>;
   const recipe = inputs.recipe as Recipe | undefined;
   const stored = inputs.siteData as SiteData | undefined;
   if (!recipe || !stored || !row.path) throw new Error("a mocknak nincs mentett terve vagy fájlja");
   if (!existsSync(row.path)) throw new Error("a mock fájlja hiányzik");
-  // THE OWNER'S MEHET STANDS (mockPhotoGate.MOCK_OWNER_KEPT_SQL): an approved plan is re-rendered only for a broken picture.
-  if (await ownerKeepsLive(inputs, row.path)) throw new Error("a tulaj jóváhagyta, és nincs törött képe — nem rendereljük újra");
+  // THE OWNER'S MEHET STANDS (mockPhotoGate.MOCK_OWNER_KEPT_SQL): an approved plan is re-rendered only for a broken picture —
+  // or for a fault that keeps it from ever going out (`sendBlockingFix`, ADR-0549 ④: an approved plan that cannot be sent is
+  // re-planned; the page-text step, coordinator 12-05). Such a re-render expires the Mehet, and the plan goes back to his page.
+  if (!opts.sendBlockingFix && (await ownerKeepsLive(inputs, row.path))) throw new Error("a tulaj jóváhagyta, és nincs törött képe — nem rendereljük újra");
   // …and when a broken picture does re-render it, the page keeps the opening the owner saw while that picture lives:
   // no town re-pick, no opening-bar switch, the same hero first (only a dead hero lets the next candidate in).
   const approved = ownerApprovalOf(inputs) != null && ownerApprovalOf(inputs)!.mtime === Math.floor(statSync(row.path).mtimeMs / 1000);

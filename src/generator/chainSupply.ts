@@ -516,7 +516,9 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
       const sd = inputs.siteData;
       const recipient = await pageRecipientOf(plan.lead_id).catch(() => null);
       if (sd && recipient && !sd.contact?.email) sd.contact = { ...(sd.contact ?? {}), email: recipient };
-      await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup") });
+      // an approved plan too (ADR-0549 ④): a „text” fail never goes out, so the owner's Mehet cannot carry it — without the
+      // flag refreshMock's backstop throws and the row sits held as „hibára futott” (prod 12-05: 7 Mehet rows)
+      await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup"), sendBlockingFix: true });
       await db.updateTable("outreach_dispatch").set({ status: "held", note: QA_WAIT_NOTE }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
       return "oldal-szöveg javítva (szobanevek / e-mail)";
     }

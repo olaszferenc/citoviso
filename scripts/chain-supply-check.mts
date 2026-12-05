@@ -461,6 +461,13 @@ function LIBRARY_RE_OK(cs: string): boolean {
   check("az oldal-szöveg a gyorsítótár előtt fut (tárolt pass és queued sor is), a lánc szabályonként egyszer újrarenderel, a kapcsolat a levél címét kapja",
     /pageTextFindings\(a\.lead_id/.test(gate) && /pageTextRule !== PAGE_TEXT_RULE/.test(cs) && /sd\.contact = \{ \.\.\.\(sd\.contact \?\? \{\}\), email: recipient \}/.test(cs));
   check("a választ nem adó oldal-szöveg lelet tartva (nem képcsere, nem sablon)", retryPlanFor(fail(f("text")), fresh).step === "hold");
+  // ADR-0549 ④ (prod 12-05: 7 owner-Mehet rows held „az újrapróba hibára futott: a tulaj jóváhagyta…”): the text step
+  // re-renders an APPROVED plan too — a „text” fail never goes out — so the refresh's owner backstop must let it through
+  const mr = read("../src/generator/mockRefresh.ts");
+  check("az oldal-szöveg lépés a jóváhagyott tervet is újrarendereli (sendBlockingFix), a hátvéd ezt átengedi, más úton marad",
+    /sendBlockingFix: true \}\);\s*await db\.updateTable\("outreach_dispatch"\)\.set\(\{ status: "held", note: QA_WAIT_NOTE \}\)/.test(cs)
+      && /if \(!opts\.sendBlockingFix && \(await ownerKeepsLive\(inputs, row\.path\)\)\) throw/.test(mr)
+      && (cs.match(/sendBlockingFix/g) ?? []).length === 1);
 }
 
 console.log(failed ? `\n✗ chain-supply-check: ${failed} hiba` : "\n✓ chain-supply-check: minden szabály zöld");
