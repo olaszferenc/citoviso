@@ -63,6 +63,13 @@ export function ownViewHref(link: string): string {
 const CHANNEL_TAG = "(?:\\?[esmwfb](?![A-Za-z0-9_=&%-]))?";
 
 /**
+ * A channel letter followed by an anchor and/or an extra query (the behaviour message's links:
+ * `?b#kerdes`, `?b&k=ar#ar`, HTML-escaped `?b&amp;k=ar#ar`). Group 2 = everything after the letter.
+ */
+const ANCHORED_TAIL =
+  "\\?[esmwfb]((?:&(?:amp;)?[A-Za-z0-9_=%-]+)+(?:#[A-Za-z0-9_-]+)?|#[A-Za-z0-9_-]+)(?![A-Za-z0-9_/?#&=%-])";
+
+/**
  * Mark every tracked PAGE link (/p/<token> or /p/<slug>/<token>, the bare preview host) in a
  * message body. Sub-routes (/unsubscribe, /feedback, …) and links that carry any other query are
  * left alone: the lookahead refuses a following path, query or token character.
@@ -75,6 +82,18 @@ const CHANNEL_TAG = "(?:\\?[esmwfb](?![A-Za-z0-9_=&%-]))?";
  */
 export function markOwnViewLinks(body: string): string {
   return body
+    // The behaviour message's anchored links (ADR-0439, behaviorMessageCopy.anchoredLink): `?b#kerdes`,
+    // `?b#inditas`, `?b&k=ar#ar` (`&amp;` in the HTML part). The plain rules below refuse a following
+    // `#` / `&`, so until 2026-12-05 the owner's copy of every behaviour message carried the lead's own
+    // link. The channel letter becomes the own-view marker; the anchor and the extra query stay.
+    .replace(
+      new RegExp(`(/p/(?:[a-z0-9][a-z0-9-]*/)?${TOKEN})${ANCHORED_TAIL}`, "g"),
+      `$1?${OWN_VIEW_PARAM}=1$2`,
+    )
+    .replace(
+      new RegExp(`(https?://(?!www\\.|admin\\.)[a-z0-9][a-z0-9-]*\\.citoviso\\.com)/${ANCHORED_TAIL}`, "g"),
+      `$1/?${OWN_VIEW_PARAM}=1$2`,
+    )
     .replace(
       new RegExp(`(/p/(?:[a-z0-9][a-z0-9-]*/)?${TOKEN})${CHANNEL_TAG}(?![A-Za-z0-9_/?#-])`, "g"),
       `$1?${OWN_VIEW_PARAM}=1`,

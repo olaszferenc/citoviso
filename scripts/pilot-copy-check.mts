@@ -84,6 +84,12 @@ try {
   ok(markOwnViewLinks(`https://citoviso.com/p/${TOK}/feedback`) === `https://citoviso.com/p/${TOK}/feedback`, "a visszajelzés al-útvonal érintetlen");
   ok(markOwnViewLinks(`https://citoviso.com/p/${TOK}?sajat=1`) === `https://citoviso.com/p/${TOK}?sajat=1`, "már jelölt link nem duplázódik");
   ok(markOwnViewLinks(`Nézze meg: https://citoviso.com/p/x/${TOK}.`) === `Nézze meg: https://citoviso.com/p/x/${TOK}?sajat=1.`, "mondatvégi pont előtt is jelöl");
+  // ADR-0439: the behaviour message's anchored links (?b#kerdes · ?b&k=ar#ar · HTML &amp;) — until 12-05 left unmarked.
+  ok(markOwnViewLinks(`Kérdezek: https://citoviso.com/p/x/${TOK}?b#kerdes`) === `Kérdezek: https://citoviso.com/p/x/${TOK}?sajat=1#kerdes`, "viselkedés-üzenet ?b#horgony → jelölve, a horgony marad");
+  ok(markOwnViewLinks(`https://citoviso.com/p/x/${TOK}?b&k=ar#ar`) === `https://citoviso.com/p/x/${TOK}?sajat=1&k=ar#ar`, "viselkedés-üzenet ?b&k=ar#ar → jelölve, a lekérdezés és a horgony marad");
+  ok(markOwnViewLinks(`<a href="https://napfeny-villa.citoviso.com/?b&amp;k=ar#ar">`) === `<a href="https://napfeny-villa.citoviso.com/?sajat=1&amp;k=ar#ar">`, "előnézeti aldomain HTML-ben (&amp;) → jelölve");
+  ok(markOwnViewLinks(`https://napfeny-villa.citoviso.com/?b#inditas`) === `https://napfeny-villa.citoviso.com/?sajat=1#inditas`, "előnézeti aldomain ?b#inditas → jelölve");
+  ok(markOwnViewLinks(`https://citoviso.com/p/x/${TOK}/unsubscribe?b#x`) === `https://citoviso.com/p/x/${TOK}/unsubscribe?b#x`, "al-útvonal horgonnyal is érintetlen");
   await copyOutreachSms("Napfény Vendégház", "+36701234567", `Itt a terve: https://citoviso.com/p/napfeny-villa/${TOK}`);
   const sms2Name = (await readdir(path.join(work, "outbox-sms"))).sort().find((f) => f !== smsFiles[0]);
   const sms2 = sms2Name ? await readFile(path.join(work, "outbox-sms", sms2Name), "utf8") : "";
