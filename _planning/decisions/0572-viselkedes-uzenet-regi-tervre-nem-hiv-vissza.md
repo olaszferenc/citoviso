@@ -1,4 +1,4 @@
-## ADR-XXXX — Viselkedés-üzenet: régi tervre nem hív vissza, előbb frissül (a visszatérőkre visszakapcsolás előkészítése)
+## ADR-0572 — Viselkedés-üzenet: régi tervre nem hív vissza, előbb frissül (a visszatérőkre visszakapcsolás előkészítése)
 
 **Dátum:** 2026-12-05 · **Döntött:** tulaj (a koordinálón át: „Egyetértek, de minden ilyen régi fost nézzünk már át,
 főleg itt a visszatérőknél, hogy ha kell, akkor az új motorral generáljunk újat, és akár ez is lehetne a kommunikáció
