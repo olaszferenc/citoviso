@@ -302,14 +302,18 @@ export const RUNS: readonly RunDef[] = [
   },
   // ── kézi session-futások (cron nélkül) ────────────────────────────────────────────────
   {
-    id: "kontakt-hr-a", station: "2", where: "manual", schedule: "kézi", entry: "~/rc-briefs/kontakt-hr-a/forras-igazolo.mts",
-    chain: "forras-igazolo.mts, csere.mts, jegyzek-meres.mts, probe.mjs", inRepo: false, writes: "éles lead kontakt-mezők", guards: "limit 3000",
-    stop: null, threads: "1", owner: "citd679e207", log: null, maxSilentH: 24, status: "kézi", note: "csak session indítja",
+    id: "kontakt-hr-a", station: "2", where: "dev-cron", schedule: "*/30 * * * *", entry: `${UJ}/kontakt-hr-a/forras-run.sh`,
+    chain: "forras-run.sh → forras-igazolo.mts (gyors, --no-search, majd keresés ≤10) → csere.mts (CSERE_FILE lista) → apply", inRepo: false,
+    writes: "éles lead kontakt-mezők", guards: "flock; LOADMAX=70 (cron), MEMMIN 3072 MB; FAST_LIMIT 150, SEARCH_LIMIT 10; timeout 2400/1800; nice 10",
+    stop: `${UJ}/kontakt-hr-a/STOP`, threads: "1", owner: "citd679e207", log: `${UJ}/kontakt-hr-a/out/run.log`, maxSilentH: 2, status: "fut",
+    note: "SLICE=A, COUNTRY=HR, a 271-es csere-lista",
   },
   {
-    id: "kontakt-tz", station: "2", where: "manual", schedule: "kézi", entry: "~/rc-briefs/kontakt-tz/tz-run.sh",
-    chain: "tz-run.sh → tz-crawl.mjs → tz-hosts.mjs → tz-match.mts", inRepo: false, writes: "éles lead kontakt-mezők", guards: "—",
-    stop: null, threads: "1", owner: "cita974f8ee", log: null, maxSilentH: 24, status: "kézi", note: "cron-biztosnak készült, de nincs a crontabban",
+    id: "kontakt-tz", station: "2", where: "dev-cron", schedule: "*/30 * * * *", entry: `${UJ}/kontakt-tz/tz-run.sh`,
+    chain: "tz-run.sh → tz-crawl.mjs (háttér, nice 10) → tz-hosts.mjs → tz-match.mts → apply", inRepo: false,
+    writes: "éles lead kontakt-mezők", guards: "flock (szeletenként); LOADMAX 48, MEMMIN 3072 MB; crawl --par 8 --pages 1500",
+    stop: `${UJ}/kontakt-tz/out/STOP`, threads: "1 (+ crawl 8 kérés)", owner: "cita974f8ee", log: `${UJ}/kontakt-tz/out/run.log`, maxSilentH: 2, status: "fut",
+    note: "SLICE=B (md5-partíció)",
   },
   {
     id: "eg-forras", station: "2", where: "manual", schedule: "kézi", entry: `${UJ}/kontakt/eg-forras.mts`,

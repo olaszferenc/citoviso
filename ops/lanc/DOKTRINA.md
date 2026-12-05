@@ -100,6 +100,8 @@ is; a kapu ezt tartja egyben. Sorrend és határidő:
 | allas | ⚙ | `*/10 * * * *` | /home/citoviso/rc-briefs/watch/allas.sh — stall-őr (álló csapat ébresztése) | — | — · 1 | /home/citoviso/rc-briefs/watch/keret15-DONE | cit96bd8170 | **NEM** | halott — 11-05 óta a keret15-DONE megállítja; kiváltja: allas-or |
 | szivveres | ⚙ | `*/20 * * * *` | /home/citoviso/rc-briefs/watch/szivveres.sh — koordinátor-szívverés | — | — · 1 | /home/citoviso/rc-briefs/watch/keret15-DONE | cit96bd8170 | **NEM** | halott — 11-05 óta a keret15-DONE megállítja; kiváltja: allas-or |
 | allas-or | ⚙ | `*/30 * * * *` | ops/lanc/allas-or.mts — állás-őr: scripts/futoszalag.mts --json élesen, csak olvasva → ops/lanc/allasOr.ts (lap 2 órája nem nő a cél alatt · állomás elakadt-száma két mérés óta nő · a mérés kétszer bukik) → egy sor a koordinátor és az állomásgazda TÉTLEN tmux-paneljébe, a tulajnak soha | ~/.citoviso/allas-or.json, ~/rc-briefs/allas-or.log (élesen semmit) | csak tétlen panel (session-regiszter status), kulcsonként és címzettenként óránként egyszer · 1 | — | cit2fe66e73 | igen | fut — a halott keret15/allas/szivveres helyett (koordinátor 12-05) |
+| kontakt-hr-a | 2 | `*/30 * * * *` | ~/rc-briefs/uj-lanc/kontakt-hr-a/forras-run.sh — forras-run.sh → forras-igazolo.mts (gyors, --no-search, majd keresés ≤10) → csere.mts (CSERE_FILE lista) → apply | éles lead kontakt-mezők | flock; LOADMAX=70 (cron), MEMMIN 3072 MB; FAST_LIMIT 150, SEARCH_LIMIT 10; timeout 2400/1800; nice 10 · 1 | ~/rc-briefs/uj-lanc/kontakt-hr-a/STOP | citd679e207 | **NEM** | fut — SLICE=A, COUNTRY=HR, a 271-es csere-lista |
+| kontakt-tz | 2 | `*/30 * * * *` | ~/rc-briefs/uj-lanc/kontakt-tz/tz-run.sh — tz-run.sh → tz-crawl.mjs (háttér, nice 10) → tz-hosts.mjs → tz-match.mts → apply | éles lead kontakt-mezők | flock (szeletenként); LOADMAX 48, MEMMIN 3072 MB; crawl --par 8 --pages 1500 · 1 (+ crawl 8 kérés) | ~/rc-briefs/uj-lanc/kontakt-tz/out/STOP | cita974f8ee | **NEM** | fut — SLICE=B (md5-partíció) |
 
 #### éles · systemd-időzítő (deploy/systemd/)
 
@@ -123,8 +125,6 @@ is; a kapu ezt tartja egyben. Sorrend és határidő:
 
 | id | áll. | ütem | belépő → lánc | ír | őrök · szálak | STOP | gazda | repóban | állapot |
 |---|---|---|---|---|---|---|---|---|---|
-| kontakt-hr-a | 2 | `kézi` | ~/rc-briefs/kontakt-hr-a/forras-igazolo.mts — forras-igazolo.mts, csere.mts, jegyzek-meres.mts, probe.mjs | éles lead kontakt-mezők | limit 3000 · 1 | — | citd679e207 | **NEM** | kézi — csak session indítja |
-| kontakt-tz | 2 | `kézi` | ~/rc-briefs/kontakt-tz/tz-run.sh — tz-run.sh → tz-crawl.mjs → tz-hosts.mjs → tz-match.mts | éles lead kontakt-mezők | — · 1 | — | cita974f8ee | **NEM** | kézi — cron-biztosnak készült, de nincs a crontabban |
 | eg-forras | 2 | `kézi` | ~/rc-briefs/uj-lanc/kontakt/eg-forras.mts — eg-forras.mts (timeout 1500) | éles lead kontakt-forrás | timeout 1500 · 1 | — | citd23bfeb2 | **NEM** | kézi |
 
 ### Források országonként és területenként
