@@ -1,0 +1,60 @@
+// Check of the allas-or decisions (ops/lanc/allasOr.ts) on synthetic histories: npx tsx ops/lanc/allas-or-check.mts
+
+import { strict as assert } from "node:assert";
+import { appendHistory, COORDINATOR, decide, due, ownerSessions, type Measurement, type Station } from "./allasOr.js";
+
+const T0 = Date.parse("2026-12-05T12:00:00Z");
+const at = (min: number) => new Date(T0 + min * 60_000).toISOString();
+const st = (page: number, stuck: Record<string, number> = {}): Station[] => [
+  { no: "2", name: "Kontakt", owner: "cit74042cf5 + cit97b73b2b", waiting: 100, stuck: stuck["2"] ?? 100 },
+  { no: "4", name: "Terv", owner: "cit1d37b0be + cit36a0a5b8", waiting: 50, stuck: stuck["4"] ?? 50 },
+  { no: "6", name: "Tulaj (lap)", owner: "a tulaj", waiting: page, stuck: stuck["6"] ?? 0, byCountry: { HU: { waiting: page }, HR: { waiting: 0 } } },
+  { no: "7", name: "Kiküldés", owner: "automata · cit2fe66e73", waiting: 10, stuck: 0 },
+];
+const ok = (min: number, page: number, stuck?: Record<string, number>): Measurement => ({ at: at(min), ok: true, dayTarget: 150, stations: st(page, stuck) });
+const keys = (h: Measurement[], min: number) => decide(h, new Date(T0 + min * 60_000)).map((a) => a.key).sort();
+
+assert.deepEqual(ownerSessions("cit74042cf5 + cit97b73b2b"), ["cit74042cf5", "cit97b73b2b"]);
+assert.deepEqual(ownerSessions("a tulaj"), [], "the business owner is never a target");
+assert.deepEqual(ownerSessions("automata · cit2fe66e73"), ["cit2fe66e73"]);
+
+// (a) page flat below target for 2 h → alert; the growing station's owners come along
+const flat = [ok(0, 1, { "2": 100 }), ok(30, 1, { "2": 103 }), ok(60, 1, { "2": 110 }), ok(90, 1, { "2": 112 }), ok(120, 1, { "2": 120 })];
+const a = decide(flat, new Date(T0 + 120 * 60_000)).find((x) => x.key === "page")!;
+assert.ok(a, "page stall alerts");
+assert.deepEqual(a.to, [COORDINATOR, "cit74042cf5", "cit97b73b2b"]);
+// not yet 2 h of history → no page alert
+assert.ok(!keys(flat.slice(0, 4), 90).includes("page"));
+// the page grew once in the window → no alert
+assert.ok(!keys([ok(0, 1), ok(30, 1), ok(60, 4), ok(90, 4), ok(120, 4)], 120).includes("page"));
+// at or above the target → no alert
+assert.ok(!keys([ok(0, 160), ok(60, 160), ok(120, 160)], 120).includes("page"));
+// the owner emptied the page (165 → 0) and it stays at 0 for 2 h → it is a stall (the page must refill)
+assert.ok(keys([ok(0, 0), ok(60, 0), ok(120, 0)], 120).includes("page"));
+
+// (b) stuck rose twice in a row → coordinator + owners; a rise under 5 items is noise
+const b = decide([ok(0, 200, { "4": 50 }), ok(30, 200, { "4": 60 }), ok(60, 200, { "4": 70 })], new Date(T0 + 60 * 60_000));
+assert.deepEqual(b.map((x) => x.key), ["stuck:4"]);
+assert.deepEqual(b[0].to, [COORDINATOR, "cit1d37b0be", "cit36a0a5b8"]);
+assert.deepEqual(keys([ok(0, 200, { "4": 50 }), ok(30, 200, { "4": 53 }), ok(60, 200, { "4": 56 })], 60), []);
+assert.deepEqual(keys([ok(0, 200, { "4": 50 }), ok(30, 200, { "4": 60 }), ok(60, 200, { "4": 60 })], 60), []);
+// station 6's stuck rising alerts only the coordinator (its owner is the business owner)
+const s6 = decide([ok(0, 200, { "6": 0 }), ok(30, 200, { "6": 10 }), ok(60, 200, { "6": 20 })], new Date(T0 + 60 * 60_000));
+assert.deepEqual(s6[0].to, [COORDINATOR]);
+
+// (c) heartbeat: two failed measurements in a row, or no good one for 90 min
+const fail = (min: number): Measurement => ({ at: at(min), ok: false, error: "ssh: timeout" });
+assert.deepEqual(keys([ok(0, 200), fail(30)], 30), []);
+assert.deepEqual(keys([ok(0, 200), fail(30), fail(60)], 60), ["measure"]);
+assert.deepEqual(keys([ok(0, 200), fail(100)], 100), ["measure"]);
+
+// rate limit: same key at most hourly
+const al = [{ key: "page", to: [COORDINATOR], text: "x" }];
+assert.equal(due(al, { page: at(0) }, new Date(T0 + 30 * 60_000)).length, 0);
+assert.equal(due(al, { page: at(0) }, new Date(T0 + 60 * 60_000)).length, 1);
+
+// history keeps 6 hours
+const h = appendHistory([ok(0, 1), ok(300, 1)], ok(400, 1), new Date(T0 + 400 * 60_000));
+assert.deepEqual(h.map((x) => x.at), [at(300), at(400)]);
+
+console.log("allas-or-check: OK");
