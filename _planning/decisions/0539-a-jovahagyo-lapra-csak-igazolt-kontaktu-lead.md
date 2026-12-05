@@ -330,3 +330,5 @@ Példák:
 - `hunyadivendeghaz@unikornkft.hu`: a domain más cégé, csak forrással mehet.
 
 Új szakmai szavak a listában: building, construction, epito, produkcio. A 200 fennakadt címből 24 kerül vissza a névegyezés útjára. Ilyen pl. a `noresakft@` (Noresa Panzió), a `szalmacsardakft@` és a `tavirozsavendeghazkft@`.
+
+**Pontosítás (2026-12-05, koordinátor):** befektetési és vagyonkezelő cégre utaló szakmaszavak is a listára kerülnek: invest, holding, property, management, befektetes, befekteto, vagyonkezelo. A `szinvahouseinvestkft@` így forrás-köteles marad; a 200 fennakadt címből 23 kerül vissza a névegyezés útjára.

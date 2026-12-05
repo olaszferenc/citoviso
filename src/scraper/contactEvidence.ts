@@ -720,7 +720,7 @@ export function namedDomainOf(
 }
 
 /** Another trade's words, every language's (the lexicons' `tradeMailboxWords` add their own). */
-const EN_TRADE_WORDS = ["dental", "dent", "clinic", "auto", "autoservice", "garage", "service", "law", "lawyer", "legal", "insurance", "realestate", "realty", "plumber", "electric", "pharma", "pharmacy", "beauty", "fitness", "consulting", "building", "construction", "ltd", "llc", "gmbh"];
+const EN_TRADE_WORDS = ["dental", "dent", "clinic", "auto", "autoservice", "garage", "service", "law", "lawyer", "legal", "insurance", "realestate", "realty", "plumber", "electric", "pharma", "pharmacy", "beauty", "fitness", "consulting", "building", "construction", "invest", "holding", "property", "management", "ltd", "llc", "gmbh"];
 
 /** Company forms (every language's): the lodging's own company may carry them (tradeMailboxWord's exception). */
 const COMPANY_FORMS: ReadonlySet<string> = new Set(["bt", "kft", "zrt", "nyrt", "doo", "obrt", "ltd", "llc", "gmbh"]);
