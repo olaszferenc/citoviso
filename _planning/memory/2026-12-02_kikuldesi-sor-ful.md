@@ -13,4 +13,4 @@ megkeresés visszavonható, darabszámmal.
 
 **Fájlok:** src/console/approvalQueue.ts, src/console/server.ts, src/outreach/autoDispatch.ts, src/i18n/catalog*.json
 
-**Élesen:** NINCS (deploy külön engedéllyel).
+**Élesen:** FENT a 2026-12-02 21:13-as élesítéssel (prod/20261202-2113, d2b9a794); akkor 155 sor állt a kiküldési sorban.
