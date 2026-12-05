@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import { sql } from "kysely";
 import { db } from "../src/db/client.js";
-import { hilltopRefusal, HILLTOP_RISE_M, inTownCategory, namesTownInFile, personRefusal, townHillRefusal, townVerdict, TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION, type TownPick, type TownScores } from "../src/media/townPick.js";
+import { BUSY_RETRIES, hilltopRefusal, HILLTOP_RISE_M, setBusyBackoffForTest, townPickJsonForTest, inTownCategory, namesTownInFile, personRefusal, townHillRefusal, townVerdict, TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION, type TownPick, type TownScores } from "../src/media/townPick.js";
 import { shareTownSet, townKey, townName, type TownPhotoSetRow } from "../src/media/townPhotoSet.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_TOWN_PICK_OK_SQL } from "../src/outreach/mockPhotoGate.js";
 import { personNamedTitle, titleNamesTownAsPlace, townHeroesOnly, townHeroRefusal, TOWN_HERO_LAND_MAX_KM } from "../src/media/townCurated.js";
@@ -215,6 +215,33 @@ check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/me
     /for \(const u of upgrades\.slice\(0, UPGRADE_RESERVED\)\) await upgradeOne\(u\);\nfor \(const t of todo\)/.test(g) && /Number\(b\.blocked \?\? 0\) - Number\(a\.blocked \?\? 0\)/.test(g)
       && !/\n\s+or \(jsonb_array_length\(tps\.heroes\) = 0 and/.test(g));
   check("forrás-kiesés ≠ „nincs jó kép”: nem mentődik, nem tesz félre", /sourceError/.test(pick) && /r\.stats\.sourceError/.test(g) && /r\.stats\.sourceError\) return null/.test(src("src/media/townPhotoSet.ts")) && /if \(cc\) countryMemo\.set/.test(pick));
+}
+
+// 12-05 (telepkep.log: Commons' „cirrussearch-too-busy-error” dropped about half the towns of every run): a BUSY MediaWiki
+// answer (200 with an error object) is asked again with a back-off; a real error answer stays one request and a source error
+{
+  const realFetch = globalThis.fetch;
+  setBusyBackoffForTest(0);
+  try {
+    let calls = 0;
+    const busy = JSON.stringify({ error: { code: "cirrussearch-too-busy-error" } });
+    globalThis.fetch = (async () => new Response(++calls <= 2 ? busy : JSON.stringify({ query: { pages: {} } }), { status: 200 })) as typeof fetch;
+    const a = await townPickJsonForTest("https://commons.wikimedia.org/w/api.php?x");
+    calls = 0;
+    globalThis.fetch = (async () => (calls++, new Response(busy, { status: 200 }))) as typeof fetch;
+    const b = await townPickJsonForTest("https://commons.wikimedia.org/w/api.php?x");
+    const busyCalls = calls;
+    calls = 0;
+    globalThis.fetch = (async () => (calls++, new Response(JSON.stringify({ error: { code: "badvalue" } }), { status: 200 }))) as typeof fetch;
+    const c = await townPickJsonForTest("https://commons.wikimedia.org/w/api.php?x");
+    check("forrás „túl elfoglalt”: újrapróba visszalépéssel, a valódi hibaüzenet egy kérés marad",
+      a.answer != null && !a.stats.sourceError
+        && b.answer === null && busyCalls === BUSY_RETRIES + 1 && /too-busy/.test(b.stats.sourceError ?? "")
+        && c.answer === null && calls === 1 && /badvalue/.test(c.stats.sourceError ?? ""));
+  } finally {
+    globalThis.fetch = realFetch;
+    setBusyBackoffForTest(4000);
+  }
 }
 
 await db.destroy();

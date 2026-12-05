@@ -465,11 +465,21 @@ export async function judgeTownPicture(
 // ── network ──────────────────────────────────────────────────────────────────
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** MediaWiki error codes that mean „busy, ask again later” — never a verdict on the request. */
+export const MEDIAWIKI_BUSY = /^(?:cirrussearch-too-busy-error|maxlag|ratelimited|readonly|internal_api_error_DBQueryTimeoutError)$/;
+/** How many times a busy answer is asked again (4 + 8 + 16 + 32 s = 1 min at most per request). */
+export const BUSY_RETRIES = 4;
+let BUSY_BACKOFF_MS = 4000;
+/** Test hook: the busy back-off base (0 in the check). */
+export function setBusyBackoffForTest(ms: number): void {
+  BUSY_BACKOFF_MS = ms;
+}
 
 class Net {
   readonly stats: TownPickStats = { rules: TOWN_PICK_RULES, apiCalls: 0, bytes: 0, clipRuns: 0, candidates: 0, seconds: 0, rejected: {} };
 
   async json(url: string): Promise<any> {
+    let busy = 0;
     for (let i = 0; i < 4; i++) {
       this.stats.apiCalls++;
       try {
@@ -480,7 +490,15 @@ class Net {
           const j = JSON.parse(t);
           // MediaWiki answers a bad parameter (a wrong language code…) with 200 and an error object: not „no result”
           if (j && typeof j === "object" && "error" in j) {
-            this.stats.sourceError ??= `${new URL(url).host}: ${String((j as { error?: { code?: string } }).error?.code ?? "error")}`;
+            const code = String((j as { error?: { code?: string } }).error?.code ?? "error");
+            // …but a BUSY answer is no verdict (12-05, telepkep.log: Commons' „cirrussearch-too-busy-error” dropped about half
+            // the towns of every run — 3 of 6 at 15:56 and at 16:44, each retried only an hour later): back off and ask again
+            if (MEDIAWIKI_BUSY.test(code) && busy < BUSY_RETRIES) {
+              await sleep(BUSY_BACKOFF_MS * 2 ** busy++);
+              i--; // a busy answer does not use up one of the network tries
+              continue;
+            }
+            this.stats.sourceError ??= `${new URL(url).host}: ${code}`;
             return null;
           }
           return j;
@@ -528,6 +546,12 @@ class Net {
     const k = reason.replace(/[\d.]+( km)?/g, "").replace(/\(.*\)/, "").trim();
     this.stats.rejected[k] = (this.stats.rejected[k] ?? 0) + 1;
   }
+}
+
+/** Test hook: one JSON request through the picker's network layer (its answer and its stats). */
+export async function townPickJsonForTest(url: string): Promise<{ answer: unknown; stats: TownPickStats }> {
+  const net = new Net();
+  return { answer: await net.json(url), stats: net.stats };
 }
 
 const plain = (h: string | undefined): string =>
