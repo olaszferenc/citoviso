@@ -209,6 +209,11 @@ check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/me
   check("8-as szabály: a bíró után újabb városkép-körök, a magban készült kép a település jelöltje, a frissítő az üres készletet választja újra",
     /TOWN_PICK_RULES = 8;/.test(pick) && /pass < TOWN_EXTRA_PASSES && !good\.length/.test(pick) && /<= TOWN_CORE_KM \? \{ \.\.\.c, tier: "town" \}/.test(pick)
       && /await ownTown\(before\)/.test(pick) && /'nem pontozva'\)::int, 0\) > 0/.test(g));
+  // 12-05 (coordinator: „vágat-szabállyal frissítve 0/6” every round): reserved places before the just-in-time towns, the
+  // towns of owner-approved plans held for an opening picture first, one join key (an OR made it time out on prod)
+  check("frissítő sáv: fix helyek a just-in-time települések előtt, elöl a nyitóképre váró jóváhagyott tervek városa, egy join-kulcs",
+    /for \(const u of upgrades\.slice\(0, UPGRADE_RESERVED\)\) await upgradeOne\(u\);\nfor \(const t of todo\)/.test(g) && /Number\(b\.blocked \?\? 0\) - Number\(a\.blocked \?\? 0\)/.test(g)
+      && !/\n\s+or \(jsonb_array_length\(tps\.heroes\) = 0 and/.test(g));
   check("forrás-kiesés ≠ „nincs jó kép”: nem mentődik, nem tesz félre", /sourceError/.test(pick) && /r\.stats\.sourceError/.test(g) && /r\.stats\.sourceError\) return null/.test(src("src/media/townPhotoSet.ts")) && /if \(cc\) countryMemo\.set/.test(pick));
 }
 

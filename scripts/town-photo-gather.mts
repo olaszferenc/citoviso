@@ -216,21 +216,27 @@ interface UpgradeRow {
   lat: number;
   lon: number;
   plans: number;
+  approved?: number;
+  blocked?: number;
 }
 let upgrades: UpgradeRow[] = [];
 if (upgradeMax > 0) {
   try {
     const rows = JSON.parse(
       psql(`select coalesce(json_agg(x), '[]') from (
-        select tps.country, tps.city_key as k, tps.city, tps.lat, tps.lon, count(distinct a.id) as plans
+        select tps.country, tps.city_key as k, tps.city, tps.lat, tps.lon, count(distinct a.id) as plans,
+               count(distinct a.id) filter (where a.inputs ? 'ownerApproval') as approved,
+               count(distinct a.id) filter (where a.inputs ? 'ownerApproval' and exists (select 1 from outreach_dispatch d2
+                 where d2.lead_id = a.lead_id and d2.status = 'held' and d2.note like '%nyitóképre vár%')) as blocked
           from town_photo_set tps
           -- …or a base-hero page of the town (brief hero-kopar-szikla-vis, 12-01: its barren town hero left — mockRefresh.markBarrenHeroPlans)
-          -- …or (rules 8, 12-05) any plan of a town whose set came out empty: its waiting plans show no town hero at all
-          join mock_artifact a on (coalesce(a.inputs->'siteData'->'townPhoto'->>'city', case when a.inputs->>'baseHero' = 'true' or a.inputs ? 'barrenHero' then a.inputs->'siteData'->>'city' end) = tps.city
-                or (jsonb_array_length(tps.heroes) = 0 and a.inputs->'siteData'->>'city' = tps.city)) and a.status <> 'rejected'
+          -- …or (rules 8, 12-05) a plan with no town picture at all, of a town whose set came out empty (the where clause below;
+          -- one join key — an OR in the join condition took the query from 1 s to over 100 s on prod)
+          join mock_artifact a on coalesce(a.inputs->'siteData'->'townPhoto'->>'city', case when a.inputs->>'baseHero' = 'true' or a.inputs ? 'barrenHero' or a.inputs->'siteData'->'townPhoto' is null then coalesce(a.inputs->'siteData'->>'city', a.inputs->'siteData'->'place'->>'city') end) = tps.city and a.status <> 'rejected'
           join lead l on l.id = a.lead_id
           join country cy on (cy.iso2 = ${LEAD_CC} or cy.aliases ? ${LEAD_CC})
          where cy.iso2 = tps.country
+           and (a.inputs->'siteData'->'townPhoto' is not null or a.inputs->>'baseHero' = 'true' or a.inputs ? 'barrenHero' or jsonb_array_length(tps.heroes) = 0)
            and tps.version = ${TOWN_PICK_VERSION} and tps.threshold = ${dq(TOWN_PICK_THRESHOLD)}
            -- the crop rules (7) re-pick every older set; rules 8 only an empty set with town pictures left unscored
            and (coalesce((tps.stats->>'rules')::int, 0) < 7
@@ -241,7 +247,9 @@ if (upgradeMax > 0) {
       ) x;`).trim() || "[]",
     ) as UpgradeRow[];
     // most waiting plans first, the countries interleaved (a small market is not crowded out by the home market)
-    const ranked = rows.sort((a, b) => b.plans - a.plans || a.city.localeCompare(b.city)).map((r, i) => ({ ...r, first: i }));
+    // the towns of owner-approved plans held for an opening picture first, then of owner-approved plans (12-05: their page is
+    // the owner's word, it must not wait), then the most plans
+    const ranked = rows.sort((a, b) => Number(b.blocked ?? 0) - Number(a.blocked ?? 0) || Number(b.approved ?? 0) - Number(a.approved ?? 0) || b.plans - a.plans || a.city.localeCompare(b.city)).map((r, i) => ({ ...r, first: i }));
     upgrades = fairOrder(ranked).slice(0, upgradeMax);
   } catch (e) {
     console.warn(`a frissítendő települések nem olvashatók: ${(e as Error).message.slice(0, 160)}`); // i18n-exempt: operator log
@@ -284,6 +292,40 @@ async function nameOk(t: (typeof todo)[number]): Promise<boolean> {
   return false;
 }
 const per = new Map<string, { good: number; none: number }>();
+// THE UPGRADE: a new pick under the crop rules, then the town's plans are marked for the re-pick (mockRefresh).
+let upgraded = 0;
+const upgradeOne = async (u: UpgradeRow): Promise<void> => {
+  try {
+    const r = await pickTownPhotos({ city: u.city, country: u.country, lat: u.lat, lon: u.lon, lang: langForCountry(u.country) ?? "en" });
+    if (r.stats.judgeError || (!r.heroes.length && r.stats.sourceError)) {
+      // no verdict (the subscription's limit, a broken answer): the old set stays — a later run tries again
+      console.log(`✗ ↻ ${u.city} (${u.country}): ${r.stats.judgeError ?? r.stats.sourceError} — a régi készlet marad`); // i18n-exempt: operator log
+      sum.failed++;
+      return;
+    }
+    psql(
+      townSetUpsertSql(townSetValues({ city: u.city, country: u.country, lat: u.lat, lon: u.lon }, r, "chain")) +
+        `\nupdate mock_artifact a set inputs = a.inputs || '{"townRepickDue": true}'::jsonb
+           from lead l join country cy on (cy.iso2 = ${LEAD_CC} or cy.aliases ? ${LEAD_CC})
+          where l.id = a.lead_id and cy.iso2 = ${dq(u.country)} and a.status <> 'rejected'
+            and (coalesce(a.inputs->'siteData'->'townPhoto'->>'city', case when a.inputs->>'baseHero' = 'true' or a.inputs ? 'barrenHero' then a.inputs->'siteData'->>'city' end) = ${dq(u.city)}
+                 or (a.inputs->'siteData'->'townPhoto' is null and coalesce(a.inputs->'siteData'->>'city', a.inputs->'siteData'->'place'->>'city') = ${dq(u.city)}));`,
+    );
+    upgraded++;
+    sum.judgeCalls += r.stats.judgeCalls ?? 0;
+    sum.judgeCostUsd += r.stats.judgeCostUsd ?? 0;
+    sum.seconds += r.stats.seconds;
+    console.log(`↻ ${u.city} (${u.country}, ${u.plans} terv): vágat-szabállyal újraválasztva — ${r.tier} · ${r.heroes.length} „jó” hero · a tervek újraválasztásra jelölve`); // i18n-exempt: operator log
+  } catch (e) {
+    sum.failed++;
+    console.log(`✗ ↻ ${u.city} (${u.country}): ${(e as Error).message.slice(0, 160)} — a következő körben újra`); // i18n-exempt: operator log
+  }
+};
+// RESERVED PLACES (12-05, coordinator: „vágat-szabállyal frissítve 0/6” round after round — the just-in-time towns used up
+// the time budget, an owner-approved Kaposvár plan waited on its empty set): the first UPGRADE_RESERVED towns of the
+// upgrade list are re-picked BEFORE the just-in-time towns, every run; the rest after them, inside the budget
+const UPGRADE_RESERVED = 2;
+for (const u of upgrades.slice(0, UPGRADE_RESERVED)) await upgradeOne(u);
 for (const t of todo) {
   if (Date.now() - t0 >= budgetMs) {
     sum.left++;
@@ -327,37 +369,12 @@ for (const t of todo) {
     console.log(`✗ ${t.city} (${t.country}): ${(e as Error).message.slice(0, 160)} — a következő körben újra`); // i18n-exempt: operator log
   }
 }
-// THE UPGRADE: a new pick under the crop rules, then the town's plans are marked for the re-pick (mockRefresh).
-let upgraded = 0;
-for (const u of upgrades) {
+for (const u of upgrades.slice(UPGRADE_RESERVED)) {
   if (Date.now() - t0 >= budgetMs) {
     sum.left++;
     continue;
   }
-  try {
-    const r = await pickTownPhotos({ city: u.city, country: u.country, lat: u.lat, lon: u.lon, lang: langForCountry(u.country) ?? "en" });
-    if (r.stats.judgeError || (!r.heroes.length && r.stats.sourceError)) {
-      // no verdict (the subscription's limit, a broken answer): the old set stays — a later run tries again
-      console.log(`✗ ↻ ${u.city} (${u.country}): ${r.stats.judgeError ?? r.stats.sourceError} — a régi készlet marad`); // i18n-exempt: operator log
-      sum.failed++;
-      continue;
-    }
-    psql(
-      townSetUpsertSql(townSetValues({ city: u.city, country: u.country, lat: u.lat, lon: u.lon }, r, "chain")) +
-        `\nupdate mock_artifact a set inputs = a.inputs || '{"townRepickDue": true}'::jsonb
-           from lead l join country cy on (cy.iso2 = ${LEAD_CC} or cy.aliases ? ${LEAD_CC})
-          where l.id = a.lead_id and cy.iso2 = ${dq(u.country)} and a.status <> 'rejected'
-            and coalesce(a.inputs->'siteData'->'townPhoto'->>'city', case when a.inputs->>'baseHero' = 'true' or a.inputs ? 'barrenHero' then a.inputs->'siteData'->>'city' end) = ${dq(u.city)};`,
-    );
-    upgraded++;
-    sum.judgeCalls += r.stats.judgeCalls ?? 0;
-    sum.judgeCostUsd += r.stats.judgeCostUsd ?? 0;
-    sum.seconds += r.stats.seconds;
-    console.log(`↻ ${u.city} (${u.country}, ${u.plans} terv): vágat-szabállyal újraválasztva — ${r.tier} · ${r.heroes.length} „jó” hero · a tervek újraválasztásra jelölve`); // i18n-exempt: operator log
-  } catch (e) {
-    sum.failed++;
-    console.log(`✗ ↻ ${u.city} (${u.country}): ${(e as Error).message.slice(0, 160)} — a következő körben újra`); // i18n-exempt: operator log
-  }
+  await upgradeOne(u);
 }
 if (skipFile) writeFileSync(skipFile, [...skipLines.values()].map((x) => x + "\n").join(""));
 const perTxt = [...per].map(([c, v]) => `${c} ${v.good}/${v.good + v.none}`).join(" ");

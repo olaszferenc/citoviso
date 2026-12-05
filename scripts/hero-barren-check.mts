@@ -151,7 +151,8 @@ check("választó: a lakosság a készletben, a bíró a vízpartról és a műt
 check("alap hős: a jelölt tájképet kihagyja", /!e\.heroBarren && baseHeroInReach\(d, e, maxKm\)/.test(stock));
 check("készlet: a jelölt hős olvasáskor kiesik", /!\(p as \{ barren\?: string \}\)\.barren/.test(curated));
 check("várakozó tervek: egyszer megnézve, jelölve, újrarenderelve, a település újraválogatásra", /export async function markBarrenHeroPlans/.test(ref) && /await markBarrenHeroPlans\(/.test(od) && /\? 'barrenHero'/.test(pg) && /coalesce\(a\.inputs, '\{\}'::jsonb\) \? 'barrenHero'/.test(ref) && /barrenHero: _b/.test(ref) && /'\{"rules": 0\}'/.test(ref) && /\(!tp && due\)/.test(ref));
-check("frissítő-sáv: az alap hősös lap települése is újraválogatható", (gather.match(/a\.inputs \? 'barrenHero' then a\.inputs->'siteData'->>'city'/g) ?? []).length === 2);
+// (12-05: the selection's join also takes a plan with no town picture — its key reads siteData.city or place.city)
+check("frissítő-sáv: az alap hősös lap települése is újraválogatható", (gather.match(/a\.inputs \? 'barrenHero'( or a\.inputs->'siteData'->'townPhoto' is null)? then (?:coalesce\()?a\.inputs->'siteData'->>'city'/g) ?? []).length === 2);
 check("stock-build: minden új tájképet megmér", /await markBarrenLandscapes\(entries/.test(build));
 {
   // 12-03 (coordinator, „Rossz főkép” ×2 — the owner: „csak egy szürke háttér”): ① a page pointing at a site-local file that
