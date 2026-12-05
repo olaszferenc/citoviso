@@ -391,3 +391,7 @@ mint az Appartman-generáltak** — a varázsló a WordPress-oldalakhoz képest 
 
 Képek: a session `_drafts/appartman2/report/img/` (land törli) és a scratchpad `app2/sites/` (145 kép), `app2/terms/`, `app2/inventory/`.
 Riport-oldal a tulajnak (képekkel): https://claude.ai/artifact/DhxBr4QpPz7cnYmGiZFT6B
+
+## Nyitott kérdések (zárás 2026-12-05, a tulaj „zárjunk így”)
+1. **Domain-hűség 1 vagy 12 hónap?** Élesen `domain_min_commitment_months` = 1, az ADR-0109 és a kód 12 hónapot mond; saját domainnél 1 hónap után felmondható, a domain költsége nálunk marad. Tulaj-döntés.
+2. **A 12. fejezet olcsó átvételei** („| hivatalos webhely” a címben, FAQPage/ItemList JSON-LD, Fő tudnivalók + Házirend + GYIK blokk, Google-értékelés a fejlécben, naptár a hősben) — a tulaj „mehet”-jére SUB-brief; addig nem indul.
