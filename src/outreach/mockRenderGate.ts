@@ -59,6 +59,7 @@ import { TEXT_MIN_CONTRAST } from "../engine/palette.js";
 import { headingKey } from "../text/headingKey.js";
 import { roomNameFault } from "../engine/roomNames.js";
 import { outreachPrefill } from "../email/leadEmails.js";
+import { cleanEmailAddress, validEmailSyntax } from "../scraper/contactEvidence.js";
 
 /** Bump when the rules change: every cached verdict of an older version is re-checked. */
 // 17 (11-27, HR approval chain): a town picture is judged at the picker's width (media/townPick.townJudgeInput) —
@@ -265,7 +266,7 @@ export type RenderFindingCode = "repeat" | "subject" | "stock" | "overflow" | "b
  * Bump when the page-text rules (roomNamesWhy, contactMailtoWhy, sampleUnitBookingWhy) or the render steps answering them change: the chain's
  * retry re-renders a plan with a „text” finding once per rule (chainSupply, inputs.pageTextRule).
  */
-export const PAGE_TEXT_RULE = 2;
+export const PAGE_TEXT_RULE = 3;
 
 const unescHtml = (v: string): string =>
   v.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
@@ -292,8 +293,25 @@ export function roomNamesWhy(html: string): string | null {
  * the letter goes to (pageRecipientOf); the reason or null.
  */
 export function contactMailtoWhy(html: string, recipient: string | null | undefined): string | null {
-  if (!recipient || /\bhref="mailto:/i.test(html)) return null;
-  return `a kontakt-blokkban nincs e-mail (mailto), pedig a levél ide megy: ${recipient}`;
+  if (!recipient) return null;
+  const want = cleanEmailAddress(recipient);
+  const mails = [...html.matchAll(/\bhref="mailto:([^"]*)"/gi)].map((m) => unescHtml(m[1] ?? "").split("?")[0]!.trim()).filter(Boolean);
+  if (!mails.length) return `a kontakt-blokkban nincs e-mail (mailto), pedig a levél ide megy: ${want}`;
+  // EVERY MAILTO IS THE LETTER'S CLEAN ADDRESS (coordinator 2026-12-05: Czanek „…freemail.hu%20n”, Peregi „…@gmail.com.” on the
+  // page after the lead's address was cleaned): a link remnant on the page, or another address than the one the letter goes
+  // to, sends the plan to its re-render — which writes the letter's address into the contact block (chainSupply.retryFailedPlan).
+  for (const m of mails) {
+    let raw = m;
+    try {
+      raw = decodeURIComponent(m);
+    } catch {
+      /* keep it as written */
+    }
+    const clean = cleanEmailAddress(raw);
+    if (clean !== raw.trim() || !validEmailSyntax(clean)) return `a lap e-mail-címe hibás („${raw.slice(0, 80)}”) — a levél ide megy: ${want}`;
+    if (clean.toLowerCase() !== want.toLowerCase()) return `a lap e-mail-címe (${clean}) nem az, amire a levél megy: ${want}`;
+  }
+  return null;
 }
 
 /** The address the lead's letter goes to: the prospect's chosen address, else the lead's only address (autoDispatch.dispatchRecipient). */
@@ -319,7 +337,7 @@ async function pageTextFindings(leadId: string | null, html: string): Promise<Re
   // such a page, coordinator 12-05: a queued plan with a bookable bathroom) meets it; the chain re-renders the page
   const sample = sampleUnitBookingWhy(html);
   if (sample) out.push({ code: "text", detail: sample, fix: "page-text" });
-  if (leadId && !/\bhref="mailto:/i.test(html)) {
+  if (leadId) {
     const mail = contactMailtoWhy(html, await pageRecipientOf(leadId));
     if (mail) out.push({ code: "text", detail: mail, fix: "page-text" });
   }

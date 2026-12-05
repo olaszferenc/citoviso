@@ -456,10 +456,15 @@ function LIBRARY_RE_OK(cs: string): boolean {
   check("a render a portál-azonosítót leveszi, a kódot típus + férőhely névre fordítja", localRoomName("A2+1 (ID: 13172)", "hr", tn) === "Apartman 2+1" && localRoomName("Apartman 1 #44521", "hr", tn) === "Apartman 1");
   check("a render a más nyelvű nevet a lap nyelvén álló típusnévre cseréli, és a kapu utána nem talál hibát", localRoomName("Apartament 4-osobowy Deluxe Family z 2 pomieszczeniami sypialnianymi", "hr", tn) === "Apartman" && localRoomName("Doppelzimmer mit Balkon", "hu", tn) === "Kétszemélyes szoba" && roomNameFault(localRoomName("A2+1 (ID: 13172)", "hr", tn), "hr") === null);
   check("e-mail van, a lapon nincs mailto → kapu-lelet; van mailto → nem", /mailto/.test(contactMailtoWhy(page("hu", []), "recepcio@x.hu") ?? "") && contactMailtoWhy(page("hu", [], "a@x.hu"), "a@x.hu") === null && contactMailtoWhy(page("hu", []), null) === null);
+  check("a lap mailto-ja link-maradékos (%20n, záró pont) → kapu-lelet", /hibás/.test(contactMailtoWhy(page("hu", [], "czanekne@freemail.hu%20n"), "czanekne@freemail.hu") ?? "") && /hibás/.test(contactMailtoWhy(page("hu", [], "csanadaradtorontal@gmail.com."), "csanadaradtorontal@gmail.com") ?? ""));
+  check("a lap mailto-ja más cím, mint a levélé → kapu-lelet; kis-nagybetű nem számít", /nem az/.test(contactMailtoWhy(page("hu", [], "regi@x.hu"), "uj@x.hu") ?? "") && contactMailtoWhy(page("hu", [], "Info@X.hu"), "info@x.hu") === null);
+  check("a levél címe is tisztítva hasonlít (gmail.com. → gmail.com)", contactMailtoWhy(page("hu", [], "a@gmail.com"), "a@gmail.com.") === null);
   const cs = read("../src/generator/chainSupply.ts");
   const gate = read("../src/outreach/mockRenderGate.ts");
   check("az oldal-szöveg a gyorsítótár előtt fut (tárolt pass és queued sor is), a lánc szabályonként egyszer újrarenderel, a kapcsolat a levél címét kapja",
-    /pageTextFindings\(a\.lead_id/.test(gate) && /pageTextRule !== PAGE_TEXT_RULE/.test(cs) && /sd\.contact = \{ \.\.\.\(sd\.contact \?\? \{\}\), email: recipient \}/.test(cs));
+    /pageTextFindings\(a\.lead_id/.test(gate) && /pageTextRule !== PAGE_TEXT_RULE/.test(cs) && /sd\.contact = \{ \.\.\.\(sd\.contact \?\? \{\}\), email: clean \}/.test(cs));
+  const ad = read("../src/outreach/autoDispatch.ts");
+  check("a kiküldés pillanatában a lap mailto-ja a levél tisztított címe, különben kapu-tartás és újrarenderelés", /contactMailtoWhy\(html, rcpt\.contactEmail\)/.test(ad) && /await preCacheFail\(planId\)/.test(ad) && /cleanEmailAddress\(rcpt\.contactEmail\)/.test(ad));
   check("a választ nem adó oldal-szöveg lelet tartva (nem képcsere, nem sablon)", retryPlanFor(fail(f("text")), fresh).step === "hold");
   // the bookable sample unit (ADR-0553, coordinator 12-05: Tina — a queued, owner-approved plan with a bookable bathroom,
   // its pass from gate v22): checked with the page text before the cache, so a stored pass and a queued row meet it

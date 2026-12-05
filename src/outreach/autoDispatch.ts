@@ -30,7 +30,7 @@ import { ackCoversVerdicts, blockingVerdicts, hasPendingReview, verdictAckOf } f
 import { isEmailSuppressed, sendOutreachMail } from "./sendBatch.js";
 import { recipientKey } from "../email/address.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL } from "./mockPhotoGate.js";
-import { MOCK_OWNER_APPROVED_SQL, QA_WAIT_NOTE, ownerApprovalBlock, qaBlockReason, qaReviewState } from "./mockQaReview.js";
+import { GATE_HOLD_PREFIX, MOCK_OWNER_APPROVED_SQL, QA_WAIT_NOTE, ownerApprovalBlock, qaBlockReason, qaReviewState } from "./mockQaReview.js";
 import { dailyCapFor, outreachWindowBlocksIn } from "./countryOutreach.js";
 import { planChainPassed, secondPlanBlock, secondPlanOf } from "./secondPlan.js";
 import { emailLabelSuspect, leadEmails, outreachPrefill } from "../email/leadEmails.js";
@@ -38,7 +38,8 @@ import { ownSiteSightingIsForeign } from "../scraper/qualify.js";
 import { ownCopySuspect } from "./ownCopyViews.js";
 import { typoVerdict } from "../email/typoDomain.js";
 import { contactedLeads, emailHoldsFor, phoneHoldsFor, sharedContactBlocks, twinAlreadyContacted } from "./sharedContactGate.js";
-import { contactUnproven, contradictionHold } from "../scraper/contactEvidence.js";
+import { cleanEmailAddress, contactUnproven, contradictionHold, validEmailSyntax } from "../scraper/contactEvidence.js";
+import { contactMailtoWhy, preCacheFail } from "./mockRenderGate.js";
 import { contactHoldNote, contactSendHold, type ContactHoldRow } from "./contactHold.js";
 import { isReservedTestMailbox } from "../scraper/foreignMailbox.js";
 import { lodgingMatchHold } from "../scraper/lodgingMatch.js";
@@ -768,6 +769,16 @@ async function dispatchOne(
   // letter goes; the repair step stores it, this is the last moment (coordinator 11-30).
   // ADR-0555 (coordinator 12-03): a listed typo domain (gmail.hu …) never gets the letter; its corrected pair only when another
   // source of the lead names it — else the row is held.
+  // A LINK REMNANT ON THE ADDRESS (coordinator 2026-12-05: „…@gmail.com.”, „…freemail.hu%20n”): the letter goes to the clean
+  // address — stored on the lead and the unsent prospect, as the evidence runner does (contact-evidence-run, normalized).
+  {
+    const clean = rcpt.contactEmail ? cleanEmailAddress(rcpt.contactEmail) : "";
+    if (clean && clean !== rcpt.contactEmail && validEmailSyntax(clean)) {
+      await db.updateTable("lead").set({ raw: sql`coalesce(raw, '{}'::jsonb) || ${JSON.stringify({ email: clean })}::jsonb` }).where("id", "=", leadId).where(sql<boolean>`raw->>'email' = ${rcpt.contactEmail ?? ""}`).execute();
+      await db.updateTable("prospect").set({ contact_email: clean }).where("lead_id", "=", leadId).where("email_sent_at", "is", null).where("contact_email", "=", rcpt.contactEmail ?? "").execute();
+      rcpt = { ...rcpt, contactEmail: clean };
+    }
+  }
   const typoFrom = rcpt.contactEmail;
   const typo = typoVerdict(rcpt.contactEmail, await knownEmailsOf(leadId));
   if (typo?.kind === "hold") {
@@ -792,6 +803,18 @@ async function dispatchOne(
   // the mobile pair (owner 2026-11-09, Benó Balatongyörök ↔ BeNo Kőröshegy: the pair was held on
   // the shared number, the e-mail — attached by the same wrong match — still went to the other
   // business). So the collision holds the ENTIRE dispatch before anything is sent.
+  // THE PAGE SHOWS THE LETTER'S ADDRESS (coordinator 2026-12-05): every mailto of the plan(s) the letter links is the clean
+  // recipient (mockRenderGate.contactMailtoWhy). A page that differs is stored as the plan's fail and held the gate's way — the
+  // chain re-renders it with the letter's address in the contact block (chainSupply.retryFailedPlan) and it comes back.
+  for (const planId of [artifactId, ...(opts.resend ? [] : [(await secondPlanOf(leadId, artifactId))?.id].filter((x): x is string => !!x))]) {
+    const p = planId === artifactId ? art : await db.selectFrom("mock_artifact").select(["path"]).where("id", "=", planId).executeTakeFirst();
+    const html = p?.path ? await readFile(path.resolve(process.cwd(), p.path), "utf8").catch(() => "") : "";
+    const why = html ? contactMailtoWhy(html, rcpt.contactEmail) : null;
+    if (why) {
+      await preCacheFail(planId).catch(() => null);
+      return { status: "held", note: `${GATE_HOLD_PREFIX} ${planId === artifactId ? "fő terv" : "2. terv"}: ${why} — a gép újrarendereli a levél címével` };
+    }
+  }
   const phoneHold = await sharedPhoneHold(leadId);
   if (phoneHold) return { status: "held", note: `e-mail sem ment: ${phoneHold}` };
   const prepared = await prepareDispatchProspect(leadId, artifactId, rcpt.contactEmail);

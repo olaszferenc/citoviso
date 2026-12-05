@@ -27,6 +27,7 @@
 // on the own-site gate — the rule that keeps them out stands (coordinator 11-27).
 //
 // Pace: the box decides — free memory (memoryHasRoom) and the unit's low CPU weight; CHAIN_SUPPLY=off stops all three.
+import { cleanEmailAddress, validEmailSyntax } from "../scraper/contactEvidence.js";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { sql } from "kysely";
@@ -515,7 +516,9 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
       };
       const sd = inputs.siteData;
       const recipient = await pageRecipientOf(plan.lead_id).catch(() => null);
-      if (sd && recipient && !sd.contact?.email) sd.contact = { ...(sd.contact ?? {}), email: recipient };
+      // the contact block takes the letter's clean address — missing, a link remnant („…%20n”, „…com.”) or another address
+      const clean = recipient ? cleanEmailAddress(recipient) : "";
+      if (sd && clean && validEmailSyntax(clean) && sd.contact?.email !== clean) sd.contact = { ...(sd.contact ?? {}), email: clean };
       // an approved plan too (ADR-0549 ④): a „text” fail never goes out, so the owner's Mehet cannot carry it — without the
       // flag refreshMock's backstop throws and the row sits held as „hibára futott” (prod 12-05: 7 Mehet rows)
       await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup"), sendBlockingFix: true });
