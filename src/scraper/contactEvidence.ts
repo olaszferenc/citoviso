@@ -1276,6 +1276,11 @@ export async function findContactEvidence(
 export interface FindOptions {
   /** Was this URL refused / unreachable (not a page that said something)? The fetcher's onBlocked records it. */
   readonly isBlocked?: (url: string) => boolean;
+  /**
+   * Told of a page that showed the address in the lead's town but another postal address beside it (addressConflict):
+   * the runner hands such a lead back to the supply at once (coordinator 2026-12-05) — never rewrites the lead's address.
+   */
+  readonly onAddressConflict?: (url: string) => void;
 }
 
 async function findEvidence(
@@ -1393,6 +1398,14 @@ async function findEvidence(
   //    names the lodging AND its town. ②③ are third parties: not for a town-named address.
   if (townNotLodgingMailbox(e, lead)) return null;
   const seen = new Set<string>();
+  // The address rule on a third party's page (townPageTies); a conflicting postal address is reported to the runner.
+  const ties = (text: string, url: string): boolean => {
+    if (addressConflict(text, lead)) {
+      opts.onAddressConflict?.(url);
+      return false;
+    }
+    return townPageTies(text, lead);
+  };
   // ②a the page a curator (console emailSource) or the supply's Facebook match (source „facebook”) saw the address
   //     on — coordinator 2026-12-04: 390 of 418 unproven waiting addresses were curated with no source; positive
   //     evidence only: the page is READ and must show the address AND name the lodging and its town. A page that
@@ -1406,7 +1419,7 @@ async function findEvidence(
     const text = withoutHostWords(pageText(page), c.sourceUrl);
     if (contra && namesForeign(text, contra)) continue;
     const bare = lead.name.split(/\s+[-–—|]\s+/)[0] || lead.name;
-    if (namesTheLodging(text, bare, lead.city, true) && namesTheTown(text, lead.city) && townPageTies(text, lead)) {
+    if (namesTheLodging(text, bare, lead.city, true) && namesTheTown(text, lead.city) && ties(text, c.sourceUrl)) {
       const ownKey2 = own ? siteOf(hostOf(own)) : "";
       return { email: e, kind: ownKey2 && siteOf(hostOf(c.sourceUrl)) === ownKey2 ? "own_site" : "portal", url: c.sourceUrl, at };
     }
@@ -1428,7 +1441,7 @@ async function findEvidence(
     const text = withoutHostWords(pageText(page), l.url);
     // A page naming the address's OTHER lodging is that lodging's (CONTRA_RULE 2).
     if (contra && namesForeign(text, contra)) continue;
-    if (namesTheLodging(text, lead.name, lead.city, true) && namesTheTown(text, lead.city) && townPageTies(text, lead)) return { email: e, kind: "portal", url: l.url, at };
+    if (namesTheLodging(text, lead.name, lead.city, true) && namesTheTown(text, lead.city) && ties(text, l.url)) return { email: e, kind: "portal", url: l.url, at };
   }
 
   // ④ the address carries the lodging's name on a free provider's or the lodging-named domain (no search
@@ -1450,7 +1463,7 @@ async function findEvidence(
     const text = withoutHostWords(pageText(page), url);
     if (!namesTheTown(text, lead.city)) return null;
     if (contra && namesForeign(text, contra)) return null;
-    if (!(named || namesTheLodging(text, lead.name, lead.city, true)) || !townPageTies(text, lead)) return null;
+    if (!(named || namesTheLodging(text, lead.name, lead.city, true)) || !ties(text, url)) return null;
     return { email: e, kind: named ? "named_web" : "portal", url, at };
   };
   // The page a stored open-web evidence came from is read again (ADDRESS_RULE: an older rule's evidence is judged anew

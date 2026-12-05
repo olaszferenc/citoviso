@@ -246,7 +246,11 @@ async function main(): Promise<void> {
     // Per lead: which URLs refused us (CONTRA_RULE 5) — a refused page decides nothing.
     const blocked = new Set<string>();
     const fetchPage = httpFetcher(12_000, (u) => blocked.add(u));
-    const ev: ContactEvidence | null = await findContactEvidence(lead, fetchPage, search, new Date(), { isBlocked: (u) => blocked.has(u) });
+    const conflicts: string[] = [];
+    const ev: ContactEvidence | null = await findContactEvidence(lead, fetchPage, search, new Date(), {
+      isBlocked: (u) => blocked.has(u),
+      onAddressConflict: (u) => conflicts.push(u),
+    });
     // No evidence, but the deciding site (the address's own domain or the lead's website) refused us: a stored evidence
     // that SAW the address stays, stamped with the current rule (not judged again every run).
     const oldEv = r.raw.contactEvidence as ContactEvidence | undefined;
@@ -297,6 +301,11 @@ async function main(): Promise<void> {
             ? { at: nowIso, email, reason: "a cím egy sablon-helyőrző (a honlap mintájában maradt), nem a szállás kontaktja" }
           : pubDomain
             ? { at: nowIso, email, reason: `a cím ${pubDomain} van, és sem a szállás saját oldala, sem a portál-lapja nem mutatja` }
+          : // The page showing the address gives another postal address in the town (ADDRESS_RULE): another place's
+            // address, or the lead's own address is off — either way the supply looks for another address now; the
+            // lead's address is never rewritten here (coordinator 2026-12-05).
+            conflicts.length
+            ? { at: nowIso, email, reason: `a címet mutató oldal (${conflicts[0]}) a településen más postacímet ad, mint a leadé (${lead.address ?? "-"})` }
           : // …otherwise only after the address had its one web search (searches ~25% of these: prod 12-02/03, 39 of
             //   ~153), unless the open web is off.
             looks >= HANDBACK_AFTER && (searched || searchedBefore || !searchOn)

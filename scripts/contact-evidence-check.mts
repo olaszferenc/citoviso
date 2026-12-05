@@ -611,7 +611,12 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   const nfStored = { ...nf, contactEvidence: { email: nf.email, kind: "portal", url: pu, at: "2026-12-03T00:00:00Z" } } as EvidenceLead;
   const again = await findContactEvidence(nfStored, pages({ [pu]: "Nótafa Vendégház Eger — szállás: kjanos77@gmail.com" }), null, now);
   if (again?.kind !== "portal" || again.addrRule !== ADDRESS_RULE) fails.push(`a tárolt oldal újraolvasása nem igazol a mostani szabállyal: ${JSON.stringify(again)}`);
+  //   · a conflicting postal address is reported (the runner hands the lead back at once, the lead's address untouched).
+  const seenConf: string[] = [];
+  await findContactEvidence(nfStored, pages({ [pu]: "Nótafa Vendégház Eger, Dobó tér 9 — szállás: kjanos77@gmail.com" }), null, now, { onAddressConflict: (u) => seenConf.push(u) });
+  if (seenConf[0] !== pu) fails.push("a más postacímet mutató oldal nem jelentődik a futtatónak");
   const run = readFileSync(`${ROOT}scripts/contact-evidence-run.mts`, "utf8");
+  if (!/conflicts\.length\s*\?\s*\{ at: nowIso, email, reason:/.test(run)) fails.push("a futtató a címeltérésnél nem ad azonnali handbacket");
   if (!/staleAddr\('w'\)/.test(run) || !/addrRule: ADDRESS_RULE, unread: true/.test(run)) fails.push("a futtató nem ítéli újra a régi címszabályú oldal-bizonyítékot");
 }
 
