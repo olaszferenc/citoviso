@@ -3937,6 +3937,19 @@ async function handle(
       );
     }
     await logLeadActivity({ leadId: dataMatch[1]!, tab: "ls-data", action: "data.edit", actor: operatorActor(await currentOperator(req)) });
+    // A new primary address without the page it was seen on (emailSource) was NOT written; the rest of the save was.
+    // Machine-readable for a colleague's client (status 422 + X-Citoviso-Refused), and said on the page for a person.
+    if (saved.emailRefused) {
+      const lang = consoleLang();
+      const why = T(lang, "Az új elsődleges e-mail-címet nem mentettem: add meg az oldal címét (URL), ahol láttad („Az új cím forrása”). A többi adatot elmentettem.");
+      return send(
+        res,
+        422,
+        layout(T(lang, "E-mail forrás nélkül"), `<div class="panel" data-refused="emailSource"><p>${escHtml(why)}</p><p><a href="/lead/${dataMatch[1]}#ls-data">${T(lang, "Vissza a leadhez")}</a></p></div>`),
+        "text/html; charset=utf-8",
+        { "x-citoviso-refused": "emailSource" },
+      );
+    }
     // Az adat-űrlap az „Adatok" fülön él, ami egyben az ELSŐ fül — a horgony nélküli
     // visszatérés tehát ma is jó helyre ér. Kiírjuk mégis: így a helyes cél SZÁNDÉK, nem
     // a fülsorrend véletlene, és egy átrendezés nem törné el némán.

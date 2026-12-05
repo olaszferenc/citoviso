@@ -131,11 +131,26 @@ try {
 
   // ⑤ e-mail list (ADR-0321)
   console.log("⑤ e-mail-lista mentése — elsődleges + további, mindent-vagy-semmit");
-  const r3 = await saveLeadEdits(lead.id, { emails: ["agrogere@gmail.com", "ezustnyar@outlook.hu; info@ezustnyar.hu"] }, new Date());
+  // A new primary without the page it was seen on (emailSource, coordinator 2026-12-05): the address is NOT
+  // written, every other field is; the caller is told (emailRefused).
+  const r3a = await saveLeadEdits(lead.id, { emails: ["agrogere@gmail.com"], phone: "06 30 111 2222" }, new Date());
+  const raw3a = (await read()).raw as Record<string, unknown>;
+  ok(r3a.ok === true && (r3a as { emailRefused?: string }).emailRefused === "emailSource", "forrás nélküli új elsődleges cím → emailRefused", JSON.stringify(r3a));
+  ok(raw3a.email === undefined && raw3a.emailCuratedAt === undefined && raw3a.phone === "06 30 111 2222", "a cím nem íródott, a telefon igen", JSON.stringify(raw3a));
+  const r3b = await saveLeadEdits(lead.id, { emails: ["agrogere@gmail.com"], emailSource: "nem link" }, new Date());
+  ok((r3b as { emailRefused?: string }).emailRefused === "emailSource", "érvénytelen forrás (nem URL) sem elég", JSON.stringify(r3b));
+  const r3 = await saveLeadEdits(lead.id, { emails: ["agrogere@gmail.com", "ezustnyar@outlook.hu; info@ezustnyar.hu"], emailSource: "https://example.com/agrogere" }, new Date());
   const raw3 = (await read()).raw as Record<string, unknown>;
   ok(r3.ok === true, "érvényes lista mentése átmegy", JSON.stringify(r3));
   ok(raw3.email === "agrogere@gmail.com", "az ELSŐ cím az elsődleges (raw.email)", String(raw3.email));
   ok(JSON.stringify(raw3.otherEmails) === JSON.stringify(["ezustnyar@outlook.hu", "info@ezustnyar.hu"]), "a többi raw.otherEmails, sorrendben (egy sorba beillesztett lista is bomlik)", JSON.stringify(raw3.otherEmails));
+  ok(r3.ok === true && !(r3 as { emailRefused?: string }).emailRefused, "forrás-URL-lel az új cím mentődik", JSON.stringify(r3));
+  ok(Array.isArray(raw3.contacts) && (raw3.contacts as { source?: string; sourceUrl?: string }[]).some((c) => c.source === "curator" && c.sourceUrl === "https://example.com/agrogere"), "a forrás a kurátori ledger-sorba kerül", JSON.stringify(raw3.contacts));
+  // Same primary, only the other addresses change: no source needed; promoting another address to primary needs one.
+  const r3c = await saveLeadEdits(lead.id, { emails: ["agrogere@gmail.com", "ezustnyar@outlook.hu", "info@ezustnyar.hu"] }, new Date());
+  ok(r3c.ok === true && !(r3c as { emailRefused?: string }).emailRefused, "változatlan elsődleges cím forrás nélkül is menthető", JSON.stringify(r3c));
+  const r3d = await saveLeadEdits(lead.id, { emails: ["info@ezustnyar.hu", "agrogere@gmail.com"] }, new Date());
+  ok((r3d as { emailRefused?: string }).emailRefused === "emailSource" && ((await read()).raw as Record<string, unknown>).email === "agrogere@gmail.com", "másik cím elsődlegesbe emelése forrás nélkül → elutasítva, a régi marad", JSON.stringify(r3d));
   const r4 = await saveLeadEdits(lead.id, { emails: ["uj@ezustnyar.hu", "rossz@cím"], city: "Tihany" }, new Date());
   const raw4 = (await read()).raw as Record<string, unknown>;
   ok(r4.ok === false, "egy hibás cím → a mentés ELUTASÍTVA", JSON.stringify(r4));

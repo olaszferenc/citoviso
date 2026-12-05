@@ -965,6 +965,27 @@ export function curatorSourceUrl(v: string | null | undefined): string | null {
 }
 
 /**
+ * Does saving `next` as the lead's primary address need a source URL (saveLeadEdits)? Yes when it is a NEW primary —
+ * not the current one, not empty (clearing claims nothing) — and nothing on the lead already shows where it was seen:
+ * no ledger row with a source page or a Maps card for it, no stored contact evidence for it. Pure.
+ */
+export function primaryNeedsSource(raw: Record<string, unknown>, next: string | null | undefined): boolean {
+  const e = (next ?? "").trim().toLowerCase();
+  if (!e) return false;
+  if (typeof raw.email === "string" && raw.email.trim().toLowerCase() === e) return false;
+  const ev = raw.contactEvidence as { email?: string } | null | undefined;
+  if (ev && typeof ev.email === "string" && ev.email.trim().toLowerCase() === e) return false;
+  const ledger = Array.isArray(raw.contacts) ? (raw.contacts as Record<string, unknown>[]) : [];
+  return !ledger.some(
+    (c) =>
+      c.kind === "email" &&
+      c.accepted !== false &&
+      String(c.value ?? "").trim().toLowerCase() === e &&
+      (c.source === "places" || (typeof c.sourceUrl === "string" && c.sourceUrl.trim() !== "")),
+  );
+}
+
+/**
  * Persist curator edits onto the lead (ADR-0029). Merges the provided fields into `raw`
  * (empty string = clear the field), keeps a one-time snapshot of the ORIGINAL scraped
  * contact under `raw.scrapedContact` for audit, and stamps `raw.curatorEditedAt`. The
@@ -980,7 +1001,7 @@ export async function saveLeadEdits(
   id: string,
   edits: LeadEdits,
   now: Date,
-): Promise<{ readonly ok: true } | { readonly ok: false; readonly problems: readonly string[] }> {
+): Promise<{ readonly ok: true; readonly emailRefused?: "emailSource" } | { readonly ok: false; readonly problems: readonly string[] }> {
   const row = await db.selectFrom("lead").select(["raw", "name", "lat", "lng"]).where("id", "=", id).executeTakeFirst();
   if (!row) throw new Error(`no lead ${id}`);
   // The lead's name (as it will be stored) lets a hostel a town runs keep its own mailbox on the
@@ -1023,7 +1044,12 @@ export async function saveLeadEdits(
   (["phone", "website", "address", "country", "city", "ownerIntro"] as const).forEach(apply);
   // E-mail list (ADR-0321): the primary stays in `raw.email` (every existing reader keeps
   // meaning "the" address), the rest go to `raw.otherEmails` — never the primary twice.
-  if (verdict.emails) {
+  // A NEW primary address needs the page the curator saw it on (emailSource; coordinator 2026-12-05: 359 of the 401
+  // unproven waiting leads carried a curated address with no source, and nothing could ever prove them). Without one
+  // the address is not written — every other field of the save is (emailRefused tells the caller).
+  const src = curatorSourceUrl(edits.emailSource);
+  const emailRefused = !!verdict.emails && !src && primaryNeedsSource(raw, verdict.emails[0]);
+  if (verdict.emails && !emailRefused) {
     // A CHANGED list is a curator decision about e-mail — stamped, so a later re-enrich
     // never undoes it, not even a clearing on a lead the scrape never found an address for
     // (curatorEmail.ts). An untouched field is no decision: the gap stays fillable.
@@ -1035,7 +1061,6 @@ export async function saveLeadEdits(
     else delete raw.otherEmails;
   }
   // The curator's source of the primary address: a ledger row the evidence runner reads (curatorSourceEvidence).
-  const src = curatorSourceUrl(edits.emailSource);
   const primaryNow = typeof raw.email === "string" ? raw.email.trim().toLowerCase() : "";
   if (src && primaryNow) {
     const ledger = Array.isArray(raw.contacts) ? (raw.contacts as Record<string, unknown>[]) : [];
@@ -1090,7 +1115,7 @@ export async function saveLeadEdits(
       await requestPresence(m);
     }
   }
-  return { ok: true };
+  return emailRefused ? { ok: true, emailRefused: "emailSource" } : { ok: true };
 }
 
 // --- Conversion (ADR-0014): the Mock→Site provisioning read side. ---

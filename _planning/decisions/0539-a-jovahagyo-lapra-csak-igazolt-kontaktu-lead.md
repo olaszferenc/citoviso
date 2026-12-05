@@ -357,3 +357,14 @@ Példák:
   - 13 új találat van, mind a 13 helyesen tartva. A „market” szó mind a „marketing@”-címeket fogja: színház, szállodalánc, ügynökség. Ide tartozik egy pénzváltó, egy bolt és egy építőcég is.
   - A lap 182 → 182, a sorban 1 új tartás van.
   - A futtató 2 várakozó leadet adna vissza: Room Dioklecijan és City-Apartman (`cityapartmankft@`).
+
+### Kiegészítés 2026-12-05 (reggel): új elsődleges e-mail csak forrás-URL-lel (koordinátor)
+
+- **Miért:** a 401 igazolatlan várakozó leadből 359 címét a kurátor forrás nélkül mentette (Magellan 336, OSM 19, Google Places 12). Mindet átnézte a futtató (saját oldal, portál, egy webes keresés), és egyik sem igazolta őket. A konzol `emailSource` mezője megvolt, de 11-20 és 12-03 között 0 mentés használta; 12-05-én 237-ből 89.
+- **Szabály (`saveLeadEdits`, `primaryNeedsSource`):** az új elsődleges cím csak érvényes http(s) forrás-URL-lel mentődik. Új elsődleges cím az, amelyik nem azonos a mostanival, és nem üres.
+  - Nem kell forrás, ha a címnek már van forrása a leaden: ledger-sor `sourceUrl`-lel vagy Maps-kártyáról, vagy tárolt bizonyíték.
+  - Másik cím elsődlegesbe emelése is új elsődleges cím.
+  - A kiürítés és a további címek változása forrás nélkül is mehet.
+- **Elutasítás:** a cím nem íródik át, a többi mező mentődik. A válasz HTTP 422, `x-citoviso-refused: emailSource` fejléccel, és az oldal megmondja az okot. Az űrlapon új mező van: „Az új cím forrása”. A súgó (console-lead) a valós feliratokkal leírja.
+- **Mérés élesen:** a 12-05-i 237 e-mail-mentésből 148-at utasított volna el. A mentő a „neo” operátor: 3 nap alatt 2402 data.edit.
+- **A régi 359** az utánpótlásnál marad (cit97b73b2b), nekik másik cím kell.

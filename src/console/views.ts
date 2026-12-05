@@ -4206,6 +4206,10 @@ function leadDataPanel(d: LeadDetail): string {
        <button type="button" class="con-emails__add">+ ${T(lang, "További e-mail")}</button>
        <span class="con-emails__note" role="status"></span>
        <span class="con-emails__hint">${T(lang, "Több címet egyszerre is beilleszthetsz („;”, „,” vagy szóköz választja el) — sorokra bomlik. A kijelölt cím az elsődleges (ez látszik a mockon és a honlapon); a többi a lead adata, a rendszer nem küld rá levelet.")}</span>
+       <label class="con-fld__l" for="ed-emailSource">${T(lang, "Az új cím forrása")}</label>
+       <input id="ed-emailSource" name="emailSource" type="url" inputmode="url" spellcheck="false" value=""
+              placeholder="https://…" autocomplete="cit-lead-emailSource">
+       <span class="con-emails__hint">${T(lang, "Új elsődleges címet csak forrással mentünk: az oldal címe (URL), ahol a címet láttad — a gép ezt olvassa el igazolásként.")}</span>
        ${orig("email")}
      </div>`;
   };

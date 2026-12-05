@@ -199,6 +199,17 @@ Egy leadnek több e-mail-címe is lehet. Az **„E-mail-címek”** részben min
 - A lap tetején az **E-mail** mellett a további címek száma látszik (például „+2”). Gépen, ha
   föléviszed az egeret, megmutatja a címeket; telefonon az **Adatok** fülön látod mindet.
 - Ha minden sort kiürítesz és mentesz, a leadnek nem lesz e-mail-címe.
+- **Új elsődleges címet csak forrással mentünk.** A címek alatti **„Az új cím forrása”** mezőbe
+  írd be annak az oldalnak a címét (URL), ahol az e-mail-címet láttad (például a szállás
+  honlapjának kapcsolat-oldala, egy portál-adatlap vagy a Facebook-oldal). A rendszer ezt az
+  oldalt olvassa el, és csak akkor küld a címre, ha az oldalon tényleg ott áll.
+  - Forrás nélkül az új elsődleges cím **nem mentődik**, a többi adat igen. A mentés után ez áll:
+    **„Az új elsődleges e-mail-címet nem mentettem: add meg az oldal címét (URL), ahol láttad („Az új
+    cím forrása”). A többi adatot elmentettem.”** A **„Vissza a leadhez”** linkkel térsz vissza.
+  - Nem kell forrás, ha az elsődleges cím nem változik (csak a további címeket írod át), ha a
+    listát kiüríted, vagy ha a címnek már van forrása a leaden (az **Elérhetőségek** fülön forrással
+    szerepel).
+  - Ha egy további címet teszel elsődlegessé („Megkeresés ide”), az is új elsődleges cím: forrás kell hozzá.
 
 Az **„Adatok újragyűjtése”** a mentett e-mail-címeidet nem írja felül, nem törli, és az általad
 törölt címet sem tölti vissza; az újonnan talált címek csak az **Elérhetőségek** fülre kerülnek,
