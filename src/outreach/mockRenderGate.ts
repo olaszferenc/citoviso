@@ -262,10 +262,10 @@ const FORBIDDEN_SUBJECTS = new Set(["ad_banner", "sign_map", "people_doc", "toil
 export type RenderFindingCode = "repeat" | "subject" | "stock" | "overflow" | "broken" | "render" | "thin" | "gap" | "contrast" | "text";
 
 /**
- * Bump when the page-text rules (roomNamesWhy, contactMailtoWhy) or the render steps answering them change: the chain's
+ * Bump when the page-text rules (roomNamesWhy, contactMailtoWhy, sampleUnitBookingWhy) or the render steps answering them change: the chain's
  * retry re-renders a plan with a „text” finding once per rule (chainSupply, inputs.pageTextRule).
  */
-export const PAGE_TEXT_RULE = 1;
+export const PAGE_TEXT_RULE = 2;
 
 const unescHtml = (v: string): string =>
   v.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
@@ -315,6 +315,10 @@ async function pageTextFindings(leadId: string | null, html: string): Promise<Re
   const out: RenderFinding[] = [];
   const rooms = roomNamesWhy(html);
   if (rooms) out.push({ code: "text", detail: rooms, fix: "page-text" });
+  // a sample unit offered for booking (ADR-0553) — here too, so a pass stored before gate v25 (and the owner's Mehet on
+  // such a page, coordinator 12-05: a queued plan with a bookable bathroom) meets it; the chain re-renders the page
+  const sample = sampleUnitBookingWhy(html);
+  if (sample) out.push({ code: "text", detail: sample, fix: "page-text" });
   if (leadId && !/\bhref="mailto:/i.test(html)) {
     const mail = contactMailtoWhy(html, await pageRecipientOf(leadId));
     if (mail) out.push({ code: "text", detail: mail, fix: "page-text" });

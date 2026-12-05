@@ -765,7 +765,12 @@ export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ 
     const g = (inputs as { renderGate?: RenderGateResult } | null)?.renderGate;
     return (exhausted || g?.version === RENDER_GATE_VERSION) && g?.verdict === "fail" && Array.isArray(g.findings) && !g.findings.some((f) => f.code === "render");
   };
-  const work: { dispatchId: string; planId: string; half: boolean; exhausted: boolean; looked: string }[] = [];
+  const work: { dispatchId: string; planId: string; half: boolean; exhausted: boolean; looked: string; text: boolean }[] = [];
+  // a page-text fail not yet re-rendered for the current rule (retryFailedPlan's text step, PAGE_TEXT_RULE)
+  const textDue = (inputs: unknown): boolean => {
+    const i = inputs as { renderGate?: RenderGateResult; pageTextRule?: number } | null;
+    return !!i?.renderGate?.findings?.some((f) => f.code === "text") && i.pageTextRule !== PAGE_TEXT_RULE;
+  };
   const lookedOf = (inputs: unknown): string => String((inputs as { retryLookedAt?: string } | null)?.retryLookedAt ?? "");
   for (const r of rows) {
     const exhausted = (r.note ?? "").startsWith(GATE_EXHAUSTED_PREFIX);
@@ -774,13 +779,21 @@ export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ 
     const mainFail = failedNow(r.inputs, exhausted);
     const altFail = alt ? failedNow(altIn, exhausted) : false;
     const pass = (i: unknown) => (i as { renderGate?: RenderGateResult } | null)?.renderGate?.verdict === "pass";
-    if (mainFail) work.push({ dispatchId: r.dispatchId, planId: r.mainId, half: pass(altIn), exhausted, looked: lookedOf(r.inputs) });
-    else if (alt && altFail) work.push({ dispatchId: r.dispatchId, planId: alt.id, half: pass(r.inputs), exhausted, looked: lookedOf(altIn) });
+    if (mainFail) work.push({ dispatchId: r.dispatchId, planId: r.mainId, half: pass(altIn), exhausted, looked: lookedOf(r.inputs), text: textDue(r.inputs) });
+    else if (alt && altFail) work.push({ dispatchId: r.dispatchId, planId: alt.id, half: pass(r.inputs), exhausted, looked: lookedOf(altIn), text: textDue(altIn) });
   }
   // the waiting rows first, the exhausted ones after them; a half-done offer first within each; the exhausted ones looked at
   // longest ago first (12-04: 1297 exhausted rows, the same first 20 with no new way took every firing's places — the 147
   // no-picture rows the 08:33 way was made for were never reached)
-  work.sort((a, b) => Number(a.exhausted) - Number(b.exhausted) || (a.exhausted ? a.looked.localeCompare(b.looked) : 0) || Number(b.half) - Number(a.half));
+  // A PAGE-TEXT FAIL NOT YET RE-RENDERED FOR THE CURRENT RULE GOES FIRST (coordinator 12-05: the bookable sample unit sends 83
+  // queued rows and 141 on the owner's page back for a re-render — one render each, and the page must not stay empty)
+  work.sort(
+    (a, b) =>
+      Number(b.text) - Number(a.text) ||
+      Number(a.exhausted) - Number(b.exhausted) ||
+      (a.exhausted ? a.looked.localeCompare(b.looked) : 0) ||
+      Number(b.half) - Number(a.half),
+  );
   let tried = 0;
   let held = 0;
   let acted = 0;
