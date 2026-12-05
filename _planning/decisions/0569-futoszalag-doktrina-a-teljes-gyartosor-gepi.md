@@ -1,4 +1,4 @@
-## ADR-XXXX — Futószalag-doktrína: a teljes gyártósor gépi leírása, lefedettség-mérés és kapu a leíratlan változás ellen
+## ADR-0569 — Futószalag-doktrína: a teljes gyártósor gépi leírása, lefedettség-mérés és kapu a leíratlan változás ellen
 
 **Dátum:** 2026-12-05 · **Döntéshozó:** tulaj („naná!!!!!!!!!!!”), koordinátor cit96bd8170 · **Gazda:** cita715e15a (📊) · **Kiterjeszti:** ADR-0547
 
