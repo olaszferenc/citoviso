@@ -200,7 +200,7 @@ export interface TownUrls {
   /** The lead's place (siteData.geo / place.country): a library landscape opens only in its own landscape unit (12-03). */
   /** The own photos all fell below the opening bar (siteData.ownHeroBelowBar): the page needs a town or region picture. */
   readonly belowBar?: boolean;
-  readonly lead?: { readonly geo?: { readonly lat: number; readonly lon: number }; readonly country?: string };
+  readonly lead?: { readonly geo?: { readonly lat: number; readonly lon: number }; readonly country?: string; readonly city?: string };
   /** The town pictures that must not open the page (not the town itself — townCurated.townHeroRefusal): url → why. */
   readonly notTown?: Readonly<Record<string, string>>;
 }
@@ -1109,8 +1109,10 @@ export async function auditMockFile(
       // (barren, grey / neutral, hazy, poor — scripts/stock-hero-regions.mts) opens no page; the re-render takes the next one
       else if (stockHeroRefusal(heroUrl)) findings.push({ code: "subject", detail: `az alap hős ${stockHeroRefusal(heroUrl)}: ${fileOf(heroUrl)}`, url: heroUrl });
       // 12-03 (owner, Beregi — Tiszaújváros on a hill picture from hundreds of km away): the landscape unit, then the ceiling
-      else if (town.lead && stockHeroOutOfReach(heroUrl, { ...(town.lead.geo ? { geo: town.lead.geo } : {}), place: { country: town.lead.country } }))
-        findings.push({ code: "subject", detail: `az alap hős ${stockHeroOutOfReach(heroUrl, { ...(town.lead.geo ? { geo: town.lead.geo } : {}), place: { country: town.lead.country } })}: ${fileOf(heroUrl)}`, url: heroUrl });
+      // (the lead's settlement goes with it: a townscape of the library opens its own settlement's page — engine/stock.baseHeroInReach;
+      // without the city every such page failed here, 12-05 blind sample, Villa Elisabeth on its own Balatonlelle)
+      else if (town.lead && stockHeroOutOfReach(heroUrl, { ...(town.lead.geo ? { geo: town.lead.geo } : {}), place: { country: town.lead.country, ...(town.lead.city ? { city: town.lead.city } : {}) } }))
+        findings.push({ code: "subject", detail: `az alap hős ${stockHeroOutOfReach(heroUrl, { ...(town.lead.geo ? { geo: town.lead.geo } : {}), place: { country: town.lead.country, ...(town.lead.city ? { city: town.lead.city } : {}) } })}: ${fileOf(heroUrl)}`, url: heroUrl });
       else if (heroBytes) {
         // Brief hero-kopar-szikla-vis (2026-12-01, Vis: a barren karst hilltop opened the page): the base hero shows a
         // landscape a guest recognises the area by — never bare rock or a rock-and-sky frame.
@@ -1296,6 +1298,9 @@ export async function auditMockFile(
             : v!.why
             ? `${v!.why}: ${fileOf(u)}`
             : `nem szállás-kép (${v!.label}, ${Math.round(Math.max(v!.never, v!.sight) * 100)}%): ${fileOf(u)}`,
+          // the picture's URL (12-05, sentPlanRefresh blind sample — Vigadó: without it no retry could take the picture out,
+          // and the same bathroom photos failed the page round after round)
+          url: u,
         });
       }
     }
@@ -1488,7 +1493,7 @@ export async function renderGateFor(artifactId: string, opts: { readonly browser
       ...(typeof sd?.townPhoto?.focusX === "number" && typeof sd?.townPhoto?.focusY === "number" ? { heroFocus: { fx: sd.townPhoto.focusX, fy: sd.townPhoto.focusY } } : {}),
       gallery: (sd?.townGallery ?? []).map((t) => t.url).filter((u): u is string => typeof u === "string"),
       ...(sd?.ownHeroBelowBar === true ? { belowBar: true } : {}),
-      lead: { ...(sd?.geo && Number.isFinite(sd.geo.lat) && Number.isFinite(sd.geo.lon) ? { geo: { lat: sd.geo.lat, lon: sd.geo.lon } } : {}), country: sd?.place?.country },
+      lead: { ...(sd?.geo && Number.isFinite(sd.geo.lat) && Number.isFinite(sd.geo.lon) ? { geo: { lat: sd.geo.lat, lon: sd.geo.lon } } : {}), country: sd?.place?.country, ...(sd?.place?.city ? { city: sd.place.city } : {}) },
       notTown: { ...townHeroRefusalsOf(a.inputs), ...(await sharedHeroRefusal(sd?.townPhoto)) },
     };
     const depthTemplate = config.depthHero === "all" && DEPTH_TEMPLATES.has(planTemplateOf(a.inputs) ?? "");

@@ -486,7 +486,7 @@ function LIBRARY_RE_OK(cs: string): boolean {
   const mr = read("../src/generator/mockRefresh.ts");
   check("az oldal-szöveg lépés a jóváhagyott tervet is újrarendereli (sendBlockingFix), a hátvéd ezt átengedi, más úton marad",
     /sendBlockingFix: true \}\);\s*await db\.updateTable\("outreach_dispatch"\)\.set\(\{ status: "held", note: QA_WAIT_NOTE \}\)/.test(cs)
-      && /if \(!opts\.sendBlockingFix && \(await ownerKeepsLive\(inputs, row\.path\)\)\) throw/.test(mr)
+      && /if \(!opts\.sendBlockingFix && (?:!opts\.sentPlan && )?\(await ownerKeepsLive\(inputs, row\.path\)\)\) throw/.test(mr)
       && (cs.match(/sendBlockingFix/g) ?? []).length === 1);
 }
 

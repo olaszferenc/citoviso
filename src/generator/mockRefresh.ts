@@ -71,7 +71,25 @@ export interface RefreshResult {
  * it (inputs.terhatasAt = MOCK_HEROFIX_STAMP). `backupDir`: the HTML (gzipped) is kept there the first
  * time the mock is touched. Throws when the mock has no inputs or file.
  */
-export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: string; readonly sendBlockingFix?: boolean } = {}): Promise<RefreshResult> {
+export async function refreshMock(
+  row: RefreshRow,
+  opts: {
+    readonly backupDir?: string;
+    readonly sendBlockingFix?: boolean;
+    /**
+     * A plan already SENT to the lead (sentPlanRefresh.ts, owner 12-05 „javítsuk ki a régi hibákat tartalmazó fos kinézetet”):
+     * re-rendered by today's rules on the same link — the owner's old Mehet does not keep its old opening picture (the link went
+     * out long ago; today's chain decides the page), the town picture is taken again from today's judged set.
+     */
+    readonly sentPlan?: boolean;
+    /**
+     * THE HERO FALLBACK (sentPlanRefresh.ts ③): the town picture leaves the opening, and the base hero (a library landscape of
+     * the lead's landscape unit, render.withBaseHero — moving, „MINTA”) opens the page; the own photos stay for the gallery
+     * and the rooms.
+     */
+    readonly heroFallback?: "base";
+  } = {},
+): Promise<RefreshResult> {
   const inputs = (row.inputs ?? {}) as Record<string, unknown>;
   const recipe = inputs.recipe as Recipe | undefined;
   const stored = inputs.siteData as SiteData | undefined;
@@ -80,10 +98,10 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
   // THE OWNER'S MEHET STANDS (mockPhotoGate.MOCK_OWNER_KEPT_SQL): an approved plan is re-rendered only for a broken picture —
   // or for a fault that keeps it from ever going out (`sendBlockingFix`, ADR-0549 ④: an approved plan that cannot be sent is
   // re-planned; the page-text step, coordinator 12-05). Such a re-render expires the Mehet, and the plan goes back to his page.
-  if (!opts.sendBlockingFix && (await ownerKeepsLive(inputs, row.path))) throw new Error("a tulaj jóváhagyta, és nincs törött képe — nem rendereljük újra");
+  if (!opts.sendBlockingFix && !opts.sentPlan && (await ownerKeepsLive(inputs, row.path))) throw new Error("a tulaj jóváhagyta, és nincs törött képe — nem rendereljük újra");
   // …and when a broken picture does re-render it, the page keeps the opening the owner saw while that picture lives:
   // no town re-pick, no opening-bar switch, the same hero first (only a dead hero lets the next candidate in).
-  const approved = ownerApprovalOf(inputs) != null && ownerApprovalOf(inputs)!.mtime === Math.floor(statSync(row.path).mtimeMs / 1000);
+  const approved = !opts.sentPlan && ownerApprovalOf(inputs) != null && ownerApprovalOf(inputs)!.mtime === Math.floor(statSync(row.path).mtimeMs / 1000);
   const deadSet = new Set(Array.isArray(inputs.deadPhotos) ? (inputs.deadPhotos as unknown[]).map(String) : []);
   const approvedHero = approved ? ((stored.photos ?? []) as readonly { url?: string }[])[0]?.url : undefined;
   const keepHero = approvedHero && !deadSet.has(approvedHero) ? approvedHero : null;
@@ -186,6 +204,27 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
       }
     }
   }
+  // A SENT PLAN WITHOUT ANY PICTURE (sentPlanRefresh.ts, blind sample 12-05: a no-photo plan of the old chain had never been
+  // offered the town library): the town's pictures, as at generation today (generateEngine) — hero and gallery, when the
+  // town's judged set holds them.
+  if (opts.sentPlan && !opts.heroFallback) {
+    const sdt = siteData as SiteData & { townPhoto?: unknown; townGallery?: unknown };
+    if ((siteData.photos?.length ?? 0) === 0 && !sdt.townPhoto && !sdt.townGallery) {
+      const lead = (await loadLead(String(row.lead_id)).catch(() => null))?.lead;
+      const town = lead
+        ? await townPhotosForMock({ leadId: String(row.lead_id), city: lead.city, country: await countryOfLead(String(row.lead_id)).catch(() => null), lat: lead.lat, lon: lead.lon, email: lead.email, ownPhotos: [] }).catch(() => null)
+        : null;
+      if (town && (town.hero || town.gallery.length)) {
+        siteData = { ...siteData, ...(town.hero ? { townPhoto: town.hero } : {}), ...(town.gallery.length ? { townGallery: town.gallery } : {}), ...(town.style ? { townStyle: town.style } : {}) } as SiteData;
+      }
+    }
+  }
+  // THE HERO FALLBACK (sentPlanRefresh.ts): no town picture opens; the own photos stay below the opening bar (the base hero
+  // opens a page that has them, render.withBaseHero), a page without them opens on the base hero by itself.
+  if (opts.heroFallback === "base") {
+    const { townPhoto: _t, ownHeroBelowBar: _b, ...rest } = siteData as SiteData & { townPhoto?: unknown; ownHeroBelowBar?: boolean };
+    siteData = ((rest.photos?.length ?? 0) > 0 ? { ...rest, ownHeroBelowBar: true } : rest) as SiteData;
+  }
   let gateChanged = false;
   if (recipe.template === "gate-opening") {
     // Always recomputed: the hero fix can make the old gate photo the new hero (an opening onto itself).
@@ -206,7 +245,7 @@ export async function refreshMock(row: RefreshRow, opts: { readonly backupDir?: 
   // town picture and it carried the mark or walked the dead-photo ladder here (the town was tried above); else it drops.
   const sdNow = siteData as SiteData & { townPhoto?: unknown };
   // …or its town hero left with the town re-pick (townRepickDue — e.g. the barren-hero look, 12-01): the town was tried.
-  const baseHeroMark = (siteData.photos?.length ?? 0) === 0 && !sdNow.townPhoto && (inputs.baseHero === true || due || (Array.isArray(inputs.deadPhotos) && inputs.deadPhotos.length > 0)) ? true : undefined;
+  const baseHeroMark = (siteData.photos?.length ?? 0) === 0 && !sdNow.townPhoto && (inputs.baseHero === true || due || opts.heroFallback === "base" || (Array.isArray(inputs.deadPhotos) && inputs.deadPhotos.length > 0)) ? true : undefined;
   // the base hero's daily cap per country (baseHeroCap.ts, 12-03) — render-only, stripped before the plan is stored
   siteData = await withBaseHeroCap(siteData, String(row.lead_id));
   const depth = await withDepthArm(siteData, { leadId: String(row.lead_id), artifactId: String(row.id), template: recipe.template });
