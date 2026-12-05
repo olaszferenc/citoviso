@@ -1,0 +1,132 @@
+// THE QUALITY COLLEAGUES' QUEUE (ADR-XXXX, owner 2026-12-05): what would come to the owner's approval page — the same
+// chain-passed list (approvalQueue.listPendingApprovals, the QA switch ignored) — minus the leads with a fresh verdict on
+// their current plan pair. Two colleagues (qa1, qa2) share it without judging the same lead twice: a GET hands out a
+// lead to ONE judge for CLAIM_MS (in memory — one console process), a verdict or the claim's end frees it.
+// The queue never says what the owner did: an owner-decided lead is no longer waiting, so it is not listed (blind).
+
+import { sql } from "kysely";
+import { db } from "../db/client.js";
+import { mockFileMtime } from "../outreach/mockQaReview.js";
+import { listPendingApprovals, type PendingApproval } from "./approvalQueue.js";
+
+/** How long a handed-out lead stays with its judge (a shots run is ~40 s; a batch of 10 fits easily). */
+export const QA_CLAIM_MS = 30 * 60_000;
+/** The chain-passed list is 4–6 s on citoviso-2 (approvalQueue.ts): a snapshot younger than this is used as is. */
+const SNAP_FRESH_MS = 60_000;
+
+let snap: { readonly at: number; readonly items: readonly PendingApproval[] } | null = null;
+let run: Promise<readonly PendingApproval[]> | null = null;
+const claims = new Map<string, { readonly by: string; readonly until: number }>();
+/** Leads judged since the snapshot was taken (dropped at once, before the next snapshot sees the verdict). */
+const judged = new Map<string, number>();
+
+function refresh(): Promise<readonly PendingApproval[]> {
+  if (run) return run;
+  const started = Date.now();
+  run = listPendingApprovals({ qa: "ignore" })
+    .then((items) => {
+      for (const [id, t] of judged) if (t < started - 120_000) judged.delete(id);
+      snap = { at: started, items };
+      return items;
+    })
+    .finally(() => {
+      run = null;
+    });
+  return run;
+}
+
+async function chainPassed(): Promise<readonly PendingApproval[]> {
+  if (!snap) return refresh();
+  if (Date.now() - snap.at > SNAP_FRESH_MS) void refresh().catch(() => undefined);
+  return snap.items;
+}
+
+/** The leads among `items` whose latest verdict is on the same plan pair and both files are unchanged. */
+async function freshlyJudged(items: readonly PendingApproval[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!items.length) return out;
+  const r = await sql<{ lead_id: string; artifact_id: string; alt_artifact_id: string | null; main_mtime: string; alt_mtime: string | null }>`
+    select distinct on (lead_id) lead_id, artifact_id, alt_artifact_id, main_mtime, alt_mtime
+      from qa_verdict where lead_id in (${sql.join(items.map((i) => i.leadId))})
+     order by lead_id, created_at desc`.execute(db);
+  const latest = new Map(r.rows.map((x) => [x.lead_id, x]));
+  await Promise.all(
+    items.map(async (i) => {
+      const v = latest.get(i.leadId);
+      if (!v || v.artifact_id !== i.mainId || v.alt_artifact_id !== i.altId) return;
+      const [m, a] = await Promise.all([mockFileMtime(i.mainId), i.altId ? mockFileMtime(i.altId) : Promise.resolve(null)]);
+      if (m != null && m === Number(v.main_mtime) && (!i.altId || (a != null && a === Number(v.alt_mtime)))) out.add(i.leadId);
+    }),
+  );
+  return out;
+}
+
+export interface QaQueueItem {
+  readonly leadId: string;
+  readonly name: string;
+  readonly city: string;
+  readonly country: string;
+  readonly qualification: string;
+  readonly website: string;
+  /** The address the letter would go to (the mock's mailto). */
+  readonly email: string;
+  readonly queuedAt: string;
+  readonly plan1: { readonly id: string; readonly path: string | null; readonly url: string };
+  readonly plan2: { readonly id: string; readonly path: string | null; readonly url: string };
+}
+
+export interface QaQueue {
+  /** Leads still waiting for a verdict (all judges together), and how many are with another judge now. */
+  readonly waiting: number;
+  readonly claimedByOthers: number;
+  readonly items: readonly QaQueueItem[];
+}
+
+/**
+ * The next `limit` leads for `by`, in the owner page's order: first the ones this judge already holds, then free ones,
+ * which are handed out to this judge (claimed) for QA_CLAIM_MS.
+ */
+export async function qaQueueFor(by: string, limit: number): Promise<QaQueue> {
+  const now = Date.now();
+  for (const [id, c] of claims) if (c.until < now) claims.delete(id);
+  const all = (await chainPassed()).filter((i) => i.altId && !judged.has(i.leadId));
+  const done = await freshlyJudged(all);
+  const open = all.filter((i) => !done.has(i.leadId));
+  const mine = open.filter((i) => claims.get(i.leadId)?.by === by);
+  const free = open.filter((i) => !claims.has(i.leadId));
+  const pick = [...mine, ...free].slice(0, Math.max(1, Math.min(50, limit)));
+  for (const i of pick) claims.set(i.leadId, { by, until: now + QA_CLAIM_MS });
+  const paths = new Map(
+    pick.length
+      ? (
+          await db
+            .selectFrom("mock_artifact")
+            .select(["id", "path"])
+            .where("id", "in", pick.flatMap((i) => [i.mainId, i.altId!]))
+            .execute()
+        ).map((r) => [r.id, r.path])
+      : [],
+  );
+  return {
+    waiting: open.length,
+    claimedByOthers: open.filter((i) => claims.has(i.leadId) && claims.get(i.leadId)!.by !== by).length,
+    items: pick.map((i) => ({
+      leadId: i.leadId,
+      name: i.name,
+      city: i.city,
+      country: i.country,
+      qualification: i.qualification,
+      website: i.website,
+      email: i.email,
+      queuedAt: new Date(i.queuedAt).toISOString(),
+      plan1: { id: i.mainId, path: paths.get(i.mainId) ?? null, url: `/mock/${i.mainId}` },
+      plan2: { id: i.altId!, path: paths.get(i.altId!) ?? null, url: `/mock/${i.altId!}` },
+    })),
+  };
+}
+
+/** A verdict was recorded: the lead leaves the queue at once and its claim ends. */
+export function qaJudged(leadId: string): void {
+  judged.set(leadId, Date.now());
+  claims.delete(leadId);
+}

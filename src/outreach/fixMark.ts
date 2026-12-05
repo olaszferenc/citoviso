@@ -76,6 +76,8 @@ export const FIX_PARTS: readonly FixCategoryDef[] = [
       { code: "hero.crop", label: "rossz kivágás", route: "Hős-állomás · telefonos kivágás-szabály (a kép mely része látszik mobilon)" },
       { code: "hero.text_person", label: "felirat, tábla vagy ember a képen", route: "Kép-szűrő · felirat- és személy-felismerés" },
       { code: "hero.motion", label: "elmosódik a mozgástól", route: "Render-kapu · mozgás-elmosódás mérce (a térhatású borító szétcsúszik-e)" },
+      // ADR-XXXX (coordinator 12-05, the quality colleague's frequent finding): the same list serves both judges
+      { code: "hero.contrast", label: "olvashatatlan cím a képen", route: "Render-kapu · cím-kontraszt mérce (a nyitókép címe olvasható-e a fotón)" },
     ],
   },
   {
@@ -94,6 +96,7 @@ export const FIX_PARTS: readonly FixCategoryDef[] = [
       { code: "rooms.empty", label: "üres vagy félkész („minta”)", route: "Terv-állomás · szakasz-töltés szabály (adat nélkül nem marad üres szekció)" },
       { code: "rooms.data", label: "rossz szoba-adat (férőhely, ár, szobaszám)", route: "Adat-állomás · forrás-szabály (csak forrásolt szám)" },
       { code: "rooms.photo", label: "rossz szobakép", route: "Kép-szűrő · szoba-kép szabály (a szobához illő saját kép)" },
+      { code: "rooms.bookable", label: "helyiség foglalható, vagy téves „csak egyben kiadó”", route: "Terv-állomás · kiadó-egység szabály (helyiség-kártyán nincs foglalás-gomb és ár)" },
     ],
   },
   {
@@ -113,6 +116,7 @@ export const FIX_PARTS: readonly FixCategoryDef[] = [
       { code: "contact.portal", label: "portál vagy hivatali cím", route: "Kontakt-állomás · forrás-kizárás (portál / aggregátor / hivatal)" },
       { code: "contact.typo", label: "elírt cím", route: "Kontakt-állomás · cím-ellenőrzés" },
       { code: "contact.wrong_lead", label: "nem ez a szállás (rossz lead)", route: "Egyezés-kapu · lead–szállás azonosság; ha nem szállás: kizárás" },
+      { code: "contact.missing", label: "nincs elérhetőség a lapon", route: "Render-kapu · kontakt-blokk szabály (a lapon ott a levél címe)" },
     ],
   },
   { k: "other", label: "Egyéb", hint: "Írd le röviden, mi a hiba (kötelező).", reasons: [], needsNote: true },

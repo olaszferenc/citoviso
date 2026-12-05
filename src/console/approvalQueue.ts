@@ -38,6 +38,7 @@ import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL, OWN_SITE_PENDING_SQ
 import { GALLERY_LATE_SQL, GALLERY_SETTLED_SQL, galleryFillTarget } from "../outreach/galleryGate.js";
 import { emailHoldsFor, phoneHoldsFor } from "../outreach/sharedContactGate.js";
 import { fixNotMeasuredWhy } from "../outreach/fixMark.js";
+import { freshQaVerdict, qaGateApplies, qaGateSince } from "../outreach/qaVerdict.js";
 import { isTestLeadName } from "../outreach/ownerTestPhone.js";
 import { contactUnproven, contradictionHold } from "../scraper/contactEvidence.js";
 import { isReservedTestMailbox } from "../scraper/foreignMailbox.js";
@@ -97,7 +98,13 @@ export type PendingApproval = {
 export type ApprovalGroup = "viber" | "whatsapp" | "mms" | "email" | "check";
 export const APPROVAL_GROUPS: readonly ApprovalGroup[] = ["viber", "whatsapp", "mms", "email", "check"];
 
-export async function listPendingApprovals(): Promise<PendingApproval[]> {
+/**
+ * `qa: "ignore"` lists the leads regardless of the quality colleague's verdict — the colleague's own queue (qaQueue.ts)
+ * is this list minus the leads already judged. The owner's page uses the default (ADR-XXXX: behind the switch, a lead
+ * needs a fresh verdict).
+ */
+export async function listPendingApprovals(opts: { readonly qa?: "gate" | "ignore" } = {}): Promise<PendingApproval[]> {
+  const qaSince = opts.qa === "ignore" ? null : await qaGateSince();
   const rows = await sql<{
     lead_id: string;
     name: string;
@@ -234,6 +241,9 @@ export async function listPendingApprovals(): Promise<PendingApproval[]> {
     // van második terv is.”) — the very plan the dispatcher attaches (secondPlan.ts).
     const alt = await secondPlanOf(r.lead_id, r.main_id);
     if (!(await planChainPassed(alt))) return null;
+    // ADR-XXXX (owner 12-05: „Csak azok jöhetnek hozzám, amelyeket így már megmértünk”): behind the switch, only a lead
+    // the quality colleague judged on THESE two files comes to the owner — the verdict itself is never shown (blind).
+    if (qaGateApplies(qaSince, new Date(r.queued_at)) && !(await freshQaVerdict(r.lead_id, r.main_id, alt!.id))) return null;
     return alt!.id;
   };
   const alts: (string | null)[] = new Array(rows.rows.length).fill(null);

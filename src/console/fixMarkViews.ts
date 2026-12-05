@@ -73,6 +73,12 @@ function fixTexts(lang: string): Record<string, string> {
     "Kontakt-állomás · cím-ellenőrzés": T(lang, "Kontakt-állomás · cím-ellenőrzés"),
     "Egyezés-kapu · lead–szállás azonosság; ha nem szállás: kizárás": T(lang, "Egyezés-kapu · lead–szállás azonosság; ha nem szállás: kizárás"),
     "Javító · kézi besorolás (a szöveg alapján egy fenti állomáshoz)": T(lang, "Javító · kézi besorolás (a szöveg alapján egy fenti állomáshoz)"),
+    "olvashatatlan cím a képen": T(lang, "olvashatatlan cím a képen"),
+    "Render-kapu · cím-kontraszt mérce (a nyitókép címe olvasható-e a fotón)": T(lang, "Render-kapu · cím-kontraszt mérce (a nyitókép címe olvasható-e a fotón)"),
+    "helyiség foglalható, vagy téves „csak egyben kiadó”": T(lang, "helyiség foglalható, vagy téves „csak egyben kiadó”"),
+    "Terv-állomás · kiadó-egység szabály (helyiség-kártyán nincs foglalás-gomb és ár)": T(lang, "Terv-állomás · kiadó-egység szabály (helyiség-kártyán nincs foglalás-gomb és ár)"),
+    "nincs elérhetőség a lapon": T(lang, "nincs elérhetőség a lapon"),
+    "Render-kapu · kontakt-blokk szabály (a lapon ott a levél címe)": T(lang, "Render-kapu · kontakt-blokk szabály (a lapon ott a levél címe)"),
     // the labels of the marks made before the parts (12-03): their list rows keep them
     "Rossz főkép": T(lang, "Rossz főkép"),
     "Rossz / idegen képek": T(lang, "Rossz / idegen képek"),

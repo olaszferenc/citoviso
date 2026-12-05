@@ -76,6 +76,9 @@ const ALLOW_BACKGROUND: Record<string, Record<string, string>> = {
     warmApprovalShots: "the same screenshots pre-warmed",
     refreshPending: "stale-while-revalidate of the waiting-list snapshot: one read-only query (~5 s), lost on restart = rebuilt by the next request",
   },
+  "src/console/qaQueue.ts": {
+    refresh: "stale-while-revalidate of the quality colleagues' queue snapshot (ADR-XXXX): one read-only listPendingApprovals (~5 s), lost on restart = rebuilt by the next request",
+  },
   "src/console/server.ts": {
     alertWebhookFailure: "one alert mail (rate-limited), not work",
     "(async": "boot-time language-pack sync: seconds, idempotent, re-runs at every boot",

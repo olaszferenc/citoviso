@@ -2683,6 +2683,23 @@ export interface FixMarkTable {
   closed_at: Timestamp | null;
 }
 
+/** 0182 (ADR-XXXX): the quality colleague's blind verdict on a lead's two plans, bound to the plan files (mtime). */
+export interface QaVerdictTable {
+  id: Generated<string>;
+  lead_id: string;
+  artifact_id: string;
+  alt_artifact_id: string | null;
+  main_mtime: number;
+  alt_mtime: number | null;
+  verdict: "go" | "fix";
+  seen_in: Generated<"plan1" | "plan2" | "both" | "letter">;
+  /** FixMarkCategory[] (fixMark.ts) as JSON — the same parts and reason codes as the owner's „Hibás” mark. */
+  categories: Generated<unknown>;
+  free_text: Generated<string>;
+  judged_by: string;
+  created_at: Generated<Timestamp>;
+}
+
 /** 0143: one fetch of the cold letter's hero image (mail open without a pixel); no raw UA / IP. */
 export interface EmailOpenTable {
   id: Generated<string>;
@@ -2764,6 +2781,7 @@ export interface Database {
   outreach_send_variant: OutreachSendVariantTable;
   cold_mail_log: ColdMailLogTable;
   fix_mark: FixMarkTable;
+  qa_verdict: QaVerdictTable;
   email_open: EmailOpenTable;
   subscription: SubscriptionTable;
   dunning_event: DunningEventTable;

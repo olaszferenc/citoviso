@@ -4,7 +4,7 @@ title: Jóváhagyás — mehet-e ki a megkeresés, és hol
 audience: operator
 category: lead-path
 anchors: console.approval
-updated: 2026-12-03
+updated: 2026-12-05
 ---
 
 A **„Jóváhagyás”** lapon döntöd el, hogy egy megkeresés kimehet-e a leadnek. A listán csak az a lead
@@ -86,15 +86,15 @@ sorban. A **„Nem mehet ki”** csak lezárja a leadet; a **„Hibás”** jel�
    Minden kijelölt rész alatt megjelenik egy doboz:
    - a rész rövid okai, amelyekre rákoppinthatsz:
      - **„Főkép”**: „nem ez a hely”, „gagyi, csúnya kép”, „sötét, szürke, üres”, „rossz kivágás”,
-       „felirat, tábla vagy ember a képen”, „elmosódik a mozgástól”;
+       „felirat, tábla vagy ember a képen”, „elmosódik a mozgástól”, „olvashatatlan cím a képen”;
      - **„Többi kép”**: „más szállásé”, „nem ide való (étel, logó, térkép, hirdetés)”, „csúnya, gagyi, régimódi kép”,
        „felirat, vízjel a képen”, „ugyanaz a kép többször”;
      - **„Szállás / szobák”**: „üres vagy félkész („minta”)”, „rossz szoba-adat (férőhely, ár, szobaszám)”,
-       „rossz szobakép”;
+       „rossz szobakép”, „helyiség foglalható, vagy téves „csak egyben kiadó””;
      - **„Szöveg”**: „kitalált tény”, „túlzó állítás”, „rossz nyelv vagy ország”, „hibás név, cím, telefon”,
        „helyesírás, nyelvtan”;
      - **„Címzett / e-mail”**: „nem a szállás címe”, „portál vagy hivatali cím”, „elírt cím”,
-       „nem ez a szállás (rossz lead)”;
+       „nem ez a szállás (rossz lead)”, „nincs elérhetőség a lapon”;
    - a **„Főkép”**-nél a nyitókép, a **„Többi kép”**-nél a terv többi képe: koppints a rossz képre, piros keretet
      kap (a főkép alapból meg van jelölve, egy koppintás leveszi — ha a kép maga jó, és a hiba máshol van). A megjelölt
      főkép ennél a leadnél többé nem lehet nyitókép — kivéve, ha csak a „rossz kivágás”-t jelölted: akkor a kép marad, a kivágása változik;
