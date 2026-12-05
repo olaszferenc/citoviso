@@ -89,13 +89,16 @@ export function enrichContact(leads: QualifiedLead[], region?: Pick<Region, "cou
         rejectedReason: truncated ? `csonka — teljes alakja: ${repaired}` : undefined,
       });
     }
-    // The discovery phone (Places/OSM) belongs in the ledger too, otherwise the
+    // The discovery phone (Places/OSM/Maps card) belongs in the ledger too, otherwise the
     // panel would list web finds only and look like the number came from nowhere.
+    // Its source is the lead's own discovery source: until 2026-12-05 every non-Places
+    // lead's phone was labelled "osm" — 31 183 Maps-card (magellan) phones on prod, the
+    // Zamárdi restaurant number looked like an OSM merge (coordinator 12-05).
     if (l.phone) {
       sightings.push({
         kind: "phone",
         value: l.phone,
-        source: l.sources.includes("google_places") ? "places" : "osm",
+        source: discoveryPhoneSource(l.sources),
         accepted: true,
       });
     }
@@ -106,4 +109,11 @@ export function enrichContact(leads: QualifiedLead[], region?: Pick<Region, "cou
       contacts: sightings.length ? mergeContacts(l.contacts, sightings, undefined, cfg) : l.contacts,
     };
   });
+}
+
+/** The ledger source of a lead's discovery phone: the source object it came with. */
+export function discoveryPhoneSource(sources: readonly string[]): string {
+  if (sources.includes("google_places")) return "places";
+  if (sources.includes("osm")) return "osm";
+  return sources[0] ?? "korábbi adat"; // i18n-exempt: ledger-érték, a konzol sourceLabel-je olvassa
 }

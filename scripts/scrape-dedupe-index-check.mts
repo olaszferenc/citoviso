@@ -15,13 +15,17 @@
 //   ③ a láncba írt OSM-sor (link = az OSM-objektum oldala) forrása „osm”, hivatkozása az
 //      objektum (osmRefOf), a Maps-sor marad „magellan” — így az ODbL-forrásmegjelölés és a
 //      lefedettség-mérés követi;
-//   ④ az OSM-forrású sorra is ráfekszik a munkalap ítélete (applyScoutExtras).
+//   ④ az OSM-forrású sorra is ráfekszik a munkalap ítélete (applyScoutExtras);
+//   ⑤ a felderítési telefon ledger-forrása a lead saját forrása (12-05 előtt minden nem-Places
+//      lead telefonja „osm” volt: élesen 31 183 Maps-kártyás telefon, a zamárdi étterem-szám
+//      OSM-összevonásnak látszott).
 //
 // Futtatás: npx tsx scripts/scrape-dedupe-index-check.mts
 
 import { isSamePlayer, partitionNewLeads, sameNameOtherScript, type LeadIdentity } from "../src/scraper/dedupe.js";
 import { applyScoutExtras, osmRefOf, type ScoutExtra } from "../src/scraper/sources/magellan.js";
 import type { QualifiedLead } from "../src/scraper/types.js";
+import { discoveryPhoneSource } from "../src/scraper/enrichContact.js";
 
 let failures = 0;
 function check(label: string, ok: boolean, detail?: unknown): void {
@@ -101,6 +105,10 @@ check("③ más oldal az OSM-en (nem objektum) → nincs", osmRefOf("https://www
 const extras = new Map<string, ScoutExtra>([["node/9", { placeId: "p", verdict: "unsure", portalLinks: [], ownSite: null, rating: null, mapsUrl: null } as ScoutExtra]]);
 const [osmLead] = applyScoutExtras([{ ...lead("Villa X", 45, 15), sourceRefs: { osm: "node/9" } } as QualifiedLead], extras);
 check("④ az OSM-forrású sorra is ráfekszik a munkalap „bizonytalan” ítélete", osmLead.websiteStatus === "unknown" && osmLead.isLead === false, osmLead);
+
+// ⑤ the discovery phone's ledger source
+check("⑤ Maps-kártyás (magellan) lead telefonja → magellan, nem osm", discoveryPhoneSource(["magellan"]) === "magellan");
+check("⑤ OSM-lead → osm · Places-lead → places", discoveryPhoneSource(["osm"]) === "osm" && discoveryPhoneSource(["osm", "google_places"]) === "places");
 
 if (failures) {
   console.error(`\n⛔ scrape-dedupe-index-check: ${failures} állítás piros.`);

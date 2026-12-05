@@ -148,10 +148,10 @@ export const RUNS: readonly RunDef[] = [
   // ── dev gép, cron (ops/lanc/crontab.txt) ──────────────────────────────────────────────
   {
     id: "felderites-orzo", station: "1", where: "dev-cron", schedule: "*/30 * * * *", entry: `${UJ}/felderito/orzo.sh`,
-    chain: "orzo.sh → országonként egy sáv (osszes.sh COUNTRY=<CC>) → teruletek.py (éles discovery-areas.mts) → felderito.py (OSM, csak dryrun) → maps_crawl.mjs (Playwright Maps) → elesit.py --go → éles run.ts <terület> --scout → maps-card-photos.mts",
+    chain: "orzo.sh → országonként egy sáv (osszes.sh COUNTRY=<CC>) → teruletek.py (éles discovery-areas.mts) → maps_crawl.mjs (Playwright Maps) → elesit.py --go → éles run.ts <terület> --scout → maps-card-photos.mts; bejárt területenként OSM-menet (fő sáv): felderito.py (Overpass, csak szállás-objektum, dedup friss pillanatkép ellen) → elesit.py --rows-from --go → éles run.ts --scout (forrás „osm”, ODbL)",
     inRepo: false, writes: "éles scout_place, scout_tile, lead (mentés /opt/citoviso/backups/maps-<ts>)",
-    guards: "sávonkénti zár out/.osszes-<CC>.lock; területenként .walk.lock; rész: CHUNK=10 csempe vagy 45 perc; pótsáv: MEM_MIN_MB=5000, LOAD_MAX=3×nproc; captcha → a sáv kilép",
-    stop: `${UJ}/felderito/out/OSSZES-STOP`, threads: "országonként 1 sáv (+ out/SAVOK: HR 2)", owner: "cit09f1d8f0",
+    guards: "sávonkénti zár out/.osszes-<CC>.lock; területenként .walk.lock; rész: CHUNK=10 csempe vagy 45 perc; pótsáv: MEM_MIN_MB=5000, LOAD_MAX=3×nproc; captcha → a sáv kilép; OSM-menet: load > 3×nproc fölött kimarad, Overpass-hiba után 180 perc, OSM=off kikapcsolja",
+    stop: `${UJ}/felderito/out/OSSZES-STOP`, threads: "országonként 1 sáv (+ out/SAVOK: HR 2 — a pótsáv csak első bejárást végez)", owner: "cit09f1d8f0",
     log: `${UJ}/felderito/out/osszes.log`, maxSilentH: 2, status: "fut",
   },
   {
@@ -336,8 +336,8 @@ export const SOURCES: readonly SourceDef[] = [
   {
     id: "osm", station: "1", label: "OpenStreetMap (Overpass)", measure: { kind: "scraper", key: "osm" }, maxAgeH: 24 * 30,
     countries: {
-      HU: { areas: "lexicon", live: false, note: "a láncban csak dryrun (ROLLBACK); élesben egyetlen futás 10-08 (HE, JN, NO nélkül)" },
-      HR: { areas: "lexicon", live: false, note: "élesben soha; dryrun-adat: 13, 15, 17, 18, 19" },
+      HU: { areas: "lexicon", live: true, note: "12-05 óta a lánc OSM-menete: minden bejárt megye (HE, JN, NO is), 30 naponta újra; előtte egyetlen futás 10-08" },
+      HR: { areas: "lexicon", live: true, note: "12-05 óta a lánc OSM-menete: minden bejárt terület (a bejárás után), 30 naponta újra" },
     },
     runBy: ["felderites-orzo"],
   },

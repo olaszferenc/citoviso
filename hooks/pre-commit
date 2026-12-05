@@ -2732,7 +2732,7 @@ fi
 # objects never finished), and an OSM row of the worksheet is saved as OSM (ODbL attribution, coverage count).
 # Synthetic data, no DB, no network.
 if [ -f scripts/scrape-dedupe-index-check.mts ] && \
-   changed_files | grep -qE '^src/scraper/(dedupe|sources/magellan)\.ts$|^scripts/scrape-dedupe-index-check'; then
+   changed_files | grep -qE '^src/scraper/(dedupe|enrichContact|sources/magellan)\.ts$|^scripts/scrape-dedupe-index-check'; then
   echo "[pre-commit] scrape-dedupe-index-check (a rácsos store-dedup = a teljes összevetés)…"
   npx tsx scripts/scrape-dedupe-index-check.mts
 fi
