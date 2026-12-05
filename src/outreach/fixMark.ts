@@ -618,3 +618,128 @@ export async function excludeFixMark(id: string, outcome: string, disqualify: bo
   });
   return { ok: true };
 }
+
+// ── The standing rules: a mark the machine routes by itself (coordinator 12-05: 60 marks stood still) ──
+//
+// The owner's „Hibás” marks waited for the fixer session's hand step (take → rule → requeue), and with no timer on that
+// step 115 marks stood for up to three days. Most of them are about the opening picture, and those already have a
+// general rule that acts by itself once the lead is planned again: the refused picture never opens the lead's page again
+// (ADR-0561 ④, checked before the gate's cache), the next candidate goes through the opening bar, and the reason's own
+// measure (region, appeal, load / brightness, motion smear, crop) judges it. So a mark whose every part maps to such a
+// standing rule is taken, ruled and re-queued by the chain's tick; a mark with any other part (text, other photos, a
+// contact, „Egyéb”, an old „Megjelenés”) waits for the fixer, who writes a new rule for it (CLAUDE.md §2c).
+
+/** The fixer name of a mark the machine routed by a standing rule. */
+export const AUTO_FIXER = "gép (álló szabály)";
+
+/** The rule every non-crop „Főkép” mark falls under (the owner reads it with the fixed lead). */
+export const HERO_STANDING_RULE = "A tulaj által elutasított nyitókép annál a leadnél többé nem nyit; a lánc a következő jelöltet veszi a nyitókép-mércén át (ADR-0561).";
+
+/** Reason code → the standing rule that measures it (one sentence, a live ADR named). */
+export const STANDING_RULES: Readonly<Record<string, string>> = {
+  "hero.region": "Könyvtári tájkép csak a lead saját tájegységében nyit (ADR-0558).",
+  "hero.appeal": "A legvonzóbb saját fotó nyit, a gagyi jelenet nem (ADR-0548).",
+  "hero.dark": "A nem töltődő, sötét vagy üres nyitókép a render-kapu bukása (ADR-0550).",
+  "hero.motion": "A térhatású borító mozgás-elmosódását a render-kapu méri, az elmosódó terv bukik (ADR-0472).",
+  "hero.crop": "A saját főkép mobil-kivágása középen marad, hacsak a közép nem üres; a kép marad, a kivágás változik (ADR-0542).",
+  "rooms.empty": "Külön kiadó egység adata nélkül a helyiségek bemutató kártyák, egy foglalás szól az egészre, üres szakasz nem marad (ADR-0553).",
+};
+
+/** The old („Megjelenés”, before 12-03) tag that names the empty rooms section. */
+const LEGACY_EMPTY_SECTION_TAG = "üres vagy félkész szakasz";
+
+/** The standing rule text of a mark (null = a part has no standing rule: the fixer writes one). */
+export function standingRuleOf(cats: readonly FixMarkCategory[]): string | null {
+  const out: string[] = [];
+  const add = (t: string | undefined) => {
+    if (t && !out.includes(t)) out.push(t);
+  };
+  if (!cats.length) return null;
+  for (const c of cats) {
+    const codes = c.reasons ?? [];
+    if (c.k === "hero") {
+      if (codes.some((r) => !r.startsWith("hero."))) return null;
+      const cropOnly = isCropOnly(c);
+      if (!cropOnly) add(HERO_STANDING_RULE);
+      for (const r of codes) add(STANDING_RULES[r]);
+      if (cropOnly && !codes.length) add(STANDING_RULES["hero.crop"]);
+      continue;
+    }
+    if (c.k === "rooms" && codes.length && codes.every((r) => STANDING_RULES[r])) {
+      for (const r of codes) add(STANDING_RULES[r]);
+      continue;
+    }
+    if (c.k === "look" && !c.reasons && c.tags.length && c.tags.every((t) => t === LEGACY_EMPTY_SECTION_TAG)) {
+      add(STANDING_RULES["rooms.empty"]);
+      continue;
+    }
+    // an old „Megjelenés” part next to a „Főkép” part meant the picture (ADR-0561, its cause): the hero rule covers it
+    if (c.k === "look" && !c.reasons && cats.some((h) => h.k === "hero" && !isCropOnly(h))) {
+      add(STANDING_RULES["hero.appeal"]);
+      continue;
+    }
+    return null;
+  }
+  return out.length ? out.join(" ") : null;
+}
+
+export interface AutoRouteResult {
+  readonly requeued: number;
+  /** The lead's row had already left the mark's hold (a later mark, the chain) — the mark joins it. */
+  readonly joined: number;
+  /** The lead's row is no longer held (sent / cancelled): nothing to re-plan, the mark is closed. */
+  readonly closed: number;
+  /** Marks with a part no standing rule covers: they wait for the fixer. */
+  readonly manual: number;
+}
+
+/**
+ * The chain's step: every open mark (vár · szabály készül) whose parts all fall under a standing rule is taken, gets the
+ * rule's text (unless the fixer wrote one) and is re-queued — the same requeueFixMark the fixer runs. Oldest first.
+ */
+export async function autoRouteFixMarks(limit = 100): Promise<AutoRouteResult> {
+  const rows = await db
+    .selectFrom("fix_mark")
+    .select(["id", "lead_id", "status", "categories", "rule_text"])
+    .where("status", "in", ["waiting", "rule"])
+    .orderBy("created_at")
+    .limit(limit)
+    .execute();
+  let requeued = 0;
+  let joined = 0;
+  let closed = 0;
+  let manual = 0;
+  for (const m of rows) {
+    const rule = m.rule_text ?? standingRuleOf(parseCats(m.categories));
+    if (!rule) {
+      manual++;
+      continue;
+    }
+    if (m.status === "waiting") await takeFixMark(m.id, AUTO_FIXER);
+    if (!m.rule_text && !(await setFixRule(m.id, rule))) {
+      manual++;
+      continue;
+    }
+    const r = await requeueFixMark(m.id, []);
+    if (r.ok) {
+      requeued++;
+      continue;
+    }
+    // the mark's own hold is gone: a later mark of the same lead took the row first, or the row left the chain
+    const held = await db.selectFrom("outreach_dispatch").select("note").where("lead_id", "=", m.lead_id).where("status", "=", "held").executeTakeFirst();
+    if (held?.note === FIX_MARK_HOLD_NOTE) continue; // a race with the page — the next firing
+    if (held) {
+      await db.updateTable("fix_mark").set({ status: "requeued", requeued_at: sql`now()` as never }).where("id", "=", m.id).where("status", "in", ["waiting", "rule"]).execute();
+      joined++;
+    } else {
+      await db
+        .updateTable("fix_mark")
+        .set({ status: "done", outcome: "a lead sora már nem a láncban (kiküldve vagy törölve) — nincs mit újratervezni", closed_at: sql`now()` as never })
+        .where("id", "=", m.id)
+        .where("status", "in", ["waiting", "rule"])
+        .execute();
+      closed++;
+    }
+  }
+  return { requeued, joined, closed, manual };
+}

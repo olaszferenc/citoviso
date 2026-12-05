@@ -54,6 +54,10 @@ async function main(): Promise<void> {
       // ⑭ no e-mail → out of the chain first (the regeneration must not spend the box on such a row)
       const ne = await syncNoEmailHolds();
       if (ne.held || ne.released) console.log(`e-mail nélküli sorok: ${JSON.stringify(ne)}`);
+      // the owner's „Hibás” marks that a standing rule covers are re-queued by the machine (12-05: 115 marks stood)
+      const { autoRouteFixMarks } = await import("../src/outreach/fixMark.js");
+      const fm = await autoRouteFixMarks();
+      if (fm.requeued || fm.joined || fm.closed) console.log(`hibás-jelölések álló szabállyal: ${JSON.stringify(fm)}`);
       const q = await enqueueReadyWithoutRow();
       if (q.queued || q.refused) console.log(`sor nélküli kész mock: ${JSON.stringify(q)}`);
       // ⑰ a pair without a Parallax gets one first (a handful of leads; then the retry and the regeneration)
