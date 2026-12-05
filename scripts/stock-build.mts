@@ -158,6 +158,10 @@ const PLACES: Record<string, { country: string; lat?: number; lon?: number }> = 
   "Győr, Mosoni-Duna holtág, 37.jpg": { country: "HU", lat: 47.7009, lon: 17.6283 },
   "Győr, kilátás a Pinnyédi hídról, 2.jpg": { country: "HU", lat: 47.6924, lon: 17.6176 },
   "Duna Szentendre.JPG": { country: "HU", lat: 47.6706, lon: 19.0793 },
+  "Balatonboglár, Balaton, 197.jpg": { country: "HU", lat: 46.7797, lon: 17.6483 },
+  "Balatonboglár, Balaton, 198.jpg": { country: "HU", lat: 46.7797, lon: 17.6483 },
+  "Balatonlelle, Balaton, 135.jpg": { country: "HU", lat: 46.7897, lon: 17.6868 },
+  "Balatonlelle, Balaton, 140.jpg": { country: "HU", lat: 46.7955, lon: 17.7106 },
 };
 // FRAMING EXCEPTIONS (12-03): a source whose edge holds what a hero must not show is cut before the 3:2 frame
 // (cutBottom: the share of the height dropped from the bottom), and a very wide panorama is framed on its centre
@@ -233,6 +237,11 @@ const COMMONS: Record<string, readonly CommonsPick[]> = {
     "Sveta Gora (Male Gospe), view from Osilnica.jpg",
   ],
   "landscape-balaton": [
+    // 12-05: the open lake from the south shore, no town in the frame (CC0, unit harvest by GPS) — the Balaton had no neutral opening picture left
+    "Balatonboglár, Balaton, 197.jpg",
+    "Balatonboglár, Balaton, 198.jpg",
+    "Balatonlelle, Balaton, 135.jpg",
+    "Balatonlelle, Balaton, 140.jpg",
     "Balaton (200922297).jpeg",
     "Mountain in the Badacsony mountain range.jpg",
     "Balatonlelle, Balaton, 95.jpg",
@@ -421,7 +430,13 @@ for (const category of categories) {
     const api =
       `https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=2400` +
       `&titles=${encodeURIComponent(`File:${title}`)}`;
-    const info = (await (await fetch(api, { headers: { "User-Agent": "citoviso-stock-build/1.0" } })).json()) as {
+    // the API too answers a burst with a plain-text „too many requests” (12-05): back off and ask again
+    let infoRes = await fetch(api, { headers: { "User-Agent": "citoviso-stock-build/1.0" } });
+    for (let n = 1; (infoRes.status === 429 || !(infoRes.headers.get("content-type") ?? "").includes("json")) && n <= 10; n++) {
+      await new Promise((r) => setTimeout(r, 15000 * n));
+      infoRes = await fetch(api, { headers: { "User-Agent": "citoviso-stock-build/1.0" } });
+    }
+    const info = (await infoRes.json()) as {
       query?: { pages?: Record<string, { imageinfo?: { thumburl?: string; url?: string; descriptionurl?: string; extmetadata?: Record<string, { value?: string }> }[] }> };
     };
     const ii = Object.values(info.query?.pages ?? {})[0]?.imageinfo?.[0];
