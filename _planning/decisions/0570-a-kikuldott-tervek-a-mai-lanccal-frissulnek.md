@@ -1,4 +1,4 @@
-## ADR-XXXX — A kiküldött tervek a mai lánccal frissülnek, ugyanazon a linken
+## ADR-0570 — A kiküldött tervek a mai lánccal frissülnek, ugyanazon a linken
 
 **Dátum:** 2026-12-05 · **Döntő:** tulaj („ez is nagyon gagyi de a lead nagyon érdeklődő. javítsuk ki a régi hibákat tartalmazó fos kinézetet! SUb-al ess neki”; kiegészítés a koordinátoron át: „minden ilyen régi fost nézzünk már át, főleg itt a visszatérőknél”)
 

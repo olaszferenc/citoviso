@@ -1,4 +1,4 @@
-// gate-runner: land-blocking — kiküldött tervek frissítése: semmi nem megy ki, a link marad, a hős-tartalék él (ADR-XXXX, tulaj 2026-12-05)
+// gate-runner: land-blocking — kiküldött tervek frissítése: semmi nem megy ki, a link marad, a hős-tartalék él (ADR-0570, tulaj 2026-12-05)
 // gate-scope: no-docs — kód-kapu: a kód-zárlata nem olvas MEMORY.md-t és _planning/-t (gate-scope-check méri)
 //
 // The sent plans are refreshed by today's chain on the same link (src/generator/sentPlanRefresh.ts). Hermetic: the pure
