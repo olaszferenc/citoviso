@@ -4124,6 +4124,13 @@ if [ -f scripts/nonopener-followup-check.mts ] && \
   echo "[pre-commit] nonopener-followup-check (nem-nyitó utánkövető levél: levél, célcsoport, egy lövés, ütem)…"
   EMAIL_PROVIDER=mock SMS_PROVIDER=mock npx tsx scripts/nonopener-followup-check.mts >"$GATE_LOG" || gate_failed
 fi
+# found-site-proof-check (a talált honlap csak kemény azonossággal saját oldal, három állapot, koordinátor 2026-12-06, ADR: _planning/decisions/*-talalt-honlap-csak-kemeny-azonossaggal-*):
+#     szállás-jel ÉS telefon / házszámos cím / teljes név / domain = teljes név + település; BIZONYTALAN a sor végén, „nincs honlap” állítás nélkül.
+if [ -f scripts/found-site-proof-check.mts ] && \
+   changed_files | grep -qE '^src/scraper/(foundSiteProof|ownSitePhotoStep|enrichPresence|attachPhotoLinks)\.ts$|^src/outreach/autoDispatch\.ts$|^src/generator/chainSupply\.ts$|^src/console/data\.ts$|^scripts/(found-site-proof-check|chain-supply)\.mts$'; then
+  echo "[pre-commit] found-site-proof-check (talált honlap: kemény azonosság, VAN / BIZONYTALAN / NINCS)…"
+  npx tsx scripts/found-site-proof-check.mts >"$GATE_LOG" || gate_failed
+fi
 # weekend-trial-check (hétvégi kiküldés próbája + nem-nyitó országonként 50, tulaj 2026-12-05, ADR: _planning/decisions/*-hetvegi-kikuldes-proba-*): a hétvégi napokkal a hideg
 #     első levél ablaka hétvégén nyit (ugyanaz az óra, ünnepnap zárva), a nem-nyitó / próba- / viselkedés-üzenet hétköznap marad; a mérés
 #     napja a lead zónájában; a nem-nyitó levél országonként egyenletesen az ablak óránkénti köreire; a 0182 / 0183 csak a kért sorokat írja.

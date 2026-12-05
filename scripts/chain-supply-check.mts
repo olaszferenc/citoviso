@@ -83,7 +83,7 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   check("az átvitel csak bájtra azonos copyHash mellett történik", /oh !== nh\) return \{ review: false, approved: false/.test(src));
   check("a régi terv nem törlődik, csak fölérendelt (superseded_by)", /superseded_by:/.test(src) && !/deleteFrom\("mock_artifact"\)/.test(src));
   check("③ csak jóváhagyott + Vera-PASS-os mock kap sort, és az enqueueDispatch kizárásain át", /a\.status", "=", "approved"/.test(src) && /reviewStateOf\(r\.inputs\) !== "pass"/.test(src) && /enqueueDispatch\(/.test(src));
-  check("③ a saját-honlap kapu áll (VAN_HONLAP / GYANUS nem kap sort)", /ownSiteCheck'->>'verdict', ''\) = 'NINCS'/.test(src));
+  check("③ a saját-honlap kapu áll (VAN_HONLAP / GYANUS nem kap sort)", /ownSiteCheck'->>'verdict', ''\) in \('NINCS', 'BIZONYTALAN'\)/.test(src));
   check("automata jóváhagyás nincs: a sor a tulaj lapjára vár (held + gépi kapura vár)", !/status: "queued"/.test(src));
 }
 // switch + pace

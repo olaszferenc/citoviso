@@ -421,7 +421,10 @@ export async function enqueueReadyWithoutRow(limit = 200): Promise<{ queued: num
     .where("l.contact_block_at", "is", null)
     .where(sql<boolean>`coalesce(l.raw->>'email', '') <> ''`)
     // The own-site gate stands (a „no site” lead with a found site or a suspicious one gets no letter).
-    .where(sql<boolean>`(l.qualification <> 'no_site' or coalesce(l.raw->'ownSiteCheck'->>'verdict', '') = 'NINCS')`)
+    // a no-site lead is supplied once its own site is ruled out (NINCS) or found UNCERTAIN (BIZONYTALAN: it goes last and
+    // its letter claims no „no site”) — by the honlapcheck or by the found-site step (coordinator 2026-12-06)
+    .where(sql<boolean>`(l.qualification <> 'no_site' or coalesce(l.raw->'ownSiteCheck'->>'verdict', '') in ('NINCS', 'BIZONYTALAN')
+      or coalesce(l.raw->'foundSiteRead'->>'verdict', '') in ('NINCS', 'BIZONYTALAN'))`)
     .where(sql<boolean>`not exists (select 1 from outreach_dispatch d where d.lead_id = l.id)`)
     .orderBy(sql`(${LEAD_OWN_PHOTOS_SQL} >= ${LEAD_MIN_OWN_PHOTOS_SQL}) desc`)
     .orderBy("a.generated_at", "desc")

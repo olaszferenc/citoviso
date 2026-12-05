@@ -4,6 +4,7 @@
 // window functions — clarity over cleverness.
 
 import { touchDeliveredSql } from "../outreach/delivered.js";
+import { siteUncertain } from "../scraper/foundSiteProof.js";
 import { leadStockIds } from "./leadStock.js";
 import { resolveCountryCode } from "../country.js";
 import { reverseGeocode } from "../scraper/enrichGeo.js";
@@ -1652,10 +1653,13 @@ export async function createProspect(input: {
 }): Promise<ProspectView | null> {
   const lead = await db
     .selectFrom("lead")
-    .select(["id", "qualification"])
+    .select(["id", "qualification", "raw"])
     .where("id", "=", input.leadId)
     .executeTakeFirst();
   if (!lead) return null;
+  // an UNCERTAIN own site (a lodging page found from the lead's own pointer, not shown whose) never gets the „no site”
+  // observation — it is written like a lead with a site (coordinator 2026-12-06)
+  const autoSegment = siteUncertain(lead.qualification, lead.raw) ? "van_labnyom" : segmentFromQualification(lead.qualification);
 
   const existing = await db
     .selectFrom("prospect")
@@ -1681,7 +1685,7 @@ export async function createProspect(input: {
         lead_id: input.leadId,
         mock_artifact_id: input.artifactId,
         token: randomBytes(18).toString("base64url"),
-        segment: input.segment ?? segmentFromQualification(lead.qualification),
+        segment: input.segment ?? autoSegment,
         contact_email: input.contactEmail ?? null,
       })
       .execute();

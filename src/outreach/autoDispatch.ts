@@ -30,6 +30,7 @@ import { ackCoversVerdicts, blockingVerdicts, hasPendingReview, verdictAckOf } f
 import { isEmailSuppressed, sendOutreachMail } from "./sendBatch.js";
 import { recipientKey } from "../email/address.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL, OWN_SITE_PENDING_SQL } from "./mockPhotoGate.js";
+import { SITE_UNCERTAIN_SQL } from "../scraper/foundSiteProof.js";
 import { GATE_HOLD_PREFIX, MOCK_OWNER_APPROVED_SQL, QA_WAIT_NOTE, ownerApprovalBlock, qaBlockReason, qaReviewState } from "./mockQaReview.js";
 import { dailyCapFor, outreachWindowBlocksIn } from "./countryOutreach.js";
 import { planChainPassed, secondPlanBlock, secondPlanOf } from "./secondPlan.js";
@@ -57,6 +58,7 @@ import { retiredTemplateReason } from "./templateGate.js";
 
 /** The site class of a lead (alias `l`): no_site · outdated · modern · unclassified (ADR-0409). */
 export const LEAD_SITE_CLASS_SQL = sql<string>`(case
+    when ${SITE_UNCERTAIN_SQL} then 'modern'
     when l.qualification = 'no_site' or l.raw->>'websiteStatus' in ('none', 'portal_only') then 'no_site'
     when l.qualification = 'outdated' then 'outdated'
     when l.qualification = 'modern' then 'modern'

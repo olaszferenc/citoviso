@@ -1,5 +1,6 @@
 import { config } from "../config.js";
 import { leadCountryConfig } from "../country.js";
+import { contactLinks, foundSiteUnproven } from "./foundSiteProof.js";
 import { classifyWebsite, isBotWallUrl } from "./qualify.js";
 import { matcherWords } from "./genericWords.js";
 import { PORTAL_USER_AGENT } from "./sources/portals/politeness.js";
@@ -379,7 +380,17 @@ async function probeLead(
     // Redirected to a bot-protection / captcha page (prod 2026-12-02: validate.perfdrive.com saved as „Vila
     // Agneza”'s website): the wall is no one's site, and its URL parameters are not a contact.
     if (isBotWallUrl(r.finalUrl)) continue;
-    if (await verifyOrRender(lead.name, terms, r, loc.browserLocale, loc.iso2)) return r.finalUrl;
+    if (!(await verifyOrRender(lead.name, terms, r, loc.browserLocale, loc.iso2))) continue;
+    // a GUESSED domain is the lead's own only on hard proof (foundSiteProof: lodging signal AND phone / street with
+    // number / full name — coordinator 2026-12-05, pannonianyp.hu); a JS shell is rendered once before refusing
+    if (foundSiteUnproven(r.html, lead, loc, r.finalUrl) === null) return r.finalUrl;
+    const rendered = await renderHtml(r.finalUrl, loc.browserLocale);
+    let joined = (rendered?.html ?? "") + r.html;
+    for (const link of contactLinks(joined, r.finalUrl)) {
+      const c = await fetchHtml(link).catch(() => null);
+      if (c) joined += c.html;
+    }
+    if (foundSiteUnproven(joined, lead, loc, r.finalUrl) === null) return r.finalUrl;
   }
   return null;
 }

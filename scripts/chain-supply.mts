@@ -73,7 +73,10 @@ async function main(): Promise<void> {
       const fs = await foundSiteStep(FOUND_SITE_BUDGET_MS);
       if (fs.read) console.log(`talált honlap: ${JSON.stringify(fs)}`);
       // the old „has its own site” cancels (until 12-04) back to the chain once the site was read (coordinator 12-05)
-      const { releaseOwnSiteCancels } = await import("../src/scraper/ownSitePhotoStep.js");
+      const { releaseOwnSiteCancels, rejudgeFoundSites } = await import("../src/scraper/ownSitePhotoStep.js");
+      // stored found-site proofs of an older rule, judged again with today's hard identity (coordinator 12-05)
+      const rj = await rejudgeFoundSites(FOUND_SITE_BUDGET_MS, (id) => regenerateRowOrHold(id));
+      if (rj.read) console.log(`talált honlap újraítélve: ${JSON.stringify(rj)}`);
       const oc = await releaseOwnSiteCancels();
       if (oc) console.log(`régi „saját honlapja van” törlés vissza a láncba: ${oc}`);
       const os = await ownSitePhotoStep(OWN_SITE_BUDGET_MS, (id) => regenerateRowOrHold(id));

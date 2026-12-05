@@ -31,6 +31,7 @@ import { sql } from "kysely";
 import { db } from "../db/client.js";
 import { ENGINE_HOME_REDIRECT, brandTokens, captionBelongsToOther, phoneKey as listingPhoneKey, readPortalListing, twinBrands } from "./sources/portalListing.js";
 import { deaccent, hasNameWord } from "./enrichPresence.js";
+import { contactLinks, foundSiteUnproven, judgeFoundSite, type FoundSiteVerdict } from "./foundSiteProof.js";
 import { mergeListings, mergeProfiles } from "./enrichPortal.js";
 import { buildMaterial } from "./enrichMaterial.js";
 import {
@@ -315,7 +316,10 @@ export async function readOwnSitePhotos(
   url: string,
   lead: LeadFacts,
   region: Region,
-): Promise<{ profile?: PortalProfile; skipped?: string }> {
+  // found: the URL is a site the house FOUND (e-mail domain, honlapcheck, domain guess), not the lead's stored
+  // website — only foundSiteProof's hard identity counts (coordinator 2026-12-05, pannonianyp.hu)
+  opts: { readonly found?: boolean } = {},
+): Promise<{ profile?: PortalProfile; skipped?: string; foundVerdict?: FoundSiteVerdict }> {
   const host = hostOf(url);
   if (!host) return { skipped: "értelmezhetetlen URL" };
 
@@ -348,6 +352,7 @@ export async function readOwnSitePhotos(
     return !!num && !!street && hay.includes(street) && new RegExp(`\\b${num}\\b`).test(hay);
   };
   const identityOf = (html: string): boolean => {
+    if (opts.found) return foundSiteUnproven(html, lead, loc, page?.finalUrl ?? url) === null;
     if (knownOwn) return true;
     const hay = deaccent(textOf(html).toLowerCase());
     // The lead's number in ITS country's plan (the HU key is the historic last 9 digits).
@@ -370,7 +375,16 @@ export async function readOwnSitePhotos(
       candidates = ownSiteImages(page.html, page.finalUrl);
     }
   }
-  if (!identityOf(page.html)) {
+  if (opts.found && !identityOf(page.html)) {
+    // the phone / address of a found site usually live on its contact page: read up to two, judged with the home page
+    let joined = page.html;
+    for (const link of contactLinks(page.html, page.finalUrl)) {
+      const c = await fetchPortalPage(link, { locale: loc });
+      if (c.page) joined += c.page.html;
+    }
+    const j = judgeFoundSite(joined, lead, loc, page.finalUrl);
+    if (j.verdict !== "VAN") return { skipped: j.why, ...(j.verdict ? { foundVerdict: j.verdict } : {}) };
+  } else if (!identityOf(page.html)) {
     return {
       skipped: brandTokens(lead.name, loc.iso2).length
         ? OWN_SITE_UNPROVEN
