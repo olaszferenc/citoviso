@@ -1,4 +1,4 @@
-## ADR-XXXX — Választási / reklám-molinó, óriásplakát, nagy felirat soha nem kerül oldalra (tárolt képre és kész tervre is)
+## ADR-0579 — Választási / reklám-molinó, óriásplakát, nagy felirat soha nem kerül oldalra (tárolt képre és kész tervre is)
 
 **Dátum:** 2026-12-06 · **Kérte:** minőség-koordinátor (citbc687ce9) a Koordinátor 2-n át (cite6addd91) · **Státusz:** elfogadva
 
