@@ -1,4 +1,4 @@
-## ADR-XXXX — Tárkép víz-szabálya: tengeri kép csak a part közelében, tavi kép csak a saját tava partján, szigeti kép csak a saját szigetén
+## ADR-0582 — Tárkép víz-szabálya: tengeri kép csak a part közelében, tavi kép csak a saját tava partján, szigeti kép csak a saját szigetén
 
 **Dátum:** 2026-12-06 · **Státusz:** ELFOGADVA (minőség-koordinátor citbc687ce9, brief `sub-part-kozelseg`; a terv-és-kép
 koordinátor cite6addd91 jóváhagyta, hogy a hős-választó gazdája helyett ez a szál vigye) · **Kapcsolódó:** ADR-0577 (tárkép-plafon

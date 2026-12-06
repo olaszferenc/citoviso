@@ -1,6 +1,6 @@
 # 2026-12-06 — Tárkép víz-szabálya: part / tó / sziget (SUB part-közelség)
 
-**Brief:** `~/rc-briefs/koord-20261206/sub-part-kozelseg.md` (minőség-koordinátor citbc687ce9, terv-és-kép cite6addd91). ADR-XXXX (a land osztja ki).
+**Brief:** `~/rc-briefs/koord-20261206/sub-part-kozelseg.md` (minőség-koordinátor citbc687ce9, terv-és-kép cite6addd91). ADR-0582 (a land osztja ki).
 
 ## Mi volt a baj (gyökérok, élesen olvasva)
 - **Trilj** (Villa Vilma 46f087e4): a `landscape-coast-ccd33347968` (Kasjuni strand, Split) nyitott. A Trilj a `HR-central-dalmatia`
