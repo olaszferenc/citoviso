@@ -28,7 +28,7 @@ import { LANDSCAPE_UNITS, landscapeUnitAt } from "../src/engine/landscapeUnit.js
 import { BAD_FILE_NAME, FREE_LICENSE } from "../src/media/townPick.js";
 import { barrenHeroWhy } from "../src/media/heroRegions.js";
 import { photoKindAvailable } from "../src/media/photoKind.js";
-import { closeUpWhy, dullLandscapeWhy, libraryFlawWhy, historicWorkWhy, nearestSettlement, notLandscapeWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
+import { closeUpWhy, dullLandscapeWhy, libraryFlawWhy, historicWorkWhy, notExcellentWhy, nearestSettlement, notLandscapeWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
 
 const UA = "CitovisoStockBuilder/1.0 (https://citoviso.com; landscape library harvest)";
 // THE MACHINE-WIDE WIKIMEDIA GATE (12-05, coordinator: the harvesters together drew 429s): one request per gap across every
@@ -246,6 +246,7 @@ for (const c of open) {
     (await closeUpWhy(buf)) ??
     (await libraryFlawWhy(buf)) ??
     (await dullLandscapeWhy(buf)) ??
+    (await notExcellentWhy(buf)) ??
     (await barrenHeroWhy(buf, "landscape", undefined, undefined, { foreign: true }).catch(() => null)) ??
     undefined;
   if (!c.why) {

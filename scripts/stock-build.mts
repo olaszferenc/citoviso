@@ -29,7 +29,7 @@ import sharp from "sharp";
 import { dHashFromBuffer } from "../src/generator/photoHash.js";
 import { libraryLicence, RETIRED_KINDS } from "../src/engine/stock.js";
 import { photoSmearWhy } from "../src/media/depthSmear.js";
-import { closeUpWhy, historicWorkWhy, libraryFlawWhy, markBarrenLandscapes, markDuplicateViews, nearestSettlement, notLandscapeWhy, titledPlaceWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
+import { closeUpWhy, historicWorkWhy, libraryFlawWhy, markBarrenLandscapes, markDuplicateViews, markNotExcellent, nearestSettlement, notLandscapeWhy, titledPlaceWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
 
 const ROOT = path.resolve(process.cwd(), "public/assets/stock");
 const MANIFEST = path.join(ROOT, "manifest.json");
@@ -597,6 +597,9 @@ for (let i = 0; i < entries.length; i++) {
   console.log(`⌂ ${e.file} → ${town ?? "ismeretlen település"} (településkép ${mass.toFixed(2)})`); // i18n-exempt: operator log
 }
 
+// only an EXCELLENT landscape opens (12-06, the owner's rule of 11-23 made a machine rule — stock-hero-regions.markNotExcellent,
+// the CLIP probe checked blind: above its threshold 6 excellent · 0 weak · 0 bad of 24 unseen)
+entries.splice(0, entries.length, ...((await markNotExcellent(entries as never, (s) => console.log(s))).entries as unknown as typeof entries));
 // one opener per view (12-06, stock-hero-regions.markDuplicateViews): the lower-appeal twin of a same-view pair is marked
 entries.splice(0, entries.length, ...((await markDuplicateViews(entries as never, (s) => console.log(s))).entries as unknown as typeof entries));
 

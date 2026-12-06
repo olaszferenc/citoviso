@@ -18,6 +18,7 @@ import path from "node:path";
 import { classifyPhotoBuffer, clipImageEmbedding, photoKindAvailable } from "../src/media/photoKind.js";
 import PHOTO_KIND_LABELS from "../src/media/photoKindLabels.json" with { type: "json" };
 import FLAW_LABELS from "../src/media/libraryFlawLabels.json" with { type: "json" };
+import EXCELLENCE from "../src/media/libraryExcellenceProbe.json" with { type: "json" };
 import { scoreTownEmbedding, townJudgeInput } from "../src/media/townPick.js";
 import TOWN_LABELS from "../src/media/townPickLabels.json" with { type: "json" };
 import { barrenHeroWhy } from "../src/media/heroRegions.js";
@@ -322,6 +323,46 @@ export async function markDuplicateViews(entries: Entry[], log: (s: string) => v
     out[o.i] = { ...entries[o.i]!, heroBarren: why };
     marked++;
     log(`≡ ${entries[o.i]!.file} — ${why}`); // i18n-exempt: operator log
+  }
+  return { entries: out, marked };
+}
+
+
+// THE EXCELLENCE PROBE (12-06, coordinator: „a »kiváló« ítéletet a gép hozza” — the owner's rule of 11-23: a lead without its own
+// picture opens on an approved, characteristic and EXCELLENT picture; a weak one rather waits). A logistic probe on the CLIP
+// image embedding (src/media/libraryExcellenceProbe.json), trained on the library's 74 openers judged blind and checked blind
+// on 24 unseen candidates: above the threshold 6 excellent, 0 weak, 0 bad (AUC 0.89). Brightness, saturation, sharpness and
+// the aesthetic head did not separate (AUC 0.45–0.61). Recall is ~60 %: an excellent picture may stay out — never a weak one in.
+export const EXCELLENCE_PROBE = EXCELLENCE as { threshold: number; bias: number; weights: number[] };
+/** The probe's score of a picture's embedding (raw, before normalising — the probe normalises). */
+export function excellenceOfEmbedding(emb: ArrayLike<number>): number {
+  let n = 0;
+  for (let i = 0; i < emb.length; i++) n += emb[i]! * emb[i]!;
+  n = Math.sqrt(n) || 1;
+  let z = EXCELLENCE_PROBE.bias;
+  for (let i = 0; i < emb.length; i++) z += EXCELLENCE_PROBE.weights[i]! * (emb[i]! / n);
+  return z;
+}
+/** Why a library landscape is not excellent (below the probe's threshold), or null; null too without the model. */
+export async function notExcellentWhy(buf: Buffer): Promise<string | null> {
+  const emb = await clipImageEmbedding(buf).catch(() => null);
+  if (!emb) return null;
+  const s = excellenceOfEmbedding(emb);
+  return s < EXCELLENCE_PROBE.threshold ? `nem kiváló (kiválóság ${s.toFixed(2)} < ${EXCELLENCE_PROBE.threshold})` : null;
+}
+
+/** Marks every opening library landscape below the probe's threshold (heroBarren „nem kiváló …”); the build runs it. */
+export async function markNotExcellent(entries: Entry[], log: (s: string) => void = () => undefined): Promise<{ entries: Entry[]; marked: number }> {
+  const out = [...entries];
+  let marked = 0;
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i]!;
+    if (!e.category.startsWith("landscape-") || e.heroBarren) continue;
+    const why = await notExcellentWhy(readFileSync(path.join(ROOT, e.file)));
+    if (!why) continue;
+    out[i] = { ...e, heroBarren: why };
+    marked++;
+    log(`▽ ${e.file} — ${why}`); // i18n-exempt: operator log
   }
   return { entries: out, marked };
 }

@@ -5,7 +5,7 @@
 //   npx tsx scripts/stock-attribution-check.mts
 import { readFileSync } from "node:fs";
 import { libraryLicence, stockAttributionOf, stockLibrary, stockLibraryAll } from "../src/engine/stock.js";
-import { LIBRARY_FLAW_MAX, libraryFlaw, markDuplicateViews } from "./stock-hero-regions.mjs";
+import { LIBRARY_FLAW_MAX, libraryFlaw, markDuplicateViews, markNotExcellent, notExcellentWhy } from "./stock-hero-regions.mjs";
 import { photoKindAvailable } from "../src/media/photoKind.js";
 
 let failed = 0;
@@ -65,6 +65,14 @@ if (photoKindAvailable()) {
   // one opener per view (12-06): the built library has no two opening landscapes of the same view
   const dup = await markDuplicateViews(all as never);
   check(`egy látvány, egy nyitókép: a tárban nincs két azonos látványú nyitó tájkép${dup.marked ? ` — ${dup.marked} iker` : ""}`, dup.marked === 0);
+  // only an excellent landscape opens (12-06, the CLIP probe): the scruffy fixtures are below it, no opening landscape is, and the
+  // build applies it
+  const weak = await Promise.all(["shabby-vineyard.jpg", "shabby-floodplain.jpg"].map((f) => notExcellentWhy(readFileSync(`scripts/fixtures/library-flaw/${f}`))));
+  const notEx = await markNotExcellent(all as never);
+  check(
+    `kiválóság-szonda: a két kopott minta nem kiváló, a tárban nincs nem kiváló nyitó tájkép${notEx.marked ? ` — ${notEx.marked} ilyen` : ""}, a build futtatja`,
+    weak.every((w) => w !== null) && notEx.marked === 0 && /await markNotExcellent\(entries/.test(build),
+  );
 } else console.log("·  hibás-látvány kapu: nincs CLIP-modell, kihagyva"); // i18n-exempt: operator log
 
 if (failed) {
