@@ -208,9 +208,13 @@ async function main(): Promise<void> {
       // waiting plan over the 3-live-plan / one-per-settlement ceiling, or on a picture the owner refused on any lead, is marked —
       // the refresh below re-renders it with the unit's next picture, or it waits for one.
       {
-        const { logLibraryHeroWaitHourly, markLibraryHeroPlans } = await import("../src/generator/baseHeroCap.js");
+        const { logLibraryHeroWaitHourly, markLibraryHeroPlans, markTownHeroPlans } = await import("../src/generator/baseHeroCap.js");
         const l = await markLibraryHeroPlans().catch((e) => (console.error(`[könyvtári hős] ${(e as Error).message}`), null));
         if (l && l.marked) console.log(`könyvtári hős plafon / tiltás: ${JSON.stringify(l)}`);
+        // …and the same ceiling on a TOWN picture (coordinator 12-06, QA-3: Komiža — 6 plans on one aerial view): a plan past
+        // the first 3 live ones is marked, the refresh takes the town's next excellent picture, else the unit's library one
+        const tw = await markTownHeroPlans().catch((e) => (console.error(`[településkép plafon] ${(e as Error).message}`), null));
+        if (tw && tw.marked) console.log(`településkép plafon: ${JSON.stringify(tw)}`);
         // the hourly count of the leads waiting for a picture, per unit (coordinator 12-06 — the 08/20 report reads it)
         const w = await logLibraryHeroWaitHourly().catch(() => null);
         if (w) console.log(`könyvtári hős — nyitóképre vár: ${JSON.stringify(w)}`);

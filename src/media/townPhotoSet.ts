@@ -236,9 +236,18 @@ export interface LeadTownPhotos {
 }
 
 /** Share the town's set out to the lead in `slot` (pure). */
-export function shareTownSet(set: TownPhotoSetRow, slot: number, galleryMax = 6): LeadTownPhotos {
+export function shareTownSet(set: TownPhotoSetRow, slot: number, galleryMax = 6, heroBan: ReadonlySet<string> = new Set()): LeadTownPhotos {
   const n = set.heroes.length;
-  const hero = n ? set.heroes[slot % n]! : null;
+  // THE TOWN PICTURE'S CEILING (coordinator 12-06, baseHeroCap.townHeroBan): from the lead's own slot on, the first hero not
+  // already opening TOWN_HERO_LIVE_MAX other live plans; every hero at the ceiling → no town hero (the library's, else it waits)
+  let hero: TownPick | null = null;
+  for (let i = 0; i < n; i++) {
+    const h = set.heroes[(slot + i) % n]!;
+    if (!heroBan.has(h.pageUrl || h.url)) {
+      hero = h;
+      break;
+    }
+  }
   // One view once on a page: a near-duplicate of the hero or of an earlier pool picture leaves (a set picked
   // before the stricter dedupe of 2026-11-25 may still hold two shots of one series).
   const near = (a: TownPick, b: TownPick): boolean => {

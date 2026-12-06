@@ -127,6 +127,29 @@ console.log("④ a bekötés");
   check("a szórás: a más élő terven nyitó kép a még nem használt mögé kerül", /libraryHeroUsed\(uses, leadId\)/.test(cap));
 }
 
+console.log("⑤ a településkép plafonja (koordinátor 12-06, QA-3: Komiža — 6 terv egy légifotón)");
+{
+  const { townHeroBan, markTownHeroPlans: _m, TOWN_HERO_LIVE_MAX } = await import("../src/generator/baseHeroCap.js");
+  const { shareTownSet } = await import("../src/media/townPhotoSet.js");
+  const A = "https://commons.wikimedia.org/wiki/File:Aerial_view_of_Komiza.jpg";
+  const B = "https://commons.wikimedia.org/wiki/File:Komiza_harbour.jpg";
+  const u = (leadId: string, file: string, tier: number, at: number, kept = false) => ({ planId: `p-${leadId}`, leadId, file, town: "komiza", tier, kept, at });
+  const uses = [u("l1", A, 1, 1), u("l2", A, 1, 2), u("l3", A, 2, 3), u("l4", A, 2, 4), u("l5", A, 2, 5, true), u("l6", A, 2, 6)];
+  const over = libraryHeroOverCap(uses, TOWN_HERO_LIVE_MAX, { oneLeadPerTown: false, label: "településkép-nyitókép" });
+  check("ugyanaz a plafon, mint a tárképnél (3)", TOWN_HERO_LIVE_MAX === LIBRARY_HERO_LIVE_MAX);
+  check("egy településen belül nem érvényes az „egy lead településenként” szabály: az első 3 marad (+ a Mehet)", !over.has("l1") && !over.has("l2") && !over.has("l5") && over.has("l3") && over.has("l4") && over.has("l6"), [...over.keys()]);
+  check("a tulaj élő Mehet-je marad és beszámít", !over.has("l5"));
+  const ban = townHeroBan(uses.slice(0, 3), "l9");
+  check("3 másik élő terv után a kép tiltott, a saját terv nem számít", ban.has(A) && !townHeroBan(uses.slice(0, 3), "l1").has(A));
+  const pick = (url: string, pageUrl: string) => ({ url, pageUrl, title: pageUrl, author: "x", license: "CC BY-SA 4.0", tier: "town", score: 0.9, bucket: "townscape" }) as never;
+  const set = { country: "HR", cityKey: "komiza", city: "Komiža", version: 9, threshold: "t", tier: "town", style: "sea", heroes: [pick("https://u/a.jpg", A), pick("https://u/b.jpg", B)], gallery: [] } as never;
+  check("a lead a település KÖVETKEZŐ kiváló képét kapja, ha az övé a plafonon", shareTownSet(set, 0, 6, new Set([A])).hero?.pageUrl === B);
+  check("minden kép a plafonon → nincs településkép (tájegységi tárkép, különben vár)", shareTownSet(set, 1, 6, new Set([A, B])).hero === null);
+  check("plafon nélkül a régi szórás (slot szerint)", shareTownSet(set, 1).hero?.pageUrl === B);
+  check("a generátor olvasója a tiltással osztja (townHero → townHeroBan)", /townHeroBan\(uses, input\.leadId\)/.test(read("../src/generator/townHero.ts")));
+  check("a diszpécser a tárolt terveket is jelöli (markTownHeroPlans → barrenHero + townRepickDue)", /markTownHeroPlans\(\)/.test(read("./outreach-dispatch.mts")) && /barrenHero: why, townRepickDue: true/.test(read("../src/generator/baseHeroCap.ts")));
+}
+
 if (failures) {
   console.error(`\n✗ ${failures} hiba`);
   process.exit(1);

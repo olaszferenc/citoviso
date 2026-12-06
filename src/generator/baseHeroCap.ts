@@ -69,9 +69,26 @@ export interface LibraryHeroUse {
  * (the send queue, the owner's page, a chain hold) or rendered in the last LIBRARY_HERO_FRESH_DAYS days.
  */
 export async function liveLibraryHeroUses(): Promise<LibraryHeroUse[]> {
+  return liveHeroUses(sql`a.inputs->>'baseHeroFile'`);
+}
+
+/**
+ * THE LIVE PLANS ON TOWN PICTURES (coordinator 12-06, QA-3: Komiža — 6 plans on one aerial view, Mezőkövesd 2): the same live
+ * plans as liveLibraryHeroUses, keyed by the page's town hero (siteData.townPhoto — its Commons page, else its URL).
+ */
+export async function liveTownHeroUses(): Promise<LibraryHeroUse[]> {
+  return liveHeroUses(sql`coalesce(a.inputs->'siteData'->'townPhoto'->>'pageUrl', a.inputs->'siteData'->'townPhoto'->>'url')`);
+}
+
+/** The key a town hero counts under (liveTownHeroUses): its Commons page, else its URL. */
+export function townHeroKey(p: { readonly pageUrl?: string; readonly url: string }): string {
+  return p.pageUrl || p.url;
+}
+
+async function liveHeroUses(fileExpr: ReturnType<typeof sql>): Promise<LibraryHeroUse[]> {
   const notes = sql.join([...CHAIN_WAIT_NOTES]);
   const rows = await sql<{ id: string; lead_id: string; f: string; city: string | null; tier: number; kept: boolean; at: Date }>`
-    select a.id, a.lead_id, a.inputs->>'baseHeroFile' as f, a.inputs->'siteData'->'place'->>'city' as city,
+    select a.id, a.lead_id, ${fileExpr} as f, a.inputs->'siteData'->'place'->>'city' as city,
       case when exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and d.status = 'queued') then 0
            when exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and d.status = 'held'
              and (d.note in (${notes}) or d.note like ${QA_HOLD_PREFIX + "%"} or d.note like ${GATE_HOLD_PREFIX + "%"} or d.note like 'FŐKÉP:%' or d.note like 'SZOBÁK:%')) then 1
@@ -81,7 +98,7 @@ export async function liveLibraryHeroUses(): Promise<LibraryHeroUse[]> {
         and (oa.inputs->'ownerApproval'->>'mtime')::numeric = coalesce(oa.inputs->>'fileMtime', oa.inputs->'renderGate'->>'mtime')::numeric) as kept,
       coalesce(to_timestamp((a.inputs->>'fileMtime')::numeric), a.generated_at) as at
     from mock_artifact a
-    where a.status <> 'rejected' and a.inputs->>'baseHeroFile' is not null
+    where a.status <> 'rejected' and ${fileExpr} is not null
       and not (coalesce(a.inputs, '{}'::jsonb) ? 'barrenHero')
       and not exists (select 1 from outreach_dispatch s where s.lead_id = a.lead_id and s.status = 'sent')
       and (exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and (d.status = 'queued' or (d.status = 'held'
@@ -96,7 +113,13 @@ export async function liveLibraryHeroUses(): Promise<LibraryHeroUse[]> {
  * LIBRARY_HERO_LIVE_MAX leads of distinct settlements keep it. Returns the leads over the ceiling, with the reason; a kept
  * (Mehet) lead is never among them.
  */
-export function libraryHeroOverCap(uses: readonly LibraryHeroUse[], max = LIBRARY_HERO_LIVE_MAX): Map<string, { file: string; why: string }> {
+export function libraryHeroOverCap(
+  uses: readonly LibraryHeroUse[],
+  max = LIBRARY_HERO_LIVE_MAX,
+  opts: { readonly oneLeadPerTown?: boolean; readonly label?: string } = {},
+): Map<string, { file: string; why: string }> {
+  const oneLeadPerTown = opts.oneLeadPerTown ?? true;
+  const label = opts.label ?? "könyvtári nyitókép";
   const byFile = new Map<string, Map<string, LibraryHeroUse>>();
   for (const u of uses) {
     const leads = byFile.get(u.file) ?? new Map<string, LibraryHeroUse>();
@@ -111,13 +134,13 @@ export function libraryHeroOverCap(uses: readonly LibraryHeroUse[], max = LIBRAR
     const towns = new Set<string>();
     let kept = 0;
     for (const u of order) {
-      const sameTown = u.town !== "" && towns.has(u.town);
+      const sameTown = oneLeadPerTown && u.town !== "" && towns.has(u.town);
       if (u.kept || (!sameTown && kept < max)) {
         kept++;
         if (u.town) towns.add(u.town);
         continue;
       }
-      over.set(u.leadId, { file, why: sameTown ? `könyvtári nyitókép: ugyanezen a településen már egy másik terv nyit vele (${file})` : `könyvtári nyitókép: már ${max} élő terv nyit vele (${file})` });
+      over.set(u.leadId, { file, why: sameTown ? `${label}: ugyanezen a településen már egy másik terv nyit vele (${file})` : `${label}: már ${max} élő terv nyit vele (${file})` });
     }
   }
   return over;
@@ -362,4 +385,57 @@ export async function logLibraryHeroWaitHourly(file = LIBRARY_WAIT_LOG, now = ne
   mkdirSync(path.dirname(abs), { recursive: true });
   appendFileSync(abs, `${JSON.stringify(line)}\n`);
   return line;
+}
+
+/** One town picture opens at most this many LIVE plans at a time (coordinator 12-06, QA-3: the library's ceiling, the same 3). */
+export const TOWN_HERO_LIVE_MAX = LIBRARY_HERO_LIVE_MAX;
+
+/**
+ * THE TOWN PICTURES THIS LEAD'S PAGE MAY NOT OPEN ON (townHeroKey): the ones TOWN_HERO_LIVE_MAX other leads' live plans open on.
+ * (Every lead of a town shares its set, so the library's „one lead per settlement” rule does not apply here.)
+ */
+export function townHeroBan(uses: readonly LibraryHeroUse[], leadId: string, max = TOWN_HERO_LIVE_MAX): Set<string> {
+  const leads = new Map<string, Set<string>>();
+  for (const u of uses) {
+    if (u.leadId === leadId) continue;
+    (leads.get(u.file) ?? leads.set(u.file, new Set()).get(u.file)!).add(u.leadId);
+  }
+  return new Set([...leads].filter(([, ls]) => ls.size >= max).map(([f]) => f));
+}
+
+/** The mark's reason prefix of a plan over the town picture's ceiling. */
+export const TOWN_HERO_CAP_LABEL = "településkép-nyitókép";
+
+/**
+ * THE STORED PLANS MEET THE TOWN PICTURE'S CEILING (coordinator 12-06, QA-3; the chain's barren-hero re-render path, never a
+ * hand swap): per town picture its leads in order (the owner's live Mehet first — it stands, ADR-0549 —, then the send queue,
+ * the owner's page / chain, the fresh plans, the earlier first); a lead past the first TOWN_HERO_LIVE_MAX gets inputs.barrenHero
+ * + townRepickDue — the refresh takes the town's next excellent picture under the ceiling (townHero.townPhotosForMock), else
+ * the landscape unit's library picture (withBaseHeroCap), else the plan waits. `dry`: count only.
+ */
+export async function markTownHeroPlans(opts: { readonly dry?: boolean; readonly limit?: number } = {}): Promise<{ overCap: number; byTier: Record<string, number>; marked: number }> {
+  const uses = await liveTownHeroUses();
+  const over = libraryHeroOverCap(uses, TOWN_HERO_LIVE_MAX, { oneLeadPerTown: false, label: TOWN_HERO_CAP_LABEL });
+  const marks = new Map<string, string>();
+  const byTier: Record<string, number> = {};
+  for (const u of uses) {
+    const o = over.get(u.leadId);
+    if (u.kept || !o || o.file !== u.file) continue;
+    marks.set(u.planId, o.why);
+    const t = u.tier === 0 ? "kiküldési sor" : u.tier === 1 ? "tulaj lapja / lánc" : "friss";
+    byTier[t] = (byTier[t] ?? 0) + 1;
+  }
+  let marked = 0;
+  if (!opts.dry) {
+    for (const [id, why] of [...marks].slice(0, opts.limit ?? LIBRARY_MARK_BATCH)) {
+      await db
+        .updateTable("mock_artifact")
+        .set({ inputs: sql`coalesce(inputs, '{}'::jsonb) || ${JSON.stringify({ barrenHero: why, townRepickDue: true })}::jsonb` as never })
+        .where("id", "=", id)
+        .where(sql<boolean>`not (coalesce(inputs, '{}'::jsonb) ? 'barrenHero')`)
+        .execute();
+      marked++;
+    }
+  }
+  return { overCap: marks.size, byTier, marked };
 }

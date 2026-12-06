@@ -10,6 +10,7 @@
 // generator reads the finished set (coordinator 2026-11-26).
 
 import type { TownPhoto } from "../engine/recipe.js";
+import { liveTownHeroUses, townHeroBan } from "./baseHeroCap.js";
 import { ownHeroViewWhy } from "../media/ownHeroFit.js";
 import { classifyPhotoUrl, passesOwnHeroBar, peopleMass, PEOPLE_OFF_PAGE, photoOverlayLabels } from "../media/photoKind.js";
 import { isCurrentPick, leadSlotInTown, readTownPhotoSet, shareTownSet } from "../media/townPhotoSet.js";
@@ -88,7 +89,12 @@ export async function townPhotosForMock(input: {
   set = { ...set, heroes, gallery: galleryPicks };
   if (!set.heroes.length && !set.gallery.length) return { hero: null, gallery: [], style: set.style };
   const slot = await leadSlotInTown(input.leadId, country, city);
-  const shared = shareTownSet(set, slot);
+  // THE TOWN PICTURE'S CEILING (coordinator 12-06, QA-3 — Komiža: 6 plans on one aerial view): a hero already opening
+  // TOWN_HERO_LIVE_MAX other leads' live plans is passed over for the town's next excellent one; none left → no town hero
+  // (the landscape unit's library picture, else the lead waits). No reading (a DB hiccup) → no ban this render; the stored-plan
+  // sweep (baseHeroCap.markTownHeroPlans) meets it afterwards.
+  const uses = await liveTownHeroUses().catch(() => null);
+  const shared = shareTownSet(set, slot, 6, uses ? townHeroBan(uses, input.leadId) : new Set());
 
   const first = input.ownPhotos[0];
   const ownHeroStays = first ? await ownHeroKeepsOpening(first.url) : false;
