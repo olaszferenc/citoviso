@@ -37,6 +37,8 @@ const GLOBAL_PORTAL_DOMAINS = [
   // per-property listing pages alike: none of them is a page the business controls.
   "bluepillow.com",
   "freecancellations.com",
+  // an affiliate travel guide's per-property cards (QA-1 2026-12-06: tripingguide.com/view-hotel?… as „Room Dioklecijan”'s website)
+  "tripingguide.com",
   "vio.com",
   "vrbo.com",
   "holidu.",

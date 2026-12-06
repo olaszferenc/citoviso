@@ -77,6 +77,20 @@ import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
 {
+  // QA-1/2/3 2026-12-06: street / bay names, a contradicting phone, another house's slug, an affiliate guide
+  const m = await import("../src/scraper/contactEvidence.js");
+  const dozsa = { name: "Dózsa Vendégház", city: "Balatonboglár", country: "HU", address: "Balatonboglár, 8630 Hungary", email: "lagunaboglar@gmail.com" } as never;
+  if (m.townPageTies("Kék Lagúna Apartmanház · apartman szállás · 8630 Balatonboglár, Dózsa György u. 149 · lagunaboglar@gmail.com", dozsa)) fails.push("az utcanév (Dózsa György u.) név-egyezésként köt");
+  if (!m.townPageTies("Dózsa Vendégház · szállás · Balatonboglár · lagunaboglar@gmail.com", dozsa)) fails.push("a teljes név utca és telefon nélküli leadnél sem köt");
+  if (!m.withoutStreetNames("Dózsa György u. 149").includes("u. 149") || m.withoutStreetNames("Dózsa György u. 149").includes("dozsa")) fails.push("az utcanév kivágása hibás");
+  const vela = { name: "Vila Vela Stina", city: "Zastražišće", country: "HR", address: "Vela Stiniva BB", phone: "+385957901864", email: "karmen.zencic85@gmail.com" };
+  if (!m.phoneContradicts("Apartmani Šer Zane, Zastražišće 77 · +385 91 765 8205 · karmen.zencic85@gmail.com", vela.email, vela.phone)) fails.push("a cím melletti eltérő telefon nem ellentmondás");
+  if (m.phoneContradicts("Vila Vela Stina · +385 95 790 1864 · karmen.zencic85@gmail.com", vela.email, vela.phone)) fails.push("a lead saját telefonja ellentmondásnak számít");
+  if (!m.foreignSlug("https://tripingguide.com/view-hotel?guesthouse-tea-croatia", { name: "Room Dioklecijan", city: "Split" })) fails.push("az idegen szállásnevű adatlap-slug nem ismerve");
+  if (m.foreignSlug("https://visitjelsa.hr/hr/smjestajna-jedinica/villa-barbaric/", { name: "Villa Barbarić", city: "Jelsa" })) fails.push("a lead saját adatlap-slugja idegennek számít");
+  if (!m.affiliateGuidePage('<a href="https://www.booking.com/a">1</a><a href="https://booking.com/b">2</a><a href="https://www.booking.com/c">3</a>')) fails.push("az affiliate kalauz-oldal saját oldalnak számít");
+}
+{
   // every stale rule of pass 1 must also be in the waiting set (prod 12-06: staleTie was not)
   const rs = readFileSync(new URL("./contact-evidence-run.mts", import.meta.url), "utf8");
   const w = rs.slice(rs.indexOf("const waiting = "), rs.indexOf("// Pass 1:"));

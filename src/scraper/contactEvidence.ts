@@ -604,9 +604,9 @@ export interface PostalAddress {
  * not a site frame's region), a site's own contact page shows no lodging's address (siteContactPage), a labelled address in
  * another settlement and a given-name-only name are no tie — every portal / named_web evidence is read again.
  */
-export const ADDRESS_RULE = 4;
+export const ADDRESS_RULE = 5;
 /** OWN_SITE_TIE_RULE (ownSiteIsLodgings): own_site / own_domain evidence stamped below it is judged again. */
-export const OWN_SITE_TIE_RULE = 1;
+export const OWN_SITE_TIE_RULE = 2;
 
 let streetReCache: { hu: RegExp; other: RegExp } | null = null;
 function streetRes(): { hu: RegExp; other: RegExp } {
@@ -755,11 +755,19 @@ export function namedAsLodging(text: string, name: string, city?: string | null)
  * address carries its name): no other address of the town on it, and — unless it shows the lead's own street — it
  * names the lodging as a lodging.
  */
-export function townPageTies(text: string, lead: EvidenceLead): boolean {
-  if (addressConflict(text, lead)) return false;
+export function townPageTies(raw: string, lead: EvidenceLead): boolean {
+  if (addressConflict(raw, lead)) return false;
   // The page's own address label puts the place in another settlement (labelledAddressElsewhere).
-  if (labelledAddressElsewhere(text, lead)) return false;
-  if (showsLeadAddress(text, lead)) return true;
+  if (labelledAddressElsewhere(raw, lead)) return false;
+  if (showsLeadAddress(raw, lead)) return true;
+  // The lead's own phone on the page ties it (NAME_PLACE_RULE).
+  if (showsLeadPhone(raw, lead.phone)) return true;
+  // NAME_PLACE_RULE (QA-2/3 2026-12-06: „Dózsa Vendégház” ← Dózsa György u. 149 on the Kék Lagúna's page; „Vila Vela
+  // Stina” ← the bay Vela Stiniva on another house's): a word of the name standing on the page as a STREET's name is no
+  // name match — the street names are cut before the name is looked for; and a lead with neither a street nor a phone is
+  // tied only by its WHOLE name as one phrase.
+  const text = withoutStreetNames(raw);
+  if (!postalAddresses(lead.address ?? "").length && !(lead.phone ?? "").replace(/\D/g, "") && !wholePhraseOn(text, lead.name) && !wholeNameInMailbox(lead.email, lead.name)) return false;
   // One bare word, no lodging word („Okit”): only the lead's own street ties it (bareSingleName).
   if (bareSingleName(lead.name, lead.city)) return false;
   // A name whose only marks are given names („Apartman Renata”) is named by any owner of that first name: the page must
@@ -774,6 +782,92 @@ function wholeNameInMailbox(email: string | null | undefined, name: string): boo
   const local = normEmail(email).split("@")[0]?.replace(/[^a-z0-9]/g, "") ?? "";
   const k = foldWord((name.split(/\s+[-–—|]\s+/)[0] ?? name).trim()).replace(/[^a-z0-9]/g, "");
   return k.length >= 6 && local.includes(k);
+}
+
+/** The text with the street names of its postal addresses blanked („Dózsa György u. 149” → „u. 149”), folded. */
+export function withoutStreetNames(text: string): string {
+  const t = foldWord(text ?? "").split("");
+  const flat = t.join("");
+  for (const a of postalAddresses(text)) {
+    const end = Math.min(flat.length, a.at + 80);
+    for (const w of a.words) {
+      const i = flat.slice(a.at, end).search(new RegExp(`\\b${w.replace(/[^a-z0-9]/g, "")}`));
+      if (i < 0) continue;
+      for (let j = a.at + i; j < Math.min(end, a.at + i + w.length); j++) t[j] = " ";
+    }
+  }
+  return t.join("");
+}
+
+/**
+ * The lodging's whole name (before a „ - ” suffix) as one phrase on the page — its words in order, a lodging-type word
+ * matching any form of one („Apartman Paula” for „Apartmani Paula”).
+ */
+function wholePhraseOn(text: string, name: string): boolean {
+  const bare = (name.split(/\s+[-–—|]\s+/)[0] ?? name).trim();
+  const types = nameTypeWordSet();
+  const isType = (w: string): boolean => types.has(w) || isTypeCompound(w, types);
+  const want = foldWord(bare).split(/[^a-z0-9]+/).map(placeKey).filter(Boolean);
+  if (want.join("").length < 5 || want.every(isType)) return false;
+  const toks = foldWord(text ?? "").split(/[^a-z0-9]+/).map(placeKey).filter(Boolean);
+  for (let i = 0; i + want.length <= toks.length; i++) {
+    if (want.every((w, j) => (isType(w) ? isType(toks[i + j]!) : toks[i + j] === w))) return true;
+  }
+  return false;
+}
+
+/**
+ * The phones shown within 300 characters of the address on a page (8+ digits, any spacing), as their last 8 digits.
+ */
+function phonesNear(text: string, email: string): string[] {
+  const t = text ?? "";
+  const i = t.toLowerCase().indexOf(email.toLowerCase());
+  if (i < 0) return [];
+  const win = t.slice(Math.max(0, i - 300), i + email.length + 300);
+  return [...win.matchAll(/\+?\d[\d\s()/.-]{7,18}\d/g)].map((m) => m[0].replace(/\D/g, "")).filter((d) => d.length >= 8 && d.length <= 13).map((d) => d.slice(-8));
+}
+
+/**
+ * PHONE CONTRADICTION (QA-3 2026-12-06: visitjelsa.hr's „Apartmani Šer Zane” card, +385 91 765 8205, for „Vila Vela
+ * Stina”, +385 95 790 1864): a third party's page showing a phone next to the address, none of them the lead's, is
+ * another house's. Unknown lead phone → none.
+ */
+export function phoneContradicts(text: string, email: string, phone: string | null | undefined): boolean {
+  const mine = (phone ?? "").replace(/\D/g, "");
+  if (mine.length < 8) return false;
+  const near = phonesNear(text, email);
+  return near.length > 0 && !near.includes(mine.slice(-8));
+}
+
+/**
+ * A portal card whose URL slug names ANOTHER lodging (QA-1 2026-12-06: tripingguide.com/view-hotel?guesthouse-tea-croatia
+ * for „Room Dioklecijan”): the slug carries a lodging-type word and a distinctive word, none of them the lead's.
+ */
+export function foreignSlug(url: string, lead: { readonly name: string; readonly city?: string | null }): boolean {
+  let slug = "";
+  try {
+    const u = new URL(url);
+    const segs = u.pathname.split("/").filter(Boolean);
+    slug = /^[a-z0-9-]+$/i.test(u.search.slice(1)) ? u.search.slice(1) : segs[segs.length - 1] ?? "";
+  } catch {
+    return false;
+  }
+  const toks = foldWord(decodeURIComponent(slug)).split(/[^a-z0-9]+/).map(placeKey).filter((w) => w.length >= 3 && !/^[0-9]+$/.test(w));
+  const types = nameTypeWordSet();
+  if (!toks.some((w) => types.has(w) || isTypeCompound(w, types))) return false;
+  const own = new Set(foldWord(lead.name).split(/[^a-z0-9]+/).map(placeKey));
+  const cityKey = lead.city ? placeKey(lead.city) : "";
+  const marks = toks.filter((w) => !types.has(w) && !isTypeCompound(w, types) && !isPlaceWord(w) && w !== cityKey && !COUNTRY_SLUG_WORDS.has(w));
+  return marks.length > 0 && !marks.some((w) => own.has(w));
+}
+const COUNTRY_SLUG_WORDS = new Set(["croatia", "hrvatska", "hungary", "magyarorszag", "austria", "slovenia", "italy", "germany", "split", "dalmatia"]);
+
+/**
+ * An affiliate guide page (tripingguide, „View on Booking.com”): three or more links to a booking site — a third party's
+ * card of the lodging, never its own site (QA-1 2026-12-06).
+ */
+export function affiliateGuidePage(html: string): boolean {
+  return (html.match(/href=["'][^"']*(booking\.com|agoda\.com|expedia\.|hotels\.com)[^"']*["']/gi) ?? []).length >= 3;
 }
 
 /** The lodging's whole name (before a „ - ” suffix), folded, as one phrase on the page. */
@@ -1793,7 +1887,9 @@ async function findEvidence(
     } catch {
       base = null;
     }
-    const home = base ? await fetchPage(base.href) : null;
+    const homeRaw = base ? await fetchPage(base.href) : null;
+    // an affiliate guide's card (affiliateGuidePage) is a third party's page, judged as a portal below — never the own site
+    const home = homeRaw && affiliateGuidePage(homeRaw) ? null : homeRaw;
     ownLoaded = !!home;
     // CONTRA_RULE 5: the lead's own website on the address's domain, which refuses us (403 to the prod IP) — not a
     // page that names another town — vouches (the domain names the lodging: namedDom), but only
@@ -1925,6 +2021,8 @@ async function findEvidence(
       opts.onAddressConflict?.(url);
       return false;
     }
+    // another house's card: its slug names another lodging, or its phone by the address is not the lead's
+    if (foreignSlug(url, lead) || phoneContradicts(text, e, lead.phone)) return false;
     return townPageTies(text, lead);
   };
   // The lodging's OWN pages (its website, the address's own domain, a domain named after it — apartmanmarinerosibenik.com):
@@ -1956,7 +2054,7 @@ async function findEvidence(
     const bare = lead.name.split(/\s+[-–—|]\s+/)[0] || lead.name;
     if (namesTheLodging(text, bare, lead.city, true) && (ownish(c.sourceUrl) ? namesTheTown(text, lead.city) : townNearAddress(text, lead, e)) && ties(text, c.sourceUrl)) {
       const ownKey2 = own ? siteOf(hostOf(own)) : "";
-      return { email: e, kind: ownKey2 && siteOf(hostOf(c.sourceUrl)) === ownKey2 ? "own_site" : "portal", url: c.sourceUrl, at };
+      return { email: e, kind: ownKey2 && siteOf(hostOf(c.sourceUrl)) === ownKey2 && !affiliateGuidePage(page) ? "own_site" : "portal", url: c.sourceUrl, at };
     }
   }
   for (const p of lead.portalProfiles ?? []) {
