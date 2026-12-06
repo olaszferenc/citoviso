@@ -2035,7 +2035,7 @@ export function evidenceLeadFromRaw(name: string, lat: number | null, lng: numbe
  * The page reader. `onBlocked`: told of a URL that refused us or did not answer (401 / 403 / 429 / 451 / 5xx, a network
  * error, a timeout) — not a page that said something (CONTRA_RULE 5: the prod IP is refused by many Hungarian hosts).
  */
-export function httpFetcher(timeoutMs = 12_000, onBlocked?: (url: string) => void): Fetcher {
+export function httpFetcher(timeoutMs = 12_000, onBlocked?: (url: string) => void, fallback?: Fetcher): Fetcher {
   return async (url) => {
     try {
       const r = await fetch(url, {
@@ -2044,6 +2044,12 @@ export function httpFetcher(timeoutMs = 12_000, onBlocked?: (url: string) => voi
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (!r.ok) {
+        // A 403 / 429 to the prod IP: the page is asked once more through the relay (fetchRelay.ts — the dev machine
+        // reads it, GET only); its text is judged here unchanged. Only when that gives nothing is the page refused.
+        if ((r.status === 403 || r.status === 429) && fallback) {
+          const t = await fallback(url).catch(() => null);
+          if (t !== null) return t;
+        }
         if ([401, 403, 429, 451].includes(r.status) || r.status >= 500) onBlocked?.(url);
         return null;
       }

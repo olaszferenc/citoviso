@@ -77,6 +77,22 @@ import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
 {
+  // the 403 / 429 relay: asked only after a refusal, its text judged unchanged; a relay giving nothing = refused
+  const m = await import("../src/scraper/contactEvidence.js");
+  const http = await import("node:http");
+  const srv = http.createServer((q, res) => { res.statusCode = q.url === "/ok" ? 200 : 403; res.setHeader("content-type", "text/html"); res.end("direct"); });
+  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r()));
+  const port = (srv.address() as { port: number }).port;
+  const asked: string[] = []; const blocked: string[] = [];
+  const f = m.httpFetcher(3000, (u) => blocked.push(u), async (u) => { asked.push(u); return u.endsWith("/a") ? "via relay" : null; });
+  const ok = await f(`http://127.0.0.1:${port}/ok`); const a = await f(`http://127.0.0.1:${port}/a`); const b = await f(`http://127.0.0.1:${port}/b`);
+  srv.close();
+  if (ok !== "direct" || a !== "via relay" || b !== null || asked.length !== 2 || blocked.length !== 1) fails.push(`a 403-relay bekötése hibás: ${JSON.stringify({ ok, a, b, asked: asked.length, blocked: blocked.length })}`);
+  const rs = readFileSync(new URL("./contact-evidence-run.mts", import.meta.url), "utf8");
+  if (!/httpFetcher\(12_000, \(u\) => blocked\.add\(u\), relay \?\? undefined\)/.test(rs)) fails.push("a futtató nem köti be a relayt");
+  if (!/Pass 3 — UPSTREAM/.test(rs) || !/not exists \(select 1 from outreach_dispatch d where d\.lead_id = l\.id\)/.test(rs)) fails.push("a futtató nem nézi a tervre jogosult, még nem nézett leadeket");
+}
+{
   // QA-2 12-05: „Pannonia Vintage Apartment” (Pannonia u. 44) — a pension fund's site on a guessed domain is not its own
   const m = await import("../src/scraper/contactEvidence.js");
   const fund = "<h1>Pannónia Nyugdíjpénztár</h1> Budapest · Ügyfélszolgálat · kuldott@pannonianyp.hu · 1134 Budapest, Váci út 23";

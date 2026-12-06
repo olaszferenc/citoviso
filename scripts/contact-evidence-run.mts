@@ -23,6 +23,7 @@
 //
 // Usage: npx tsx scripts/contact-evidence-run.mts [--dry] [--backfill] [--limit N]
 import { agencyLead } from "../src/scraper/contactEvidence.js";
+import { relayFetcher } from "../src/scraper/fetchRelay.js";
 import { sql } from "kysely";
 import { db } from "../src/db/client.js";
 import { CHAIN_WAIT_NOTES } from "../src/outreach/mockQaReview.js";
@@ -72,6 +73,10 @@ const SEARCHES = Number(process.env.CONTACT_EVIDENCE_SEARCHES ?? 8);
  * a new address, or a rule change (staleNamed), brings the lead back.
  */
 const HANDBACK_AFTER = Number(process.env.CONTACT_EVIDENCE_HANDBACK_AFTER ?? 2);
+/** Pass 3 (upstream): the run ends its looks this long after its start (the unit's TimeoutStartSec is 900 s). */
+const RUN_SECS = Number(process.env.CONTACT_EVIDENCE_RUN_SECS ?? 780);
+/** Pass 3: at most this many upstream leads a run. */
+const UPSTREAM_LIMIT = Number(process.env.CONTACT_EVIDENCE_UPSTREAM_LIMIT ?? 600);
 /** Pass 1's time budget: the unit's TimeoutStartSec is 900 s, pass 2 needs the rest. */
 const BACKFILL_SECS = Number(process.env.CONTACT_EVIDENCE_BACKFILL_SECS ?? 600);
 
@@ -229,6 +234,9 @@ function handbackReason(lead: ReturnType<typeof evidenceLeadFromRaw>, searched: 
 }
 
 async function main(): Promise<void> {
+  const runStart = Date.now();
+  // The 403 / 429 relay (fetchRelay.ts): null without its env — the page is then refused as before.
+  const relay = relayFetcher();
   const searchOn = SEARCHES > 0 && webSearchAvailable();
   // A public-body domain's address (publicDomainOf) whose stored evidence was judged before that rule (no
   // contraRule), or a template address's (placeholderMailbox — never evidence): judged again in pass 1 — kept only on its own site, portal page or Maps card, else taken back.
@@ -432,7 +440,7 @@ async function main(): Promise<void> {
         : null;
     // Per lead: which URLs refused us (CONTRA_RULE 5) — a refused page decides nothing.
     const blocked = new Set<string>();
-    const fetchPage = httpFetcher(12_000, (u) => blocked.add(u));
+    const fetchPage = httpFetcher(12_000, (u) => blocked.add(u), relay ?? undefined);
     const conflicts: string[] = [];
     let elsewhere: { url: string; town: string } | null = null;
     let ownOther: { url: string; email: string } | null = null;
@@ -572,6 +580,42 @@ async function main(): Promise<void> {
   searchesLeft = searchOn ? SEARCHES : 0;
   for (const r of due) await one(r);
   console.log(`[contact-evidence] ismétlés: ${due.length} lead, ${found - found1} igazolt${dry ? " (dry: írás nélkül)" : ""}`);
+  // Pass 3 — UPSTREAM (coordinator 12-06, kontakt-kereső HU blind sample: 46 of 60 new leads would be proven now, never
+  // looked at — the runner saw only the approved rows): every lead with a path to a plan (the chain's own entry rule:
+  // enqueueReadyWithoutRow) whose current address was never looked at, those nearest the page first (an approved plan,
+  // then a generated one, then none; no_site before outdated). No web search; within what is left of the run's time.
+  const upstream = backfill
+    ? []
+    : (
+        await sql<Row>`
+          select l.id, l.name, l.lat, l.lng, l.raw
+            from lead l
+           where l.qualification in ('no_site', 'outdated')
+             and l.lifecycle_status <> 'disqualified'
+             and l.contact_block_at is null
+             and coalesce(btrim(l.raw->>'email'), '') <> ''
+             and (l.qualification <> 'no_site' or coalesce(l.raw->'ownSiteCheck'->>'verdict', '') = 'NINCS')
+             and not exists (select 1 from outreach_dispatch d where d.lead_id = l.id)
+             and coalesce(l.raw->'contactEvidence'->>'email', '') <> lower(btrim(l.raw->>'email'))
+             and coalesce(l.raw->'contactEvidenceTried'->>'email', '') <> lower(btrim(l.raw->>'email'))
+           order by (select max(case a.status when 'approved' then 2 when 'generated' then 1 else 0 end) from mock_artifact a where a.lead_id = l.id) desc nulls last,
+                    (l.qualification = 'no_site') desc, l.id
+           limit ${UPSTREAM_LIMIT}`.execute(db)
+      ).rows.filter((r) => !isTestLeadName(r.name));
+  searchesLeft = 0;
+  const found2 = found;
+  const until3 = runStart + RUN_SECS * 1000;
+  let next3 = 0;
+  let done3 = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(8, upstream.length) }, async () => {
+      while (next3 < upstream.length && Date.now() < until3) {
+        await one(upstream[next3++]!);
+        done3++;
+      }
+    }),
+  );
+  console.log(`[contact-evidence] tervre jogosult, még nem nézett lead: ${done3}/${upstream.length}, ${found - found2} igazolt${done3 < upstream.length ? " (időkeret, a következő kör folytatja)" : ""}`);
   console.log(`[contact-evidence] visszaküldve az utánpótlásnak (handback): ${handedBack}`);
   // The owner-approved rows: held while the address is unproven, back in the queue once it is (contactHold.ts).
   const rows = (
