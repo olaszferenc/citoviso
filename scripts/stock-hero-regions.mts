@@ -17,11 +17,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { classifyPhotoBuffer, clipImageEmbedding, photoKindAvailable } from "../src/media/photoKind.js";
 import PHOTO_KIND_LABELS from "../src/media/photoKindLabels.json" with { type: "json" };
+import FLAW_LABELS from "../src/media/libraryFlawLabels.json" with { type: "json" };
 import { scoreTownEmbedding, townJudgeInput } from "../src/media/townPick.js";
 import TOWN_LABELS from "../src/media/townPickLabels.json" with { type: "json" };
 import { barrenHeroWhy } from "../src/media/heroRegions.js";
 import { hazyHeroWhy } from "../src/media/ownHeroFit.js";
-import { appealOfBuffer } from "../src/media/heroAppeal.js";
+import { appealOfBuffer, appealOfEmbedding } from "../src/media/heroAppeal.js";
 import sharp from "sharp";
 
 const ROOT = path.resolve(process.cwd(), "public/assets/stock");
@@ -117,6 +118,49 @@ const DETAIL_LABELS = new Set(((PHOTO_KIND_LABELS as unknown as { labels: { kind
 export async function closeUpWhy(buf: Buffer): Promise<string | null> {
   const v = await classifyPhotoBuffer(buf).catch(() => null);
   return v && DETAIL_LABELS.has(v.label) ? `közeli részlet, nem tájkép: ${v.label}` : null;
+}
+
+/**
+ * NOT A FLAWED SCENE (12-06, the attribution harvest): a library landscape must plainly be a good view of the area. The CLIP
+ * judge against the library-flaw labels (libraryFlawLabels.json): seven flaw kinds — scruffy vegetation, people at an event,
+ * shops and signboards, industrial sheds, power poles, a muddy track, bare winter trees — against fifteen good-landscape
+ * scenes (lush forest, vineyard, sea coast, village among fields from the air …). A picture whose flaw mass reaches the bar
+ * never enters the library; the reason names the heaviest flaw.
+ * Measured 12-06: the 78 opening library landscapes — all ≤ 0.27; the first blind harvest round on the plains (Szatmár,
+ * Nyírség, Körös–Maros, 11 machine survivors): seven of the eight the eye calls poor or bad ≥ 0.41 (a goulash festival 1.00,
+ * beer kiosks 0.96, a fish pond under a grey sky 0.68, a road with a pylon 0.67, livestock sheds 0.65, a muddy track 0.47,
+ * a bare forest 0.41); a scruffy vineyard (fixture) and a rust-coloured floodplain (fixture) refused.
+ * Haze and overcast labels were measured and NOT used: they ranked a Rovinj sunset (0.79) and sunny Croatian mountains
+ * above the hazy coast that the eye refused.
+ */
+export const LIBRARY_FLAW_MAX = 0.35;
+const FLAWS = (FLAW_LABELS as unknown as { labels: { kind: string; label: string; embed: number[] }[] }).labels;
+const FLAW_KIND_HU: Record<string, string> = {
+  shabby: "elhanyagolt, kopott növényzet",
+  people: "emberek, rendezvény",
+  commercial: "üzletsor, cégtáblák",
+  industrial: "ipari telep, istálló",
+  utility: "villanyoszlop, vezeték",
+  track: "sáros dűlőút",
+  bare: "kopár, lombtalan fák",
+};
+/** The flaw mass of an image (0–1, 1 − the good-landscape mass) and its heaviest flaw kind, or null without the model. */
+export async function libraryFlaw(buf: Buffer): Promise<{ mass: number; kind: string } | null> {
+  const emb = await clipImageEmbedding(buf).catch(() => null);
+  if (!emb) return null;
+  const n = Math.hypot(...emb) || 1;
+  const sim = FLAWS.map((l) => (100 * l.embed.reduce((a, x, i) => a + x * (emb[i] ?? 0), 0)) / n);
+  const mx = Math.max(...sim);
+  const ex = sim.map((v) => Math.exp(v - mx));
+  const sum = ex.reduce((a, b) => a + b, 0);
+  const byKind = new Map<string, number>();
+  FLAWS.forEach((l, i) => byKind.set(l.kind, (byKind.get(l.kind) ?? 0) + ex[i]! / sum));
+  const flaws = [...byKind].filter(([k]) => k !== "ok").sort((x, y) => y[1] - x[1]);
+  return { mass: 1 - (byKind.get("ok") ?? 0), kind: flaws[0]?.[0] ?? "" };
+}
+export async function libraryFlawWhy(buf: Buffer): Promise<string | null> {
+  const f = await libraryFlaw(buf);
+  return f && f.mass >= LIBRARY_FLAW_MAX ? `hibás látvány: ${FLAW_KIND_HU[f.kind] ?? f.kind} (hibatömeg ${f.mass.toFixed(2)} ≥ ${LIBRARY_FLAW_MAX})` : null;
 }
 
 /**
@@ -243,6 +287,43 @@ export async function markBarrenLandscapes(entries: Entry[], log: (s: string) =>
     out.push(next);
   }
   return { entries: out, changed, barren };
+}
+
+/**
+ * ONE OPENER PER VIEW (12-06, coordinator: „csak a jobbik nyit”): two library landscapes showing the same view — the same
+ * village from the same hill, the same forest bridge, the same frozen river bend — would open neighbouring pages with one
+ * picture twice. When two opening landscapes' CLIP embeddings reach this cosine, only the one with the higher appeal keeps
+ * opening; the other is marked (heroBarren) and stays in the gallery pool.
+ * Measured 12-06: the four closest pairs of the library (0.959, 0.944, 0.941, 0.932) are all the same view; the next pairs
+ * (≤ 0.928) are different places. The Mecsek harvest's seven frames of one winter panorama: 0.83–0.98.
+ */
+export const LIBRARY_SAME_VIEW_MIN = 0.93;
+export async function markDuplicateViews(entries: Entry[], log: (s: string) => void = () => undefined): Promise<{ entries: Entry[]; marked: number }> {
+  const open: { i: number; v: number[]; aes: number }[] = [];
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i]!;
+    if (!e.category.startsWith("landscape-") || e.heroBarren) continue;
+    const emb = await clipImageEmbedding(readFileSync(path.join(ROOT, e.file))).catch(() => null);
+    if (!emb) continue;
+    const n = Math.hypot(...emb) || 1;
+    open.push({ i, v: Array.from(emb, (x) => x / n), aes: appealOfEmbedding(emb).aes });
+  }
+  open.sort((a, b) => b.aes - a.aes);
+  const kept: typeof open = [];
+  const out = [...entries];
+  let marked = 0;
+  for (const o of open) {
+    const twin = kept.find((k) => k.v.reduce((s, x, j) => s + x * o.v[j]!, 0) >= LIBRARY_SAME_VIEW_MIN);
+    if (!twin) {
+      kept.push(o);
+      continue;
+    }
+    const why = `ugyanaz a látvány, mint ${entries[twin.i]!.file} (az nyit)`;
+    out[o.i] = { ...entries[o.i]!, heroBarren: why };
+    marked++;
+    log(`≡ ${entries[o.i]!.file} — ${why}`); // i18n-exempt: operator log
+  }
+  return { entries: out, marked };
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);

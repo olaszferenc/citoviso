@@ -28,7 +28,7 @@ import { LANDSCAPE_UNITS, landscapeUnitAt } from "../src/engine/landscapeUnit.js
 import { BAD_FILE_NAME, FREE_LICENSE } from "../src/media/townPick.js";
 import { barrenHeroWhy } from "../src/media/heroRegions.js";
 import { photoKindAvailable } from "../src/media/photoKind.js";
-import { closeUpWhy, dullLandscapeWhy, historicWorkWhy, nearestSettlement, notLandscapeWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
+import { closeUpWhy, dullLandscapeWhy, libraryFlawWhy, historicWorkWhy, nearestSettlement, notLandscapeWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
 
 const UA = "CitovisoStockBuilder/1.0 (https://citoviso.com; landscape library harvest)";
 // THE MACHINE-WIDE WIKIMEDIA GATE (12-05, coordinator: the harvesters together drew 429s): one request per gap across every
@@ -107,7 +107,11 @@ async function getJson(url: string): Promise<unknown> {
 // ① geosearch
 const found = new Map<string, { lat: number; lon: number }>();
 for (const s of spots) {
-  const j = (await getJson(`${API}?action=query&format=json&list=geosearch&gsnamespace=6&gslimit=500&gsradius=${radius}&gscoord=${s.lat}|${s.lon}`)) as {
+  // a spot the API never answers is skipped, not the whole unit (12-06)
+  const j = (await getJson(`${API}?action=query&format=json&list=geosearch&gsnamespace=6&gslimit=500&gsradius=${radius}&gscoord=${s.lat}|${s.lon}`).catch((e: Error) => {
+    console.error(`kihagyva: ${e.message.slice(0, 160)}`); // i18n-exempt: operator log
+    return {};
+  })) as {
     query?: { geosearch?: { title: string; lat: number; lon: number }[] };
   };
   for (const g of j.query?.geosearch ?? []) if (!found.has(g.title)) found.set(g.title, { lat: g.lat, lon: g.lon });
@@ -130,13 +134,22 @@ interface Cand {
   sheet?: number;
 }
 const cands: Cand[] = [];
-// ② metadata in batches of 50
+// ② metadata in batches of up to 50 titles AND a bounded URL (12-06, Balaton-felvidék: 50 Cyrillic titles made a URL the
+// API never answered and the whole unit died); a batch the API still never answers is skipped, not the unit
 const titles = [...found.keys()];
-for (let i = 0; i < titles.length; i += 50) {
-  const batch = titles.slice(i, i + 50);
-  const j = (await getJson(
-    `${API}?action=query&format=json&prop=imageinfo&iiprop=url|size|extmetadata&iiurlwidth=1280&titles=${batch.map((t) => encodeURIComponent(t)).join("|")}`,
-  )) as { query?: { pages?: Record<string, { title: string; imageinfo?: { thumburl?: string; descriptionurl?: string; width: number; height: number; extmetadata?: Record<string, { value?: string }> }[] }> } };
+const META = `${API}?action=query&format=json&prop=imageinfo&iiprop=url|size|extmetadata&iiurlwidth=1280&titles=`;
+const batches: string[][] = [];
+for (const t of titles) {
+  const last = batches[batches.length - 1];
+  const len = (b: string[]) => META.length + b.map((x) => encodeURIComponent(x)).join("|").length;
+  if (last && last.length < 50 && len([...last, t]) <= 6000) last.push(t);
+  else batches.push([t]);
+}
+for (const batch of batches) {
+  const j = (await getJson(`${META}${batch.map((t) => encodeURIComponent(t)).join("|")}`).catch((e: Error) => {
+    console.error(`kihagyva (${batch.length} fájl): ${e.message.slice(0, 160)}`); // i18n-exempt: operator log
+    return {};
+  })) as { query?: { pages?: Record<string, { title: string; imageinfo?: { thumburl?: string; descriptionurl?: string; width: number; height: number; extmetadata?: Record<string, { value?: string }> }[] }> } };
   for (const p of Object.values(j.query?.pages ?? {})) {
     const ii = p.imageinfo?.[0];
     const at = found.get(p.title)!;
@@ -231,6 +244,7 @@ for (const c of open) {
   c.why =
     (await notLandscapeWhy(buf)) ??
     (await closeUpWhy(buf)) ??
+    (await libraryFlawWhy(buf)) ??
     (await dullLandscapeWhy(buf)) ??
     (await barrenHeroWhy(buf, "landscape", undefined, undefined, { foreign: true }).catch(() => null)) ??
     undefined;

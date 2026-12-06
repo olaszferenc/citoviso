@@ -1649,7 +1649,8 @@
       "lat": 46.6734,
       "lon": 20.2207,
       "region": "HU-also-tisza",
-      "town": "Szentes"
+      "town": "Szentes",
+      "heroBarren": "ugyanaz a látvány, mint landscape-plain/landscape-plain-cb16f28a351.jpg (az nyit)"
     },
     {
       "file": "landscape-plain/landscape-plain-c97694c2239.jpg",
@@ -1668,7 +1669,8 @@
       "lat": 46.6734,
       "lon": 20.2208,
       "region": "HU-also-tisza",
-      "town": "Szentes"
+      "town": "Szentes",
+      "heroBarren": "ugyanaz a látvány, mint landscape-plain/landscape-plain-cb16f28a351.jpg (az nyit)"
     },
     {
       "file": "landscape-plain/landscape-plain-cc3e4b36a81.jpg",
@@ -3132,7 +3134,8 @@
       "bytes": 202328,
       "lat": 47.2709,
       "lon": 17.9887,
-      "region": "HU-bakony"
+      "region": "HU-bakony",
+      "heroBarren": "ugyanaz a látvány, mint landscape-upland/landscape-upland-c7099259394.jpg (az nyit)"
     },
     {
       "file": "landscape-upland/landscape-upland-c1ff8c53054.jpg",
@@ -3471,7 +3474,8 @@
       "bytes": 208203,
       "lat": 46.9,
       "lon": 16.9654,
-      "region": "HU-zalai-dombsag"
+      "region": "HU-zalai-dombsag",
+      "heroBarren": "ugyanaz a látvány, mint landscape-upland/landscape-upland-c204fd8db89.jpg (az nyit)"
     },
     {
       "file": "landscape-upland/landscape-upland-c554c0373e9.jpg",

@@ -29,7 +29,7 @@ import sharp from "sharp";
 import { dHashFromBuffer } from "../src/generator/photoHash.js";
 import { libraryLicence, RETIRED_KINDS } from "../src/engine/stock.js";
 import { photoSmearWhy } from "../src/media/depthSmear.js";
-import { closeUpWhy, historicWorkWhy, markBarrenLandscapes, nearestSettlement, notLandscapeWhy, titledPlaceWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
+import { closeUpWhy, historicWorkWhy, libraryFlawWhy, markBarrenLandscapes, markDuplicateViews, nearestSettlement, notLandscapeWhy, titledPlaceWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
 
 const ROOT = path.resolve(process.cwd(), "public/assets/stock");
 const MANIFEST = path.join(ROOT, "manifest.json");
@@ -520,7 +520,7 @@ for (const category of categories) {
     const slug = createHash("sha1").update(title).digest("hex").slice(0, 10);
     const file = `${category}/${category}-c${slug}.jpg`;
     // only a landscape enters the library (12-04, stock-hero-regions.notLandscapeWhy)
-    const notLandscape = category.startsWith("landscape-") ? ((await notLandscapeWhy(out)) ?? (await closeUpWhy(out))) : null;
+    const notLandscape = category.startsWith("landscape-") ? ((await notLandscapeWhy(out)) ?? (await closeUpWhy(out)) ?? (await libraryFlawWhy(out))) : null;
     if (notLandscape) {
       console.log(`✗ ${title} nem kerül a tárba — ${notLandscape}`); // i18n-exempt: operator log
       continue;
@@ -587,6 +587,9 @@ for (let i = 0; i < entries.length; i++) {
   entries[i] = (town ? { ...rest, town } : { ...rest, heroBarren: rest.heroBarren ?? `felismerhető helyszín (településkép ${mass.toFixed(2)}), a település ismeretlen` }) as StockManifestEntry;
   console.log(`⌂ ${e.file} → ${town ?? "ismeretlen település"} (településkép ${mass.toFixed(2)})`); // i18n-exempt: operator log
 }
+
+// one opener per view (12-06, stock-hero-regions.markDuplicateViews): the lower-appeal twin of a same-view pair is marked
+entries.splice(0, entries.length, ...((await markDuplicateViews(entries as never, (s) => console.log(s))).entries as unknown as typeof entries));
 
 writeFileSync(
   MANIFEST,

@@ -5,6 +5,8 @@
 //   npx tsx scripts/stock-attribution-check.mts
 import { readFileSync } from "node:fs";
 import { libraryLicence, stockAttributionOf, stockLibrary, stockLibraryAll } from "../src/engine/stock.js";
+import { LIBRARY_FLAW_MAX, libraryFlaw, markDuplicateViews } from "./stock-hero-regions.mjs";
+import { photoKindAvailable } from "../src/media/photoKind.js";
 
 let failed = 0;
 function check(label: string, ok: boolean): void {
@@ -49,6 +51,21 @@ check(
   "a build: a licenc-kapu a libraryLicence, a szerzői soros kép jelölve, a gyűjtő listája ugyanazon a kapukon megy át",
   /const kind = libraryLicence\(licence\)/.test(build) && /attributionRequired: true/.test(build) && /COMMONS_ALL\[category\]/.test(build) && /scripts\/stock-harvest\.json/.test(build),
 );
+
+// THE FLAWED-SCENE RULE (12-06): the scruffy fixtures are refused, no opening library landscape is (needs the CLIP model)
+if (photoKindAvailable()) {
+  const fx = await Promise.all(["shabby-vineyard.jpg", "shabby-floodplain.jpg"].map(async (f) => (await libraryFlaw(readFileSync(`scripts/fixtures/library-flaw/${f}`)))?.mass ?? null));
+  const opening = all.filter((e) => e.category.startsWith("landscape-") && !e.heroBarren);
+  const masses = await Promise.all(opening.map(async (e) => (await libraryFlaw(readFileSync(`public/assets/stock/${e.file}`)))?.mass ?? 0));
+  const over = opening.filter((_, i) => masses[i]! >= LIBRARY_FLAW_MAX).map((e) => e.file);
+  check(
+    `hibás-látvány kapu: a két kopott minta (${fx.map((m) => m?.toFixed(2)).join(", ")}) ≥ ${LIBRARY_FLAW_MAX}, a ${opening.length} nyitó tájkép egyike sem${over.length ? ` — átlépi: ${over.join(", ")}` : ""}`,
+    fx.every((m) => m != null && m >= LIBRARY_FLAW_MAX) && over.length === 0,
+  );
+  // one opener per view (12-06): the built library has no two opening landscapes of the same view
+  const dup = await markDuplicateViews(all as never);
+  check(`egy látvány, egy nyitókép: a tárban nincs két azonos látványú nyitó tájkép${dup.marked ? ` — ${dup.marked} iker` : ""}`, dup.marked === 0);
+} else console.log("·  hibás-látvány kapu: nincs CLIP-modell, kihagyva"); // i18n-exempt: operator log
 
 if (failed) {
   console.error(`\n❌ stock-attribution-check: ${failed} ellenőrzés elbukott`); // i18n-exempt: operator log

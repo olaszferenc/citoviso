@@ -425,8 +425,8 @@ fi
 # Szerzői soros régiótár-képek (12-05, tulaj „Ok nézzük rá tesztet”): CC BY / BY-SA tájkép csak kapcsolóval
 # (CIT_STOCK_ATTRIBUTION), a terv alján szerzői sorral; NC / ND soha. ⚠️ ÖN-TRIGGER: a minta az őr saját fájlját is tartalmazza.
 if [ -f scripts/stock-attribution-check.mts ] && \
-   changed_files | grep -qE '^src/engine/(render|stock)\.ts$|^public/assets/stock/manifest\.json$|^scripts/stock-(attribution-check|build|harvest-unit)\.mts$|^scripts/stock-harvest\.json$'; then
-  echo "[pre-commit] stock-attribution-check (szerzői soros régiótár-kép: kapcsoló, licenc-kapu, szerzői sor)…"
+   changed_files | grep -qE '^src/engine/(render|stock)\.ts$|^public/assets/stock/manifest\.json$|^scripts/stock-(attribution-check|build|harvest-unit)\.mts$|^scripts/stock-harvest\.json$|^scripts/stock-hero-regions\.mts$|^src/media/libraryFlawLabels\.json$|^scripts/fixtures/library-flaw/'; then
+  echo "[pre-commit] stock-attribution-check (szerzői soros régiótár-kép: kapcsoló, licenc-kapu, szerzői sor, hibás-látvány kapu)…"
   npx tsx scripts/stock-attribution-check.mts >"$GATE_LOG" || gate_failed
 fi
 # M3 · H-2 (Elek 2026-10-01; terv: design-refs/console/mock-cards-fact-list): a „Tényhűség: megjelölve” jelvény nem mondta meg, MIT jelölt meg.
