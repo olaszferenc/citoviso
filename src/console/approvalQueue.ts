@@ -252,7 +252,8 @@ export async function listPendingApprovals(opts: { readonly qa?: "gate" | "ignor
     if (!(await planChainPassed(alt))) return null;
     // ADR-0573 (owner 12-05: „Csak azok jöhetnek hozzám, amelyeket így már megmértünk”): behind the switch, only a lead
     // the quality colleague judged on THESE two files comes to the owner — the verdict itself is never shown (blind).
-    if (qaGateApplies(qaSince, new Date(r.queued_at)) && !(await freshQaVerdict(r.lead_id, r.main_id, alt!.id))) return null;
+    // ADR-0573: the owner's own "[TESZT]" end-to-end run is no benchmark item — it never waits for a verdict.
+    if (!isTestLeadName(r.name) && qaGateApplies(qaSince, new Date(r.queued_at)) && !(await freshQaVerdict(r.lead_id, r.main_id, alt!.id))) return null;
     return alt!.id;
   };
   const alts: (string | null)[] = new Array(rows.rows.length).fill(null);

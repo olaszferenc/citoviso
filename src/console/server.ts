@@ -2304,6 +2304,10 @@ async function handle(
   if (path === "/qa-itelet" && method === "POST") {
     const op = await currentOperator(req);
     if (!op) return send(res, 401, JSON.stringify({ ok: false, error: "login" }), "application/json");
+    // the form reader takes urlencoded only — a multipart body (curl -F) would read as an empty form, „verdict” missing
+    if (/^multipart\//i.test(req.headers["content-type"] ?? "")) {
+      return send(res, 415, JSON.stringify({ ok: false, error: "urlencoded", hint: "application/x-www-form-urlencoded (curl --data-urlencode)" }), "application/json");
+    }
     const form = await readBody(req);
     const { checkQaVerdict, qaVerdictFromForm, recordQaVerdict } = await import("../outreach/qaVerdict.js");
     const { qaJudged } = await import("./qaQueue.js");

@@ -7,6 +7,7 @@
 import { sql } from "kysely";
 import { db } from "../db/client.js";
 import { mockFileMtime } from "../outreach/mockQaReview.js";
+import { isTestLeadName } from "../outreach/ownerTestPhone.js";
 import { listPendingApprovals, type PendingApproval } from "./approvalQueue.js";
 
 /** How long a handed-out lead stays with its judge (a shots run is ~40 s; a batch of 10 fits easily). */
@@ -89,13 +90,16 @@ export interface QaQueue {
 export async function qaQueueFor(by: string, limit: number): Promise<QaQueue> {
   const now = Date.now();
   for (const [id, c] of claims) if (c.until < now) claims.delete(id);
-  const all = (await chainPassed()).filter((i) => i.altId && !judged.has(i.leadId));
+  // the owner's own "[TESZT]" leads are no benchmark items: a verdict on them would skew the blind measurement
+  const all = (await chainPassed()).filter((i) => i.altId && !judged.has(i.leadId) && !isTestLeadName(i.name));
   const done = await freshlyJudged(all);
   const open = all.filter((i) => !done.has(i.leadId));
   const mine = open.filter((i) => claims.get(i.leadId)?.by === by);
   const free = open.filter((i) => !claims.has(i.leadId));
   const pick = [...mine, ...free].slice(0, Math.max(1, Math.min(50, limit)));
-  for (const i of pick) claims.set(i.leadId, { by, until: now + QA_CLAIM_MS });
+  // a claim runs from its FIRST hand-out: asking again does not extend it, so a lead a judge took but did not judge goes
+  // back to the others after QA_CLAIM_MS (a large n would otherwise hold it as long as the judge keeps polling)
+  for (const i of pick) if (claims.get(i.leadId)?.by !== by) claims.set(i.leadId, { by, until: now + QA_CLAIM_MS });
   const paths = new Map(
     pick.length
       ? (

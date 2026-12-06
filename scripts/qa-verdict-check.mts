@@ -37,6 +37,19 @@ check("kapcsoló KI: semmit nem kér", !qaGateApplies(null, new Date()));
 check("kapcsoló BE: a vágás előtti sor a régi úton", !qaGateApplies(since, new Date("2026-12-05T11:59:59Z")));
 check("kapcsoló BE: a vágás utáni sor ítéletet kér", qaGateApplies(since, new Date("2026-12-05T12:00:00Z")));
 
+// the owner's "[TESZT]" leads stay out of the benchmark (queue) and never wait for a verdict (owner's page); claims do
+// not extend on re-asking; a multipart POST gets a clear 415 (source checks — the dev DB has no waiting lead to run on)
+const { readFileSync } = await import("node:fs");
+const { isTestLeadName } = await import("../src/outreach/ownerTestPhone.js");
+const qSrc = readFileSync("src/console/qaQueue.ts", "utf8");
+const aSrc = readFileSync("src/console/approvalQueue.ts", "utf8");
+const routeSrc = readFileSync("src/console/server.ts", "utf8");
+check("[TESZT] lead felismerve", isTestLeadName("[TESZT] Tenger-szem Panzió") && !isTestLeadName("Tenger-szem Panzió"));
+check("[TESZT] lead nincs a QA-sorban", /!isTestLeadName\(i\.name\)/.test(qSrc));
+check("[TESZT] lead a tulaj lapján nem vár ítéletre", /!isTestLeadName\(r\.name\) && qaGateApplies/.test(aSrc));
+check("a foglalás újrakérésre nem hosszabbodik", /claims\.get\(i\.leadId\)\?\.by !== by\) claims\.set/.test(qSrc));
+check("multipart POST: 415 urlencoded", /error: "urlencoded"/.test(routeSrc));
+
 // ── DB (dev) ──
 const { qaQueueFor, qaJudged } = await import("../src/console/qaQueue.js");
 const q1 = await qaQueueFor("qa-check-1", 3);
