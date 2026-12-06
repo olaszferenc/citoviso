@@ -304,14 +304,12 @@ export async function renderDueOwnerPlans(budgetMs: number, refresh: typeof refr
   return { rendered, failed };
 }
 
-/** The lead's link: its preview host on the platform, else the sent prospect's /p/ link. */
+/** The lead's link: the sent prospect's code on its preview host (ADR-XXXX), else its /p/ link. */
 export async function leadPlanLink(leadId: string): Promise<string | null> {
   const { previewLink } = await import("../outreach/previewLabel.js");
   const lead = await db.selectFrom("lead").select(["name", "preview_label"]).where("id", "=", leadId).executeTakeFirst();
   if (!lead) return null;
   const base = (config.publicBaseUrl || "").replace(/\/+$/, "");
-  const host = previewLink(lead.preview_label, base);
-  if (host) return host;
   const p = await db
     .selectFrom("prospect")
     .select("token")
@@ -319,7 +317,8 @@ export async function leadPlanLink(leadId: string): Promise<string | null> {
     .orderBy(sql`sent_at is not null`, "desc")
     .orderBy("created_at", "desc")
     .executeTakeFirst();
-  return p && base ? `${base}/p/${p.token}` : null;
+  if (!p || !base) return null;
+  return previewLink(lead.preview_label, p.token, base) ?? `${base}/p/${p.token}`;
 }
 
 /** What the console and Poe's ticket show for a lead (null = the lead gave us nothing of its own). */

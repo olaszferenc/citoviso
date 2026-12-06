@@ -122,7 +122,7 @@ const sampleInput = (over: Partial<TrialCampaignLetterInput> = {}): TrialCampaig
   sender: senderParts(),
   identity: advertiserIdentity(lang),
   links: {
-    cta: "https://roze-fogado.citoviso.com",
+    cta: "https://roze-fogado.citoviso.com/Xk3mintatokenmintatoken0",
     unsub: "https://citoviso.com/p/roze-fogado/Xk3mintatokenmintatoken0/unsubscribe",
     privacy: "https://citoviso.com/privacy",
   },
@@ -179,8 +179,8 @@ if (SELF_TEST) {
   check("① nyitány: „Szeptember 24-én küldtünk Önnek egy honlap-tervet.”, majd „Azóta három dolog változott…”",
     letter.body.includes("Szeptember 24-én küldtünk Önnek egy honlap-tervet.\n\nAzóta három dolog változott, ami Önnek is számíthat.\n"));
   // A2: ONE button (the trial form), the change list ABOVE the plan image.
-  const tryHref = "https://roze-fogado.citoviso.com?forras=proba&proba=nyit";
-  const planHref = "https://roze-fogado.citoviso.com?forras=proba";
+  const tryHref = "https://roze-fogado.citoviso.com/Xk3mintatokenmintatoken0?forras=proba&proba=nyit";
+  const planHref = "https://roze-fogado.citoviso.com/Xk3mintatokenmintatoken0?forras=proba";
   check("① egy gomb a szövegben: „Kipróbálom 14 napig ingyen: …&proba=nyit”, a pontok UTÁN",
     letter.body.includes(`Kipróbálom 14 napig ingyen: ${tryHref}\n`) && letter.body.indexOf(CHANGES[2]!) < letter.body.indexOf("Kipróbálom 14 napig"));
   const withHero = buildTrialCampaignEmail(letter, "minta@example.invalid", { lang, heroShotPath: "assets/design-refs/console/ujrakereses-level/hero.png" }).html as string;
@@ -205,7 +205,7 @@ if (SELF_TEST) {
 }
 
 console.log("② az SMS");
-const link = "https://roze-fogado.citoviso.com";
+const link = "https://roze-fogado.citoviso.com/Xk3mintatokenmintatoken0";
 const sms = buildTrialCampaignSmsText({ lang, leadName: "Rozé Fogadó", sentIso: "2026-09-24", days: 14, link });
 const longName =
   "Rozé Fogadó, Borospince és Kerékpáros Pihenőhely a Balaton-felvidéki Nemzeti Park szélén, Kővágóörs és Révfülöp között, a Káli-medence kapujában";
@@ -322,7 +322,9 @@ async function fixture(
 }
 
 const WEEKDAY = new Date("2026-10-07T10:00:00+02:00"); // Wednesday 10:00 Budapest
-const SATURDAY = new Date("2026-10-10T10:00:00+02:00");
+// Outside the send window: a weekday evening. (Until 2026-12-05 this was a Saturday — the HU/HR rows
+// now send on weekends too (70e153e8, hétvégi kiküldés próbája), so a Saturday is no longer "outside".)
+const OUTSIDE_WINDOW = new Date("2026-10-08T21:00:00+02:00");
 
 if (!SELF_TEST) {
   try {
@@ -440,8 +442,8 @@ if (!SELF_TEST) {
     const smsSender = async (m: SmsMessage) => { texts.push(m); return { id: `fake-sms-${texts.length}`, provider: "mock" as const }; };
     const claims = async (leadId: string) => db.selectFrom("trial_campaign").select(["status", "channel"]).where("lead_id", "=", leadId).execute();
     const target = of(mailA.leadId)!;
-    const sat = await sendTrialCampaignMail(target, { mailer, now: SATURDAY, offline: true, onlyLeads: leads });
-    check("⑤ szombaton nem megy, és nem foglal", sat.kind === "skipped" && sent.length === 0 && (await claims(mailA.leadId)).length === 0, JSON.stringify(sat));
+    const sat = await sendTrialCampaignMail(target, { mailer, now: OUTSIDE_WINDOW, offline: true, onlyLeads: leads });
+    check("⑤ ablakon kívül (hétköznap 21:00) nem megy, és nem foglal", sat.kind === "skipped" && sent.length === 0 && (await claims(mailA.leadId)).length === 0, JSON.stringify(sat));
     const failing = { send: async () => { throw new Error("szimulált SMTP-hiba"); } } as unknown as EmailSender;
     const fail = await sendTrialCampaignMail(target, { mailer: failing, now: WEEKDAY, offline: true, onlyLeads: leads });
     check("⑤ elbukott küldés → a foglalás feloldva", fail.kind === "skipped" && (await claims(mailA.leadId)).length === 0, JSON.stringify(fail));

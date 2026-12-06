@@ -239,9 +239,11 @@ try {
     check("…a régi host újra helyben szolgál, az elhagyott irányít", oldServes.status === 200 && newRedirects.status === 301 && newRedirects.location === `https://${oldHost}/`, `${oldServes.status} · ${newRedirects.status} ${newRedirects.location}`);
   }
 
-  // ⑩ Elek3 A9: the preview host opens the SENT plan, not a newer unsent variant.
+  // ⑩ ADR-XXXX (owner 2026-12-06): the preview host opens the plan its CODE names — the bare
+  // label opens nothing, a wrong code and another lead's code neither (Elek3 A9's "sent plan,
+  // not a newer variant" is now exact: the letter carries the sent prospect's own token).
   {
-    const { prospectTokenForLabel } = await import("../src/outreach/previewLabel.js");
+    const { prospectTokenForLabelCode } = await import("../src/outreach/previewLabel.js");
     const LBL = `srn-${stamp}-elonezet`;
     const c = await fixtureLead("c", { previewLabel: LBL });
     const newer = await db
@@ -249,8 +251,10 @@ try {
       .values({ lead_id: c.leadId, mock_artifact_id: c.artId, token: `slugrename${stamp}cnewxxxxxxxx`.replace(/[^A-Za-z0-9_-]/g, ""), status: "created" } as never)
       .returning("token")
       .executeTakeFirstOrThrow();
-    const got = await prospectTokenForLabel(LBL);
-    check("⑩ az előnézeti host a KIKÜLDÖTT tervet nyitja, nem az újabb, ki nem küldöttet", got === c.token, `${got} (kiküldött ${c.token}, újabb ${newer.token})`);
+    const sent = await prospectTokenForLabelCode(LBL, c.token);
+    const wrong = await prospectTokenForLabelCode(LBL, "xxxxxxxxxxxxxxxxxxxxxxxx");
+    const otherLabel = await prospectTokenForLabelCode(`${LBL}-mas`, c.token);
+    check("⑩ a kód a SAJÁT tervét nyitja, rossz kód és idegen címke semmit", sent === c.token && wrong === null && otherLabel === null, `${sent} · ${wrong} · ${otherLabel} (kiküldött ${c.token}, újabb ${newer.token})`);
   }
 
   // ⑨ 40-character cut.

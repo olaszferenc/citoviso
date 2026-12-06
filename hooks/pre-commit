@@ -821,6 +821,19 @@ if [ -f scripts/check-preview-label.mts ]; then
   echo "[pre-commit] check-preview-label (a lead saját aldomain-linkje)…"
   npx tsx scripts/check-preview-label.mts
 fi
+# ADR-XXXX (owner 2026-12-06): no send path may emit a lead link without the unguessable code —
+# the bare <label>.citoviso.com was guessable from the business name. Land-blocking content gate.
+if [ -f scripts/lead-link-code-check.mts ]; then
+  echo "[pre-commit] lead-link-code-check (minden lead-link kódos)…"
+  npx tsx scripts/lead-link-code-check.mts --self-test >"$GATE_LOG" || gate_failed
+fi
+# …and the preview host itself (live public + console, in-process): the plan opens ONLY with its
+# code; the bare host, a wrong code and an unknown label answer one identical page.
+if [ -f scripts/preview-host-code-http-check.mts ] && \
+   changed_files | grep -qE '^src/(server/public\.ts|outreach/previewLabel\.ts|console/prospectPath\.ts|console/server\.ts|server/edgeRoutes\.ts)$|^scripts/preview-host-code-http-check\.mts$'; then
+  echo "[pre-commit] preview-host-code-http-check (a terv csak kóddal nyílik)…"
+  npx tsx scripts/preview-host-code-http-check.mts >"$GATE_LOG" || gate_failed
+fi
 # A pilot-BCC (EMAIL_BCC) minden SAJÁT levelünkről másolatot küld a tulajnak — de a
 # közös adapter viszi a tenant VENDÉGEINEK szóló leveleket is (foglalás-visszaigazolás,
 # vélemény), ahol a tenant az adatkezelő. Egy elcsúszott 'audience' némán a mi

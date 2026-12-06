@@ -1,21 +1,23 @@
-// The lead's OWN preview subdomain — https://<label>.citoviso.com (ADR-0330).
+// The lead's OWN preview subdomain — https://<label>.citoviso.com/<code> (ADR-0330, ADR-XXXX).
 //
-// Why (owner, 2026-10-05): the outreach link
+// Why the subdomain (owner, 2026-10-05): the outreach link
 //   https://citoviso.com/p/vecsey-apartman/63cNoWfy448yNdmeietS2YWf
 // carries the business name already, but the 24-character mixed-case token after it
 // "might scare the lead off: what if it is a virus". The owner's ruling: the lead gets
 // its own subdomain. If the buyer keeps that address at purchase it stays; if they
 // choose another one, the reservation is released.
 //
-// What the label is NOT: a secret. Anyone typing a business name can open that lead's
-// preview — the owner accepted this for the friendlier link (the mock is built from
-// public data, noindexed, and framed as a plan). The unguessable /p/<token> link keeps
-// working for every message already sent, and every sub-route the page calls
-// (/p/<token>/view, /request, /unsubscribe …) still keys on the token.
+// ⛔ Why the CODE (owner, 2026-12-06, ADR-XXXX overrides ADR-0330 ①): the bare
+// https://<label>.citoviso.com link was guessable — anyone typing a business name opened
+// that lead's plan, while our letters say nobody else sees it. „aldomain.citoviso.com,
+// mert mögötte egy kitalálhatatlan egyedi kód." Every lead link is now
+// https://<label>.citoviso.com/<prospect token> (144 random bits). The bare host opens a
+// page ONLY when the lead owns a live site there (ordered or on trial — the tenant branch
+// of the public server); otherwise it, and a wrong code, answer the same „nem érhető el"
+// page, so nothing tells whether the label exists.
 //
 // The label lives on the LEAD, not the prospect: a lead may have several tracked links
-// (archived ones, a regenerated mock), but one address. It opens the lead's LIVE
-// prospect — the most recent not-archived one — the same rule the console uses.
+// (archived ones, a regenerated mock), but one address. The code names the prospect.
 
 import { sql } from "kysely";
 import { db } from "../db/client.js";
@@ -170,33 +172,43 @@ export async function peekPreviewLabel(leadId: string): Promise<string | null> {
 }
 
 /**
- * The absolute preview link for a label — ONLY on the real platform, where the
- * wildcard host resolves. Locally (Tailscale / localhost) there is no wildcard DNS,
- * so the caller keeps the /p/<slug>/<token> link that actually opens.
+ * Shape of a preview code in a link path: the prospect token (randomBytes(18) base64url =
+ * 24 characters, 144 bits; fixtures are shorter but never under 16). ONE copy — the link
+ * builder, the public server and the gate all use it.
  */
-export function previewLink(label: string | null | undefined, publicBaseUrl: string): string | null {
+export const PREVIEW_CODE_RE = /^[A-Za-z0-9_-]{16,64}$/;
+
+/**
+ * THE lead link — the one function every outbound message (cold mail, SMS/MMS pair,
+ * messenger caption, non-opener / behaviour / escalation / fix / trial letters, the
+ * owner-plan reply) and the console preview take their link from (ADR-XXXX).
+ *
+ * On the real platform: https://<label>.<platform>/<token>. Off-platform (dev: no wildcard
+ * DNS) or without a label: the /p/<slug>/<token> link, which has always carried the code.
+ * A missing or malformed token gives NO subdomain link (null) — never the bare, guessable host
+ * (the owner's 2026-12-06 stop); the caller's /p/ fallback then carries it, and the §C gate
+ * (LINK_NO_CODE) refuses a link whose code is not a real one.
+ */
+export function previewLink(label: string | null | undefined, token: string, publicBaseUrl: string): string | null {
+  if (!PREVIEW_CODE_RE.test(token ?? "")) return null;
   if (!label || !isPlatformHosting(publicBaseUrl)) return null;
-  return `https://${label}.${PLATFORM_DOMAIN}`;
+  return `https://${label}.${PLATFORM_DOMAIN}/${token}`;
 }
 
 /**
- * The token of the prospect a preview host opens: the plan the lead was SENT — the
- * most recently sent, live one first; archiving is not deletion, an address already
- * sent keeps opening. Only a lead with no sent prospect falls back to the newest one.
- * Elek3 A9: ordering by created_at alone opened a newer, never-sent mock variant on the
- * host the lead's letter named. null = no such label (or no prospect yet).
+ * The token a `<label>.<platform>/<code>` request opens: `code` itself when it is the token
+ * of a prospect of the lead holding `label` (archived or not — archiving is not deletion,
+ * an address already sent keeps opening). null for a wrong code, an unknown label, or a
+ * code of ANOTHER lead — the caller answers all three with the same page.
  */
-export async function prospectTokenForLabel(label: string): Promise<string | null> {
+export async function prospectTokenForLabelCode(label: string, code: string): Promise<string | null> {
+  if (!PREVIEW_CODE_RE.test(code)) return null;
   const row = await db
     .selectFrom("prospect")
     .innerJoin("lead", "lead.id", "prospect.lead_id")
     .select("prospect.token as token")
+    .where("prospect.token", "=", code)
     .where(sql<boolean>`lower(lead.preview_label) = ${label.toLowerCase()}`)
-    .orderBy(sql`prospect.sent_at IS NOT NULL`, "desc")
-    .orderBy(sql`prospect.archived_at IS NULL`, "desc")
-    .orderBy(sql`prospect.sent_at desc nulls last`)
-    .orderBy("prospect.created_at", "desc")
-    .limit(1)
     .executeTakeFirst();
   return row?.token ?? null;
 }

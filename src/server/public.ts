@@ -25,7 +25,7 @@ import { midnightIn, todayIn, yearIn } from "../text/zoneTime.js";
 import { config } from "../config.js";
 import { injectConsent, markAudience } from "./consent.js";
 import { isPlatformHosting, normalizeCustomDomain, PLATFORM_DOMAIN, tenantSiteUrl } from "../domains.js";
-import { prospectTokenForLabel } from "../outreach/previewLabel.js";
+import { PREVIEW_CODE_RE, prospectTokenForLabelCode } from "../outreach/previewLabel.js";
 import { esc, privacyPage } from "../console/views.js";
 import {
   renderSuspendedPage,
@@ -776,6 +776,24 @@ function isUnclaimedTenantHost(req: http.IncomingMessage): boolean {
 function hostLabel(req: http.IncomingMessage): string {
   const host = String(req.headers.host ?? "").split(":")[0]!.toLowerCase();
   return host.slice(0, -`.${PLATFORM_DOMAIN}`.length);
+}
+
+/** ADR-XXXX: the preview code of a `/<code>` (or `/<code>/`) path — null for any other path. */
+function previewCodeOfPath(pathname: string): string | null {
+  const seg = pathname.replace(/^\/|\/$/g, "");
+  return seg && !seg.includes("/") && PREVIEW_CODE_RE.test(seg) ? seg : null;
+}
+
+/**
+ * ADR-XXXX: THE answer of a preview host that shows no plan — the bare host, a wrong code,
+ * an unknown label. One page, byte for byte, whichever it was: a difference would tell a
+ * guesser that the label exists. Never indexed, never cached.
+ */
+async function sendPreviewUnavailable(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  const lang = await prepareRenderLang(browserCountryLang(req) || DEFAULT_LANG);
+  res.setHeader("x-robots-tag", "noindex, nofollow");
+  res.setHeader("cache-control", "no-store");
+  return send(res, 404, `<h1>${T(lang, "Ez az oldal még nem érhető el.")}</h1>`);
 }
 
 /** Request headers the console's /p/<token> page may read (language, device, own-view, consent). */
@@ -2742,6 +2760,16 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   // with "Nincs ilyen oldal." — every owner/guest mail link was dead in production
   // (measured 2026-09-24). They fall through to the platform handlers below, on
   // the host the person is already on. One list: mailLinkRoutes.ts.
+  // ADR-XXXX (owner 2026-12-06): the lead link https://<label>.citoviso.com/<code>. A code of
+  // a prospect of the lead holding the label opens that plan in place — also on a host the
+  // lead's live site already owns (ordered / on trial), so a letter sent before the order
+  // still reaches the console's /p/<token> page, which knows what an owner sees there.
+  const codeSeg = isUnclaimedTenantHost(req) ? previewCodeOfPath(pathname) : null;
+  if (codeSeg && (req.method === "GET" || req.method === "HEAD")) {
+    const token = await prospectTokenForLabelCode(hostLabel(req), codeSeg);
+    if (token) return proxyPreviewPage(req, res, token, url.search);
+    if (!tenantSite) return sendPreviewUnavailable(req, res);
+  }
   if (tenantSite && !servesOnTenantHostToo(pathname)) return serveTenantHost(req, res, tenantSite, pathname);
   // Dev-only slug path (never on the platform — see DEV_SLUG_PATH).
   //
@@ -2778,32 +2806,21 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   // An unresolved tenant subdomain must NOT fall through to the landing page.
   // A RESOLVED one that got here is a mail-link/asset pass-through (above) — it is
   // claimed, and the platform handler below is exactly what the mail pointed at.
-  // ADR-0330: a lead's OWN preview subdomain (lead.preview_label) — the outreach link.
-  // "/" is the lead's live /p/<token> page, served in place by the console (the address
-  // bar keeps the friendly host); every other path behaves as on citoviso.com, exactly
-  // as nginx routes it: the CONSOLE_EDGE_PREFIXES (edgeRoutes.ts — /p/, /configure/,
-  // /pay/, /privacy, /mock/, /site/) → console, the rest → here. So the page's own
-  // calls (/p/<token>/view, the configurator's /configure/<id>/domains|subdomain|request,
-  // /assets, /api …) keep working on this host.
-  const previewToken =
-    !tenantSite && isUnclaimedTenantHost(req) ? await prospectTokenForLabel(hostLabel(req)) : null;
-  if (previewToken && req.method === "GET" && pathname === "/") {
-    return proxyPreviewPage(req, res, previewToken, url.search);
-  }
-  // ADR-0366 (Elek 10-11 B1): in production nginx never lets a console prefix reach this
-  // process. Without nginx (dev, test harnesses) it does — and here it used to 404, so the
-  // configurator's domain picker was dead and the order fell back silently. Forward it the
-  // way nginx would; in production this branch is unreachable, so behaviour is identical.
-  if (previewToken && routesToConsole(pathname)) {
-    return proxyEdgeToConsole(req, res, `${pathname}${url.search}`);
-  }
-  if (!tenantSite && !previewToken && isUnclaimedTenantHost(req)) {
-    return send(
-      res,
-      404,
-      "<h1>Ez az oldal még nem érhető el.</h1><p>Ha a sajátját keresi, írjon nekünk: " +
-        `<a href="mailto:info@${PLATFORM_DOMAIN}">info@${PLATFORM_DOMAIN}</a>.</p>`,
-    );
+  // ADR-0330 + ADR-XXXX: a `<label>.citoviso.com` host with no live site. ⛔ The bare host
+  // opens NOTHING (owner 2026-12-06: the label is guessable from the business name, the plan
+  // is behind the code — handled above). "/", a wrong code and an unknown label all answer
+  // the same page, so nothing tells whether the label exists. Every other path behaves as
+  // on citoviso.com, for EVERY such host alike (no label lookup, so again nothing leaks):
+  // the CONSOLE_EDGE_PREFIXES (edgeRoutes.ts — /p/, /configure/, /pay/, /privacy, /mock/,
+  // /site/) → console, the rest → here — so the plan page's own calls (/p/<token>/view, the
+  // configurator's /configure/<id>/…, /assets, /api …) keep working on the friendly host.
+  if (!tenantSite && isUnclaimedTenantHost(req)) {
+    res.setHeader("x-robots-tag", "noindex, nofollow");
+    if (pathname === "/" || pathname === "") return sendPreviewUnavailable(req, res);
+    // ADR-0366 (Elek 10-11 B1): in production nginx never lets a console prefix reach this
+    // process. Without nginx (dev, test harnesses) it does — forward it the way nginx would;
+    // in production this branch is unreachable, so behaviour is identical.
+    if (routesToConsole(pathname)) return proxyEdgeToConsole(req, res, `${pathname}${url.search}`);
   }
 
   // ── Tenant auth + admin (data-plane, ADR-0023) ──

@@ -50,6 +50,24 @@ export const OWN_VIEW_PARAM = "sajat";
  */
 const PREVIEW_HOST_LINK = /(https?:\/\/(?!www\.|admin\.)[a-z0-9][a-z0-9-]*\.citoviso\.com)(?:\/\?[esmwfb](?![A-Za-z0-9_=&%-])|\/?(?![A-Za-z0-9_/?#.-]))/g;
 
+/**
+ * ADR-XXXX: the CODED preview-host link — `https://<label>.citoviso.com/<token>`. The prefix of a
+ * page-link group (alternative to `/p/(<slug>/)?`), so every own-view rule below marks both shapes.
+ */
+const PREVIEW_CODE_PREFIX = "https?://(?!www\\.|admin\\.)[a-z0-9][a-z0-9-]*\\.citoviso\\.com/";
+const PAGE_LINK = `(?:/p/(?:[a-z0-9][a-z0-9-]*/)?|${PREVIEW_CODE_PREFIX})${TOKEN}`;
+
+/**
+ * ⛔ ADR-XXXX (owner 2026-12-06): does this lead link carry the unguessable code? True for
+ * `…/p/<token>`, `…/p/<slug>/<token>` and `https://<label>.citoviso.com/<token>` (a channel
+ * letter / query / anchor may follow). False for the bare `https://<label>.citoviso.com` —
+ * guessable from the business name, so no message may carry it. The §C gates refuse such a
+ * draft, and scripts/lead-link-code-check.mts keeps every send path on it.
+ */
+export function leadLinkHasCode(link: string | null | undefined): boolean {
+  return new RegExp(`^(?:https?://[^/?#]+)?${PAGE_LINK}(?:[?#].*)?$`).test((link ?? "").trim());
+}
+
 /** `?sajat=1` appended to one tracked page link (no existing query expected). */
 export function ownViewHref(link: string): string {
   return `${link}?${OWN_VIEW_PARAM}=1`;
@@ -70,7 +88,8 @@ const ANCHORED_TAIL =
   "\\?[esmwfb]((?:&(?:amp;)?[A-Za-z0-9_=%-]+)+(?:#[A-Za-z0-9_-]+)?|#[A-Za-z0-9_-]+)(?![A-Za-z0-9_/?#&=%-])";
 
 /**
- * Mark every tracked PAGE link (/p/<token> or /p/<slug>/<token>, the bare preview host) in a
+ * Mark every tracked PAGE link (/p/<token> or /p/<slug>/<token>, the coded preview host
+ * `https://<label>.citoviso.com/<token>` (ADR-XXXX), the bare preview host of older sends) in a
  * message body. Sub-routes (/unsubscribe, /feedback, …) and links that carry any other query are
  * left alone: the lookahead refuses a following path, query or token character.
  *
@@ -87,7 +106,7 @@ export function markOwnViewLinks(body: string): string {
     // `#` / `&`, so until 2026-12-05 the owner's copy of every behaviour message carried the lead's own
     // link. The channel letter becomes the own-view marker; the anchor and the extra query stay.
     .replace(
-      new RegExp(`(/p/(?:[a-z0-9][a-z0-9-]*/)?${TOKEN})${ANCHORED_TAIL}`, "g"),
+      new RegExp(`(${PAGE_LINK})${ANCHORED_TAIL}`, "g"),
       `$1?${OWN_VIEW_PARAM}=1$2`,
     )
     .replace(
@@ -95,7 +114,7 @@ export function markOwnViewLinks(body: string): string {
       `$1/?${OWN_VIEW_PARAM}=1$2`,
     )
     .replace(
-      new RegExp(`(/p/(?:[a-z0-9][a-z0-9-]*/)?${TOKEN})${CHANNEL_TAG}(?![A-Za-z0-9_/?#-])`, "g"),
+      new RegExp(`(${PAGE_LINK})${CHANNEL_TAG}(?![A-Za-z0-9_/?#-])`, "g"),
       `$1?${OWN_VIEW_PARAM}=1`,
     )
     .replace(PREVIEW_HOST_LINK, `$1/?${OWN_VIEW_PARAM}=1`)

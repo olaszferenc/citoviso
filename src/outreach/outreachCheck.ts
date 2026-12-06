@@ -24,10 +24,18 @@ import { countryConfigSync } from "../country.js";
 import { DEFAULT_LANG } from "../i18n/lang.js";
 import { formatMinor } from "../text/money.js";
 import { NO_PACKAGE_PRICE, type OutreachDraft } from "./draft.js";
+import { leadLinkHasCode } from "../console/prospectPath.js";
 import { T } from "../i18n/mail.js";
 import { OUTREACH_LETTER_LEGAL_V1 } from "../legal.js";
 import { legalTextForLang } from "../legalPack.js";
 import { gsm7FoldableLang } from "./countryOutreach.js";
+
+/**
+ * ADR-XXXX (owner 2026-12-06): the reason a draft whose lead link has no unguessable code is
+ * refused. „nem adhatunk ki, csak domaines linket" — the bare <label>.citoviso.com was guessable.
+ */
+export const LINK_NO_CODE =
+  "LINK: a lead-link nem visz kitalálhatatlan kódot (csupasz <címke>.citoviso.com) — kódos link kell (previewLink)";
 
 /** ADR-0111: a market decision as the synchronous gate sees it. */
 export interface MarketVerdict {
@@ -789,6 +797,8 @@ export function checkOutreachSms(
   // element of the SMS gate: the link carries the privacy notice and the opt-out,
   // so a missing or unreachable link is a megkeresés with no way out.
   if (!text.includes(sms.link)) reasons.push("LINK: a követett mock-link nincs az SMS szövegében");
+  // ⛔ ADR-XXXX (owner 2026-12-06): a lead link without the unguessable code is guessable.
+  if (!leadLinkHasCode(sms.link)) reasons.push(LINK_NO_CODE);
   if (isUnreachableForRecipient(sms.link)) {
     reasons.push("LINK: a mock-link a címzett számára elérhetetlen (privát IP / nem-HTTPS / hiányzó PUBLIC_BASE_URL)");
   }
@@ -922,6 +932,8 @@ export function checkOutreachDraft(
   if (!draft.body.includes(draft.link)) {
     reasons.push("LINK: a követett mock-link nincs a levél szövegében");
   }
+  // ⛔ ADR-XXXX (owner 2026-12-06): a lead link without the unguessable code is guessable.
+  if (!leadLinkHasCode(draft.link)) reasons.push(LINK_NO_CODE);
 
   // C2 — sender identity: no unfilled placeholders, no fake contact values.
   if (/\[[^\]]*OUTREACH_SENDER[^\]]*\]/.test(text) || /\[KÜLDŐ NEVE/iu.test(text)) {

@@ -1,4 +1,4 @@
-// ADR-0330 — the lead's own preview subdomain (https://<label>.citoviso.com).
+// ADR-0330 + ADR-XXXX — the lead's own preview subdomain, with its code (https://<label>.citoviso.com/<token>).
 // gate-scope: no-docs — kód-kapu: a kód-zárlata nem olvas MEMORY.md-t és _planning/-t (gate-scope-check méri)
 //
 // Pure checks of the pieces that decide what the lead SEES in the message and what the
@@ -7,9 +7,9 @@
 // again — the 2026-10-05 measurement the ?sajat=1 marker was made for).
 //
 // Run: npx tsx scripts/check-preview-label.mts
-import { cityOfAddress, fitLabel, labelCandidates, previewLink } from "../src/outreach/previewLabel.js";
+import { PREVIEW_CODE_RE, cityOfAddress, fitLabel, labelCandidates, previewLink } from "../src/outreach/previewLabel.js";
 import { siteSlugCandidate } from "../src/conversion/provision.js";
-import { hasTrackedLink, markOwnViewLinks } from "../src/console/prospectPath.js";
+import { hasTrackedLink, leadLinkHasCode, markOwnViewLinks } from "../src/console/prospectPath.js";
 
 let failed = 0;
 let total = 0;
@@ -58,18 +58,39 @@ eq("max 40 karakter, kötőjel-vég nélkül",
   eq("csak-emoji név → a site „oldalam” tartalékot kap", [siteSlugCandidate("🏡🌊", 0), siteSlugCandidate("🏡🌊", 1)], ["oldalam", "oldalam-2"]);
 }
 
-// ── The link: only on the real platform ───────────────────────────────────────
-eq("éles platform → saját aldomain", previewLink("vecsey-apartman", "https://citoviso.com"), "https://vecsey-apartman.citoviso.com");
-eq("dev (Tailscale) → nincs aldomain-link", previewLink("vecsey-apartman", "https://mineral.tail3a89f.ts.net:8443"), null);
-eq("nincs címke → nincs aldomain-link", previewLink(null, "https://citoviso.com"), null);
+// ── The link: only on the real platform, ALWAYS with the code (ADR-XXXX) ──────
+const TOK = "63cNoWfy448yNdmeietS2YWf";
+eq("éles platform → saját aldomain + kód", previewLink("vecsey-apartman", TOK, "https://citoviso.com"), `https://vecsey-apartman.citoviso.com/${TOK}`);
+eq("dev (Tailscale) → nincs aldomain-link", previewLink("vecsey-apartman", TOK, "https://mineral.tail3a89f.ts.net:8443"), null);
+eq("nincs címke → nincs aldomain-link", previewLink(null, TOK, "https://citoviso.com"), null);
+eq("kód nélkül nincs aldomain-link (soha nem ad csupasz aldomaint)", previewLink("vecsey-apartman", "", "https://citoviso.com"), null);
+eq("rövid/hibás kód → nincs aldomain-link", previewLink("vecsey-apartman", "x", "https://citoviso.com"), null);
+eq("PREVIEW_CODE_RE: a 24 jeles token kód", PREVIEW_CODE_RE.test(TOK), true);
+eq("PREVIEW_CODE_RE: rövid útvonal nem kód", PREVIEW_CODE_RE.test("aszf"), false);
 
-// ── Own-view marker on the new shape ──────────────────────────────────────────
+// ── Does the link carry the code? (the §C gates refuse a link without it) ─────
+eq("kódos aldomain-link", leadLinkHasCode(`https://vecsey-apartman.citoviso.com/${TOK}`), true);
+eq("kódos aldomain-link csatornajellel", leadLinkHasCode(`https://vecsey-apartman.citoviso.com/${TOK}?e`), true);
+eq("kódos aldomain-link horgonnyal", leadLinkHasCode(`https://vecsey-apartman.citoviso.com/${TOK}?b#kerdes`), true);
+eq("/p/<slug>/<token>", leadLinkHasCode(`https://citoviso.com/p/vecsey-apartman/${TOK}`), true);
+eq("/p/<token>", leadLinkHasCode(`https://citoviso.com/p/${TOK}`), true);
+eq("⛔ csupasz aldomain", leadLinkHasCode("https://vecsey-apartman.citoviso.com"), false);
+eq("⛔ csupasz aldomain perjellel", leadLinkHasCode("https://vecsey-apartman.citoviso.com/"), false);
+eq("⛔ aldomain rövid úttal", leadLinkHasCode("https://vecsey-apartman.citoviso.com/aszf"), false);
+eq("⛔ a leiratkozás nem lead-link", leadLinkHasCode(`https://citoviso.com/p/${TOK}/unsubscribe`), false);
+
+// ── Own-view marker ───────────────────────────────────────────────────────────
+const smsCoded = `Vécsey Apartman – … A Citoviso csapata\nhttps://vecsey-apartman.citoviso.com/${TOK}`;
+eq("SMS-másolat: a kódos aldomain-link jelölt", markOwnViewLinks(smsCoded), `${smsCoded}?sajat=1`);
+eq("kódos aldomain-link = követett link", hasTrackedLink(smsCoded), true);
+eq("kódos aldomain-link csatornajele cserélődik", markOwnViewLinks(`https://vecsey-apartman.citoviso.com/${TOK}?e`), `https://vecsey-apartman.citoviso.com/${TOK}?sajat=1`);
+eq("kódos aldomain-link horgonya marad", markOwnViewLinks(`https://vecsey-apartman.citoviso.com/${TOK}?b#kerdes`), `https://vecsey-apartman.citoviso.com/${TOK}?sajat=1#kerdes`);
+eq("HTML href (kódos) is jelölt",
+  markOwnViewLinks(`<a href="https://vecsey-apartman.citoviso.com/${TOK}">x</a>`),
+  `<a href="https://vecsey-apartman.citoviso.com/${TOK}?sajat=1">x</a>`);
+// Older sends carried the bare host — an owner copy of one (e.g. a re-forward) stays marked.
 const sms = "Vécsey Apartman – … A Citoviso csapata\nhttps://vecsey-apartman.citoviso.com";
-eq("SMS-másolat: az aldomain-link jelölt", markOwnViewLinks(sms), "Vécsey Apartman – … A Citoviso csapata\nhttps://vecsey-apartman.citoviso.com/?sajat=1");
-eq("aldomain-link = követett link", hasTrackedLink(sms), true);
-eq("HTML href is jelölt",
-  markOwnViewLinks('<a href="https://vecsey-apartman.citoviso.com">x</a>'),
-  '<a href="https://vecsey-apartman.citoviso.com/?sajat=1">x</a>');
+eq("régi csupasz aldomain-link jelölt", markOwnViewLinks(sms), "Vécsey Apartman – … A Citoviso csapata\nhttps://vecsey-apartman.citoviso.com/?sajat=1");
 eq("az alútvonalas leiratkozás érintetlen",
   markOwnViewLinks("https://citoviso.com/p/vecsey-apartman/63cNoWfy448yNdmeietS2YWf/unsubscribe"),
   "https://citoviso.com/p/vecsey-apartman/63cNoWfy448yNdmeietS2YWf/unsubscribe");

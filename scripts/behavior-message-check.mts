@@ -79,7 +79,9 @@ const DISCOUNT = /%|kedvezm/i;
 // ── ① the copy ────────────────────────────────────────────────────────────────────
 console.log("① a szöveg");
 const lang = await prepareMailLang("hu");
-const host = "https://rozsa-vendeghaz.citoviso.com";
+// ADR-XXXX (owner 2026-12-06): the lead link carries its code — the bare host is refused by the §C gate.
+const BARE_HOST = "https://rozsa-vendeghaz.citoviso.com";
+const host = `${BARE_HOST}/Xk3mintatokenmintatoken0`;
 const unsub = "https://citoviso.com/p/rozsa-vendeghaz/Xk3mintatokenmintatoken0/unsubscribe";
 const market = { country: "HU", approved: true };
 await loadPricing();
@@ -106,8 +108,9 @@ for (const trigger of ["return", "price", "start"] as const) {
   }
 }
 const longSms = buildBehaviorSms({ lang, leadName: "Napfényes Balatoni Panoráma Apartmanház és Vendégszoba Kiadó Szálláshely Siófok Központ ".repeat(3).trim(), trigger: "start", link: host, priceList: "2 780", trialDays: 14, planCount: 1 });
-check("① nagyon hosszú név → a név rövidül („...”), a link nem", longSms.name.endsWith("...") && longSms.text.includes(`${host}/?b#inditas`));
-check("① csupasz host → „/” a horgony elé, a ?b jel a saját lekérdezés elé", anchoredLink(host, "price") === `${host}/?b&k=ar#ar`);
+check("① nagyon hosszú név → a név rövidül („...”), a link nem", longSms.name.endsWith("...") && longSms.text.includes(`${host}?b#inditas`));
+check("① csupasz host → „/” a horgony elé, a ?b jel a saját lekérdezés elé", anchoredLink(BARE_HOST, "price") === `${BARE_HOST}/?b&k=ar#ar`);
+check("① kódos link → a ?b jel közvetlenül a kód után", anchoredLink(host, "price") === `${host}?b&k=ar#ar`);
 check("① /p/ útvonal → a ?b jel és a horgony közvetlenül utána", anchoredLink("https://citoviso.com/p/x/tok", "return") === "https://citoviso.com/p/x/tok?b#kerdes");
 check("① minden kiváltó linkje viseli a saját ?b csatorna-jelét (külön mérés, tulaj 2026-11-16)", (["return", "price", "start"] as const).every((t) => /[?&]b(?=[&#]|$)/.test(anchoredLink(host, t))));
 check("① 'start' próba nélkül → 'price'", effectiveTrigger("start", { priceList: "2 780", trialDays: null }) === "price");

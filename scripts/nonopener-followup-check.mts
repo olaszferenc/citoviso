@@ -72,7 +72,8 @@ await prepareMailLang(lang);
 
 // ── ① the letter ──────────────────────────────────────────────────────────────
 console.log("① a levél");
-const baseLink = "https://lido-villa.citoviso.com";
+// ADR-XXXX (owner 2026-12-06): the lead link carries its code — the bare host is refused by the §C gate.
+const baseLink = "https://lido-villa.citoviso.com/Xk3mintatokenmintatoken0";
 const sample = (o: Partial<NonOpenerLetterInput> = {}): NonOpenerLetterInput => ({
   lang,
   leadName: "Lidó Wellness és Bor Villa",
@@ -90,7 +91,7 @@ const sample = (o: Partial<NonOpenerLetterInput> = {}): NonOpenerLetterInput => 
     legal: "Ezt a levelet azért kapta, mert vállalkozása nyilvánosan elérhető adatai alapján úgy láttuk, a szolgáltatásunk hasznos lehet Önnek (jogos érdek — Grt. 6. § / GDPR 6. cikk (1) f)). Adatkezelési tájékoztató:",
     identity: "A megkeresés küldője: Minta Kft. · 1000 Budapest, Minta utca 1. · cégjegyzékszám: 01-09-000000",
   },
-  links: { cta: tagLink(baseLink, "f"), unsub: `${baseLink}/p/x/tok/unsubscribe`, privacy: "https://citoviso.com/privacy" },
+  links: { cta: tagLink(baseLink, "f"), unsub: "https://lido-villa.citoviso.com/p/x/tok/unsubscribe", privacy: "https://citoviso.com/privacy" },
   ...o,
 });
 
@@ -107,7 +108,7 @@ function letterLegs(l: NonOpenerLetter, html: string, tag: string): void {
   const img = html.indexOf("<img");
   const greet = html.lastIndexOf(l.parts.greet);
   check(`${tag}: a KÉP a megszólítás ELŐTT áll`, img > 0 && greet > img, `img@${img} greet@${greet}`);
-  check(`${tag}: a link ?f jellel megy (gomb + nyers URL + szöveg)`, html.includes(`href="${baseLink}/?f"`) && l.body.includes(`${baseLink}/?f`));
+  check(`${tag}: a link ?f jellel megy (gomb + nyers URL + szöveg)`, html.includes(`href="${baseLink}?f"`) && l.body.includes(`${baseLink}?f`));
 }
 
 {
