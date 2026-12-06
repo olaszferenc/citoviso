@@ -1,4 +1,4 @@
-## ADR-XXXX — Minden ország (HU is) saját személynévvel és saját postafiókról küld; a tulaj neve és a „sender” kísérlet kivezetve
+## ADR-0580 — Minden ország (HU is) saját személynévvel és saját postafiókról küld; a tulaj neve és a „sender” kísérlet kivezetve
 
 **Dátum:** 2026-12-06 · **Döntött:** tulaj (a kiküldés-koordinátor citf3c80cf2 közvetítésével, szó szerint: „Minden ország
 saját személynév-specifikus feladóként szerepel, és úgy megy ki a levél. Külön generált e-mail-címről, amit figyelünk
