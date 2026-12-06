@@ -175,9 +175,9 @@ export const RUNS: readonly RunDef[] = [
   },
   {
     id: "kontakt-tomeges", station: "2", where: "dev-cron", schedule: "*/30 * * * *", entry: `${UJ}/kontakt/tomeges.sh`,
-    chain: "valaszt.mjs → kontakt.mjs (WORKERS=6, terhelés > 30 esetén 2, CHUNK=10) → apply.mjs --go", inRepo: false,
+    chain: "valaszt.mjs → kontakt.mjs (WORKERS=6, CHUNK=10) → apply.mjs --go", inRepo: false,
     writes: "éles lead kontakt-mezők", guards: "LOADMAX=24, MEMMIN_MB=5120, SWAPMAX=101, RUN_MAX=3000, ITEM_SEC=300, STRIKES=2",
-    stop: `${UJ}/kontakt/out/TOMEGES-STOP`, threads: "6 worker (terhelés > 30: 2)", owner: "cit74042cf5",
+    stop: `${UJ}/kontakt/out/TOMEGES-STOP`, threads: "6 worker", owner: "cit74042cf5",
     log: `${UJ}/kontakt/out/tomeges.log`, maxSilentH: 1, status: "fut", note: "terhelés > 24 alatt nem indít új köteget",
   },
   {
