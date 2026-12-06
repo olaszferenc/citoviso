@@ -472,7 +472,9 @@ export const BARREN_BATCH = 40;
 // ceiling (engine/stock.stockHeroOutOfReach)
 // 6 (owner 12-04, the Balatonfüred Tagore promenade on four other Balaton towns' pages): a townscape of the library opens only
 // its own settlement's pages (StockEntry.town — engine/stock.baseHeroInReach)
-export const BARREN_RULES = 6;
+// 7 (coordinator 12-06, the owner's rule of 11-23 made a machine rule): a base hero the library marked not EXCELLENT (the CLIP
+// probe, scripts/stock-hero-regions.mts notExcellentWhy → StockEntry.heroBarren) — the owner's approved offers stay (ADR-0549)
+export const BARREN_RULES = 7;
 
 /** A town picture's bytes at a CLIP-sized width (Commons: the 960 px thumbnail of the page's 1280 / 1920 px file). */
 async function heroBytesOf(url: string): Promise<Buffer | null> {

@@ -137,7 +137,9 @@ check("létra: a kép nélküli várakozó tervek települése előbb válogatá
   // 12-03 (owner: the landscape unit first, then the nearest): the near band leads, so a 4-picture unit spreads less evenly —
   // the repetition is held by the daily cap (BASE_HERO_DAILY_MAX, generator/baseHeroCap.ts), checked in chain-supply-check
   // (12-04: the spread is measured on the Velebit — 4 neutral landscapes; the Balaton's library pictures are all townscapes now)
-  check(`alap hős szórása: 200 velebiti leadből egy kép legfeljebb 40 %-on (mért: ${top}, ${heroes.size} kép)`, heroes.size >= 4 && top <= 80);
+  // 12-06: only an excellent landscape opens (the CLIP probe) — the Velebit keeps 3; the spread is held as far as the pool reaches
+  const velebit = (await import("../src/engine/stock.js")).baseHeroPool(lead(0, "Gospić", { place: { city: "Gospić", country: "HR" }, geo: { lat: 44.34, lon: 15.48 } }) as never).length;
+  check(`alap hős szórása: 200 velebiti leadből egy kép legfeljebb 40 %-on (mért: ${top}, ${heroes.size} kép a ${velebit}-ből)`, heroes.size >= Math.min(4, velebit) && velebit >= 3 && top <= 80);
 }
 check("render-kapu: könyvtári belső / szoba-mintakép nem nyit (csak helyhez kötött tájkép, 12-03)", /könyvtári mintakép \(belső tér \/ szoba\) a nyitókép/.test(gate) && Number(/RENDER_GATE_VERSION = (\d+);/.exec(gate)?.[1]) >= 24);
 check("render-kapu: helye nélküli könyvtári tájkép nem nyit (régió-címke nélkül bukik, 12-03)", /else if \(!stockLandscapePlaced\(heroUrl\)\)/.test(gate) && Number(/RENDER_GATE_VERSION = (\d+);/.exec(gate)?.[1]) >= 23);
@@ -191,7 +193,8 @@ check("stock-build: minden új tájképet megmér", /await markBarrenLandscapes\
     check("településkép: a Tagore sétány Balatonfüredhez kötött", tagore?.town === "Balatonfüred", tagore?.town);
     check("településkép: Keszthely és Balatonlelle nem kapja, Balatonfüred igen", !!tagore && !baseHeroInReach(lead("Keszthely", 46.77, 17.25), tagore) && !baseHeroInReach(lead("Balatonlelle", 46.78, 17.68), tagore) && baseHeroInReach(lead("Balatonfüred", 46.96, 17.89), tagore));
     const neutral = stockLibrary().filter((e) => e.category.startsWith("landscape-") && !e.heroBarren && !e.town).length;
-    check("településkép: a tárban marad semleges tájkép", neutral >= 15, neutral);
+    // 12-06: only an excellent landscape opens (the CLIP probe, 22 of 74 kept) — 12 neutral ones remain
+    check("településkép: a tárban marad semleges tájkép", neutral >= 10, neutral);
   }
   const { historicWorkWhy } = await import("./stock-hero-regions.mjs");
   check(

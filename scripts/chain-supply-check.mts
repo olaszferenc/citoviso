@@ -371,9 +371,10 @@ function LIBRARY_RE_OK(cs: string): boolean {
   let okAll = true;
   const why: string[] = [];
   for (const t of ["parallax", "wordmark-grow", "gate-opening"]) {
-    // (a Mátra village with its coordinate: since 12-03 a library landscape opens only in the lead's own landscape unit; since
-    // 12-04 a townscape only in its own settlement — the Balaton's library pictures all are, the Mátra's are neutral)
-    const sd = base({ place: { city: "Mátrafüred", country: "HU" }, geo: { lat: 47.83, lon: 19.96 } });
+    // (a Bakony village with its coordinate: since 12-03 a library landscape opens only in the lead's own landscape unit; since
+    // 12-04 a townscape only in its own settlement; since 12-06 only an EXCELLENT one (the CLIP probe) — the Bakony's two
+    // CC0 forest views pass it, the Mátra's no longer do)
+    const sd = base({ place: { city: "Zirc", country: "HU" }, geo: { lat: 47.263, lon: 17.873 } });
     const hero = renderedHeroUrl(sd) ?? "";
     const html = renderSite(rec(t), sd, { phase: "mock" });
     const marked = new RegExp(`data-cit-sample="1"[^>]*(?:src="|background-image:url\\(')${hero.replace(/[.]/g, "\\.")}`).test(html);
