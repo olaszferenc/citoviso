@@ -38,7 +38,7 @@ import { logTenantMessage } from "../tenant/messages.js";
 import { addIsoDays, budapestIsoDay } from "../text/budapestTime.js";
 import { CONTACT_BLOCK_DETAIL, trialContactBlocked } from "./contactBlock.js";
 import { isoDayIn } from "../text/zoneTime.js";
-import { leadCountryCfg, mockWindowBlocksIn } from "../outreach/leadClock.js";
+import { leadCountryCfg, trialWindowBlocksIn } from "../outreach/leadClock.js";
 import { modemPairBlocks } from "../outreach/countryOutreach.js";
 import { helperFromName, helperName } from "./helperPersona.js";
 import { liveHeading, renderLiveShot, type LiveShotResult } from "./liveShot.js";
@@ -166,7 +166,7 @@ export async function runTrialEscalation(
 
     if (await claim(t.id, "e4", "mark", "sent", null)) out.flagged++;
     if (day >= ESCALATION_DAYS.s10 && (await claim(t.id, "s10", "mark", "sent", null))) out.stalled++;
-    if (mockWindowBlocksIn(now, cfg) || !deps) continue;
+    if (trialWindowBlocksIn(now, cfg) || !deps) continue;
     if (day < ESCALATION_DAYS.m5) continue;
     if (await trialContactBlocked(t.id)) {
       for (const [s, ch] of [["m5", "mms"], ["h7", "email"]] as const) {

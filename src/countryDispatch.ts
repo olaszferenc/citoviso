@@ -7,10 +7,12 @@ import {
   countryConfig,
   DISPATCH_RULE_KEYS,
   DISPATCH_SITES,
+  LETTER_KINDS,
   refreshCountries,
   type CountryConfig,
   type CountryDispatch,
   type DispatchSite,
+  type LetterKind,
 } from "./country.js";
 import { COUNTRY_CHANNELS } from "./countryRules.js";
 import { db } from "./db/client.js";
@@ -33,7 +35,10 @@ export interface DispatchDraft extends CountryDispatch {
 export const GUARANTEE_MONTHS_MAX = 36;
 export const GUARANTEE_FREE_MONTHS_MAX = 24;
 
-export type DispatchErrors = Partial<Record<"minOwnPhotos" | "sites" | "channels" | "dailyQuota" | "window" | "weekdays" | "nonOpener" | "rules" | "senderName" | "guarantee", string>>;
+export type DispatchErrors = Partial<Record<"minOwnPhotos" | "sites" | "channels" | "dailyQuota" | "window" | "weekdays" | `days_${LetterKind}` | "nonOpener" | "rules" | "senderName" | "guarantee", string>>;
+
+/** A day mask from the form's checked day bits (unknown values are dropped). */
+const maskOf = (vals: readonly string[]): number => vals.reduce((m, v) => (/^(1|2|4|8|16|32|64)$/.test(v) ? m | Number(v) : m), 0);
 
 export function draftOfConfig(c: CountryConfig): DispatchDraft {
   return {
@@ -52,7 +57,11 @@ const int = (v: string | null, def: number): number => (v !== null && /^-?\d+$/.
 export function draftFromDispatchForm(form: URLSearchParams, base: DispatchDraft): DispatchDraft {
   const sites = form.getAll("sites").filter((s): s is DispatchSite => (DISPATCH_SITES as readonly string[]).includes(s));
   const channels = form.getAll("channels").filter((c) => (COUNTRY_CHANNELS as readonly string[]).includes(c));
-  const weekdays = form.getAll("weekdays").reduce((m, v) => (/^(1|2|4|8|16|32|64)$/.test(v) ? m | Number(v) : m), 0);
+  const weekdays = maskOf(form.getAll("weekdays"));
+  // 0185: each later letter's days; a form without a letter's field (an older page) keeps the stored days.
+  const letterDays = Object.fromEntries(
+    LETTER_KINDS.map((k) => [k, form.has(`days_${k}_sent`) ? maskOf(form.getAll(`days_${k}`)) : base.letterDays[k]]),
+  ) as unknown as CountryDispatch["letterDays"];
   const rule = (k: string): boolean => form.get(`rule_${k}`) === "1";
   return {
     minOwnPhotos: int(form.get("minOwnPhotos"), base.minOwnPhotos),
@@ -63,6 +72,7 @@ export function draftFromDispatchForm(form: URLSearchParams, base: DispatchDraft
     approval: form.get("approval") === "auto" ? "auto" : "owner",
     rules: Object.fromEntries(DISPATCH_RULE_KEYS.map((k) => [k, rule(k)])) as CountryDispatch["rules"],
     weekdays,
+    letterDays,
     skipHolidays: form.get("skipHolidays") === "1",
     nonOpener: {
       on: form.get("nonOpenerOn") === "1",
@@ -92,7 +102,8 @@ export function validateDispatch(d: DispatchDraft, cfg: CountryConfig, lang = "h
     !Number.isInteger(d.sendWindowFrom) || !Number.isInteger(d.sendWindowTo) ||
     d.sendWindowFrom < 0 || d.sendWindowTo > 24 || d.sendWindowFrom >= d.sendWindowTo
   ) e.window = T(lang, "Órák 0–24 között, a kezdés korábbi a zárásnál.");
-  if (!d.weekdays) e.weekdays = T(lang, "Legalább egy nap kell.");
+  if (!d.weekdays) e.weekdays = T(lang, "Legalább egy nap kell — különben ez a levél soha nem megy ki.");
+  for (const k of LETTER_KINDS) if (!d.letterDays[k]) e[`days_${k}`] = T(lang, "Legalább egy nap kell — különben ez a levél soha nem megy ki.");
   if (!Number.isInteger(d.nonOpener.days) || d.nonOpener.days < 1 || d.nonOpener.days > 90) e.nonOpener = T(lang, "A késleltetés 1 és 90 nap között.");
   else if (!Number.isInteger(d.nonOpener.dailyCap) || d.nonOpener.dailyCap < 0 || d.nonOpener.dailyCap > 5000) e.nonOpener = T(lang, "A napi keret 0 és 5000 között.");
   // ADR-0521 (owner 2026-11-30): without a sender of its own a foreign country's sending cannot be switched on —
@@ -150,6 +161,17 @@ export async function countEligible(iso: string, d: Pick<DispatchDraft, "minOwnP
   return { own, town, total: own + town };
 }
 
+/** The console name of a later letter (the „Kiküldés” tab's row label). */
+export function letterName(lang: string, k: LetterKind): string {
+  return k === "nonOpener"
+    ? T(lang, "Nem nyitóknak szóló levél")
+    : k === "trial"
+      ? T(lang, "Próba-levelek")
+      : k === "behavior"
+        ? T(lang, "Viselkedés-üzenet")
+        : T(lang, "Eszkalációs emlékeztető");
+}
+
 /** The changes of a draft against the stored row, as operator-language lines „Most → Új”. */
 export function dispatchChanges(a: DispatchDraft, b: DispatchDraft, lang = "hu"): { label: string; from: string; to: string }[] {
   const onOff = (v: boolean): string => (v ? T(lang, "be") : T(lang, "ki"));
@@ -167,7 +189,8 @@ export function dispatchChanges(a: DispatchDraft, b: DispatchDraft, lang = "hu")
     [T(lang, "Napi keret"), String(a.dailyQuota), String(b.dailyQuota)],
     [T(lang, "Jóváhagyás"), a.approval === "auto" ? T(lang, "Automata") : T(lang, "Tulaj-jóváhagyás"), b.approval === "auto" ? T(lang, "Automata") : T(lang, "Tulaj-jóváhagyás")],
     ...DISPATCH_RULE_KEYS.map((k): [string, string, string] => [`${T(lang, "Feltétel")}: ${k}`, onOff(a.rules[k]), onOff(b.rules[k])]),
-    [T(lang, "Napok"), days(a.weekdays), days(b.weekdays)],
+    [T(lang, "Napok: hideg első levél"), days(a.weekdays), days(b.weekdays)],
+    ...LETTER_KINDS.map((k): [string, string, string] => [`${T(lang, "Napok")}: ${letterName(lang, k)}`, days(a.letterDays[k]), days(b.letterDays[k])]),
     [T(lang, "Órák"), `${a.sendWindowFrom}–${a.sendWindowTo}`, `${b.sendWindowFrom}–${b.sendWindowTo}`],
     [T(lang, "Ünnepnapon szünet"), onOff(a.skipHolidays), onOff(b.skipHolidays)],
     [T(lang, "Nem-nyitó levél"), onOff(a.nonOpener.on), onOff(b.nonOpener.on)],
@@ -193,6 +216,10 @@ export async function saveDispatch(iso: string, d: DispatchDraft): Promise<void>
       dispatch_approval: d.approval,
       dispatch_rules: JSON.stringify(d.rules) as never,
       send_weekdays: d.weekdays,
+      nonopener_weekdays: d.letterDays.nonOpener,
+      trial_weekdays: d.letterDays.trial,
+      behavior_weekdays: d.letterDays.behavior,
+      escalation_weekdays: d.letterDays.escalation,
       skip_holidays: d.skipHolidays,
       nonopener_on: d.nonOpener.on,
       nonopener_days: d.nonOpener.days,

@@ -19,7 +19,8 @@ import { catalogCountries, countryNameIn } from "../countryCatalog.js";
 import { alreadyAdded } from "../countryLifecycle.js";
 import { providerAccepts, walletGap } from "../payment/providers.js";
 import { jsonForScript } from "../text/jsonForScript.js";
-import { GUARANTEE_FREE_MONTHS_MAX, GUARANTEE_MONTHS_MAX } from "../countryDispatch.js";
+import { GUARANTEE_FREE_MONTHS_MAX, GUARANTEE_MONTHS_MAX, letterName } from "../countryDispatch.js";
+import type { LetterKind } from "../country.js";
 import { esc, helpLink, layout } from "./views.js";
 
 export type HubTab = "country" | "price" | "out";
@@ -398,6 +399,14 @@ function ruleName(lang: string, k: string): string {
 const ARROWS = (lang: string, name: string): string =>
   `<span class="hub-ord"><button type="button" class="cty-btn cty-btn--sm" data-up aria-label="${esc(T(lang, "{v} feljebb", { v: name }))}">↑</button><button type="button" class="cty-btn cty-btn--sm" data-down aria-label="${esc(T(lang, "{v} lejjebb", { v: name }))}">↓</button></span>`;
 
+/** The later letters' rows on the „Kiküldés” tab (0185): row = the cold window's hours and holiday switch. */
+const LETTER_ROWS: readonly { readonly k: LetterKind; readonly sub: string; readonly row: boolean }[] = [
+  { k: "nonOpener", sub: "ha a hideg levelet nem nyitotta meg", row: true },
+  { k: "trial", sub: "a próbahónap levelei a regisztrálónak", row: true },
+  { k: "behavior", sub: "a kattintás vagy nyitás után", row: false },
+  { k: "escalation", sub: "a válaszolatlan ajánlat emlékeztetője", row: false },
+];
+
 export function outreachTab(row: CountryOverviewRow, o: OutreachInfo): string {
   const lang = consoleLang();
   const d = o.draft;
@@ -413,6 +422,18 @@ export function outreachTab(row: CountryOverviewRow, o: OutreachInfo): string {
   const nTag = `<b data-n>${d.minOwnPhotos}</b>`;
   const radioText = (key: string): string => esc(T(lang, key, { n: "{n}" })).replace("{n}", nTag);
   const err = (k: string): string => `<p class="cty-f__e" role="alert" data-err="${k}"></p>`;
+  // 0185 (ADR-XXXX): one row per letter — its days as chips, the week's count, the first day it may go on.
+  const dayRow = (name: string, title: string, sub: string, mask: number, hours: string, next: string | null, coded: boolean): string => {
+    const cnt = [0, 1, 2, 3, 4, 5, 6].filter((i) => mask & (1 << i)).length;
+    return `<div class="hub-dr" data-dr="${name}">
+      <div class="hub-dr__n"><b>${esc(title)}</b><small>${esc(sub)}</small></div>
+      <div class="hub-dr__d">${name === "weekdays" ? "" : `<input type="hidden" name="${name}_sent" value="1">`}${wdNames.map((nm, i) => `<label class="hub-day${i > 4 ? " hub-day--we" : ""}"><input type="checkbox" name="${name}" value="${1 << i}"${chk((mask & (1 << i)) !== 0)} aria-label="${esc(`${title} – ${nm}`)}"><span>${esc(nm)}</span></label>`).join("")}</div>
+      <div class="hub-dr__m">${coded ? `<span class="cty-tag">${esc(T(lang, "eddig a kódban"))}</span>` : ""}
+        <span><span data-dr-c>${esc(T(lang, "heti {n} nap", { n: cnt }))}</span> · ${esc(T(lang, "{h} óra", { h: hours }))}</span>
+        <span>${esc(T(lang, "Következő:"))} <b data-dr-next>${esc(next ?? "—")}</b></span>
+        <span class="hub-dr__q"><button type="button" class="cty-btn cty-btn--sm ghost" data-days-set="31">${esc(T(lang, "H–P"))}</button><button type="button" class="cty-btn cty-btn--sm ghost" data-days-set="127">${esc(T(lang, "Minden nap"))}</button></span></div>
+      ${err(name === "weekdays" ? "weekdays" : name)}</div>`;
+  };
   const body = `<form id="out-form" method="post" action="/countries/dispatch" novalidate>
   <input type="hidden" name="iso" value="${esc(iso)}">
   <p class="cty-small cty-mut">${esc(T(lang, "Minden tétel ennek az országnak a saját beállítása; az alapérték a mai valós működés. Mentés előtt összesítő mutatja, mi változik és hány leadet érint."))}</p>
@@ -463,11 +484,16 @@ export function outreachTab(row: CountryOverviewRow, o: OutreachInfo): string {
       ? T(lang, "Az automata jóváhagyás a kiküldő ütemében fut (20 percenként).")
       : T(lang, "Az automata jóváhagyás a kiküldő ütemében fut; az átállásig ki van kapcsolva, addig az „Automata” beállítás sem hagy jóvá semmit."))}</p>
     ${decides(lang, T(lang, "az éles gép jóváhagyó szkriptje (auto-approve.mts, a fejlesztőgép ütemezője) — a pipálható szabálylista váltja ki; tulaj 2026-11-26: most minden országban a tulaj hagy jóvá"), true)}</div>
-  <div class="cty-panel hub-card" id="out-5"><h3>${esc(T(lang, "5. Időkeret"))}</h3>
-    <div class="hub-wd">${wdNames.map((nm, i) => `<label class="hub-chk hub-chk--day"><input type="checkbox" name="weekdays" value="${1 << i}"${chk((d.weekdays & (1 << i)) !== 0)}> ${esc(nm)}</label>`).join("")}</div>${err("weekdays")}
-    <label class="hub-inl">${esc(T(lang, "Órák"))} <input type="number" name="windowFrom" min="0" max="23" value="${d.sendWindowFrom}" class="hub-num-in"> – <input type="number" name="windowTo" min="1" max="24" value="${d.sendWindowTo}" class="hub-num-in"> ${esc(T(lang, "({tz} szerint)", { tz: o.cfg.timeZone }))}</label>${err("window")}
+  <div class="cty-panel hub-card hub-card--wide" id="out-5"><h3>${esc(T(lang, "5. Kiküldési napok"))}</h3>
+    <p class="cty-small cty-mut">${esc(T(lang, "A hét mely napjain mehet ki levél ebben az országban — levéltípusonként. Az ország idejével számolunk ({tz}).", { tz: o.cfg.timeZone }))}</p>
+    <div class="hub-days">
+    ${dayRow("weekdays", T(lang, "Hideg első levél"), T(lang, "az első megkeresés a mockkal"), d.weekdays, `${d.sendWindowFrom}–${d.sendWindowTo}`, o.firstDay, false)}
+    ${LETTER_ROWS.map((r) => dayRow(`days_${r.k}`, letterName(lang, r.k), T(lang, r.sub), d.letterDays[r.k], r.row ? `${d.sendWindowFrom}–${d.sendWindowTo}` : "8–20", o.letterNext[r.k], !r.row)).join("")}
+    </div>
+    <label class="hub-inl">${esc(T(lang, "Órák (hideg levél, nem nyitóknak, próba)"))} <input type="number" name="windowFrom" min="0" max="23" value="${d.sendWindowFrom}" class="hub-num-in"> – <input type="number" name="windowTo" min="1" max="24" value="${d.sendWindowTo}" class="hub-num-in"> ${esc(T(lang, "({tz} szerint)", { tz: o.cfg.timeZone }))}</label>${err("window")}
     <label class="hub-chk"><input type="checkbox" name="skipHolidays" value="1"${chk(d.skipHolidays)}> ${esc(o.cfg.publicHolidays.length ? T(lang, "az ország {n} ünnepnapján nem küldünk", { n: o.cfg.publicHolidays.length }) : T(lang, "az ország ünnepnapjain nem küldünk (nincs felvett ünnepnap)"))}</label>
-    ${decides(lang, T(lang, "a kód (8–17 óra, hétfő–péntek) és az ország sora — a kódba égetett 8–17 megszűnt"), true)}</div>
+    <p class="cty-small cty-mut">${esc(T(lang, "A viselkedés-üzenet és az emlékeztető 8–20 óra között megy, ünnepnapon soha."))}</p>
+    ${decides(lang, T(lang, "egy közös nap-sor minden levélre; a viselkedés-üzenet (hétköznap) és az emlékeztető (minden nap) napjai a kódban voltak — tulaj 2026-12-06: levéltípusonként állítható"), true)}</div>
   <div class="cty-panel hub-card" id="out-6"><h3>${esc(T(lang, "6. Utánkövetés"))}</h3>
     <label class="hub-chk"><input type="checkbox" name="nonOpenerOn" value="1"${chk(d.nonOpener.on)}> ${esc(T(lang, "Nem-nyitó levél"))}</label>
     <label class="hub-inl"><input type="number" name="nonOpenerDays" min="1" max="90" value="${d.nonOpener.days}" class="hub-num-in"> ${esc(T(lang, "nap után, 1 levél, napi"))} <input type="number" name="nonOpenerCap" min="0" max="5000" value="${d.nonOpener.dailyCap}" class="hub-num-in"></label>${err("nonOpener")}
@@ -497,6 +523,7 @@ export function outreachTab(row: CountryOverviewRow, o: OutreachInfo): string {
   <script type="application/json" id="out-cfg">${jsonForScript({
     dirty: T(lang, "{n} módosítás — még nincs mentve"),
     split: T(lang, "ebből saját képpel: {own} · településképpel: {town}"),
+    perWeek: T(lang, "heti {n} nap"),
   })}</script>
   <script>${OUT_JS}</script>`;
   return body;
@@ -549,12 +576,14 @@ function check(){
     document.getElementById("out-k-day").querySelector("b").textContent=num(j.dailyCap);
     document.getElementById("out-k-first").querySelector("b").textContent=j.firstDay||"\\u2014";
     document.getElementById("out-k-days").querySelector("b").textContent=j.days==null?"\\u2014":num(j.days);
+    Array.prototype.forEach.call(f.querySelectorAll("[data-dr]"),function(r){var k=r.getAttribute("data-dr");var v=k==="weekdays"?j.firstDay:(j.letterNext||{})[k.slice(5)];r.querySelector("[data-dr-next]").textContent=v||"\\u2014";});
     document.getElementById("out-split").textContent=fmt(cfg.split,{own:num(j.count.own),town:num(j.count.town)});
     var n=(j.changes||[]).length;bar.hidden=n===0&&new URLSearchParams(new FormData(f)).toString()===start;
     document.getElementById("out-dirty").textContent=fmt(cfg.dirty,{n:n});
   }).catch(function(){});
 }
 function schedule(){clearTimeout(timer);timer=setTimeout(check,250);
+  Array.prototype.forEach.call(f.querySelectorAll("[data-dr]"),function(r){var n=r.querySelectorAll('.hub-dr__d input[type="checkbox"]:checked').length;r.querySelector("[data-dr-c]").textContent=fmt(cfg.perWeek,{n:n});r.classList.toggle("hub-dr--err",n===0);});
   var m=f.querySelector('[name="minOwnPhotos"]').value;Array.prototype.forEach.call(f.querySelectorAll("[data-n]"),function(b){b.textContent=m;});
   var mob=Array.prototype.some.call(f.querySelectorAll('[name="channels"]:checked'),function(c){return c.value!=="email";});
   document.getElementById("out-mobwarn").hidden=!mob;
@@ -562,6 +591,8 @@ function schedule(){clearTimeout(timer);timer=setTimeout(check,250);
 }
 f.addEventListener("input",schedule);f.addEventListener("change",schedule);
 f.addEventListener("click",function(ev){
+  var ds=ev.target.closest("[data-days-set]");
+  if(ds){ev.preventDefault();var m=Number(ds.getAttribute("data-days-set"));Array.prototype.forEach.call(ds.closest("[data-dr]").querySelectorAll('.hub-dr__d input[type="checkbox"]'),function(c){c.checked=(m&Number(c.value))!==0;});schedule();return;}
   var b=ev.target.closest("[data-up],[data-down]");if(!b)return;ev.preventDefault();
   var li=b.closest("li"),ul=li.parentNode;
   if(b.hasAttribute("data-up")&&li.previousElementSibling)ul.insertBefore(li,li.previousElementSibling);
@@ -651,8 +682,29 @@ const HUB_CSS = `
 .hub-inl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13.5px;margin:4px 0}
 .hub-num-in{width:72px;padding:5px 8px;border:1px solid var(--citui-line-strong);border-radius:var(--citui-radius-sm);background:var(--citui-field);color:var(--citui-ink)}
 .hub-chk{display:inline-flex;gap:8px;align-items:center;font-size:13.5px;margin:3px 0}
-.hub-chk--day{margin-right:6px}
-.hub-wd{display:flex;flex-wrap:wrap;gap:2px 4px;margin:0 0 6px}
+.hub-out .hub-card--wide{grid-column:1 / -1}
+.hub-card--wide{container-type:inline-size}
+.hub-days{display:grid;gap:8px;margin:0 0 10px}
+.hub-dr{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;border:1px solid var(--citui-line);border-radius:var(--citui-radius-sm);padding:10px}
+.hub-dr--err{border-color:var(--citui-bad)}
+.hub-dr__n b{display:block;font-size:13.5px}
+.hub-dr__n small{display:block;font-size:12px;color:var(--citui-muted)}
+.hub-dr__d{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.hub-day{position:relative}
+.hub-day input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
+.hub-day span{display:grid;place-items:center;height:36px;border:1px solid var(--citui-line-strong);border-radius:var(--citui-radius-sm);font-size:13px;font-weight:600;color:var(--citui-muted);background:var(--citui-field);user-select:none}
+.hub-day--we span{border-style:dashed}
+.hub-day input:checked+span{background:var(--citui-navy-800);border-color:var(--citui-navy-800);color:var(--citui-ink-inverse)}
+.hub-day input:focus-visible+span{outline:2px solid var(--citui-cyan-500);outline-offset:2px}
+.hub-dr__m{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:12.5px;color:var(--citui-muted)}
+.hub-dr__m b{color:var(--citui-ink)}
+.hub-dr__q{display:flex;gap:4px;flex-basis:100%}
+.hub-dr .cty-f__e{grid-column:1 / -1;margin:0}
+.hub-dr .cty-f__e:empty{display:none}
+@container (min-width:760px){
+  .hub-dr{grid-template-columns:minmax(180px,1fr) minmax(280px,1.6fr) minmax(200px,1.1fr);align-items:center;gap:12px}
+  .hub-dr__m{flex-direction:column;align-items:flex-start}
+}
 .hub-sub{font-size:12.5px;color:var(--citui-muted);margin:10px 0 4px}
 .hub-ordlist{margin:0;padding-left:22px;font-size:13.5px}
 .hub-ordlist li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 0}

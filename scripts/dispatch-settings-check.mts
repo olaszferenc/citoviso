@@ -9,7 +9,10 @@
 //   ④ the auto-approve is in the repo and the dispatch tick calls it ONLY behind outreach_auto.autoApprove;
 //      a country in 'owner' mode is never decided;
 //   ⑤ the migration creates every column the code reads, and the backfill default of the approval is
-//      'owner' (tulaj 2026-11-26: „B” — the owner approves everywhere until a country is set to Automata).
+//      'owner' (tulaj 2026-11-26: „B” — the owner approves everywhere until a country is set to Automata);
+//   ⑥ every letter's send days come from the row (0185, ADR-XXXX, tulaj 2026-12-06 „B”): the cold letter
+//      send_weekdays, the non-opener / trial / behaviour / reminder letters their own column — no day baked
+//      into the code (no weekdaysOnly flag, no Mon–Fri cut, no isWorkingDay default in the letter clocks).
 // Static (reads files), no DB. Self-test: --self-test feeds a forbidden line and must go red.
 //
 //   npx tsx scripts/dispatch-settings-check.mts [--self-test]
@@ -101,6 +104,27 @@ const cols = ["dispatch_min_own_photos", "dispatch_photo_mode", "dispatch_stock_
 const missing = cols.filter((c) => !new RegExp(`ADD COLUMN IF NOT EXISTS ${c}\\b`).test(mig));
 check("minden oszlop létrejön", missing.length === 0, missing.join(", "));
 check("a jóváhagyás alapértéke 'owner' (tulaj 2026-11-26: B)", /dispatch_approval text NOT NULL DEFAULT 'owner'/.test(mig) && /approval: "owner"/.test(src("src/country.ts")));
+
+console.log("⑥ a levelek kiküldési napjai a sorból (0185)");
+const lcRaw = src("src/outreach/leadClock.ts");
+const lc = code(lcRaw);
+check("nincs kódba égetett nap a levelek órájában (weekdaysOnly / hétfő–péntek vágás / isWorkingDay)",
+  !/weekdaysOnly|MON_FRI_MASK|weekdaysOnlyOf|isWorkingDay\(/.test(lc));
+for (const [fn, kind] of [["followupWindowBlocksIn", "escalation"], ["behaviorWindowBlocksIn", "behavior"], ["nonOpenerWindowBlocksIn", "nonOpener"], ["trialWindowBlocksIn", "trial"]] as const) {
+  const i = lc.indexOf(`export function ${fn}(`);
+  const body = i < 0 ? "" : lc.slice(i, lc.indexOf("\n}\n", i));
+  check(`${fn} a sor „${kind}” napjait olvassa`, new RegExp(`letterDaysOf\\(cfg, "${kind}"\\)`).test(body));
+}
+check("a hívók a saját levelük óráját kérik", /nonOpenerWindowBlocksIn\(/.test(src("src/outreach/nonOpenerFollowup.ts")) && /trialWindowBlocksIn\(/.test(src("src/trial/escalation.ts")));
+const m185 = src("migrations/0185_letter_weekdays.sql");
+const days = ["nonopener_weekdays", "trial_weekdays", "behavior_weekdays", "escalation_weekdays"];
+check("a 0185 minden nap-oszlopot létrehoz", days.every((c) => new RegExp(`ADD COLUMN IF NOT EXISTS ${c}\\b`).test(m185)));
+const ct = src("src/country.ts");
+check("az ország-konfig olvassa őket", days.every((c) => new RegExp(`r\\.${c}\\b`).test(ct)));
+const cd = src("src/countryDispatch.ts");
+check("a Kiküldés fül menti őket", days.every((c) => new RegExp(`${c}: d\\.letterDays\\.`).test(cd)));
+const hub = src("src/console/countryHub.ts");
+check("a Kiküldés fülön levéltípusonként szerkeszthetők", /LETTER_ROWS/.test(hub) && /days_\$\{r\.k\}/.test(hub) && /name="weekdays"|"weekdays", T\(lang, "Hideg első levél"\)/.test(hub));
 
 console.log(fails ? `\n⛔ dispatch-settings-check: ${fails} hiba` : "\n✅ dispatch-settings-check: a kiküldési szabályok az ország során élnek");
 process.exit(fails ? 1 : 0);

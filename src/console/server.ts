@@ -2654,7 +2654,7 @@ async function handle(
     const errors = validateDispatch(draft, stored.cfg, lang);
     const back = (msg: string): void => redirect(res, `/countries?iso=${encodeURIComponent(iso)}&tab=out&mk=${encodeURIComponent(msg)}`);
     if (path.endsWith("/check")) {
-      const { firstSendDay } = await import("./countryData.js");
+      const { firstSendDay, letterNextDays } = await import("./countryData.js");
       const [count, countNow] = await Promise.all([countEligible(iso, draft), countEligible(iso, stored.draft)]);
       const { dispatchStatus } = await import("../outreach/autoDispatch.js");
       const ds = await dispatchStatus();
@@ -2667,6 +2667,7 @@ async function handle(
         dailyCap,
         days: dailyCap > 0 ? Math.ceil(count.total / dailyCap) : null,
         firstDay: firstSendDay(new Date(), stored.cfg, draft),
+        letterNext: letterNextDays(new Date(), stored.cfg, draft),
         changes: dispatchChanges(stored.draft, draft, lang),
       };
       const { outSummaryBody } = await import("./countryHub.js");

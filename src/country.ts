@@ -97,12 +97,21 @@ export interface CountryDispatch {
   /** auto = the dispatch tick approves by the rules; owner = only the owner's „Mehet” on /jovahagyas. */
   readonly approval: "auto" | "owner";
   readonly rules: DispatchRules;
-  /** Weekday bits: Mon=1 Tue=2 Wed=4 Thu=8 Fri=16 Sat=32 Sun=64. */
+  /** The FIRST COLD LETTER's days — weekday bits: Mon=1 Tue=2 Wed=4 Thu=8 Fri=16 Sat=32 Sun=64. */
   readonly weekdays: number;
+  /** 0185 (ADR-XXXX): the days of every later letter, same bits (the „Kiküldés” tab edits them per letter). */
+  readonly letterDays: LetterDays;
   readonly skipHolidays: boolean;
   readonly nonOpener: { readonly on: boolean; readonly days: number; readonly count: number; readonly dailyCap: number };
   readonly escalationFollowup: boolean;
 }
+
+/** The letters after the first cold one, each with its own send days (0185). */
+export const LETTER_KINDS = ["nonOpener", "trial", "behavior", "escalation"] as const;
+export type LetterKind = (typeof LETTER_KINDS)[number];
+export type LetterDays = Readonly<Record<LetterKind, number>>;
+/** Every day of the week. */
+export const WEEKDAYS_ALL = 127;
 
 export const DISPATCH_SITES = ["no_site", "outdated", "modern", "unclassified"] as const;
 export type DispatchSite = (typeof DISPATCH_SITES)[number];
@@ -121,6 +130,8 @@ export const DISPATCH_DEFAULTS: CountryDispatch = {
   approval: "owner",
   rules: { twoMocks: true, townNoMms: true, emailOnly: true, uncheckedEmail: true, noMailNoSend: true },
   weekdays: WEEKDAYS_MON_FRI,
+  // The code's days before 0185: non-opener + trial Mon–Fri, behaviour Mon–Fri (ADR-0439), reminder every day (ADR-0287).
+  letterDays: { nonOpener: WEEKDAYS_MON_FRI, trial: WEEKDAYS_MON_FRI, behavior: WEEKDAYS_MON_FRI, escalation: WEEKDAYS_ALL },
   skipHolidays: true,
   nonOpener: { on: false, days: 14, count: 1, dailyCap: 0 },
   escalationFollowup: false,
@@ -145,6 +156,12 @@ function dispatchOf(r: Record<string, unknown>): CountryDispatch {
     approval: r.dispatch_approval === "auto" ? "auto" : r.dispatch_approval === "owner" ? "owner" : d.approval,
     rules: Object.fromEntries(DISPATCH_RULE_KEYS.map((k) => [k, bool(rulesRaw[k], d.rules[k])])) as DispatchRules,
     weekdays: int(r.send_weekdays, d.weekdays),
+    letterDays: {
+      nonOpener: int(r.nonopener_weekdays, d.letterDays.nonOpener),
+      trial: int(r.trial_weekdays, d.letterDays.trial),
+      behavior: int(r.behavior_weekdays, d.letterDays.behavior),
+      escalation: int(r.escalation_weekdays, d.letterDays.escalation),
+    },
     skipHolidays: bool(r.skip_holidays, d.skipHolidays),
     nonOpener: {
       on: bool(r.nonopener_on, d.nonOpener.on),

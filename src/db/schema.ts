@@ -1060,6 +1060,11 @@ export interface CountryTable {
   dispatch_approval: Generated<string>;
   dispatch_rules: Generated<JSONColumnType<Record<string, boolean>>>;
   send_weekdays: Generated<number>;
+  /** 0185: the send days of the other letters (same bits as send_weekdays). */
+  nonopener_weekdays: Generated<number>;
+  trial_weekdays: Generated<number>;
+  behavior_weekdays: Generated<number>;
+  escalation_weekdays: Generated<number>;
   skip_holidays: Generated<boolean>;
   nonopener_on: Generated<boolean>;
   nonopener_days: Generated<number>;

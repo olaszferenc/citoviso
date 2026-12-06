@@ -66,7 +66,7 @@ try {
 
   // ── ② the clocks ───────────────────────────────────────────────────────────────────────
   console.log("② zágrábi idő, horvát ünnepnap");
-  const { followupWindowBlocksIn, behaviorWindowBlocksIn, mockWindowBlocksIn } = await import("../src/outreach/leadClock.js");
+  const { followupWindowBlocksIn, behaviorWindowBlocksIn, nonOpenerWindowBlocksIn: mockWindowBlocksIn } = await import("../src/outreach/leadClock.js");
   const { followupWindowBlocks, sendEscalationFollowups } = await import("../src/outreach/escalationFollowup.js");
   const { outreachWindowBlocksIn } = await import("../src/outreach/countryOutreach.js");
   const XMAS = new Date("2026-12-25T09:00:00Z"); // Friday 10:00 Zagreb — Božić

@@ -757,7 +757,7 @@ SEND_ALLOW.forEach((a, i) => check(`ALLOW él (különben törlendő): ${a.file}
 {
   const { outreachWindowBlocksIn, modemPairBlocks, leadMobileIn, dailyCapFor, channelEnabled, gsm7FoldableLang } = await import("../src/outreach/countryOutreach.js");
   const { mockOutreachWindowBlocks } = await import("../src/sms/sendWindow.js");
-  const { weekdaysOnlyOf } = await import("../src/outreach/leadClock.js");
+  const { withSendDays } = await import("../src/outreach/leadClock.js");
   const { isHuMobileE164, normalizePhone } = await import("../src/text/phone.js");
   if (hu) {
     let bad = 0;
@@ -765,7 +765,7 @@ SEND_ALLOW.forEach((a, i) => check(`ALLOW él (különben törlendő): ${a.file}
       const d = new Date(t);
       // the row's weekday mask may open the weekend for the cold first letter (ADR-0571, send_weekdays 127); on Mon–Fri the
       // HU row's clock is still byte-for-byte the old Budapest mock window
-      if (outreachWindowBlocksIn(d, weekdaysOnlyOf(hu)) !== mockOutreachWindowBlocks(d)) bad++;
+      if (outreachWindowBlocksIn(d, withSendDays(hu, 31)) !== mockOutreachWindowBlocks(d)) bad++;
     }
     check("a HU-sor küldési ablaka hétköznap = a régi budapesti mock-ablak, mondatra is (két hét, DST-váltással)", bad === 0, `${bad} eltérés`);
     const sat = new Date(Date.UTC(2026, 2, 21, 10)); // Saturday 11:00 Budapest
@@ -1085,7 +1085,7 @@ console.log("\n⑬ NEMZETKÖZI B — utánkövetés, válasz, elutasító (2026-
     { file: "src/outreach/autoDispatch.ts", frag: "AT TIME ZONE 'Europe/Budapest'", why: "a ramp napi összege a HÁZ (domain) napja" },
     { file: "src/outreach/autoDispatch.ts", frag: "budapestIsoDay", why: "a ramp napi plafonja a HÁZ (domain) napja" },
     { file: "src/outreach/escalationFollowup.ts", frag: "forint helyett {offerPrice} forinttól indul.", why: "a FORINT-ág (foreignMoney hamis) — a magyar emlékeztető bájtra azonos" },
-    { file: "src/trial/escalation.ts", frag: "windowClosed: !mockOutreachWindowOpen(now)", why: "csak a futás-összegző mezője (a HU-ablak); a küldést a lead ablaka dönti (mockWindowBlocksIn)" },
+    { file: "src/trial/escalation.ts", frag: "windowClosed: !mockOutreachWindowOpen(now)", why: "csak a futás-összegző mezője (a HU-ablak); a küldést a lead ablaka dönti (trialWindowBlocksIn)" },
   ];
   const hits: string[] = [];
   const used = new Set<number>();
@@ -1112,8 +1112,8 @@ console.log("\n⑬ NEMZETKÖZI B — utánkövetés, válasz, elutasító (2026-
   const cmp = src("src/outreach/trialCampaign.ts");
   const sms = src("src/outreach/sendOutreachSms.ts");
   check("az utánkövetők a LEAD órájával (eszkalációs, nem-nyitó, viselkedés, próba)",
-    /const leadCfg = await leadCountryCfg\(p!\.lead_id\)[\s\S]{0,400}followupWindowBlocksIn\(now, leadCfg,/.test(esc) && /mockWindowBlocksIn\(deps\.now \?\? new Date\(\), await leadCountryCfg\(c\.leadId\)\)/.test(non) &&
-      /behaviorWindowBlocksIn\(now, await leadCountryCfg\(c\.leadId\)\)/.test(beh) && /trialDayOf\(now, started, cfg\?\.timeZone\)/.test(tri) && /mockWindowBlocksIn\(now, cfg\)/.test(tri));
+    /const leadCfg = await leadCountryCfg\(p!\.lead_id\)[\s\S]{0,400}followupWindowBlocksIn\(now, leadCfg,/.test(esc) && /nonOpenerWindowBlocksIn\(deps\.now \?\? new Date\(\), await leadCountryCfg\(c\.leadId\)\)/.test(non) &&
+      /behaviorWindowBlocksIn\(now, await leadCountryCfg\(c\.leadId\)\)/.test(beh) && /trialDayOf\(now, started, cfg\?\.timeZone\)/.test(tri) && /trialWindowBlocksIn\(now, cfg\)/.test(tri));
   check("védőháló: minden küldő nézi a lead.contact_block_at-ot (eszkalációs, nem-nyitó, viselkedés, próba-kampány, hideg mobil, szám-szintű tiltás, próba-eszkaláció)",
     /p\?\.contact_block_at/.test(esc) && /lead\.contact_block_at \|\|/.test(non) && /lead\.contact_block_at \|\|/.test(beh) && /lead\.contact_block_at \|\|/.test(cmp) &&
       /p\.contactBlockAt/.test(sms) && /eb\("lead\.contact_block_at", "is not", null\)/.test(sms) && /trialContactBlocked\(t\.id\)/.test(tri) &&
@@ -1134,7 +1134,8 @@ console.log("\n⑬ NEMZETKÖZI B — utánkövetés, válasz, elutasító (2026-
       const d = new Date(t);
       if (lc.followupWindowBlocksIn(d, hu, ef.followupWindowBlocks) !== ef.followupWindowBlocks(d)) bad++;
       if (lc.behaviorWindowBlocksIn(d, hu) !== sw.behaviorWindowBlocks(d)) bad++;
-      if (lc.mockWindowBlocksIn(d, hu) !== sw.mockOutreachWindowBlocks(d)) bad++;
+      if (lc.nonOpenerWindowBlocksIn(d, hu) !== sw.mockOutreachWindowBlocks(d)) bad++;
+      if (lc.trialWindowBlocksIn(d, hu) !== sw.mockOutreachWindowBlocks(d)) bad++;
       if (te.trialDayOf(d, new Date(Date.UTC(2026, 2, 18, 23, 30)), hu.timeZone) !== te.trialDayOf(d, new Date(Date.UTC(2026, 2, 18, 23, 30)))) bad++;
     }
     check("HU-sor: emlékeztető-, viselkedés-, mock-ablak és próbanap = a régi budapesti, mondatra is (két hét, DST-váltással)", bad === 0, `${bad} eltérés`);
@@ -1147,7 +1148,7 @@ console.log("\n⑬ NEMZETKÖZI B — utánkövetés, válasz, elutasító (2026-
       lc.behaviorWindowBlocksIn(zg("2026-12-25T09:00:00Z"), hrClock) !== null &&
       lc.followupWindowBlocksIn(zg("2026-12-23T09:00:00Z"), hrClock, ef.followupWindowBlocks) === null &&
       lc.behaviorWindowBlocksIn(zg("2026-12-23T09:00:00Z"), hrClock) === null);
-  check("ismeretlen ország: az utánkövetők zárva", lc.followupWindowBlocksIn(new Date(), null, ef.followupWindowBlocks) !== null && lc.behaviorWindowBlocksIn(new Date(), null) !== null && lc.mockWindowBlocksIn(new Date(), null) !== null);
+  check("ismeretlen ország: az utánkövetők zárva", lc.followupWindowBlocksIn(new Date(), null, ef.followupWindowBlocks) !== null && lc.behaviorWindowBlocksIn(new Date(), null) !== null && lc.nonOpenerWindowBlocksIn(new Date(), null) !== null && lc.trialWindowBlocksIn(new Date(), null) !== null);
   check("a próbanap a lead zónájában (Lisszabon 23:30 = már másnap Budapesten)",
     te.trialDayOf(zg("2026-11-10T23:30:00Z"), zg("2026-11-10T08:00:00Z"), "Europe/Lisbon") === 1 && te.trialDayOf(zg("2026-11-10T23:30:00Z"), zg("2026-11-10T08:00:00Z")) === 2);
   if (hu) check("a HU-lead száma leadPhoneE164-gyel = a régi normalizePhone", ["06 30 123 4567", "+36 1 234 5678", "0620/555-1234"].every((x) => lc.leadPhoneE164({ phone: x, country: "HU" }) === normalizePhone(x)));

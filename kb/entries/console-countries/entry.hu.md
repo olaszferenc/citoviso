@@ -4,7 +4,7 @@ title: Országok / Árazás — az országok táblázata, egy ország három fü
 audience: operator
 category: system
 anchors: console.countries
-updated: 2026-11-26
+updated: 2026-12-06
 ---
 
 Az **„Országok / Árazás”** lapon (CRM › Országok / Árazás) kezeled az országokat és az áraikat
@@ -105,7 +105,26 @@ Alatta nyolc szakasz:
    főkapcsolója be van kapcsolva (a kiküldő ütemében fut, 20 percenként). Ezt nem ezen a lapon kapcsolják,
    hanem az élesítéskor, egyszer, minden országra. Amíg ki van kapcsolva, a szakasz alja ezt kiírja
    (*„… addig az »Automata« beállítás sem hagy jóvá semmit”*), és minden levél a Jóváhagyás lapon vár.
-5. **„Időkeret”**: a hét napjai, az órák az ország időzónájában, és hogy az ünnepnapokon szünet van-e.
+5. **„Kiküldési napok”**: a hét mely napjain mehet ki levél ebben az országban, **levéltípusonként**. Öt sor van,
+   mindegyikben a hét hét napja (**H K Sze Cs P Szo V**) — a kék nap be van kapcsolva, a szaggatott keretes a hétvége:
+   - **„Hideg első levél”** — az első megkeresés a mockkal;
+   - **„Nem nyitóknak szóló levél”** — ha a hideg levelet nem nyitotta meg;
+   - **„Próba-levelek”** — a próbahónap levelei a regisztrálónak;
+   - **„Viselkedés-üzenet”** — a kattintás vagy nyitás után;
+   - **„Eszkalációs emlékeztető”** — a válaszolatlan ajánlat emlékeztetője.
+
+   Koppints egy napra a be- vagy kikapcsoláshoz; a **„H–P”** gomb a hétköznapokat, a **„Minden nap”** az egész hetet
+   állítja be egy mozdulattal. A sor jobb oldalán (telefonon alatta) látod, hány nap van bekapcsolva (*„heti 5 nap”*),
+   melyik órákban megy, és a **„Következő:”** napot, amikor az a levél legközelebb kimehet. Egy sorban legalább egy
+   napnak bekapcsolva kell maradnia — ha mindet kiveszed, a sor pirosra vált, és a lap nem ment (*„Legalább egy nap
+   kell — különben ez a levél soha nem megy ki.”*). Az **„eddig a kódban”** jel annál a két levélnél áll, amelynek a
+   napjait korábban a program rögzítette (viselkedés-üzenet: hétköznap; emlékeztető: minden nap) — most ezek is itt
+   állíthatók.
+
+   A sorok alatt az **„Órák”**: ebben az ablakban megy a hideg levél, a nem nyitóknak szóló levél és a próba-levél, az
+   ország időzónája szerint. A viselkedés-üzenet és az emlékeztető 8–20 óra között megy. Az ünnepnap-pipa
+   (*„az ország … ünnepnapján nem küldünk”*) az első háromra vonatkozik; a viselkedés-üzenet és az emlékeztető
+   ünnepnapon soha nem megy ki.
 6. **„Utánkövetés”**: a **„Nem-nyitó levél”** be-ki kapcsolója, hány nap után megy, és a napi kerete.
    Ha be van kapcsolva, de a kerete 0, a lap figyelmeztet, mert így egy sem megy ki. Itt kapcsolod az
    **„Eszkalációs ajánlat e-mailben”** levelet is.
@@ -128,7 +147,7 @@ Minden szakasz alján ott áll, mi döntött róla korábban (a kód vagy egy gl
 módosításokat, és a fül a mentett állapotot mutatja újra) és a **„Mentés…”** gomb. A
 „Mentés…” előbb egy összesítőt nyit: hány lead felel meg most és holnaptól, naponta hány megkeresés
 megy, mikor az első küldési nap, és a módosítások listája (*Most → Új*). Csak ott, a **„Mentés”**
-gombbal kerül a beállítás az országra. Hibás mezőnél (például ha egy nap sincs bepipálva) a lap nem ment.
+gombbal kerül a beállítás az országra. Hibás mezőnél (például ha egy levélnél egy nap sincs bepipálva) a lap nem ment.
 
 ![Képernyőkép: a Kiküldés fül telefonon, teljes hosszában — a négy szám és a nyolc szakasz](assets/hu/out-tab.png)
 
@@ -201,7 +220,7 @@ Az ország **„Ország”** fülén az **„Adatok szerkesztése”** link nyit
   magánszemélynek nem adható el, cégnek igen — ezért ez sárga, nem zár.
 - **Megkeresés.** **„Csatornák”**, **„Küldési ablak (helyi idő)”**, **„Napi kvóta”** és
   **„Ünnepnapok”**. A „Küldési ablak (helyi idő)” és a „Napi kvóta” ugyanaz az érték, amit az ország
-  **„Kiküldés”** fülének **„5. Időkeret”** (órák) és **„3. Napi keret”** szakasza mutat és állít: ha az egyik
+  **„Kiküldés”** fülének **„5. Kiküldési napok”** (napok és órák) és **„3. Napi keret”** szakasza mutat és állít: ha az egyik
   helyen átírod, a másik helyen is az új érték látszik. Az e-mail csatorna kötelező. Az SMS/MMS a magyar SIM-es modemen megy, ezért
   külföldi számra csak helyi mobil-szolgáltatóval menne: amíg nincs, a csak mobilszámos lead
   TARTVA — a lap ezt sárgán jelzi, nem kérdez rá. Ha az ország saját postafiókja még nincs meg (a címe a

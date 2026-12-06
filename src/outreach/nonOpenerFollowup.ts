@@ -28,7 +28,7 @@
 // of that country's daily cap (country.nonopener_daily_cap, Budapest day), spread evenly over the
 // window's remaining hourly ticks (nonOpenerTickShare; owner 2026-12-05 „országonként 50” — the old
 // global 5 per tick made ~45 a day for all countries together), inside the mock-outreach window on
-// weekdays (leadClock.mockWindowBlocksIn, ADR-0334) — never a burst from one mailbox.
+// the row's non-opener days (leadClock.nonOpenerWindowBlocksIn, ADR-0334, 0185) — never a burst from one mailbox.
 // ⛔ The image is the letter's point: no hero shot → no letter (the lead waits for the next tick).
 
 import { sql } from "kysely";
@@ -47,7 +47,7 @@ import { personalSenderName } from "./experimentCopy.js";
 import { senderMissingReason } from "./countrySender.js";
 import { allCountriesSync, countryConfigSync, countryOfLeads } from "../country.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
-import { leadCountryCfg, leadPhoneE164, mockWindowBlocksIn } from "./leadClock.js";
+import { leadCountryCfg, leadPhoneE164, nonOpenerWindowBlocksIn } from "./leadClock.js";
 import { outreachHoursOf } from "./countryOutreach.js";
 import { minutesIn } from "../text/zoneTime.js";
 import type { CountryConfig } from "../country.js";
@@ -432,7 +432,7 @@ export async function sendNonOpenerFollowup(c: NonOpenerCandidate, deps: NonOpen
 
   // NEMZETKÖZI B: the mock-outreach window in the LEAD's country (zone, holidays, row hours);
   // no country row → not sent (fail closed). The HU row reads mockOutreachWindowBlocks.
-  const block = mockWindowBlocksIn(deps.now ?? new Date(), await leadCountryCfg(c.leadId));
+  const block = nonOpenerWindowBlocksIn(deps.now ?? new Date(), await leadCountryCfg(c.leadId));
   if (block) return { kind: "skipped", reason: block };
   const hero = deps.heroShot ?? (c.artifactId ? await ensureHeroShot(c.artifactId) : null);
   if (!hero) return { kind: "skipped", reason: "nincs nyitókép — a levél a képpel indul, kép nélkül nem megy" }; // i18n-exempt: operátori kimenet
@@ -489,7 +489,7 @@ export interface NonOpenerTickResult {
 export async function runNonOpenerFollowups(now: Date = new Date(), deps: NonOpenerDeps = {}): Promise<NonOpenerTickResult> {
   // Deferred only when no country's window is open (the HU row's sentence first, as before);
   // each lead's own window is re-read in sendNonOpenerFollowup.
-  if (allCountriesSync().every((cfg) => mockWindowBlocksIn(now, cfg) !== null)) {
+  if (allCountriesSync().every((cfg) => nonOpenerWindowBlocksIn(now, cfg) !== null)) {
     return { sent: 0, skipped: 0, eligible: 0, deferred: mockOutreachWindowBlocks(now) ?? "egyik ország megkeresési ablaka sincs nyitva" }; // i18n-exempt: operátori kimenet
   }
   // 0155: each country counts against its own row's cap (Budapest day, as before).
@@ -501,7 +501,7 @@ export async function runNonOpenerFollowups(now: Date = new Date(), deps: NonOpe
   // This tick's share per country: what is left of its day, spread over the window's remaining ticks.
   const share = new Map<string, number>();
   for (const cfg of allCountriesSync()) {
-    if (mockWindowBlocksIn(now, cfg) !== null) continue;
+    if (nonOpenerWindowBlocksIn(now, cfg) !== null) continue;
     const s = nonOpenerTickShare(roomOf(cfg.iso2), now, cfg);
     if (s > 0) share.set(cfg.iso2, s);
   }

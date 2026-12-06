@@ -13,14 +13,27 @@
 // the Budapest clock gets exactly its answer (scripts/country-layer-check.mts sweeps it).
 //
 // Pure over the loaded snapshot, except leadCountryCfg (one indexed read).
-import { countryConfigSync, countryOf, countryOfLead, type CountryConfig } from "../country.js";
+import {
+  countryConfigSync,
+  countryOf,
+  countryOfLead,
+  DISPATCH_DEFAULTS,
+  WEEKDAYS_ALL,
+  WEEKDAYS_MON_FRI,
+  type CountryConfig,
+  type LetterDays,
+  type LetterKind,
+} from "../country.js";
 import { normalizePhoneIn } from "../text/phoneCountry.js";
-import { isWorkingDay, isHolidayDay, nextAnswerWindowStartIn, type WindowHours } from "../crm/countryClock.js";
+import { isHolidayDay, nextAnswerWindowStartIn, type WindowHours } from "../crm/countryClock.js";
 import { SEND_WINDOW, SEND_WINDOW_TZ, behaviorWindowBlocks } from "../sms/sendWindow.js";
 import { hhmmIn, isoDayIn, minutesIn } from "../text/zoneTime.js";
 import { outreachWindowBlocksIn } from "./countryOutreach.js";
 
-export type LeadClock = Pick<CountryConfig, "iso2" | "name" | "timeZone" | "publicHolidays">;
+export type LeadClock = Pick<CountryConfig, "iso2" | "name" | "timeZone" | "publicHolidays"> & {
+  /** 0185: the row's per-letter send days (a row literal without them reads the code's old days). */
+  readonly dispatch?: { readonly letterDays?: Partial<LetterDays> };
+};
 
 /** The country row a stored lead is messaged by, or null (no country / no row → fail closed). */
 export async function leadCountryCfg(leadId: string): Promise<CountryConfig | null> {
@@ -36,58 +49,81 @@ const CLOSED = "a lead országa nincs az ország-rétegben — az üzenet nem ü
 
 interface LocalWindow {
   readonly hours: WindowHours;
-  /** Mon–Fri only (holidays are always skipped). */
-  readonly weekdaysOnly: boolean;
+  /** The letter's send days on the row (0185 — weekday bits, Mon=1 … Sun=64); holidays are always skipped. */
+  readonly days: number;
+  /** The days the Budapest-only `home` function encodes: on the Budapest clock with exactly these, its sentence stands. */
+  readonly homeDays: number;
   /** Operator-facing name of the message, for the sentence. */
   readonly what: string;
+}
+
+/** Is `isoDay` one of the mask's weekdays (Mon=1 … Sun=64)? */
+function onMaskDay(isoDay: string, days: number): boolean {
+  const wd = new Date(`${isoDay}T12:00:00Z`).getUTCDay(); // 0 = Sunday
+  return (days & (1 << ((wd + 6) % 7))) !== 0;
 }
 
 /** Is the window open at `now` in the row's zone, on its calendar? */
 export function localWindowOpenIn(now: Date, cfg: LeadClock, w: LocalWindow): boolean {
   const day = isoDayIn(now, cfg.timeZone);
-  if (w.weekdaysOnly ? !isWorkingDay(day, cfg) : isHolidayDay(day, cfg.publicHolidays)) return false;
+  if (!onMaskDay(day, w.days) || isHolidayDay(day, cfg.publicHolidays)) return false;
   const m = minutesIn(now, cfg.timeZone);
   return m >= w.hours.fromHour * 60 && m < w.hours.toHour * 60;
+}
+
+/** The next start of the window after `now` (null: no day of the week is on). */
+function nextLocalStart(now: Date, cfg: LeadClock, w: LocalWindow): Date | null {
+  if (!w.days) return null;
+  return nextAnswerWindowStartIn(now, { ...cfg, weekdays: w.days, skipHolidays: true }, w.hours);
 }
 
 /** Why the window is shut at `now` for `cfg` (operator-facing), or null when it is open. */
 function localWindowBlocks(now: Date, cfg: LeadClock | null, w: LocalWindow, home: (now: Date) => string | null): string | null {
   if (!cfg) return CLOSED;
-  if (isBudapestClock(cfg)) return home(now);
+  if (isBudapestClock(cfg) && w.days === w.homeDays) return home(now);
+  if (!w.days) return `${w.what} kiküldési napjai közül ${cfg.name} során egy sincs bekapcsolva — nem ütemezhető`; // i18n-exempt: operátori ok, sosem éri el a leadet
   if (localWindowOpenIn(now, cfg, w)) return null;
-  const days = w.weekdaysOnly ? "munkanapjain" : "nem ünnepnapjain";
-  const next = w.weekdaysOnly ? nextAnswerWindowStartIn(now, cfg, w.hours).toISOString() : null;
+  const days = w.days === WEEKDAYS_MON_FRI ? "munkanapjain" : w.days === WEEKDAYS_ALL ? "nem ünnepnapjain" : "beállított kiküldési napjain";
+  const next = w.days === WEEKDAYS_ALL ? null : nextLocalStart(now, cfg, w)?.toISOString();
   return `${w.what} csak ${cfg.name} ${days} ${w.hours.fromHour}:00–${w.hours.toHour}:00 (${cfg.timeZone}) között megy ki (ott most ${hhmmIn(now, cfg.timeZone)})${next ? ` — legközelebb ${next}` : ""}`; // i18n-exempt: operátori ok, sosem éri el a leadet
 }
 
-/** The escalation follow-up letter (ADR-0287): 8–20 local, any day but the row's holidays. */
+/** The row's send days of a later letter (0185); a row object without them (a test's literal) reads the code's old days. */
+export function letterDaysOf(cfg: { readonly dispatch?: { readonly letterDays?: Partial<LetterDays> } }, kind: LetterKind): number {
+  const v = cfg.dispatch?.letterDays?.[kind];
+  return Number.isInteger(v) ? (v as number) : DISPATCH_DEFAULTS.letterDays[kind];
+}
+
+/** The escalation follow-up letter (ADR-0287): 8–20 local, on the row's reminder days (0185; every day by default), never on its holidays. */
 export function followupWindowBlocksIn(now: Date, cfg: LeadClock | null, home: (now: Date) => string | null): string | null {
-  return localWindowBlocks(now, cfg, { hours: SEND_WINDOW, weekdaysOnly: false, what: "az emlékeztető" }, home);
+  const days = cfg ? letterDaysOf(cfg, "escalation") : WEEKDAYS_ALL;
+  return localWindowBlocks(now, cfg, { hours: SEND_WINDOW, days, homeDays: WEEKDAYS_ALL, what: "az emlékeztető" }, home);
 }
 
-/** The behaviour message (ADR-0439): weekday 8–20 local, not on the row's holidays. */
+/** The behaviour message (ADR-0439): 8–20 local, on the row's behaviour-message days (0185; Mon–Fri by default), never on its holidays. */
 export function behaviorWindowBlocksIn(now: Date, cfg: LeadClock | null): string | null {
-  return localWindowBlocks(now, cfg, { hours: SEND_WINDOW, weekdaysOnly: true, what: "viselkedés-üzenet" }, behaviorWindowBlocks);
+  const days = cfg ? letterDaysOf(cfg, "behavior") : WEEKDAYS_MON_FRI;
+  return localWindowBlocks(now, cfg, { hours: SEND_WINDOW, days, homeDays: WEEKDAYS_MON_FRI, what: "viselkedés-üzenet" }, behaviorWindowBlocks);
 }
-
-/** The Monday–Friday bits of a weekday mask (countryClock WEEKDAY_BIT: Mon 1 … Fri 16, Sat 32, Sun 64). */
-export const MON_FRI_MASK = 31;
 
 /**
- * The non-opener letter and the trial messages: the mock-outreach window in the lead's country
- * (countryOutreach.ts — the row's send window ∩ the owner's hours), but on WEEKDAYS only. The weekend
- * days the country row may switch on are for the first cold letter alone (weekend trial, owner
- * 2026-12-05: „a nem nyitóknak szóló levél és a viselkedés-üzenet ablakát ne érintse”), so the row's
- * mask is cut to Monday–Friday here. The HU row with its Mon–Fri mask → mockOutreachWindowBlocks'
- * sentence, as before.
+ * The non-opener letter: the mock-outreach window in the lead's country (countryOutreach.ts — the row's
+ * send window, zone, holiday switch), on the row's NON-OPENER days (0185, ADR-XXXX). Until 0185 the
+ * row's one mask was cut to Monday–Friday here (weekend trial, owner 2026-12-05: the weekend days are
+ * for the first cold letter alone); 0185 wrote that cut into nonopener_weekdays, so nothing moved. The
+ * HU row with its Mon–Fri days → mockOutreachWindowBlocks' sentence, as before.
  */
-export function mockWindowBlocksIn(now: Date, cfg: CountryConfig | null): string | null {
-  return outreachWindowBlocksIn(now, cfg && weekdaysOnlyOf(cfg));
+export function nonOpenerWindowBlocksIn(now: Date, cfg: CountryConfig | null): string | null {
+  return outreachWindowBlocksIn(now, cfg && withSendDays(cfg, letterDaysOf(cfg, "nonOpener")));
 }
 
-/** The country row with its send days cut to Monday–Friday (the row is not touched). */
-export function weekdaysOnlyOf(cfg: CountryConfig): CountryConfig {
-  const weekdays = cfg.dispatch.weekdays & MON_FRI_MASK;
+/** The trial messages (ADR-0425): as the non-opener letter, on the row's TRIAL days (0185). */
+export function trialWindowBlocksIn(now: Date, cfg: CountryConfig | null): string | null {
+  return outreachWindowBlocksIn(now, cfg && withSendDays(cfg, letterDaysOf(cfg, "trial")));
+}
+
+/** The country row with the cold window's days replaced by a letter's own days (the row is not touched). */
+export function withSendDays(cfg: CountryConfig, weekdays: number): CountryConfig {
   return weekdays === cfg.dispatch.weekdays ? cfg : { ...cfg, dispatch: { ...cfg.dispatch, weekdays } };
 }
 

@@ -199,7 +199,7 @@ kapu-ellenőrzések küldéskor a szerveren újra lefutnak.
 
 ⚠️ **Mock-megkeresés csak a lead országának küldési ablakában megy ki** — a tulaj döntése:
 a szállásadó munkaidőben, nem este vagy hétvégén kapja a megkeresést. Az ablakot (napok, órák az ország
-idejében, ünnepnapok) országonként az **Országok / Árazás** lap **„Kiküldés”** fülén (**„5. Időkeret”**)
+idejében, ünnepnapok) országonként az **Országok / Árazás** lap **„Kiküldés”** fülén (**„5. Kiküldési napok”**, levéltípusonként)
 állítod; Magyarországon ma hétköznap 8–17. Ez az e-mailre, a **„Páros indítása”** gombra és a hideg
 SMS-re egyaránt áll. Ablakon kívül a gomb megnyomására a rendszer nem küld, hanem kiírja, mikor van az
 ország küldési ablaka, és mikortól indítható legközelebb — akkor nyisd meg újra a lapot, és indítsd el.

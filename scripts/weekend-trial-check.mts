@@ -1,14 +1,16 @@
 // gate-runner: land-blocking
 // Weekend send trial (owner 2026-12-05, ADR-0571): with Saturday and Sunday switched on in a country row,
 // the first cold letter's window opens on the weekend (same hours, holidays still closed), while the
-// non-opener letter / trial messages (leadClock.mockWindowBlocksIn) and the behaviour message stay on weekdays.
+// non-opener letter / trial messages and the behaviour message stay on weekdays. Since 0185 (ADR-XXXX) each of those reads
+// its OWN days from the row (leadClock.nonOpenerWindowBlocksIn / trialWindowBlocksIn / behaviorWindowBlocksIn) — the
+// 0182 weekend cut is the row's default, and the owner may open a letter's weekend on the „Kiküldés” tab.
 //   npx tsx scripts/weekend-trial-check.mts
 
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import type { CountryConfig } from "../src/country.js";
 import { outreachWindowBlocksIn } from "../src/outreach/countryOutreach.js";
-import { behaviorWindowBlocksIn, mockWindowBlocksIn, weekdaysOnlyOf } from "../src/outreach/leadClock.js";
+import { behaviorWindowBlocksIn, followupWindowBlocksIn, nonOpenerWindowBlocksIn, trialWindowBlocksIn, withSendDays } from "../src/outreach/leadClock.js";
 import { foldWeekendTrial, sendDayKind } from "../src/outreach/weekendTrial.js";
 
 const base = {
@@ -27,15 +29,38 @@ for (const cfg of [base, hu]) {
   assert.equal(outreachWindowBlocksIn(sat10, cfg), null, `${cfg.iso2}: cold letter opens Saturday 10:00`);
   assert.ok(outreachWindowBlocksIn(sat18, cfg), `${cfg.iso2}: same hours on the weekend`);
   assert.equal(outreachWindowBlocksIn(mon10, cfg), null, `${cfg.iso2}: weekday unchanged`);
-  assert.ok(mockWindowBlocksIn(sat10, cfg), `${cfg.iso2}: non-opener / trial messages stay off on Saturday`);
-  assert.equal(mockWindowBlocksIn(mon10, cfg), null, `${cfg.iso2}: non-opener open on Monday`);
+  assert.ok(nonOpenerWindowBlocksIn(sat10, cfg), `${cfg.iso2}: non-opener letter stays off on Saturday`);
+  assert.ok(trialWindowBlocksIn(sat10, cfg), `${cfg.iso2}: trial messages stay off on Saturday`);
+  assert.equal(nonOpenerWindowBlocksIn(mon10, cfg), null, `${cfg.iso2}: non-opener open on Monday`);
+  assert.equal(trialWindowBlocksIn(mon10, cfg), null, `${cfg.iso2}: trial messages open on Monday`);
   assert.ok(behaviorWindowBlocksIn(sat10, cfg), `${cfg.iso2}: behaviour message stays off on Saturday`);
 }
 assert.ok(outreachWindowBlocksIn(xmasSat, base), "a holiday on a weekend day stays closed");
 const off = { ...base, dispatch: { weekdays: 31, skipHolidays: true } } as unknown as CountryConfig;
 assert.ok(outreachWindowBlocksIn(sat10, off), "without the weekend bits nothing changes");
-assert.equal(weekdaysOnlyOf(off), off, "a Mon–Fri row is passed through untouched");
-assert.equal(weekdaysOnlyOf(base).dispatch.weekdays, 31);
+assert.equal(withSendDays(off, 31), off, "the same days: the row is passed through untouched");
+assert.equal(withSendDays(base, 31).dispatch.weekdays, 31);
+
+// 0185: the letters' days come from the row — each switchable on its own, the cold letter's days untouched
+const own = (letterDays: Record<string, number>) => ({ ...base, dispatch: { weekdays: 31, skipHolidays: true, letterDays } }) as unknown as CountryConfig;
+const nonSat = own({ nonOpener: 127, trial: 31, behavior: 31, escalation: 127 });
+assert.equal(nonOpenerWindowBlocksIn(sat10, nonSat), null, "non-opener days 127 → Saturday open");
+assert.ok(trialWindowBlocksIn(sat10, nonSat), "…the trial messages keep their own Mon–Fri");
+assert.ok(outreachWindowBlocksIn(sat10, nonSat), "…and the cold letter its own Mon–Fri");
+assert.ok(nonOpenerWindowBlocksIn(xmasSat, nonSat), "a holiday stays closed for the non-opener letter too");
+const behSat = own({ nonOpener: 31, trial: 31, behavior: 32, escalation: 31 });
+assert.equal(behaviorWindowBlocksIn(sat10, behSat), null, "behaviour days = Saturday only → Saturday 10:00 open");
+assert.ok(behaviorWindowBlocksIn(mon10, behSat), "…and Monday closed");
+const followHome = (_now: Date) => "home";
+assert.ok(followupWindowBlocksIn(sat10, behSat, followHome), "reminder days Mon–Fri → Saturday closed");
+assert.equal(followupWindowBlocksIn(mon10, behSat, followHome), null, "…Monday open");
+const none = own({ nonOpener: 0, trial: 0, behavior: 0, escalation: 0 });
+for (const fn of [nonOpenerWindowBlocksIn, trialWindowBlocksIn, behaviorWindowBlocksIn]) assert.ok(fn(mon10, none), "no day on → never");
+assert.ok(followupWindowBlocksIn(mon10, none, followHome), "no reminder day on → never");
+const m185 = readFileSync(new URL("../migrations/0185_letter_weekdays.sql", import.meta.url), "utf8");
+assert.match(m185, /nonopener_weekdays smallint NOT NULL DEFAULT 31/, "0185: non-opener default Mon–Fri (today's cut)");
+assert.match(m185, /escalation_weekdays smallint NOT NULL DEFAULT 127/, "0185: the reminder keeps every day");
+assert.match(m185, /SET nonopener_weekdays = send_weekdays & 31, trial_weekdays = send_weekdays & 31/, "0185: the backfill writes today's cut");
 
 assert.equal(sendDayKind(new Date("2026-12-13T23:30:00Z"), "Europe/Budapest"), "hétköznap", "Sunday 23:30 UTC = Monday 00:30 local");
 assert.equal(sendDayKind(new Date("2026-12-11T23:30:00Z"), "Europe/Budapest"), "hétvége", "Friday 23:30 UTC = Saturday 00:30 local");

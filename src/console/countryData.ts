@@ -3,7 +3,7 @@
 // the old markets panel), each with its readiness and market decision, and the editor state of
 // the open country. The readiness itself is src/countryReadiness.ts; nothing is computed here.
 import { sql } from "kysely";
-import { allCountriesSync, countryConfig, countryConfigSync, pricingRegionForCountry, type CountryConfig } from "../country.js";
+import { allCountriesSync, countryConfig, countryConfigSync, LETTER_KINDS, pricingRegionForCountry, type CountryConfig, type LetterKind } from "../country.js";
 import { countryReadiness } from "../countryReadiness.js";
 import { COUNTRY_CHANNELS, blankDraft, draftFromConfig, validateCountryDraft, type CountryDraft, type CountryErrors } from "../countryRules.js";
 import { countryValidationContext } from "../countryStore.js";
@@ -16,6 +16,7 @@ import { DISPATCH_HOME_COUNTRY, dispatchStatus } from "../outreach/autoDispatch.
 import { countEligible, draftOfConfig, type DispatchCount, type DispatchDraft } from "../countryDispatch.js";
 import { outreachWindowOpenIn } from "../outreach/countryOutreach.js";
 import { countrySenderName } from "../outreach/countrySender.js";
+import { SEND_WINDOW } from "../sms/sendWindow.js";
 import { marketLaunchStatus, type LaunchStatus } from "../scout/discoveryAreas.js";
 import type { CountryEditor, CountryListEntry, CountryMarketInfo, CountryStep, CountrySub } from "./countryViews.js";
 
@@ -242,6 +243,8 @@ export interface OutreachInfo {
   readonly windowOpenNow: boolean;
   /** The first local day (YYYY-MM-DD) a send may start from now on. */
   readonly firstDay: string | null;
+  /** 0185: the first local day each later letter may go on (the „Kiküldés” tab's per-letter rows). */
+  readonly letterNext: LetterNext;
   /** The name the personal letters of the country sign with now ("" = none — they do not go). */
   readonly effectiveSender: string;
 }
@@ -267,6 +270,25 @@ export function firstSendDay(now: Date, cfg: CountryConfig, d: Pick<DispatchDraf
   return null;
 }
 
+export type LetterNext = Readonly<Record<LetterKind, string | null>>;
+
+/**
+ * The first local day each later letter may go on under the draft (0185): the non-opener letter and the
+ * trial messages in the row's send window and holiday switch (leadClock.nonOpenerWindowBlocksIn /
+ * trialWindowBlocksIn), the behaviour message and the reminder 8–20, never on a holiday (leadClock).
+ */
+export function letterNextDays(now: Date, cfg: CountryConfig, d: Pick<DispatchDraft, "letterDays" | "skipHolidays" | "sendWindowFrom" | "sendWindowTo">): LetterNext {
+  const row = (k: LetterKind): boolean => k === "nonOpener" || k === "trial";
+  return Object.fromEntries(
+    LETTER_KINDS.map((k) => [
+      k,
+      firstSendDay(now, cfg, row(k)
+        ? { weekdays: d.letterDays[k], skipHolidays: d.skipHolidays, sendWindowFrom: d.sendWindowFrom, sendWindowTo: d.sendWindowTo }
+        : { weekdays: d.letterDays[k], skipHolidays: true, sendWindowFrom: SEND_WINDOW.fromHour, sendWindowTo: SEND_WINDOW.toHour }),
+    ]),
+  ) as unknown as LetterNext;
+}
+
 export async function outreachInfo(iso: string, now: Date = new Date()): Promise<OutreachInfo | null> {
   const cfg = await countryConfig(iso);
   if (!cfg) return null;
@@ -286,6 +308,7 @@ export async function outreachInfo(iso: string, now: Date = new Date()): Promise
     sentToday: day?.sentToday ?? 0,
     windowOpenNow: outreachWindowOpenIn(now, cfg),
     firstDay: firstSendDay(now, cfg, draft),
+    letterNext: letterNextDays(now, cfg, draft),
     effectiveSender: countrySenderName(cfg.iso2),
   };
 }
