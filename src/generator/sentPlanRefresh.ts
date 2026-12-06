@@ -111,7 +111,7 @@ export async function sentPlans(opts: { readonly due?: boolean; readonly leadIds
   const rows = await sql<SentPlanRow & { sent: Date | null }>`
     with plans as (
       select pr.id as pid, pr.mock_artifact_id as aid, ${SENT_INTEREST_SQL} as interest,
-        ${SENT_RETURNING_SQL} as returning, ${SENT_RECENT_VISITS_SQL} as recent,
+        ${SENT_RETURNING_SQL} as ret, ${SENT_RECENT_VISITS_SQL} as recent,
         coalesce(pr.email_sent_at, pr.sms_sent_at, pr.mms_sent_at, pr.sent_at) as sent
       from prospect pr where ${SENT_PROSPECT_SQL} and pr.mock_artifact_id is not null ${leadFilter}
       union all
@@ -119,14 +119,14 @@ export async function sentPlans(opts: { readonly due?: boolean; readonly leadIds
         coalesce(pr.email_sent_at, pr.sms_sent_at, pr.mms_sent_at, pr.sent_at)
       from prospect pr join prospect_variant v on v.prospect_id = pr.id where ${SENT_PROSPECT_SQL} ${leadFilter}
     ), best as (
-      select distinct on (aid) aid, pid, interest, returning, recent, sent from plans
-      order by aid, returning desc, recent desc, interest desc, sent desc nulls last
+      select distinct on (aid) aid, pid, interest, ret, recent, sent from plans
+      order by aid, ret desc, recent desc, interest desc, sent desc nulls last
     )
-    select a.id, a.lead_id, a.path, a.inputs, a.generated_at, b.pid as "prospectId", b.interest, b.returning, b.recent, b.sent,
+    select a.id, a.lead_id, a.path, a.inputs, a.generated_at, b.pid as "prospectId", b.interest, b.ret as "returning", b.recent, b.sent,
       a.inputs->'siteData'->'place'->>'country' as country
     from best b join mock_artifact a on a.id = b.aid
     where a.path is not null ${dueFilter}
-    order by b.returning desc, b.recent desc, b.interest desc, b.sent desc nulls last, a.id
+    order by b.ret desc, b.recent desc, b.interest desc, b.sent desc nulls last, a.id
     ${opts.limit ? sql`limit ${opts.limit}` : sql``}`.execute(db);
   return rows.rows.map(({ sent: _s, ...r }) => ({ ...r, interest: Number(r.interest), returning: Number(r.returning), recent: Number(r.recent) }));
 }
