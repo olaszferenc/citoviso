@@ -1,8 +1,8 @@
 [Unit]
 # ADR-0563 (tulaj 2026-12-04): minden élő, fizetős ügyfél saját oldala hányadik ORGANIKUS találat a
 # „{szállásnév} {település}” keresésre a Google-ben (Startpage = Google-találat; a hirdetés nem hely).
-# Hetente egyszer ügyfelenként (a futás naponta indul, de csak a 7 napnál régebben mért ügyfelet keresi —
-# a bot-ellenőrzés miatt kimaradtat így másnap újrapróbálja). Ha a saját oldal nem az első: javítási szabály
+# Hetente egyszer ügyfelenként (a futás 4 óránként indul, de csak a 7 napnál régebben mért ügyfelet keresi —
+# a bot-ellenőrzés miatt kimaradtat a következő futás újrapróbálja). Ha a saját oldal nem az első: javítási szabály
 # (újrarenderelés, sitemap-újrabeküldés), a 2. egymást követő tévesztésnél egy riasztás.
 Description=Citoviso Google-helyezés heti mérése (ADR-0563)
 After=network-online.target

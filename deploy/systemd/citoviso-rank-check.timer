@@ -1,9 +1,11 @@
 [Unit]
-Description=Citoviso Google-helyezés mérése naponta (ügyfelenként hetente, ADR-0563)
+Description=Citoviso Google-helyezés mérése 4 óránként (ügyfelenként hetente, ADR-0563)
 
 [Timer]
-# Naponta egyszer, éjjel; egy ügyfél csak a legutóbbi sikeres mérése után 7 nappal kerül újra sorra.
-OnCalendar=*-*-* 03:40:00
+# Every 4 hours; a client is searched only when its latest successful measurement is 7 days old, so the extra
+# runs cost nothing. Measured 2026-12-05/06: the nightly-only run always hit the shared search queue's pause
+# after a ban (paused until ~12:00–14:00 UTC) and never measured — a later run of the same day catches the gap.
+OnCalendar=*-*-* 03,07,11,15,19,23:40:00
 RandomizedDelaySec=900
 Persistent=true
 

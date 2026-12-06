@@ -1,7 +1,7 @@
 /**
- * GOOGLE-HELYEZÉS HETI MÉRÉSE (tulaj 2026-12-04, ADR-0563) — citoviso-rank-check.timer futtatja naponta, de egy
+ * GOOGLE-HELYEZÉS HETI MÉRÉSE (tulaj 2026-12-04, ADR-0563) — citoviso-rank-check.timer futtatja 4 óránként, de egy
  * ügyfél csak akkor kerül sorra, ha a legutóbbi SIKERES mérése 7 napnál régebbi (= heti mérés; a bot-ellenőrzés
- * vagy üres találat miatt kimaradt ügyfelet így a következő nap újrapróbálja).
+ * vagy üres találat miatt kimaradt ügyfelet a következő futás újrapróbálja).
  *
  * Minden élő, fizetős (előfizetéses), nem teszt ügyfélre EGY keresés: „{szállásnév} {település}” a böngészős
  * keresővel (Startpage = Google-találat). A saját oldal ORGANIKUS helye (szponzorált hirdetés nem hely) + ki áll
