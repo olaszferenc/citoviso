@@ -307,11 +307,11 @@ export const RUNS: readonly RunDef[] = [
   },
   // ── kézi session-futások (cron nélkül) ────────────────────────────────────────────────
   {
-    id: "kontakt-hr-a", station: "2", where: "dev-cron", schedule: "*/30 * * * *", entry: `${UJ}/kontakt-hr-a/forras-run.sh`,
-    chain: "forras-run.sh → forras-igazolo.mts (gyors, --no-search, majd keresés ≤10) → csere.mts (CSERE_FILE lista) → apply", inRepo: false,
+    id: "kontakt-hr-a", station: "2", where: "dev-cron", schedule: "*/30 * * * *", entry: "ops/lanc/kontakt-hr-a/forras-run.sh",
+    chain: "forras-run.sh → forras-igazolo.mts (gyors, --no-search: meglévő oldalak + TZ-jegyzék + kontakt-tz lapjai; majd keresés ≤10, a jóváhagyásra várók elöl) → csere.mts (CSERE_FILE lista, csak a lead telefonjával egy oldalon) → apply.mjs --only source|data; ítél: a landolt kapukód (findContactEvidence + httpFetcher)", inRepo: true,
     writes: "éles lead kontakt-mezők", guards: "flock; LOADMAX=70 (cron), MEMMIN 3072 MB; FAST_LIMIT 150, SEARCH_LIMIT 10; timeout 2400/1800; nice 10",
     stop: `${UJ}/kontakt-hr-a/STOP`, threads: "1", owner: "citd679e207", log: `${UJ}/kontakt-hr-a/out/run.log`, maxSilentH: 2, status: "fut",
-    note: "SLICE=A, COUNTRY=HR, a 271-es csere-lista",
+    note: "SLICE=A (md5-partíció), COUNTRY=HR, a 271-es csere-lista; állapot (out/, kész-jelek, STOP) a repón kívül: ~/rc-briefs/uj-lanc/kontakt-hr-a",
   },
   {
     id: "kontakt-tz", station: "2", where: "dev-cron", schedule: "*/30 * * * *", entry: "ops/lanc/kontakt-tz/tz-run.sh",
