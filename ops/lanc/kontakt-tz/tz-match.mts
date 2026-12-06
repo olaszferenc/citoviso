@@ -232,6 +232,8 @@ const LODGING = ["apart", "apartman", "apartmani", "apartmana", "apartment", "ap
   "lux", "deluxe", "premium", "seaview", "view", "beach", "plaza", "more", "mare", "sunce", "sunny", "sun", "garden", "pool", "bazen", "family",
   "odmor", "odmora", "smjestaj", "hostel", "hotel", "camp", "kamp", "mobile", "boutique", "stone", "kamena", "old", "stara", "nova", "new"];
 const LODGING_PAGE = /smjestaj|accommodation|apartman|apartment|appartement|villa|vila\b|kuca|house|haus|rooms|sobe|pension|pansion|penzion|holiday|ferien|unterkunft|guest|studio|objekt|object|hostel|kamp|camp/;
+// the eating / producer / product / event / trip sections of a board's site (OPG = family farm)
+const NOT_LODGING_PATH = /(^|[\/_-])(gdje-jesti|where-to-eat|wo-essen|gastro\w*|gastronom\w*|hrana|food|vino|vina|wine\w*|vinarij\w*|opg|proizvod\w*|product\w*|restoran\w*|restaurant\w*|konob\w*|caffe\w*|cafe\w*|bar|izlet\w*|excursion\w*|tours?|event\w*|dogad\w*|manifestac\w*|shop|trgovin\w*|open-villages|sto-raditi|what-to-do|aktivnost\w*|activit\w*)([\/_-]|$)/;
 // free providers, incl. the Croatian ISPs' private mailboxes (t-com, htnet, inet, net.hr, vip.hr …)
 // The address's last label must be a real top-level domain: a stored page from before the crawler's fix may hold
 // „…@gmail.combroj” (a TLD run into the next word).
@@ -265,7 +267,7 @@ if (PASS !== "proof") {
     return pool;
   };
   const rows = prodQuery(`select json_build_object('id',l.id,'name',coalesce(l.raw->>'name',l.name),'city',l.raw->>'city','address',l.raw->>'address',
-       'lat',l.lat,'lng',l.lng,'email',lower(btrim(coalesce(l.raw->>'email',''))),
+       'lat',l.lat,'lng',l.lng,'phone',l.raw->>'phone','email',lower(btrim(coalesce(l.raw->>'email',''))),
        'handback', l.raw->'contactEvidenceTried'->>'handback' is not null and l.raw->'contactEvidenceTried'->>'email' = lower(btrim(l.raw->>'email'))
                    and coalesce(jsonb_array_length(case when jsonb_typeof(l.raw->'otherEmails')='array' then l.raw->'otherEmails' else '[]' end),0) = 0)
      from lead l where upper(l.raw->>'country')='HR' ${RECHECK ? `and l.id in (${[...recheckUrl.keys()].map((i) => `'${i.replace(/[^0-9a-f-]/g, "")}'`).join(",") || "null"})` : `${sliceSql} and l.contact_block_at is null
@@ -274,7 +276,7 @@ if (PASS !== "proof") {
                 and l.raw->'contactEvidenceTried'->>'email' = lower(btrim(l.raw->>'email'))
                 and lower(btrim(coalesce(l.raw->'contactEvidence'->>'email',''))) <> lower(btrim(l.raw->>'email'))))
        and not exists (select 1 from prospect p where p.lead_id=l.id and coalesce(p.sent_at,p.email_sent_at,p.sms_sent_at,p.mms_sent_at) is not null)`};`)
-    .map((l) => JSON.parse(l) as { id: string; name: string; city: string; address: string | null; lat: number | null; lng: number | null; email: string; handback: boolean })
+    .map((l) => JSON.parse(l) as { id: string; name: string; city: string; address: string | null; phone: string | null; lat: number | null; lng: number | null; email: string; handback: boolean })
     .filter((r) => RECHECK || !r.email || r.handback);
   console.log(`SUPPLY: ${rows.filter((r) => !r.email).length} e-mail nélküli + ${rows.filter((r) => r.email).length} visszaadott című HR-${SLICE} lead`);
   const hits: { id: string; page: Page; emails: string[]; replace: string }[] = [];
@@ -307,6 +309,14 @@ if (PASS !== "proof") {
       const titleWords = new Set(fold(p.text.slice(0, 100)).split(/[^a-z0-9]+/));
       if (!words.every((w) => titleWords.has(w) || (addr && [...titleWords].some((h) => h.startsWith(w) && h.length - w.length <= 2)))) return false;
       if (!LODGING_PAGE.test(fold(headOf(p))) && !LODGING_PAGE.test(fold(decodeURIComponent(new URL(p.url).pathname)))) return false;
+      // A board's eating / producer / product / event section is another business's page (12-06: Apartman Škor ←
+      // tz-komiza.hr/gdje-jesti/caffe-bar-skor, tied by a named mailbox only). It is a source only when its OWN text
+      // (bodyOf: the menu's „Smještaj” does not count) speaks of lodging AND shows the lead's phone or street — OPG Rubin,
+      // Jelsa (visitjelsa.hr/…/Gastronomija-Vino/opg-rubin: „pružanjem usluga smještaja”, the lead's phone) stays
+      // (coordinator 12-06). A named mailbox alone never ties on such a page.
+      if (NOT_LODGING_PATH.test(fold(decodeURIComponent(new URL(p.url).pathname)))) {
+        if (!LODGING_PAGE.test(fold(body)) || !(addr || showsLeadPhone(body, r.phone))) return false;
+      }
       // Another town's page (its host's town ≠ the lead's) only with the lead's own street and number on it: a Brela villa
       // page that mentions Makarska is the Brela villa's (12-05 blind sample: 10 Makarska leads took Brela addresses).
       if (townKey(p.town) !== townKey(r.city) && !showsLeadAddress(body, r)) return false;
