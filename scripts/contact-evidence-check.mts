@@ -77,6 +77,40 @@ import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
 {
+  // coordinator 12-06: the portal hid every contact (hovamenjek: a call-back form) — the address read off it stands, dated
+  const m = await import("../src/scraper/contactEvidence.js");
+  const hun = { name: "Apartmanház Hunyadi", city: "Makó", country: "HU", address: "Hunyadi u. 6", phone: "+36205208953", email: "kovacsne.joli@gmail.com" };
+  const url = "https://hovamenjek.hu/mako/apartman-hunyadi";
+  const hidden = "<h1>Apartman Hunyadi – szállás, Makó</h1> 6900 Makó, Hunyadi u. 6. <form><input name='name' placeholder='Név'><input name='phone' placeholder='Telefonszám'></form> Visszahívást kérek";
+  const other = hidden + " Kapcsolat: masvalaki@gmail.com";
+  const notHers = "<h1>Napsugár Apartman – Szeged</h1> 6720 Szeged, Kárász u. 9. <form><input name='phone'></form>";
+  if (!m.portalHidesContact(hidden, hun)) fails.push("a minden kontaktot elrejtő portál-adatlap nem ismerve");
+  if (m.portalHidesContact(other, hun)) fails.push("a másik e-mailt mutató lap elrejtettnek számít");
+  if (m.portalHidesContact(notHers, hun)) fails.push("más szállás kontakt nélküli lapja elrejtettnek számít");
+  const at0 = "2026-12-05T21:07:20Z";
+  const page = (h: string | null) => async (u: string) => (u === url ? h : null);
+  const rev = { ...hun, portalProfiles: [{ url, city: "Makó", title: "Apartman Hunyadi" }], revokedPortal: { email: hun.email, url, at: at0 } };
+  const kept = await m.findContactEvidence(rev as never, page(hidden), null, new Date(), {});
+  if (kept?.kind !== "portal" || kept.hidden !== at0 || kept.at !== at0) fails.push(`a visszavont, elrejtett portál-kontakt nem marad igazolt a régi bélyeggel: ${JSON.stringify(kept)}`);
+  if (await m.findContactEvidence(rev as never, page(other), null, new Date(), {})) fails.push("a másik e-mailt mutató lap mellett a régi portál-bizonyíték marad");
+  if (await m.findContactEvidence(rev as never, page(null), null, new Date(), {})) fails.push("az eltűnt (404) lap mellett a régi portál-bizonyíték marad");
+  const stored = { ...hun, portalProfiles: rev.portalProfiles, contactEvidence: { email: hun.email, kind: "portal", url, at: at0, addrRule: 5 } };
+  const again = await m.findContactEvidence(stored as never, page(hidden), null, new Date(), {});
+  if (again?.hidden !== at0) fails.push(`a tárolt portál-bizonyíték az elrejtett lap újraolvasásakor elesik: ${JSON.stringify(again)}`);
+  const dl = { name: "Room Dioklecijan", city: "Split", country: "HR", address: "Reića ul. 8", phone: "+385924122651", email: "dioklecijan@dlhv.hr", revokedPortal: { email: "dioklecijan@dlhv.hr", url: "https://dlhv.hr/contact-us/", at: at0 } };
+  if (await m.findContactEvidence(dl as never, async () => "<h1>Hotel Dioklecijan</h1> Room Dioklecijan Split <form></form>", null, new Date(), {})) fails.push("egy nem portál-adatlap (szállodacsoport kapcsolati oldala) elrejtett kontaktként visszahozza a címet");
+  // prod 12-06: the lead's street on a portal card outweighs another phone; a script name (szallas.php) and a slug word
+  // that starts the name („nelly” for „Nellys”) are no other lodging's slug
+  if (m.foreignSlug("http://www.szallashelyajanlo.hu/szallas.php?szallas=3952&telep=Gyula&nev=Aranka+Apartman", { name: "Aranka Apartman", city: "Gyula" })) fails.push("a szallas.php fájlnév idegen adatlapnak számít");
+  if (m.foreignSlug("https://balaton-szallas.hu/nelly-s-apartman", { name: "Nellys", city: "Balatonföldvár" })) fails.push("a „nelly-s-apartman” idegen adatlapnak számít a Nellys-nek");
+  if (!m.foreignSlug("https://tripingguide.com/view-hotel?guesthouse-tea-croatia", { name: "Room Dioklecijan", city: "Split" })) fails.push("a más szállást nevező slug már nem idegen");
+  const pohl = { name: "Pohl Ház", city: "Csopak", country: "HU", address: "Berekháti u. 33", phone: "+36205739738", email: "takacs1126@freemail.hu", portalProfiles: [{ url: "https://szallas.613.hu/szallaseredmeny.php?id=242", city: "Csopak", title: "Pohl Ház" }] };
+  const pohlEv = await m.findContactEvidence(pohl as never, async (u: string) => (u.includes("613.hu") ? "Pohl Ház - Vendégház Magyarország, 8229 Csopak, Berekháti u. 33. Telefonszám: 30 627-53-86 E-mail cím: takacs1126@freemail.hu Szolgáltatások" : null), null, new Date(), {});
+  if (pohlEv?.kind !== "portal") fails.push(`a lead utcáját és címét mutató portál-lap más telefonnal nem igazol: ${JSON.stringify(pohlEv)}`);
+  const run = (await import("node:fs")).readFileSync(new URL("./contact-evidence-run.mts", import.meta.url), "utf8");
+  if (!/contactEvidenceRevoked/.test(run) || !/staleHidden\('w'\)/.test(run) || !/portál elrejtette, igazolva/.test(run)) fails.push("a futtató nem őrzi meg / nem nézi újra a visszavont portál-bizonyítékot");
+}
+{
   // prod 12-06: the no-read own_domain form must read the site — sastohotel.hu (3200 Gyöngyös-Sástó) for „Sástó”, Budapest
   const m = await import("../src/scraper/contactEvidence.js");
   const sasto = { name: "Sástó", city: "Budapest", country: "HU", address: "Mészáros u. 18", email: "info@sastohotel.hu", website: "https://sastohotel.hu/" };

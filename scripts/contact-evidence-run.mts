@@ -49,6 +49,7 @@ import {
   tradeMailboxWord,
   ADDRESS_RULE,
   OWN_SITE_TIE_RULE,
+  HIDDEN_RULE,
   cleanEmailAddress,
   validEmailSyntax,
   mailboxDefect,
@@ -191,6 +192,26 @@ const staleTie = (a: string) =>
         and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'tieRule')::int, 0) < ${OWN_SITE_TIE_RULE})`;
 // The agencies' listing hosts (contactEvidence.agencyLead) for the SQL pre-filter; the JS test decides.
 const AGENCY_SQL_RE = "(interhome|novasol|e-?domizil|belvilla|casamundo|dansommer|atraveo|holidu|hometogo|fewo-direkt|vrbo|homeaway|tuivillas|villaforyou)\\.";
+/** The last portal evidence of this address in the ledger, if a take-back of it followed (HIDDEN_RULE). */
+async function revokedPortalFromLedger(leadId: string, email: string): Promise<{ email: string; url: string | null; at: string } | null> {
+  if (!email.includes("@")) return null;
+  const rows = (
+    await sql<{ value: string; at: Date; m: unknown }>`select value, observed_at as at, matched_entity as m from lead_provenance
+      where lead_id = ${leadId} and source = 'contact_evidence' and (value like ${`${email} — portal%`} or value like ${`${email} — visszavonva (portal%`})
+      order by observed_at desc limit 20`.execute(db)
+  ).rows;
+  if (!rows.length || !rows[0]!.value.includes("visszavonva")) return null;
+  const read = rows.find((x) => !x.value.includes("visszavonva"));
+  if (!read) return null;
+  const m = typeof read.m === "string" ? (JSON.parse(read.m) as { url?: string }) : ((read.m ?? {}) as { url?: string });
+  return { email, url: m.url ?? null, at: new Date(read.at).toISOString() };
+}
+// A look without evidence after a portal evidence was taken back, not yet judged by the hidden-contact rule (HIDDEN_RULE).
+const staleHidden = (a: string) =>
+  sql`(coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email', '') <> lower(btrim(${sql.ref(`${a}.raw`)}->>'email'))
+        and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'hidden')::int, 0) < ${HIDDEN_RULE}
+        and exists (select 1 from lead_provenance p where p.lead_id = ${sql.ref(`${a}.id`)} and p.source = 'contact_evidence'
+                      and p.value like lower(btrim(${sql.ref(`${a}.raw`)}->>'email')) || ' — visszavonva (portal%'))`;
 /** JS twin of staleStamp. */
 function stampStale(raw: Record<string, unknown>): boolean {
   const t = raw.contactEvidenceTried as { email?: string; rule?: number; contra?: number; addr?: number } | undefined;
@@ -320,12 +341,15 @@ async function main(): Promise<void> {
                 or ${staleNamed('l')} or ${staleContra('l')} or ${staleAddr('l')} or ${isStalePublic('l')}
                 -- every rule's stale evidence must REACH pass 1 (prod 12-06: the own-site tie's, the list rule's and the
                 -- agency's were selected in pass 1 but never here — 41 queued own-site evidences stayed unjudged)
-                or ${staleTie('l')} or ${staleList('l')}
+                or ${staleTie('l')} or ${staleList('l')} or ${staleHidden('l')}
                 or (coalesce(l.raw->'contactEvidence'->>'kind', 'maps') <> 'maps' and l.raw->>'website' ~* ${AGENCY_SQL_RE}))
          order by l.id`;
   // Pass 1: never looked at for the current address, or a name-bearing mailbox judged by an older rule.
   // own_domain evidence on the lead's own website, judged before ADDRESS_RULE 2: stamped with it, no page read.
   const restamp: string[] = [];
+  // the waiting rows whose portal evidence was taken back and are not yet judged by the hidden-contact rule
+  const hiddenCandidates = new Set((await sql<{ id: string }>`select w.id from (${waiting}) w where ${staleHidden('w')}`.execute(db)).rows.map((x) => x.id));
+  if (hiddenCandidates.size) console.log(`[contact-evidence] elrejtett portál-kontakt szabály: ${hiddenCandidates.size} visszavont portál-bizonyíték újranézve`);
   const fresh = (
     await sql<Row>`select * from (${waiting}) w
       where coalesce(w.raw->'contactEvidenceTried'->>'email', '') <> lower(btrim(w.raw->>'email'))
@@ -334,6 +358,7 @@ async function main(): Promise<void> {
          or ${staleStamp('w')}
          or ${staleList('w')}
          or ${staleTie('w')}
+         or ${staleHidden('w')}
          or (coalesce(w.raw->'contactEvidence'->>'kind', 'maps') <> 'maps' and w.raw->>'website' ~* ${AGENCY_SQL_RE})
          or ${staleNamed('w')}
          or ${staleContra('w')}
@@ -364,6 +389,10 @@ async function main(): Promise<void> {
     if (evA && evA.kind !== "maps" && normEmail(evA.email) === normEmail(r.raw.email as string) && agencyLead({ website: r.raw.website as string | null })) return true;
     // A look without evidence under an older rule set comes back (staleStamp).
     if (stampStale(r.raw)) return true;
+    // …and one after a portal take-back, for the hidden-contact rule (staleHidden: the SQL selected it).
+    { const tr = r.raw.contactEvidenceTried as { email?: string; hidden?: number } | undefined;
+      const evH = r.raw.contactEvidence as { email?: string } | undefined;
+      if (normEmail(evH?.email) !== normEmail(r.raw.email as string) && Number(tr?.hidden ?? 0) < HIDDEN_RULE && hiddenCandidates.has(r.id)) return true; }
     // An own_site evidence off a page listing other businesses' addresses comes back (staleList).
     if ((r.raw.contactEvidence as { kind?: string; listRule?: number } | undefined)?.kind === "own_site" && Number((r.raw.contactEvidence as { listRule?: number }).listRule ?? 0) < 1) {
       const evu = (r.raw.contactEvidence as { url?: string }).url;
@@ -415,6 +444,7 @@ async function main(): Promise<void> {
             and not ${staleStamp('w')}
             and not ${staleList('w')}
             and not ${staleTie('w')}
+            and not ${staleHidden('w')}
             and (
               -- not handed back: due by age, or not searched yet;
               (coalesce(w.raw->'contactEvidenceTried'->'handback'->>'email', '') <> lower(btrim(w.raw->>'email'))
@@ -433,7 +463,9 @@ async function main(): Promise<void> {
   let handedBack = 0;
   let next = 0;
   const one = async (r: Row): Promise<void> => {
-    const lead = evidenceLeadFromRaw(r.name, r.lat, r.lng, r.raw);
+    const base = evidenceLeadFromRaw(r.name, r.lat, r.lng, r.raw);
+    // A portal evidence taken back before contactEvidenceRevoked was kept: its page and read date from the ledger.
+    const lead = base.revokedPortal ? base : { ...base, revokedPortal: await revokedPortalFromLedger(r.id, normEmail(base.email)) };
     const email = normEmail(lead.email);
     const tried = r.raw.contactEvidenceTried as
       | { email?: string; searched?: boolean; looks?: number; handback?: { at: string; reason: string; email: string } }
@@ -488,7 +520,7 @@ async function main(): Promise<void> {
           .values({
             lead_id: r.id,
             field: "contact_evidence",
-            value: `${ev.email} — ${ev.kind}`,
+            value: `${ev.email} — ${ev.kind}${ev.hidden ? ` (portál elrejtette, igazolva ${ev.hidden.slice(0, 10)})` : ""}`,
             source: "contact_evidence",
             matched_entity: JSON.stringify({ url: ev.url ?? null, kind: ev.kind }),
             confidence: null,
@@ -548,6 +580,7 @@ async function main(): Promise<void> {
         rule: NAMED_MAILBOX_RULE,
         contra: CONTRA_RULE,
         addr: ADDRESS_RULE,
+        hidden: HIDDEN_RULE,
         looks,
         sources: sourceUrlsOf(r.raw, email),
         ...(handback ? { handback } : {}),
@@ -557,7 +590,9 @@ async function main(): Promise<void> {
       const takeBack = !!old && normEmail(old.email) === email;
       await db.transaction().execute(async (trx) => {
         // A stored evidence that the current rule no longer bears is taken back: the lead is „kontakt nem igazolt”.
-        await sql`update lead set raw = jsonb_set(raw - 'contactEvidence', '{contactEvidenceTried}', ${JSON.stringify(t)}::jsonb) where id = ${r.id}`.execute(trx);
+        // a taken-back portal evidence is kept aside (contactEvidenceRevoked): its portal may later hide the contact (HIDDEN_RULE)
+        const keep = takeBack && old?.kind === "portal" ? JSON.stringify(old) : null;
+        await sql`update lead set raw = jsonb_set(case when ${keep}::jsonb is null then raw - 'contactEvidence' else jsonb_set(raw - 'contactEvidence', '{contactEvidenceRevoked}', ${keep}::jsonb) end, '{contactEvidenceTried}', ${JSON.stringify(t)}::jsonb) where id = ${r.id}`.execute(trx);
         if (takeBack) {
           await trx
             .insertInto("lead_provenance")

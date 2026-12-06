@@ -56,6 +56,12 @@ export interface ContactEvidence {
   readonly unread?: boolean;
   /** The address rule it was judged by (ADDRESS_RULE); portal / named_web judged by an older one are judged again. */
   readonly addrRule?: number;
+  /**
+   * portal only: the portal has since hidden EVERY e-mail of the listing (a call-back form, a hidden contact — hovamenjek
+   * 12-06), the listing still the lodging's; the address read off it on this date stands (portalHidesContact,
+   * coordinator 12-06: „portál elrejtette, igazolva <dátum>”).
+   */
+  readonly hidden?: string;
 }
 
 /**
@@ -298,6 +304,8 @@ export interface EvidenceLead {
   readonly sourceWebsite?: string | null;
   /** The lodging's phone (raw.phone) — a site showing it is the lodging's (ownSiteIsLodgings). */
   readonly phone?: string | null;
+  /** A portal evidence the runner took back (raw.contactEvidenceRevoked, or its ledger line): its page, its read date. */
+  readonly revokedPortal?: { readonly email: string; readonly url?: string | null; readonly at: string } | null;
 }
 
 /** Source objects that ARE the lodging at its place: an address they carry is the lodging's own (① maps). */
@@ -857,6 +865,9 @@ export function foreignSlug(url: string, lead: { readonly name: string; readonly
     const u = new URL(url);
     const segs = u.pathname.split("/").filter(Boolean);
     slug = /^[a-z0-9-]+$/i.test(u.search.slice(1)) ? u.search.slice(1) : segs[segs.length - 1] ?? "";
+    // a script's file name is no slug (szallas.php?szallas=3952&nev=Aranka+Apartman — prod 12-06): the name parameter is
+    const named = u.searchParams.get("nev") ?? u.searchParams.get("name") ?? u.searchParams.get("naziv");
+    if (/\.(php|aspx?|html?|jsp|cgi)$/i.test(slug)) slug = named ?? "";
   } catch {
     return false;
   }
@@ -866,7 +877,10 @@ export function foreignSlug(url: string, lead: { readonly name: string; readonly
   const own = new Set(foldWord(lead.name).split(/[^a-z0-9]+/).map(placeKey));
   const cityKey = lead.city ? placeKey(lead.city) : "";
   const marks = toks.filter((w) => !types.has(w) && !isTypeCompound(w, types) && !isPlaceWord(w) && w !== cityKey && !COUNTRY_SLUG_WORDS.has(w));
-  return marks.length > 0 && !marks.some((w) => own.has(w));
+  // a slug word that is the start of a name word, or the name word the start of it, is the lead's („nelly-s-apartman” for
+  // „Nellys”, prod 12-06)
+  const ownWord = (w: string): boolean => own.has(w) || [...own].some((o) => o.length >= 4 && w.length >= 4 && (o.startsWith(w) || w.startsWith(o)));
+  return marks.length > 0 && !marks.some(ownWord);
 }
 const COUNTRY_SLUG_WORDS = new Set(["croatia", "hrvatska", "hungary", "magyarorszag", "austria", "slovenia", "italy", "germany", "split", "dalmatia"]);
 
@@ -1873,6 +1887,51 @@ export type Searcher = (query: string, lang: string) => Promise<readonly { link:
  * Look for evidence: stored first, then the own website, the same lodging's portal pages, and —
  * when a searcher is given — the open web for the exact address. Null = not proven (yet).
  */
+/**
+ * The portal HID the contact (coordinator 12-06): the listing page loads, shows no e-mail address at all (no address in
+ * its text, no mailto: — a call-back form, a hidden contact), and is still THIS lodging's listing — the lead's street
+ * address or phone on it. A page showing ANOTHER address, a gone page (404) or another lodging's is not:
+ * the old evidence falls (the Apartman Balaton rule, 12-05).
+ */
+export function portalHidesContact(html: string, lead: Pick<EvidenceLead, "name" | "address" | "city" | "phone">): boolean {
+  if (!html) return false;
+  if (/mailto:/i.test(html)) return false;
+  const text = pageText(html);
+  if (/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i.test(text.replace(/&#0*64;|&commat;|\[at\]|\(at\)/gi, "@"))) return false;
+  // the lead's street address or phone — the name alone is a namesake's (dlhv.hr/contact-us, a hotel group's page)
+  return showsLeadAddress(text, lead) || showsLeadPhone(text, lead.phone);
+}
+
+/** HIDDEN_RULE: a revoked portal evidence is looked at once more for a portal that hid the contact (portalHidesContact). */
+export const HIDDEN_RULE = 1;
+
+/** The portal evidence the lead had (stored, or taken back) whose portal has since hidden the contact — kept, dated. */
+async function hiddenPortalEvidence(lead: EvidenceLead, fetchPage: Fetcher): Promise<ContactEvidence | null> {
+  const e = normEmail(lead.email);
+  const stored = lead.contactEvidence;
+  const prior =
+    stored && stored.kind === "portal" && normEmail(stored.email) === e
+      ? { url: stored.url ?? null, at: stored.hidden ?? stored.at }
+      : lead.revokedPortal && normEmail(lead.revokedPortal.email) === e
+        ? { url: lead.revokedPortal.url ?? null, at: lead.revokedPortal.at }
+        : null;
+  if (!prior) return null;
+  // the page it was read off; without it (an older take-back kept no URL) the lead's portal listings on that host, or all
+  // only the lead's OWN portal listing (its portal profiles): the page it was read off when it is one of them, else its
+  // listings on that portal — never another site (a hotel group's contact page is no listing)
+  const host = prior.url ? siteOf(hostOf(prior.url)) : "";
+  const profiles = (lead.portalProfiles ?? []).map((p) => p.url).filter((u): u is string => !!u);
+  const profileHosts = new Set(profiles.map((u) => siteOf(hostOf(u))));
+  const urls = [
+    ...new Set([...(prior.url && profileHosts.has(host) ? [prior.url] : []), ...profiles.filter((u) => !host || siteOf(hostOf(u)) === host)]),
+  ];
+  for (const url of urls.slice(0, 3)) {
+    const html = await fetchPage(url);
+    if (html && portalHidesContact(html, lead)) return { email: e, kind: "portal", url, at: prior.at, hidden: prior.at };
+  }
+  return null;
+}
+
 export async function findContactEvidence(
   lead: EvidenceLead,
   fetchPage: Fetcher,
@@ -1882,7 +1941,10 @@ export async function findContactEvidence(
 ): Promise<ContactEvidence | null> {
   // A template address is never evidence (placeholderMailbox), even off the own site.
   if (placeholderMailbox(lead.email)) return null;
-  const found = await findEvidence(lead, fetchPage, search, now, opts);
+  const found =
+    (await findEvidence(lead, fetchPage, search, now, opts)) ??
+    // …nor is a defective address or one from a namesake elsewhere kept for a hidden contact
+    (mailboxDefect(lead.email) || sourceNamesElsewhere(lead) ? null : await hiddenPortalEvidence(lead, fetchPage));
   // Another trade's address only on the lodging's OWN source (TRADE_TIED_KINDS): a portal listing it is the trade's
   // ad for the lodging (coordinator 2026-12-05: improbau.projekt@ on the workers' hostel portal for „Retron Villa”).
   const ev = found && !TRADE_TIED_KINDS.has(found.kind) && tradeMailboxWord(found.email, lead) ? null : found;
@@ -2238,7 +2300,9 @@ async function findEvidence(
       return false;
     }
     // another house's card: its slug names another lodging, or its phone by the address is not the lead's
-    if (foreignSlug(url, lead) || phoneContradicts(text, e, lead.phone)) return false;
+    // (the lead's own street address on the card outweighs a phone of its own: an owner has more numbers — prod 12-06,
+    // Pohl Ház, Csopak, Berekháti u. 33 on szallas.613.hu with another mobile; Aranka Apartman with the landline)
+    if (foreignSlug(url, lead) || (phoneContradicts(text, e, lead.phone) && !showsLeadAddress(text, lead))) return false;
     return townPageTies(text, lead);
   };
   // The lodging's OWN pages (its website, the address's own domain, a domain named after it — apartmanmarinerosibenik.com):
@@ -2321,7 +2385,9 @@ async function findEvidence(
   };
   // The page a stored open-web evidence came from is read again (ADDRESS_RULE: an older rule's evidence is judged anew
   // without spending a search on it).
-  const prior = lead.contactEvidence;
+  // (…or the page of a portal evidence taken back: re-read once under today's rules — HIDDEN_RULE, prod 12-06)
+  const prior =
+    lead.contactEvidence ?? (lead.revokedPortal?.url ? { email: lead.revokedPortal.email, kind: "portal" as const, url: lead.revokedPortal.url, at: lead.revokedPortal.at } : null);
   if (!pub && prior?.url && normEmail(prior.email) === e && (prior.kind === "named_web" || prior.kind === "portal") && !(pub && onPublicSite(prior.url))) {
     const again = await webPage(prior.url);
     if (again) return again;
@@ -2362,6 +2428,10 @@ export function evidenceLeadFromRaw(name: string, lat: number | null, lng: numbe
         ? (((raw.scrapedContact as Record<string, unknown>).website as string | null) ?? null)
         : null,
     phone: typeof raw.phone === "string" ? raw.phone : null,
+    revokedPortal:
+      raw.contactEvidenceRevoked && typeof raw.contactEvidenceRevoked === "object" && (raw.contactEvidenceRevoked as ContactEvidence).kind === "portal"
+        ? (raw.contactEvidenceRevoked as ContactEvidence)
+        : null,
   };
 }
 
