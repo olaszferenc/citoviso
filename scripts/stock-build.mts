@@ -34,6 +34,8 @@ import { closeUpWhy, historicWorkWhy, libraryFlawWhy, markBarrenLandscapes, mark
 const ROOT = path.resolve(process.cwd(), "public/assets/stock");
 const MANIFEST = path.join(ROOT, "manifest.json");
 const WIDTH = 1600;
+/** A library landscape's original must be at least this wide (12-06): the frame is never filled by upscaling. */
+const LIBRARY_NATIVE_MIN = WIDTH;
 const HEIGHT = 1067;
 const TARGET_BYTES = 210_000;
 
@@ -465,7 +467,7 @@ for (const category of categories) {
       continue;
     }
     const api =
-      `https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=2400` +
+      `https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=url|size|extmetadata&iiurlwidth=2400` +
       `&titles=${encodeURIComponent(`File:${title}`)}`;
     // the API too answers a burst with a plain-text „too many requests” (12-05): back off and ask again
     let infoRes = await fetch(api, { headers: { "User-Agent": "citoviso-stock-build/1.0" } });
@@ -474,7 +476,7 @@ for (const category of categories) {
       infoRes = await fetch(api, { headers: { "User-Agent": "citoviso-stock-build/1.0" } });
     }
     const info = (await infoRes.json()) as {
-      query?: { pages?: Record<string, { imageinfo?: { thumburl?: string; url?: string; descriptionurl?: string; extmetadata?: Record<string, { value?: string }> }[] }> };
+      query?: { pages?: Record<string, { imageinfo?: { thumburl?: string; url?: string; descriptionurl?: string; width?: number; extmetadata?: Record<string, { value?: string }> }[] }> };
     };
     const ii = Object.values(info.query?.pages ?? {})[0]?.imageinfo?.[0];
     if (!ii?.thumburl) {
@@ -493,6 +495,13 @@ for (const category of categories) {
         continue;
       }
       throw new Error(`Commons: nem CC0 / közkincs / CC BY(-SA) (${licence}): ${title}`);
+    }
+    // NATIVE ≥ 1600 PX (12-06, coordinator: an opener must be excellent on the wide desktop hero too; an upscaled picture is
+    // not): a landscape whose original is narrower than the library frame never enters. Measured 12-06: the 143 Commons
+    // landscapes of the library — all ≥ 1600 px.
+    if (category.startsWith("landscape-") && (ii.width ?? 0) < LIBRARY_NATIVE_MIN) {
+      console.log(`✗ ${title} nem kerül a tárba — kicsi az eredeti (${ii.width ?? "?"} px < ${LIBRARY_NATIVE_MIN})`); // i18n-exempt: operator log
+      continue;
     }
     // a painting, an old postcard or an archive scan is no photograph of the place today (12-04)
     const historic = historicWorkWhy(ii.extmetadata?.Categories?.value ?? "");
