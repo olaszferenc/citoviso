@@ -32,7 +32,7 @@ import { FREEMAIL, freemailRe } from "./contactLedger.js";
 import { isPlaceholderMailbox } from "./enrichWebSearch.js";
 import { foreignMailboxReason, isReservedTestMailbox } from "./foreignMailbox.js";
 import { publicBodyDomainOf } from "./publicBodyMailbox.js";
-import { isBotWallUrl, isPortalHost, isPortalMailDomain, ownSiteSightingIsForeign } from "./qualify.js";
+import { isBotWallUrl, isPortalBrandMailDomain, isPortalHost, isPortalMailDomain, ownSiteSightingIsForeign } from "./qualify.js";
 import { haversineKm, placeKey, settlementByKey } from "./settlementGazetteer.js";
 import type { ContactCandidate } from "./types.js";
 
@@ -332,12 +332,21 @@ export function contactUnproven(lead: { email?: string | null; evidenceEmail?: s
  * the page and the send take only an evidence of today's rules; an older one is held until the runner judged it again):
  * a name evidence before NAMED_MAILBOX_RULE, a page evidence before ADDRESS_RULE, an own-site one before OWN_SITE_TIE_RULE.
  */
+/** A portal's or listing service's own mailbox (support@booked.net, …@booking.com): never the lodging's address. */
+export function portalMailbox(email: string | null | undefined): boolean {
+  const e = normEmail(email);
+  const at = e.lastIndexOf("@");
+  return at > 0 && isPortalBrandMailDomain(e.slice(at + 1));
+}
+
 export function staleEvidenceWhy(
   email: string | null | undefined,
   ev: { readonly email?: string | null; readonly kind?: string | null; readonly rule?: number | string | null; readonly addrRule?: number | string | null; readonly tieRule?: number | string | null } | null | undefined,
 ): string | null {
   const e = normEmail(email);
   if (!e || !ev || normEmail(ev.email) !== e) return null;
+  // a portal's or listing service's own mailbox is never the lodging's, whatever evidence it carries (portalMailbox)
+  if (portalMailbox(e)) return `a(z) ${e} egy foglalóportál / listing-szolgáltató saját címe, nem a szállásé — másik címet keresünk`;
   const k = ev.kind ?? "";
   if (k === "named_mailbox" && Number(ev.rule ?? 1) < NAMED_MAILBOX_RULE) return `a(z) ${e} név-alapú bizonyítéka régebbi névszabállyal készült — a futtató a mai szabállyal újraítéli`;
   if (["portal", "named_web", "own_domain"].includes(k) && Number(ev.addrRule ?? 0) < ADDRESS_RULE) return `a(z) ${e} bizonyítéka régebbi címszabállyal készült — a futtató a mai szabállyal újraítéli`;
@@ -1943,6 +1952,8 @@ export async function findContactEvidence(
 ): Promise<ContactEvidence | null> {
   // A template address is never evidence (placeholderMailbox), even off the own site.
   if (placeholderMailbox(lead.email)) return null;
+  // …nor a portal's / listing service's own mailbox (portalMailbox: support@booked.net on a booked.hu listing).
+  if (portalMailbox(lead.email)) return null;
   const found =
     (await findEvidence(lead, fetchPage, search, now, opts)) ??
     // …nor is a defective address or one from a namesake elsewhere kept for a hidden contact

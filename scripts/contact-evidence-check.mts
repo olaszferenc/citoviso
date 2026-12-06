@@ -77,6 +77,15 @@ import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
 {
+  // cit97b73b2b 12-06: a portal's / listing service's own mailbox (support@booked.net on a booked.hu listing) never proves
+  const m = await import("../src/scraper/contactEvidence.js");
+  for (const bad of ["support@booked.net", "info@booking.com"]) if (!m.portalMailbox(bad)) fails.push(`a portál saját címe nem ismerve: ${bad}`);
+  if (m.portalMailbox("info@bookedapartman.hu") || m.portalMailbox("kovacs@gmail.com")) fails.push("a szállás saját címe portál-címnek számít");
+  const noe = { name: "Noé bárkája Vendégház", city: "Nagyrákos", country: "HU", email: "support@booked.net", portalProfiles: [{ url: "https://noe-barkaja-vendeghaz-nagyrakos.booked.hu/", city: "Nagyrákos", title: "Noé bárkája Vendégház" }] };
+  if (await m.findContactEvidence(noe as never, async () => "Noé bárkája Vendégház, Nagyrákos, Fő u. 1. Kapcsolat: support@booked.net", null, new Date(), {})) fails.push("a portál saját címe portál-bizonyítékkal igazol");
+  if (!m.staleEvidenceWhy("support@booked.net", { email: "support@booked.net", kind: "portal", addrRule: 99 })) fails.push("a kapu átengedi a portál saját címét tárolt bizonyítékkal");
+}
+{
   // prod 12-06: a news portal on the address's domain is no own site (kontakt@danica.hr); the end or a slip of a name
   // word in a mailbox is no other lodging (vendeghazmira@ ← LaMira)
   const m = await import("../src/scraper/contactEvidence.js");

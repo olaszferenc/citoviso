@@ -32,7 +32,7 @@
 # lanc:felderites-orzo
 */30 * * * * /bin/bash /home/citoviso/rc-briefs/uj-lanc/felderito/orzo.sh >/dev/null 2>&1  # felderítés-őr (tulaj 11-19 „Haladjunk”); STOP: out/OSSZES-STOP
 # lanc:kontakt-tomeges
-*/30 * * * * APPLY_GO=1 WORKERS=6 CHUNK=10 LIMIT=7000 LOADMAX=24 MEMMIN_MB=5120 SWAPMAX=101 /bin/bash /home/citoviso/rc-briefs/uj-lanc/kontakt/tomeges.sh >/dev/null 2>&1  # kontakt tömeges, folyamatos (tulaj 11-19 „tolja fullba”); memória-őr: MemAvailable < 5G → nem indít új munkát (koordinátor 12-04)
+*/30 * * * * APPLY_GO=1 WORKERS=$(awk '{print ($1>30)?2:6}' /proc/loadavg) CHUNK=10 LIMIT=7000 LOADMAX=24 MEMMIN_MB=5120 SWAPMAX=101 /bin/bash /home/citoviso/rc-briefs/uj-lanc/kontakt/tomeges.sh >/dev/null 2>&1  # kontakt tömeges, folyamatos (tulaj 11-19 „tolja fullba”); memória-őr: MemAvailable < 5G → nem indít új munkát (koordinátor 12-04); 2 worker, ha a terhelés > 30 (az eg-pool Google-betöltései ne fussanak időtúllépésbe, koordinátor 12-06)
 # lanc:galeria
 */20 * * * * GALERIA_GO=1 /bin/bash /home/citoviso/rc-briefs/uj-lanc/felderito/galeria.sh >/dev/null 2>&1  # Maps-galéria bejelentkezve (tulaj 11-30); STOP: ~/.cache/maps-galeria-state/galeria-STOP
 # lanc:eg-pool

@@ -157,6 +157,27 @@ export function isPortalMailDomain(rawDomain: string): boolean {
   });
 }
 
+/**
+ * Is this e-mail domain a catalogued portal's — or the same BRAND under another TLD (support@booked.net for the
+ * booked.hu listings, cit97b73b2b 2026-12-06)? A portal's or listing service's mailbox is never the lodging's. The brand
+ * is the registrable label of a WHOLE-domain catalogue entry ("booked.hu" → "booked"), five letters or more, so a short
+ * label shared by unrelated sites does not count.
+ */
+export function isPortalBrandMailDomain(rawDomain: string): boolean {
+  const host = rawDomain.trim().toLowerCase().replace(/^www\./, "");
+  if (isPortalMailDomain(host)) return true;
+  const parts = host.split(".");
+  if (parts.length < 2) return false;
+  const brand = parts[parts.length - 2]!;
+  if (brand.length < 5) return false;
+  return portalDomains().some((entry) => {
+    const d = entry.toLowerCase();
+    if (d.includes("/") || !d.includes(".") || d.endsWith(".")) return false;
+    const ep = d.split(".");
+    return ep.length >= 2 && ep[ep.length - 2] === brand;
+  });
+}
+
 export function isPortalHost(url: string): boolean {
   let host: string;
   let pathname: string;
