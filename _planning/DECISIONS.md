@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-molino-reklam-felirat-soha-nem-kerul-oldalra.md) — Választási / reklám-molinó, óriásplakát, nagy felirat soha nem kerül oldalra (tárolt képre és kész tervre is)
 - [ADR-0578](decisions/0578-a-lead-link-kitalalhatatlan-koddal-cimke.md) — A lead-link kitalálhatatlan kóddal: `<címke>.citoviso.com/<kód>` (az ADR-0330 ① felülírása)
 - [ADR-0577](decisions/0577-konyvtari-nyitokep-legfeljebb-3-elo-terv.md) — Könyvtári nyitókép: legfeljebb 3 élő terv, településenként egy; a tulaj által elutasított tárkép minden leadnél kiesik
 - [ADR-0576](decisions/0576-kikuldesi-napok-leveltipusonkent-az-orszag.md) — Kiküldési napok levéltípusonként, az ország során (2026-12-06)

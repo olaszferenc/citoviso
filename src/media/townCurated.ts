@@ -162,11 +162,13 @@ export function townHeroesOnly<T extends TownPick>(set: { heroes: readonly T[]; 
   // rule — a picture that does not show the town leaves the set, hero or gallery.
   // Brief hero-kopar-szikla-vis (2026-12-01): a hero the barren-hero look measured as bare rock / a mountain face over a
   // town strip (TownPick.barren) opens no page — it leaves the heroes, the next one (or the base hero) takes its place.
-  const heroes = set.heroes.filter((p) => !townHeroRefusal(p, city) && !(p as { barren?: string }).barren);
+  // 12-06: a stored picture the chain's signage look marked (TownPick.sign — a campaign banner, a billboard, big lettering:
+  // mockRefresh.markSignagePictures) leaves the set, hero and gallery alike.
+  const heroes = set.heroes.filter((p) => !townHeroRefusal(p, city) && !(p as { barren?: string }).barren && !(p as { sign?: string }).sign);
   const seen = new Set(heroes.map((p) => p.url));
   const gallery: T[] = [];
   for (const p of set.gallery) {
-    if (seen.has(p.url) || p.tier === "region" || townHeroRefusal(p, city)) continue;
+    if (seen.has(p.url) || p.tier === "region" || townHeroRefusal(p, city) || (p as { sign?: string }).sign) continue;
     seen.add(p.url);
     gallery.push(p);
   }

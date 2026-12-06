@@ -3344,6 +3344,13 @@ if [ -f scripts/library-hero-cap-check.mts ] && \
   echo "[pre-commit] library-hero-cap-check (könyvtári nyitókép plafonja + elutasított tárkép)…"
   npx tsx scripts/library-hero-cap-check.mts >"$GATE_LOG" || gate_failed
 fi
+# signage-check (minőség-koordinátor 2026-12-06, Illaberek / Eger: „FIDESZ-KDNP” kampánymolinó a sávképen): választási /
+# reklám-molinó, óriásplakát, nagy felirat soha nem kerül oldalra — a választó, a kapu, a tárolt készlet és a várakozó tervek.
+if [ -f scripts/signage-check.mts ] && \
+   changed_files | grep -qE '^src/media/(signage|townPick|townCurated)\.ts$|^src/media/signageLabels\.json$|^src/generator/mockRefresh\.ts$|^scripts/(signage-check|outreach-dispatch|stock-hero-regions)\.mts$|^scripts/fixtures/signage/'; then
+  echo "[pre-commit] signage-check (molinó / óriásplakát nem kerül oldalra)…"
+  npx tsx scripts/signage-check.mts >"$GATE_LOG" || gate_failed
+fi
 # email-label-check (koordinátor 2026-11-30: „e-mailaranyoroszlanpanzio@…” címre ment levél; a tulaj másolatának
 # csatorna-jeles linkje nem volt jelölve): címke-levágás minden kinyerőben + küldés előtti kapu; a másolat minden
 # linkje saját nézés, a régi tulaj-profilú nézés bizonytalan. Tiszta, DB nélkül, ~2 s.

@@ -22,7 +22,8 @@ import { sql, type RawBuilder } from "kysely";
 import { db } from "../db/client.js";
 import type { Photo, Recipe, SiteData } from "../engine/recipe.js";
 import { gatePhotoOf } from "../engine/templates/gateOpening.js";
-import { classifyPhotoUrl, ownHeroBarWhy, passesOwnHeroBar, photoFocusX, photoKindAvailable } from "../media/photoKind.js";
+import { classifyPhotoUrl, clipImageEmbedding, ownHeroBarWhy, passesOwnHeroBar, photoFocusX, photoKindAvailable } from "../media/photoKind.js";
+import { signageWhy } from "../media/signage.js";
 import { barrenHeroWhy } from "../media/heroRegions.js";
 import { ownHeroWhy } from "../media/ownHeroFit.js";
 import { ocrStats } from "../media/photoText.js";
@@ -119,6 +120,9 @@ export async function refreshMock(
     const sdx = siteData as SiteData & { townPhoto?: { url: string }; townGallery?: { url: string }[] };
     const townUrls = [...(sdx.townPhoto ? [sdx.townPhoto.url] : []), ...(sdx.townGallery ?? []).map((g) => g.url)];
     const deadTown = new Set(townUrls.length ? await deadPhotoUrls(townUrls).catch(() => [] as string[]) : []);
+    // …and a town picture the plan's inputs list (12-06, markSignagePictures: a campaign banner / billboard picture is
+    // listed in deadPhotos — alive, but it never shows again)
+    for (const u of townUrls) if (deadSet.has(u)) deadTown.add(u);
     if (deadTown.size) {
       const { townPhoto, townGallery, ...rest } = sdx;
       const gallery = (townGallery ?? []).filter((g) => !deadTown.has(g.url));
@@ -627,6 +631,103 @@ export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH
       .execute();
   }
   return { looked, barren };
+}
+
+/** Bump when the signage rule (media/signage.ts) changes: every stored town picture is looked at again. */
+export const SIGN_RULES = 1;
+/** How many town sets one dispatcher firing looks at most (≤ 12 pictures a set, one CLIP run each). */
+export const SIGN_BATCH_SETS = 40;
+/** The pause after each picture request, and the misses in a row that end the firing's look (Commons 429). */
+const SIGN_PAUSE_MS = 700;
+const SIGN_MISS_STOP = 3;
+
+/**
+ * NO CAMPAIGN BANNER ON A PAGE (quality coordinator 12-06, Illaberek Panzió / Eger: a „Habis László · FIDESZ-KDNP” banner
+ * across Jókai utca in the band picture — a stored town picture, on more pages than one). The signage rule (signage.ts)
+ * judges a picture when the town is picked (townPick.townVerdict) and on the gate; the pictures ALREADY STORED reach it here:
+ *   ① the sets: every stored town picture (heroes and gallery) is looked at once per SIGN_RULES — the towns of the owner's
+ *     page first, then the towns of waiting plans, then the rest; a picture with signage is marked in its set
+ *     (TownPick.sign — townCurated.townHeroesOnly gives it to no page) and the set records stats.signRules;
+ *   ② the plans: every waiting plan that shows a marked picture (town hero or town gallery) gets it in inputs.deadPhotos
+ *     and the town re-pick (townRepickDue) — the refresh drops it and takes the town's next picture, the owner's page
+ *     first (the refresh's order). The OWNER'S MEHET does not keep such a plan (deadPhotos breaks MOCK_OWNER_KEPT_SQL, like
+ *     a broken picture): no plan of ours goes out with a party's banner.
+ * A picture whose bytes do not come is looked at the next time (no stamp for its set).
+ */
+export async function markSignagePictures(budgetMs: number, limit = SIGN_BATCH_SETS): Promise<{ sets: number; looked: number; signs: number; plans: number }> {
+  const out = { sets: 0, looked: 0, signs: 0, plans: 0 };
+  if (budgetMs <= 0 || !photoKindAvailable()) return out;
+  const started = Date.now();
+  const sets = await sql<{ country: string; city_key: string; heroes: unknown; gallery: unknown }>`
+    with w as (
+      select a.inputs->'siteData'->'place'->>'country' as country, a.inputs->'siteData'->'place'->>'city' as city,
+             max(case when a.inputs->'renderGate'->>'verdict' = 'pass' then 2 else 1 end) as tier
+        from outreach_dispatch d join mock_artifact a on a.lead_id = d.lead_id
+       where d.status in ('queued', 'held') and a.status <> 'rejected'
+       group by 1, 2)
+    select s.country, s.city_key, s.heroes, s.gallery
+      from town_photo_set s left join w on w.country = s.country and w.city = s.city
+     where coalesce((s.stats->>'signRules')::int, 0) < ${SIGN_RULES}
+       and (jsonb_array_length(s.heroes) + jsonb_array_length(s.gallery)) > 0
+     order by coalesce(w.tier, 0) desc, s.picked_at desc
+     limit ${limit}`.execute(db);
+  const memo = new Map<string, string | null>();
+  // Commons answers 429 to a burst (measured 12-06 on prod: 3 requests at a time → 1 985 of 2 780 refused): one at a
+  // time, a pause after each, and the firing stops after SIGN_MISS_STOP misses in a row (the next firing goes on)
+  let misses = 0;
+  for (const s of sets.rows) {
+    if (Date.now() - started > budgetMs || misses >= SIGN_MISS_STOP) break;
+    const pics = [...((s.heroes ?? []) as { url?: string; sign?: string }[]), ...((s.gallery ?? []) as { url?: string; sign?: string }[])];
+    let complete = true;
+    for (const p of pics) {
+      if (!p.url || p.sign) continue;
+      if (!memo.has(p.url)) {
+        const b = await heroBytesOf(p.url);
+        await new Promise((r) => setTimeout(r, SIGN_PAUSE_MS));
+        if (!b) {
+          complete = false;
+          if (++misses >= SIGN_MISS_STOP) break;
+          continue;
+        }
+        misses = 0;
+        out.looked++;
+        memo.set(p.url, signageWhy(await clipImageEmbedding(b).catch(() => null)));
+      }
+      const why = memo.get(p.url);
+      if (!why) continue;
+      out.signs++;
+      for (const col of ["heroes", "gallery"] as const)
+        await sql`update town_photo_set set ${sql.ref(col)} = (
+            select jsonb_agg(case when e.h->>'url' = ${p.url} then e.h || jsonb_build_object('sign', ${why}::text) else e.h end order by e.n)
+            from jsonb_array_elements(${sql.ref(col)}) with ordinality as e(h, n))
+          where country = ${s.country} and city_key = ${s.city_key}
+            and ${sql.ref(col)} @> jsonb_build_array(jsonb_build_object('url', ${p.url}::text))`.execute(db);
+    }
+    if (!complete) continue;
+    out.sets++;
+    await sql`update town_photo_set set stats = stats || jsonb_build_object('signRules', ${SIGN_RULES}::int)
+      where country = ${s.country} and city_key = ${s.city_key}`.execute(db);
+  }
+  // ② the waiting plans that show a marked picture (any set's mark — one picture serves several towns)
+  const plans = await sql<{ id: string; urls: string[] }>`
+    with m as (select distinct e.h->>'url' as u from town_photo_set t,
+                 jsonb_array_elements(t.heroes || t.gallery) as e(h) where e.h ? 'sign')
+    select a.id, array_agg(distinct m.u) as urls
+      from outreach_dispatch d join mock_artifact a on a.lead_id = d.lead_id
+      join m on m.u = a.inputs->'siteData'->'townPhoto'->>'url'
+             or a.inputs->'siteData'->'townGallery' @> jsonb_build_array(jsonb_build_object('url', m.u))
+     where d.status in ('queued', 'held') and a.status <> 'rejected'
+       and not (coalesce(a.inputs->'deadPhotos', '[]'::jsonb) @> to_jsonb(array[m.u]))
+     group by a.id`.execute(db);
+  for (const p of plans.rows) {
+    out.plans++;
+    await sql`update mock_artifact set inputs = coalesce(inputs, '{}'::jsonb)
+        || jsonb_build_object('deadPhotos', (select coalesce(jsonb_agg(distinct x), '[]'::jsonb)
+             from jsonb_array_elements(coalesce(inputs->'deadPhotos', '[]'::jsonb) || ${JSON.stringify(p.urls)}::jsonb) as x),
+           'townRepickDue', true)
+      where id = ${p.id}`.execute(db);
+  }
+  return out;
 }
 
 /** How many below-the-bar mocks one dispatcher firing refreshes at most. */

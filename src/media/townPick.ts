@@ -32,6 +32,7 @@ import { judgeTownCandidates, type JudgeItem, type JudgeVerdict } from "./townJu
 import { personNamedTitle, townHeroRefusal } from "./townCurated.js";
 import { framedPicture, heroCrops, heroFocus } from "./heroCrop.js";
 import { barrenHeroWhy } from "./heroRegions.js";
+import { SIGNAGE_MAX, signageMass } from "./signage.js";
 
 /** Bump when the labels, the rules or the thresholds change: the send gate refuses an older pick. */
 export const TOWN_PICK_VERSION = 6;
@@ -194,6 +195,8 @@ export interface TownScores {
   readonly hill?: number;
   /** v7: the probability mass of the person labels (PEOPLE_TOWN_LABELS). */
   readonly people?: number;
+  /** 12-06: the banner / billboard / big-lettering mass (signage.signageMass). */
+  readonly sign?: number;
 }
 
 interface Label {
@@ -268,6 +271,7 @@ export function scoreTownEmbedding(emb: Float32Array): TownScores {
     x,
     hill: +subj.reduce((a, q) => a + (HILL_LABELS.has(q.l.label) ? prob.get(q.i)! : 0), 0).toFixed(3),
     people: +subj.reduce((a, q) => a + (PEOPLE_TOWN_LABELS.has(q.l.label) ? prob.get(q.i)! : 0), 0).toFixed(3),
+    sign: +signageMass(emb).toFixed(3),
   };
 }
 
@@ -401,6 +405,9 @@ export function hilltopRefusal(townM: number | null, cameraM: number | null): st
  * Returns null when accepted, else the Hungarian, operator-facing reason.
  */
 export function townVerdict(s: TownScores, tier: TownTier, km?: number): string | null {
+  // 12-06 (quality coordinator, Illaberek / Eger: a FIDESZ-KDNP campaign banner across the street): a political, election or
+  // advertising banner, a billboard, big lettering — never on a page, whatever else the picture shows (signage.ts)
+  if ((s.sign ?? 0) >= SIGNAGE_MAX) return `molinó / reklám / nagy felirat a képen (${(s.sign ?? 0).toFixed(2)})`;
   if (s.topKind === "bad") return `CLIP: ${s.top}`;
   // v7 (coordinator 11-29, Gyula: a portrait before a rape field passed as „meadows”): a person as the subject.
   if ((s.people ?? 0) >= TOWN_PEOPLE_MAX) return `ember a fő tárgy (${(s.people ?? 0).toFixed(3)})`;

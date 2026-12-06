@@ -27,7 +27,7 @@
 
 import { readFile } from "node:fs/promises";
 import { db } from "../src/db/client.js";
-import { gateBacklogOver, markBarrenHeroPlans, markDeadPhotoPlans, markWeakHeroPlans, REFRESH_MAX_GATE_BACKLOG, refreshStaleQueue, regateStaleQueue, replanUnfitQueue, syncNoEmailHolds } from "../src/generator/mockRefresh.js";
+import { gateBacklogOver, markBarrenHeroPlans, markDeadPhotoPlans, markSignagePictures, markWeakHeroPlans, REFRESH_MAX_GATE_BACKLOG, refreshStaleQueue, regateStaleQueue, replanUnfitQueue, syncNoEmailHolds } from "../src/generator/mockRefresh.js";
 import {
   cancelDispatch,
   DISPATCH_HOME_COUNTRY,
@@ -214,6 +214,12 @@ async function main(): Promise<void> {
         // the hourly count of the leads waiting for a picture, per unit (coordinator 12-06 — the 08/20 report reads it)
         const w = await logLibraryHeroWaitHourly().catch(() => null);
         if (w) console.log(`könyvtári hős — nyitóképre vár: ${JSON.stringify(w)}`);
+      }
+      // No campaign banner / billboard on a page (quality coordinator 12-06, Illaberek / Eger — mockRefresh.markSignagePictures):
+      // the stored town pictures looked at once, a marked one leaves its set and the plans that show it. Up to a minute.
+      {
+        const g = await markSignagePictures(Math.min(HERO_BAR_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted)));
+        if (g.looked || g.plans) console.log(`molinós településkép: ${JSON.stringify(g)}`);
       }
       // 0171 (brief 2026-12-01): a lead that told us its unit count / sent its own photos in its reply gets its plan
       // re-rendered with them (same link) — before the stock refresh, these are answers a person waits for. Up to 2 min.

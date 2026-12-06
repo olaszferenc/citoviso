@@ -12,6 +12,7 @@
 //   npx tsx scripts/stock-hero-regions.mts            write the marks (only `heroBarren` changes)
 //   npx tsx scripts/stock-hero-regions.mts --check    list, write nothing; exit 1 when a mark is missing or stale
 // Exit 2 when the CLIP model is missing (nothing can be measured).
+import { SIGNAGE_MAX } from "../src/media/signage.js";
 import { LANDSCAPE_UNITS, landscapeUnitAt } from "../src/engine/landscapeUnit.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -103,6 +104,8 @@ export async function notLandscapeWhy(buf: Buffer): Promise<string | null> {
   const emb = await clipImageEmbedding(await townJudgeInput(buf));
   if (!emb) return null;
   const s = scoreTownEmbedding(emb);
+  // 12-06 (quality coordinator, Illaberek / Eger): a campaign banner, a billboard, big lettering never enters the library (signage.ts)
+  if ((s.sign ?? 0) >= SIGNAGE_MAX) return `molinó / reklám / nagy felirat a képen (${(s.sign ?? 0).toFixed(2)})`;
   if (s.bad >= LIBRARY_BAD_MAX) return `nem tájkép: ${s.topBad} (tiltott tárgy ${s.bad.toFixed(2)} ≥ ${LIBRARY_BAD_MAX})`;
   if (s.topBadP >= LIBRARY_BAD_LABEL_MAX) return `nem tájkép: ${s.topBad} (${s.topBadP.toFixed(2)} ≥ ${LIBRARY_BAD_LABEL_MAX})`;
   if (LIBRARY_REFUSED_TOP.has(s.top)) return `nem tájkép: ${s.top}`;
