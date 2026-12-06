@@ -49,8 +49,9 @@ console.log("②a a megjelenítés (render.renderedHeroUrl — a mozgó nyitók�
   const base = { name: "Teszt Vendégház", city: "Bogyoszló", lang: "hu", photos: [{ url: "https://example.com/szoba.jpg", alt: "szoba" }], stockSeed: "own-hero-bar" } as never;
   check("mérce feletti saját kép → a saját kép nyit", renderedHeroUrl(base) === "https://example.com/szoba.jpg", renderedHeroUrl(base));
   // since 12-03 the base hero is of the lead's own landscape unit (engine/landscapeUnit.ts) — a Mátra lead with its coordinate
-  // (since 12-04 a townscape opens only its own settlement; the Balaton's library pictures all are, the Mátra's are neutral)
-  const below = renderedHeroUrl({ ...(base as object), city: "Mátrafüred", place: { city: "Mátrafüred", country: "HU" }, geo: { lat: 47.83, lon: 19.96 }, ownHeroBelowBar: true } as never);
+  // (since 12-04 a townscape opens only its own settlement; since 12-06 only an EXCELLENT landscape (the CLIP probe) — the
+  // Bakony's two CC0 forest views pass it, the Mátra's no longer do)
+  const below = renderedHeroUrl({ ...(base as object), city: "Zirc", place: { city: "Zirc", country: "HU" }, geo: { lat: 47.263, lon: 17.873 }, ownHeroBelowBar: true } as never);
   check("mérce alatt, településkép nélkül → az alap hős (a tájegység stock tájképe) nyit", typeof below === "string" && below.startsWith("/assets/stock/landscape-"), below);
   const town = renderedHeroUrl({ ...(base as object), ownHeroBelowBar: true, townPhoto: { url: "https://upload.wikimedia.org/t.jpg" } } as never);
   check("mérce alatt, településképpel → a település képe nyit", town === "https://upload.wikimedia.org/t.jpg", town);
