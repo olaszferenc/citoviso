@@ -128,6 +128,10 @@ for (const trigger of ["return", "price", "start"] as const) {
   check(`① levél ${trigger}: nem írja, hogy „megnézte” (a jogalap a küldött terv)`, !/megnézte|megnezte/i.test(body));
   check(`① levél ${trigger}: List-Unsubscribe fejléc a kapcsolóval`, m.message.headers?.["List-Unsubscribe"] === `<${unsub}>`);
   check(`① levél ${trigger}: a HTML is viszi a linket`, (m.message.html ?? "").includes(anchoredLink(host, trigger).replace(/&/g, "&amp;")));
+  // Coordinator 2026-12-05: a label with its own mark takes no colon („Mi van benne?: …” was a double mark).
+  check(`① levél ${trigger}: a gombfelirat után nincs „?:” / „!:” / „.:”`, !/[?!.…]:\s/.test(m.letter.body), m.letter.body.split("\n").find((l) => /https?:/.test(l)));
+  // …and the cold letter's footer, not a third one: no platform company row (name · address · tax · e-mail).
+  check(`① levél ${trigger}: nincs platform-céglábléc (a hideg levél jogi blokkja a lábléc)`, !(m.message.html ?? "").includes("Adószám:"));
   const g = checkOutreachDraft({ ...m.letter, body }, "Rózsa Vendégház", lang, market);
   check(`① levél ${trigger}: a §C kapu átengedi`, gateReasons(g.reasons).length === 0, g.reasons.join(" · "));
 }

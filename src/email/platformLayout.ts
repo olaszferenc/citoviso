@@ -327,6 +327,13 @@ export interface PlatformMailInput {
    * address in its details box (the login letters) — owner-login-mail-check holds the list.
    */
   readonly ownerLogin?: boolean;
+  /**
+   * The company footer row (name · address · tax number · e-mail), default ON. Off ONLY for a letter on the COLD
+   * lane that carries the cold letter's own legal block (opt-out, legal basis, §C.2 advertiser identity): the
+   * cold letter has no such row (outreachEmail.ts), and its twin must not show the lead a third footer
+   * (coordinator 2026-12-05, the behaviour message).
+   */
+  readonly companyFooter?: boolean;
 }
 
 /** Wrap the body in the approved platform frame and return a complete message. */
@@ -349,8 +356,10 @@ export function platformMail(input: PlatformMailInput): EmailMessage {
     blocks.join("") +
     `</td></tr>` +
     (ownerLogin ? ownerLoginHtml(lang) : "") +
-    `<tr><td class="m-pad" style="padding:18px 32px 22px;border-top:1px solid ${LINE};font-family:${FONT};` +
-    `font-size:12px;line-height:1.6;color:${FAINT}">${footerHtml(lang, siteName, footerReason)}</td></tr>` +
+    (input.companyFooter === false
+      ? ""
+      : `<tr><td class="m-pad" style="padding:18px 32px 22px;border-top:1px solid ${LINE};font-family:${FONT};` +
+        `font-size:12px;line-height:1.6;color:${FAINT}">${footerHtml(lang, siteName, footerReason)}</td></tr>`) +
     `</table>`;
 
   const html = mailDocument(lang, card);

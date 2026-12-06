@@ -224,8 +224,10 @@ export function buildBehaviorMail(input: BehaviorMailInput): BehaviorMail {
     "Ezt a levelet azért kapta, mert {when} a szálláshelye nyilvánosan közzétett üzleti elérhetőségére honlap-tervet küldtünk. Adatai kezelésének jogalapja jogos érdek (GDPR 6. cikk (1) f)). Ön bármikor tiltakozhat az adatai közvetlen üzletszerzési célú kezelése ellen: egy kattintással leiratkozhat, és ezután nem keressük. Adatkezelési tájékoztató:",
     { when: T(lang, "korábban") },
   );
+  // Formatting, not copy (coordinator 2026-12-05): a label that ends in its own mark („Mi van benne?”) takes no colon.
+  const buttonLead = /[?!.…]$/.test(button) ? button : `${button}:`;
   const body =
-    `${greeting}\n\n${para}\n\n${button}: ${link}\n\n${bye}\n${sig}\n\n` +
+    `${greeting}\n\n${para}\n\n${buttonLead} ${link}\n\n${bye}\n${sig}\n\n` +
     `---\n${unsubTxt} ${input.unsubscribeLink}\n${legal} ${input.privacyLink}\n${input.identity}\n`;
   // ADR-0444: the approved variant-A signature block (src/email/signature.ts).
   // The W row names the cold-lane host — this letter leaves on the cold lane (coldLane.ts).
@@ -239,6 +241,8 @@ export function buildBehaviorMail(input: BehaviorMailInput): BehaviorMail {
     greeting,
     siteName: null,
     ownerLogin: false,
+    // The cold letter's footer, not the platform's: the legal block below is the whole footer (outreachEmail.ts).
+    companyFooter: false,
     blocks: [
       mailPara(esc(para)),
       mailButton(link, button),
