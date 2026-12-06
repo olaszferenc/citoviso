@@ -11,7 +11,7 @@
 //   m5  — trial day 5: an MMS with the picture of the LIVE site („EZ MÁR AZ ÖN HONLAPJA” band)
 //         — the channel they first answered. The companion SMS (fresh password link) goes
 //         when the relay acks the MMS (the ADR-0083 pair rule: never before the picture).
-//   h7  — trial day 7: a personal-tone letter signed with a LOCAL name (helperPersona.ts),
+//   h7  — trial day 7: a personal-tone letter signed with the country's sender name (ADR-0521),
 //         in the owner-approved frame (P2: approved ONCE, then automatic — zero human).
 //   s10 — from trial day 10: „elakadt” — its own category on the report's trial tab.
 //
@@ -40,7 +40,7 @@ import { CONTACT_BLOCK_DETAIL, trialContactBlocked } from "./contactBlock.js";
 import { isoDayIn } from "../text/zoneTime.js";
 import { leadCountryCfg, trialWindowBlocksIn } from "../outreach/leadClock.js";
 import { modemPairBlocks } from "../outreach/countryOutreach.js";
-import { helperFromName, helperName } from "./helperPersona.js";
+import { countrySenderName, senderMissingReason } from "../outreach/countrySender.js";
 import { liveHeading, renderLiveShot, type LiveShotResult } from "./liveShot.js";
 import { loginContext, ownerHasLoggedIn, sendLoggedSms, type LoginSmsSender } from "./loginReminders.js";
 import { trialDaysLeft } from "./notices.js";
@@ -216,6 +216,14 @@ export async function runTrialEscalation(
       if (await claim(t.id, "h7", "email", "skipped", "nincs e-mail-cím")) out.skipped++;
       continue;
     }
+    // ADR-0521 (owner 2026-12-06): the letter is signed with the trial country's sender name — the cold letter's.
+    // A country without one gets NO letter (never the team signature, never another country's name); no claim,
+    // so it goes once the country row has its name.
+    const sender = cfg ? countrySenderName(cfg.iso2) : "";
+    if (!sender) {
+      console.warn(`[trial] h7 TARTVA · próba ${t.id}: ${senderMissingReason(cfg?.iso2 ?? null)}`); // i18n-exempt: operátori napló
+      continue;
+    }
     if (!(await claim(t.id, "h7", "email", "claimed", null))) continue;
     try {
       const c = await loginContext(t.id);
@@ -231,8 +239,8 @@ export async function runTrialEscalation(
         daysLeft: trialDaysLeft(now, until),
         trialUntilIso: cfg ? isoDayIn(until, cfg.timeZone) : budapestIsoDay(until),
         heroHeading: siteUrl ? await deps.heading(siteUrl) : null,
-        helperName: helperName(c.lang),
-        fromName: helperFromName(c.lang),
+        helperName: sender,
+        fromName: sender,
         lang: c.lang,
       });
       await deps.email.send(msg);

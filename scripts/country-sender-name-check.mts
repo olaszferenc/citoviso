@@ -16,6 +16,9 @@
 // neve a repóba nem kerül). A név nélküli külföldi országnál a személyes levél NEM épülhet (null), és a
 // kiküldés oka megnevezi az országot.
 //
+// ③ (tulaj 2026-12-06, „Kiss Eszter” ment ki a viselkedés-üzenetben): a src/ alatt nincs nyelvenkénti persona-név
+// (helperPersona / helperName() / helperFromName()); a viselkedés-üzenet és a próbázói levél countrySenderName-ből ír alá.
+//
 // --self-test: a detektor pirosra tud-e menni (a régi, visszaeső szabállyal gyártott levelet elkapja).
 //
 // Usage: npx tsx scripts/country-sender-name-check.mts [--self-test]
@@ -171,6 +174,34 @@ if (selfTest) {
       delete process.env[key];
     }
   }
+}
+
+// ③ No per-language persona on any send path (owner 2026-12-06: the behaviour message went out as „Kiss Eszter”;
+// coordinator: „ha bármely küldési útban beégetett személynév vagy helperName()/helperFromName() hívás marad”).
+// Every lead/customer letter takes the name from countrySenderName (the country row) — scanned over src/.
+{
+  const { readdirSync, readFileSync, statSync } = await import("node:fs");
+  const path = await import("node:path");
+  const root = path.resolve(import.meta.dirname, "..", "src");
+  const files: string[] = [];
+  const walk = (d: string): void => {
+    for (const f of readdirSync(d)) {
+      const p = path.join(d, f);
+      if (statSync(p).isDirectory()) walk(p);
+      else if (p.endsWith(".ts")) files.push(p);
+    }
+  };
+  walk(root);
+  // A persona source: the old module, its name table or its calls (a property named helperName is the signature
+  // slot the caller fills — not a source).
+  const PERSONA = /helperPersona|HELPER_NAMES|\bhelperFromName\s*\(|(?<![.\w])helperName\s*\(/;
+  const scan = (text: string): boolean => PERSONA.test(text.replace(/^\s*(\/\/|\*).*$/gm, ""));
+  const hits = files.filter((f) => scan(readFileSync(f, "utf8"))).map((f) => path.relative(root, f));
+  say(!hits.length, "③ nincs nyelvenkénti persona-név a kódban (helperPersona / helperName() / helperFromName())", hits.join(", "));
+  say(scan('import { helperName } from "../trial/helperPersona.js";\nconst n = helperName(lang);'), "③ a persona-kereső a régi hívást elkapja (önteszt)");
+  const src = (rel: string): string => readFileSync(path.join(root, rel), "utf8");
+  say(/countrySenderName\(/.test(src("outreach/behaviorMessage.ts")), "③ viselkedés-üzenet: a név countrySenderName-ből");
+  say(/countrySenderName\(cfg\.iso2\)/.test(src("trial/escalation.ts")), "③ próbázói (7. napi) levél: a név countrySenderName-ből");
 }
 
 if (failed) {

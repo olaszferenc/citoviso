@@ -31,6 +31,7 @@
 //
 // Run: EMAIL_PROVIDER=mock SMS_PROVIDER=mock npx tsx scripts/behavior-message-check.mts
 
+import { readFileSync } from "node:fs";
 import { config } from "../src/config.js";
 import { db } from "../src/db/client.js";
 import type { EmailMessage, EmailSender } from "../src/email/sender.js";
@@ -119,7 +120,7 @@ for (const trigger of ["return", "price", "start"] as const) {
     lang, leadName: "Rózsa Vendégház", trigger, link: host, priceList: "2 780", trialDays: 14, planCount: 2,
     to: "rozsa@example.invalid", trialHost: "rozsa-vendeghaz.citoviso.com", unsubscribeLink: unsub,
     privacyLink: "https://citoviso.com/privacy", identity: "A megkeresés küldője: Minta Kft., 1000 Budapest, adószám: 12345678-1-42",
-    helperName: "Kiss Eszter", fromName: "Kiss Eszter (Citoviso)", listUnsubscribe: true,
+    helperName: "Teszt Ágnes", fromName: "Teszt Ágnes", listUnsubscribe: true,
   });
   const body = sabotage(m.letter.body);
   check(`① levél ${trigger}: a link a horgonnyal`, body.includes(anchoredLink(host, trigger)));
@@ -132,11 +133,18 @@ for (const trigger of ["return", "price", "start"] as const) {
   check(`① levél ${trigger}: a gombfelirat után nincs „?:” / „!:” / „.:”`, !/[?!.…]:\s/.test(m.letter.body), m.letter.body.split("\n").find((l) => /https?:/.test(l)));
   // …and the cold letter's footer, not a third one: no platform company row (name · address · tax · e-mail).
   check(`① levél ${trigger}: nincs platform-céglábléc (a hideg levél jogi blokkja a lábléc)`, !(m.message.html ?? "").includes("Adószám:"));
+  check(`① levél ${trigger}: a feladó és az aláírás az átadott (ország-)név`, m.message.fromName === "Teszt Ágnes" && m.letter.body.includes("Teszt Ágnes\n"));
   const g = checkOutreachDraft({ ...m.letter, body }, "Rózsa Vendégház", lang, market);
   check(`① levél ${trigger}: a §C kapu átengedi`, gateReasons(g.reasons).length === 0, g.reasons.join(" · "));
 }
 
 // ── ② the window ──────────────────────────────────────────────────────────────────
+{
+  // ADR-0521 (owner 2026-12-06: „Kiss Eszter” went out): From + signature = the lead's country's sender, never a persona.
+  const src = readFileSync(new URL("../src/outreach/behaviorMessage.ts", import.meta.url), "utf8");
+  check("① a levél neve az ország sorából (countrySenderName), név nélkül nincs levél (senderMissingReason)",
+    /const sender = countrySenderName\(/.test(src) && /helperName: sender,\s*fromName: sender,/.test(src) && /senderMissingReason\(/.test(src) && !/helperPersona/.test(src));
+}
 console.log("② az ablak (hétköznap 8–20, Budapest)");
 check("② szerda 10:00 nyitva", behaviorWindowOpen(new Date("2026-11-11T10:00:00+01:00")));
 check("② szerda 19:59 nyitva", behaviorWindowOpen(new Date("2026-11-11T19:59:00+01:00")));
@@ -325,6 +333,8 @@ if (!SELF_TEST) {
     const mailer = new RecordingMailer();
     const smsSent: SmsMessage[] = [];
     const deps = { mailer, sms: async (m: SmsMessage) => (smsSent.push(m), { provider: "mock" as const, id: "s" }), offline: true, since: SINCE, onlyLeads: only, planFresh };
+    // The fixture leads' country (HU) sender, through ADR-0521's env override (the dev DB row may have none).
+    process.env.OUTREACH_FOLLOWUP_SENDER_NAME_HU = "Teszt Ágnes";
     L = await list();
     const cTwo = L.get(two.leadId)!;
     const sat = await sendBehaviorMessage(cTwo, { ...deps, now: SAT10 });
@@ -332,6 +342,11 @@ if (!SELF_TEST) {
     check("⑤ szombaton nem megy és nem foglal", sat.kind === "skipped" && !satRow, JSON.stringify(sat));
     const early = await sendBehaviorMessage(L.get(reading.leadId)!, { ...deps, now: at("10:05") });
     check("⑤ még olvas (utolsó aktivitás < 20 perce) → nem megy", early.kind === "skipped" && /20 perc/.test((early as { reason: string }).reason));
+    // ADR-0521 (owner 2026-12-06): no sender name for the lead's country → no letter, the reason says why.
+    delete process.env.OUTREACH_FOLLOWUP_SENDER_NAME_HU;
+    const noName = await sendBehaviorMessage(cTwo, { ...deps, now: WED10 });
+    check("⑤ az országnak nincs feladóneve → nem megy, az ok megmondja", noName.kind === "skipped" && /feladón/.test((noName as { reason: string }).reason) && mailer.sent.length === 0, JSON.stringify(noName));
+    process.env.OUTREACH_FOLLOWUP_SENDER_NAME_HU = "Teszt Ágnes";
     mailer.fail = true;
     const bad = await sendBehaviorMessage(cTwo, { ...deps, now: WED10 });
     const badRow = await db.selectFrom("behavior_message").select("id").where("lead_id", "=", two.leadId).executeTakeFirst();
@@ -341,7 +356,7 @@ if (!SELF_TEST) {
     check("⑤ hétköznap 10:00 → a levél kimegy", ok.kind === "sent" && mailer.sent.length === 1, JSON.stringify(ok));
     const sentMail = mailer.sent[0];
     check("⑤ a levél a #kerdes horgonyra visz", Boolean(sentMail?.text.includes("#kerdes")), sentMail?.text.slice(0, 80));
-    check("⑤ a feladó a helyi segítő-név", Boolean(sentMail?.fromName && /Eszter/.test(sentMail.fromName)), sentMail?.fromName);
+    check("⑤ a feladó az ország feladóneve (ADR-0521), nem persona", sentMail?.fromName === "Teszt Ágnes" && /Teszt Ágnes\n/.test(sentMail?.text ?? ""), sentMail?.fromName);
     const again = await runBehaviorMessages({ ...deps, now: WED10 });
     check("⑤ második futás: ugyanannak semmi", mailer.sent.filter((m) => m.to === cTwo.address).length === 1 && again.skipped.every((s) => !s.lead.includes(" two")));
     const twin = await fixture("twin", { email: cTwo.address!.toUpperCase(), visits: vis });

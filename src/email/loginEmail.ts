@@ -360,8 +360,8 @@ function buildReminderSmsBase(input: { siteName: string; daysLeft: number; lang?
 
 /**
  * ADR-0425 — the trial-day-7 HELPER letter (owner-approved frame, 2026-11-05, plan
- * assets/design-refs/console/proba-eszkalacio/ „P2”): personal tone, signed with a LOCAL
- * name (helperPersona), a fresh one-time password link, the username, and one sentence about
+ * assets/design-refs/console/proba-eszkalacio/ „P2”): personal tone, signed with the trial
+ * country's sender name (ADR-0521, countrySenderName — the cold letter's name), a fresh one-time password link, the username, and one sentence about
  * the trialist's OWN live page (its first heading, read from the page — never invented).
  * No phone call is offered (owner 2026-11-05: zero human in sales/setup) — the reader is
  * asked to reply in writing.

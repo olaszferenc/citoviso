@@ -37,8 +37,9 @@ EGYSZER (`free_trial_notice`). „Ne keressük” jelű lead (ADR-0421) üzenete
    **„EZ MÁR AZ ÖN HONLAPJA”** + a webcím. A kísérő SMS (ékezet nélkül, 1 szelet, friss jelszó-link) a
    relay NYUGTÁJA után megy, soha a kép előtt.
 3. **7. nap — személyes levél** (hétköznap 9–16): tárgy **„Segíthetek a belépésben? – {site}”**;
-   feladó és aláírás a helyi név (`src/trial/helperPersona.ts`, magyarul „Kiss Eszter · Citoviso” /
-   „Citoviso ügyfélsegítő”); friss jelszó-link gombbal, felhasználónév, egy mondat az élő oldal SAJÁT
+   feladó és aláírás az ország feladóneve (ADR-0521, `countrySenderName` — az ország sorából, ugyanaz, mint a
+   hideg levélé; tulaj 2026-12-06: a nyelvenkénti persona-név („Kiss Eszter”) kivezetve) / „Citoviso ügyfélsegítő”;
+   név nélküli országban a csapat-aláírás; friss jelszó-link gombbal, felhasználónév, egy mondat az élő oldal SAJÁT
    címsoráról (ha nincs, a mondat elmarad — kitalált tény soha). **Telefonos segítséget nem ajánl**
    (tulaj 2026-11-05: nulla humán) — „írja meg válaszként, hol akadt el”.
 4. **10. nap — „elakadt”**: a riport Próba fülén külön ítélet **„Elakadt: nem lépett be”**, és az új

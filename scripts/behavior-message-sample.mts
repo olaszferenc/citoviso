@@ -30,7 +30,7 @@ import { buildBehaviorMail, type BehaviorTrigger } from "../src/outreach/behavio
 import { advertiserIdentity, buildDraftForProspect, fromPricePair } from "../src/outreach/draft.js";
 import { checkOutreachDraft } from "../src/outreach/outreachCheck.js";
 import { artifactBlocks, trialCampaignHost } from "../src/outreach/trialCampaign.js";
-import { helperFromName, helperName } from "../src/trial/helperPersona.js";
+import { countrySenderName, senderMissingReason } from "../src/outreach/countrySender.js";
 import { planRefreshBlocks } from "../src/outreach/behaviorMessage.js";
 
 const TRIGGER_LABEL: Record<BehaviorTrigger, string> = {
@@ -84,6 +84,9 @@ try {
   const d = await buildDraftForProspect(live.id, { reserveLabel: false });
   if (!d) throw new Error("a piszkozat nem állítható elő");
   const real = recipients[0]!;
+  // ADR-0521: the lead's country's sender — the cold letter's name (owner 2026-12-06).
+  const sender = countrySenderName(d.input.country ?? null);
+  if (!sender) throw new Error(senderMissingReason(d.input.country ?? null));
   const build = (to: string, unsubscribeLink: string) =>
     buildBehaviorMail({
       lang: d.lang,
@@ -98,8 +101,8 @@ try {
       unsubscribeLink,
       privacyLink: d.draft.privacyLink,
       identity: advertiserIdentity(d.lang),
-      helperName: helperName(d.lang),
-      fromName: helperFromName(d.lang),
+      helperName: sender,
+      fromName: sender,
       country: d.input.country ?? null,
       listUnsubscribe: false,
     });

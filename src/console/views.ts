@@ -67,7 +67,6 @@ import {
 import { escalationDay, type EscalationStep } from "../trial/escalation.js";
 import { loginReminderDay, type LoginReminderStep } from "../trial/loginReminders.js";
 import { noticeSendDay } from "../trial/expiry.js";
-import { helperName } from "../trial/helperPersona.js";
 import { isMealPlanId, mealPlanLabel } from "../tenant/meals.js";
 import { addIsoDays, budapestHhmm, budapestIsoDay } from "../text/budapestTime.js";
 import { readFileSync } from "node:fs";
@@ -5629,10 +5628,9 @@ function ladderText(step: string, lang: string): { kind: LadderKind; text: strin
       return { kind: "alert", text: T(lang, "Piros jelzés: nem lépett be") };
     case "m5":
       return { kind: "mms", text: T(lang, "MMS az élő oldal képével + kísérő SMS") };
-    case "h7": {
-      const n = helperName(lang);
-      return { kind: "helper", text: n ? T(lang, "Személyes levél ({name} aláírással)", { name: n }) : T(lang, "Személyes levél") };
-    }
+    case "h7":
+      // ADR-0521: the name is the trial country's sender (Országok › Kiküldés), not a per-language persona.
+      return { kind: "helper", text: T(lang, "Személyes levél") };
     case "s10":
       return { kind: "stuck", text: T(lang, "„Elakadt” — külön kategória a riportban") };
     case "t3":

@@ -3,7 +3,7 @@
 // send it). Frozen plan: assets/design-refs/console/viselkedes-uzenet/ (variant A; README = what BINDS).
 //
 // PURE: every fact is an input (name, link, price, trial days, trial host, plan count, sender
-// identity) — read by the caller from its one source each (buildDraftForProspect, helperPersona,
+// identity) — read by the caller from its one source each (buildDraftForProspect, countrySenderName,
 // advertiserIdentity). No LLM, no per-visit API call: the text is deterministic.
 //
 // What the copy may NOT say (owner 2026-11-11 + the plan's „Közös” block):
@@ -142,7 +142,7 @@ export interface BehaviorMailInput extends BehaviorCopyInput {
   readonly privacyLink: string;
   /** advertiserIdentity(lang) — „A megkeresés küldője: …” (§C.2). */
   readonly identity: string;
-  /** The local helper's name (helperPersona), or null → team signature. */
+  /** The sender's name — the lead's country's (countrySenderName, ADR-0521), or null → team signature. */
   readonly helperName: string | null;
   readonly fromName: string;
   /** ADR-0529: the lead's country — the mail leaves from that country's own mailbox (countryMailbox.ts). */

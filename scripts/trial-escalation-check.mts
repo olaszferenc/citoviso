@@ -3,7 +3,7 @@
 // What this proves:
 //   ① the schedule, pure: trial day = Budapest calendar day from the start (day 1 = start day);
 //      e4/m5/h7/s10 fall on day 4/5/7/10;
-//   ② the texts: the helper letter is FROM and SIGNED BY the local name („Kiss Eszter · Citoviso”,
+//   ② the texts: the helper letter is FROM and SIGNED BY the country's sender name (ADR-0521,
 //      never „Poe”), carries the button with a fresh link, the username, the own-site sentence
 //      only when a heading was read, and offers NO phone call; the MMS companion SMS is GSM-7,
 //      one segment with a real-length link;
@@ -98,7 +98,10 @@ const { runTrialNotices, noticeSendDay } = await import("../src/trial/expiry.js"
 const { CONTACT_BLOCK_DETAIL } = await import("../src/trial/contactBlock.js");
 const { runPurgeWarnings, purgeExpiredTrials, purgeDay, purgeWarningDay } = await import("../src/trial/retention.js");
 const { buildTrialHelperEmail, buildTrialMmsSmsText } = await import("../src/email/loginEmail.js");
-const { helperFromName, helperName } = await import("../src/trial/helperPersona.js");
+// ADR-0521 (owner 2026-12-06): the helper letter's name is the trial country's sender (countrySenderName), not a
+// per-language persona — the fixture name stands for the country row's.
+const COUNTRY_SENDER = "Teszt Ágnes";
+process.env.OUTREACH_FOLLOWUP_SENDER_NAME_HU = COUNTRY_SENDER; // the fixture trial's country (HU), via the ADR-0521 env override
 const { isGsm7, smsEncoding } = await import("../src/sms/encoding.js");
 const { loadLeadClients, trialNoLogin } = await import("../src/console/leadClient.js");
 const V = await import("../src/console/views.js");
@@ -191,18 +194,24 @@ try {
   const letter = buildTrialHelperEmail({
     to: "x@example.invalid", username: "sama-vendeghaz", setPasswordUrl: url, loginUrl: "https://citoviso.com/login",
     siteName: "Sáma Vendégház", contactName: "Zoltán Marton", daysLive: 8, daysLeft: 6, trialUntilIso: "2026-11-11",
-    heroHeading: "Fonyódi szállás", helperName: helperName("hu"), fromName: helperFromName("hu"), lang: "hu",
+    heroHeading: "Fonyódi szállás", helperName: COUNTRY_SENDER, fromName: COUNTRY_SENDER, lang: "hu",
   });
-  check("feladó és aláírás: helyi név („Kiss Eszter · Citoviso”), Poe sehol",
-    letter.fromName === "Kiss Eszter · Citoviso" && letter.text.includes("Kiss Eszter\nCitoviso ügyfélsegítő") && !/Poe/.test(letter.text + (letter.html ?? "")),
+  check("feladó és aláírás: az ország feladóneve, Poe sehol",
+    letter.fromName === COUNTRY_SENDER && letter.text.includes(`${COUNTRY_SENDER}\nCitoviso ügyfélsegítő`) && !/Poe/.test(letter.text + (letter.html ?? "")),
     letter.fromName);
+  {
+    const { readFileSync, existsSync } = await import("node:fs");
+    const esc = readFileSync(new URL("../src/trial/escalation.ts", import.meta.url), "utf8");
+    check("h7: a név az ország sorából jön (countrySenderName), nincs nyelvenkénti persona-lista",
+      /countrySenderName\(cfg\.iso2\)/.test(esc) && !existsSync(new URL("../src/trial/helperPersona.ts", import.meta.url)));
+  }
   check("tárgy „Segíthetek a belépésben? – Sáma Vendégház”", letter.subject === "Segíthetek a belépésben? – Sáma Vendégház", letter.subject);
   check("gomb friss linkkel + felhasználónév + saját oldal mondata",
     (letter.html ?? "").includes(TOKEN) && letter.text.includes("sama-vendeghaz") && letter.text.includes("„Fonyódi szállás”"));
   check("nincs telefonos segítség-ajánlat (nulla humán)", !/hív|telefon/i.test(letter.text) && !letter.text.includes("+36"), letter.text.match(/.*hív.*/i)?.[0]);
   const noHead = buildTrialHelperEmail({
     to: "x@example.invalid", username: "u", setPasswordUrl: url, loginUrl: "https://citoviso.com/login", siteName: "X Ház",
-    contactName: null, daysLive: 6, daysLeft: 8, trialUntilIso: "2026-11-11", heroHeading: null, helperName: null, fromName: helperFromName("xx"), lang: "hu",
+    contactName: null, daysLive: 6, daysLeft: 8, trialUntilIso: "2026-11-11", heroHeading: null, helperName: null, fromName: "Citoviso", lang: "hu",
   });
   check("címsor nélkül nincs saját-oldal mondat; ismeretlen nyelv → csapat-aláírás, „Citoviso” feladó",
     !noHead.text.includes("nyitóképén") && noHead.text.includes("A Citoviso csapata") && noHead.fromName === "Citoviso");
@@ -234,7 +243,8 @@ try {
   check("vasárnap (7. nap): nincs levél", sun.windowClosed && mails.length === 0);
   const mon = await E.runTrialEscalation(bp("2026-10-12", "10:00"), deps, onlyA);
   rows = await rowsOf(A.trialId);
-  check("hétfő (8. nap): a személyes levél kiment, helyi névvel", mon.sent === 1 && mails.length === 1 && st(rows, "h7", "email") === "sent" && mails[0]!.fromName === "Kiss Eszter · Citoviso", JSON.stringify(mon));
+    const hu = COUNTRY_SENDER;
+  check("hétfő (8. nap): a személyes levél kiment, az ország feladónevével", mon.sent === 1 && mails.length === 1 && st(rows, "h7", "email") === "sent" && mails[0]!.fromName === hu, `${JSON.stringify(mon)} · ${mails[0]?.fromName}`);
   check("a levél saját tokent visz, és a saját oldal mondatát", !!tokenOf(mails[0]!.text) && mails[0]!.text.includes("„Fonyódi szállás”"));
   check("10. nap előtt nincs „elakadt”", !st(rows, "s10", "mark"));
   const d10 = await E.runTrialEscalation(bp("2026-10-14", "07:00"), deps, onlyA);

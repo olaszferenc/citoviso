@@ -50,7 +50,7 @@ import { isMobileE164In } from "../text/phoneCountry.js";
 import { allCountriesSync, countryConfigSync, countryOfLeads } from "../country.js";
 import { modemPairBlocks } from "./countryOutreach.js";
 import { behaviorWindowBlocksIn, leadCountryCfg, leadPhoneE164 } from "./leadClock.js";
-import { helperFromName, helperName } from "../trial/helperPersona.js";
+import { countrySenderName, senderMissingReason } from "./countrySender.js";
 import { advertiserIdentity, buildDraftForProspect, fromPricePair } from "./draft.js";
 import { checkOutreachDraft, checkOutreachSms } from "./outreachCheck.js";
 import { isTestLeadName } from "./ownerTestPhone.js";
@@ -557,6 +557,10 @@ export async function sendBehaviorMessage(c: BehaviorCandidate, deps: BehaviorDe
     const trigger = c.trigger;
     const to = c.address;
     const trialHost = await trialCampaignHost(c.leadId);
+    // ADR-0521 (owner 2026-12-06: the message went out as „Kiss Eszter”): From, signature and every name in the
+    // letter are the lead's COUNTRY's sender — the very name the cold letter carries. No name → no letter.
+    const sender = countrySenderName(d.input.country ?? null);
+    if (!sender) return { kind: "skipped", reason: senderMissingReason(d.input.country ?? null) };
     const { value: mail, fallbacks: mailFallbacks } = collectFallbacks(() => buildBehaviorMail({
       lang: d.lang,
       leadName: c.leadName,
@@ -570,8 +574,8 @@ export async function sendBehaviorMessage(c: BehaviorCandidate, deps: BehaviorDe
       unsubscribeLink: d.draft.unsubscribeLink,
       privacyLink: d.draft.privacyLink,
       identity: advertiserIdentity(d.lang),
-      helperName: helperName(d.lang),
-      fromName: helperFromName(d.lang),
+      helperName: sender,
+      fromName: sender,
       // ADR-0529: from the lead's country's own mailbox.
       country: d.input.country ?? null,
       listUnsubscribe: config.outreachListUnsubscribe,
