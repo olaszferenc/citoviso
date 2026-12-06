@@ -603,8 +603,10 @@ export interface PostalAddress {
  * Rule 4 (HR-B 2026-12-05): on a third party's page the lead's town must stand beside the address or the name (townNearAddress,
  * not a site frame's region), a site's own contact page shows no lodging's address (siteContactPage), a labelled address in
  * another settlement and a given-name-only name are no tie — every portal / named_web evidence is read again.
+ * Rule 6 (QA-3 2026-12-06, dlhv.hr/contact-us for „Room Dioklecijan”): on a third party's page a lead with a street or a
+ * phone is tied by its name only together with one of them — every portal / named_web evidence is read again.
  */
-export const ADDRESS_RULE = 5;
+export const ADDRESS_RULE = 6;
 /** OWN_SITE_TIE_RULE (ownSiteIsLodgings): own_site / own_domain evidence stamped below it is judged again. */
 export const OWN_SITE_TIE_RULE = 4;
 
@@ -885,7 +887,12 @@ export function multiLodgingPage(text: string, lead: { readonly name: string }):
   const types = nameTypeWordSet();
   const isType = (w: string): boolean => types.has(w) || isTypeCompound(w, types);
   const own = new Set(foldWord(lead.name).split(/[^a-z0-9]+/).map(placeKey));
-  const toks = foldWord(text ?? "").split(/[^a-z0-9]+/).map(placeKey).filter(Boolean);
+  // the page's words with their case: a lodging's NAME is capitalised beside its type word („Hotel Divina”,
+  // „Xavin Hotel”, „Apartman Lili”); a lowercase neighbour is running text („családias hangulatú szállodája”, „3 csillagos
+  // szállodánk” on hotel-family.hu — prod 12-06, its own site taken for a seller's)
+  const raw = (text ?? "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const toks = raw.map((w) => placeKey(foldWord(w)));
+  const capital = raw.map((w) => /^\p{Lu}/u.test(w) && !/^\p{Lu}+$/u.test(w));
   const names = new Set<string>();
   const kinds = new Set<string>();
   const kindOf = (w: string): string => (/^(hotel|szalloda|hostel)/.test(w) ? "hotel" : /^(apartm|studio)/.test(w) ? "apartment" : /^(panzio|penzion|pension|guesthouse|vendeghaz)/.test(w) ? "guesthouse" : "");
@@ -894,6 +901,7 @@ export function multiLodgingPage(text: string, lead: { readonly name: string }):
     for (const j of [i + 1, i - 1]) {
       const w = toks[j];
       if (!w || w.length < 3 || isType(w) || /^[0-9]+$/.test(w) || own.has(w) || isPlaceWord(w)) continue;
+      if (!capital[j]) continue;
       const k = kindOf(toks[i]!);
       if (k && !names.has(w)) {
         names.add(w);

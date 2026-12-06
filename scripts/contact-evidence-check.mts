@@ -99,6 +99,7 @@ const fails: string[] = [];
   const m = await import("../src/scraper/contactEvidence.js");
   const tt = "ThermalTravel info@harkany.cz · TIP Boutique Hotel Divina **** · Xavin Hotel **** · Apartman Lili · Nové apartmany Bozsak · Hotel Aracs · Fasor üdülő, Bartók Béla utca 2";
   if (!m.multiLodgingPage(tt, { name: "Fasor üdülő" })) fails.push("a több szállást kínáló közvetítő oldala nem ismerve");
+  if (m.multiLodgingPage("HOTEL family – Balatonföldvár. A Hotel Family a Balaton-part egyik legcsaládiasabb hangulatú szállodája. A 3 csillagos szállodánk a családosoknak. Kedves Vendégeink! Szállodánkban ingyenes. Sommer Pension in Balatonföldvár. Das Hotel Family", { name: "Hotel Family" })) fails.push("a szálloda saját oldala (kisbetűs folyó szöveg a típusszó mellett) közvetítőnek számít");
   if (m.multiLodgingPage("Napfény Apartmanház · Apartman Rózsa · Apartman Levendula · Apartman Pipacs · foglalás", { name: "Napfény Apartmanház" })) fails.push("a szállás saját egységeit felsoroló oldala közvetítőnek számít");
   const ev = await m.findContactEvidence({ name: "Fasor üdülő", city: "Harkány", country: "HU", address: "Bartók Béla utca 2", phone: "+36309272985", email: "info@harkany.cz", website: "https://harkany.cz/" } as never, async () => tt, null, new Date(), {});
   if (ev && (ev.kind === "own_domain" || ev.kind === "own_site")) fails.push(`a közvetítő domainje saját oldalként igazol: ${ev.kind}`);
