@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-konyvtari-nyitokep-plafon-es-globalis-tiltas.md) — Könyvtári nyitókép: legfeljebb 3 élő terv, településenként egy; a tulaj által elutasított tárkép minden leadnél kiesik
+- [ADR-0577](decisions/0577-konyvtari-nyitokep-legfeljebb-3-elo-terv.md) — Könyvtári nyitókép: legfeljebb 3 élő terv, településenként egy; a tulaj által elutasított tárkép minden leadnél kiesik
 - [ADR-0576](decisions/0576-kikuldesi-napok-leveltipusonkent-az-orszag.md) — Kiküldési napok levéltípusonként, az ország során (2026-12-06)
 - [ADR-0575](decisions/0575-a-lead-terv-programajanloja-valos-esemenyek-ha.md) — A lead-terv programajánlója: valós események, ha a heti gyűjtésben vannak; a minta nem ígér dátumot és forrást (2026-12-06)
 - [ADR-0574](decisions/0574-a-talalt-honlap-csak-kemeny-azonossaggal-a-lead.md) — A talált honlap csak kemény azonossággal a lead saját oldala; három állapot (VAN / BIZONYTALAN / NINCS)

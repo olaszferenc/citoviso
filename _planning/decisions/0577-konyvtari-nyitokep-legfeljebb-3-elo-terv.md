@@ -1,4 +1,4 @@
-## ADR-XXXX — Könyvtári nyitókép: legfeljebb 3 élő terv, településenként egy; a tulaj által elutasított tárkép minden leadnél kiesik
+## ADR-0577 — Könyvtári nyitókép: legfeljebb 3 élő terv, településenként egy; a tulaj által elutasított tárkép minden leadnél kiesik
 
 **Dátum:** 2026-12-06 · **Állapot:** elfogadva (a tulaj panasza 14:27, a minőség-koordinátor citbc687ce9 briefje, a mérés után „mehet így”)
 **Kiegészíti:** ADR-0519 (alap hős), ADR-0541 (kivezetett tájkép), ADR-0558 (tájegység-szabály), ADR-0561 (elutasított főkép leadenként)
