@@ -149,9 +149,9 @@ export const RUNS: readonly RunDef[] = [
   // ── dev gép, cron (ops/lanc/crontab.txt) ──────────────────────────────────────────────
   {
     id: "felderites-orzo", station: "1", where: "dev-cron", schedule: "*/30 * * * *", entry: `${UJ}/felderito/orzo.sh`,
-    chain: "orzo.sh → országonként egy sáv (osszes.sh COUNTRY=<CC>) → teruletek.py (éles discovery-areas.mts) → maps_crawl.mjs (Playwright Maps) → elesit.py --go → éles run.ts <terület> --scout → maps-card-photos.mts; bejárt területenként OSM-menet (fő sáv): felderito.py (Overpass, csak szállás-objektum, dedup friss pillanatkép ellen) → elesit.py --rows-from --go → éles run.ts --scout (forrás „osm”, ODbL)",
+    chain: "orzo.sh → országonként egy sáv (osszes.sh COUNTRY=<CC>) → teruletek.py (éles discovery-areas.mts) → maps_crawl.mjs (Playwright Maps) → elesit.py --go → éles run.ts <terület> --scout → maps-card-photos.mts; bejárt területenként OSM-menet (bármely sáv, a terület ELESITVE-jele után azonnal, és a terület-ciklusban a még OSM nélküli bejárt területekre): felderito.py (Overpass, csak szállás-objektum, dedup friss pillanatkép ellen) → elesit.py --rows-from --go → éles run.ts --scout (forrás „osm”, ODbL)",
     inRepo: false, writes: "éles scout_place, scout_tile, lead (mentés /opt/citoviso/backups/maps-<ts>)",
-    guards: "sávonkénti zár out/.osszes-<CC>.lock; területenként .walk.lock; rész: CHUNK=10 csempe vagy 45 perc; pótsáv: MEM_MIN_MB=5000, LOAD_MAX=3×nproc; captcha → a sáv kilép; OSM-menet: load > 3×nproc fölött kimarad, Overpass-hiba után 180 perc, OSM=off kikapcsolja",
+    guards: "sávonkénti zár out/.osszes-<CC>.lock; területenként .walk.lock; rész: CHUNK=10 csempe vagy 45 perc; pótsáv: MEM_MIN_MB=5000, LOAD_MAX=3×nproc; captcha → a sáv kilép; OSM-menet: területenként .osm.lock, load > 3×nproc fölött kimarad, Overpass-hiba után 180 perc, OSM=off kikapcsolja",
     stop: `${UJ}/felderito/out/OSSZES-STOP`, threads: "országonként 1 sáv (+ out/SAVOK: HR 2 — a pótsáv csak első bejárást végez)", owner: "cit09f1d8f0",
     log: `${UJ}/felderito/out/osszes.log`, maxSilentH: 2, status: "fut",
   },
