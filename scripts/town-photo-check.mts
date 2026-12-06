@@ -208,8 +208,13 @@ check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/me
   // passes when the judge refused all, the town core of the coordinate search competes as the town, the upgrade lane re-picks
   // only an empty set with pictures left unscored
   check("8-as szabály: a bíró után újabb városkép-körök, a magban készült kép a település jelöltje, a frissítő az üres készletet választja újra",
-    /TOWN_PICK_RULES = 9;/.test(pick) && /calls < TOWN_JUDGE_CALLS_MAX && !g\.length/.test(pick) && /if \(!unjudgedLeft\(tier\)\)/.test(pick) && /good = await exhaust\("land"\)/.test(pick) && /good = await exhaust\("region"\)/.test(pick) && /<= TOWN_CORE_KM \? \{ \.\.\.c, tier: "town" \}/.test(pick)
-      && /await ownTown\(before\)/.test(pick) && /< \$\{TOWN_PICK_RULES\} and jsonb_array_length\(tps\.heroes\) = 0\)/.test(g));
+    /TOWN_PICK_RULES = 10;/.test(pick) && /calls < TOWN_JUDGE_CALLS_MAX \+ Math\.ceil\(want \/ 2\) && g\.length < want/.test(pick) && /if \(!unjudgedLeft\(tier\)\)/.test(pick) && /good = await exhaust\("land"\)/.test(pick) && /good = await exhaust\("region"\)/.test(pick) && /<= TOWN_CORE_KM \? \{ \.\.\.c, tier: "town" \}/.test(pick)
+      && /await ownTown\(before\)/.test(pick) && /\(rules < 9 && heroes === 0\)/.test(g));
+  // rules 10 (12-06, coordinator: the town picture's ceiling — ⌈live leads / 3⌉ excellent heroes; the island rule on the file's GPS)
+  check("10-es szabály: a bíró a K-adik kiválóig megy (K = ⌈élő lead / 3⌉), a frissítő a kevés hősű és a szigeti készletet választja újra; szigeti szabály",
+    /const want = Math\.max\(1, Math\.floor\(t\.heroesWant \?\? 1\)\)/.test(pick) && /heroes\.length >= Math\.max\(HEROES_MAX, want\)/.test(pick)
+      && /heroesWant: Math\.ceil\(t\.leads \/ 3\)/.test(g) && /heroes < Math\.ceil\(Number\(r\.leads \?\? 0\) \/ 3\)/.test(g) && /islandAt\(Number\(r\.lat\), Number\(r\.lon\)\) !== null/.test(g)
+      && /islandAt\(a\.c\.lat, a\.c\.lon\) !== townIsland/.test(pick) && /lat: \+a\.c\.lat\.toFixed\(5\)/.test(pick));
   // rules 9 (12-06, coordinator: every scored town picture is judged before a town stays empty; a crop the judge blamed is
   // tried at another focus point once — the judge's bar unchanged)
   check("9-es szabály: a vágatot hibáztató „gyenge” más fókusszal még egyszer a bíró elé, egyszer; a vágat-ok felismerése",

@@ -40,6 +40,7 @@ import { pickTownPhotos, settlementAtPoint, settlementNamed, TOWN_PICK_RULES, TO
 import { townKey, townName, townSetUpsertSql, townSetValues } from "../src/media/townPhotoSet.js";
 import { CLOSED_NAME_SQL_PATTERN } from "../src/scraper/closedPlace.js";
 import { DEFAULT_MIN_OWN_PHOTOS } from "../src/outreach/mockPhotoGate.js";
+import { islandAt, shoreMapLoaded } from "../src/engine/shore.js";
 
 const DB = String(process.env.CIT_DB ?? "").trim().toLowerCase();
 if (DB !== "prod" && DB !== "dev") {
@@ -216,6 +217,10 @@ interface UpgradeRow {
   lat: number;
   lon: number;
   plans: number;
+  /** rules 10: the town's leads with a live plan (the heroes it needs: ⌈leads / 3⌉), its stored heroes, the set's rules */
+  leads?: number;
+  heroes?: number;
+  rules?: number;
   approved?: number;
   blocked?: number;
 }
@@ -225,6 +230,7 @@ if (upgradeMax > 0) {
     const rows = JSON.parse(
       psql(`select coalesce(json_agg(x), '[]') from (
         select tps.country, tps.city_key as k, tps.city, tps.lat, tps.lon, count(distinct a.id) as plans,
+               count(distinct a.lead_id) as leads, jsonb_array_length(tps.heroes) as heroes, coalesce((tps.stats->>'rules')::int, 0) as rules,
                count(distinct a.id) filter (where a.inputs ? 'ownerApproval') as approved,
                count(distinct a.id) filter (where a.inputs ? 'ownerApproval' and exists (select 1 from outreach_dispatch d2
                  where d2.lead_id = a.lead_id and d2.status = 'held' and d2.note like '%nyitóképre vár%')) as blocked
@@ -241,13 +247,21 @@ if (upgradeMax > 0) {
            -- the crop rules (7) re-pick every older set; rules 8 / 9 only an EMPTY set (rules 9, 12-06: the judge now takes every
            -- scored town picture and a crop variant before a town is left empty — measured 12-06: all 459 waiting rows' towns
            -- held an empty current set, 3 of them with 66 / 35 / 36 pictures never scored)
-           and (coalesce((tps.stats->>'rules')::int, 0) < 7
-                or (coalesce((tps.stats->>'rules')::int, 0) < ${TOWN_PICK_RULES} and jsonb_array_length(tps.heroes) = 0))
+           -- rules 10 (coordinator 12-06): a set with fewer heroes than its live leads need (⌈leads / 3⌉ — the town picture's
+           -- ceiling) or of an island town (the island rule) — filtered below, the island needs the shore map
+           and coalesce((tps.stats->>'rules')::int, 0) < ${TOWN_PICK_RULES}
            and tps.lat is not null and tps.lon is not null
            and exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and d.status in ('queued', 'held'))
          group by 1, 2, 3, 4, 5
       ) x;`).trim() || "[]",
     ) as UpgradeRow[];
+    const due = (r: UpgradeRow): boolean => {
+      const rules = Number(r.rules ?? 0);
+      const heroes = Number(r.heroes ?? 0);
+      if (rules < 7 || (rules < 9 && heroes === 0)) return true;
+      return heroes < Math.ceil(Number(r.leads ?? 0) / 3) || (shoreMapLoaded() && islandAt(Number(r.lat), Number(r.lon)) !== null);
+    };
+    rows.splice(0, rows.length, ...rows.filter(due));
     // most waiting plans first, the countries interleaved (a small market is not crowded out by the home market)
     // the towns of owner-approved plans held for an opening picture first, then of owner-approved plans (12-05: their page is
     // the owner's word, it must not wait), then the most plans
@@ -298,7 +312,7 @@ const per = new Map<string, { good: number; none: number }>();
 let upgraded = 0;
 const upgradeOne = async (u: UpgradeRow): Promise<void> => {
   try {
-    const r = await pickTownPhotos({ city: u.city, country: u.country, lat: u.lat, lon: u.lon, lang: langForCountry(u.country) ?? "en" });
+    const r = await pickTownPhotos({ city: u.city, country: u.country, lat: u.lat, lon: u.lon, lang: langForCountry(u.country) ?? "en", heroesWant: Math.ceil(Number(u.leads ?? u.plans) / 3) });
     if (r.stats.judgeError || (!r.heroes.length && r.stats.sourceError)) {
       // no verdict (the subscription's limit, a broken answer): the old set stays — a later run tries again
       console.log(`✗ ↻ ${u.city} (${u.country}): ${r.stats.judgeError ?? r.stats.sourceError} — a régi készlet marad`); // i18n-exempt: operator log
@@ -336,7 +350,7 @@ for (const t of todo) {
   const lang = langForCountry(t.country) ?? "en";
   try {
     if (!(await nameOk(t))) continue;
-    const r = await pickTownPhotos({ city: t.city, country: t.country, lat: t.lat, lon: t.lon, lang });
+    const r = await pickTownPhotos({ city: t.city, country: t.country, lat: t.lat, lon: t.lon, lang, heroesWant: Math.ceil(t.leads / 3) });
     // a source that did not answer (Wikimedia / Nominatim) is „not known”: no empty set is stored, no lead set aside
     if (!r.heroes.length && r.stats.sourceError) {
       sum.failed++;

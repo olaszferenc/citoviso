@@ -32,6 +32,7 @@ import { judgeTownCandidates, type JudgeItem, type JudgeVerdict } from "./townJu
 import { personNamedTitle, townHeroRefusal } from "./townCurated.js";
 import { cropBlamed, framedPicture, heroCrops, heroFocus, heroFocusAlternative } from "./heroCrop.js";
 import { barrenHeroWhy } from "./heroRegions.js";
+import { islandAt, shoreMapLoaded } from "../engine/shore.js";
 import { SIGNAGE_MAX, signageMass } from "./signage.js";
 
 /** Bump when the labels, the rules or the thresholds change: the send gate refuses an older pick. */
@@ -53,7 +54,7 @@ export const TOWN_PICK_VERSION = 6;
 // population is not stored yet) — a bump would re-judge every set at once.
 // 8 (12-05): a town with fewer than HEROES_WANT hero candidates after the first 60 town pictures has the rest judged too (TOWN_EXTRA_PASSES) — the upgrade
 // lane re-picks only the sets that came out empty with pictures left unscored (scripts/town-photo-gather.mts)
-export const TOWN_PICK_RULES = 9;
+export const TOWN_PICK_RULES = 10;
 /** Rules 8: more passes of 60 town pictures while the town has given no hero. */
 export const TOWN_EXTRA_PASSES = 3;
 /** Rules 9: the most judge calls one tier of one town takes before it gives up (a runaway bound — the candidates run out first). */
@@ -125,6 +126,9 @@ export interface TownPick {
   readonly score: number;
   /** Distance of the file's GPS from the town centre, when the file has one. */
   readonly km?: number;
+  /** rules 10 (coordinator 12-06): the file's own GPS (Commons), when it has one — the island rule reads it. */
+  readonly lat?: number;
+  readonly lon?: number;
   readonly bucket: GalleryBucket;
   readonly dhash?: string;
   /** May stand as the hero (≥ 1600 px, ≥ 1.3:1)? Gallery pictures may be smaller. */
@@ -150,6 +154,12 @@ export interface TownPickInput {
   readonly lon: number;
   /** Wikipedia/Wikidata language of the country („hu”, „hr”…). */
   readonly lang: string;
+  /**
+   * rules 10 (coordinator 12-06, the town picture's ceiling — one town picture opens at most 3 live plans): how many excellent
+   * heroes the town needs — ⌈its live leads / 3⌉. The judge does not stop at the first excellent picture of a tier, it goes on
+   * until this many (or the candidates run out). Absent = 1 (one excellent hero is enough).
+   */
+  readonly heroesWant?: number;
 }
 
 export interface TownPickStats {
@@ -1110,7 +1120,26 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
   // Order: the town before the landscape before the region, by rank inside a tier.
   const tierRank: Record<TownTier, number> = { town: 0, land: 1, region: 2 };
   let distinct: typeof accepted = [];
+  // RULES 10 — THE ISLAND RULE (coordinator 12-06, the library's rule f07bf940b, engine/shore.ts): a picture taken on an island
+  // stands only for that island's town, an island town takes only its own island's pictures (a mainland view of the Zadar
+  // waterfront is not Iž's; Komiža's set must not open with Hvar). Measured on the file's own GPS; a file without one keeps
+  // its place (a town-tier picture is named for the town). No shore map on disk: no claim.
+  const townIsland = shoreMapLoaded() ? islandAt(t.lat, t.lon) : null;
+  const islandOff = new Set<object>();
+  const islandCheck = (): void => {
+    if (!shoreMapLoaded()) return;
+    for (let i = accepted.length - 1; i >= 0; i--) {
+      const a = accepted[i]!;
+      if (a.c.lat === undefined || a.c.lon === undefined || islandOff.has(a)) continue;
+      if (islandAt(a.c.lat, a.c.lon) !== townIsland) {
+        islandOff.add(a);
+        net.reject(townIsland ? "szigeti település, a kép nem a szigetén készült" : "szigeten készült kép, a település nem azon a szigeten van");
+        accepted.splice(i, 1);
+      }
+    }
+  };
   const rebuild = (): void => {
+    islandCheck();
     accepted.sort((a, b) => tierRank[a.c.tier] - tierRank[b.c.tier] || b.rank - a.rank);
     // One view once: a near-identical picture (same dHash within SAME_VIEW_BITS) of a better one leaves.
     distinct = [];
@@ -1236,9 +1265,11 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
       }
     }
   };
+  // rules 10: the judge goes on until the town has heroesWant excellent heroes in the tier (or the candidates run out)
+  const want = Math.max(1, Math.floor(t.heroesWant ?? 1));
   const exhaust = async (tier: TownTier): Promise<(typeof accepted)[number][]> => {
     let g = await goodOf(tier);
-    for (let calls = 1; calls < TOWN_JUDGE_CALLS_MAX && !g.length; calls++) {
+    for (let calls = 1; calls < TOWN_JUDGE_CALLS_MAX + Math.ceil(want / 2) && g.length < want; calls++) {
       if (!unjudgedLeft(tier)) {
         const from = accepted.length;
         if (!(await judgeDeferred(tier, 60))) break;
@@ -1273,6 +1304,7 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     tier: a.c.tier,
     score: +a.rank.toFixed(3),
     ...(a.km !== undefined ? { km: a.km } : {}),
+    ...(a.c.lat !== undefined && a.c.lon !== undefined ? { lat: +a.c.lat.toFixed(5), lon: +a.c.lon.toFixed(5) } : {}),
     bucket: a.s.bucket,
     ...(a.dhash ? { dhash: a.dhash } : {}),
     heroOk: hero && a.verdict?.verdict === "jó",
@@ -1323,7 +1355,7 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
   const heroes: typeof accepted = [];
   // At most 3 of one kind (5 harbour views of Makarska would make its leads' pages look alike).
   for (const a of heroPool) {
-    if (heroes.length >= HEROES_MAX) break;
+    if (heroes.length >= Math.max(HEROES_MAX, want)) break;
     if (heroes.length >= HEROES_WANT && a.c.tier !== heroes[0]!.c.tier) break;
     if (heroes.filter((h) => h.s.bucket === a.s.bucket).length >= 3 && heroPool.some((o) => !heroes.includes(o) && o !== a && o.c.tier === a.c.tier && heroes.filter((h) => h.s.bucket === o.s.bucket).length < 3)) continue;
     heroes.push(a);
