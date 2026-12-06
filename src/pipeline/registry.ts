@@ -310,11 +310,11 @@ export const RUNS: readonly RunDef[] = [
     note: "SLICE=A, COUNTRY=HR, a 271-es csere-lista",
   },
   {
-    id: "kontakt-tz", station: "2", where: "dev-cron", schedule: "*/30 * * * *", entry: `${UJ}/kontakt-tz/tz-run.sh`,
-    chain: "tz-run.sh → tz-crawl.mjs (háttér, nice 10) → tz-hosts.mjs → tz-match.mts → apply", inRepo: false,
+    id: "kontakt-tz", station: "2", where: "dev-cron", schedule: "*/30 * * * *", entry: "ops/lanc/kontakt-tz/tz-run.sh",
+    chain: "tz-run.sh → tz-prio.py → tz-crawl.mjs (háttér, nice 10; hostok: tz-hosts.mjs) → tz-match.mts (a landolt kapu ítél; PROOF: op source, SUPPLY: op data tz:<url>) → kontakt/apply.mjs (adat: kontakt-tz/out, a repón kívül)", inRepo: true,
     writes: "éles lead kontakt-mezők", guards: "flock (szeletenként); LOADMAX 48, MEMMIN 3072 MB; crawl --par 8 --pages 1500",
     stop: `${UJ}/kontakt-tz/out/STOP`, threads: "1 (+ crawl 8 kérés)", owner: "cita974f8ee", log: `${UJ}/kontakt-tz/out/run.log`, maxSilentH: 2, status: "fut",
-    note: "SLICE=B (md5-partíció)",
+    note: "SLICE=B (md5-partíció); a SUPPLY 12-06 11:40 óta KI (PASS=proof), a vak minta 0 rossza után vissza",
   },
   // ── dev-szolgáltatások (systemd --user a dev gépen, egységfájl: ops/lanc/<mappa>/<id>.service) ─────
   {
