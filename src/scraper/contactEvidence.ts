@@ -252,7 +252,7 @@ function namesForeign(text: string | null | undefined, foreign: string): boolean
  *     country's / region's / island's name as the only mark (isPlaceWord in distinctiveNameWords) go by no name.
  * A lead held by an older version (raw.contactEvidenceTried.rule) is looked at again by the runner as well.
  */
-export const NAMED_MAILBOX_RULE = 8;
+export const NAMED_MAILBOX_RULE = 9;
 /**
  * 4 = (coordinator 2026-12-04, „Palermo Kert Vendégház” ← aliceroompalermo@) another language's lodging-type word
  * beside a stranger's word never proves (foreignTypeWithStranger), and a known place's name (isPlaceWord) is no
@@ -616,7 +616,7 @@ export interface PostalAddress {
  */
 export const ADDRESS_RULE = 6;
 /** OWN_SITE_TIE_RULE (ownSiteIsLodgings): own_site / own_domain evidence stamped below it is judged again. */
-export const OWN_SITE_TIE_RULE = 5;
+export const OWN_SITE_TIE_RULE = 6;
 
 let streetReCache: { hu: RegExp; other: RegExp } | null = null;
 function streetRes(): { hu: RegExp; other: RegExp } {
@@ -1275,7 +1275,9 @@ export function contradictingMailbox(
   for (let i = 0; i < segments.length; i++) {
     const tok = peeled[i]!.core;
     // A shortened or nicknamed word of the lead's own name (arany ← „Aranytó”, zsofi ← „Zsófia”) is no other lodging.
-    if (tok.length >= 4 && nameWords.some((w) => !typeSet.has(w) && w.length >= 4 && (w.startsWith(tok) || tok.startsWith(w)))) continue;
+    // …nor its end („mira” ← „LaMira”, prod 12-06). A one-letter slip is not excused: „mazzini” is another lodging than
+    // „Mazini”, and „dardaniia” cannot be told from such a namesake by any rule.
+    if (tok.length >= 4 && nameWords.some((w) => !typeSet.has(w) && w.length >= 4 && (w.startsWith(tok) || tok.startsWith(w) || w.endsWith(tok)))) continue;
     if (tok.length < 4 || fn.has(tok) || typeSet.has(tok)) {
       // A short core can still be a given name the type word's letters ran into (apartman|ilona read as apartmani|lona).
       const g = [...given].find((g) => g.length >= 4 && g !== tok && g.includes(tok) && segments[i]!.includes(g) && !cityKey.includes(g));
@@ -2271,7 +2273,10 @@ async function findEvidence(
         // …or, the domain naming the lodging, its home shows the lead's own street AND house number (the Central Lodge
         // at Arany János u. 14 on centralvendeghaz.hu, whose page says „Centrál Vendégház”).
         const streetTie = !!postalAddresses(lead.address ?? "")[0]?.numbers.length && showsLeadAddress(text, lead);
-        if ((namesTheLodging(text, bare, lead.city, true) || streetTie) && namesTheTown(text, lead.city) && hasLodgingWord(text)) {
+        // …and the home is a LODGING's (ownSiteIsLodgings: lodging words AND the lead's address, phone or whole name) — a
+        // lodging word somewhere in a news portal's text is not (QA 12-06: kontakt@danica.hr, a Croatian news site, for
+        // „Apartmani Danica Omiš”)
+        if ((namesTheLodging(text, bare, lead.city, true) || streetTie) && namesTheTown(text, lead.city) && hasLodgingWord(text) && ownSiteIsLodgings(text, lead)) {
           // The domain is tied to THIS lead by nothing but its name, so the address rule holds (ADDRESS_RULE 2,
           // coordinator 2026-12-05: recepcio@centralvendeghaz.hu is the Central Lodge's at Arany János u. 14, not the
           // „Central Studio Apartment”'s at Mészöly Géza u. 10): a home giving another postal address in the town is

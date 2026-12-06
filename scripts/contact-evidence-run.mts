@@ -26,7 +26,7 @@ import { agencyLead } from "../src/scraper/contactEvidence.js";
 import { relayFetcher } from "../src/scraper/fetchRelay.js";
 import { sql } from "kysely";
 import { db } from "../src/db/client.js";
-import { CHAIN_WAIT_NOTES } from "../src/outreach/mockQaReview.js";
+import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES } from "../src/outreach/mockQaReview.js";
 import { isTestLeadName } from "../src/outreach/ownerTestPhone.js";
 import { CONTACT_HOLD_PREFIX, contactHoldDecision, type ContactHoldRow } from "../src/outreach/contactHold.js";
 import { FREEMAIL } from "../src/scraper/contactLedger.js";
@@ -212,6 +212,9 @@ const staleHidden = (a: string) =>
         and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'hidden')::int, 0) < ${HIDDEN_RULE}
         and exists (select 1 from lead_provenance p where p.lead_id = ${sql.ref(`${a}.id`)} and p.source = 'contact_evidence'
                       and p.value like lower(btrim(${sql.ref(`${a}.raw`)}->>'email')) || ' — visszavonva (portal%'))`;
+/** The row waits only for its contact on the way to the owner's page (the reviewer said MEHET): judged first. */
+const ownerReady = (a: string) =>
+  sql`exists (select 1 from outreach_dispatch d2 where d2.lead_id = ${sql.ref(`${a}.id`)} and d2.status = 'held' and d2.note = ${APPROVAL_PENDING_NOTE})`;
 /** JS twin of staleStamp. */
 function stampStale(raw: Record<string, unknown>): boolean {
   const t = raw.contactEvidenceTried as { email?: string; rule?: number; contra?: number; addr?: number } | undefined;
@@ -367,7 +370,9 @@ async function main(): Promise<void> {
       -- every row here is on the owner's page or in the queue, held until judged by today's rules (staleEvidenceWhy): the
       -- never-looked-at and the older name evidence first (a name judgement reads no page), the look-again of a page
       -- without evidence under an older rule set last, the oldest look first (coordinator 12-06)
-      order by ${staleStamp('w')} asc, (w.raw->'contactEvidenceTried'->>'at') asc nulls first`.execute(db)
+      -- (a row ready for the owner's page — the reviewer's MEHET, held only for its contact — before every other one,
+      -- coordinator 12-06: 371 such rows stood off the page)
+      order by ${ownerReady('w')} desc, ${staleStamp('w')} asc, (w.raw->'contactEvidenceTried'->>'at') asc nulls first`.execute(db)
   ).rows.filter((r) => !isTestLeadName(r.name)).filter((r) => {
     // Only the contradicting addresses' stale portal evidence comes back (staleContra); any other stays.
     const ev = r.raw.contactEvidence as { email?: string; kind?: string; contraRule?: number } | undefined;
@@ -453,7 +458,8 @@ async function main(): Promise<void> {
               -- handed back before its web search (prod 12-03: 303 of 344): it still gets its one search.
               or (${searchOn} and coalesce((w.raw->'contactEvidenceTried'->>'searched')::boolean, false) = false))
           -- The run's few searches go to the addresses never searched first.
-          order by coalesce((w.raw->'contactEvidenceTried'->>'searched')::boolean, false) asc,
+          order by ${ownerReady('w')} desc,
+                   coalesce((w.raw->'contactEvidenceTried'->>'searched')::boolean, false) asc,
                    (w.raw->'contactEvidenceTried'->>'at') asc
           limit ${LIMIT}`.execute(db)
       ).rows.filter((r) => !isTestLeadName(r.name) && !freshIds.has(r.id));

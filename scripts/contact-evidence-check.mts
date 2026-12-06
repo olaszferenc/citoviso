@@ -77,6 +77,18 @@ import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
 {
+  // prod 12-06: a news portal on the address's domain is no own site (kontakt@danica.hr); the end or a slip of a name
+  // word in a mailbox is no other lodging (vendeghazmira@ ← LaMira)
+  const m = await import("../src/scraper/contactEvidence.js");
+  const dan = { name: "Apartmani Danica Omiš", city: "Omiš", country: "HR", email: "kontakt@danica.hr" };
+  const news = "Danica | Vijesti, komentari, analize. Omiš: novi hotel na rivi otvara se u svibnju. Split, Zagreb, sport, kultura. Kontakt: kontakt@danica.hr";
+  if (await m.findContactEvidence(dan as never, async (u: string) => (u.includes("danica.hr") ? news : null), null, new Date(), {})) fails.push("a cím domainjén álló hírportál saját oldalként igazol");
+  if (m.contradictingMailbox("vendeghazmira@gmail.com", { name: "LaMira Apartment", city: "Hajdúszoboszló", country: "HU" })) fails.push("a név végét viselő postafiók más szállásnak számít (LaMira)");
+  if (m.contradictingMailbox("ruttkaivendeghaz@gmail.com", { name: "Nadins Guesthouse", city: "Székesfehérvár", country: "HU" }) !== "ruttkai") fails.push("a más szállás nevét viselő postafiók már nem ellentmondás (Ruttkai)");
+  const run = (await import("node:fs")).readFileSync(new URL("./contact-evidence-run.mts", import.meta.url), "utf8");
+  if (!/order by \$\{ownerReady\('w'\)\} desc/.test(run)) fails.push("a futtató nem a tulaj lapjára kész sorokkal kezd");
+}
+{
   // coordinator 12-06: the portal hid every contact (hovamenjek: a call-back form) — the address read off it stands, dated
   const m = await import("../src/scraper/contactEvidence.js");
   const hun = { name: "Apartmanház Hunyadi", city: "Makó", country: "HU", address: "Hunyadi u. 6", phone: "+36205208953", email: "kovacsne.joli@gmail.com" };
