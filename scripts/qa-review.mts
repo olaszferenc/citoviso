@@ -50,12 +50,23 @@ import { PORTAL_USER_AGENT } from "../src/scraper/sources/portals/politeness.js"
 import { classifyPhotoUrl, fitsHero } from "../src/media/photoKind.js";
 import { getHeroPin, setHeroPin } from "../src/generator/heroOverride.js";
 import { refreshMock } from "../src/generator/mockRefresh.js";
+import { DEPTH_DIR } from "../src/media/depthMap.js";
 
 const OUT = path.resolve(process.cwd(), "sites/_qa-review");
 const BY = process.env.QA_REVIEWER ?? "minőségi kolléga";
 const MAX_SCREENS = 16;
 /** Moments of the opening animation to shoot (wordmark-grow cycles photos for ~5 s, the gate splits at 0.45–4 s). */
 const OPENING_MS = [1200, 3000, 5500] as const;
+/** THE MOVING COVER, AS THE LEAD SEES IT (quality coordinator 2026-12-06: the owner marked „elmosódik a mozgástól” 34 times,
+ *  the colleagues never — every one of the 34 was a depth cover). The depth hero's two textures are same-origin console
+ *  routes (/configure/depth/<sha24>.png, /configure/<artifact>/photo/<sha24>); under file:// they never loaded, so the
+ *  shots showed the STILL photo and the motion was invisible to the colleague. Now they are served (the map from
+ *  DEPTH_DIR, the photo through the console), and two more frames are shot at the motion's far points: the 14 s cycle
+ *  runs at speed 1.5 (engine/depthHero.ts), so the sideways offset peaks ~2.3 s and ~7 s after the cover starts. */
+const MOTION_MS = [7000, 9400] as const;
+const CONSOLE_BASE = process.env.CITOVISO_CONSOLE_BASE ?? `http://127.0.0.1:${process.env.CONSOLE_PORT ?? "4600"}`;
+/** Below this grey-level spread (0–255) the 390 px opening shows no picture — „szürke a telefonon, nincs nyitókép”. */
+const BLANK_HERO_STDEV = 6;
 
 /** Placeholder for a picture the sampler could not fetch in time — a tool artefact, not a fault of the mock. */
 const SAMPLER_TIMEOUT_SVG =
@@ -69,17 +80,33 @@ async function shots(artifactId: string): Promise<string[]> {
   await rm(dir, { recursive: true, force: true });
   await mkdir(dir, { recursive: true });
   const files: string[] = [];
+  let depthNote = "";
+  let blankNote = "";
   const browser = await chromium.launch({ executablePath: config.chromiumPath });
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
     await page.route("**/*", async (route) => {
       const url = route.request().url();
       if (route.request().resourceType() !== "image") return route.continue();
+      const depth = /^file:\/\/\/configure\/depth\/([0-9a-f]{24})\.png$/i.exec(url);
+      if (depth) {
+        const png = await readFile(path.join(DEPTH_DIR, `${depth[1]!.toLowerCase()}.png`)).catch(() => null);
+        return png ? route.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: png }) : route.abort();
+      }
+      if (/^file:\/\/\/configure\/[0-9a-f-]{36}\/photo\/[0-9a-f]{24}$/i.test(url)) {
+        try {
+          const r = await fetch(`${CONSOLE_BASE}${url.slice("file://".length)}`, { signal: AbortSignal.timeout(20000) });
+          if (!r.ok) return await route.abort();
+          return await route.fulfill({ status: 200, contentType: r.headers.get("content-type") ?? "image/jpeg", headers: { "access-control-allow-origin": "*" }, body: Buffer.from(await r.arrayBuffer()) });
+        } catch {
+          return route.abort().catch(() => undefined);
+        }
+      }
       if (url.startsWith("file:///assets/")) {
         const pub = path.resolve(process.cwd(), "public") + path.sep;
         const abs = path.resolve(pub, decodeURIComponent(url.slice("file:///".length)));
         if (!abs.startsWith(pub)) return route.abort();
-        return route.fulfill({ status: 200, body: await readFile(abs).catch(() => Buffer.alloc(0)) });
+        return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*" }, body: await readFile(abs).catch(() => Buffer.alloc(0)) });
       }
       if (/^https?:/.test(url)) {
         // The body read can time out too (quality colleague 11-27 12:18: an uncaught TimeoutError from the route
@@ -104,7 +131,22 @@ async function shots(artifactId: string): Promise<string[]> {
       await page.screenshot({ path: f });
       files.push(f);
     }
-    await page.waitForTimeout(3000);
+    // the moving cover: is it running, and how does it look at the motion's far points
+    for (const [i, ms] of MOTION_MS.entries()) {
+      await page.waitForTimeout(ms - (i === 0 ? OPENING_MS[OPENING_MS.length - 1]! : MOTION_MS[i - 1]!));
+      const f = path.join(dir, `0${OPENING_MS.length + i + 1}-mozgas-${ms}ms.png`);
+      await page.screenshot({ path: f });
+      files.push(f);
+    }
+    depthNote = (await page.evaluate(() => !!document.querySelector("[data-cit-depth]")))
+      ? (await page.evaluate(() => !!document.querySelector("canvas")))
+        ? "térhatású nyitókép: FUT — a 04/05-mozgas képkockák a mozgás két szélső pontján (elmosódás, hullámos csík, kettőzés → hero.motion)"
+        : "⚠ térhatású nyitókép: a mozgás NEM indult el a mintavevőben (textúra nem töltődött) — a mozgást így nem látod"
+      : "a nyitókép álló (nincs térhatás)";
+    // the page screens show the still photo again: a running WebGL loop makes every later screenshot wait for a frame
+    // (software GL on a loaded box timed the screens out, measured 12-06 at load 170)
+    await page.evaluate(() => document.querySelectorAll("canvas").forEach((c) => c.remove()));
+    await page.evaluate(() => window.scrollTo(0, 0));
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
     const screens = Math.min(MAX_SCREENS, Math.ceil(height / 844));
     for (let s = 0; s < screens; s++) {
@@ -118,6 +160,13 @@ async function shots(artifactId: string): Promise<string[]> {
   } finally {
     await browser.close();
   }
+  // „szürke a telefonon, nincs nyitókép”: the top of the 390 px opening (last opening frame) without any picture in it
+  const lastOpening = files.filter((f) => f.includes("-nyitas-")).at(-1);
+  if (lastOpening) {
+    const st = await sharp(lastOpening).extract({ left: 0, top: 0, width: 390, height: 520 }).greyscale().stats().catch(() => null);
+    const sd = st?.channels[0]?.stdev;
+    if (sd != null && sd < BLANK_HERO_STDEV) blankNote = `⚠ a 390 px-es nyitókép SZÜRKE/ÜRES (szórás ${sd.toFixed(1)}) → hero.dark „szürke a telefonon, nincs nyitókép”`;
+  }
   const letter = await ensureHeroShot(artifactId).catch(() => null);
   let letterFile: string | null = null;
   if (letter) {
@@ -127,7 +176,7 @@ async function shots(artifactId: string): Promise<string[]> {
   // Contact sheets — what the colleague Reads (2–3 images per mock instead of ~20); the single
   // screens stay beside them for a closer look.
   const sheets: string[] = [];
-  const opening = files.filter((f) => f.includes("-nyitas-"));
+  const opening = files.filter((f) => f.includes("-nyitas-") || f.includes("-mozgas-"));
   const top = [...opening, ...(letterFile ? [letterFile] : [])];
   sheets.push(await sheet(top, path.join(dir, "A-nyitas-es-level.png"), 640, top.length));
   const screens = files.filter((f) => f.includes("-kepernyo-"));
@@ -135,6 +184,8 @@ async function shots(artifactId: string): Promise<string[]> {
     sheets.push(await sheet(screens.slice(i, i + 8), path.join(dir, `B-oldal-${i / 8 + 1}.png`), 500, 4));
   }
   if (!letterFile) sheets.push("⛔ a levél képe nem készült el — ez önmagában nem-jóváhagyás");
+  if (depthNote) sheets.push(depthNote);
+  if (blankNote) sheets.push(blankNote);
   const note = files.find((f) => f.startsWith("("));
   if (note) sheets.push(note);
   return sheets;

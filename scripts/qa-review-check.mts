@@ -195,6 +195,7 @@ check("kapuszárny: a legjobb széles kép, közeli/sötét csak végső esetben
 }
 
 check("nyitókép: a kolléga választ (heroes/hero), a sor előbb ezt kéri", /HERO_PICK_PREFIX/.test(src("scripts/qa-review.mts")) && /pinnedUrl/.test(src("src/generator/mockRefresh.ts")));
+check("a térhatású nyitókép a mintavevőben is mozog (textúra-útvonalak + CORS + 04/05-mozgás kocka; a tulaj 34 hero.motion jelölése, 12-06)", /configure\\\/depth/.test(src("scripts/qa-review.mts")) && /"access-control-allow-origin": "\*"/.test(src("scripts/qa-review.mts")) && /-mozgas-/.test(src("scripts/qa-review.mts")) && /BLANK_HERO_STDEV/.test(src("scripts/qa-review.mts")));
 
 check("ember (bikinis nő, csoport) sehol az oldalon", isOffPagePhoto(K("ok", "a swimming pool", { probs: { "a swimming pool": 0.6, "a woman in a bikini": 0.2 } }), false));
 check("a kiemelt sor képe a szövegéhez illik (ROW_LABELS), nem illőnél nincs csúsztatás", /ROW_LABELS\[matchIcon/.test(src("src/engine/templateKit.ts")) && /if \(!p\) break;/.test(src("src/engine/templateKit.ts")));
