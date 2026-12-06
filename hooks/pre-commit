@@ -4131,6 +4131,13 @@ if [ -f scripts/nonopener-followup-check.mts ] && \
   echo "[pre-commit] nonopener-followup-check (nem-nyitó utánkövető levél: levél, célcsoport, egy lövés, ütem)…"
   EMAIL_PROVIDER=mock SMS_PROVIDER=mock npx tsx scripts/nonopener-followup-check.mts >"$GATE_LOG" || gate_failed
 fi
+# owner-approval-address-check (a tulaj igenje a címre szól, amelyre adta, koordinátor 2026-12-06, Apartmani Marić):
+#     változott cím → vissza a lapra, kiürült → cím nélküli tartás; a küldés is ellenőrzi.
+if [ -f scripts/owner-approval-address-check.mts ] && \
+   changed_files | grep -qE '^src/outreach/(mockQaReview|autoDispatch)\.ts$|^scripts/(owner-approval-address-check|outreach-dispatch)\.mts$'; then
+  echo "[pre-commit] owner-approval-address-check (jóváhagyás = cím)…"
+  npx tsx scripts/owner-approval-address-check.mts >"$GATE_LOG" || gate_failed
+fi
 # found-site-proof-check (a talált honlap csak kemény azonossággal saját oldal, három állapot, koordinátor 2026-12-06, ADR: _planning/decisions/*-talalt-honlap-csak-kemeny-azonossaggal-*):
 #     szállás-jel ÉS telefon / házszámos cím / teljes név / domain = teljes név + település; BIZONYTALAN a sor végén, „nincs honlap” állítás nélkül.
 if [ -f scripts/found-site-proof-check.mts ] && \

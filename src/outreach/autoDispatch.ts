@@ -31,7 +31,7 @@ import { isEmailSuppressed, sendOutreachMail } from "./sendBatch.js";
 import { recipientKey } from "../email/address.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL, OWN_SITE_PENDING_SQL } from "./mockPhotoGate.js";
 import { SITE_UNCERTAIN_SQL } from "../scraper/foundSiteProof.js";
-import { GATE_HOLD_PREFIX, MOCK_OWNER_APPROVED_SQL, QA_WAIT_NOTE, ownerApprovalBlock, qaBlockReason, qaReviewState } from "./mockQaReview.js";
+import { APPROVAL_PENDING_NOTE, GATE_HOLD_PREFIX, MOCK_OWNER_APPROVED_SQL, NO_EMAIL_HOLD_NOTE, OWNER_ADDRESS_CHANGED_NOTE, OWNER_ADDRESS_CHANGED_SQL, QA_WAIT_NOTE, ownerApprovalBlock, qaBlockReason, qaReviewState } from "./mockQaReview.js";
 import { dailyCapFor, outreachWindowBlocksIn } from "./countryOutreach.js";
 import { planChainPassed, secondPlanBlock, secondPlanOf } from "./secondPlan.js";
 import { emailLabelSuspect, leadEmails, outreachPrefill } from "../email/leadEmails.js";
@@ -733,6 +733,8 @@ async function dispatchOne(
   if (qaBlock) return { status: "held", note: qaBlock };
   // The owner's yes on the approval page (owner 2026-11-25), on THIS file too.
   const ownerBlock = await ownerApprovalBlock(artifactId);
+  // a changed address goes back on the owner's page (a new yes for the new address); a cleared one waits for an address
+  if (ownerBlock === OWNER_ADDRESS_CHANGED_NOTE) return { status: "held", note: APPROVAL_PENDING_NOTE };
   if (ownerBlock) return { status: "held", note: ownerBlock };
   // The second plan is part of the offer (owner 2026-11-25): through the whole chain, and the owner's yes on it too.
   if (!opts.resend) {
@@ -1389,4 +1391,32 @@ export async function planHasRooms(mockPath: string | null | undefined): Promise
   } catch {
     return false;
   }
+}
+
+/**
+ * THE OWNER'S YES COVERS THE ADDRESS IT WAS GIVEN FOR (coordinator 2026-12-06: Apartmani Marić — the HR prover cleared a
+ * wrong address after the owner's Mehet, the row stayed approved). A queued row whose plan's approval stamp names another
+ * address than the lead's today leaves the approved queue: a new address → back on the owner's page (a new Mehet), no
+ * address → the no-address hold. The send path refuses the same (ownerApprovalBlock), this only moves the row where it
+ * belongs. Stamps before 12-06 carry no address and are judged on the file only.
+ */
+export async function recallAddressChangedApprovals(): Promise<{ toPage: number; noAddress: number }> {
+  const rows = await db
+    .selectFrom("outreach_dispatch as d")
+    .innerJoin("lead as l", "l.id", "d.lead_id")
+    .innerJoin("mock_artifact as a", "a.id", "d.artifact_id")
+    .select(["d.id", sql<string>`lower(btrim(coalesce(l.raw->>'email', '')))`.as("email")])
+    .where("d.status", "=", "queued")
+    .where(OWNER_ADDRESS_CHANGED_SQL)
+    .execute();
+  let toPage = 0;
+  let noAddress = 0;
+  for (const r of rows) {
+    const note = r.email ? APPROVAL_PENDING_NOTE : NO_EMAIL_HOLD_NOTE;
+    const u = await db.updateTable("outreach_dispatch").set({ status: "held", note }).where("id", "=", r.id).where("status", "=", "queued").executeTakeFirst();
+    const n = Number(u.numUpdatedRows ?? 0);
+    if (r.email) toPage += n;
+    else noAddress += n;
+  }
+  return { toPage, noAddress };
 }

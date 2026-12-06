@@ -152,6 +152,12 @@ async function main(): Promise<void> {
         const sp = await releaseSharedPhoneHolds();
         if (sp.released || sp.requeued) console.log(`közös telefonszám újraítélve: ${JSON.stringify(sp)}`);
       }
+      // coordinator 12-06: the owner's yes covers the address it was given for — a changed / cleared address leaves the queue
+      {
+        const { recallAddressChangedApprovals } = await import("../src/outreach/autoDispatch.js");
+        const ra = await recallAddressChangedApprovals();
+        if (ra.toPage || ra.noAddress) console.log(`jóváhagyás után változott címzett, ki a sorból: ${JSON.stringify(ra)}`);
+      }
       // ADR-0562 (coordinator 12-04): an owner-approved plan held on a photo-rule VERSION refusal goes back on the queue.
       {
         const { releaseOwnerApprovedPhotoHolds } = await import("../src/outreach/autoDispatch.js");

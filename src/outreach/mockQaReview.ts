@@ -93,6 +93,8 @@ export const QA_FINDINGS_KEY = "qaFindings";
 export const OWNER_APPROVAL_KEY = "ownerApproval";
 /** The dispatch note of a row held because its mock changed after the owner's yes. */
 export const OWNER_STALE_NOTE = "tulaj: a mock a jóváhagyása óta változott — újra jóvá kell hagynia";
+/** The address the owner's yes was given for is no longer the lead's (a contact gate / prover changed or cleared it). */
+export const OWNER_ADDRESS_CHANGED_NOTE = "tulaj: a címzett a jóváhagyása óta változott — újra jóvá kell hagynia";
 
 export interface QaReview {
   readonly verdict: "pass" | "fail";
@@ -121,13 +123,27 @@ export interface OwnerApproval {
   readonly at: string;
   /** Mock file mtime (seconds) the owner approved. */
   readonly mtime: number;
+  /**
+   * The lead's address (raw.email, folded) the yes was given for (coordinator 2026-12-06: Apartmani Marić — the prover
+   * cleared the wrong address after the owner's Mehet). Absent on stamps before 12-06: those are judged on the file only.
+   */
+  readonly email?: string;
 }
 
 export function ownerApprovalOf(inputs: unknown): OwnerApproval | null {
   const r = (inputs as Record<string, unknown> | null)?.[OWNER_APPROVAL_KEY] as Partial<OwnerApproval> | undefined;
   if (!r || typeof r.mtime !== "number") return null;
-  return { by: String(r.by ?? ""), at: String(r.at ?? ""), mtime: r.mtime };
+  return { by: String(r.by ?? ""), at: String(r.at ?? ""), mtime: r.mtime, ...(typeof r.email === "string" ? { email: r.email } : {}) };
 }
+
+/** An address as the approval stamp keeps it. */
+export function foldAddress(e: unknown): string {
+  return String(e ?? "").trim().toLowerCase();
+}
+
+/** SQL (alias `l` lead, `a` mock): the owner's yes on this plan was given for another address than the lead's today. */
+export const OWNER_ADDRESS_CHANGED_SQL = sql<boolean>`(a.inputs->${OWNER_APPROVAL_KEY} ? 'email'
+  and a.inputs->${OWNER_APPROVAL_KEY}->>'email' <> lower(btrim(coalesce(l.raw->>'email', ''))))`;
 
 /** The owner approved this plan and no picture of it is broken: no re-render may touch it (mockPhotoGate.MOCK_OWNER_KEPT_SQL). */
 export function ownerKeeps(inputs: unknown): boolean {
@@ -143,21 +159,32 @@ export async function ownerKeepsLive(inputs: unknown, relPath: string | null | u
 
 /** Why the mock may not go out for want of the owner's yes; null when he approved THIS file. */
 export async function ownerApprovalBlock(artifactId: string): Promise<string | null> {
-  const a = await db.selectFrom("mock_artifact").select(["path", "inputs"]).where("id", "=", artifactId).executeTakeFirst();
+  const a = await db.selectFrom("mock_artifact").select(["path", "inputs", "lead_id"]).where("id", "=", artifactId).executeTakeFirst();
   const mtime = await mockMtime(a?.path);
   if (mtime == null) return "a mock fájlja hiányzik";
   const ok = ownerApprovalOf(a?.inputs);
   if (!ok) return "tulaj: még nem hagyta jóvá a jóváhagyó lapon (kiküldés csak a jóváhagyása után)";
   if (ok.mtime !== mtime) return OWNER_STALE_NOTE;
+  // the yes covers the address it was given for: a changed or cleared address needs a new yes (coordinator 12-06)
+  if (ok.email !== undefined && a) {
+    const now = foldAddress((await leadEmailOf(a.lead_id)) ?? "");
+    if (!now) return NO_EMAIL_HOLD_NOTE;
+    if (now !== ok.email) return OWNER_ADDRESS_CHANGED_NOTE;
+  }
   return null;
+}
+
+async function leadEmailOf(leadId: string): Promise<string | null> {
+  const l = await db.selectFrom("lead").select(sql<string | null>`raw->>'email'`.as("email")).where("id", "=", leadId).executeTakeFirst();
+  return l?.email ?? null;
 }
 
 /** Stamp the owner's yes on the mock file as it is now. */
 export async function recordOwnerApproval(artifactId: string, by: string): Promise<boolean> {
-  const a = await db.selectFrom("mock_artifact").select(["path"]).where("id", "=", artifactId).executeTakeFirst();
+  const a = await db.selectFrom("mock_artifact").select(["path", "lead_id"]).where("id", "=", artifactId).executeTakeFirst();
   const mtime = await mockMtime(a?.path);
-  if (mtime == null) return false;
-  const ok: OwnerApproval = { by, at: new Date().toISOString(), mtime };
+  if (mtime == null || !a) return false;
+  const ok: OwnerApproval = { by, at: new Date().toISOString(), mtime, email: foldAddress((await leadEmailOf(a.lead_id)) ?? "") };
   await db
     .updateTable("mock_artifact")
     .set({ inputs: sql`jsonb_set(coalesce(inputs, '{}'::jsonb), '{ownerApproval}', ${JSON.stringify(ok)}::jsonb, true)` })
