@@ -179,6 +179,16 @@ export const MOCK_OWNER_KEPT_SQL = sql<boolean>`(${ownerApprovalLiveOf("a")}
 export const MOCK_ROOMS_RULE_STAMP = "2026-12-03-teli1";
 export const MOCK_ROOMS_STALE_SQL = sql<boolean>`(coalesce(a.inputs->>'roomsRuleAt', '') < ${MOCK_ROOMS_RULE_STAMP}
   and not ${MOCK_OWNER_KEPT_SQL})`;
+/**
+ * THE PROGRAMS RULE (coordinator 12-06, ADR-0575 — src/events/leadPrograms.ts): a plan rendered before it promised dated,
+ * sourced events above program TYPES, and never showed the gathered events around the lead. Due plans are re-rendered by
+ * the refresh (refreshMock writes inputs.programsRuleAt; a fresh plan carries it from generateEngine) — INCLUDING the
+ * plans on the owner's page, those first (coordinator 12-06: „a lapon és a sorban álló érintett terveket maga rendereli
+ * újra, a lapon állókkal kezdve”). The owner's live Mehet stands (ADR-0549). Alias `a`.
+ */
+export const MOCK_PROGRAMS_RULE_STAMP = "2026-12-06-programs1";
+export const MOCK_PROGRAMS_STALE_SQL = sql<boolean>`(coalesce(a.inputs->>'programsRuleAt', '') < ${MOCK_PROGRAMS_RULE_STAMP}
+  and not ${MOCK_OWNER_KEPT_SQL})`;
 /** The plan was rendered full (the teli-demó stamp) — alias `a`. */
 export const MOCK_FULL_DEMO_SQL = sql<boolean>`(coalesce(a.inputs->>'roomsRuleAt', '') >= ${MOCK_ROOMS_RULE_STAMP})`;
 export const MOCK_CURRENT_GENERATOR_SQL = sql<boolean>`(${MOCK_OWNER_KEPT_SQL} or (a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz

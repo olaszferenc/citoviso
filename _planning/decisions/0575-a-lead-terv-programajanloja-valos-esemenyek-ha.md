@@ -38,3 +38,10 @@ mindkét lapon ugyanazok. Mérés élesen, csak olvasva (12-06): a tulaj lapján
 - a sor-szabály ellenőrzése: csak a 30 km-es körből, csak forrással, Helyben, a 10 legközelebbi, dátum szerint;
 - a pillanatkép-sorok dátummal, forrással és lejárat-jellel jönnek, a minta csak a `<template>`-ben van, és élesre
   egyik sem szivárog.
+
+**Kiegészítés (2026-12-06, koordinátor: „ne kézi mockRefresh legyen élesen: kösd a lánchoz szabályként”):** a terveket nem
+kézzel rendereljük újra, hanem a lánc maga. Szabály-bélyeg: `MOCK_PROGRAMS_RULE_STAMP` (`inputs.programsRuleAt`). Ezt
+mindkét render írja (`generateEngine`, `refreshMock`). A `MOCK_PROGRAMS_STALE_SQL` szerint a diszpécser frissítő lépése
+(`refreshStaleQueue`) és a pár 2. terve (`secondPlanOf` → due) minden ez alatti várakozó tervet újrarenderel. A tulaj
+lapján állókat is, és azokat elsőként (`PAGE_FIRST_ORDER` rétege). A tulaj élő Mehet-je marad (`MOCK_OWNER_KEPT_SQL`).
+Az újrarenderelt terv visszamegy a gépi kapuhoz, és onnan tér vissza a lapra. Őr: `scripts/chain-supply-check.mts`.

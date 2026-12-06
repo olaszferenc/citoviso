@@ -28,7 +28,7 @@ import { ownHeroWhy } from "../media/ownHeroFit.js";
 import { ocrStats } from "../media/photoText.js";
 import { appealRank, appealWhy, heroAppeal } from "../media/heroAppeal.js";
 import { stockHeroOutOfReach, stockLibrary } from "../engine/stock.js";
-import { DEFAULT_MIN_OWN_PHOTOS, TOWN_HERO_FALLBACK, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, ownerApprovalLiveOf, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT, MOCK_ROOMS_RULE_STAMP, MOCK_ROOMS_STALE_SQL } from "../outreach/mockPhotoGate.js";
+import { DEFAULT_MIN_OWN_PHOTOS, TOWN_HERO_FALLBACK, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, ownerApprovalLiveOf, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT, MOCK_ROOMS_RULE_STAMP, MOCK_ROOMS_STALE_SQL, MOCK_PROGRAMS_RULE_STAMP, MOCK_PROGRAMS_STALE_SQL } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { GALLERY_LATE_SQL } from "../outreach/galleryGate.js";
 import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, OWNER_APPROVAL_KEY, mockFileMtime, ownerApprovalOf, ownerKeepsLive, qaReviewState } from "../outreach/mockQaReview.js";
@@ -262,7 +262,7 @@ export async function refreshMock(
   const fileMtime = Math.floor(statSync(row.path).mtimeMs / 1000);
   await db
     .updateTable("mock_artifact")
-    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime, ...heroStamp }) } as never)
+    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, programsRuleAt: MOCK_PROGRAMS_RULE_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime, ...heroStamp }) } as never)
     .where("id", "=", row.id)
     .execute();
   await persistMockLanguage(String(row.id), language);
@@ -706,7 +706,9 @@ export async function refreshStaleQueue(
     // …or its rooms are the mock's samples rendered before the rooms rule (MOCK_ROOMS_STALE_SQL, owner 12-03): not a row
     // still on the owner's page (it stays there with its old plan, coordinator 12-03) unless it was taken off for it.
     .where(sql<boolean>`(not ${MOCK_CURRENT_GENERATOR_SQL} or ${TOWN_PICK_STALE_SQL} or ${PAIR_REPICK_DUE_SQL}
-      or (${MOCK_ROOMS_STALE_SQL} and not ${ON_OWNER_PAGE_SQL}) or ${ROOMS_HELD_SQL})`)
+      or (${MOCK_ROOMS_STALE_SQL} and not ${ON_OWNER_PAGE_SQL}) or ${ROOMS_HELD_SQL}
+      -- the programs rule (ADR-0575): on the owner's page too — the page's offers come first by PAGE_FIRST_ORDER's tier
+      or ${MOCK_PROGRAMS_STALE_SQL})`)
     .$if(page, (q) => q.where(sql<boolean>`(${TOWN_PICK_STALE_SQL} or ${OFFER_PROGRESS_SQL} >= 1 or ${ROOMS_HELD_SQL})`))
     // The page's offers first, a town re-pick with them (coordinator 11-29), then the half-done, then the rest — the
     // countries taking turns inside each tier (PAGE_FIRST_ORDER; HR approval chain 2026-11-27: by queue age alone a new

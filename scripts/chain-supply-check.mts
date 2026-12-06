@@ -488,6 +488,16 @@ function LIBRARY_RE_OK(cs: string): boolean {
     /sendBlockingFix: true \}\);\s*await db\.updateTable\("outreach_dispatch"\)\.set\(\{ status: "held", note: QA_WAIT_NOTE \}\)/.test(cs)
       && /if \(!opts\.sendBlockingFix && (?:!opts\.sentPlan && )?\(await ownerKeepsLive\(inputs, row\.path\)\)\) throw/.test(mr)
       && (cs.match(/sendBlockingFix/g) ?? []).length === 1);
+  // ADR-0575 (coordinator 12-06): the programs rule re-renders the waiting plans by itself — the owner's page included, first
+  // (PAGE_FIRST_ORDER's tier) — never by a hand-run refresh: both renders stamp it, the refresh and the pair's second plan take
+  // every plan below it, and the owner's live Mehet stands
+  const pg2 = read("../src/outreach/mockPhotoGate.ts");
+  const gen2 = read("../src/generator/generateEngine.ts");
+  check("programajánló-szabály a láncban: mindkét render bélyegez, a frissítés (a lapon állókat is, elöl) és a pár 2. terve az ez alattiakat veszi, a tulaj Mehet-je marad",
+    /MOCK_PROGRAMS_RULE_STAMP = "[^"]+";/.test(pg2) && /programsRuleAt'[\s\S]{0,80}MOCK_PROGRAMS_RULE_STAMP\}\s*and not \$\{MOCK_OWNER_KEPT_SQL\}/.test(pg2)
+      && /programsRuleAt: MOCK_PROGRAMS_RULE_STAMP/.test(gen2) && /programsRuleAt: MOCK_PROGRAMS_RULE_STAMP/.test(mr)
+      && /or \$\{MOCK_PROGRAMS_STALE_SQL\}\)`\)/.test(mr) && /MOCK_PROGRAMS_STALE_SQL\}\)`\.as\("due"\)/.test(read("../src/outreach/secondPlan.ts"))
+      && /withLeadPrograms\(siteData\)/.test(gen2) && /withLeadPrograms\(siteData\)/.test(mr));
 }
 
 console.log(failed ? `\n✗ chain-supply-check: ${failed} hiba` : "\n✓ chain-supply-check: minden szabály zöld");
