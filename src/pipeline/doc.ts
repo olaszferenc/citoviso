@@ -29,7 +29,7 @@ export function renderTables(): string {
   L.push("### Források országonként és területenként", "", "| forrás | áll. | mérés | piros, ha régebbi | ország → területek · éles? | futtatja |", "|---|---|---|---|---|---|");
   for (const s of SOURCES) {
     const m = s.measure;
-    const how = m.kind === "scraper" ? `scrape-futás (${m.key})` : m.kind === "forras" ? `forrás-napló (${m.key})` : m.kind === "gallery" ? "galéria-bélyeg" : `egység (${m.unit})`;
+    const how = m.kind === "scraper" ? `scrape-futás (${m.key})${m.scoutLinkHost ? ` + a lánc scout-helyei (${m.scoutLinkHost})` : ""}` : m.kind === "forras" ? `forrás-napló (${m.key})` : m.kind === "gallery" ? "galéria-bélyeg" : `egység (${m.unit})`;
     const cc = Object.entries(s.countries)
       .map(([c, v]) => `${c}: ${v.areas === "lexicon" ? "minden megye (szótár)" : v.areas === "country" ? "egész ország" : v.areas.join(", ")} · ${v.live ? "éles" : "**NEM ÉLES**"}${v.note ? ` (${v.note})` : ""}`)
       .join("<br>");

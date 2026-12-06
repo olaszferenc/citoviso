@@ -59,8 +59,12 @@ export interface RunDef {
 
 /** How a source × country cell is measured. */
 export type Measure =
-  /** scrape runs + leads of scraper_definition rows whose `sources` hold `key`, per area (prod DB). */
-  | { readonly kind: "scraper"; readonly key: string }
+  /**
+   * scrape runs + leads of scraper_definition rows whose `sources` hold `key`, per area (prod DB). `scoutLinkHost`: the
+   * discovery lane's pass writes its places into scout_place under the AREA (elesit.py → run.ts --scout), so its runs
+   * land under the area's Maps definition — the places whose link is on this host are this source's (12-06, OSM).
+   */
+  | { readonly kind: "scraper"; readonly key: string; readonly scoutLinkHost?: string }
   /** the contact chain's source-health log (dev: ~/rc-briefs/uj-lanc/forras-egeszseg.jsonl), `src` = key. */
   | { readonly kind: "forras"; readonly key: string }
   /** leads stamped by the gallery step (raw.material.galleryAt), per country (prod DB). */
@@ -355,7 +359,7 @@ export const SOURCES: readonly SourceDef[] = [
     runBy: ["felderites-orzo", "citoviso-worker"],
   },
   {
-    id: "osm", station: "1", label: "OpenStreetMap (Overpass)", measure: { kind: "scraper", key: "osm" }, maxAgeH: 24 * 30,
+    id: "osm", station: "1", label: "OpenStreetMap (Overpass)", measure: { kind: "scraper", key: "osm", scoutLinkHost: "www.openstreetmap.org" }, maxAgeH: 24 * 30,
     countries: {
       HU: { areas: "lexicon", live: true, note: "12-05 óta a lánc OSM-menete: minden bejárt megye (HE, JN, NO is), 30 naponta újra; előtte egyetlen futás 10-08" },
       HR: { areas: "lexicon", live: true, note: "12-05 óta a lánc OSM-menete: minden bejárt terület (a bejárás után), 30 naponta újra" },

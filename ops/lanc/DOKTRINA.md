@@ -139,7 +139,7 @@ is; a kapu ezt tartja egyben. Sorrend és határidő:
 | forrás | áll. | mérés | piros, ha régebbi | ország → területek · éles? | futtatja |
 |---|---|---|---|---|---|
 | Google Maps bejárás (Magellan, API nélkül) | 1 | scrape-futás (magellan) | 24 h | HU: minden megye (szótár) · éles<br>HR: minden megye (szótár) · éles (12-05: 21 megyéből 5 járt (13, 15, 17, 19, 18 indult)) | felderites-orzo, citoviso-worker |
-| OpenStreetMap (Overpass) | 1 | scrape-futás (osm) | 720 h | HU: minden megye (szótár) · éles (12-05 óta a lánc OSM-menete: minden bejárt megye (HE, JN, NO is), 30 naponta újra; előtte egyetlen futás 10-08)<br>HR: minden megye (szótár) · éles (12-05 óta a lánc OSM-menete: minden bejárt terület (a bejárás után), 30 naponta újra) | felderites-orzo |
+| OpenStreetMap (Overpass) | 1 | scrape-futás (osm) + a lánc scout-helyei (www.openstreetmap.org) | 720 h | HU: minden megye (szótár) · éles (12-05 óta a lánc OSM-menete: minden bejárt megye (HE, JN, NO is), 30 naponta újra; előtte egyetlen futás 10-08)<br>HR: minden megye (szótár) · éles (12-05 óta a lánc OSM-menete: minden bejárt terület (a bejárás után), 30 naponta újra) | felderites-orzo |
 | Google Places API (fizetős) | 1 | scrape-futás (google_places) | 8760 h | HU: balaton-kelet, keszthely-es-kornyeke, szekesfehervar · **NEM ÉLES** (2026-10 óta nem fut; a szalag része-e: tisztázandó) | — |
 | Maps-galéria (bejelentkezett fiókok) | 3 | galéria-bélyeg | 24 h | HU: egész ország · éles<br>HR: egész ország · éles | galeria |
 | Google e-mail-kereső | 2 | forrás-napló (google-email) | 24 h | HU: egész ország · éles<br>HR: egész ország · **NEM ÉLES** (HR-re nem fut) | eg-pool |

@@ -125,6 +125,34 @@ export async function measureDb(q: Q): Promise<{ cells: Record<string, CellMeasu
           lastAt: r.last_at ? new Date(r.last_at as string).toISOString() : null, runs: 0, hits: Number(r.hits), hits24h: Number(r.hits24h),
         };
   }
+  // The discovery lane's scout pass (osszes.sh osm_pass → elesit.py): its places sit in scout_place under the area id, their
+  // run under the area's Maps definition — counted here by the link host, merged into the source's cells (cit09f1d8f0, 12-06).
+  for (const src of SOURCES) {
+    const m = src.measure;
+    if (m.kind !== "scraper" || !m.scoutLinkHost) continue;
+    const rows = await q(
+      `select region, max(created_at) as last_at,
+              count(distinct date_trunc('hour', created_at))::int as runs,
+              count(*) filter (where status = 'lead')::int as hits,
+              count(*) filter (where status = 'lead' and created_at > now() - interval '24 hours')::int as hits24h
+         from scout_place where link like $1 group by region`,
+      [`https://${m.scoutLinkHost}/%`],
+    );
+    for (const r of rows) {
+      const area = String(r.region);
+      const cc = area.startsWith("megye-") ? "HU" : (/^terulet-([a-z]{2})-/.exec(area)?.[1] ?? "").toUpperCase();
+      if (!cc) continue;
+      const k = cellKey(src.id, cc, area);
+      const prev = cells[k];
+      const last = r.last_at ? new Date(r.last_at as string).toISOString() : null;
+      cells[k] = {
+        lastAt: [prev?.lastAt ?? null, last].filter(Boolean).sort().pop() ?? null,
+        runs: (prev?.runs ?? 0) + Number(r.runs),
+        hits: (prev?.hits ?? 0) + Number(r.hits),
+        hits24h: (prev?.hits24h ?? 0) + Number(r.hits24h),
+      };
+    }
+  }
   const units: Record<string, string | null> = {};
   const unitNames = [
     ...RUNS.filter((r) => r.where === "prod-timer" || r.where === "prod-service").map((r) => r.id),
