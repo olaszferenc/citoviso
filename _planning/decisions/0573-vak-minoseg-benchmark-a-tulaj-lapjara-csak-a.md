@@ -1,4 +1,4 @@
-## ADR-XXXX — Vak minőség-benchmark: a tulaj lapjára csak a minőségügyes kolléga ítéletével bíró ajánlat kerül, a tulaj · QA · gép döntése kategóriánként összemérve
+## ADR-0573 — Vak minőség-benchmark: a tulaj lapjára csak a minőségügyes kolléga ítéletével bíró ajánlat kerül, a tulaj · QA · gép döntése kategóriánként összemérve
 
 - **Dátum:** 2026-12-05
 - **Státusz:** elfogadva (tulaj 12-05: „Igen, egyetértek, mehet! Valahol látni szeretném az eredményeket!”; koordinátor `cit96bd8170`, brief `minoseg-benchmark-20261205.md`; SUB `cit1f129066`; a kategória-bővítés és az operátor-fiók módja: koordinátor 12-05)

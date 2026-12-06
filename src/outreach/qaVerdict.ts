@@ -1,7 +1,7 @@
 // THE QUALITY COLLEAGUE'S BLIND VERDICT — the benchmark of the owner's judgement against a person's and the machine's
 // (owner 2026-12-05: „Egy minőségügyi szakértő kolléga emberi szemmel nézze meg a jóváhagyandó megkereséseket, és
 // hasonlítsuk össze azzal, hogy én mit csinálok vele. … Csak azok jöhetnek hozzám, amelyeket így már megmértünk. …
-// legyen egy összehasonlító, kvázi benchmarkunk” → „Igen, egyetértek, mehet!”; ADR-XXXX).
+// legyen egy összehasonlító, kvázi benchmarkunk” → „Igen, egyetértek, mehet!”; ADR-0573).
 //
 //   1. BLIND: the colleague judges what would come to the owner's page, before the owner; the colleague's queue holds only
 //      undecided leads, and the owner's page never shows the colleague's verdict.
@@ -186,7 +186,7 @@ export async function qaVerdictsSince(since: Date): Promise<QaVerdict[]> {
   return rows.map(rowToVerdict);
 }
 
-/** Verdicts recorded per judge since `since` (the throughput the colleagues reach; ADR-XXXX ④). */
+/** Verdicts recorded per judge since `since` (the throughput the colleagues reach; ADR-0573 ④). */
 export async function qaThroughput(since: Date): Promise<{ by: string; n: number }[]> {
   const r = await sql<{ by: string; n: string }>`
     select judged_by as by, count(*) as n from qa_verdict where created_at >= ${since.toISOString()}::timestamptz

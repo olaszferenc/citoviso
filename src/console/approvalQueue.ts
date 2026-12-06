@@ -100,7 +100,7 @@ export const APPROVAL_GROUPS: readonly ApprovalGroup[] = ["viber", "whatsapp", "
 
 /**
  * `qa: "ignore"` lists the leads regardless of the quality colleague's verdict — the colleague's own queue (qaQueue.ts)
- * is this list minus the leads already judged. The owner's page uses the default (ADR-XXXX: behind the switch, a lead
+ * is this list minus the leads already judged. The owner's page uses the default (ADR-0573: behind the switch, a lead
  * needs a fresh verdict).
  */
 export async function listPendingApprovals(opts: { readonly qa?: "gate" | "ignore" } = {}): Promise<PendingApproval[]> {
@@ -241,7 +241,7 @@ export async function listPendingApprovals(opts: { readonly qa?: "gate" | "ignor
     // van második terv is.”) — the very plan the dispatcher attaches (secondPlan.ts).
     const alt = await secondPlanOf(r.lead_id, r.main_id);
     if (!(await planChainPassed(alt))) return null;
-    // ADR-XXXX (owner 12-05: „Csak azok jöhetnek hozzám, amelyeket így már megmértünk”): behind the switch, only a lead
+    // ADR-0573 (owner 12-05: „Csak azok jöhetnek hozzám, amelyeket így már megmértünk”): behind the switch, only a lead
     // the quality colleague judged on THESE two files comes to the owner — the verdict itself is never shown (blind).
     if (qaGateApplies(qaSince, new Date(r.queued_at)) && !(await freshQaVerdict(r.lead_id, r.main_id, alt!.id))) return null;
     return alt!.id;

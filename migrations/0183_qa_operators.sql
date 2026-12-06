@@ -1,5 +1,5 @@
 -- 0183 A MINŐSÉGÜGYES KOLLÉGÁK OPERÁTOR-FIÓKJA (koordinátor 2026-12-05: „kézzel élesbe nem írunk … legyen kód … fiók qa1, qa2
--- és qa3”; ADR-XXXX). A három minőségügyes kolléga-session ezzel lép be a konzolra, és a rendes végponton (POST /qa-itelet)
+-- és qa3”; ADR-0573). A három minőségügyes kolléga-session ezzel lép be a konzolra, és a rendes végponton (POST /qa-itelet)
 -- rögzíti az ítéletét — élesi DB-be kézzel senki nem ír.
 --
 -- A jelszó gépi (24 véletlen bájt, base64url), a repóban CSAK a scrypt-hash él (src/auth/tenantAuth.ts hashPassword

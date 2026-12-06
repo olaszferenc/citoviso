@@ -1,4 +1,4 @@
-// ADR-XXXX check: the quality colleagues' blind verdict (src/outreach/qaVerdict.ts, src/console/qaQueue.ts).
+// ADR-0573 check: the quality colleagues' blind verdict (src/outreach/qaVerdict.ts, src/console/qaQueue.ts).
 //   npx tsx scripts/qa-verdict-check.mts
 // Pure part: the verdict check uses the owner's „Hibás” list (same reason codes, same refusals), the switch's cut-off.
 // DB part (dev DB, only rows it writes itself, deleted at the end): a lead from the colleagues' queue is judged, it leaves

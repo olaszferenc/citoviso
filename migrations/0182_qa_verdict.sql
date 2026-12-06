@@ -1,6 +1,6 @@
 -- 0182 A MINŐSÉGÜGYES KOLLÉGA ÍTÉLETE — VAK BENCHMARK (tulaj 2026-12-05: „Egy minőségügyi szakértő kolléga emberi szemmel
 -- nézze meg a jóváhagyandó megkereséseket, és hasonlítsuk össze azzal, hogy én mit csinálok vele. … Csak azok jöhetnek
--- hozzám, amelyeket így már megmértünk.” → „Igen, egyetértek, mehet!”; ADR-XXXX).
+-- hozzám, amelyeket így már megmértünk.” → „Igen, egyetértek, mehet!”; ADR-0573).
 --
 -- qa_verdict — a minőségügyes kolléga egy ítélete egy jóváhagyásra váró lead KÉT tervére (amit a tulaj is látni fog).
 -- Az ítélet a két terv-FÁJLHOZ kötődik (mtime, mint a tulaj jóváhagyása és a render-kapu gyorsítótára): ha bármelyik

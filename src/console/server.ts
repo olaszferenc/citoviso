@@ -1804,7 +1804,7 @@ async function handle(
   if (!isPublicPath && !(await verifyOperatorSession(req))) {
     return redirect(res, "/login");
   }
-  // ADR-XXXX ②: a quality colleague's account (role 'qa') reaches only its own endpoints and the plans it judges —
+  // ADR-0573 ②: a quality colleague's account (role 'qa') reaches only its own endpoints and the plans it judges —
   // never the owner's approval page or any other console surface: the measurement is blind, and a judge decides
   // nothing about what goes out.
   if (!isPublicPath && !path.startsWith("/qa-itelet") && !path.startsWith("/mock/") && !path.startsWith("/assets/") && path !== "/logout") {
@@ -2263,7 +2263,7 @@ async function handle(
       return redirect(res, `/jovahagyas?tab=nemnezte&${next ? `id=${next.outboxId}&` : ""}ok=${encodeURIComponent(r.message)}`);
     }
   }
-  // ADR-XXXX — the quality colleagues' blind verdicts (owner 12-05, src/outreach/qaVerdict.ts). Operator-only like every
+  // ADR-0573 — the quality colleagues' blind verdicts (owner 12-05, src/outreach/qaVerdict.ts). Operator-only like every
   // console route (the qa1 / qa2 / qa3 operators, migration 0183); JSON in and out, the colleagues work with curl, not a browser.
   //   GET  /qa-itelet/sor.json?n=10 → the next leads for this judge (claimed for 30 min), with both plans and the recipient
   //   GET  /qa-itelet/okok.json     → the parts and reason codes (the owner's „Hibás” list, fixMark.ts FIX_PARTS)
@@ -2283,7 +2283,7 @@ async function handle(
     const parts = FIX_PARTS.map((p) => ({ part: p.k, label: p.label, needsNote: !!p.needsNote, reasons: p.reasons.map((r) => ({ code: r.code, label: r.label })) }));
     return send(res, 200, JSON.stringify({ ok: true, verdicts: ["go", "fix"], seenIn: FIX_SEEN_IN, parts }), "application/json");
   }
-  // POST /qa-itelet/kapcsolo since=now|off|<ISO time> — the owner page's QA switch (ADR-XXXX ⑥; app_setting
+  // POST /qa-itelet/kapcsolo since=now|off|<ISO time> — the owner page's QA switch (ADR-0573 ⑥; app_setting
   // qa_gate_since). The coordinator flips it once the colleagues keep up; a quality colleague's own account (role 'qa')
   // may not — the judge does not decide what the owner sees.
   if (path === "/qa-itelet/kapcsolo" && method === "POST") {

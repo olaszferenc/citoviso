@@ -76,7 +76,7 @@ export const FIX_PARTS: readonly FixCategoryDef[] = [
       { code: "hero.crop", label: "rossz kivágás", route: "Hős-állomás · telefonos kivágás-szabály (a kép mely része látszik mobilon)" },
       { code: "hero.text_person", label: "felirat, tábla vagy ember a képen", route: "Kép-szűrő · felirat- és személy-felismerés" },
       { code: "hero.motion", label: "elmosódik a mozgástól", route: "Render-kapu · mozgás-elmosódás mérce (a térhatású borító szétcsúszik-e)" },
-      // ADR-XXXX (coordinator 12-05, the quality colleague's frequent finding): the same list serves both judges
+      // ADR-0573 (coordinator 12-05, the quality colleague's frequent finding): the same list serves both judges
       { code: "hero.contrast", label: "olvashatatlan cím a képen", route: "Render-kapu · cím-kontraszt mérce (a nyitókép címe olvasható-e a fotón)" },
     ],
   },

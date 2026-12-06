@@ -2683,7 +2683,7 @@ export interface FixMarkTable {
   closed_at: Timestamp | null;
 }
 
-/** 0182 (ADR-XXXX): the quality colleague's blind verdict on a lead's two plans, bound to the plan files (mtime). */
+/** 0182 (ADR-0573): the quality colleague's blind verdict on a lead's two plans, bound to the plan files (mtime). */
 export interface QaVerdictTable {
   id: Generated<string>;
   lead_id: string;

@@ -1,4 +1,4 @@
-// THE QUALITY COLLEAGUES' QUEUE (ADR-XXXX, owner 2026-12-05): what would come to the owner's approval page — the same
+// THE QUALITY COLLEAGUES' QUEUE (ADR-0573, owner 2026-12-05): what would come to the owner's approval page — the same
 // chain-passed list (approvalQueue.listPendingApprovals, the QA switch ignored) — minus the leads with a fresh verdict on
 // their current plan pair. Two colleagues (qa1, qa2) share it without judging the same lead twice: a GET hands out a
 // lead to ONE judge for CLAIM_MS (in memory — one console process), a verdict or the claim's end frees it.
