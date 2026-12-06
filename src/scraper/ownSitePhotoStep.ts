@@ -33,7 +33,7 @@ import { classifyWebsite } from "./qualify.js";
 import { getRegion, loadRegions } from "./regions.js";
 import type { QualifiedLead } from "./types.js";
 import { assessWebsite } from "./website.js";
-import { LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL } from "../outreach/mockPhotoGate.js";
+import { EVIDENCE_OWN_URL_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL } from "../outreach/mockPhotoGate.js";
 import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, QA_WAIT_NOTE } from "../outreach/mockQaReview.js";
 import { FREEMAIL } from "./contactLedger.js";
 import { RESERVED_TEST_DOMAIN_SOURCE } from "./foreignMailbox.js";
@@ -55,13 +55,13 @@ export interface OwnSiteStepResult {
   readonly stale: number;
 }
 
-/** The leads whose own site is still to be read: outdated site, e-mail, nothing sent, below the photo minimum. */
+/** The leads whose own site is still to be read: outdated or modern site (coordinator 12-06: a modern site's photos too), e-mail, nothing sent, below the photo minimum. */
 export async function ownSiteCandidates(limit: number): Promise<{ id: string; website: string; dispatchId: string | null; dispatchStatus: string | null }[]> {
   const r = await sql<{ id: string; website: string; dispatch_id: string | null; dispatch_status: string | null }>`
     select l.id, l.raw->>'website' as website, d.id as dispatch_id, d.status as dispatch_status
       from lead l
       left join outreach_dispatch d on d.lead_id = l.id
-     where l.qualification = 'outdated'
+     where l.qualification in ('outdated', 'modern')
        and btrim(coalesce(l.raw->>'website', '')) <> ''
        and btrim(coalesce(l.raw->>'email', '')) <> ''
        and l.contact_block_at is null
@@ -188,11 +188,13 @@ export async function foundSiteCandidates(limit: number): Promise<{ id: string; 
     select l.id,
            case when l.raw->'ownSiteCheck'->>'verdict' = 'VAN_HONLAP' and btrim(coalesce(l.raw->'ownSiteCheck'->>'url', '')) <> ''
                 then l.raw->'ownSiteCheck'->>'url'
+                when ${EVIDENCE_OWN_URL_SQL} is not null then ${EVIDENCE_OWN_URL_SQL}
                 else 'https://' || split_part(lower(btrim(l.raw->>'email')), '@', 2) || '/' end as url
       from lead l
       left join outreach_dispatch d on d.lead_id = l.id
      where l.qualification = 'no_site'
        and ((l.raw->'ownSiteCheck'->>'verdict' = 'VAN_HONLAP' and btrim(coalesce(l.raw->'ownSiteCheck'->>'url', '')) <> '')
+            or ${EVIDENCE_OWN_URL_SQL} is not null
             or (position('@' in coalesce(l.raw->>'email', '')) > 0 and lower(btrim(l.raw->>'email')) !~* ${FREEMAIL.source}
                 and split_part(lower(btrim(l.raw->>'email')), '@', 2) !~* ${RESERVED_TEST_DOMAIN_SOURCE}))
        and btrim(coalesce(l.raw->>'email', '')) <> ''

@@ -252,14 +252,28 @@ export const MOCK_TOWN_PICK_OK_SQL = sql<boolean>`(
  * The step regenerates such a row (held or queued); a read with 0 photos is marked („saját oldalról 0 kép”) and the plan
  * goes by today's hero and region rules. Two-valued (coalesce), like the photo gate below.
  */
+/**
+ * SQL (alias `l`): the lead's own site as the CONTACT GATE saw it — the page its proven address came from, when that page
+ * is the lodging's own (own_site / own_domain), or a site-builder page the gate filed under „portal” (webnode, wixsite …:
+ * a site of its own on a builder's host; Dózsa Vendégház → lagunaboglar.webnode.hu, coordinator 2026-12-06). NULL else.
+ */
+export const EVIDENCE_OWN_URL_SQL = sql<string | null>`(case
+  when l.raw->'contactEvidence'->>'kind' in ('own_site', 'own_domain') and btrim(coalesce(l.raw->'contactEvidence'->>'url', '')) <> ''
+    then l.raw->'contactEvidence'->>'url'
+  when l.raw->'contactEvidence'->>'kind' = 'portal'
+    and l.raw->'contactEvidence'->>'url' ~* '^https?://[^/]+\.(webnode\.[a-z]+|wixsite\.com|weebly\.com|business\.site|jimdo(free)?\.com|gportal\.hu|blogspot\.com|wordpress\.com|webs\.com)(/|$)'
+    then l.raw->'contactEvidence'->>'url'
+end)`;
+
 export const OWN_SITE_PENDING_SQL = sql<boolean>`coalesce(
-  (l.qualification = 'outdated'
+  (l.qualification in ('outdated', 'modern')
     and btrim(coalesce(l.raw->>'website', '')) <> ''
     and l.raw->'ownSiteRead' is null
     and ${LEAD_OWN_PHOTOS_SQL} < ${LEAD_MIN_OWN_PHOTOS_SQL})
   or (l.qualification = 'no_site'
     and l.raw->'foundSiteRead' is null
     and ((l.raw->'ownSiteCheck'->>'verdict' = 'VAN_HONLAP' and btrim(coalesce(l.raw->'ownSiteCheck'->>'url', '')) <> '')
+      or ${EVIDENCE_OWN_URL_SQL} is not null
       or (position('@' in coalesce(l.raw->>'email', '')) > 0 and lower(btrim(l.raw->>'email')) !~* ${FREEMAIL.source}
         and split_part(lower(btrim(l.raw->>'email')), '@', 2) !~* ${RESERVED_TEST_DOMAIN_SOURCE})))
   or (coalesce((l.raw->'ownSiteRead'->>'photos')::int, 0) > 0

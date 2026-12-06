@@ -52,4 +52,11 @@ const pres = readFileSync(new URL("../src/scraper/enrichPresence.ts", import.met
 assert.match(pres, /foundSiteUnproven\(r\.html, lead, loc, r\.finalUrl\) === null/, "the presence domain guess asks for the hard proof");
 assert.match(readFileSync(new URL("./chain-supply.mts", import.meta.url), "utf8"), /rejudgeFoundSites\(/, "the timer runs the re-judgement");
 
+// the contact gate's own page is an own-site signal too (Dózsa Vendégház → lagunaboglar.webnode.hu, its raw.website a portal)
+const gate = readFileSync(new URL("../src/outreach/mockPhotoGate.ts", import.meta.url), "utf8");
+assert.match(gate, /export const EVIDENCE_OWN_URL_SQL/, "the contact evidence's own page is a site signal");
+assert.match(gate, /or \$\{EVIDENCE_OWN_URL_SQL\} is not null/, "the page and the queue wait for its read");
+assert.match(step, /when \$\{EVIDENCE_OWN_URL_SQL\} is not null then \$\{EVIDENCE_OWN_URL_SQL\}/, "the found-site step reads it");
+assert.match(gate, /l\.qualification in \('outdated', 'modern'\)/, "a modern own site's photos are read too");
+
 console.log("found-site-proof-check: OK");
