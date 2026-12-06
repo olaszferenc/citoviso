@@ -77,6 +77,22 @@ import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
 {
+  // coordinator 12-06: a person-named Maps point (no review, no website, a hotel-like or no category) proves only off a
+  // page showing a lodging — „Kívés András” (Parád, a craft workshop's mailbox)
+  const m = await import("../src/scraper/contactEvidence.js");
+  const point = { category: "Szálloda", rating: null, ratingCount: 0, website: null };
+  if (!m.personNamedPoint({ name: "Kívés András", city: "Parád", country: "HU", mapsPoint: point })) fails.push("a személynevű pont nem ismerszik fel (Kívés András)");
+  if (m.personNamedPoint({ name: "Kívés András", city: "Parád", country: "HU", mapsPoint: { ...point, ratingCount: 12, rating: 4.6 } })) fails.push("az értékelt pont személynevűnek számít");
+  if (m.personNamedPoint({ name: "Kovács Vendégház", city: "Eger", country: "HU", mapsPoint: point })) fails.push("a szállásszót viselő név személynévnek számít");
+  if (m.personNamedPoint({ name: "Kívés András", city: "Parád", country: "HU", mapsPoint: { ...point, category: "Vendégház" } })) fails.push("a vendégház kategóriájú pont személynevűnek számít");
+  const kives = { name: "Kívés András", city: "Parád", country: "HU", email: "kives.manufaktura@gmail.com", mapsPoint: point };
+  if (await m.findContactEvidence(kives as never, async () => null, null, new Date(), {})) fails.push("a személynevű pont címe a név alapján igazol");
+  const shop = "Kívés András kézműves műhely, Parád. Fafaragás, ajándéktárgyak. kives.manufaktura@gmail.com";
+  if (await m.findContactEvidence({ ...kives, website: "https://kives-manufaktura.hu/" } as never, async (u: string) => (u.includes("kives") ? shop : null), null, new Date(), {})) fails.push("a személynevű pont címe szállás-jel nélküli oldalról igazol");
+  const run = (await import("node:fs")).readFileSync(new URL("./contact-evidence-run.mts", import.meta.url), "utf8");
+  if (!/personRejudge\.has\(r\.id\)/.test(run) || !/mapsPoint: await mapsPointOf\(r\.id\)/.test(run)) fails.push("a futtató nem nézi újra a személynevű pontok tárolt bizonyítékát");
+}
+{
   // cit97b73b2b 12-06: a portal's / listing service's own mailbox (support@booked.net on a booked.hu listing) never proves
   const m = await import("../src/scraper/contactEvidence.js");
   for (const bad of ["support@booked.net", "info@booking.com"]) if (!m.portalMailbox(bad)) fails.push(`a portál saját címe nem ismerve: ${bad}`);

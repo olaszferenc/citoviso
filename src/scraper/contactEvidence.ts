@@ -26,7 +26,7 @@
 // The verdict is stored on the lead: raw.contactEvidence = { email, kind, url, at } — valid only for
 // THAT address (a changed e-mail needs new evidence); raw.contactEvidenceTried = { email, at } —
 // when the runner last looked without success (it retries after RETRY_HOURS).
-import { foldWord, lexList, allCountryLexicons } from "../countryLexicon.js";
+import { foldWord, lexList, lexString, allCountryLexicons } from "../countryLexicon.js";
 import { TYPO_DOMAINS } from "../email/typoDomain.js";
 import { FREEMAIL, freemailRe } from "./contactLedger.js";
 import { isPlaceholderMailbox } from "./enrichWebSearch.js";
@@ -62,6 +62,8 @@ export interface ContactEvidence {
    * coordinator 12-06: „portál elrejtette, igazolva <dátum>”).
    */
   readonly hidden?: string;
+  /** The person-named-point rule it was judged by (PERSON_RULE). */
+  readonly personRule?: number;
 }
 
 /**
@@ -306,6 +308,8 @@ export interface EvidenceLead {
   readonly phone?: string | null;
   /** A portal evidence the runner took back (raw.contactEvidenceRevoked, or its ledger line): its page, its read date. */
   readonly revokedPortal?: { readonly email: string; readonly url?: string | null; readonly at: string } | null;
+  /** The Maps point it was found as (scout_place: category, rating, website) — the person-named rule reads it. */
+  readonly mapsPoint?: MapsPoint | null;
 }
 
 /** Source objects that ARE the lodging at its place: an address they carry is the lodging's own (① maps). */
@@ -1913,6 +1917,90 @@ export function portalHidesContact(html: string, lead: Pick<EvidenceLead, "name"
   return showsLeadAddress(text, lead) || showsLeadPhone(text, lead.phone);
 }
 
+// ── PERSON-NAMED MAPS POINT (coordinator cit3e0ad42e + quality coordinator 12-06, QA: „Kívés András”, Parád, a craft
+// workshop's mailbox). The discovery's rule (maps_felderito.person_named / keep, cdf2edf0 — the same lexicon keys
+// chainMapsPersonName*, absent = off) ported: a point named like a private person, with no review, no website and a
+// category a host's own rental does not carry, may be anything. Its address proves only off a page that shows a
+// lodging (a lodging or booking word, evidencePageIsLodging) — never by its name alone, never off a Maps card.
+
+/** The Maps point a lead was found as (scout_place): its category, rating and website. */
+export interface MapsPoint {
+  readonly category?: string | null;
+  readonly rating?: number | null;
+  readonly ratingCount?: number | null;
+  readonly website?: string | null;
+}
+
+let personGivenCache: Set<string> | null = null;
+function personGivenNames(): Set<string> {
+  if (personGivenCache) return personGivenCache;
+  const s = new Set<string>();
+  for (const l of allCountryLexicons()) for (const k of ["givenNames", "chainKontaktGivenNames"]) for (const w of lexList(l.iso2, k)) s.add(foldWord(w));
+  personGivenCache = s;
+  return s;
+}
+
+/** A Unicode word character and word boundary: the lexicon's patterns are Python's, whose \b and \w are Unicode. */
+const W = String.raw`[\p{L}\p{N}_]`;
+const B = String.raw`(?:(?<=${W})(?!${W})|(?<!${W})(?=${W}))`;
+const reCache = new Map<string, RegExp | null>();
+function lexRe(iso: string, key: string, wrap?: (src: string) => string): RegExp | null {
+  const k = `${iso}:${key}`;
+  if (!reCache.has(k)) {
+    const src = lexString(iso, key);
+    // JS's \b and \w are ASCII: „\bés\b” would hit „Kívés”
+    const py = src ? src.replace(/\\b/g, B).replace(/\\w/g, W) : null;
+    let re: RegExp | null = null;
+    try {
+      re = py != null ? new RegExp(wrap ? wrap(py) : py, "iu") : null;
+    } catch {
+      re = null;
+    }
+    reCache.set(k, re);
+  }
+  return reCache.get(k)!;
+}
+
+/** Python twin: maps_felderito.person_named. */
+export function personNamed(name: string, city: string | null | undefined, iso: string): boolean {
+  const order = lexString(iso, "chainMapsPersonNameOrder");
+  const not = lexRe(iso, "chainMapsPersonNameNotWordRegex");
+  const lodging = lexRe(iso, "chainNameLodgingRegex", (s) => String.raw`(?<![\p{L}\p{N}_-])(?:${s})`);
+  if (!order || !not || not.test(name) || lodging?.test(name)) return false;
+  const words = name.match(/[\p{L}]+/gu) ?? [];
+  if (words.length < 2 || words.length > 3 || !words.every((w) => w[0] !== w[0]!.toLowerCase())) return false;
+  const toks = words.map((w) => foldWord(w)).filter((t) => !["ev", "e", "v"].includes(t));
+  if (!toks.length || (city && toks.includes(foldWord(city)))) return false;
+  return personGivenNames().has(order === "family-given" ? toks[toks.length - 1]! : toks[0]!);
+}
+
+/** Python twin: maps_felderito.keep's person-named branch — the point carries no lodging proof. */
+export function personNamedPoint(lead: { readonly name: string; readonly city?: string | null; readonly country?: string | null; readonly mapsPoint?: MapsPoint | null }): boolean {
+  const iso = (lead.country ?? "").toUpperCase();
+  const p = lead.mapsPoint;
+  if (!iso || !p) return false;
+  const cat = lexRe(iso, "chainMapsPersonNameCategoryRegex");
+  if (!cat) return false;
+  if ((p.rating ?? 0) > 0 || (p.ratingCount ?? 0) > 0 || (p.website ?? "").trim()) return false;
+  return cat.test((p.category ?? "").trim()) && personNamed(lead.name, lead.city, iso);
+}
+
+/** PERSON_RULE: an evidence of a person-named point judged before the lodging-signal rule is judged again. */
+export const PERSON_RULE = 1;
+
+/** Booking words that mark a page as a lodging's (beside the lexicon's lodging words, hasLodgingWord). */
+const BOOKING_SIGNAL_WORDS = ["foglal", "booking", "book now", "rezerv", "reserv", "check-in", "nocenje", "unterkunft"];
+
+/** Does the page the evidence was read off show a lodging — a lodging word or a booking signal? No page: no. */
+async function evidencePageIsLodging(ev: ContactEvidence, fetchPage: Fetcher): Promise<boolean> {
+  if (!ev.url || ev.kind === "maps" || ev.kind === "named_mailbox") return false;
+  const html = await fetchPage(ev.url).catch(() => null);
+  if (!html) return false;
+  const text = pageText(html);
+  const t = foldWord(text);
+  return hasLodgingWord(text) || BOOKING_SIGNAL_WORDS.some((w) => t.includes(w));
+}
+
 /** HIDDEN_RULE: a revoked portal evidence is looked at once more for a portal that hid the contact (portalHidesContact). */
 export const HIDDEN_RULE = 1;
 
@@ -1965,7 +2053,9 @@ export async function findContactEvidence(
   // So does a public-body domain's (publicDomainOf).
   // So does an address on a domain named after the lodging (namedDomainOf, CONTRA_RULE 4).
   // Every evidence carries the address rule it was judged by (ADDRESS_RULE).
-  const stamped = ev ? { ...ev, addrRule: ADDRESS_RULE } : null;
+  // A person-named point's address proves only off a page that shows a lodging (personNamedPoint, PERSON_RULE).
+  if (ev && personNamedPoint(lead) && !(await evidencePageIsLodging(ev, fetchPage))) return null;
+  const stamped = ev ? { ...ev, addrRule: ADDRESS_RULE, personRule: PERSON_RULE } : null;
   return stamped && (contradictingMailbox(stamped.email, lead) || publicDomainOf(stamped.email) || namedDomainOf(stamped.email, lead)) ? { ...stamped, contraRule: CONTRA_RULE } : stamped;
 }
 

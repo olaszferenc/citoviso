@@ -50,6 +50,9 @@ import {
   ADDRESS_RULE,
   OWN_SITE_TIE_RULE,
   HIDDEN_RULE,
+  PERSON_RULE,
+  personNamedPoint,
+  type MapsPoint,
   cleanEmailAddress,
   validEmailSyntax,
   mailboxDefect,
@@ -212,6 +215,14 @@ const staleHidden = (a: string) =>
         and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidenceTried'->>'hidden')::int, 0) < ${HIDDEN_RULE}
         and exists (select 1 from lead_provenance p where p.lead_id = ${sql.ref(`${a}.id`)} and p.source = 'contact_evidence'
                       and p.value like lower(btrim(${sql.ref(`${a}.raw`)}->>'email')) || ' — visszavonva (portal%'))`;
+/** The Maps point the lead was found as (scout_place), for the person-named rule (personNamedPoint). */
+async function mapsPointOf(leadId: string): Promise<MapsPoint | null> {
+  const r = (
+    await sql<{ category: string | null; rating: number | null; rating_count: number | null; website: string | null }>`select category, rating, rating_count, website
+      from scout_place where lead_id = ${leadId} order by updated_at desc limit 1`.execute(db)
+  ).rows[0];
+  return r ? { category: r.category, rating: r.rating, ratingCount: r.rating_count, website: r.website } : null;
+}
 /** The row waits only for its contact on the way to the owner's page (the reviewer said MEHET): judged first. */
 const ownerReady = (a: string) =>
   sql`exists (select 1 from outreach_dispatch d2 where d2.lead_id = ${sql.ref(`${a}.id`)} and d2.status = 'held' and d2.note = ${APPROVAL_PENDING_NOTE})`;
@@ -350,6 +361,24 @@ async function main(): Promise<void> {
   // Pass 1: never looked at for the current address, or a name-bearing mailbox judged by an older rule.
   // own_domain evidence on the lead's own website, judged before ADDRESS_RULE 2: stamped with it, no page read.
   const restamp: string[] = [];
+  // A current evidence judged before PERSON_RULE: a person-named point's comes back (its page must show a lodging),
+  // any other is stamped with the rule, no page read.
+  const personRejudge = new Set<string>();
+  {
+    const stalePerson = (
+      await sql<Row>`select * from (${waiting}) w
+        where coalesce(w.raw->'contactEvidence'->>'email', '') = lower(btrim(w.raw->>'email'))
+          and coalesce((w.raw->'contactEvidence'->>'personRule')::int, 0) < ${PERSON_RULE}`.execute(db)
+    ).rows;
+    const stampOnly: string[] = [];
+    for (const r of stalePerson) {
+      const who = { name: (r.raw.name as string) || r.name, city: r.raw.city as string, country: r.raw.country as string, mapsPoint: await mapsPointOf(r.id) };
+      (personNamedPoint(who) ? personRejudge.add(r.id) : stampOnly.push(r.id));
+    }
+    if (stalePerson.length) console.log(`[contact-evidence] személynév-szabály ${PERSON_RULE}: ${personRejudge.size} személynevű pont bizonyítéka újranézve, ${stampOnly.length} olvasás nélkül átbélyegezve`);
+    if (stampOnly.length && !dry)
+      await sql`update lead set raw = jsonb_set(raw, '{contactEvidence,personRule}', ${String(PERSON_RULE)}::jsonb) where id in (${sql.join(stampOnly)})`.execute(db);
+  }
   // the waiting rows whose portal evidence was taken back and are not yet judged by the hidden-contact rule
   const hiddenCandidates = new Set((await sql<{ id: string }>`select w.id from (${waiting}) w where ${staleHidden('w')}`.execute(db)).rows.map((x) => x.id));
   if (hiddenCandidates.size) console.log(`[contact-evidence] elrejtett portál-kontakt szabály: ${hiddenCandidates.size} visszavont portál-bizonyíték újranézve`);
@@ -362,6 +391,7 @@ async function main(): Promise<void> {
          or ${staleList('w')}
          or ${staleTie('w')}
          or ${staleHidden('w')}
+         or ${personRejudge.size ? sql`w.id in (${sql.join([...personRejudge])})` : sql`false`}
          or (coalesce(w.raw->'contactEvidence'->>'kind', 'maps') <> 'maps' and w.raw->>'website' ~* ${AGENCY_SQL_RE})
          or ${staleNamed('w')}
          or ${staleContra('w')}
@@ -374,6 +404,8 @@ async function main(): Promise<void> {
       -- coordinator 12-06: 371 such rows stood off the page)
       order by ${ownerReady('w')} desc, ${staleStamp('w')} asc, (w.raw->'contactEvidenceTried'->>'at') asc nulls first`.execute(db)
   ).rows.filter((r) => !isTestLeadName(r.name)).filter((r) => {
+    // A person-named point's evidence judged before PERSON_RULE comes back.
+    if (personRejudge.has(r.id)) return true;
     // Only the contradicting addresses' stale portal evidence comes back (staleContra); any other stays.
     const ev = r.raw.contactEvidence as { email?: string; kind?: string; contraRule?: number } | undefined;
     const onlyContra =
@@ -471,7 +503,9 @@ async function main(): Promise<void> {
   const one = async (r: Row): Promise<void> => {
     const base = evidenceLeadFromRaw(r.name, r.lat, r.lng, r.raw);
     // A portal evidence taken back before contactEvidenceRevoked was kept: its page and read date from the ledger.
-    const lead = base.revokedPortal ? base : { ...base, revokedPortal: await revokedPortalFromLedger(r.id, normEmail(base.email)) };
+    const withPortal = base.revokedPortal ? base : { ...base, revokedPortal: await revokedPortalFromLedger(r.id, normEmail(base.email)) };
+    // …and the Maps point it was found as, for the person-named rule (personNamedPoint).
+    const lead = { ...withPortal, mapsPoint: await mapsPointOf(r.id) };
     const email = normEmail(lead.email);
     const tried = r.raw.contactEvidenceTried as
       | { email?: string; searched?: boolean; looks?: number; handback?: { at: string; reason: string; email: string } }
