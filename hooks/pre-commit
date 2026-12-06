@@ -3352,6 +3352,13 @@ if [ -f scripts/library-hero-cap-check.mts ] && \
   echo "[pre-commit] library-hero-cap-check (könyvtári nyitókép plafonja + elutasított tárkép)…"
   npx tsx scripts/library-hero-cap-check.mts >"$GATE_LOG" || gate_failed
 fi
+# shore-check (minőség-koordinátor 2026-12-06, QA: tengeri strand a belső Trilj lapján, zadari látkép szigeti házon, balatoni vitorlás
+# a nem tóparti Hegymagason): tengeri tárkép csak ≤2 km-re a tengertől, tavi csak a saját tava partjától ≤2 km-re, szigeti csak a saját szigetén.
+if [ -f scripts/shore-check.mts ] && \
+   changed_files | grep -qE '^src/engine/(stock|shore)\.ts$|^src/engine/shoreData\.json$|^src/generator/mockRefresh\.ts$|^public/assets/stock/manifest\.json$|^scripts/(shore-check|shore-build|stock-water|stock-build)\.mts$'; then
+  echo "[pre-commit] shore-check (tárkép víz-szabálya: part / tó / sziget)…"
+  npx tsx scripts/shore-check.mts >"$GATE_LOG" || gate_failed
+fi
 # signage-check (minőség-koordinátor 2026-12-06, Illaberek / Eger: „FIDESZ-KDNP” kampánymolinó a sávképen): választási /
 # reklám-molinó, óriásplakát, nagy felirat soha nem kerül oldalra — a választó, a kapu, a tárolt készlet és a várakozó tervek.
 if [ -f scripts/signage-check.mts ] && \

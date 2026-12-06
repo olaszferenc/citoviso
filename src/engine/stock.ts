@@ -25,6 +25,7 @@
 //   ⑤ Deterministic per lead (stockSeed = lead id), no picture twice on one page.
 
 import { landscapeUnitAt } from "./landscapeUnit.js";
+import { islandAt, lakeName, lakeShoreKm, nearestLake, seaKm, shoreMapLoaded } from "./shore.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -87,6 +88,13 @@ export interface StockEntry {
    * picture is not in the library at all (stockLibrary) — no page opens on it, and a waiting plan that does is re-rendered.
    */
   readonly attributionRequired?: boolean;
+  /**
+   * HOW MUCH OF THE PICTURE IS WATER (12-06, quality coordinator — a sea picture on a Balaton lead, a crowded beach on inland
+   * Trilj): the largest water share of the three hero views by the local CLIP region classes (media/heroRegions.ts), 0–1,
+   * written by scripts/stock-water.mts. With the picture's own coordinate it makes the picture a sea / lake picture
+   * (libraryWater) — the water rule of baseHeroInReach.
+   */
+  readonly waterShare?: number;
   readonly author?: string | null;
   readonly license?: string;
   readonly licenseUrl?: string;
@@ -183,6 +191,8 @@ export function stockHeroOutOfReach(url: string | undefined | null, d: Pick<Site
   if (!e) return null;
   const sd = d as SiteData;
   if (baseHeroInReach(sd, e)) return null;
+  const shore = shoreRefusal(sd, e);
+  if (shore) return shore;
   if (e.town) return `településhez kötött helyszín (${e.town}) — nem a lead települése`;
   if (!e.region || e.lat == null) return "ismeretlen helyű tájkép (nem a lead tájegysége)";
   if (!sd.geo) return "a leadnek nincs koordinátája, tájkép nem társítható";
@@ -590,6 +600,9 @@ export function settlementKey(name: string | null | undefined): string {
 }
 
 export function baseHeroInReach(d: SiteData, e: StockEntry, maxKm = BASE_HERO_MAX_KM): boolean {
+  // the water rule first (12-06): a sea picture only by the sea, a lake picture only on its lake's shore, an island's picture
+  // only on that island — a townscape too
+  if (shoreRefusal(d, e)) return false;
   // a townscape opens only its own settlement's pages (StockEntry.town, 12-04)
   if (e.town) return settlementKey(d.place?.city) !== "" && settlementKey(d.place?.city) === settlementKey(e.town);
   const dist = baseHeroDistanceKm(d, e);
@@ -597,6 +610,102 @@ export function baseHeroInReach(d: SiteData, e: StockEntry, maxKm = BASE_HERO_MA
   const unit = leadUnit(d);
   if (unit) return e.region === unit && dist <= maxKm;
   return entryCountry(e) === countryOf(d) && dist <= Math.min(maxKm, BASE_HERO_NO_UNIT_KM);
+}
+
+// ── THE WATER RULE (12-06, quality coordinator — QA on the owner's page: a sea-like sunset on a Balaton lead, the crowded
+// Kasjuni beach of Split on Trilj in the inland Cetina valley, the Zadar waterfront on Kukljica (Ugljan) and Iž houses, the
+// Balaton sailing picture on Hegymagas under the Szent György-hegy, the bathers on Balatonfőkajár): the landscape unit lets a
+// coast unit's beach reach its hinterland and an island's houses take the mainland's view. The picture's water (its CLIP
+// water share or its kind) and its own coordinate on the OSM shore map (engine/shore.ts) decide what it shows; the lead's
+// coordinate on the same map decides whether it may open the lead's page. ──
+
+/**
+ * A SEA PICTURE opens only a lead this near the Adriatic (km). Measured 12-06 on the 1 636 live Croatian leads: 1 408 within
+ * 1 km; the 1–2 km band is the coastal towns' upper streets (Zadar, Makarska, Kaštela, Šibenik), the 2–8 km band the
+ * hinterland villages (Bast and Slime above the Makarska riviera, Žrnovnica, Solin, Bilice) — Trilj is 19 km away.
+ */
+export const SEA_LEAD_MAX_KM = 2;
+/**
+ * A LAKE PICTURE opens only a lead this near that lake's shore (km). Measured 12-06 on the 3 250 live leads by the Balaton:
+ * the shore villages' leads lie within 2 km (Csopak ≤ 1.97, Balatonkeresztúr ≤ 1.99, Szigliget ≤ 1.49); the villages off the
+ * shore from 2.4 km (Salföld 2.4–3.5, Balatonfőkajár 2.9–5.0, Hegymagas 4.2–5.8).
+ */
+export const LAKE_LEAD_MAX_KM = 2;
+/** A picture shows water from this share of a hero view (heroRegions.COAST_WATER_MIN — the coast landscape's own floor). */
+export const WATER_SHOW_MIN = 0.15;
+/** A picture taken this near the sea or a large lake shows that water (a panorama from the hill above the shore, km). */
+export const PICTURE_WATER_KM = 8;
+
+/** What water a library picture shows: the sea (and the island it was taken on, null = the mainland), a lake, or none. */
+export type LibraryWater = { readonly kind: "sea"; readonly island: string | null } | { readonly kind: "lake"; readonly lake: string } | null;
+
+const waterMemo = new Map<string, LibraryWater>();
+/**
+ * THE PICTURE'S WATER (rule 4 — the picture's own data, no hand list): a coast or Balaton picture (its kind), or one whose
+ * CLIP water share reaches WATER_SHOW_MIN, shows water; which water is the nearer of the sea and the large lakes to its own
+ * coordinate (within PICTURE_WATER_KM — farther: a river or a pond, no claim). A coast / Balaton picture with no water near
+ * its coordinate keeps its kind's water.
+ */
+export function libraryWater(e: StockEntry): LibraryWater {
+  const hit = waterMemo.get(e.file);
+  if (hit !== undefined) return hit;
+  const sea = e.category === "landscape-coast";
+  const lakeKind = e.category === "landscape-balaton";
+  let w: LibraryWater = null;
+  if (sea || lakeKind || (e.waterShare ?? 0) >= WATER_SHOW_MIN) {
+    if (e.lat == null || e.lon == null) w = sea ? { kind: "sea", island: null } : lakeKind ? { kind: "lake", lake: BALATON_LAKE_KEY } : null;
+    else {
+      const s = seaKm(e.lat, e.lon);
+      const lk = nearestLake(e.lat, e.lon, PICTURE_WATER_KM);
+      if (lk && lk.km < s && !sea) w = { kind: "lake", lake: lk.key };
+      else if (s <= PICTURE_WATER_KM || sea) w = { kind: "sea", island: islandAt(e.lat, e.lon) };
+      else if (lakeKind) w = { kind: "lake", lake: BALATON_LAKE_KEY };
+    }
+  }
+  waterMemo.set(e.file, w);
+  return w;
+}
+/** The Balaton's key on the shore map (OSM relation 1638031). */
+export const BALATON_LAKE_KEY = "lake-balaton-1638031";
+
+const leadShoreMemo = new Map<string, { sea: number; island: string | null }>();
+function leadShore(lat: number, lon: number): { sea: number; island: string | null } {
+  const k = `${lat.toFixed(5)},${lon.toFixed(5)}`;
+  let v = leadShoreMemo.get(k);
+  if (!v) {
+    if (leadShoreMemo.size > 20_000) leadShoreMemo.clear();
+    v = { sea: seaKm(lat, lon), island: islandAt(lat, lon) };
+    leadShoreMemo.set(k, v);
+  }
+  return v;
+}
+
+/**
+ * Why the water rule refuses this library picture for this lead, or null (12-06):
+ *   ① a sea picture: the lead within SEA_LEAD_MAX_KM of the Adriatic, never a lake's or an inland lead;
+ *   ② a lake picture: the lead within LAKE_LEAD_MAX_KM of THAT lake's shore — another lake's or the sea's lead never;
+ *   ③ an island: a picture taken on an island opens only that island's leads, an island lead takes only its own island's
+ *      picture (the mainland's view of the Zadar waterfront is not Iž's).
+ * No shore map on disk: no claim. No coordinate on the lead: a water picture never (it cannot be measured).
+ */
+export function shoreRefusal(d: Pick<SiteData, "geo">, e: StockEntry): string | null {
+  if (!shoreMapLoaded()) return null;
+  const w = libraryWater(e);
+  const g = d.geo;
+  const geo = g && Number.isFinite(g.lat) && Number.isFinite(g.lon) ? g : null;
+  if (!geo) return w ? "vizes tárkép, de a leadnek nincs koordinátája (a part-távolság nem mérhető)" : null;
+  const lead = leadShore(geo.lat, geo.lon);
+  const picIsland = e.lat != null && e.lon != null ? islandAt(e.lat, e.lon) : w?.kind === "sea" ? w.island : null;
+  if (w?.kind === "sea") {
+    if (lead.sea > SEA_LEAD_MAX_KM) return `tengeri kép, a lead ${Number.isFinite(lead.sea) ? `${lead.sea.toFixed(1)} km-re van a tengertől` : "messze van a tengertől"} (> ${SEA_LEAD_MAX_KM} km)`;
+  } else if (w?.kind === "lake") {
+    const km = lakeShoreKm(geo.lat, geo.lon, w.lake);
+    if (km > LAKE_LEAD_MAX_KM) return `tavi kép (${lakeName(w.lake) || "tó"}), a lead ${Number.isFinite(km) ? `${km.toFixed(1)} km-re van a partjától` : "nem ennél a tónál van"} (> ${LAKE_LEAD_MAX_KM} km)`;
+  }
+  if (picIsland !== lead.island) {
+    return lead.island ? "szigeti lead, a kép nem a szigetén készült" : "szigeten készült kép, a lead nem azon a szigeten van";
+  }
+  return null;
 }
 
 /**

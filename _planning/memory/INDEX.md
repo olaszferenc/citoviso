@@ -6,6 +6,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [2026-12-06_tarkep-viz-szabaly.md](2026-12-06_tarkep-viz-szabaly.md) — 2026-12-06 — Tárkép víz-szabálya: part / tó / sziget (SUB part-közelség)
 - [2026-12-06_portalos-level-garancia-helyezes-zaras.md](2026-12-06_portalos-level-garancia-helyezes-zaras.md) — 2026-12-06 — Portálos levél mindenkinek, garancia 6/3, heti Google-helyezés, keresősor (koordinátor citbc5ac2c7, zárás)
 - [2026-12-06_lead-link-kitalalhatatlan-kod.md](2026-12-06_lead-link-kitalalhatatlan-kod.md) — 2026-12-06 — Lead-link kitalálhatatlan kóddal (cit03809783, SUB → citf3c80cf2)
 - [2026-12-05_freedom50-motorcsere-level.md](2026-12-05_freedom50-motorcsere-level.md) — 2026-12-05 — Freedom 50: kivezetett sablon → parallax, hosszabbítás, bocsánatkérő levél

@@ -943,7 +943,8 @@
       "lon": 17.72,
       "region": "HU-balaton",
       "heroBarren": "a tulaj levette: a mélységi mozgásban elmosódik (2026-12-04)",
-      "town": "Zánka"
+      "town": "Zánka",
+      "waterShare": 0.54
     },
     {
       "file": "landscape-balaton/landscape-balaton-2091351.jpg",
@@ -958,7 +959,8 @@
       "dhash": "fffffb7f7ffffdf7",
       "sourceDhash": "fffffb7f7ffffdf7",
       "bytes": 197506,
-      "heroBarren": "felismerhető helyszín (településkép 0.34), a település ismeretlen"
+      "heroBarren": "felismerhető helyszín (településkép 0.34), a település ismeretlen",
+      "waterShare": 0.49
     },
     {
       "file": "landscape-balaton/landscape-balaton-29202983.jpg",
@@ -973,7 +975,8 @@
       "dhash": "ffffbfffffc63316",
       "sourceDhash": "ffffbfffffc23316",
       "bytes": 168108,
-      "heroBarren": "szürke, semleges kép (telítettség 0.13 < 0.15)"
+      "heroBarren": "szürke, semleges kép (telítettség 0.13 < 0.15)",
+      "waterShare": 0.07
     },
     {
       "file": "landscape-balaton/landscape-balaton-29006673.jpg",
@@ -988,7 +991,8 @@
       "dhash": "1f1f1f1f0d0f0f0f",
       "sourceDhash": "1f1f1f1f1d0f0f0f",
       "bytes": 132568,
-      "heroBarren": "szürke, semleges kép (telítettség 0.06 < 0.15)"
+      "heroBarren": "szürke, semleges kép (telítettség 0.06 < 0.15)",
+      "waterShare": 0.24
     },
     {
       "file": "landscape-balaton/landscape-balaton-15872275.jpg",
@@ -1003,7 +1007,8 @@
       "dhash": "c6c6cee6b4e6eece",
       "sourceDhash": "c6c6cee6b4e6eece",
       "bytes": 112969,
-      "heroBarren": "szürke, semleges kép (telítettség 0.06 < 0.15)"
+      "heroBarren": "szürke, semleges kép (telítettség 0.06 < 0.15)",
+      "waterShare": 0.15
     },
     {
       "file": "landscape-balaton/landscape-balaton-c8e2c9cebcd.jpg",
@@ -1020,7 +1025,8 @@
       "bytes": 157318,
       "lat": 46.7797,
       "lon": 17.6483,
-      "region": "HU-balaton"
+      "region": "HU-balaton",
+      "waterShare": 0.41
     },
     {
       "file": "landscape-balaton/landscape-balaton-cf56ea1b4a6.jpg",
@@ -1037,7 +1043,8 @@
       "bytes": 144174,
       "lat": 46.7797,
       "lon": 17.6483,
-      "region": "HU-balaton"
+      "region": "HU-balaton",
+      "waterShare": 0.47
     },
     {
       "file": "landscape-balaton/landscape-balaton-c848732008d.jpg",
@@ -1055,7 +1062,8 @@
       "lat": 46.7897,
       "lon": 17.6868,
       "region": "HU-balaton",
-      "heroBarren": "nem kiváló (kiválóság -2.58 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -2.58 < 0.3823)",
+      "waterShare": 0.29
     },
     {
       "file": "landscape-balaton/landscape-balaton-c9c1f058317.jpg",
@@ -1074,7 +1082,8 @@
       "lon": 17.7106,
       "heroBarren": "fátyolos, lapos kép (helyi kontraszt 22.0 < 25)",
       "region": "HU-balaton",
-      "town": "Balatonlelle"
+      "town": "Balatonlelle",
+      "waterShare": 0.33
     },
     {
       "file": "landscape-balaton/landscape-balaton-ca85a0a49d7.jpg",
@@ -1091,7 +1100,8 @@
       "bytes": 188113,
       "lat": 47.1625,
       "lon": 19.5033,
-      "heroBarren": "a fájl címe más helyet nevez (Balaton), mint a GPS-e (HU-kiskunsag) — a hely megbízhatatlan"
+      "heroBarren": "a fájl címe más helyet nevez (Balaton), mint a GPS-e (HU-kiskunsag) — a hely megbízhatatlan",
+      "waterShare": 0.07
     },
     {
       "file": "landscape-balaton/landscape-balaton-cd550b7896f.jpg",
@@ -1106,7 +1116,8 @@
       "dhash": "e1f0bde0e12dd776",
       "sourceDhash": "e1f0bde0e12dd776",
       "bytes": 209342,
-      "heroBarren": "a tulaj levette: ismétlődő, régióhoz nem illő tájkép (2026-12-03)"
+      "heroBarren": "a tulaj levette: ismétlődő, régióhoz nem illő tájkép (2026-12-03)",
+      "waterShare": 0.03
     },
     {
       "file": "landscape-balaton/landscape-balaton-ca30cd4ef60.jpg",
@@ -1124,7 +1135,8 @@
       "lat": 46.7971,
       "lon": 17.6854,
       "heroBarren": "műtárgy vagy közmű uralja (víztorony, szobor, oszlop) (asztali sáv: 45%)",
-      "region": "HU-balaton"
+      "region": "HU-balaton",
+      "waterShare": 0.13
     },
     {
       "file": "landscape-balaton/landscape-balaton-c5a021aea1b.jpg",
@@ -1143,7 +1155,8 @@
       "lon": 17.6803,
       "heroBarren": "nem felismerhető táj (asztali sáv: ég 51%, szikla 3%)",
       "region": "HU-balaton",
-      "town": "Balatonlelle"
+      "town": "Balatonlelle",
+      "waterShare": 0.26
     },
     {
       "file": "landscape-balaton/landscape-balaton-cdda0433184.jpg",
@@ -1162,7 +1175,8 @@
       "lon": 17.6868,
       "heroBarren": "nem felismerhető táj (asztali képernyő: ég 54%, szikla 2%)",
       "region": "HU-balaton",
-      "town": "Balatonlelle"
+      "town": "Balatonlelle",
+      "waterShare": 0.21
     },
     {
       "file": "landscape-balaton/landscape-balaton-c07c3d83916.jpg",
@@ -1180,7 +1194,8 @@
       "lat": 46.79,
       "lon": 17.6868,
       "region": "HU-balaton",
-      "town": "Balatonlelle"
+      "town": "Balatonlelle",
+      "waterShare": 0.35
     },
     {
       "file": "landscape-balaton/landscape-balaton-c622f51fe3d.jpg",
@@ -1199,7 +1214,8 @@
       "lon": 17.89,
       "region": "HU-balaton",
       "town": "Balatonfüred",
-      "heroBarren": "nem kiváló (kiválóság -1.89 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.89 < 0.3823)",
+      "waterShare": 0.29
     },
     {
       "file": "landscape-balaton/landscape-balaton-c4b6bc08c60.jpg",
@@ -1218,7 +1234,8 @@
       "lon": 17.887,
       "heroBarren": "kevéssé vonzó mintakép (esztétika 4.52 < 5)",
       "region": "HU-balaton",
-      "town": "Tihany"
+      "town": "Tihany",
+      "waterShare": 0.23
     },
     {
       "file": "landscape-balaton/landscape-balaton-c84ebfa9f0c.jpg",
@@ -1237,7 +1254,8 @@
       "lon": 17.89,
       "heroBarren": "kevéssé vonzó mintakép (esztétika 4.97 < 5)",
       "region": "HU-balaton",
-      "town": "Balatonfüred"
+      "town": "Balatonfüred",
+      "waterShare": 0.09
     },
     {
       "file": "landscape-balaton/landscape-balaton-c5e0cc3da71.jpg",
@@ -1256,7 +1274,8 @@
       "lon": 17.89,
       "region": "HU-balaton",
       "heroBarren": "a tulaj levette: más település felismerhető képe (2026-12-04)",
-      "town": "Balatonfüred"
+      "town": "Balatonfüred",
+      "waterShare": 0.07
     },
     {
       "file": "landscape-plain/landscape-plain-1095831.jpg",
@@ -1271,7 +1290,8 @@
       "dhash": "7c13b194938270cc",
       "sourceDhash": "7c13b194938270cc",
       "bytes": 202972,
-      "heroBarren": "nem felismerhető táj (asztali képernyő: ég 51%, szikla 5%)"
+      "heroBarren": "nem felismerhető táj (asztali képernyő: ég 51%, szikla 5%)",
+      "waterShare": 0.05
     },
     {
       "file": "landscape-plain/landscape-plain-64102.jpg",
@@ -1286,7 +1306,8 @@
       "dhash": "233b7d3d0f310913",
       "sourceDhash": "233b7d3d0f310913",
       "bytes": 202298,
-      "heroBarren": "a tulaj levette: ismétlődő, régióhoz nem illő tájkép (2026-12-03)"
+      "heroBarren": "a tulaj levette: ismétlődő, régióhoz nem illő tájkép (2026-12-03)",
+      "waterShare": 0.05
     },
     {
       "file": "landscape-plain/landscape-plain-c606bee65ee.jpg",
@@ -1301,7 +1322,8 @@
       "dhash": "4f65214c56f29010",
       "sourceDhash": "4f65214c56f29010",
       "bytes": 167763,
-      "heroBarren": "nem felismerhető táj (asztali sáv: ég 62%, szikla 4%)"
+      "heroBarren": "nem felismerhető táj (asztali sáv: ég 62%, szikla 4%)",
+      "waterShare": 0.29
     },
     {
       "file": "landscape-plain/landscape-plain-c296e98e10f.jpg",
@@ -1319,7 +1341,8 @@
       "lat": 46.1838,
       "lon": 20.5252,
       "region": "HU-also-tisza",
-      "heroBarren": "a tulaj megtiltotta a további használatát (2026-12-04)"
+      "heroBarren": "a tulaj megtiltotta a további használatát (2026-12-04)",
+      "waterShare": 0.19
     },
     {
       "file": "landscape-plain/landscape-plain-ca7952320ff.jpg",
@@ -1337,7 +1360,8 @@
       "lat": 46.3332,
       "lon": 18.8427,
       "region": "HU-duna-menti-sik",
-      "heroBarren": "nem kiváló (kiválóság -0.76 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -0.76 < 0.3823)",
+      "waterShare": 0.4
     },
     {
       "file": "landscape-plain/landscape-plain-c27d5be43ec.jpg",
@@ -1355,7 +1379,8 @@
       "lat": 46.9431,
       "lon": 17.0864,
       "region": "HU-keszthely-heviz",
-      "heroBarren": "nem kiváló (kiválóság 0.04 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság 0.04 < 0.3823)",
+      "waterShare": 0.42
     },
     {
       "file": "landscape-plain/landscape-plain-c809305ce96.jpg",
@@ -1374,7 +1399,8 @@
       "lon": 18.954,
       "region": "HU-duna-menti-sik",
       "town": "Baja",
-      "heroBarren": "nem kiváló (kiválóság -0.90 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -0.90 < 0.3823)",
+      "waterShare": 0.22
     },
     {
       "file": "landscape-plain/landscape-plain-cf24836044f.jpg",
@@ -1393,7 +1419,8 @@
       "lon": 18.954,
       "region": "HU-duna-menti-sik",
       "town": "Baja",
-      "heroBarren": "nem kiváló (kiválóság -2.68 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -2.68 < 0.3823)",
+      "waterShare": 0.46
     },
     {
       "file": "landscape-plain/landscape-plain-c8857d34da1.jpg",
@@ -1412,7 +1439,8 @@
       "lon": 17.6265,
       "region": "HU-kisalfold",
       "town": "Győr",
-      "heroBarren": "nem kiváló (kiválóság -1.70 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.70 < 0.3823)",
+      "waterShare": 0.35
     },
     {
       "file": "landscape-plain/landscape-plain-cb124af8daa.jpg",
@@ -1431,7 +1459,8 @@
       "lon": 17.6247,
       "region": "HU-kisalfold",
       "town": "Győr",
-      "heroBarren": "nem kiváló (kiválóság -2.38 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -2.38 < 0.3823)",
+      "waterShare": 0.51
     },
     {
       "file": "landscape-plain/landscape-plain-c80d63662a5.jpg",
@@ -1450,7 +1479,8 @@
       "lon": 17.6283,
       "region": "HU-kisalfold",
       "town": "Győr",
-      "heroBarren": "nem kiváló (kiválóság -1.47 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.47 < 0.3823)",
+      "waterShare": 0.4
     },
     {
       "file": "landscape-plain/landscape-plain-ccfa17b3523.jpg",
@@ -1469,7 +1499,8 @@
       "lon": 17.6176,
       "heroBarren": "kevéssé vonzó mintakép (esztétika 4.95 < 5)",
       "region": "HU-kisalfold",
-      "town": "Győr"
+      "town": "Győr",
+      "waterShare": 0.33
     },
     {
       "file": "landscape-plain/landscape-plain-c7447a6816c.jpg",
@@ -1488,7 +1519,8 @@
       "lon": 19.0793,
       "region": "HU-dunakanyar",
       "town": "Szentendre",
-      "heroBarren": "nem kiváló (kiválóság -1.91 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.91 < 0.3823)",
+      "waterShare": 0.2
     },
     {
       "file": "landscape-plain/landscape-plain-c39f8284059.jpg",
@@ -1507,7 +1539,8 @@
       "lat": 46.6734,
       "lon": 20.221,
       "town": "Szentes",
-      "heroBarren": "a fájl címe más helyet nevez (Tisza), mint a GPS-e (HU-also-tisza) — a hely megbízhatatlan"
+      "heroBarren": "a fájl címe más helyet nevez (Tisza), mint a GPS-e (HU-also-tisza) — a hely megbízhatatlan",
+      "waterShare": 0.53
     },
     {
       "file": "landscape-plain/landscape-plain-ce2e9d3aef6.jpg",
@@ -1526,7 +1559,8 @@
       "lat": 47.5722,
       "lon": 21.4586,
       "region": "HU-hajdusag",
-      "heroBarren": "felismerhető helyszín (településkép 0.65), a település ismeretlen"
+      "heroBarren": "felismerhető helyszín (településkép 0.65), a település ismeretlen",
+      "waterShare": 0.36
     },
     {
       "file": "landscape-plain/landscape-plain-c12cb7a8be9.jpg",
@@ -1546,7 +1580,8 @@
       "lon": 21.3979,
       "region": "HU-hajdusag",
       "town": "Hajdúszoboszló",
-      "heroBarren": "nem kiváló (kiválóság -2.47 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -2.47 < 0.3823)",
+      "waterShare": 0.36
     },
     {
       "file": "landscape-plain/landscape-plain-ccc8dac3e31.jpg",
@@ -1565,7 +1600,8 @@
       "lat": 46.6579,
       "lon": 19.6187,
       "heroBarren": "kevéssé vonzó mintakép (esztétika 4.74 < 5)",
-      "region": "HU-kiskunsag"
+      "region": "HU-kiskunsag",
+      "waterShare": 0.05
     },
     {
       "file": "landscape-plain/landscape-plain-c84e7aa5c11.jpg",
@@ -1584,7 +1620,8 @@
       "lat": 46.6479,
       "lon": 20.2451,
       "region": "HU-also-tisza",
-      "heroBarren": "a mozgás miatt nagyon elmosódott (instabil képpont 11.8% ≥ 6%)"
+      "heroBarren": "a mozgás miatt nagyon elmosódott (instabil képpont 11.8% ≥ 6%)",
+      "waterShare": 0.08
     },
     {
       "file": "landscape-plain/landscape-plain-cb536a94a72.jpg",
@@ -1603,7 +1640,8 @@
       "lat": 46.6764,
       "lon": 20.224,
       "heroBarren": "kevéssé vonzó mintakép (esztétika 4.96 < 5)",
-      "region": "HU-also-tisza"
+      "region": "HU-also-tisza",
+      "waterShare": 0.04
     },
     {
       "file": "landscape-plain/landscape-plain-c98769ccfc8.jpg",
@@ -1623,7 +1661,8 @@
       "lon": 20.2213,
       "region": "HU-also-tisza",
       "town": "Szentes",
-      "heroBarren": "nem kiváló (kiválóság -2.77 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -2.77 < 0.3823)",
+      "waterShare": 0.69
     },
     {
       "file": "landscape-plain/landscape-plain-cb16f28a351.jpg",
@@ -1643,7 +1682,8 @@
       "lon": 20.2208,
       "region": "HU-also-tisza",
       "town": "Szentes",
-      "heroBarren": "nem kiváló (kiválóság -1.50 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.50 < 0.3823)",
+      "waterShare": 0.52
     },
     {
       "file": "landscape-plain/landscape-plain-c0076dcea05.jpg",
@@ -1663,7 +1703,8 @@
       "lon": 20.2207,
       "region": "HU-also-tisza",
       "town": "Szentes",
-      "heroBarren": "ugyanaz a látvány, mint landscape-plain/landscape-plain-cb16f28a351.jpg (az nyit)"
+      "heroBarren": "ugyanaz a látvány, mint landscape-plain/landscape-plain-cb16f28a351.jpg (az nyit)",
+      "waterShare": 0.43
     },
     {
       "file": "landscape-plain/landscape-plain-c97694c2239.jpg",
@@ -1683,7 +1724,8 @@
       "lon": 20.2208,
       "region": "HU-also-tisza",
       "town": "Szentes",
-      "heroBarren": "ugyanaz a látvány, mint landscape-plain/landscape-plain-cb16f28a351.jpg (az nyit)"
+      "heroBarren": "ugyanaz a látvány, mint landscape-plain/landscape-plain-cb16f28a351.jpg (az nyit)",
+      "waterShare": 0.39
     },
     {
       "file": "landscape-plain/landscape-plain-cc3e4b36a81.jpg",
@@ -1701,7 +1743,8 @@
       "bytes": 207890,
       "lat": 46.6604,
       "lon": 20.1954,
-      "heroBarren": "a fájl címe más helyet nevez (Tisza), mint a GPS-e (HU-also-tisza) — a hely megbízhatatlan"
+      "heroBarren": "a fájl címe más helyet nevez (Tisza), mint a GPS-e (HU-also-tisza) — a hely megbízhatatlan",
+      "waterShare": 0.01
     },
     {
       "file": "landscape-plain/landscape-plain-c5cc8a6a413.jpg",
@@ -1720,7 +1763,8 @@
       "lat": 46.6388,
       "lon": 19.3157,
       "region": "HU-kiskunsag",
-      "heroBarren": "nem kiváló (kiválóság -1.38 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.38 < 0.3823)",
+      "waterShare": 0.05
     },
     {
       "file": "landscape-village/landscape-village-20597613.jpg",
@@ -1735,7 +1779,8 @@
       "dhash": "cbc8e6a7afe3c3c2",
       "sourceDhash": "cbc8e6a7afe3c3c2",
       "bytes": 207309,
-      "heroBarren": "elhanyagolt, oldalsó vagy hátsó homlokzat / hátsó sikátor (asztali sáv: 59%)"
+      "heroBarren": "elhanyagolt, oldalsó vagy hátsó homlokzat / hátsó sikátor (asztali sáv: 59%)",
+      "waterShare": 0.03
     },
     {
       "file": "landscape-village/landscape-village-33943997.jpg",
@@ -1750,7 +1795,8 @@
       "dhash": "33331f27010d2531",
       "sourceDhash": "33330f27010d2531",
       "bytes": 199526,
-      "heroBarren": "minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település 49% / 59% / 49%)"
+      "heroBarren": "minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település 49% / 59% / 49%)",
+      "waterShare": 0.08
     },
     {
       "file": "landscape-village/landscape-village-c609786ced4.jpg",
@@ -1765,7 +1811,8 @@
       "dhash": "e892908d8e8c38de",
       "sourceDhash": "6892908d8e8c38de",
       "bytes": 208756,
-      "heroBarren": "műtárgy vagy közmű uralja (víztorony, szobor, oszlop) (asztali sáv: 71%)"
+      "heroBarren": "műtárgy vagy közmű uralja (víztorony, szobor, oszlop) (asztali sáv: 71%)",
+      "waterShare": 0.04
     },
     {
       "file": "landscape-village/landscape-village-c1eafe54837.jpg",
@@ -1784,7 +1831,8 @@
       "lon": 19.592,
       "region": "HU-cserhat",
       "town": "Hollókő",
-      "heroBarren": "nem kiváló (kiválóság -0.89 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -0.89 < 0.3823)",
+      "waterShare": 0.1
     },
     {
       "file": "landscape-coast/landscape-coast-c7bf098f622.jpg",
@@ -1801,7 +1849,8 @@
       "bytes": 202697,
       "lat": 39.1722,
       "lon": 20.22,
-      "heroBarren": "nem felismerhető táj (asztali sáv: ég 47%, szikla 13%)"
+      "heroBarren": "nem felismerhető táj (asztali sáv: ég 47%, szikla 13%)",
+      "waterShare": 0.42
     },
     {
       "file": "landscape-coast/landscape-coast-c570ed6ff2c.jpg",
@@ -1816,7 +1865,8 @@
       "dhash": "1303080c3818038f",
       "sourceDhash": "1303080c3818038f",
       "bytes": 198700,
-      "heroBarren": "fátyolos, lapos kép (helyi kontraszt 24.7 < 25)"
+      "heroBarren": "fátyolos, lapos kép (helyi kontraszt 24.7 < 25)",
+      "waterShare": 0.12
     },
     {
       "file": "landscape-coast/landscape-coast-cd750c37724.jpg",
@@ -1831,7 +1881,8 @@
       "dhash": "0303030de3c31dcb",
       "sourceDhash": "0303030de3c31dcb",
       "bytes": 172084,
-      "heroBarren": "nem felismerhető táj (asztali sáv: ég 51%, szikla 8%)"
+      "heroBarren": "nem felismerhető táj (asztali sáv: ég 51%, szikla 8%)",
+      "waterShare": 0.31
     },
     {
       "file": "landscape-coast/landscape-coast-c83500ec984.jpg",
@@ -1850,7 +1901,8 @@
       "lon": 15.0443,
       "heroBarren": "tengerparti tájon nem látszik a tenger (asztali sáv: víz 8%, hegy+szikla 38%, ég 41%)",
       "region": "HR-north-islands",
-      "town": "Rava"
+      "town": "Rava",
+      "waterShare": 0.08
     },
     {
       "file": "landscape-coast/landscape-coast-ce415b40713.jpg",
@@ -1865,7 +1917,8 @@
       "dhash": "cfeff74347ecc8c5",
       "sourceDhash": "cfe7f74345ecc8c5",
       "bytes": 175523,
-      "heroBarren": "tengerparti tájon nem látszik a tenger (asztali sáv: víz 8%, hegy+szikla 32%, ég 35%)"
+      "heroBarren": "tengerparti tájon nem látszik a tenger (asztali sáv: víz 8%, hegy+szikla 32%, ég 35%)",
+      "waterShare": 0.08
     },
     {
       "file": "landscape-coast/landscape-coast-c41c10fecb7.jpg",
@@ -1883,7 +1936,8 @@
       "lat": 43.3666,
       "lon": 16.9338,
       "region": "HR-central-dalmatia",
-      "heroBarren": "a tulaj levette: ismétlődő, régióhoz nem illő tájkép (2026-12-03)"
+      "heroBarren": "a tulaj levette: ismétlődő, régióhoz nem illő tájkép (2026-12-03)",
+      "waterShare": 0.45
     },
     {
       "file": "landscape-coast/landscape-coast-c0fb89e5722.jpg",
@@ -1902,7 +1956,8 @@
       "lon": 13.6341,
       "heroBarren": "minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település 73% / 55% / 53%)",
       "region": "HR-istria",
-      "town": "Rovinj"
+      "town": "Rovinj",
+      "waterShare": 0.18
     },
     {
       "file": "landscape-coast/landscape-coast-cc27f49a568.jpg",
@@ -1921,7 +1976,8 @@
       "lon": 13.8028,
       "heroBarren": "minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település 49% / 43% / 33%)",
       "region": "HR-istria",
-      "town": "Fažana"
+      "town": "Fažana",
+      "waterShare": 0.25
     },
     {
       "file": "landscape-coast/landscape-coast-ca99893da72.jpg",
@@ -1940,7 +1996,8 @@
       "lon": 13.5984,
       "heroBarren": "minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település 78% / 62% / 69%)",
       "region": "HR-istria",
-      "town": "Vrsar"
+      "town": "Vrsar",
+      "waterShare": 0.04
     },
     {
       "file": "landscape-coast/landscape-coast-c2cd69dd58d.jpg",
@@ -1959,7 +2016,8 @@
       "lon": 13.6335,
       "heroBarren": "minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település 83% / 62% / 56%)",
       "region": "HR-istria",
-      "town": "Rovinj"
+      "town": "Rovinj",
+      "waterShare": 0.2
     },
     {
       "file": "landscape-coast/landscape-coast-c5ea29c6581.jpg",
@@ -1978,7 +2036,8 @@
       "lon": 13.638,
       "heroBarren": "minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település 66% / 51% / 43%)",
       "region": "HR-istria",
-      "town": "Rovinj"
+      "town": "Rovinj",
+      "waterShare": 0.24
     },
     {
       "file": "landscape-coast/landscape-coast-c187119c390.jpg",
@@ -1996,7 +2055,8 @@
       "lat": 45.081,
       "lon": 13.638,
       "region": "HR-istria",
-      "town": "Rovinj"
+      "town": "Rovinj",
+      "waterShare": 0.18
     },
     {
       "file": "landscape-coast/landscape-coast-c390c29070f.jpg",
@@ -2015,7 +2075,8 @@
       "lon": 13.5929,
       "heroBarren": "minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település 89% / 70% / 77%)",
       "region": "HR-istria",
-      "town": "Poreč"
+      "town": "Poreč",
+      "waterShare": 0.01
     },
     {
       "file": "landscape-coast/landscape-coast-cab4940e6ba.jpg",
@@ -2032,7 +2093,8 @@
       "bytes": 171105,
       "lat": 45.081,
       "lon": 13.638,
-      "region": "HR-istria"
+      "region": "HR-istria",
+      "waterShare": 0.25
     },
     {
       "file": "landscape-coast/landscape-coast-c48d2c31f8f.jpg",
@@ -2051,7 +2113,8 @@
       "lon": 13.562,
       "heroBarren": "kopár szikla uralja (asztali képernyő: szikla 30%, település 10%)",
       "region": "HR-istria",
-      "town": "Novigrad"
+      "town": "Novigrad",
+      "waterShare": 0.05
     },
     {
       "file": "landscape-coast/landscape-coast-c7783839c97.jpg",
@@ -2070,7 +2133,8 @@
       "lon": 13.595,
       "heroBarren": "műtárgy vagy közmű uralja (víztorony, szobor, oszlop) (asztali sáv: 69%)",
       "region": "HR-istria",
-      "town": "Poreč"
+      "town": "Poreč",
+      "waterShare": 0.3
     },
     {
       "file": "landscape-coast/landscape-coast-c35cbb79bd4.jpg",
@@ -2087,7 +2151,8 @@
       "bytes": 210526,
       "lat": 44.9843,
       "lon": 14.7963,
-      "heroBarren": "a fájl címe más helyet nevez (Baška, Vela Luka), mint a GPS-e (HR-kvarner-coast) — a hely megbízhatatlan"
+      "heroBarren": "a fájl címe más helyet nevez (Baška, Vela Luka), mint a GPS-e (HR-kvarner-coast) — a hely megbízhatatlan",
+      "waterShare": 0.16
     },
     {
       "file": "landscape-coast/landscape-coast-c462cc52f9b.jpg",
@@ -2106,7 +2171,8 @@
       "lon": 14.5537,
       "heroBarren": "tengerparti tájon nem látszik a tenger (asztali képernyő: víz 3%, hegy+szikla 30%, ég 20%)",
       "region": "HR-kvarner-coast",
-      "town": "Omišalj"
+      "town": "Omišalj",
+      "waterShare": 0.03
     },
     {
       "file": "landscape-coast/landscape-coast-c33b71705ff.jpg",
@@ -2125,7 +2191,8 @@
       "lon": 14.505,
       "heroBarren": "minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település 95% / 83% / 63%)",
       "region": "HR-kvarner-islands",
-      "town": "Veli Lošinj"
+      "town": "Veli Lošinj",
+      "waterShare": 0.17
     },
     {
       "file": "landscape-coast/landscape-coast-c1b1a02b9a3.jpg",
@@ -2142,7 +2209,8 @@
       "bytes": 200277,
       "lat": 44.9977,
       "lon": 14.7839,
-      "heroBarren": "a fájl címe más helyet nevez (Baška, Vela Luka), mint a GPS-e (HR-kvarner-coast) — a hely megbízhatatlan"
+      "heroBarren": "a fájl címe más helyet nevez (Baška, Vela Luka), mint a GPS-e (HR-kvarner-coast) — a hely megbízhatatlan",
+      "waterShare": 0.07
     },
     {
       "file": "landscape-coast/landscape-coast-cd74f6d45cb.jpg",
@@ -2161,7 +2229,8 @@
       "lon": 14.76,
       "heroBarren": "minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település 45% / 37% / 42%)",
       "region": "HR-kvarner-islands",
-      "town": "Rab"
+      "town": "Rab",
+      "waterShare": 0.16
     },
     {
       "file": "landscape-coast/landscape-coast-c7d1c22151d.jpg",
@@ -2180,7 +2249,8 @@
       "lon": 14.502,
       "heroBarren": "minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település 82% / 53% / 35%)",
       "region": "HR-kvarner-islands",
-      "town": "Veli Lošinj"
+      "town": "Veli Lošinj",
+      "waterShare": 0.26
     },
     {
       "file": "landscape-coast/landscape-coast-cf45a0b9c4e.jpg",
@@ -2198,7 +2268,8 @@
       "lat": 44.83,
       "lon": 14.73,
       "heroBarren": "minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település 50% / 47% / 50%)",
-      "region": "HR-kvarner-islands"
+      "region": "HR-kvarner-islands",
+      "waterShare": 0.01
     },
     {
       "file": "landscape-coast/landscape-coast-ccda5b735b0.jpg",
@@ -2215,7 +2286,8 @@
       "bytes": 188775,
       "lat": 44.9866,
       "lon": 14.7996,
-      "heroBarren": "a fájl címe más helyet nevez (Baška), mint a GPS-e (HR-kvarner-coast) — a hely megbízhatatlan"
+      "heroBarren": "a fájl címe más helyet nevez (Baška), mint a GPS-e (HR-kvarner-coast) — a hely megbízhatatlan",
+      "waterShare": 0.03
     },
     {
       "file": "landscape-coast/landscape-coast-c9136ea7ca8.jpg",
@@ -2234,7 +2306,8 @@
       "lon": 14.274,
       "region": "HR-kvarner-coast",
       "town": "Lovran",
-      "heroBarren": "nem kiváló (kiválóság -0.72 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -0.72 < 0.3823)",
+      "waterShare": 0.37
     },
     {
       "file": "landscape-coast/landscape-coast-c5635c2fa30.jpg",
@@ -2251,7 +2324,8 @@
       "bytes": 205790,
       "lat": 43.5062,
       "lon": 15.9853,
-      "heroBarren": "a fájl címe más helyet nevez (Trogir), mint a GPS-e (HR-north-dalmatia) — a hely megbízhatatlan"
+      "heroBarren": "a fájl címe más helyet nevez (Trogir), mint a GPS-e (HR-north-dalmatia) — a hely megbízhatatlan",
+      "waterShare": 0.55
     },
     {
       "file": "landscape-coast/landscape-coast-ccedd8a08b3.jpg",
@@ -2269,7 +2343,8 @@
       "lat": 42.9629,
       "lon": 17.1368,
       "region": "HR-south-islands",
-      "town": "Korčula"
+      "town": "Korčula",
+      "waterShare": 0.31
     },
     {
       "file": "landscape-coast/landscape-coast-c83bd3512b6.jpg",
@@ -2288,7 +2363,8 @@
       "lon": 15.9289,
       "heroBarren": "minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település 90% / 53% / 43%)",
       "region": "HR-north-dalmatia",
-      "town": "Primošten"
+      "town": "Primošten",
+      "waterShare": 0.07
     },
     {
       "file": "landscape-coast/landscape-coast-c53d9b680a6.jpg",
@@ -2307,7 +2383,8 @@
       "lon": 16.2513,
       "heroBarren": "minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település 52% / 43% / 23%)",
       "region": "HR-central-dalmatia",
-      "town": "Trogir"
+      "town": "Trogir",
+      "waterShare": 0.3
     },
     {
       "file": "landscape-coast/landscape-coast-c2c287676cf.jpg",
@@ -2326,7 +2403,8 @@
       "lon": 16.2472,
       "heroBarren": "minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település 73% / 66% / 56%)",
       "region": "HR-central-dalmatia",
-      "town": "Trogir"
+      "town": "Trogir",
+      "waterShare": 0.06
     },
     {
       "file": "landscape-coast/landscape-coast-c62cf486c51.jpg",
@@ -2345,7 +2423,8 @@
       "lon": 17.11,
       "region": "HR-south-islands",
       "town": "Žrnovo",
-      "heroBarren": "nem kiváló (kiválóság -0.11 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -0.11 < 0.3823)",
+      "waterShare": 0.45
     },
     {
       "file": "landscape-coast/landscape-coast-c4932589686.jpg",
@@ -2364,7 +2443,8 @@
       "lon": 17.13,
       "region": "HR-south-islands",
       "town": "Korčula",
-      "heroBarren": "nem kiváló (kiválóság -1.83 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.83 < 0.3823)",
+      "waterShare": 0.43
     },
     {
       "file": "landscape-coast/landscape-coast-ccb8e71983d.jpg",
@@ -2383,7 +2463,8 @@
       "lon": 16.2519,
       "heroBarren": "minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település 95% / 71% / 60%)",
       "region": "HR-central-dalmatia",
-      "town": "Trogir"
+      "town": "Trogir",
+      "waterShare": 0.2
     },
     {
       "file": "landscape-coast/landscape-coast-cb923f3a6a1.jpg",
@@ -2401,7 +2482,8 @@
       "lat": 42.94,
       "lon": 16.92,
       "heroBarren": "tengerparti tájon nem látszik a tenger (asztali sáv: víz 1%, hegy+szikla 22%, ég 2%)",
-      "region": "HR-south-islands"
+      "region": "HR-south-islands",
+      "waterShare": 0.05
     },
     {
       "file": "landscape-coast/landscape-coast-c2efaeb1dde.jpg",
@@ -2420,7 +2502,8 @@
       "lon": 17.05,
       "heroBarren": "minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település 52% / 46% / 30%)",
       "region": "HR-south-islands",
-      "town": "Račišće"
+      "town": "Račišće",
+      "waterShare": 0.29
     },
     {
       "file": "landscape-coast/landscape-coast-c4035e26b9c.jpg",
@@ -2438,7 +2521,8 @@
       "lat": 43.5899,
       "lon": 15.9191,
       "heroBarren": "nem felismerhető táj (asztali sáv: ég 55%, szikla 3%)",
-      "region": "HR-north-dalmatia"
+      "region": "HR-north-dalmatia",
+      "waterShare": 0.2
     },
     {
       "file": "landscape-coast/landscape-coast-c6be82e731e.jpg",
@@ -2456,7 +2540,8 @@
       "lat": 44.0064,
       "lon": 15.0448,
       "heroBarren": "fátyolos, lapos kép (helyi kontraszt 20.2 < 25)",
-      "region": "HR-north-islands"
+      "region": "HR-north-islands",
+      "waterShare": 0.26
     },
     {
       "file": "landscape-coast/landscape-coast-c9929e48a83.jpg",
@@ -2474,7 +2559,8 @@
       "lat": 43.983,
       "lon": 15.0991,
       "heroBarren": "fátyolos, lapos kép (helyi kontraszt 19.0 < 25)",
-      "region": "HR-north-islands"
+      "region": "HR-north-islands",
+      "waterShare": 0.46
     },
     {
       "file": "landscape-coast/landscape-coast-c2c9f5f1c2c.jpg",
@@ -2492,7 +2578,8 @@
       "lat": 44.1113,
       "lon": 14.9356,
       "heroBarren": "tengerparti tájon nem látszik a tenger (asztali sáv: víz 13%, hegy+szikla 32%, ég 23%)",
-      "region": "HR-north-islands"
+      "region": "HR-north-islands",
+      "waterShare": 0.16
     },
     {
       "file": "landscape-coast/landscape-coast-c7f301d48df.jpg",
@@ -2510,7 +2597,8 @@
       "lat": 43.8834,
       "lon": 15.1696,
       "heroBarren": "fátyolos, lapos kép (helyi kontraszt 21.3 < 25)",
-      "region": "HR-north-islands"
+      "region": "HR-north-islands",
+      "waterShare": 0.43
     },
     {
       "file": "landscape-coast/landscape-coast-c581cfe0bf8.jpg",
@@ -2527,7 +2615,8 @@
       "bytes": 195653,
       "lat": 42.6451,
       "lon": 18.0922,
-      "region": "HR-south-dalmatia"
+      "region": "HR-south-dalmatia",
+      "waterShare": 0.35
     },
     {
       "file": "landscape-coast/landscape-coast-c52c55ef507.jpg",
@@ -2545,7 +2634,8 @@
       "lat": 42.6425,
       "lon": 18.1221,
       "heroBarren": "nem felismerhető táj (asztali sáv: ég 50%, szikla 10%)",
-      "region": "HR-south-dalmatia"
+      "region": "HR-south-dalmatia",
+      "waterShare": 0.14
     },
     {
       "file": "landscape-coast/landscape-coast-c33bab802df.jpg",
@@ -2563,7 +2653,8 @@
       "lat": 42.6491,
       "lon": 18.1117,
       "heroBarren": "tengerparti tájon nem látszik a tenger (asztali sáv: víz 1%, hegy+szikla 84%, ég 8%)",
-      "region": "HR-south-dalmatia"
+      "region": "HR-south-dalmatia",
+      "waterShare": 0.02
     },
     {
       "file": "landscape-coast/landscape-coast-c840a29c767.jpg",
@@ -2581,7 +2672,8 @@
       "lat": 43.196,
       "lon": 17.139,
       "region": "HR-central-dalmatia",
-      "heroBarren": "nem kiváló (kiválóság -0.32 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -0.32 < 0.3823)",
+      "waterShare": 0.2
     },
     {
       "file": "landscape-coast/landscape-coast-ccd33347968.jpg",
@@ -2599,7 +2691,8 @@
       "lat": 43.512,
       "lon": 16.44,
       "region": "HR-central-dalmatia",
-      "heroBarren": "nem kiváló (kiválóság -0.86 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -0.86 < 0.3823)",
+      "waterShare": 0.3
     },
     {
       "file": "landscape-coast/landscape-coast-c002db2df2b.jpg",
@@ -2618,7 +2711,8 @@
       "lon": 15.315,
       "region": "HR-north-dalmatia",
       "town": "Sukošan",
-      "heroBarren": "nem kiváló (kiválóság -1.98 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.98 < 0.3823)",
+      "waterShare": 0.42
     },
     {
       "file": "landscape-coast/landscape-coast-c5f98047203.jpg",
@@ -2636,7 +2730,8 @@
       "lat": 44.117,
       "lon": 15.235,
       "region": "HR-north-dalmatia",
-      "heroBarren": "nem kiváló (kiválóság -0.34 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -0.34 < 0.3823)",
+      "waterShare": 0.47
     },
     {
       "file": "landscape-coast/landscape-coast-c74d2549fc0.jpg",
@@ -2655,7 +2750,8 @@
       "lon": 17.8805,
       "heroBarren": "tengerparti tájon nem látszik a tenger (telefon: víz 3%, hegy+szikla 9%, ég 35%)",
       "region": "HR-south-dalmatia",
-      "town": "Slano"
+      "town": "Slano",
+      "waterShare": 0.04
     },
     {
       "file": "landscape-coast/landscape-coast-cbd194749c9.jpg",
@@ -2672,7 +2768,8 @@
       "bytes": 206757,
       "lat": 42.581,
       "lon": 18.218,
-      "region": "HR-south-dalmatia"
+      "region": "HR-south-dalmatia",
+      "waterShare": 0.4
     },
     {
       "file": "landscape-coast/landscape-coast-c0b52284a34.jpg",
@@ -2691,7 +2788,8 @@
       "lat": 44.4456,
       "lon": 15.0966,
       "region": "HR-north-islands",
-      "heroBarren": "nem kiváló (kiválóság -1.01 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.01 < 0.3823)",
+      "waterShare": 0.49
     },
     {
       "file": "landscape-coast/landscape-coast-cd29724a9d2.jpg",
@@ -2710,7 +2808,8 @@
       "lat": 42.9752,
       "lon": 17.1335,
       "region": "HR-south-islands",
-      "heroBarren": "nem kiváló (kiválóság -1.74 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.74 < 0.3823)",
+      "waterShare": 0.39
     },
     {
       "file": "landscape-coast/landscape-coast-ca1ed358d85.jpg",
@@ -2729,7 +2828,8 @@
       "lat": 42.9747,
       "lon": 17.1367,
       "region": "HR-south-islands",
-      "heroBarren": "nem kiváló (kiválóság -1.25 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.25 < 0.3823)",
+      "waterShare": 0.53
     },
     {
       "file": "landscape-coast/landscape-coast-c94d4c10a0c.jpg",
@@ -2748,7 +2848,8 @@
       "lat": 42.9747,
       "lon": 17.1363,
       "region": "HR-south-islands",
-      "heroBarren": "nem kiváló (kiválóság -2.04 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -2.04 < 0.3823)",
+      "waterShare": 0.34
     },
     {
       "file": "landscape-coast/landscape-coast-cf4bff2004f.jpg",
@@ -2767,7 +2868,8 @@
       "lat": 44.4441,
       "lon": 15.0382,
       "heroBarren": "tengerparti tájon nem látszik a tenger (asztali sáv: víz 11%, hegy+szikla 33%, ég 41%)",
-      "region": "HR-north-islands"
+      "region": "HR-north-islands",
+      "waterShare": 0.11
     },
     {
       "file": "landscape-coast/landscape-coast-c1aa82f74f8.jpg",
@@ -2786,7 +2888,8 @@
       "lat": 44.4387,
       "lon": 15.038,
       "heroBarren": "tengerparti tájon nem látszik a tenger (telefon: víz 11%, hegy+szikla 53%, ég 13%)",
-      "region": "HR-north-islands"
+      "region": "HR-north-islands",
+      "waterShare": 0.18
     },
     {
       "file": "landscape-coast/landscape-coast-ca77cddcbaf.jpg",
@@ -2805,7 +2908,8 @@
       "lat": 42.9779,
       "lon": 17.1276,
       "heroBarren": "kevéssé vonzó mintakép (esztétika 4.85 < 5)",
-      "region": "HR-south-islands"
+      "region": "HR-south-islands",
+      "waterShare": 0.53
     },
     {
       "file": "landscape-coast/landscape-coast-c4cf4a86fd9.jpg",
@@ -2824,7 +2928,8 @@
       "lat": 44.4683,
       "lon": 15.0459,
       "region": "HR-north-islands",
-      "heroBarren": "nem kiváló (kiválóság -1.76 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.76 < 0.3823)",
+      "waterShare": 0.41
     },
     {
       "file": "landscape-coast/landscape-coast-c5756efc098.jpg",
@@ -2843,7 +2948,8 @@
       "lat": 42.71,
       "lon": 16.75,
       "region": "HR-south-islands",
-      "heroBarren": "nem kiváló (kiválóság -0.68 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -0.68 < 0.3823)",
+      "waterShare": 0.04
     },
     {
       "file": "landscape-coast/landscape-coast-cca068021f8.jpg",
@@ -2863,7 +2969,8 @@
       "lon": 17.1334,
       "region": "HR-south-islands",
       "town": "Kučište",
-      "heroBarren": "nem kiváló (kiválóság -1.45 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.45 < 0.3823)",
+      "waterShare": 0.03
     },
     {
       "file": "landscape-coast/landscape-coast-ca6475cde78.jpg",
@@ -2882,7 +2989,8 @@
       "lat": 44.4719,
       "lon": 15.052,
       "heroBarren": "tengerparti tájon nem látszik a tenger (asztali sáv: víz 14%, hegy+szikla 71%, ég 11%)",
-      "region": "HR-north-islands"
+      "region": "HR-north-islands",
+      "waterShare": 0.14
     },
     {
       "file": "landscape-coast/landscape-coast-cddbda067f9.jpg",
@@ -2901,7 +3009,8 @@
       "lat": 44.4365,
       "lon": 15.0564,
       "region": "HR-north-islands",
-      "heroBarren": "nem kiváló (kiválóság -1.62 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.62 < 0.3823)",
+      "waterShare": 0.06
     },
     {
       "file": "landscape-coast/landscape-coast-cf09bdd43c6.jpg",
@@ -2919,7 +3028,8 @@
       "bytes": 173533,
       "lat": 42.9887,
       "lon": 17.0872,
-      "region": "HR-south-islands"
+      "region": "HR-south-islands",
+      "waterShare": 0.21
     },
     {
       "file": "landscape-coast/landscape-coast-c7f277553a9.jpg",
@@ -2938,7 +3048,8 @@
       "lat": 44.498,
       "lon": 15.0347,
       "region": "HR-north-islands",
-      "heroBarren": "nem kiváló (kiválóság -1.83 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.83 < 0.3823)",
+      "waterShare": 0.67
     },
     {
       "file": "landscape-coast/landscape-coast-c8d44a20316.jpg",
@@ -2958,7 +3069,8 @@
       "lon": 15.0334,
       "region": "HR-north-islands",
       "town": "Pag",
-      "heroBarren": "nem kiváló (kiválóság -1.52 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.52 < 0.3823)",
+      "waterShare": 0.27
     },
     {
       "file": "landscape-coast/landscape-coast-caa12279a25.jpg",
@@ -2977,7 +3089,8 @@
       "lat": 42.9152,
       "lon": 16.9399,
       "region": "HR-south-islands",
-      "town": "Čara"
+      "town": "Čara",
+      "waterShare": 0.39
     },
     {
       "file": "landscape-mountain/landscape-mountain-ce996990f5f.jpg",
@@ -2995,7 +3108,8 @@
       "lat": 44.319,
       "lon": 15.4875,
       "region": "HR-lika-velebit",
-      "heroBarren": "nem kiváló (kiválóság -0.33 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -0.33 < 0.3823)",
+      "waterShare": 0.02
     },
     {
       "file": "landscape-mountain/landscape-mountain-c69bb14e7a3.jpg",
@@ -3012,7 +3126,8 @@
       "bytes": 206531,
       "lat": 44.3259,
       "lon": 15.4842,
-      "region": "HR-lika-velebit"
+      "region": "HR-lika-velebit",
+      "waterShare": 0.03
     },
     {
       "file": "landscape-mountain/landscape-mountain-c91314c8fdf.jpg",
@@ -3029,7 +3144,8 @@
       "bytes": 196527,
       "lat": 44.3259,
       "lon": 15.4842,
-      "region": "HR-lika-velebit"
+      "region": "HR-lika-velebit",
+      "waterShare": 0.05
     },
     {
       "file": "landscape-mountain/landscape-mountain-c7ef85d2798.jpg",
@@ -3046,7 +3162,8 @@
       "bytes": 194431,
       "lat": 44.3687,
       "lon": 15.495,
-      "region": "HR-lika-velebit"
+      "region": "HR-lika-velebit",
+      "waterShare": 0.07
     },
     {
       "file": "landscape-mountain/landscape-mountain-c19734296a2.jpg",
@@ -3063,7 +3180,8 @@
       "bytes": 204224,
       "lat": 44.78,
       "lon": 15,
-      "region": "HR-kvarner-islands"
+      "region": "HR-kvarner-islands",
+      "waterShare": 0.02
     },
     {
       "file": "landscape-mountain/landscape-mountain-c4f7c7b5753.jpg",
@@ -3081,7 +3199,8 @@
       "lat": 45.5495,
       "lon": 14.7341,
       "region": "SI-x",
-      "heroBarren": "felismerhető helyszín (településkép 0.39), a település ismeretlen"
+      "heroBarren": "felismerhető helyszín (településkép 0.39), a település ismeretlen",
+      "waterShare": 0.04
     },
     {
       "file": "landscape-mountain/landscape-mountain-c95b5877543.jpg",
@@ -3098,7 +3217,8 @@
       "bytes": 188231,
       "lat": 45.5495,
       "lon": 14.7341,
-      "region": "SI-x"
+      "region": "SI-x",
+      "waterShare": 0.01
     },
     {
       "file": "landscape-mountain/landscape-mountain-cbaef3984c9.jpg",
@@ -3116,7 +3236,8 @@
       "lat": 45.5263,
       "lon": 14.6986,
       "region": "SI-x",
-      "heroBarren": "felismerhető helyszín (településkép 0.50), a település ismeretlen"
+      "heroBarren": "felismerhető helyszín (településkép 0.50), a település ismeretlen",
+      "waterShare": 0.02
     },
     {
       "file": "landscape-upland/landscape-upland-c7903105e8e.jpg",
@@ -3133,7 +3254,8 @@
       "bytes": 200154,
       "lat": 47.2709,
       "lon": 17.9808,
-      "region": "HU-bakony"
+      "region": "HU-bakony",
+      "waterShare": 0.14
     },
     {
       "file": "landscape-upland/landscape-upland-c7099259394.jpg",
@@ -3151,7 +3273,8 @@
       "lat": 47.2709,
       "lon": 17.9887,
       "region": "HU-bakony",
-      "heroBarren": "nem kiváló (kiválóság -0.70 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -0.70 < 0.3823)",
+      "waterShare": 0.09
     },
     {
       "file": "landscape-upland/landscape-upland-cd65ffc601e.jpg",
@@ -3169,7 +3292,8 @@
       "lat": 47.2709,
       "lon": 17.9887,
       "region": "HU-bakony",
-      "heroBarren": "ugyanaz a látvány, mint landscape-upland/landscape-upland-c7099259394.jpg (az nyit)"
+      "heroBarren": "ugyanaz a látvány, mint landscape-upland/landscape-upland-c7099259394.jpg (az nyit)",
+      "waterShare": 0.04
     },
     {
       "file": "landscape-upland/landscape-upland-c1ff8c53054.jpg",
@@ -3186,7 +3310,8 @@
       "bytes": 149708,
       "lat": 47.2709,
       "lon": 17.9887,
-      "region": "HU-bakony"
+      "region": "HU-bakony",
+      "waterShare": 0.04
     },
     {
       "file": "landscape-upland/landscape-upland-c3f9a8ad14a.jpg",
@@ -3205,7 +3330,8 @@
       "lon": 18.99,
       "region": "HU-borzsony",
       "town": "Szokolya",
-      "heroBarren": "nem kiváló (kiválóság -0.63 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -0.63 < 0.3823)",
+      "waterShare": 0.02
     },
     {
       "file": "landscape-upland/landscape-upland-c2a845db328.jpg",
@@ -3224,7 +3350,8 @@
       "lon": 18.98,
       "region": "HU-borzsony",
       "town": "Szokolya",
-      "heroBarren": "nem kiváló (kiválóság -2.65 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -2.65 < 0.3823)",
+      "waterShare": 0.3
     },
     {
       "file": "landscape-upland/landscape-upland-ca213e83578.jpg",
@@ -3242,7 +3369,8 @@
       "lat": 47.92,
       "lon": 19.92,
       "region": "HU-matra",
-      "heroBarren": "nem kiváló (kiválóság -0.45 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -0.45 < 0.3823)",
+      "waterShare": 0.04
     },
     {
       "file": "landscape-upland/landscape-upland-c46d8729828.jpg",
@@ -3261,7 +3389,8 @@
       "lon": 20.01,
       "heroBarren": "műtárgy vagy közmű uralja (víztorony, szobor, oszlop) (asztali sáv: 73%)",
       "region": "HU-matra",
-      "town": "Parád"
+      "town": "Parád",
+      "waterShare": 0.04
     },
     {
       "file": "landscape-upland/landscape-upland-c2cf7f4c0e6.jpg",
@@ -3279,7 +3408,8 @@
       "lat": 47.92,
       "lon": 19.92,
       "region": "HU-matra",
-      "heroBarren": "nem kiváló (kiválóság -1.23 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.23 < 0.3823)",
+      "waterShare": 0.03
     },
     {
       "file": "landscape-upland/landscape-upland-cf22e5eecd1.jpg",
@@ -3297,7 +3427,8 @@
       "lat": 47.92,
       "lon": 19.92,
       "region": "HU-matra",
-      "heroBarren": "nem kiváló (kiválóság -1.58 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.58 < 0.3823)",
+      "waterShare": 0.04
     },
     {
       "file": "landscape-upland/landscape-upland-cc512c7070e.jpg",
@@ -3315,7 +3446,8 @@
       "lat": 48.3082,
       "lon": 21.4315,
       "region": "HU-zemplen",
-      "heroBarren": "nem kiváló (kiválóság 0.09 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság 0.09 < 0.3823)",
+      "waterShare": 0.01
     },
     {
       "file": "landscape-upland/landscape-upland-c6ebb1d2b8b.jpg",
@@ -3333,7 +3465,8 @@
       "lat": 48.3189,
       "lon": 21.4283,
       "heroBarren": "kevéssé vonzó mintakép (esztétika 4.91 < 5)",
-      "region": "HU-zemplen"
+      "region": "HU-zemplen",
+      "waterShare": 0.01
     },
     {
       "file": "landscape-upland/landscape-upland-cc1af03efeb.jpg",
@@ -3351,7 +3484,8 @@
       "lat": 48.31,
       "lon": 21.43,
       "region": "HU-zemplen",
-      "heroBarren": "nem kiváló (kiválóság -0.90 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -0.90 < 0.3823)",
+      "waterShare": 0.01
     },
     {
       "file": "landscape-upland/landscape-upland-c250b047928.jpg",
@@ -3369,7 +3503,8 @@
       "lat": 48.379,
       "lon": 21.3448,
       "heroBarren": "nem felismerhető táj (telefon: ég 52%, szikla 7%)",
-      "region": "HU-zemplen"
+      "region": "HU-zemplen",
+      "waterShare": 0.02
     },
     {
       "file": "landscape-upland/landscape-upland-c6e5ff0f054.jpg",
@@ -3388,7 +3523,8 @@
       "lon": 17.7041,
       "region": "HU-zselic-belso-somogy",
       "town": "Bárdudvarnok",
-      "heroBarren": "nem kiváló (kiválóság -1.79 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.79 < 0.3823)",
+      "waterShare": 0.06
     },
     {
       "file": "landscape-upland/landscape-upland-c75dd34302a.jpg",
@@ -3406,7 +3542,8 @@
       "bytes": 195467,
       "lat": 46.5782,
       "lon": 16.8924,
-      "region": "HU-zalai-dombsag"
+      "region": "HU-zalai-dombsag",
+      "waterShare": 0.01
     },
     {
       "file": "landscape-upland/landscape-upland-c86b594ef9d.jpg",
@@ -3426,7 +3563,8 @@
       "lon": 16.845,
       "region": "HU-zalai-dombsag",
       "town": "Zalaegerszeg",
-      "heroBarren": "nem kiváló (kiválóság -1.88 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.88 < 0.3823)",
+      "waterShare": 0.26
     },
     {
       "file": "landscape-upland/landscape-upland-cf55a9551a4.jpg",
@@ -3446,7 +3584,8 @@
       "lon": 15.9728,
       "region": "HR-zagora",
       "town": "Brištane",
-      "heroBarren": "nem kiváló (kiválóság -1.36 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.36 < 0.3823)",
+      "waterShare": 0.45
     },
     {
       "file": "landscape-upland/landscape-upland-cbb15e55cc3.jpg",
@@ -3464,7 +3603,8 @@
       "bytes": 208342,
       "lat": 46.5896,
       "lon": 17.0019,
-      "region": "HU-zalai-dombsag"
+      "region": "HU-zalai-dombsag",
+      "waterShare": 0.01
     },
     {
       "file": "landscape-upland/landscape-upland-c4f49cad8e1.jpg",
@@ -3483,7 +3623,8 @@
       "lat": 46.6576,
       "lon": 16.853,
       "region": "HU-zalai-dombsag",
-      "heroBarren": "nem kiváló (kiválóság -1.19 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.19 < 0.3823)",
+      "waterShare": 0.08
     },
     {
       "file": "landscape-upland/landscape-upland-c204fd8db89.jpg",
@@ -3501,7 +3642,8 @@
       "bytes": 209010,
       "lat": 46.9,
       "lon": 16.9654,
-      "region": "HU-zalai-dombsag"
+      "region": "HU-zalai-dombsag",
+      "waterShare": 0.01
     },
     {
       "file": "landscape-upland/landscape-upland-c6b8dd881de.jpg",
@@ -3520,7 +3662,8 @@
       "lat": 46.9,
       "lon": 16.9654,
       "region": "HU-zalai-dombsag",
-      "heroBarren": "ugyanaz a látvány, mint landscape-upland/landscape-upland-c204fd8db89.jpg (az nyit)"
+      "heroBarren": "ugyanaz a látvány, mint landscape-upland/landscape-upland-c204fd8db89.jpg (az nyit)",
+      "waterShare": 0.01
     },
     {
       "file": "landscape-upland/landscape-upland-c554c0373e9.jpg",
@@ -3540,7 +3683,8 @@
       "lon": 15.9725,
       "region": "HR-zagora",
       "town": "Brištane",
-      "heroBarren": "nem kiváló (kiválóság -0.99 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -0.99 < 0.3823)",
+      "waterShare": 0.76
     },
     {
       "file": "landscape-upland/landscape-upland-ccd69e7782d.jpg",
@@ -3560,7 +3704,8 @@
       "lon": 15.9728,
       "region": "HR-zagora",
       "town": "Lozovac",
-      "heroBarren": "nem kiváló (kiválóság -0.75 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -0.75 < 0.3823)",
+      "waterShare": 0.51
     },
     {
       "file": "landscape-upland/landscape-upland-c145203afb1.jpg",
@@ -3580,7 +3725,8 @@
       "lon": 15.9643,
       "region": "HR-zagora",
       "town": "Lozovac",
-      "heroBarren": "nem kiváló (kiválóság -0.06 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -0.06 < 0.3823)",
+      "waterShare": 0.39
     },
     {
       "file": "landscape-upland/landscape-upland-cb1626b74b9.jpg",
@@ -3598,7 +3744,8 @@
       "bytes": 191831,
       "lat": 46.9002,
       "lon": 16.9656,
-      "region": "HU-zalai-dombsag"
+      "region": "HU-zalai-dombsag",
+      "waterShare": 0.01
     },
     {
       "file": "landscape-upland/landscape-upland-c71296a04c9.jpg",
@@ -3618,7 +3765,8 @@
       "lon": 15.9725,
       "region": "HR-zagora",
       "town": "Brištane",
-      "heroBarren": "nem kiváló (kiválóság -1.44 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -1.44 < 0.3823)",
+      "waterShare": 0.18
     },
     {
       "file": "landscape-upland/landscape-upland-c04b71c795b.jpg",
@@ -3637,7 +3785,8 @@
       "lat": 46.5819,
       "lon": 16.8183,
       "region": "HU-zalai-dombsag",
-      "heroBarren": "nem kiváló (kiválóság 0.21 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság 0.21 < 0.3823)",
+      "waterShare": 0.01
     },
     {
       "file": "landscape-upland/landscape-upland-c4ee060e9e0.jpg",
@@ -3655,7 +3804,8 @@
       "bytes": 200347,
       "lat": 43.8142,
       "lon": 16.0128,
-      "region": "HR-zagora"
+      "region": "HR-zagora",
+      "waterShare": 0.26
     },
     {
       "file": "landscape-upland/landscape-upland-c812820fa4c.jpg",
@@ -3675,7 +3825,8 @@
       "lon": 16.4016,
       "region": "HR-zagora",
       "town": "Donje Postinje",
-      "heroBarren": "nem kiváló (kiválóság -2.47 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság -2.47 < 0.3823)",
+      "waterShare": 0.09
     },
     {
       "file": "landscape-upland/landscape-upland-c07a87a791c.jpg",
@@ -3694,7 +3845,8 @@
       "lat": 43.8666,
       "lon": 15.9725,
       "region": "HR-zagora",
-      "heroBarren": "nem kiváló (kiválóság 0.29 < 0.3823)"
+      "heroBarren": "nem kiváló (kiválóság 0.29 < 0.3823)",
+      "waterShare": 0.3
     }
   ],
   "retired": [

@@ -483,7 +483,11 @@ export const BARREN_BATCH = 40;
 // its own settlement's pages (StockEntry.town — engine/stock.baseHeroInReach)
 // 7 (coordinator 12-06, the owner's rule of 11-23 made a machine rule): a base hero the library marked not EXCELLENT (the CLIP
 // probe, scripts/stock-hero-regions.mts notExcellentWhy → StockEntry.heroBarren) — the owner's approved offers stay (ADR-0549)
-export const BARREN_RULES = 7;
+// 8 (quality coordinator 12-06, QA: a sea picture on Trilj in the inland Cetina valley, the Zadar waterfront on island houses, a
+// Balaton picture on Hegymagas off the shore): a base hero that breaks the water rule — a sea picture farther than 2 km from the
+// sea, a lake picture farther than 2 km from its own lake's shore, another island's / the mainland's picture on an island lead
+// (engine/stock.shoreRefusal, inside stockHeroOutOfReach) — the owner's approved offers stay (ADR-0549)
+export const BARREN_RULES = 8;
 
 /** A town picture's bytes at a CLIP-sized width (Commons: the 960 px thumbnail of the page's 1280 / 1920 px file). */
 async function heroBytesOf(url: string): Promise<Buffer | null> {
