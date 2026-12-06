@@ -24,7 +24,7 @@ tartalommal lenne feltöltve. Nem azt mondom, hogy valós adattal, csak egyálta
 
 ### ② A jelölés a CÍMEN van, mint minden más minta-szakaszon (ADR-0300)
 - Cím: **„Programok a környéken”**, mellette a **„Minta”** pirula.
-- ⛔ FELÜLÍRVA (ADR-XXXX, koordinátor 2026-12-06): a „… valós eseményeit {település} 30 km-es körzetéből, dátummal és
+- ⛔ FELÜLÍRVA (ADR-0575, koordinátor 2026-12-06): a „… valós eseményeit {település} 30 km-es körzetéből, dátummal és
   forrással” bevezető mondat. A dátum és forrás nélküli sorok fölött ígéretnek olvasták (QA-2), ezért a mintán nincs
   bevezető, csak a „Minta” címke. Ha a heti gyűjtésben van valós, dátumos esemény a lead 30 km-es körzetében, a terv
   nem mintát mutat, hanem a jóváhagyott A blokkot a valós sorokkal (`src/events/leadPrograms.ts`). A lejárt sorokat

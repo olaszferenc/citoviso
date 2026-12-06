@@ -1,4 +1,4 @@
-## ADR-XXXX — A lead-terv programajánlója: valós események, ha a heti gyűjtésben vannak; a minta nem ígér dátumot és forrást (2026-12-06)
+## ADR-0575 — A lead-terv programajánlója: valós események, ha a heti gyűjtésben vannak; a minta nem ígér dátumot és forrást (2026-12-06)
 
 **Dátum:** 2026-12-06 · **Státusz:** elfogadva (megvalósítva, élesítés a koordinátoré) · **Kapcsolódó:** ADR-0214 (heti
 programajánló), ADR-0218 ① ③ (kitöltött minta), ADR-0300 (dátum nélküli minta, „Minta” címke), §B.17, CLAUDE.md §2c.

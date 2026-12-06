@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-lead-terv-valos-programok-minta-igeret-nelkul.md) — A lead-terv programajánlója: valós események, ha a heti gyűjtésben vannak; a minta nem ígér dátumot és forrást (2026-12-06)
+- [ADR-0575](decisions/0575-a-lead-terv-programajanloja-valos-esemenyek-ha.md) — A lead-terv programajánlója: valós események, ha a heti gyűjtésben vannak; a minta nem ígér dátumot és forrást (2026-12-06)
 - [ADR-0574](decisions/0574-a-talalt-honlap-csak-kemeny-azonossaggal-a-lead.md) — A talált honlap csak kemény azonossággal a lead saját oldala; három állapot (VAN / BIZONYTALAN / NINCS)
 - [ADR-0573](decisions/0573-vak-minoseg-benchmark-a-tulaj-lapjara-csak-a.md) — Vak minőség-benchmark: a tulaj lapjára csak a minőségügyes kolléga ítéletével bíró ajánlat kerül, a tulaj · QA · gép döntése kategóriánként összemérve
 - [ADR-0572](decisions/0572-viselkedes-uzenet-regi-tervre-nem-hiv-vissza.md) — Viselkedés-üzenet: régi tervre nem hív vissza, előbb frissül (a visszatérőkre visszakapcsolás előkészítése)
