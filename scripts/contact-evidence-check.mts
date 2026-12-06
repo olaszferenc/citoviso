@@ -77,6 +77,24 @@ import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
 {
+  // QA-3 12-06: „Meggyes Vendégház”, Nyírmeggyes ← ph.meggyes@gmail.com on the village's site
+  const m = await import("../src/scraper/contactEvidence.js");
+  if (!m.nameOnlyTownPart("Meggyes Vendégház", "Nyírmeggyes") || m.nameOnlyTownPart("Klára Vendégház", "Somlóvásárhely")) fails.push("a település nevének részét viselő név rosszul ismerve");
+  if (m.mailboxNamesLodging("meggyesvendeghaz@gmail.com", { name: "Meggyes Vendégház", city: "Nyírmeggyes" })) fails.push("a település-részt viselő postafiók név alapján köt");
+  if (!m.tradeMailboxWord("ph.meggyes@gmail.com", { name: "Meggyes Vendégház", city: "Nyírmeggyes" })) fails.push("a hivatali (ph.) postafiók nem más tevékenységű");
+}
+{
+  // QA-3 12-06: „Sástó” (Budapest, Mészáros u. 18) ← sastohotel.hu, „3200 Gyöngyös-Sástó, Farkas u. 4.”
+  const m = await import("../src/scraper/contactEvidence.js");
+  const page = "Sástó Hotel · szálloda · 88 km-re Budapesttől · Elérhetőség 3200 Gyöngyös-Sástó, Farkas u. 4. · info@sastohotel.hu";
+  const lead = { name: "Sástó", city: "Budapest", country: "HU", address: "Mészáros u. 18", email: "info@sastohotel.hu", website: "https://sastohotel.hu/" };
+  if (!m.ownSiteElsewhere(page, lead)) fails.push("a saját oldal más települést adó postacíme nem ellentmondás");
+  if (m.ownSiteElsewhere("Sástó Hotel · 1012 Budapest, Mészáros u. 18 · 3200 Gyöngyös iroda", lead)) fails.push("a lead saját címét is mutató oldal ellentmondásnak számít");
+  const away: string[] = [];
+  const ev = await m.findContactEvidence(lead as never, async () => page, null, new Date(), { onDomainElsewhere: (_u: string, t: string) => away.push(t) });
+  if (ev || !away.length) fails.push(`a más településű saját oldal igazol, vagy nem jelez (${ev?.kind ?? "-"}, ${away.join(",")})`);
+}
+{
   // QA-1/2/3 2026-12-06: street / bay names, a contradicting phone, another house's slug, an affiliate guide
   const m = await import("../src/scraper/contactEvidence.js");
   const dozsa = { name: "Dózsa Vendégház", city: "Balatonboglár", country: "HU", address: "Balatonboglár, 8630 Hungary", email: "lagunaboglar@gmail.com" } as never;

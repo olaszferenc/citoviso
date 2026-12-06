@@ -606,7 +606,7 @@ export interface PostalAddress {
  */
 export const ADDRESS_RULE = 5;
 /** OWN_SITE_TIE_RULE (ownSiteIsLodgings): own_site / own_domain evidence stamped below it is judged again. */
-export const OWN_SITE_TIE_RULE = 2;
+export const OWN_SITE_TIE_RULE = 3;
 
 let streetReCache: { hu: RegExp; other: RegExp } | null = null;
 function streetRes(): { hu: RegExp; other: RegExp } {
@@ -1466,12 +1466,25 @@ export function hasLodgingWord(text: string): boolean {
 }
 
 /** Does the address carry the lodging's distinctive name — its local part, or its domain with a lodging word? */
+/** Every distinctive word of the name is the lead's town or a part of its name („Meggyes” ⊂ „Nyírmeggyes”). */
+export function nameOnlyTownPart(name: string, city?: string | null): boolean {
+  const c = city ? placeKey(city) : "";
+  if (!c) return false;
+  const types = nameTypeWordSet();
+  const bare = name.split(/\s+[-–—|]\s+/)[0] ?? name;
+  const ws = foldWord(bare).split(/[^a-z0-9]+/).map(placeKey).filter((w) => w.length >= 3 && !types.has(w) && !isTypeCompound(w, types));
+  return ws.length > 0 && ws.every((w) => c.includes(w));
+}
+
 export function mailboxNamesLodging(email: string, lead: { readonly name: string; readonly city?: string | null }): boolean {
   const e = normEmail(email);
   const local = e.slice(0, e.indexOf("@"));
   const label = e.slice(e.indexOf("@") + 1).split(".")[0] ?? "";
   // A name whose only mark is one everyday word („Otthon”): no address carries it (coordinator 2026-12-05).
   if (singleEverydayName(lead.name, lead.city)) return false;
+  // A name whose every distinctive word is (part of) the lead's town („Meggyes Vendégház” in Nyírmeggyes): an address
+  // carrying it is the town's as much as the lodging's (QA-3 2026-12-06: ph.meggyes@, the village office's) — no tie.
+  if (nameOnlyTownPart(lead.name, lead.city)) return false;
   // The domain counts only with a lodging word beside the name: a surname domain (molnar.hu) is anyone's.
   return namesTheLodging(local, lead.name, lead.city) || (namesTheLodging(label, lead.name, lead.city) && hasLodgingWord(label));
 }
@@ -1842,6 +1855,39 @@ export function otherSettlementNamed(text: string, lead: { readonly city?: strin
   return null;
 }
 
+/**
+ * OWN SITE ELSEWHERE (QA-3 2026-12-06: „Sástó”, Budapest, Mészáros u. 18 ← sastohotel.hu, „3200 Gyöngyös-Sástó, Farkas u.
+ * 4.”): the site taken for the lodging's own gives its postal address — after a postal code — in ANOTHER settlement and
+ * never shows the lead's own address: the site is another place's (or the lead's address is off). The settlement or null.
+ * A mention of the town elsewhere on the page („88 km-re Budapesttől”) does not count; only the lead's address does.
+ */
+export function ownSiteElsewhere(text: string, lead: { readonly city?: string | null; readonly country?: string | null; readonly address?: string | null }): string | null {
+  if (showsLeadAddress(text, lead)) return null;
+  const mine = lead.city ? placeKey(lead.city) : "";
+  const t = foldWord(text ?? "");
+  // Every postal-coded settlement of the page; ONE of them in the lead's town and the page is the lead's — a company seat or a registry address elsewhere beside it is
+  // not the lodging's place (blind check 12-06: bedaokohaz.hu „7717 Kölked” + Mohács, apartmani-lavica „21312 Podstrana” + Zagreb).
+  const towns: string[] = [];
+  for (const m of t.matchAll(/\b\d{4,5}[ ,]+([a-z]+(?:[ -][a-z]+)?)/g)) {
+    const words = m[1]!.split(/[ -]/);
+    for (const k of [m[1]!, words[0]!]) {
+      const key = placeKey(k);
+      if (key.length < 4) continue;
+      if (key === mine || (mine && (mine.includes(key) || key.includes(mine)))) return null;
+      const hit = settlementByKey(lead.country ?? "hu", key);
+      if (hit) {
+        towns.push(hit.name);
+        break;
+      }
+    }
+  }
+  // …and so does the lead's town as a WORD of the page („Alsónémedi és Dunaharaszti határán” on videkipanzio.hu, its
+  // seat in Budapest) — an inflected mention („88 km-re Budapesttől”) is a direction, not its place.
+  const tokens = new Set(t.split(/[^a-z]+/).filter(Boolean).map(placeKey));
+  if (!towns.length || (mine && (tokens.has(mine) || placeKey(t).includes(` ${mine} `)))) return null;
+  return towns[0]!;
+}
+
 async function findEvidence(
   lead: EvidenceLead,
   fetchPage: Fetcher,
@@ -1910,6 +1956,13 @@ async function findEvidence(
     // then the page must also speak of lodging.
     // A domain-named address on the own site's own domain: that site must name the town (CONTRA_RULE 4).
     const onNamedSite = !!namedDom && !!base && siteOf(base.hostname.replace(/^www\./, "")) === namedDom;
+    // OWN SITE ELSEWHERE: its postal address in another settlement, the lead's never shown — no own-site evidence, the
+    // runner hands the lead back (onDomainElsewhere).
+    const elsewhereHome = home ? ownSiteElsewhere(homeText, lead) : null;
+    if (elsewhereHome && base) {
+      opts.onDomainElsewhere?.(base.href, elsewhereHome);
+      return null;
+    }
     // OWN_SITE_TIE_RULE: the home (or the contact page showing the address) speaks of lodging and shows THIS lodging.
     const homeTie = !!home && ownSiteIsLodgings(homeText, lead);
     if (home && base && (townNamed || (!onNamedSite && lodgingNamed && hasLodgingWord(homeText)))) {
@@ -1926,6 +1979,11 @@ async function findEvidence(
       let anyTie = homeTie;
       for (const link of contactLinks(home, base)) {
         const page = await fetchPage(link);
+        const away = page ? ownSiteElsewhere(pageText(page), lead) : null;
+        if (away) {
+          opts.onDomainElsewhere?.(link, away);
+          return null;
+        }
         const tie = homeTie || (!!page && ownSiteIsLodgings(`${homeText} ${pageText(page)}`, lead));
         anyTie ||= tie;
         if (page && tie && !(pub && onPublicSite(link)) && emailsOnPage(page).includes(e) && !listed(page, link)) return { email: e, kind: "own_site", url: link, at };
