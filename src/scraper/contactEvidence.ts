@@ -318,6 +318,25 @@ export function contactUnproven(lead: { email?: string | null; evidenceEmail?: s
   return normEmail(lead.triedEmail) === e;
 }
 
+/**
+ * Why a stored evidence of the lead's current address is NOT of today's rule set (Hungarian), or null (coordinator
+ * 2026-12-06, QA-3: „Frank” sat on the owner's page with a rule-4 name evidence the rule-7 change had named as a loss —
+ * the page and the send take only an evidence of today's rules; an older one is held until the runner judged it again):
+ * a name evidence before NAMED_MAILBOX_RULE, a page evidence before ADDRESS_RULE, an own-site one before OWN_SITE_TIE_RULE.
+ */
+export function staleEvidenceWhy(
+  email: string | null | undefined,
+  ev: { readonly email?: string | null; readonly kind?: string | null; readonly rule?: number | string | null; readonly addrRule?: number | string | null; readonly tieRule?: number | string | null } | null | undefined,
+): string | null {
+  const e = normEmail(email);
+  if (!e || !ev || normEmail(ev.email) !== e) return null;
+  const k = ev.kind ?? "";
+  if (k === "named_mailbox" && Number(ev.rule ?? 1) < NAMED_MAILBOX_RULE) return `a(z) ${e} név-alapú bizonyítéka régebbi névszabállyal készült — a futtató a mai szabállyal újraítéli`;
+  if (["portal", "named_web", "own_domain"].includes(k) && Number(ev.addrRule ?? 0) < ADDRESS_RULE) return `a(z) ${e} bizonyítéka régebbi címszabállyal készült — a futtató a mai szabállyal újraítéli`;
+  if (["own_site", "own_domain"].includes(k) && Number(ev.tieRule ?? 0) < OWN_SITE_TIE_RULE) return `a(z) ${e} saját oldali bizonyítéka a saját-oldal kötés előtt készült — a futtató a mai szabállyal újraítéli`;
+  return null;
+}
+
 /** Is the stored evidence (raw.contactEvidence.email) for the lead's CURRENT address? */
 export function hasContactEvidence(lead: { email?: string | null; evidenceEmail?: string | null }): boolean {
   const e = normEmail(lead.email);

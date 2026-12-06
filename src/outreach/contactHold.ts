@@ -6,7 +6,7 @@
 // the plan did not change, so the owner's approval of it lives on, ADR-0549 — the send still checks it).
 // Pure: the runner (scripts/contact-evidence-run.mts) reads the rows and writes the decisions.
 
-import { ADDRESS_RULE, contactUnproven, contradictionHold, hasContactEvidence, normEmail } from "../scraper/contactEvidence.js";
+import { contactUnproven, contradictionHold, hasContactEvidence, staleEvidenceWhy } from "../scraper/contactEvidence.js";
 import { isReservedTestMailbox } from "../scraper/foreignMailbox.js";
 
 /** The note prefix of a row held here — the runner releases ONLY these. */
@@ -21,7 +21,14 @@ export interface ContactHoldRow {
   readonly city: string | null;
   readonly country: string | null;
   readonly email: string | null;
-  readonly evidence: { readonly email?: string | null; readonly kind?: string | null; readonly contraRule?: number | string | null; readonly addrRule?: number | string | null } | null;
+  readonly evidence: {
+    readonly email?: string | null;
+    readonly kind?: string | null;
+    readonly contraRule?: number | string | null;
+    readonly addrRule?: number | string | null;
+    readonly rule?: number | string | null;
+    readonly tieRule?: number | string | null;
+  } | null;
   readonly triedEmail: string | null;
 }
 
@@ -35,13 +42,10 @@ export function contactHoldReason(r: Omit<ContactHoldRow, "status" | "note">): s
   }
   const contra = contradictionHold(email, { name: r.name, city: r.city, country: r.country }, r.evidence);
   if (contra) return contra;
-  // A page evidence judged by an older address rule (ADDRESS_RULE): not mailed until the runner judged it by today's
-  // (coordinator 2026-12-05: the send judges by the rules of the moment — the Borostyán's portal page was rule 1's).
-  const ev = r.evidence;
-  if (ev && normEmail(ev.email) === normEmail(email) && ["portal", "named_web", "own_domain"].includes(ev.kind ?? "") && Number(ev.addrRule ?? 0) < ADDRESS_RULE) {
-    return `a(z) ${email.toLowerCase()} bizonyítéka régebbi címszabállyal készült — a futtató a mai szabállyal újraítéli`;
-  }
-  return null;
+  // An evidence of an older rule set (staleEvidenceWhy: name, address, own-site tie): not mailed until the runner judged
+  // it by today's (coordinator 2026-12-05/06: the send judges by the rules of the moment — the Borostyán's portal page
+  // was rule 1's, the Frank's name evidence rule 4's).
+  return staleEvidenceWhy(email, r.evidence);
 }
 
 /**

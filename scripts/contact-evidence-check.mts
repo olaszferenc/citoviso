@@ -77,6 +77,26 @@ import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
 {
+  // every stale rule of pass 1 must also be in the waiting set (prod 12-06: staleTie was not)
+  const rs = readFileSync(new URL("./contact-evidence-run.mts", import.meta.url), "utf8");
+  const w = rs.slice(rs.indexOf("const waiting = "), rs.indexOf("// Pass 1:"));
+  for (const k of ["staleNamed", "staleContra", "staleAddr", "isStalePublic", "staleTie", "staleList", "AGENCY_SQL_RE"]) if (!w.includes(k)) fails.push(`a futtató várakozó-halmaza nem veszi fel a(z) ${k} sorait`);
+}
+{
+  // coordinator 12-06 (QA-1/2/3): the page and the send take only an evidence of today's rules; the never-looked-at is held
+  const m = await import("../src/scraper/contactEvidence.js");
+  if (!m.staleEvidenceWhy("f@gmail.com", { email: "f@gmail.com", kind: "named_mailbox", rule: 4 })) fails.push("a régi névszabályú bizonyíték aktuálisnak számít");
+  if (m.staleEvidenceWhy("f@gmail.com", { email: "f@gmail.com", kind: "named_mailbox", rule: m.NAMED_MAILBOX_RULE })) fails.push("a mai névszabályú bizonyíték réginek számít");
+  if (!m.staleEvidenceWhy("i@x.hu", { email: "i@x.hu", kind: "own_site" })) fails.push("a saját-oldal kötés előtti bizonyíték aktuálisnak számít");
+  if (m.staleEvidenceWhy("i@x.hu", { email: "i@x.hu", kind: "maps" })) fails.push("a Maps-bizonyíték réginek számít");
+  const aq = readFileSync(new URL("../src/console/approvalQueue.ts", import.meta.url), "utf8");
+  if (!/hasContactEvidence\(\{ email: r\.email, evidenceEmail: r\.evidence_email \}\) &&\s+!staleEvidenceWhy\(/.test(aq)) fails.push("a tulaj lapja bizonyíték nélküli vagy régi szabályú címet is felkínál");
+  const ch = readFileSync(new URL("../src/outreach/contactHold.ts", import.meta.url), "utf8");
+  if (!/return staleEvidenceWhy\(email, r\.evidence\);/.test(ch)) fails.push("a kiküldés régi szabályú bizonyítékkal is küld");
+  const rs = readFileSync(new URL("./contact-evidence-run.mts", import.meta.url), "utf8");
+  if (!/n\?\.kind === "named_mailbox" && normEmail\(n\.email\) === normEmail\(r\.raw\.email as string\) && Number\(n\.rule \?\? 1\) < NAMED_MAILBOX_RULE\) return true;/.test(rs)) fails.push("a futtató a régi név-bizonyítékot nem ítéli újra minden esetben");
+}
+{
   // the 403 / 429 relay: asked only after a refusal, its text judged unchanged; a relay giving nothing = refused
   const m = await import("../src/scraper/contactEvidence.js");
   const http = await import("node:http");
@@ -512,7 +532,7 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   const unproven = contactHoldDecision({ ...base, status: "queued", note: "tulaj jóváhagyta", email: "kovacsne1960@gmail.com", evidence: null, triedEmail: "kovacsne1960@gmail.com" });
   if (unproven?.to !== "held") fails.push("a sorban álló, nem igazolt kontaktú sor nincs tartva");
   if (contactHoldDecision({ ...base, status: "queued", note: "tulaj jóváhagyta", email: "kovacsne1960@gmail.com", evidence: null, triedEmail: null })) fails.push("a még meg nem nézett sorban álló sort is tartja (előbb a futtató nézze meg)");
-  const back = contactHoldDecision({ ...base, status: "held", note: contra?.note ?? "", email: "margitkafahaz@gmail.com", evidence: { email: "margitkafahaz@gmail.com", kind: "named_mailbox" }, triedEmail: null });
+  const back = contactHoldDecision({ ...base, status: "held", note: contra?.note ?? "", email: "margitkafahaz@gmail.com", evidence: { email: "margitkafahaz@gmail.com", kind: "named_mailbox", rule: NAMED_MAILBOX_RULE }, triedEmail: null });
   if (back?.to !== "queued" || back.note !== resend) fails.push("az igazolt új címmel a tartott sor nem áll vissza a régi megjegyzésével");
   if (contactHoldDecision({ ...base, status: "held", note: contra?.note ?? "", email: "margitkafahaz@gmail.com", evidence: null, triedEmail: null })) fails.push("a még meg nem nézett új címmel a tartott sor visszaáll");
   if (contactHoldDecision({ ...base, status: "held", note: "JÓVÁHAGYÁSRA VÁR (egylépéses átnéző: MEHET)", email: "margitkafahaz@gmail.com", evidence: { email: "margitkafahaz@gmail.com", kind: "named_mailbox" }, triedEmail: null })) fails.push("nem kontakt-tartott sort is a sorba enged");
@@ -836,8 +856,8 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
 }
 
 // 4b. Not looked at = not held.
-if (contactUnproven({ email: "a@gmail.com", evidenceEmail: null, triedEmail: null })) fails.push("a még nem nézett lead kiesik a lapról (12-02: így lett 0 a lap)");
-if (contactUnproven({ email: "uj@gmail.com", evidenceEmail: null, triedEmail: "regi@gmail.com" })) fails.push("a megváltozott, még nem nézett cím kiesik a lapról");
+
+
 if (!contactUnproven({ email: "A@gmail.com ", evidenceEmail: null, triedEmail: "a@gmail.com" })) fails.push("a megnézett, bizonyíték nélküli cím a lapon maradt");
 if (contactUnproven({ email: "a@gmail.com", evidenceEmail: "a@gmail.com", triedEmail: "a@gmail.com" })) fails.push("az igazolt cím kiesik a lapról");
 
@@ -859,7 +879,7 @@ for (const d of ["njuskalo.hr", "index.hr", "jofogas.hu", "ingatlan.com"]) if (!
 const queue = src("src/console/approvalQueue.ts");
 const qBody = queue.slice(queue.indexOf("export async function listPendingApprovals"), queue.indexOf("// ── The waiting list, cached"));
 if (
-  !/!contactUnproven\(\{ email: r\.email, evidenceEmail: r\.evidence_email, triedEmail: r\.tried_email \}\)/.test(qBody) ||
+  !/hasContactEvidence\(\{ email: r\.email, evidenceEmail: r\.evidence_email \}\)/.test(qBody) ||
   !/raw->'contactEvidence'->>'email' as evidence_email/.test(qBody) ||
   !/raw->'contactEvidenceTried'->>'email' as tried_email/.test(qBody)
 ) {

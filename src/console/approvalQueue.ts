@@ -40,7 +40,7 @@ import { emailHoldsFor, phoneHoldsFor } from "../outreach/sharedContactGate.js";
 import { fixNotMeasuredWhy } from "../outreach/fixMark.js";
 import { freshQaVerdict, qaGateApplies, qaGateSince } from "../outreach/qaVerdict.js";
 import { isTestLeadName } from "../outreach/ownerTestPhone.js";
-import { contactUnproven, contradictionHold } from "../scraper/contactEvidence.js";
+import { contradictionHold, hasContactEvidence, staleEvidenceWhy } from "../scraper/contactEvidence.js";
 import { isReservedTestMailbox } from "../scraper/foreignMailbox.js";
 import { lodgingMatchHold } from "../scraper/lodgingMatch.js";
 import type { FixMarkCategory, FixMarkView } from "../outreach/fixMark.js";
@@ -128,6 +128,8 @@ export async function listPendingApprovals(opts: { readonly qa?: "gate" | "ignor
     evidence_contra: string | null;
     evidence_addr: string | null;
     tried_email: string | null;
+    evidence_rule: string | null;
+    evidence_tie: string | null;
     portal_raw: Record<string, unknown> | null;
   }>`
     select d.lead_id, l.name, l.raw->>'city' as city, l.qualification, l.lat, l.lng,
@@ -136,6 +138,8 @@ export async function listPendingApprovals(opts: { readonly qa?: "gate" | "ignor
            l.raw->'contactEvidence'->>'contraRule' as evidence_contra,
            l.raw->'contactEvidence'->>'addrRule' as evidence_addr,
            l.raw->'contactEvidenceTried'->>'email' as tried_email,
+           l.raw->'contactEvidence'->>'rule' as evidence_rule,
+           l.raw->'contactEvidence'->>'tieRule' as evidence_tie,
            -- only the keys bigPortalPresence reads (portalMark.ts), not the whole raw
            jsonb_build_object('website', l.raw->'website', 'websiteStatus', l.raw->'websiteStatus',
              'portalProfiles', l.raw->'portalProfiles', 'listings', l.raw->'listings',
@@ -197,10 +201,15 @@ export async function listPendingApprovals(opts: { readonly qa?: "gate" | "ignor
         // ADR-0539 (coordinator 2026-12-02, the owner's direction): POSITIVE evidence that the address is
         // THIS lodging's, at THIS place (contactEvidence.ts) — no evidence = „kontakt nem igazolt”, not
         // offered; scripts/contact-evidence-run.mts keeps looking and a found source releases the lead.
-        // Not looked at yet = NOT held (contactUnproven): the first deploy emptied the page, no evidence was stored.
+        // Never looked at = not offered either (12-06): the runner reaches a new address within its next run.
         // The house's own fixtures on reserved test domains (RFC 2606/6761, undeliverable by definition) need none.
         // A free mailbox carrying ANOTHER lodging's name needs source-tied evidence, looked at or not (contradictionHold).
-        ((!contactUnproven({ email: r.email, evidenceEmail: r.evidence_email, triedEmail: r.tried_email }) || isReservedTestMailbox(r.email)) &&
+        // (coordinator 2026-12-06, QA-1/2/3: a curator's address never looked at — Apartmani Cindric — and a rule-4 name
+        // evidence — Frank — were offered: the page takes only an evidence of TODAY's rules, staleEvidenceWhy; the runner
+        // looks at a new address within its next run and judges an older evidence again, those on the page first)
+        (((hasContactEvidence({ email: r.email, evidenceEmail: r.evidence_email }) &&
+          !staleEvidenceWhy(r.email, { email: r.evidence_email, kind: r.evidence_kind, rule: r.evidence_rule, addrRule: r.evidence_addr, tieRule: r.evidence_tie })) ||
+          isReservedTestMailbox(r.email)) &&
           !contradictionHold(r.email, { name: r.name, city: r.city, country: countryOf({ country: r.country }, r.area_country) }, { email: r.evidence_email, kind: r.evidence_kind, contraRule: r.evidence_contra, addrRule: r.evidence_addr }) &&
           !lodgingMatchHold({
           name: r.name,

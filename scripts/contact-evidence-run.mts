@@ -316,7 +316,11 @@ async function main(): Promise<void> {
            and a.status = 'approved'
            and coalesce(btrim(l.raw->>'email'), '') <> ''
            and (coalesce(l.raw->'contactEvidence'->>'email', '') <> lower(btrim(l.raw->>'email'))
-                or ${staleNamed('l')} or ${staleContra('l')} or ${staleAddr('l')} or ${isStalePublic('l')})
+                or ${staleNamed('l')} or ${staleContra('l')} or ${staleAddr('l')} or ${isStalePublic('l')}
+                -- every rule's stale evidence must REACH pass 1 (prod 12-06: the own-site tie's, the list rule's and the
+                -- agency's were selected in pass 1 but never here — 41 queued own-site evidences stayed unjudged)
+                or ${staleTie('l')} or ${staleList('l')}
+                or (coalesce(l.raw->'contactEvidence'->>'kind', 'maps') <> 'maps' and l.raw->>'website' ~* ${AGENCY_SQL_RE}))
          order by l.id`;
   // Pass 1: never looked at for the current address, or a name-bearing mailbox judged by an older rule.
   // own_domain evidence on the lead's own website, judged before ADDRESS_RULE 2: stamped with it, no page read.
@@ -334,8 +338,10 @@ async function main(): Promise<void> {
          or ${staleContra('w')}
          or ${staleAddr('w')}
          or ${isStalePublic('w')}
-      -- the re-looks under a newer rule set after the rest, the oldest look first
-      order by ${staleNamed('w')} asc, ${staleStamp('w')} asc, (w.raw->'contactEvidenceTried'->>'at') asc nulls first`.execute(db)
+      -- every row here is on the owner's page or in the queue, held until judged by today's rules (staleEvidenceWhy): the
+      -- never-looked-at and the older name evidence first (a name judgement reads no page), the look-again of a page
+      -- without evidence under an older rule set last, the oldest look first (coordinator 12-06)
+      order by ${staleStamp('w')} asc, (w.raw->'contactEvidenceTried'->>'at') asc nulls first`.execute(db)
   ).rows.filter((r) => !isTestLeadName(r.name)).filter((r) => {
     // Only the contradicting addresses' stale portal evidence comes back (staleContra); any other stays.
     const ev = r.raw.contactEvidence as { email?: string; kind?: string; contraRule?: number } | undefined;
@@ -348,6 +354,10 @@ async function main(): Promise<void> {
     const tried = r.raw.contactEvidenceTried as { email?: string; contra?: number } | undefined;
     const fresh1 = normEmail(tried?.email) !== normEmail(r.raw.email as string);
     const onlyTried = !fresh1 && !(!!ev && normEmail(ev.email) === normEmail(r.raw.email as string)) && Number(tried?.contra ?? 1) < CONTRA_RULE;
+    // A name evidence of an older name rule always comes back (staleNamed) — whatever the contradiction stamp says
+    // (QA-3 12-06: „Frank”'s rule-4 evidence had no contraRule, onlyContra dropped it, 116 queued rows never judged again).
+    { const n = r.raw.contactEvidence as { kind?: string; email?: string; rule?: number } | undefined;
+      if (n?.kind === "named_mailbox" && normEmail(n.email) === normEmail(r.raw.email as string) && Number(n.rule ?? 1) < NAMED_MAILBOX_RULE) return true; }
     // An agency's holiday home's evidence other than its own card comes back (agencyLead, QA-2 12-05).
     const evA = r.raw.contactEvidence as { email?: string; kind?: string } | undefined;
     if (evA && evA.kind !== "maps" && normEmail(evA.email) === normEmail(r.raw.email as string) && agencyLead({ website: r.raw.website as string | null })) return true;
