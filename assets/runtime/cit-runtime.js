@@ -2737,6 +2737,36 @@
     });
   }
 
+  // ── A lead plan's real programs are a render-day snapshot (src/events/leadPrograms.ts, coordinator 12-06): a row
+  // whose last day (data-cit-ev-end) has passed by the day the plan is opened is dropped, and with none left the
+  // section turns into the marked sample its <template class="cit-ev__fallback"> carries. Tenant pages have neither.
+  function dropExpiredPrograms() {
+    var sec = document.querySelectorAll("[data-cit-ev-snapshot]");
+    if (!sec.length) return;
+    var t = new Date();
+    var today = t.getFullYear() + "-" + ("0" + (t.getMonth() + 1)).slice(-2) + "-" + ("0" + t.getDate()).slice(-2);
+    Array.prototype.forEach.call(sec, function (s) {
+      var rows = s.querySelectorAll(".cit-ev__row[data-cit-ev-end]");
+      var left = 0;
+      Array.prototype.forEach.call(rows, function (li) {
+        if (li.getAttribute("data-cit-ev-end") < today) li.parentNode.removeChild(li);
+        else left++;
+      });
+      var tpl = s.querySelector("template.cit-ev__fallback");
+      if (left > 0 || !tpl || !tpl.content) return;
+      var inner = s.querySelector(".cit-modsec__in");
+      if (!inner) return;
+      Array.prototype.forEach.call(inner.querySelectorAll(".cit-ev__lead, .cit-ev__toggle, .cit-ev__list, .cit-ev__more"), function (el) {
+        el.parentNode.removeChild(el);
+      });
+      var frag = tpl.content.cloneNode(true), pill = frag.querySelector(".cit-modsec__minta"), h2 = inner.querySelector("h2");
+      if (pill && h2) h2.appendChild(pill);
+      inner.appendChild(frag);
+      s.removeChild(tpl);
+      s.removeAttribute("data-cit-ev-snapshot");
+    });
+  }
+
   // ── Dev-only: the live review form posts to an absolute /api/velemeny. On the
   // /t/<slug>/ dev path that lands on the platform host (405), so the guest's
   // review could never be measured there; on a real tenant host API_BASE is ""
@@ -2963,7 +2993,7 @@
     window.addEventListener("hashchange", follow);
   }
 
-  function boot() { initAnchorAlias(); initStickClearance(); hydrate(); initPhoneChrome(); initReveal(); initDemoForms(); initLiveFormBase(); markSamplePhotos(); initReviewPopup(); initReviewWrite(); shiftSampleDates(); }
+  function boot() { initAnchorAlias(); initStickClearance(); hydrate(); initPhoneChrome(); initReveal(); initDemoForms(); initLiveFormBase(); markSamplePhotos(); initReviewPopup(); initReviewWrite(); dropExpiredPrograms(); shiftSampleDates(); }
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", boot);
   } else {

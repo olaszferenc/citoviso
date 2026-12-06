@@ -547,6 +547,12 @@ export interface SiteData {
   readonly poi?: readonly SiteProgram[];
   /** The tenant's own settlement — the "… 30 km-es körzetéből" line of the block. */
   readonly poiArea?: string;
+  /**
+   * The poi rows are a LEAD PLAN's render-time snapshot of the gathered events around it (src/events/leadPrograms.ts):
+   * every row carries its last day for the runtime, and the marked sample rides along hidden — the runtime shows it
+   * when every real row has expired by the day the lead opens the plan. Never set on a tenant page.
+   */
+  readonly poiSnapshot?: boolean;
   readonly hours?: {
     readonly checkInFrom?: string;
     readonly checkInTo?: string;

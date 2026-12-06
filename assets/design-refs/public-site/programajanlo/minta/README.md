@@ -24,8 +24,11 @@ tartalommal lenne feltöltve. Nem azt mondom, hogy valós adattal, csak egyálta
 
 ### ② A jelölés a CÍMEN van, mint minden más minta-szakaszon (ADR-0300)
 - Cím: **„Programok a környéken”**, mellette a **„Minta”** pirula.
-- Alatta egy mondat arról, mit mutat az éles oldal: a következő két hét valós eseményeit, a lead VALÓS
-  településének (`place.city`) 30 km-es körzetéből, dátummal és forrással; ha nincs település, „a környékről”.
+- ⛔ FELÜLÍRVA (ADR-XXXX, koordinátor 2026-12-06): a „… valós eseményeit {település} 30 km-es körzetéből, dátummal és
+  forrással” bevezető mondat. A dátum és forrás nélküli sorok fölött ígéretnek olvasták (QA-2), ezért a mintán nincs
+  bevezető, csak a „Minta” címke. Ha a heti gyűjtésben van valós, dátumos esemény a lead 30 km-es körzetében, a terv
+  nem mintát mutat, hanem a jóváhagyott A blokkot a valós sorokkal (`src/events/leadPrograms.ts`). A lejárt sorokat
+  a megnyitáskor a runtime kiveszi, és ha egy sem marad, ez a minta lép a helyükre.
 - ⛔ FELÜLÍRVA (ADR-0218 ②): a pirula nélküli, „Minta-napirend.” bevezetős jelölés. Mérve (Elek, 2026-10-01): egy dátumos
   sor („okt. 3. Borkóstoló est”) létező eseménynek hatott, és a bevezető mondat ezt nem oldotta fel.
 

@@ -770,8 +770,10 @@ function programsBlock(d: SiteData): string {
       const src = e.own
         ? `<p class="cit-ev__src">${T(d, "A szállás ajánlja")}${link ? ` · ${link}` : ""}</p>`
         : `<p class="cit-ev__src">${T(d, "Forrás:")} ${link}</p>`;
+      // A lead plan's snapshot row carries its last day: the runtime drops it once that day has passed.
+      const endAttr = d.poiSnapshot ? ` data-cit-ev-end="${esc(e.end ?? e.start)}"` : "";
       return (
-        `<li class="cit-ev__row${i >= PROGRAMS_MOBILE_FIRST ? " is-more" : ""}">` +
+        `<li class="cit-ev__row${i >= PROGRAMS_MOBILE_FIRST ? " is-more" : ""}"${endAttr}>` +
         `<div class="cit-ev__date"><b>${Number(e.start.slice(8, 10))}</b><span>${esc(mon.format(at(e.start)))}</span></div>` +
         `<div><h3>${esc(e.title)}</h3>` +
         `<p class="cit-ev__meta"><span class="cit-ev__where">${ICON_PIN}${esc(e.settlement)}</span>` +
@@ -784,7 +786,7 @@ function programsBlock(d: SiteData): string {
     .join("");
   const rest = items.length - PROGRAMS_MOBILE_FIRST;
   return (
-    `<section class="cit-modsec cit-ev" data-cit-module="poi"><div class="cit-modsec__in">` +
+    `<section class="cit-modsec cit-ev" data-cit-module="poi"${d.poiSnapshot ? " data-cit-ev-snapshot" : ""}><div class="cit-modsec__in">` +
     `<h2>${T(d, "Programok a környéken")}</h2>` +
     (d.poiArea
       ? `<p class="cit-ev__lead">${T(d, "A következő két hét, {area} 30 km-es körzetéből.", { area: esc(d.poiArea) })}</p>`
@@ -794,7 +796,13 @@ function programsBlock(d: SiteData): string {
     (rest > 0
       ? `<label for="cit-ev-more" class="cit-ev__more">${T(d, "Még {n} program", { n: String(rest) })}</label>`
       : "") +
-    `</div></section>`
+    `</div>` +
+    // The marked sample, inert until every real row has expired (cit-runtime.js dropExpiredPrograms): the runtime puts
+    // the pill on the block's own title and swaps the rows (a second <h2> would be taken out by the heading pass).
+    (d.poiSnapshot
+      ? `<template class="cit-ev__fallback"><span class="cit-modsec__minta">${T(d, "Minta")}</span>${programsSampleRows(d)}</template>`
+      : "") +
+    `</section>`
   );
 }
 
@@ -811,7 +819,7 @@ function programsBlock(d: SiteData): string {
  * ⚠️ The runtime's shiftSampleDates() stays: mocks already SENT carry dated rows
  * (data-cit-ev-shift) and load the shared runtime — removing it would freeze their dates.
  */
-function programsSampleBlock(d: SiteData): string {
+function programsSampleRows(d: SiteData): string {
   const titles = [
     T(d, "Termelői piac"),
     T(d, "Borkóstoló est"),
@@ -832,20 +840,21 @@ function programsSampleBlock(d: SiteData): string {
         `<p class="cit-ev__meta"><span class="cit-ev__where">${ICON_PIN}${T(d, "a környéken")}</span></p></div></li>`,
     )
     .join("");
-  const city = d.place?.city;
-  const lead = city
-    ? T(d, "Ilyen programokat mutat itt az éles oldal: a következő két hét valós eseményeit {area} 30 km-es körzetéből, dátummal és forrással.", {
-        area: esc(city),
-      })
-    : T(d, "Ilyen programokat mutat itt az éles oldal: a következő két hét valós eseményeit a környékről, dátummal és forrással.");
   const rest = titles.length - PROGRAMS_MOBILE_FIRST;
+  // Coordinator 12-06 (§B.17): no lead line. It promised "a következő két hét valós eseményeit … dátummal és forrással"
+  // above rows that have neither, and read as a promise about THESE rows; the "Minta" pill marks the section.
+  return (
+    `<input type="checkbox" id="cit-ev-more" class="cit-ev__toggle">` +
+    `<ol class="cit-ev__list">${rows}</ol>` +
+    `<label for="cit-ev-more" class="cit-ev__more">${T(d, "Még {n} program", { n: String(rest) })}</label>`
+  );
+}
+
+function programsSampleBlock(d: SiteData): string {
   return (
     `<section class="cit-modsec cit-ev" data-cit-module="poi"><div class="cit-modsec__in">` +
     `<h2>${T(d, "Programok a környéken")}<span class="cit-modsec__minta">${T(d, "Minta")}</span></h2>` +
-    `<p class="cit-ev__lead">${lead}</p>` +
-    `<input type="checkbox" id="cit-ev-more" class="cit-ev__toggle">` +
-    `<ol class="cit-ev__list">${rows}</ol>` +
-    `<label for="cit-ev-more" class="cit-ev__more">${T(d, "Még {n} program", { n: String(rest) })}</label>` +
+    programsSampleRows(d) +
     `</div></section>`
   );
 }

@@ -37,6 +37,7 @@ import { auditPhaseStats, cachedRenderGate, missingLocalAssetsInHtml, preCacheFa
 import { acquireRenderSlot } from "../outreach/heroShot.js";
 import { DEPTH_TEMPLATES, withDepthArm } from "./depthArm.js";
 import { baseHeroStamp, withBaseHeroCap, withoutBaseHeroCap } from "./baseHeroCap.js";
+import { withLeadPrograms, withoutLeadPrograms } from "../events/leadPrograms.js";
 import { persistMockLanguage, renderMockMeasured } from "./mockLanguage.js";
 import { secureMockPhotos } from "./photoTransport.js";
 import { curateMockPhotos } from "./photoCurate.js";
@@ -248,11 +249,13 @@ export async function refreshMock(
   const baseHeroMark = (siteData.photos?.length ?? 0) === 0 && !sdNow.townPhoto && (inputs.baseHero === true || due || opts.heroFallback === "base" || (Array.isArray(inputs.deadPhotos) && inputs.deadPhotos.length > 0)) ? true : undefined;
   // the base hero's daily cap per country (baseHeroCap.ts, 12-03) — render-only, stripped before the plan is stored
   siteData = await withBaseHeroCap(siteData, String(row.lead_id));
+  // the gathered programs around the lead (leadPrograms.ts, coordinator 12-06) — render-only, stripped before the plan is stored
+  siteData = await withLeadPrograms(siteData);
   const depth = await withDepthArm(siteData, { leadId: String(row.lead_id), artifactId: String(row.id), template: recipe.template });
   siteData = depth.siteData;
   const { html, language } = await renderMockMeasured(recipe, siteData, { phase: "mock" });
   const heroStamp = baseHeroStamp(siteData);
-  siteData = withoutBaseHeroCap(siteData);
+  siteData = withoutLeadPrograms(withoutBaseHeroCap(siteData));
   const secured = await secureMockPhotos(html, String(row.id), (siteData.photos ?? []).map((p) => p.url), String(row.lead_id));
   await writeFile(row.path, secured.html, "utf8");
   // the file's mtime as the database knows it: an owner approval stamped on the old file is stale from here (ownerApprovalLiveOf)

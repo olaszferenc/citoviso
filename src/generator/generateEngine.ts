@@ -63,6 +63,7 @@ import {
 } from "./persist.js";
 import { withDepthArm } from "./depthArm.js";
 import { baseHeroStamp, withBaseHeroCap, withoutBaseHeroCap } from "./baseHeroCap.js";
+import { withLeadPrograms, withoutLeadPrograms } from "../events/leadPrograms.js";
 import { secureMockPhotos } from "./photoTransport.js";
 import { renderMockMeasured } from "./mockLanguage.js";
 
@@ -864,6 +865,8 @@ async function generateEngineMockInner(
   // ADR-0472 depth-hero experiment: the arm is decided now, so the rendered file matches it.
   // the base hero's daily cap per country (baseHeroCap.ts, 12-03) — render-only, stripped before the plan is stored
   siteData = await withBaseHeroCap(siteData, leadId);
+  // the gathered programs around the lead (leadPrograms.ts, coordinator 12-06) — render-only, stripped before the plan is stored
+  siteData = await withLeadPrograms(siteData);
   const depth = await withDepthArm(siteData, { leadId, artifactId: artifactIdPre, template: finalRecipe.template });
   siteData = depth.siteData;
   if (depth.arm) console.log(`  🎞️ térhatás-kísérlet: ${depth.arm}`); // i18n-exempt: operator log
@@ -871,6 +874,7 @@ async function generateEngineMockInner(
   // ORSZÁG-RÉTEG 3/6: rendered AND measured — every fixed string that fell back to Hungarian on a
   // foreign page is recorded, and such a mock is held from sending (mockLanguage.ts).
   const { html: rendered, language: mockLanguage } = await renderMockMeasured(finalRecipe, siteData, { sampleDeny }, statsFallbacks);
+  siteData = withoutLeadPrograms(siteData); // the gathered programs were for this render only (leadPrograms.ts)
 
   // EGY ARTEFAKTUM = EGY FÁJL (ADR-0140). Ez a komment eddig is ezt állította, de a
   // név csak a SABLON-változatokat választotta szét: ugyanannak a leadnek ugyanazzal a

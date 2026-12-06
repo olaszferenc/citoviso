@@ -369,7 +369,8 @@ for (const id of priced) {
 // ADR-0218 ②③): the lead sees program TYPES with NO date and NO weekday, so nothing on
 // the page reads as an event someone could turn up to; the section carries the same
 // "Minta" pill as every other sample section. Still no invented place, distance or
-// source (§B.17 / ADR-0061), and the lead sentence names the lead's real town.
+// source (§B.17 / ADR-0061). Coordinator 12-06: and NO line promising dates and sources above rows that have neither
+// (it read "a következő két hét valós eseményeit Zamárdi 30 km-es körzetéből, dátummal és forrással").
 {
   const lead = { ...BASE, place: { city: "Zamárdi" } } as unknown as SiteData;
   const DATEY = /\b(jan|febr?|márc|ápr|máj|jún|júl|aug|szept|okt|nov|dec)\.|hétfő|kedd|szerda|csütörtök|péntek|szombat|vasárnap/i;
@@ -379,7 +380,6 @@ for (const id of priced) {
     const m = /<section[^>]*data-cit-module="poi"[\s\S]*?<\/section>/.exec(html);
     const sec = m?.[0] ?? "";
     const text = sec.replace(/<[^>]*>/g, " ");
-    // The rows alone: the lead sentence names the real 30 km radius of the feature.
     const rowsText = (/<ol class="cit-ev__list">[\s\S]*?<\/ol>/.exec(sec)?.[0] ?? "").replace(/<[^>]*>/g, " ");
     const why = [
       !sec && "nincs poi-szekció",
@@ -387,8 +387,8 @@ for (const id of priced) {
       !/<h2>[^<]*<span class="cit-modsec__minta">/.test(sec) && "nincs Minta-pirula a címen",
       /class="cit-ev__(date|when)"|data-cit-ev-shift|data-d="/.test(sec) && "dátum a mintán",
       DATEY.test(rowsText) && "hónap/nap a sorokban",
-      /Forrás|Helyben|\d\s*km\b/.test(rowsText + text.replace(/\d+ km-es körzet/, "")) && "kitalált forrás/távolság",
-      !text.includes("Zamárdi 30 km-es") && "hiányzik a lead települése a bevezetőből",
+      /Forrás|Helyben|\d\s*km\b/.test(rowsText + text) && "kitalált forrás/távolság",
+      /dátummal|forrással|km-es körzet|két hét/i.test(text) && "dátumot/forrást ígérő felirat a minta fölött",
     ].filter(Boolean);
     if (why.length) bad.push(`${t}(${why.join(",")})`);
   }
@@ -396,6 +396,47 @@ for (const id of priced) {
     "⭐⭐ a mock programajánló-mintája kitöltött, Minta-pirulás, DÁTUM NÉLKÜLI, és NEM talál ki helyet/távolságot/forrást",
     bad.length === 0,
     bad.slice(0, 4).join(" · "),
+  );
+}
+
+// ── A lead plan's REAL programs (src/events/leadPrograms.ts, coordinator 12-06): the gathered events around the lead
+// render as the A block with date + source; every row carries its last day for the runtime, and the marked sample
+// rides along inert in a <template> (shown once every row has expired). A tenant page has neither.
+{
+  const { leadProgramRows } = await import("../src/events/leadProgramRows.js");
+  const at = { lat: 46.9, lon: 17.9, city: "Zamárdi" };
+  const ev = (id: string, settlement: string, dLat: number, start: string, src = "https://example.org/e") =>
+    ({ id, name: `Esemény ${id}`, start, end: null, settlement, lat: at.lat + dLat, lon: at.lon, sourceUrl: src });
+  const events = [
+    ev("far", "Messze", 0.4, "2026-12-07"), // ~44 km: outside the circle
+    ev("nosrc", "Siófok", 0.05, "2026-12-07", ""), // no source: never a row
+    ev("own", "Zamárdi", 0.03, "2026-12-09"),
+    ...Array.from({ length: 11 }, (_, i) => ev(`n${i}`, `Falu${i}`, 0.02 * (i + 2), `2026-12-${String(8 + (i % 5)).padStart(2, "0")}`)),
+  ];
+  const { rows, area } = leadProgramRows(events, at, { radiusKm: 30, max: 10 });
+  const own = rows.find((r) => r.settlement === "Zamárdi");
+  check(
+    "⭐⭐ a lead-terv valós programjai: csak a 30 km-es körből, csak forrással, a saját település „Helyben”, a 10 legközelebbi, dátum szerint",
+    rows.length === 10 && !rows.some((r) => r.settlement === "Messze" || !r.sourceUrl) && own?.distanceKm === null &&
+      area === "Zamárdi" && !rows.some((r) => r.title === "Esemény n10") &&
+      rows.every((r, i) => i === 0 || rows[i - 1]!.start <= r.start),
+    JSON.stringify({ n: rows.length, area, own: own?.distanceKm, titles: rows.map((r) => r.title) }),
+  );
+  const t0 = templateIds[0]!;
+  const snap = renderSite({ template: t0, skin: "", archetype: "", sections: [] },
+    { ...BASE, place: { city: "Zamárdi" }, poi: rows, poiArea: area, poiSnapshot: true } as unknown as SiteData, { phase: "mock" });
+  const live = renderSite({ template: t0, skin: "", archetype: "", sections: [] },
+    { ...BASE, place: { city: "Zamárdi" }, poi: rows, poiArea: area } as unknown as SiteData, { phase: "live" });
+  const sec = /<section[^>]*data-cit-module="poi"[\s\S]*?<\/section>/.exec(snap)?.[0] ?? "";
+  const shown = sec.replace(/<template[\s\S]*?<\/template>/, "");
+  const tpl = /<template class="cit-ev__fallback">([\s\S]*?)<\/template>/.exec(sec)?.[1] ?? "";
+  check(
+    "⭐⭐ a lead-terv valós programsora dátummal + forrással, lejárat-jellel; a Minta-tartalék csak <template>-ben; élesen egyik sincs",
+    /data-cit-ev-snapshot/.test(sec) && (shown.match(/data-cit-ev-end="2026-12-\d\d"/g)?.length ?? 0) === 10 &&
+      (shown.match(/class="cit-ev__date"/g)?.length ?? 0) === 10 && /Forrás:/.test(shown) && !/cit-modsec__minta/.test(shown) &&
+      (tpl.match(/cit-ev__row--type/g)?.length ?? 0) === 10 && /cit-modsec__minta/.test(tpl) &&
+      !/data-cit-ev-end|data-cit-ev-snapshot|cit-ev__fallback/.test(live),
+    `snapshot=${/data-cit-ev-snapshot/.test(sec)} end=${shown.match(/data-cit-ev-end="2026-12-\d\d"/g)?.length} date=${shown.match(/class="cit-ev__date"/g)?.length} src=${/Forrás:/.test(shown)} pill=${/cit-modsec__minta/.test(shown)} tplRows=${tpl.match(/cit-ev__row--type/g)?.length} tplPill=${/cit-modsec__minta/.test(tpl)} live-leak=${/data-cit-ev-end|data-cit-ev-snapshot|cit-ev__fallback/.test(live)}`,
   );
 }
 
