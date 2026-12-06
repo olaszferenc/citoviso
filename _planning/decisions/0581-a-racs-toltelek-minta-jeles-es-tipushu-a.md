@@ -1,4 +1,4 @@
-## ADR-XXXX — A rács-töltelék MINTA-jeles és típushű; a helyiség-kártya előbb saját belső fotót kap
+## ADR-0581 — A rács-töltelék MINTA-jeles és típushű; a helyiség-kártya előbb saját belső fotót kap
 
 **Dátum:** 2026-12-06 · **Döntött:** Minőség-koordinátor (citbc687ce9), brief `koord-20261206/sub-racs-szobafoto.md`; a tulaj 11-27-i „mock = terv, tölts” elve alapján · **Megvalósítás:** CIT SUB cit7bf73816
 

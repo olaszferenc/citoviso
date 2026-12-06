@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-racs-toltelek-minta-jel-sajat-belso-foto-kartyan.md) — A rács-töltelék MINTA-jeles és típushű; a helyiség-kártya előbb saját belső fotót kap
+- [ADR-0581](decisions/0581-a-racs-toltelek-minta-jeles-es-tipushu-a.md) — A rács-töltelék MINTA-jeles és típushű; a helyiség-kártya előbb saját belső fotót kap
 - [ADR-0580](decisions/0580-minden-orszag-hu-is-sajat-szemelynevvel-es.md) — Minden ország (HU is) saját személynévvel és saját postafiókról küld; a tulaj neve és a „sender” kísérlet kivezetve
 - [ADR-0579](decisions/0579-valasztasi-reklam-molino-oriasplakat-nagy.md) — Választási / reklám-molinó, óriásplakát, nagy felirat soha nem kerül oldalra (tárolt képre és kész tervre is)
 - [ADR-0578](decisions/0578-a-lead-link-kitalalhatatlan-koddal-cimke.md) — A lead-link kitalálhatatlan kóddal: `<címke>.citoviso.com/<kód>` (az ADR-0330 ① felülírása)
