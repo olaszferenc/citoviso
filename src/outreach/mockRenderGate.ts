@@ -36,7 +36,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { sql } from "kysely";
-import { chromium, type Browser, type BrowserContext } from "playwright-core";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import sharp from "sharp";
 import { config } from "../config.js";
 import { DEPTH_TEMPLATES } from "../generator/depthArm.js";
@@ -87,7 +87,10 @@ import { cleanEmailAddress, validEmailSyntax } from "../scraper/contactEvidence.
 // 26 (12-03, owner „teli-demó”): a unit's details window has ≥ 4 pictures and never the empty state (unitWindowWhy).
 // 27 (12-03, owner — Beregi, Tiszaújváros): a placed library landscape of another landscape unit or beyond the distance
 //    ceiling never opens (engine/stock.stockHeroOutOfReach — engine/landscapeUnit.ts); a build-marked one neither.
-export const RENDER_GATE_VERSION = 27;
+// 28 (12-06, QA-3 — Réti dc0453d1, Orgona d8bc3e8d): every hero title line (the accent too) against the ground behind it
+//    on the phone AND the desktop, at three scroll positions (the Parallax's desktop photo is fixed: the title slides over
+//    the sky); a faint line gets the accent switch, then a stronger veil (heroLinesContrast / heroLineFix).
+export const RENDER_GATE_VERSION = 28;
 /**
  * The tallest ink-free vertical run a phone page may have (CSS px at 390). Above it a whole band rendered empty
  * (a background that never painted, a section whose content is missing — the §B no-JS empty-band case). The
@@ -112,27 +115,6 @@ export const HERO_SCREEN_DIM = 70;
 
 /** The hero title is large text: WCAG's 3:1 for large text, against the picture behind it (⑮). */
 export const HERO_TITLE_MIN_CONTRAST = 3;
-
-/**
- * The hero title's colour against the picture behind its letters: the clip's grey pixels that are NOT the text colour
- * (|Δluma| > 40) are the picture; their median is the ground. Grey luma → WCAG luminance (sRGB curve).
- */
-export function heroTitleContrast(rgb: readonly [number, number, number], grey: Uint8Array | Buffer, text: string): { ratio: number; text: string } | null {
-  const textLuma = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
-  const ground: number[] = [];
-  for (const v of grey) if (Math.abs(v - textLuma) > 40) ground.push(v);
-  if (ground.length < grey.length * 0.2) return null; // nearly all text-coloured: no measurable ground
-  ground.sort((a, b) => a - b);
-  const bg = ground[Math.floor(ground.length / 2)]!;
-  const lin = (v: number) => {
-    const c = v / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  const lt = lin(textLuma);
-  const lb = lin(bg);
-  const ratio = (Math.max(lt, lb) + 0.05) / (Math.min(lt, lb) + 0.05);
-  return { ratio: Math.round(ratio * 100) / 100, text };
-}
 
 /** A computed CSS colour as [r,g,b] 0–255: „rgb(…)/rgba(…)” or the „color(srgb r g b / a)” a color-mix() resolves to. */
 export function cssRgb(c: string): [number, number, number] | null {
@@ -160,6 +142,101 @@ export function groundContrast(rgb: readonly [number, number, number], ground: U
   const lt = lin(textLuma);
   const lb = lin(bg);
   return { ratio: Math.round(((Math.max(lt, lb) + 0.05) / (Math.min(lt, lb) + 0.05)) * 100) / 100, text, groundLuma: median };
+}
+
+/** One part of the first-screen h1 (its accent <em>, or its plain text) at its worst measured place. */
+export interface HeroLineContrast {
+  readonly text: string;
+  /** an <em> in its own accent tint (the Parallax): the tone switch can answer it; an <em> in its line's colour is plain */
+  readonly accent: boolean;
+  /** the line's own colour, the worst ratio over the measured scroll positions */
+  readonly ratio: number;
+  /** what white / the dark ink would read at their own worst position on the same grounds */
+  readonly white: number;
+  readonly dark: number;
+  /** "390×844@0" — the viewport and scroll offset of the worst position */
+  readonly where: string;
+}
+
+/**
+ * EVERY LINE OF THE HERO TITLE ON ITS PICTURE, AS THE GUEST SCROLLS (QA-3, 12-06: Réti dc0453d1 „KISÁLLATTAL IS” beige,
+ * Orgona d8bc3e8d „SZAUNÁS PIHENÉS” pale blue-grey — both on a light sky; the gate had passed both). The old ⑮ looked at
+ * the phone's first screen only, at scroll 0; the desktop page loaded no images; and the Parallax's desktop photo is
+ * background-attachment: fixed — the title slides up over the still picture while the guest scrolls, and the sky comes
+ * under the accent line. Here: the letters are made transparent and their halo off (as the 11-28 calibration measured:
+ * against the lighter quarter of the bare ground, Horizont 2.36 · Napfény 2.80 fail, six good pages 3.19–8.72), the ground under each part (the <em> accent and the plain text) is shot at scroll 0 and
+ * at two offsets while the title is still well below the top bar, and the worst ratio is the line's. White and the dark ink
+ * are measured on the same grounds, so the fix ladder can tell whether switching the colour answers it or a veil is needed.
+ */
+export async function heroLinesContrast(page: Page, tag: string): Promise<HeroLineContrast[]> {
+  const FIND = `(() => { const h = [...document.querySelectorAll("h1")].find((e) => { const r = e.getBoundingClientRect(); return r.width > 20 && r.height > 10 && r.top < innerHeight && r.bottom > 0 && getComputedStyle(e).visibility !== "hidden"; }); return h || null; })()`;
+  // the hero's accented lead line when it is not the h1 itself (Kapunyitás, Wordmark: a line under the name): its accent too
+  const LEAD = `(() => { const h = ${FIND}; const l = document.querySelector('[data-cit-copy="hero.lead"]'); if (!l || !h || l === h || h.contains(l) || l.contains(h)) return null; const r = l.getBoundingClientRect(); return r.width > 20 && r.top < innerHeight && r.bottom > 0 && getComputedStyle(l).visibility !== "hidden" ? l : null; })()`;
+  const top = (await page.evaluate(`(() => { const h = ${FIND}; return h ? h.getBoundingClientRect().top + scrollY : null; })()`)) as number | null;
+  if (top == null) return [];
+  // the title stays below a ~120 px top bar: at most that far up, in three steps (no step when the title already sits high)
+  const room = Math.max(0, top - 120);
+  const offsets = [0, ...(room > 60 ? [Math.round(room * 0.5), Math.round(room)] : [])];
+  const worst = new Map<string, HeroLineContrast>();
+  // the parts and their colours BEFORE the letters are hidden
+  const PARTS = `(() => { const h = ${FIND}; if (!h) return []; const out = []; const box = (r) => ({ x: Math.max(0, r.left), y: Math.max(0, r.top), w: Math.min(innerWidth - Math.max(0, r.left), r.right - Math.max(0, r.left)), h: Math.min(innerHeight - Math.max(0, r.top), r.bottom - Math.max(0, r.top)) });
+    const l = ${LEAD};
+    for (const e of [...h.querySelectorAll("em"), ...(l ? l.querySelectorAll("em") : [])]) out.push({ ...box(e.getBoundingClientRect()), c: getComputedStyle(e).color, text: (e.textContent || "").trim().slice(0, 40), accent: getComputedStyle(e).color !== getComputedStyle(e.parentElement).color });
+    for (const n of h.childNodes) { if (n.nodeType !== 3 || !(n.textContent || "").trim()) continue; const rg = document.createRange(); rg.selectNodeContents(n); out.push({ ...box(rg.getBoundingClientRect()), c: getComputedStyle(h).color, text: (n.textContent || "").trim().slice(0, 40), accent: false }); }
+    if (!out.length) out.push({ ...box(h.getBoundingClientRect()), c: getComputedStyle(h).color, text: (h.textContent || "").trim().slice(0, 40), accent: false });
+    return out.filter((b) => b.w >= 20 && b.h >= 10); })()`;
+  const HIDE = `(() => { const h = ${FIND}; if (!h) return; const l = ${LEAD}; for (const e of [h, ...h.querySelectorAll("*"), ...(l ? [l, ...l.querySelectorAll("*")] : [])]) { e.dataset.citColor = e.style.color; e.dataset.citFill = e.style.webkitTextFillColor || ""; e.dataset.citShadow = e.style.textShadow || ""; e.style.setProperty("color", "transparent", "important"); e.style.setProperty("-webkit-text-fill-color", "transparent", "important"); e.style.setProperty("text-shadow", "none", "important"); } })()`;
+  const SHOW = `(() => { const h = ${FIND}; if (!h) return; const l = ${LEAD}; for (const e of [h, ...h.querySelectorAll("*"), ...(l ? [l, ...l.querySelectorAll("*")] : [])]) { e.style.removeProperty("color"); e.style.removeProperty("-webkit-text-fill-color"); e.style.removeProperty("text-shadow"); if (e.dataset.citShadow) e.style.textShadow = e.dataset.citShadow; if (e.dataset.citColor) e.style.color = e.dataset.citColor; if (e.dataset.citFill) e.style.webkitTextFillColor = e.dataset.citFill; delete e.dataset.citColor; delete e.dataset.citFill; delete e.dataset.citShadow; } })()`;
+  try {
+    for (const y of offsets) {
+      await page.evaluate(`window.scrollTo(0, ${y})`);
+      await page.waitForTimeout(y ? 250 : 0);
+      const parts = (await page.evaluate(PARTS)) as { x: number; y: number; w: number; h: number; c: string; text: string; accent: boolean }[];
+      if (!parts.length) continue;
+      await page.evaluate(HIDE);
+      for (const p of parts) {
+        const rgb = cssRgb(p.c);
+        if (!rgb) continue;
+        const clip = await page.screenshot({ clip: { x: Math.floor(p.x), y: Math.floor(p.y), width: Math.max(1, Math.floor(p.w)), height: Math.max(1, Math.floor(p.h)) } });
+        const ground = await sharp(clip).greyscale().raw().toBuffer();
+        const v = groundContrast(rgb, ground, p.text);
+        if (!v) continue;
+        const white = groundContrast([255, 255, 255], ground, p.text)?.ratio ?? 0;
+        const dark = groundContrast([22, 24, 26], ground, p.text)?.ratio ?? 0;
+        const key = `${p.accent ? "em" : "h1"}|${p.text}`;
+        const prev = worst.get(key);
+        if (!prev) worst.set(key, { text: p.text, accent: p.accent, ratio: v.ratio, white, dark, where: `${tag}@${y}` });
+        else worst.set(key, { ...prev, ...(v.ratio < prev.ratio ? { ratio: v.ratio, where: `${tag}@${y}` } : {}), white: Math.min(prev.white, white), dark: Math.min(prev.dark, dark) });
+      }
+      await page.evaluate(SHOW);
+    }
+  } finally {
+    await page.evaluate("window.scrollTo(0, 0)").catch(() => undefined);
+  }
+  return [...worst.values()];
+}
+
+/** The phone's and the desktop's measure of one title: per line its worst place, and the worst white / dark of both. */
+export function mergeHeroLines(a: readonly HeroLineContrast[], b: readonly HeroLineContrast[]): HeroLineContrast[] {
+  const out = new Map<string, HeroLineContrast>();
+  for (const l of [...a, ...b]) {
+    const key = `${l.accent ? "em" : "h1"}|${l.text}`;
+    const prev = out.get(key);
+    out.set(key, !prev ? l : { ...(l.ratio < prev.ratio ? l : prev), white: Math.min(prev.white, l.white), dark: Math.min(prev.dark, l.dark) });
+  }
+  return [...out.values()];
+}
+
+/**
+ * THE MACHINE'S OWN NEXT STEP for a faint title line (CLAUDE.md §2c — never a per-page fix): an accent line takes white or
+ * the dark ink if one of them reads at every measured place (siteData.heroAccentTone, as since 11-28); otherwise a stronger
+ * veil under the copy (siteData.heroVeil — each template's own direction: the Parallax / Wordmark darken under their white
+ * copy, the Kapunyitás raises its page-ground scrim under its ink). Still faint after both: the chain's next picture
+ * (chainSupply's photos step — another photo is another crop under the title).
+ */
+export function heroLineFix(l: HeroLineContrast): "hero-accent-dark" | "hero-accent-light" | "hero-veil" {
+  if (l.accent && Math.max(l.white, l.dark) >= HERO_TITLE_MIN_CONTRAST) return l.white >= l.dark ? "hero-accent-light" : "hero-accent-dark";
+  return "hero-veil";
 }
 
 /** Mean luma and Laplacian variance of the band 25–70 % down a greyscale clip (w × h, 1 byte a pixel). */
@@ -496,7 +573,7 @@ export interface RenderFinding {
   /** The picture the finding is about (photo findings): the retry step (gateRetry.ts) leaves it out of the next allotment. */
   readonly url?: string;
   /** A render switch that answers the finding without another picture or template (chainSupply.retryFailedPlan). */
-  readonly fix?: "hero-accent-dark" | "hero-accent-light" | "page-text";
+  readonly fix?: "hero-accent-dark" | "hero-accent-light" | "hero-veil" | "page-text";
 }
 
 export interface RenderGateResult {
@@ -688,8 +765,11 @@ const MEASURE_JS = `(() => {
     const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
     // What is painted UNDER the text's centre, top to bottom (siblings and positioned layers too, not only the
     // ancestors): a picture (img / video / svg image / a background image) first → not measured; else the first
-    // opaque colour is the ground.
-    const groundOf = (el) => {
+    // opaque colour is the ground. A GRADIENT is a picture too (12-06, QA-3): its colour is not one value, and skipping
+    // it measured a white title on the dark hero gradient of a photo-less page against the page's white (Furó, Fülöp
+    // „1.13:1”; 777 stored fails). The hero title's lines over any picture or gradient are measured by their pixels
+    // (heroLinesContrast). A fixed / sticky bar keeps its colour measurement (its gradient is a tint of its colour).
+    const groundOf = (el, onBar) => {
       const r = el.getBoundingClientRect();
       const x = Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2));
       const y = Math.min(innerHeight - 1, Math.max(0, r.top + Math.min(r.height / 2, 20)));
@@ -701,7 +781,7 @@ const MEASURE_JS = `(() => {
       const composite = (base) => { let c = base; for (let k = layers.length - 1; k >= 0; k--) { const L = layers[k]; c = [0, 1, 2].map((q) => L[q] * L[3] + c[q] * (1 - L[3])); } return c; };
       for (const e of i >= 0 ? stack.slice(i) : stack) {
         const cs = getComputedStyle(e);
-        const pic = /^(IMG|VIDEO|PICTURE|CANVAS|IFRAME)$/.test(e.tagName) || e.tagName.toLowerCase() === "image" || (cs.backgroundImage && cs.backgroundImage !== "none" && !/^linear-gradient|^radial-gradient/.test(cs.backgroundImage))
+        const pic = /^(IMG|VIDEO|PICTURE|CANVAS|IFRAME)$/.test(e.tagName) || e.tagName.toLowerCase() === "image" || (cs.backgroundImage && cs.backgroundImage !== "none" && (!onBar || !/^linear-gradient|^radial-gradient/.test(cs.backgroundImage)))
           || ["::before", "::after"].some((pe) => { const ps = getComputedStyle(e, pe); return ps.content && ps.content !== "none" && ps.backgroundImage && /url\\(/.test(ps.backgroundImage); });
         if (pic) {
           // over a picture: measured only when the layers above it already hide it (≥ 75 %), as their colour
@@ -730,7 +810,7 @@ const MEASURE_JS = `(() => {
       const key = el.matches("h1,h2,.cit-btn,a.cit-btn,button") || el.closest("h1,h2,.cit-btn,button");
       if (!bar && !key) continue;
       const fg = rgb(getComputedStyle(el).color);
-      const bgc = groundOf(el);
+      const bgc = groundOf(el, !!bar);
       if (!fg || !bgc) continue;
       // a semi-transparent text colour is painted over its ground
       const a = fg[3];
@@ -849,8 +929,7 @@ export async function auditMockFile(
   let opening: PageMeasure = { slots: [], broken: [], scrollWidth: 0, innerWidth: 0, wideText: [], brokenWords: [] };
   let heroLightShare = 0;
   let heroScreen: { midMean: number; midLap: number } | null = null;
-  let heroTitle: { ratio: number; text: string } | null = null;
-  let heroAccent: { ratio: number; text: string; groundLuma: number; tone: "light" | "dark" } | null = null;
+  let heroLines: HeroLineContrast[] = [];
   let mapBlank = false;
   try {
     // The PAGE renders with the browser's own UA: Google Fonts answers a bot UA with another font
@@ -955,39 +1034,11 @@ export async function auditMockFile(
     for (let i = 0; i < g.length; i++) if (g[i]! > 200) light++;
     heroLightShare = g.length ? light / g.length : 0;
     heroScreen = heroScreenStats(g, VIEWPORT.width, g.length / VIEWPORT.width);
-    // ⑮ THE HERO TITLE ON ITS PICTURE (Natura c717f8a7: dark serif name on a dark lawn): the first screen's h1, its colour
-    // against the pixels actually behind it (the clip's pixels unlike the text colour = the picture under the letters).
-    const t = (await page.evaluate(`(() => { const h = [...document.querySelectorAll("h1")].find((e) => { const r = e.getBoundingClientRect(); return r.width > 20 && r.height > 10 && r.top < innerHeight && r.bottom > 0 && getComputedStyle(e).visibility !== "hidden"; }); if (!h) return null; const r = h.getBoundingClientRect(); const c = getComputedStyle(h).color; return { x: Math.max(0, r.left), y: Math.max(0, r.top), w: Math.min(innerWidth - Math.max(0, r.left), r.width), h: Math.min(innerHeight - Math.max(0, r.top), r.height), c, text: (h.textContent || "").trim().slice(0, 40) }; })()`)) as { x: number; y: number; w: number; h: number; c: string; text: string } | null;
-    if (t && t.w >= 20 && t.h >= 10) {
-      const rgb = cssRgb(t.c);
-      if (rgb) {
-        const clip = await page.screenshot({ clip: { x: Math.floor(t.x), y: Math.floor(t.y), width: Math.max(1, Math.floor(t.w)), height: Math.max(1, Math.floor(t.h)) } });
-        const px = await sharp(clip).greyscale().raw().toBuffer();
-        heroTitle = heroTitleContrast(rgb, px, t.text);
-      }
-    }
-    // THE TITLE'S ACCENT LINE ON ITS PICTURE (quality colleague 11-28: Horizont 1d0dd332, Káma f3b7293d, Napfény 8859b33c —
-    // the light accent tint of the h1's <em> on a light photo). Each <em> of the first-screen h1 against the pixels behind it.
-    const ems = (await page.evaluate(`(() => { const h = [...document.querySelectorAll("h1")].find((e) => { const r = e.getBoundingClientRect(); return r.width > 20 && r.height > 10 && r.top < innerHeight && r.bottom > 0; }); if (!h) return []; return [...h.querySelectorAll("em")].map((e) => { const r = e.getBoundingClientRect(); return { x: Math.max(0, r.left), y: Math.max(0, r.top), w: Math.min(innerWidth - Math.max(0, r.left), r.width), h: Math.min(innerHeight - Math.max(0, r.top), r.height), c: getComputedStyle(e).color, text: (e.textContent || "").trim().slice(0, 40) }; }).filter((b) => b.w >= 20 && b.h >= 10); })()`)) as { x: number; y: number; w: number; h: number; c: string; text: string }[];
-    // The ground is shot with the letters made transparent for a moment (a light line on a light photo leaves too few
-    // „unlike the text” pixels to tell the ground from the letters). The text-shadow stays: its dark halo is part of what
-    // the reader sees … — measured 11-28: with the halo all three flagged pages passed; without it, against the LIGHTER
-    // part of the ground (75th percentile for a light line), Horizont 2.36 · Napfény 2.80 fail, six good pages 3.19–8.72.
-    if (ems.length) {
-      await page.evaluate(`(() => { const h = [...document.querySelectorAll("h1")][0]; if (!h) return; for (const e of h.querySelectorAll("em")) { e.dataset.citColor = e.style.color; e.dataset.citShadow = e.style.textShadow; e.style.color = "transparent"; e.style.textShadow = "none"; } })()`);
-      for (const e of ems) {
-        const rgb = cssRgb(e.c);
-        if (!rgb) continue;
-        const clip = await page.screenshot({ clip: { x: Math.floor(e.x), y: Math.floor(e.y), width: Math.max(1, Math.floor(e.w)), height: Math.max(1, Math.floor(e.h)) } });
-        const ground = await sharp(clip).greyscale().raw().toBuffer();
-        const v = groundContrast(rgb, ground, e.text);
-        // the fallback the retry will render: whichever of white / the dark ink reads better on THIS ground
-        const white = groundContrast([255, 255, 255], ground, e.text)?.ratio ?? 0;
-        const dark = groundContrast([22, 24, 26], ground, e.text)?.ratio ?? 0;
-        if (v && (!heroAccent || v.ratio < heroAccent.ratio)) heroAccent = { ...v, tone: white >= dark ? "light" : "dark" };
-      }
-      await page.evaluate(`(() => { const h = [...document.querySelectorAll("h1")][0]; if (!h) return; for (const e of h.querySelectorAll("em")) { e.style.color = e.dataset.citColor || ""; e.style.textShadow = e.dataset.citShadow || ""; } })()`);
-    }
+    // ⑮ THE HERO TITLE ON ITS PICTURE (Natura c717f8a7: dark serif name on a dark lawn; quality colleague 11-28: Horizont
+    // 1d0dd332, Káma f3b7293d, Napfény 8859b33c — the light accent tint on a light photo; QA-3 12-06: Réti dc0453d1, Orgona
+    // d8bc3e8d — the accent on the sky once the title slid up the still desktop photo). Every part of the first-screen h1,
+    // its colour against the ground actually behind it, at three scroll positions — here on the phone, below on the desktop.
+    heroLines = await heroLinesContrast(page, `${VIEWPORT.width}×${VIEWPORT.height}`);
     // Walk the page so lazy images load, then measure from the top.
     const height = (await page.evaluate("document.documentElement.scrollHeight")) as number;
     for (let y = 0; y < height; y += VIEWPORT.height / 2) {
@@ -1019,17 +1070,26 @@ export async function auditMockFile(
     };
     // THE LETTER'S PICTURE is the desktop first screen (heroShot.ts: 1216×760, our bot UA, finished
     // hero). Measured only on the phone, „BALATONBOGLÁRO / N” went into Villa Aquamarine's letter
-    // image (quality colleague, 2026-11-25). Same switches and UA as the shot; images are not needed
-    // to measure a heading, so they are not fetched.
+    // image (quality colleague, 2026-11-25). Same switches and UA as the shot. The pictures come from what the
+    // phone page already fetched (no second download): the title is measured on its desktop ground too (⑮, QA-3 12-06 —
+    // the Parallax's desktop photo is fixed, the guest scrolls the title over the sky); an image the phone never
+    // loaded is not fetched.
     const desk = await newPage({ viewport: DESKTOP_VIEWPORT, deviceScaleFactor: 1, userAgent: PORTAL_USER_AGENT });
     await desk.addInitScript(
       "(function(){function set(){document.documentElement.setAttribute('data-cit-no-intro','');document.documentElement.setAttribute('data-cit-no-motion','');}if(document.documentElement){set();return;}new MutationObserver(function(_m,o){if(document.documentElement){set();o.disconnect();}}).observe(document,{childList:true});})();",
     );
-    await desk.route("**/*", (route) => (route.request().resourceType() === "image" || /^https:\/\/(?:maps\.google\.com|www\.google\.com\/maps)\//.test(route.request().url()) ? route.abort() : route.continue()));
+    await desk.route("**/*", (route) => {
+      const u = route.request().url();
+      if (/^https:\/\/(?:maps\.google\.com|www\.google\.com\/maps)\//.test(u)) return route.abort();
+      if (route.request().resourceType() !== "image") return route.continue();
+      const body = bodies.get(u);
+      return body ? route.fulfill({ status: 200, body }) : route.abort();
+    });
     phase("deskSetup");
     await desk.goto(`file://${mockAbs}`, { waitUntil: "networkidle", timeout: 60000 });
     await desk.waitForTimeout(1200);
     measure = { ...measure, desktopBrokenWords: ((await desk.evaluate(MEASURE_JS)) as PageMeasure).brokenWords.slice(0, 5) };
+    heroLines = mergeHeroLines(heroLines, await heroLinesContrast(desk, `${DESKTOP_VIEWPORT.width}×${DESKTOP_VIEWPORT.height}`));
   } finally {
     if (shared) for (const c of contexts) await c.close().catch(() => undefined);
     else await browser.close().catch(() => undefined);
@@ -1091,12 +1151,9 @@ export async function auditMockFile(
   // room-hero rule's case (isRoomHero) since this round.
   const heroDim = heroScreen != null && heroScreen.midMean < HERO_SCREEN_DARK;
   if (mapBlank) findings.push({ code: "thin", detail: "a megközelítés-blokkban nem látszik térkép (üres doboz a tűvel)" });
-  if (heroAccent && heroAccent.ratio < HERO_TITLE_MIN_CONTRAST) {
-    // fix: the retry renders the accent in white or the dark ink — whichever measured better on this ground (heroAccentTone)
-    findings.push({ code: "contrast", detail: `a nyitókép címének kiemelt sora halvány a képen: „${heroAccent.text}” ${heroAccent.ratio}:1 (legalább ${HERO_TITLE_MIN_CONTRAST}:1)`, fix: heroAccent.tone === "dark" ? "hero-accent-dark" : "hero-accent-light" });
-  }
-  if (heroTitle && heroTitle.ratio < HERO_TITLE_MIN_CONTRAST) {
-    findings.push({ code: "contrast", detail: `a nyitókép címe halvány a képen: „${heroTitle.text}” ${heroTitle.ratio}:1 (legalább ${HERO_TITLE_MIN_CONTRAST}:1)` });
+  for (const l of heroLines) {
+    if (l.ratio >= HERO_TITLE_MIN_CONTRAST) continue;
+    findings.push({ code: "contrast", detail: `a nyitókép ${l.accent ? "címének kiemelt sora" : "címe"} halvány a képen: „${l.text}” ${l.ratio}:1 (${l.where}; legalább ${HERO_TITLE_MIN_CONTRAST}:1)`, fix: heroLineFix(l) });
   }
   if (heroLightShare >= HERO_MAX_LIGHT_SHARE) {
     findings.push({ code: "thin", detail: `a nyitóképernyő szinte üres (${Math.round(heroLightShare * 100)}% világos, kép nélkül)` });

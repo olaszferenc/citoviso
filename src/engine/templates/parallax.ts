@@ -106,6 +106,11 @@ const PARALLAX_CSS = `
      (with a light halo), white on a dark one */
   .t-hero h1.t-em-dark em{color:#16181a;text-shadow:0 1px 14px rgba(255,255,255,.7),0 0 2px rgba(255,255,255,.6)}
   .t-hero h1.t-em-light em{color:#fff}
+  /* the render gate measured a title line faint even so (siteData.heroVeil): a DESKTOP veil. There the hero is fixed and a
+     scrolled title slides up into the photo's top quarter, so it is at least 60 % over the whole way the copy travels
+     (Lugas, 12-06). A phone scrolls the photo with the copy — the cause is not there, and a veil made its opening screen
+     too dark for the dull-opening rule (Lugas, Magdi); a phone line no tone carries goes to the chain's next picture. */
+  @media(min-width:901px){.t-par--hero.t-par--veil::after{background:linear-gradient(180deg,rgba(10,12,14,.62) 0%,rgba(10,12,14,.6) 26%,rgba(10,12,14,.74) 50%,rgba(10,12,14,.92) 100%)}}
   .t-herosub{max-width:540px;font-size:18px;margin-bottom:34px;opacity:.92}
   .t-heroctas{display:inline-flex;gap:14px;flex-wrap:wrap}
 
@@ -426,7 +431,7 @@ function renderParallax(recipe: Recipe, data: SiteData, phase: RenderPhase): str
   // a centred phone crop cut the chosen wow photo to a shed wall).
   const heroFx = heroFocusVars(data.photos.find((p) => p.url === heroPhoto));
   const heroPanelOpen = heroPhoto
-    ? `<header class="t-par t-par--hero" id="top"${depthHeroAttr(data, heroPhoto)} style="background-image:url('${esc(heroPhoto)}')${heroFx}">`
+    ? `<header class="t-par t-par--hero${data.heroVeil ? " t-par--veil" : ""}" id="top"${depthHeroAttr(data, heroPhoto)} style="background-image:url('${esc(heroPhoto)}')${heroFx}">`
     : `<header class="t-par t-par--hero t-par--flat" id="top">`;
   const hero = `${heroPanelOpen}
     ${mast}

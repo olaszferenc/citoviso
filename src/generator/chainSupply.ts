@@ -478,9 +478,11 @@ export function retryPlanFor(
     readonly heroFailed?: boolean;
     /** The accent switch was already rendered on this plan (siteData.heroAccentTone). */
     readonly accentTried?: boolean;
+    /** The stronger title veil was already rendered on this plan (siteData.heroVeil, QA-3 12-06). */
+    readonly veilTried?: boolean;
   },
 ):
-  | { readonly step: "photos"; readonly exclude: readonly string[]; readonly accent?: "hero-accent-dark" | "hero-accent-light" }
+  | { readonly step: "photos"; readonly exclude: readonly string[]; readonly accent?: "hero-accent-dark" | "hero-accent-light"; readonly veil?: true }
   | { readonly step: "template" }
   | { readonly step: "town" }
   | { readonly step: "hold"; readonly reason: string } {
@@ -492,12 +494,16 @@ export function retryPlanFor(
   const town = tries.townLeft && tries.heroFailed ? ({ step: "town" } as const) : null;
   if (tries.lead >= GATE_RETRY_LEAD_MAX) return town ?? { step: "hold", reason };
   const accentFix = tries.accentTried ? undefined : gate.findings.map((f) => f.fix).find((x): x is "hero-accent-dark" | "hero-accent-light" => x === "hero-accent-dark" || x === "hero-accent-light");
-  // a finding the re-allotment answers: a picture finding, or the faint accent the switch answers (not yet switched)
-  const photoOnly = gate.findings.every((f) => PHOTO_CODES.has(f.code) || (f.fix && accentFix));
+  // the title veil (heroLineFix): a faint line white / the dark ink does not answer, or a faint plain title line — once
+  const veilFix = !tries.veilTried && gate.findings.some((f) => f.fix === "hero-veil");
+  const titleFix = (f: { fix?: string }): boolean => (f.fix === "hero-veil" ? veilFix : Boolean(f.fix && f.fix !== "page-text" && accentFix));
+  // a finding the re-allotment answers: a picture finding, or the faint title line a switch answers (not yet switched)
+  const photoOnly = gate.findings.every((f) => PHOTO_CODES.has(f.code) || titleFix(f));
   const exclude = [...new Set(gate.findings.map((f) => f.url).filter((u): u is string => typeof u === "string" && /^https?:/i.test(u)))];
-  // the accent switch alone is one render that cannot repeat (accentTried): it does not wait on the photo tries
-  if (photoOnly && !exclude.length && accentFix) return { step: "photos", exclude, accent: accentFix };
-  if (photoOnly && (exclude.length || accentFix) && tries.planPhoto < GATE_RETRY_PHOTO_MAX) return { step: "photos", exclude, ...(accentFix ? { accent: accentFix } : {}) };
+  const fixes = { ...(accentFix ? { accent: accentFix } : {}), ...(veilFix ? { veil: true as const } : {}) };
+  // a title switch alone is one render that cannot repeat (accentTried / veilTried): it does not wait on the photo tries
+  if (photoOnly && !exclude.length && (accentFix || veilFix)) return { step: "photos", exclude, ...fixes };
+  if (photoOnly && (exclude.length || accentFix || veilFix) && tries.planPhoto < GATE_RETRY_PHOTO_MAX) return { step: "photos", exclude, ...fixes };
   // ⑰ the Parallax keeps its template: photos only, then the town hero, then the lead is held (never a pair without it)
   if (tries.templateLeft && !tries.parallax) return { step: "template" };
   return town ?? { step: "hold", reason };
@@ -577,7 +583,7 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
   // ⑰ only the second plan changes template, between the Kapunyitás and the Névből növő
   const freeTemplate = isParallax ? null : ([...SECOND_PLAN_TEMPLATES].find((t) => !used.has(t) && !triedTemplates.has(t)) ?? null);
   type Pic = { url: string };
-  const sdNow = (plan.inputs as { siteData?: { photos?: Pic[]; townPhoto?: Pic & { fallback?: string }; heroAccentTone?: string } } | null)?.siteData;
+  const sdNow = (plan.inputs as { siteData?: { photos?: Pic[]; townPhoto?: Pic & { fallback?: string }; heroAccentTone?: string; heroVeil?: boolean } } | null)?.siteData;
   const nowPhotos = sdNow?.photos ?? [];
   // the page's opening picture: the town's when it carries one, else the first own photo (the generator's hero pick)
   const heroKey = sdNow?.townPhoto ? sizelessPhotoKey(sdNow.townPhoto.url) : nowPhotos[0] ? sizelessPhotoKey(nowPhotos[0].url) : null;
@@ -628,6 +634,7 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
     townLeft: town != null,
     heroFailed,
     accentTried: Boolean(sdNow?.heroAccentTone),
+    veilTried: sdNow?.heroVeil === true,
   });
   const codes = [...new Set(gate.findings.map((f) => f.code))];
   // ADR-0546 ⑤ (12-02): a „repeat” finding on a plan rendered before the generator's repeat-aware heading pass is
@@ -695,13 +702,14 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
     // the faint hero accent is switched in the same render (11-29: it always came with a hero subject finding, and the
     // switch ran only when every finding was fixable — 5 HR rows were never tried)
     if (plan5.accent && sd) (sd as Record<string, unknown>).heroAccentTone = plan5.accent === "hero-accent-dark" ? "dark" : "light";
+    if (plan5.veil && sd) (sd as Record<string, unknown>).heroVeil = true;
     // fewer than the minimum own photos left on a town-picture page: that is the lead's usable count from now on
     if (sd && nowPhotos.length >= DEFAULT_MIN_OWN_PHOTOS && (sd.photos ?? []).length < DEFAULT_MIN_OWN_PHOTOS) await recordUsablePhotos(plan.lead_id, (sd.photos ?? []).length);
     const excluded = [...new Set([...(own?.excluded ?? []), ...plan5.exclude])];
     inputs.gateRetry = { n: (own?.step === "photos" ? own.n : 0) + 1, step: "photos", at: new Date().toISOString(), codes, excluded } satisfies GateRetry;
     await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup") });
     await db.updateTable("outreach_dispatch").set({ status: "held", note: QA_WAIT_NOTE }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
-    const what = [plan5.exclude.length ? `képek újraosztva (${plan5.exclude.length} kép ki)` : "", plan5.accent ? `kiemelt sor ${plan5.accent === "hero-accent-dark" ? "sötétre" : "fehérre"} váltva` : ""];
+    const what = [plan5.exclude.length ? `képek újraosztva (${plan5.exclude.length} kép ki)` : "", plan5.accent ? `kiemelt sor ${plan5.accent === "hero-accent-dark" ? "sötétre" : "fehérre"} váltva` : "", plan5.veil ? "erősebb fedőréteg a cím alatt" : ""];
     return what.filter(Boolean).join(" · ");
   }
   if (step.step === "town" && town) {

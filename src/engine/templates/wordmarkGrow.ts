@@ -126,6 +126,10 @@ section{padding:clamp(70px,10vh,124px) 0}
 .w-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,
   color-mix(in srgb,#000 30%,transparent) 0,transparent 26%,transparent 44%,
   color-mix(in srgb,#000 78%,transparent))}
+/* the render gate measured a hero line faint on this photo (siteData.heroVeil): the lower veil darker and higher */
+.w-hero.w-hero--veil::after{background:linear-gradient(180deg,
+  color-mix(in srgb,#000 40%,transparent) 0,color-mix(in srgb,#000 22%,transparent) 26%,color-mix(in srgb,#000 55%,transparent) 50%,
+  color-mix(in srgb,#000 88%,transparent))}
 /* copy sits BOTTOM-LEFT, not centred — this is the reference's stance */
 .w-hero-copy{position:absolute;left:0;right:0;bottom:8%;z-index:3;text-align:left;
   width:min(1140px,88vw);margin-inline:auto;
@@ -315,7 +319,7 @@ function renderWordmark(recipe: Recipe, data: SiteData, phase: RenderPhase): str
     </div>
   </header>`
     : `${nav}
-  <header class="w-hero">
+  <header class="w-hero${data.heroVeil ? " w-hero--veil" : ""}">
     ${hero ? `<img ${parallax(0.7)} data-cit-hero-img${depthHeroAttr(data, hero.url)}${heroFocusVars(hero) ? ` style="${heroFocusVars(hero).slice(1)}"` : ""} src="${esc(hero.url)}" alt="${esc(hero.alt)}">` : photoFill(data.name)}
     <div class="w-hero-copy cit-words" data-cit-hero-copy ${mo("in", 100)}>
       ${place ? `<div class="w-kick">${esc(place)}</div>` : ""}

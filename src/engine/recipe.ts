@@ -492,6 +492,11 @@ export interface SiteData {
    */
   /** The render gate found the hero title's accent line too faint on this photo: dark on a light ground, white on a dark one. */
   readonly heroAccentTone?: "dark" | "light";
+  /**
+   * The render gate found a hero title line faint on this photo even in white / the dark ink (QA-3 12-06 — the sky under the
+   * title): the template lays a darker veil under the title (mockRenderGate.heroLineFix → chainSupply / sentPlanRefresh).
+   */
+  readonly heroVeil?: boolean;
   readonly townPhoto?: TownPhoto;
   /**
    * No own photo passes the opening bar (photoKind.ownHeroBarWhy — owner 11-30, Galagonya: „van saját kép de fos a

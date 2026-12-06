@@ -35,6 +35,12 @@ check(/opts\.heroFallback === "base"/.test(refresh) && /ownHeroBelowBar: true/.t
 check(/!opts\.sentPlan && \(await ownerKeepsLive/.test(refresh) && /const approved = !opts\.sentPlan/.test(refresh), "③ kiküldött tervnél a régi jóváhagyás nem tartja meg a régi nyitóképet");
 check(/heroFallback: "base"/.test(code) && /OWNER_ALLOWED_TEMPLATES\.has\(template\)/.test(code), "③ a létra hívja a hős-tartalékot és a kivezetett sablon újraépítését");
 check(/if \(!existsSync\(b\.inputs\)\)/.test(code), "③ a mentés csak az első érintéskor készül (a régi változat nem íródik felül)");
+// ④ the refreshed plan's new words get a verdict by themselves (coordinator 12-06, Gilice): the rebuild carries the old
+//    review only on byte-equal words, the waiting pairs are listed for the chain's reviewer, the record writes the review only
+const review = readFileSync(new URL("./sent-plan-review.mts", import.meta.url), "utf8");
+check(/reviewStateOf\(old\) === "pass" && oldHash && oldHash === copyHashOf\(fresh\.inputs\)/.test(code), "④ az újraépítés a régi Vera-PASS-t csak bájtra azonos szövegre viszi át");
+check(/export async function sentPlansAwaitingReview/.test(code) && /reviewStateOf\(p\.inputs\) === "pending"/.test(code), "④ a frissített, ítéletre váró terv-párok listája");
+check(/--list/.test(review) && /recordSentPlanReview/.test(review) && !/outreach_dispatch|enqueueDispatch|sendOutreach|refreshMock/.test(review), "④ az átnéző rögzítője csak ítéletet ír (nincs sor, levél, újrarenderelés)");
 
 if (failed) {
   console.error(`❌ ${failed} ellenőrzés bukott`);

@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-hos-cim-kontraszt-minden-sor-mobil-asztali-gorgetve.md) — A hős-cím minden sora a mögötte álló képrészhez mérve, mobilon és asztalin, görgetve is; bukáskor a gép lép
 - [ADR-0586](decisions/0586-idegen-uzlet-felirata-nem-nyithat-oldalt-sem.md) — Idegen üzlet felirata nem nyithat oldalt, sem saját képen, sem tárképen (2026-12-07)
 - [ADR-0585](decisions/0585-a-ma-minden-nyitokep-szabalyon-atmeno-sajat-kep.md) — A ma minden nyitókép-szabályon átmenő saját kép a település- / tárkép előtt, a tárolt terveken is (2026-12-07)
 - [ADR-0584](decisions/0584-csak-egyben-kiado-csak-egyetlen-kiado-egysegen.md) — „Csak egyben kiadó” csak egyetlen kiadó egységen; nem-egység kártyán nincs Foglalás (2026-12-06)

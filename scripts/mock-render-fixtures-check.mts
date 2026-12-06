@@ -109,16 +109,24 @@ try {
     const file = path.join(dir, `${f.tpl}-${f.id}.html`);
     await writeFile(file, html);
     let r = await auditMockFile(file, { gallery: [] }, { fixedNow: FIXED_NOW });
-    // A FIXABLE finding (the hero title's accent line too faint on this photo) is answered by the chain itself: the retry
-    // re-renders with the measured tone (chainSupply.retryFailedPlan → siteData.heroAccentTone). The check does the same,
-    // once — what a lead gets after the chain, not before it.
-    const fixable = r.findings.length > 0 && r.findings.every((x) => x.fix);
-    if (fixable) {
-      const tone = r.findings.find((x) => x.fix)!.fix === "hero-accent-dark" ? "dark" : "light";
-      const { html: fixedHtml } = await renderMockMeasured(f.recipe, { ...siteData, heroAccentTone: tone } as SiteData, { phase: "mock" });
+    // A FIXABLE finding (a hero title line too faint on this photo) is answered by the chain itself: the retry re-renders
+    // with the measured accent tone (chainSupply.retryFailedPlan → siteData.heroAccentTone) and, for a line no tone can
+    // carry, the stronger veil (siteData.heroVeil — once). The check walks the same ladder — what a lead gets after the
+    // chain, not before it.
+    let fixedSd: SiteData = siteData;
+    for (let round = 0; round < 2; round++) {
+      const fixable = r.findings.length > 0 && r.findings.every((x) => x.fix);
+      if (!fixable) break;
+      const accent = r.findings.find((x) => x.fix === "hero-accent-dark" || x.fix === "hero-accent-light")?.fix;
+      const veil = r.findings.some((x) => x.fix === "hero-veil") && !(fixedSd as { heroVeil?: boolean }).heroVeil;
+      const tone = accent === "hero-accent-dark" ? "dark" : accent === "hero-accent-light" ? "light" : null;
+      if (!veil && (!tone || (fixedSd as { heroAccentTone?: string }).heroAccentTone === tone)) break;
+      fixedSd = { ...fixedSd, ...(tone ? { heroAccentTone: tone } : {}), ...(veil ? { heroVeil: true } : {}) } as SiteData;
+      const { html: fixedHtml } = await renderMockMeasured(f.recipe, fixedSd, { phase: "mock" });
       await writeFile(file, fixedHtml);
       r = await auditMockFile(file, { gallery: [] }, { fixedNow: FIXED_NOW });
-      heroNote += `  (kiemelt sor ${tone === "dark" ? "sötétre" : "fehérre"} váltva — a lánc újrapróbája)`;
+      if (tone) heroNote += `  (kiemelt sor ${tone === "dark" ? "sötétre" : "fehérre"} váltva — a lánc újrapróbája)`;
+      if (veil) heroNote += "  (erősebb fedőréteg a cím alatt — a lánc újrapróbája)";
     }
     const blocking = r.findings.filter((x) => x.code !== "broken");
     const broken = r.findings.length - blocking.length;

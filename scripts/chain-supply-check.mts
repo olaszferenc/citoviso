@@ -15,7 +15,7 @@ import { renderSkinVars, SKINS } from "../src/engine/skins.js";
 import { headingKey, withUniqueSectionHeadings } from "../src/engine/render.js";
 import { bandCaption } from "../src/engine/templates/parallax.js";
 import { isRoomHero, withBestHeroFirst } from "../src/media/photoKind.js";
-import { cssRgb, groundContrast, heroScreenStats, HERO_SCREEN_DARK, HERO_SCREEN_DIM } from "../src/outreach/mockRenderGate.js";
+import { cssRgb, groundContrast, heroLineFix, mergeHeroLines, heroScreenStats, HERO_SCREEN_DARK, HERO_SCREEN_DIM } from "../src/outreach/mockRenderGate.js";
 import { contrastRatio, parseHex, TEXT_MIN_CONTRAST } from "../src/engine/palette.js";
 import { contactMailtoWhy, roomNamesWhy } from "../src/outreach/mockRenderGate.js";
 import { localRoomName, roomNameFault } from "../src/engine/roomNames.js";
@@ -273,7 +273,21 @@ function LIBRARY_RE_OK(cs: string): boolean {
   const g = read("../src/outreach/mockRenderGate.ts");
   const grey = (v: number) => Buffer.alloc(400, v);
   check("a kiemelt sor a mögötte lévő képhez mérve (betűk átlátszók, árnyék nélkül, a háttér világosabb negyede): világos kiemelés világos háttéren bukik, sötéten átmegy", (groundContrast([185, 193, 137], grey(150), "x")?.ratio ?? 9) < 3 && (groundContrast([185, 193, 137], grey(40), "x")?.ratio ?? 0) >= 3);
-  check("a kapu a fehér és a sötét tartalék közül a jobban olvashatót írja elő, az újrapróba azzal renderel (kép- és sablonváltás nélkül)", /tone: white >= dark \? "light" : "dark"/.test(g) && /fix: heroAccent\.tone === "dark" \? "hero-accent-dark" : "hero-accent-light"/.test(g) && /\.heroAccentTone = plan5\.accent === "hero-accent-dark"/.test(read("../src/generator/chainSupply.ts")) && /\.t-hero h1\.t-em-light em\{color:#fff\}/.test(read("../src/engine/templates/parallax.ts")));
+  check("a kapu a fehér és a sötét tartalék közül a jobban olvashatót írja elő, az újrapróba azzal renderel (kép- és sablonváltás nélkül)",
+    heroLineFix({ text: "x", accent: true, ratio: 1.4, white: 3.7, dark: 1.1, where: "" }) === "hero-accent-light" && heroLineFix({ text: "x", accent: true, ratio: 1.4, white: 1.2, dark: 5, where: "" }) === "hero-accent-dark" && /\.heroAccentTone = plan5\.accent === "hero-accent-dark"/.test(read("../src/generator/chainSupply.ts")) && /\.t-hero h1\.t-em-light em\{color:#fff\}/.test(read("../src/engine/templates/parallax.ts")));
+  // QA-3 12-06 (Réti dc0453d1, Orgona d8bc3e8d): the title on the desktop too, as the guest scrolls; a veil when no colour reads
+  check("ha sem a fehér, sem a sötét nem olvasható, vagy a cím sima sora halvány → erősebb fedőréteg (heroVeil), mindhárom engedett sablonban",
+    heroLineFix({ text: "x", accent: true, ratio: 1.4, white: 2.1, dark: 1.3, where: "" }) === "hero-veil" && heroLineFix({ text: "x", accent: false, ratio: 2, white: 2, dark: 1, where: "" }) === "hero-veil" &&
+    /t-par--veil/.test(read("../src/engine/templates/parallax.ts")) && /ko-hero--veil/.test(read("../src/engine/templates/gateOpening.ts")) && /w-hero--veil/.test(read("../src/engine/templates/wordmarkGrow.ts")));
+  check("a cím asztalin is mérődik, a telefon már letöltött képeivel, három görgetési helyen",
+    /mergeHeroLines\(heroLines, await heroLinesContrast\(desk,/.test(g) && /const body = bodies\.get\(u\);\s*return body \? route\.fulfill/.test(g) && /const offsets = \[0, \.\.\.\(room > 60/.test(g));
+  check("az összevonás a rosszabb helyet tartja, a fehér/sötét a két méret minimuma",
+    JSON.stringify(mergeHeroLines([{ text: "a", accent: true, ratio: 4, white: 9, dark: 1, where: "m" }], [{ text: "a", accent: true, ratio: 1.5, white: 3.5, dark: 1.2, where: "d" }])) === JSON.stringify([{ text: "a", accent: true, ratio: 1.5, white: 3.5, dark: 1, where: "d" }]));
+  {
+    const veilOnly = retryPlanFor(fail({ code: "contrast", detail: "halvány", fix: "hero-veil" }), { ...fresh, planPhoto: GATE_RETRY_PHOTO_MAX, parallax: true, accentTried: true });
+    check("a fedőréteg-lépés egyszeri, a képes próbák után is fut; utána nem ismétlődik",
+      veilOnly.step === "photos" && "veil" in veilOnly && veilOnly.veil === true && retryPlanFor(fail({ code: "contrast", detail: "halvány", fix: "hero-veil" }), { ...fresh, planPhoto: GATE_RETRY_PHOTO_MAX, parallax: true, accentTried: true, veilTried: true }).step === "hold");
+  }
   check("a color-mix()-ből számolt szín („color(srgb …)”) is olvasható a kapunak", JSON.stringify(cssRgb("color(srgb 0.5 1 0)")?.map(Math.round)) === "[128,255,0]" && JSON.stringify(cssRgb("rgb(1, 2, 3)")) === "[1,2,3]");
 }
 // wiring

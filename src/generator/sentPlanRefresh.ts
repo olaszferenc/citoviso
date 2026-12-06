@@ -39,6 +39,7 @@ import { countryOfLead } from "../country.js";
 import { townHeroRefusal } from "../media/townCurated.js";
 import { townName } from "../media/townPhotoSet.js";
 import { cachedRenderGate, PAGE_TEXT_RULE, pageRecipientOf, renderGateFor, stockOkFor, type RenderGateResult } from "../outreach/mockRenderGate.js";
+import { copyHashOf, recordReview, reviewOf, reviewStateOf } from "../outreach/mockVerdictGate.js";
 import { OWNER_ALLOWED_TEMPLATES } from "../engine/templates.js";
 import { baseHeroPool } from "../engine/stock.js";
 import { curatedFieldsOf, generatePlan } from "./chainSupply.js";
@@ -173,7 +174,7 @@ export function heroFindingOf(gate: Pick<RenderGateResult, "findings">, heroUrl:
 }
 
 type Pic = { url: string };
-type SdLike = { photos?: Photo[]; townPhoto?: Pic & Record<string, unknown>; townGallery?: Pic[]; contact?: { email?: string }; ownHeroBelowBar?: boolean };
+type SdLike = { photos?: Photo[]; townPhoto?: Pic & Record<string, unknown>; townGallery?: Pic[]; contact?: { email?: string }; ownHeroBelowBar?: boolean; heroAccentTone?: "dark" | "light"; heroVeil?: boolean };
 
 /** The page's opening picture as stored: the town's when it carries one, else the first own photo. */
 function storedHeroOf(sd: SdLike | undefined): string | null {
@@ -225,6 +226,11 @@ async function withoutFailedPictures(row: RefreshRow, gate: RenderGateResult): P
       else delete sd.townPhoto;
     }
   }
+  // THE FAINT TITLE LINE (QA-3 12-06, mockRenderGate.heroLineFix): the accent in white / the dark ink, else the stronger
+  // veil — each once, in the same render as the picture changes (as chainSupply.retryFailedPlan)
+  const tone = gate.findings.map((f) => f.fix).find((x) => x === "hero-accent-dark" || x === "hero-accent-light");
+  if (tone && !sd.heroAccentTone) (sd.heroAccentTone = tone === "hero-accent-dark" ? "dark" : "light"), (changed = true);
+  if (gate.findings.some((f) => f.fix === "hero-veil") && !sd.heroVeil) (sd.heroVeil = true), (changed = true);
   if (gate.findings.some((f) => f.code === "text") && inputs.pageTextRule !== PAGE_TEXT_RULE) {
     inputs.pageTextRule = PAGE_TEXT_RULE;
     const recipient = await pageRecipientOf(String(row.lead_id)).catch(() => null);
@@ -267,6 +273,14 @@ async function rebuildInAllowedTemplate(row: RefreshRow): Promise<string | null>
     .set({ inputs: JSON.stringify({ ...inputs, fileMtime, ...(old.sentRefresh ? { sentRefresh: old.sentRefresh } : {}), rebuiltFrom: { template: old.recipe && (old.recipe as { template?: string }).template, at: new Date().toISOString() } }) } as never)
     .where("id", "=", row.id)
     .execute();
+  // THE OLD WORDS' REVIEW (coordinator 12-06, Gilice): Vera's PASS moves to the rebuilt plan ONLY when the words hash the
+  // same (the review is bound to the words, copyHashOf — the chainSupply.carryApproval rule); otherwise the rebuilt plan is
+  // "pending" and the reviewer step (sentPlansAwaitingReview → scripts/sent-plan-review.mts) asks for a verdict by itself.
+  const oldHash = copyHashOf(old);
+  if (reviewStateOf(old) === "pass" && oldHash && oldHash === copyHashOf(fresh.inputs)) {
+    const r = reviewOf(old);
+    await recordReview(String(row.id), { verdict: "pass", by: r?.by ?? "Kiküldött terv frissítése", ref: r?.ref ?? `mock ${String(row.id).slice(0, 8)}`, note: "átvéve a régi sablonú tervről: bájtra azonos szöveg (kiküldött terv frissítése)" });
+  }
   // the temporary artifact leaves (a reference to it would keep it as rejected instead)
   await db.deleteFrom("mock_artifact").where("id", "=", made.id).execute().catch(() => db.updateTable("mock_artifact").set({ status: "rejected" }).where("id", "=", made.id).execute());
   await unlink(from).catch(() => undefined);
@@ -447,4 +461,75 @@ export async function sentLinkFresh(prospectId: string): Promise<boolean> {
   const alts = await db.selectFrom("prospect_variant").select("mock_artifact_id").where("prospect_id", "=", prospectId).execute();
   for (const id of [p.mock_artifact_id, ...alts.map((x) => x.mock_artifact_id)]) if (!(await sentPlanFresh(String(id)))) return false;
   return true;
+}
+
+export interface SentReviewPair {
+  readonly leadId: string;
+  readonly prospectId: string;
+  readonly main: string;
+  /** The link's second plan; the main plan again when the link carries one plan only. */
+  readonly alt: string;
+  readonly name: string;
+}
+
+/**
+ * THE REFRESHED PLANS WAITING FOR A VERDICT (coordinator 12-06, Gilice — a behaviour message held by „AI-őr nem fut →
+ * Vera-ítélet kell a küldéshez”): every sent link with a plan refreshed by today's chain (SENT_PLAN_FRESH_SQL) whose CURRENT
+ * words carry no review (reviewStateOf "pending": new or changed curator words — a plan rebuilt in an allowed template). One
+ * row per link, as the single-pass reviewer judges it: the link's main plan + its second plan. The reviewer step outside the
+ * repo (the chain's frissito-atnezo.sh) lists these, judges the pair, and records a MEHET with scripts/sent-plan-review.mts.
+ * The sends that waited for it (the behaviour message, any later letter) go on by themselves: they re-check every tick.
+ */
+export async function sentPlansAwaitingReview(): Promise<SentReviewPair[]> {
+  const rows = await sql<{ pid: string; lead_id: string; main: string; name: string | null }>`
+    select pr.id as pid, pr.lead_id, pr.mock_artifact_id as main, l.name
+      from prospect pr join lead l on l.id = pr.lead_id
+     where ${SENT_PROSPECT_SQL} and pr.mock_artifact_id is not null
+       and exists (select 1 from mock_artifact a
+                    where (a.id = pr.mock_artifact_id or a.id in (select v.mock_artifact_id from prospect_variant v where v.prospect_id = pr.id))
+                      and ${SENT_PLAN_FRESH_SQL} and a.inputs ? 'reviewVerdict')`.execute(db);
+  const out: SentReviewPair[] = [];
+  for (const r of rows.rows) {
+    const plans = await linkPlans(r.pid);
+    if (!plans.length) continue;
+    // a pair with a plan not refreshed yet waits for the refresh (the reviewer must read the page the lead will see)
+    if (plans.some((p) => !sentRefreshPassed(p.inputs))) continue;
+    if (!plans.some((p) => reviewStateOf(p.inputs) === "pending")) continue;
+    // the second plan of the pair: the first alternative whose words wait, else the first alternative (a link of one plan: itself)
+    const alt = plans.slice(1).find((p) => reviewStateOf(p.inputs) === "pending") ?? plans[1] ?? plans[0]!;
+    out.push({ leadId: String(r.lead_id), prospectId: String(r.pid), main: String(plans[0]!.id), alt: String(alt.id), name: r.name ?? "" });
+  }
+  return out;
+}
+
+function sentRefreshPassed(inputs: unknown): boolean {
+  const sr = ((inputs ?? {}) as { sentRefresh?: { stamp?: string; verdict?: string } }).sentRefresh;
+  return !!sr && (sr.stamp ?? "") >= SENT_REFRESH_STAMP && sr.verdict === "pass";
+}
+
+/** The plans on a prospect's link: its own mock first, then its alternatives (the first one — the reviewer reads two). */
+async function linkPlans(prospectId: string): Promise<{ id: string; inputs: unknown }[]> {
+  const p = await db.selectFrom("prospect").select("mock_artifact_id").where("id", "=", prospectId).executeTakeFirst();
+  if (!p?.mock_artifact_id) return [];
+  const alts = await db.selectFrom("prospect_variant").select("mock_artifact_id").where("prospect_id", "=", prospectId).orderBy("mock_artifact_id").execute();
+  const ids = [String(p.mock_artifact_id), ...alts.map((a) => String(a.mock_artifact_id))].filter((v, i, a) => a.indexOf(v) === i);
+  const arts = await db.selectFrom("mock_artifact").select(["id", "inputs"]).where("id", "in", ids).execute();
+  return ids.map((id) => arts.find((a) => String(a.id) === id)).filter((a): a is { id: string; inputs: unknown } => !!a).map((a) => ({ id: String(a.id), inputs: a.inputs }));
+}
+
+/**
+ * Record the reviewer's MEHET on a sent link's pair (scripts/sent-plan-review.mts): the Vera PASS goes on every plan of the
+ * pair whose current words wait for a verdict — and NOTHING else (no re-render, no dispatch row, no letter: the lead was
+ * contacted). Refuses a pair that is not the main + second plan of a sent link listed by sentPlansAwaitingReview.
+ */
+export async function recordSentPlanReview(leadId: string, main: string, alt: string, reason: string, by: string): Promise<string | null> {
+  const pair = (await sentPlansAwaitingReview()).find((p) => p.leadId === leadId && p.main === main && p.alt === alt);
+  if (!pair) return "nem egy ítéletre váró kiküldött link terv-párja";
+  const plans = await linkPlans(pair.prospectId);
+  const ref = `kikuldott-frissites/${leadId.slice(0, 8)}`;
+  for (const p of plans.filter((x) => x.id === main || x.id === alt)) {
+    if (reviewStateOf(p.inputs) !== "pending") continue;
+    await recordReview(p.id, { verdict: "pass", by, ref, note: `MEHET (egylépéses, kiküldött terv frissítése): ${reason}`.slice(0, 400) });
+  }
+  return null;
 }
