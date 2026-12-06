@@ -30,7 +30,7 @@ import { classifyPhotoBuffer, clipImageEmbedding, peopleMass, PEOPLE_OFF_PAGE, p
 import LABELS from "./townPickLabels.json" with { type: "json" };
 import { judgeTownCandidates, type JudgeItem, type JudgeVerdict } from "./townJudge.js";
 import { personNamedTitle, townHeroRefusal } from "./townCurated.js";
-import { framedPicture, heroCrops, heroFocus } from "./heroCrop.js";
+import { cropBlamed, framedPicture, heroCrops, heroFocus, heroFocusAlternative } from "./heroCrop.js";
 import { barrenHeroWhy } from "./heroRegions.js";
 import { SIGNAGE_MAX, signageMass } from "./signage.js";
 
@@ -53,9 +53,11 @@ export const TOWN_PICK_VERSION = 6;
 // population is not stored yet) — a bump would re-judge every set at once.
 // 8 (12-05): a town with fewer than HEROES_WANT hero candidates after the first 60 town pictures has the rest judged too (TOWN_EXTRA_PASSES) — the upgrade
 // lane re-picks only the sets that came out empty with pictures left unscored (scripts/town-photo-gather.mts)
-export const TOWN_PICK_RULES = 8;
+export const TOWN_PICK_RULES = 9;
 /** Rules 8: more passes of 60 town pictures while the town has given no hero. */
 export const TOWN_EXTRA_PASSES = 3;
+/** Rules 9: the most judge calls one tier of one town takes before it gives up (a runaway bound — the candidates run out first). */
+export const TOWN_JUDGE_CALLS_MAX = 12;
 /** Rules 8: a coordinate-search picture this near the town's centre competes as a picture of the town (own-settlement checked). */
 export const TOWN_CORE_KM = 4;
 /** A town of at least this many people is a CITY: its page opens on a townscape — a library landscape never (render gate). */
@@ -895,7 +897,7 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
   if (!photoKindAvailable()) throw new Error("a képfelismerő modell hiányzik ezen a gépen — a településkép nem választható");
   const t0 = Date.now();
   const net = new Net();
-  const accepted: { c: Cand; s: TownScores; rank: number; km?: number; dhash?: string; buf: Buffer; verdict?: JudgeItem; focus?: { fx: number; fy: number } }[] = [];
+  const accepted: { c: Cand; s: TownScores; rank: number; km?: number; dhash?: string; buf: Buffer; verdict?: JudgeItem; focus?: { fx: number; fy: number }; altFocus?: { fx: number; fy: number }; altTried?: boolean }[] = [];
   const seen = new Set<string>();
 
   // the candidates past a pass's cap wait here (rules 8): a town whose first pass gave no hero has them judged too
@@ -1167,7 +1169,8 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     for (let i = 0; i < pool.length; i++) {
       const a = pool[i]!;
       const big = await net.buf(a.c.thumb330.replace(/\/330px-/, "/960px-"));
-      const f = big ? await heroFocus(big, a.c.tier).catch(() => null) : null;
+      // a crop variant (rules 9) is judged at its own focus point
+      const f = a.altFocus ?? (big ? await heroFocus(big, a.c.tier).catch(() => null) : null);
       if (big && f) {
         a.focus = { fx: f.fx, fy: f.fy };
         const why = await barrenHeroWhy(big, a.c.tier === "town" ? "town" : style === "mediterranean" ? "coast" : "landscape", f.fx, f.fy).catch(() => null);
@@ -1196,27 +1199,68 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
       if (v) a.verdict = v;
       net.reject(`bíró: ${v?.verdict ?? "nincs ítélet"}`);
     });
+    // RULES 9 — THE CROP AS A VARIANT (coordinator 12-06): a picture the judge called „gyenge” for its CROP (the band or the
+    // phone frame, the foreground — cropBlamed) is judged once more at another focus point (heroFocusAlternative) before
+    // it is given up; the judge's bar is the same. Once per picture.
+    for (const a of pool) {
+      if (a.altTried || a.verdict?.verdict !== "gyenge" || !a.focus || !cropBlamed(a.verdict.reason)) continue;
+      a.altTried = true;
+      const big = await net.buf(a.c.thumb330.replace(/\/330px-/, "/960px-"));
+      const alt = big ? await heroFocusAlternative(big, a.c.tier, a.focus).catch(() => null) : null;
+      if (!alt) continue;
+      a.altFocus = { fx: alt.fx, fy: alt.fy };
+      a.focus = a.altFocus;
+      delete a.verdict;
+      net.reject("más vágással újra a bíró elé");
+    }
     return [...kept, ...pool.filter((a) => a.verdict?.verdict === "jó")];
   };
-  let good = await goodOf("town");
-  // rules 8 (12-05): the judge refused every town candidate CLIP let through (Debrecen: 25 town pictures never scored) —
-  // the next town pictures are scored and judged, up to TOWN_EXTRA_PASSES passes, before the landscape around stands in
-  for (let pass = 0; pass < TOWN_EXTRA_PASSES && !good.length; pass++) {
-    const from = accepted.length;
-    if (!(await judgeDeferred("town", 60))) break;
-    await ownTown(from);
-    rebuild();
-    good = await goodOf("town");
-  }
+  // does a tier still hold a hero-sized, allowed picture the judge has not seen? (the same filter as goodOf's pool)
+  const unjudgedLeft = (tier: TownTier): boolean =>
+    distinct.some((a) => a.c.tier === tier && !a.verdict && heroSized(a) && !townHillRefusal(a.s, flat ?? null) && !townHeroRefusal({ url: a.c.pageUrl, title: a.c.title.replace(/^File:/, ""), tier: a.c.tier, ...(a.km !== undefined ? { km: a.km } : {}) }, t.city));
+  // RULES 9 (coordinator 12-06: „mielőtt egy település üresen marad, a bíró a pontozatlan jelölteket is pontozza, kötegekben,
+  // amíg a jelöltek el nem fogynak”) — EVERY tier (the town, the landscape around, the region): the judge first takes the
+  // tier's next scored, unjudged pictures (6 a call — the old loop stopped as soon as no UNSCORED town picture was left, though
+  // scored ones beyond the first 6 had never been judged, and the land / region tiers were judged once), and only then are the
+  // tier's next 60 scored; until both run out (TOWN_JUDGE_CALLS_MAX bounds a runaway, never a normal town). Measured 12-06:
+  // all 459 waiting rows' towns held an empty current set; Hajdúszoboszló with 40 land / region pictures never scored.
+  const ownCountryFrom = async (from: number): Promise<void> => {
+    for (let i = accepted.length - 1; i >= from; i--) {
+      const a = accepted[i]!;
+      if (a.c.lat === undefined || a.c.lon === undefined) continue;
+      const cc = await countryAtPoint(a.c.lat, a.c.lon);
+      if (cc !== t.country.toUpperCase()) {
+        if (cc === null) net.stats.sourceError ??= "nominatim: az ország nem állapítható meg";
+        net.reject(cc === null ? "tartalék: az ország nem ismert" : "tartalék: másik ország");
+        accepted.splice(i, 1);
+      }
+    }
+  };
+  const exhaust = async (tier: TownTier): Promise<(typeof accepted)[number][]> => {
+    let g = await goodOf(tier);
+    for (let calls = 1; calls < TOWN_JUDGE_CALLS_MAX && !g.length; calls++) {
+      if (!unjudgedLeft(tier)) {
+        const from = accepted.length;
+        if (!(await judgeDeferred(tier, 60))) break;
+        if (tier !== "town") await ownCountryFrom(from);
+        if (tier !== "region") await ownTown(from);
+        rebuild();
+        if (!unjudgedLeft(tier)) continue;
+      }
+      g = await goodOf(tier);
+    }
+    return g;
+  };
+  let good = await exhaust("town");
   if (!good.length) {
     await collectLand();
     rebuild();
-    good = await goodOf("land");
+    good = await exhaust("land");
   }
   if (!good.length) {
     await collectRegion();
     rebuild();
-    good = await goodOf("region");
+    good = await exhaust("region");
   }
 
   const toPick = (a: (typeof accepted)[number], hero: boolean): TownPick => ({

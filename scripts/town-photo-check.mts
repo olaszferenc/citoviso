@@ -17,6 +17,7 @@ import { shareTownSet, townKey, townName, type TownPhotoSetRow } from "../src/me
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_TOWN_PICK_OK_SQL } from "../src/outreach/mockPhotoGate.js";
 import { personNamedTitle, titleNamesTownAsPlace, townHeroesOnly, townHeroRefusal, TOWN_HERO_LAND_MAX_KM } from "../src/media/townCurated.js";
 import { townHeroRefusalsOf } from "../src/outreach/mockRenderGate.js";
+import { cropBlamed } from "../src/media/heroCrop.js";
 
 let failed = 0;
 function check(label: string, ok: boolean): void {
@@ -207,8 +208,13 @@ check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/me
   // passes when the judge refused all, the town core of the coordinate search competes as the town, the upgrade lane re-picks
   // only an empty set with pictures left unscored
   check("8-as szabály: a bíró után újabb városkép-körök, a magban készült kép a település jelöltje, a frissítő az üres készletet választja újra",
-    /TOWN_PICK_RULES = 8;/.test(pick) && /pass < TOWN_EXTRA_PASSES && !good\.length/.test(pick) && /<= TOWN_CORE_KM \? \{ \.\.\.c, tier: "town" \}/.test(pick)
-      && /await ownTown\(before\)/.test(pick) && /'nem pontozva'\)::int, 0\) > 0/.test(g));
+    /TOWN_PICK_RULES = 9;/.test(pick) && /calls < TOWN_JUDGE_CALLS_MAX && !g\.length/.test(pick) && /if \(!unjudgedLeft\(tier\)\)/.test(pick) && /good = await exhaust\("land"\)/.test(pick) && /good = await exhaust\("region"\)/.test(pick) && /<= TOWN_CORE_KM \? \{ \.\.\.c, tier: "town" \}/.test(pick)
+      && /await ownTown\(before\)/.test(pick) && /< \$\{TOWN_PICK_RULES\} and jsonb_array_length\(tps\.heroes\) = 0\)/.test(g));
+  // rules 9 (12-06, coordinator: every scored town picture is judged before a town stays empty; a crop the judge blamed is
+  // tried at another focus point once — the judge's bar unchanged)
+  check("9-es szabály: a vágatot hibáztató „gyenge” más fókusszal még egyszer a bíró elé, egyszer; a vágat-ok felismerése",
+    /cropBlamed\(a\.verdict\.reason\)/.test(pick) && /a\.altTried = true/.test(pick) && /heroFocusAlternative\(big, a\.c\.tier, a\.focus\)/.test(pick)
+      && cropBlamed("A mobil és a sáv vágatban viszont az előtér uralja a képet") && !cropBlamed("szürke, párás, fakó kép") && !cropBlamed("sima erdő részlete"));
   // 12-05 (coordinator: „vágat-szabállyal frissítve 0/6” every round): reserved places before the just-in-time towns, the
   // towns of owner-approved plans held for an opening picture first, one join key (an OR made it time out on prod)
   check("frissítő sáv: fix helyek a just-in-time települések előtt, elöl a nyitóképre váró jóváhagyott tervek városa, egy join-kulcs",

@@ -238,9 +238,11 @@ if (upgradeMax > 0) {
          where cy.iso2 = tps.country
            and (a.inputs->'siteData'->'townPhoto' is not null or a.inputs->>'baseHero' = 'true' or a.inputs ? 'barrenHero' or jsonb_array_length(tps.heroes) = 0)
            and tps.version = ${TOWN_PICK_VERSION} and tps.threshold = ${dq(TOWN_PICK_THRESHOLD)}
-           -- the crop rules (7) re-pick every older set; rules 8 only an empty set with town pictures left unscored
+           -- the crop rules (7) re-pick every older set; rules 8 / 9 only an EMPTY set (rules 9, 12-06: the judge now takes every
+           -- scored town picture and a crop variant before a town is left empty — measured 12-06: all 459 waiting rows' towns
+           -- held an empty current set, 3 of them with 66 / 35 / 36 pictures never scored)
            and (coalesce((tps.stats->>'rules')::int, 0) < 7
-                or (coalesce((tps.stats->>'rules')::int, 0) < ${TOWN_PICK_RULES} and jsonb_array_length(tps.heroes) = 0 and coalesce((tps.stats->'rejected'->>'nem pontozva')::int, 0) > 0))
+                or (coalesce((tps.stats->>'rules')::int, 0) < ${TOWN_PICK_RULES} and jsonb_array_length(tps.heroes) = 0))
            and tps.lat is not null and tps.lon is not null
            and exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and d.status in ('queued', 'held'))
          group by 1, 2, 3, 4, 5

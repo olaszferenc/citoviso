@@ -150,6 +150,50 @@ export async function heroFocus(buf: Buffer, tier: TownTier): Promise<HeroFocus 
   return { fx: x.p, fy: y.p, score: +((x.s + y.s) / 2).toFixed(3) };
 }
 
+/** An alternative focus must move the wide crop at least this far (object-position y) from the refused one. */
+export const ALT_FOCUS_MIN_DY = 30;
+
+/**
+ * THE CROP AS A CANDIDATE VARIANT (coordinator 12-06: „ha a teljes kép kiváló, de a vágatot az előtér uralja, próbáljon más
+ * vágást, mielőtt elveti”): the best focus point whose wide crop lies at least ALT_FOCUS_MIN_DY away from the refused one
+ * (`avoid`), then the phone crop's horizontal point at that height — the same place score as heroFocus. Null = no other
+ * crop moves the frame (the picture already fits), or the model is missing.
+ */
+export async function heroFocusAlternative(buf: Buffer, tier: TownTier, avoid: { fx: number; fy: number }): Promise<HeroFocus | null> {
+  const wide = HERO_VIEWS[0]!;
+  const phone = HERO_VIEWS[1]!;
+  let top: { p: number; s: number } | null = null;
+  const seen = new Set<string>();
+  const avoidKey = (await sharp(await cropAt(buf, wide, 50, avoid.fy, 448)).resize(8, 8, { fit: "fill" }).greyscale().raw().toBuffer()).toString("hex");
+  seen.add(avoidKey);
+  for (const p of FY_TRY) {
+    if (Math.abs(p - avoid.fy) < ALT_FOCUS_MIN_DY) continue;
+    const crop = await cropAt(buf, wide, 50, p, 448).catch(() => null);
+    if (!crop) return null;
+    const key = (await sharp(crop).resize(8, 8, { fit: "fill" }).greyscale().raw().toBuffer()).toString("hex");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const s = await embedScore(crop, tier);
+    if (s === null) return null;
+    if (!top || s > top.s) top = { p, s };
+  }
+  if (!top) return null;
+  let x: { p: number; s: number } | null = null;
+  for (const p of FX_TRY) {
+    const crop = await cropAt(buf, phone, p, top.p, 448).catch(() => null);
+    if (!crop) return null;
+    const s = await embedScore(crop, tier);
+    if (s === null) return null;
+    if (!x || s > x.s + (p === FX_TRY[0] ? 0 : FOCUS_MARGIN)) x = x === null || s > x.s + FOCUS_MARGIN ? { p, s } : x;
+  }
+  return x ? { fx: x.p, fy: top.p, score: +((x.s + top.s) / 2).toFixed(3) } : null;
+}
+
+/** Does a judge's „gyenge” reason blame the CROP (the band or phone frame, the foreground) rather than the picture? */
+export function cropBlamed(reason: string): boolean {
+  return /v[áa]gat|v[áa]g[áa]s|kiv[áa]g|\bs[áa]v|mobil|telefon|el[őo]t[ée]r|crop|foreground/i.test(reason);
+}
+
 /** The three crops a guest sees at a focus point (wide desktop band, full desktop screen, phone screen). */
 export async function heroCrops(buf: Buffer, fx: number, fy: number): Promise<{ wide: Buffer; screen: Buffer; phone: Buffer }> {
   return {
