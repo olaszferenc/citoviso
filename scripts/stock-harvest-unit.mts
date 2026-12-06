@@ -24,6 +24,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
+import { shoreRefusal } from "../src/engine/stock.js";
 import { LANDSCAPE_UNITS, landscapeUnitAt } from "../src/engine/landscapeUnit.js";
 import { BAD_FILE_NAME, FREE_LICENSE } from "../src/media/townPick.js";
 import { barrenHeroWhy } from "../src/media/heroRegions.js";
@@ -73,9 +74,14 @@ for (const p of (arg("--points") ?? "").split(";").filter(Boolean)) {
   if (Number.isFinite(lat) && Number.isFinite(lon)) points.push({ lat: lat!, lon: lon! });
 }
 const leadsFile = arg("--leads");
+// the unit's waiting leads (their coordinates): a picture is taken only if the water rule lets it open at least one of them
+const waiting: { lat: number; lon: number }[] = [];
 if (leadsFile) {
   for (const r of JSON.parse(readFileSync(leadsFile, "utf8")) as { u: string; lat: number | null; lon: number | null }[]) {
-    if (r.u === unit && r.lat != null && r.lon != null) points.push({ lat: Number(r.lat), lon: Number(r.lon) });
+    if (r.u === unit && r.lat != null && r.lon != null) {
+      points.push({ lat: Number(r.lat), lon: Number(r.lon) });
+      waiting.push({ lat: Number(r.lat), lon: Number(r.lon) });
+    }
   }
 }
 const km = (a: { lat: number; lon: number }, b: { lat: number; lon: number }): number => {
@@ -249,6 +255,12 @@ for (const c of open) {
     (await notExcellentWhy(buf)) ??
     (await barrenHeroWhy(buf, "landscape", undefined, undefined, { foreign: true }).catch(() => null)) ??
     undefined;
+  // THE WATER RULE (12-06, engine/stock.shoreRefusal — a sea picture only ≤ 2 km from the sea, a lake picture only on its own
+  // lake, an island's picture only on that island): a picture that would open none of the unit's waiting leads is not taken
+  if (!c.why && waiting.length) {
+    const e = { file: c.title, category: KIND_CATEGORY[def?.kind ?? "plain"] ?? "landscape-plain", lat: c.lat, lon: c.lon } as never;
+    if (!waiting.some((w) => shoreRefusal({ geo: w }, e) === null)) c.why = `egy várakozó leadet sem nyitna (${shoreRefusal({ geo: waiting[0]! }, e)})`;
+  }
   if (!c.why) {
     c.townscape = await townscapeMass(buf);
     c.settlement = nearestSettlement(c.lat, c.lon, country);
