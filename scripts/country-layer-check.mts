@@ -757,14 +757,21 @@ SEND_ALLOW.forEach((a, i) => check(`ALLOW él (különben törlendő): ${a.file}
 {
   const { outreachWindowBlocksIn, modemPairBlocks, leadMobileIn, dailyCapFor, channelEnabled, gsm7FoldableLang } = await import("../src/outreach/countryOutreach.js");
   const { mockOutreachWindowBlocks } = await import("../src/sms/sendWindow.js");
+  const { weekdaysOnlyOf } = await import("../src/outreach/leadClock.js");
   const { isHuMobileE164, normalizePhone } = await import("../src/text/phone.js");
   if (hu) {
     let bad = 0;
     for (let t = Date.UTC(2026, 2, 20); t < Date.UTC(2026, 3, 3); t += 20 * 60_000) {
       const d = new Date(t);
-      if (outreachWindowBlocksIn(d, hu) !== mockOutreachWindowBlocks(d)) bad++;
+      // the row's weekday mask may open the weekend for the cold first letter (ADR-0571, send_weekdays 127); on Mon–Fri the
+      // HU row's clock is still byte-for-byte the old Budapest mock window
+      if (outreachWindowBlocksIn(d, weekdaysOnlyOf(hu)) !== mockOutreachWindowBlocks(d)) bad++;
     }
-    check("a HU-sor küldési ablaka = a régi budapesti mock-ablak, mondatra is (két hét, DST-váltással)", bad === 0, `${bad} eltérés`);
+    check("a HU-sor küldési ablaka hétköznap = a régi budapesti mock-ablak, mondatra is (két hét, DST-váltással)", bad === 0, `${bad} eltérés`);
+    const sat = new Date(Date.UTC(2026, 2, 21, 10)); // Saturday 11:00 Budapest
+    check("a hétvége a sor napmaszkja szerint nyit (ADR-0571): 127 → szombat 11:00 nyitva, 31 → zárva",
+      outreachWindowBlocksIn(sat, { ...hu, dispatch: { ...hu.dispatch, weekdays: 127 } }) === null &&
+        outreachWindowBlocksIn(sat, { ...hu, dispatch: { ...hu.dispatch, weekdays: 31 } }) !== null);
     check("a HU-sor mobil-párja nyitva (MMS+SMS engedélyezett, a modem helyi)", modemPairBlocks(hu) === null && channelEnabled(hu, "email"));
     const samples = ["06 30 123 4567", "+36301234567", "0620/555-1234", "06 1 234 5678", "+36 88 424 136", "06 70 123 456", "123", "+420 777 123 456"];
     const diff = samples.filter((x) => {
