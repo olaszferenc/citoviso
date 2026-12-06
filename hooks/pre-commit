@@ -3283,6 +3283,14 @@ if [ -f scripts/sample-from-source-check.mts ] && \
   echo "[pre-commit] sample-from-source-check (a minta nem mond ellent a forrásnak)…"
   npx tsx scripts/sample-from-source-check.mts >"$GATE_LOG" || gate_failed
 fi
+# racs-szobafoto-check (QA vak benchmark 12-06, koordinátor citbc687ce9): a Parallax „Amit kínálunk” rács
+# töltelék-csempéje MINTA-jeles, a szállástípusnak ellentmondó töltelék (konyha szállodánál) nincs; a helyiség-kártyák
+# előbb a saját belső fotót kapják, csak utána a jelölt stockot. Determinisztikus, ~3 s.
+if [ -f scripts/racs-szobafoto-check.mts ] && \
+   changed_files | grep -qE '^src/engine/(standardFill|templateKit|moduleSections|amenityIcon|render|recipe)\.ts$|^src/engine/templates/parallax\.ts$|^scripts/racs-szobafoto-check'; then
+  echo "[pre-commit] racs-szobafoto-check (MINTA-jeles rács-töltelék, saját belső fotó a kártyán)…"
+  npx tsx scripts/racs-szobafoto-check.mts >"$GATE_LOG" || gate_failed
+fi
 # empty-set-check (koordinátor 2026-11-01, Panoráma Sümeg 0ff9c3d7): üres SET-es UPDATE nem futhat —
 # a Kysely `.set({})` „syntax error at or near "where"”-t ad (élesen 10-26/27 a csak telefonos
 # kiküldés held-re ment). Statikus, DB nélkül, ~1 s; minden src/ vagy scripts/ változásnál.

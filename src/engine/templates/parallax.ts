@@ -9,6 +9,7 @@
 
 import { iconSvg, matchIcon, starIcon } from "../icons.js";
 import { amenityIconSvg, catalogueIdFor, catalogueLabel, STANDARD_FACILITY_FILL } from "../amenityIcon.js";
+import { standardFillFor } from "../standardFill.js";
 import { slotMarker } from "../moduleSections.js";
 import { depthHeroAttr, depthHeroJs } from "../depthHero.js";
 import type { Recipe, RenderPhase, SiteData } from "../recipe.js";
@@ -169,6 +170,9 @@ const PARALLAX_CSS = `
   .t-am:hover{transform:translateY(-4px);border-color:var(--cit-accent);box-shadow:var(--cit-shadow)}
   .t-am svg{width:28px;height:28px;color:var(--cit-accent);margin-bottom:12px}
   .t-am p{font-size:14.5px;font-weight:600;line-height:1.45}
+  .t-am--minta{position:relative;border-style:dashed}
+  .t-am__minta{position:absolute;top:10px;right:10px;padding:2px 7px;border-radius:4px;font-size:10.5px;font-weight:700;letter-spacing:.08em;color:var(--cit-muted);border:1px solid var(--cit-line)}
+  .t-amnote{margin-top:16px;font-size:13px;color:var(--cit-muted)}
 
   /* GALLERY grid (img-based → lightbox runtime hook) */
   .t-gal{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:220px;gap:14px;margin-top:50px}
@@ -363,7 +367,10 @@ function renderParallax(recipe: Recipe, data: SiteData, phase: RenderPhase): str
   // techdemo”). When the no-repeat filter above leaves fewer than GRID_FULL tiles, the grid tops up with the lodging's
   // OWN catalogue items it skipped as already seen higher up (real source items, one per kind — nothing invented).
   const GRID_FULL = 4;
-  const GRID_FILL = STANDARD_FACILITY_FILL;
+  // The fill this lodging may wear (standardFill.ts, QA 12-06 text.invented: 271 of 386 failed verdicts): the items its
+  // type contradicts (a fully equipped kitchen at a hotel / panzió / inn / camp site) and the ones the source denies
+  // are out; every fill tile below is MARKED as a sample — an unmarked standard four reads as this house's offer.
+  const GRID_FILL = STANDARD_FACILITY_FILL.filter((k) => standardFillFor(data).includes(k));
   if (grid.length < GRID_FULL) {
     const inGrid = new Set(grid.map((x) => x.k));
     for (const [i, h] of data.highlights.entries()) {
@@ -513,9 +520,10 @@ function renderParallax(recipe: Recipe, data: SiteData, phase: RenderPhase): str
       <h2>${T(data, "Amit kínálunk")}</h2>
       <div class="t-amen">
         ${grid
-          .map(({ h, i, k }) => `<div class="t-am">${amenityIconSvg(h, i < 0 && k ? { ...data.amenityIconMap, [h]: k } : data.amenityIconMap)}<p${i < 0 ? "" : highlightHook(data, i)}>${esc(h)}</p></div>`)
+          .map(({ h, i, k }) => `<div class="t-am${i < 0 ? " t-am--minta" : ""}"${i < 0 ? " data-cit-sample-block" : ""}>${i < 0 ? `<span class="t-am__minta">${T(data, "MINTA")}</span>` : ""}${amenityIconSvg(h, i < 0 && k ? { ...data.amenityIconMap, [h]: k } : data.amenityIconMap)}<p${i < 0 ? "" : highlightHook(data, i)}>${esc(h)}</p></div>`)
           .join("\n        ")}
       </div>
+      ${grid.some((x) => x.i < 0) ? `<p class="t-amnote" data-cit-sample-block>${T(data, "Minta — a tényleges szolgáltatásait Ön jelöli be.")}</p>` : ""}
     </div>
   </section>`
     : "";

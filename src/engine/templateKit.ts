@@ -315,14 +315,53 @@ function spaceKit(d: SiteData, kind: CardKind): readonly string[] {
 }
 
 /** Is this own photo of the lodging a picture of `kind` by the vision verdict (never the town's, a stock, a no-card one)? */
+// The local classifier's labels (media/photoKindLabels.json, photoCurate `kindLabel`) per space — the new mocks carry no
+// vision `subject` (11-25), so a kitchen or bathroom card read only the subject and never found an own photo (QA 12-06,
+// rooms.photo: „a Konyha / Fürdőszoba közös stock” beside own kitchen shots in the gallery).
+const KITCHEN_LABELS = new Set(["a kitchen", "a small kitchenette", "a dining table"]);
+const BATH_LABELS = new Set(["a bathroom with a shower"]);
+const LIVING_LABELS = new Set(["a living room"]);
+/** A generic inside shot — a room no classifier pinned to one space. */
+const INSIDE_LABELS = new Set(["a hotel room interior"]);
+
 function ownPhotoFits(d: SiteData, p: Photo, kind: CardKind): boolean {
   if (isStockPhoto(p) || p.notCard || p.url === d.townPhoto?.url) return false;
+  const label = p.kindLabel ?? "";
   if (kind === "bedroom") return p.bedroom === true;
-  if (kind === "bathroom") return p.subject === "bathroom";
-  if (kind === "kitchen") return p.subject === "dining";
-  if (kind === "living") return p.lounge === true && p.bedroom !== true;
+  if (kind === "bathroom") return p.subject === "bathroom" || (!p.subject && BATH_LABELS.has(label));
+  if (kind === "kitchen") return p.bedroom !== true && (p.subject === "dining" || (!p.subject && KITCHEN_LABELS.has(label)));
+  if (kind === "living") return p.bedroom !== true && (p.lounge === true || (!p.subject && LIVING_LABELS.has(label)));
   // The terrace wears a sample picture: the lodging's garden / pool shot is the contact slot's scene (contactPhotoOf).
   return false;
+}
+
+/**
+ * The FALLBACK of a space card with no photo of its own kind (QA 12-06, rooms.photo; brief: „a helyiséghez illő, ha a
+ * besorolás megvan, különben bármely saját belső”), in tiers — the caller tries tier 0 for every card before tier 1:
+ *   0 · a GENERIC own inside shot (the vision verdict's „interior”, or the local „a hotel room interior”), never one the
+ *       verdict pins to a space (a bed, a sofa corner, a kitchen, a bathroom);
+ *   1 · a SURPLUS photo of a neighbouring space (its own card already wears another): the living room ↔ the kitchen (an
+ *       open-plan flat shows both), a sofa corner on the bedroom card.
+ * Only the bedroom, living-room and kitchen cards borrow. Measured on the 12-06 blind run (Ardó f8c35616): a generic
+ * room on the „Fürdőszoba” card was a dining room, and the local „a balcony with a table and chairs” label on the
+ * „Terasz” card was an indoor dining corner — wrong pictures, not sample pictures. The bathroom card takes a photo the
+ * classifier calls a bathroom, the terrace card a marked illustration (the outdoor shots are the contact's and the
+ * bands'). A bed never goes on another card, a kitchen never on the bedroom card. Never a stock, the town's picture,
+ * the base hero, the hero, a vehicle / person / animal shot. No verdict = unknown, never a guess.
+ */
+const SURPLUS_FROM: Readonly<Partial<Record<CardKind, readonly CardKind[]>>> = {
+  bedroom: ["living"],
+  living: ["kitchen"],
+  kitchen: ["living"],
+};
+function ownSpaceFallbackFits(d: SiteData, p: Photo, kind: CardKind, tier: 0 | 1): boolean {
+  const borrows = SURPLUS_FROM[kind];
+  if (!borrows) return false;
+  if (isStockPhoto(p) || p.notCard || p.baseHero || p.url === d.townPhoto?.url || p.url === d.photos[0]?.url) return false;
+  if (tier === 1) return borrows.some((k) => ownPhotoFits(d, p, k));
+  if (p.bedroom === true || p.lounge === true) return false;
+  if (p.subject) return p.subject === "interior";
+  return INSIDE_LABELS.has(p.kindLabel ?? "");
 }
 
 /**
@@ -361,9 +400,26 @@ export function spaceRooms(d: SiteData): Room[] {
     if (p) used.add(p.url);
     return p;
   };
+  // OWN INSIDE PHOTOS BEFORE STOCK (QA blind benchmark 12-06, rooms.photo 91 of 386: the Bedroom card wore an own photo,
+  // Living room / Kitchen / Bathroom / Terrace were stock while the gallery showed more own inside photos). Every card
+  // first takes the photo its kind fits (all kinds before any fallback, so a kitchen shot is not spent on the living
+  // room); a card still without one then takes any other own inside photo, and only after those run out a marked stock.
+  const fitting = new Map<CardKind, Photo | undefined>(SPACE_KINDS.map((kind) => [kind, own(kind)]));
+  // The kitchen and the living room first: the bedroom card nearly always has a bed photo of its own.
+  const FALLBACK_ORDER: readonly CardKind[] = ["kitchen", "living", "bedroom"];
+  for (const tier of [0, 1] as const) {
+    for (const kind of FALLBACK_ORDER) {
+      if (fitting.get(kind)) continue;
+      const p = d.photos.find((p) => !used.has(p.url) && ownSpaceFallbackFits(d, p, kind, tier));
+      if (p) {
+        used.add(p.url);
+        fitting.set(kind, p);
+      }
+    }
+  }
   const spaces: Room[] = SPACE_KINDS.map((kind) => {
     const name = label[kind];
-    const mine = own(kind);
+    const mine = fitting.get(kind);
     const photo = mine
       ? { ...mine, alt: T(d, "Minta — {name}", { name }) }
       : stockCardPhoto(d, kind, T(d, "Illusztráció — {name}", { name }));

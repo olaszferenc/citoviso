@@ -23,6 +23,7 @@ import { T, bookableUnits, ctaLabel, esc, roomDetails, roomHint, roomsAreSample,
 import { amenityIconSvg, catalogueIdFor, catalogueLabel, STANDARD_FACILITY_FILL } from "./amenityIcon.js";
 import { matchIcon } from "./icons.js";
 import { sampleAmenityItems } from "./sampleFromSource.js";
+import { standardFillFor } from "./standardFill.js";
 import { mapEmbed } from "./primitives.js";
 import { formatMoney } from "../text/money.js";
 import { honestStars } from "./rating.js";
@@ -699,10 +700,13 @@ export const SAMPLE_AMENITY_MIN = 4;
 function withStandardFill(d: SiteData, items: readonly string[]): string[] {
   const out = [...items];
   if (out.length >= SAMPLE_AMENITY_MIN) return out;
-  const fill = STANDARD_FACILITY_FILL.map((k) => catalogueLabel(k))
+  // The fill this lodging may wear (standardFill.ts): type-contradicted items (a kitchen at a hotel / camp site) and
+  // source-denied ones are out — the MINTA mark does not unsay a fill the lodging's type contradicts (QA 12-06).
+  const allowed = new Set(standardFillFor(d));
+  const fill = STANDARD_FACILITY_FILL.filter((k) => allowed.has(k))
+    .map((k) => catalogueLabel(k))
     .filter((l): l is string => !!l)
-    .map((l) => T(d, l))
-    .filter((l) => !(d.sampleAmenityDeny ?? []).some((x) => catalogueIdFor(x, d.amenityIconMap) === catalogueIdFor(l, d.amenityIconMap)));
+    .map((l) => T(d, l));
   const kinds = new Set(out.map((t) => catalogueIdFor(t, d.amenityIconMap)));
   for (const l of notShownYet(d, fill)) {
     if (out.length >= SAMPLE_AMENITY_MIN) break;
