@@ -251,7 +251,9 @@ function sampleRoomCards(d: SiteData): readonly Room[] {
             ? T(d, "Szobák")
             : d.sampleUnitKind === "apartments"
               ? T(d, "Apartmanok")
-              : whole
+              : d.sampleUnitKind === "units"
+                ? T(d, "Szálláslehetőség")
+                : whole
                 ? T(d, "Az egész szállás")
                 : T(d, "Szálláslehetőség");
     // No sample card carries amenity chips: a chip on a card is a claim about THAT unit

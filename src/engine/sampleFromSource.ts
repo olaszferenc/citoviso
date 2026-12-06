@@ -242,8 +242,14 @@ export function wholeLetStated(descriptions: readonly string[]): boolean {
 export function unitKindOf(
   descriptions: readonly string[],
   leadName: string,
-): "rooms" | "apartments" | "both" | null {
+): "rooms" | "apartments" | "both" | "units" | null {
   const hay = descriptions.map(fold).join(" ");
+  const name = fold(leadName);
+  // A camping / camp names no rooms and no apartments: its pitches, mobile homes and cabins are several units of their own
+  // kind (QA 12-06: Badacsony Camping stood „csak egyben kiadó”). The NAME only — „a közeli kemping” in prose is the area.
+  const sitesByName = UNIT_SITE_NAME.test(name);
+  const roomsElsewhere = multiRoomsOf(descriptions, leadName);
+  const aptsElsewhere = multiFlatsOf(descriptions, leadName);
   const ROOM_TYPES = /(?<![a-z])(?:panzio|hotel|szalloda|fogado|motel)(?![a-z])/;
   const ROOMS_LET =
     /(?<![a-z])(?:egy|ket|harom|negy|tobb)agyas\s+(?:vendeg)?szob(?:ak|akat|akban)(?![a-z])|(?<![a-z])(?:vendeg)?szob(?:ak|akat)\s+(?:[a-z]+\s+)?(?:igenyelhet|kiado|foglalhat|berelhet)/;
@@ -256,7 +262,65 @@ export function unitKindOf(
   // A name that is itself plural or a house OF apartments („EmZi Apartmanok”, „ALRO Stúdió
   // Apartmanház”, „Belvárosi Apartmanház”) — the owner's own word for several units.
   const APTS_NAME = /(?<![a-z])apartman(?:ok|haz)(?![a-z])/;
-  const rooms = ROOM_TYPES.test(fold(leadName)) || ROOM_TYPES.test(hay) || ROOMS_LET.test(hay);
-  const apts = APTS.test(hay) || APTS_COUNTED.test(hay) || APTS_NAME.test(fold(leadName));
-  return rooms && apts ? "both" : rooms ? "rooms" : apts ? "apartments" : null;
+  const rooms = ROOM_TYPES.test(name) || ROOM_TYPES.test(hay) || ROOMS_LET.test(hay) || roomsElsewhere;
+  const apts = APTS.test(hay) || APTS_COUNTED.test(hay) || APTS_NAME.test(name) || aptsElsewhere;
+  return rooms && apts ? "both" : rooms ? "rooms" : apts ? "apartments" : sitesByName ? "units" : null;
+}
+
+/*
+ * SEVERAL UNITS IN EVERY LANGUAGE (QA blind benchmark 12-06, rooms.bookable 55 → 13 of 115 wrong): Croatian „Apartmani
+ * Franić”, „Studio Apartments Bella”, „Apartments Kuljiš” pages stood „Cijeli smještaj — samo u cijelosti”, though the
+ * name and the source („naši apartmani”, „u apartmanima”) say several units — unitKindOf knew Hungarian words only, and a
+ * lodging with no kind stated is shown as one place let only as a whole (templateKit.mockUnitsUnknown). Pásti Pincék:
+ * „2 lakás” in the source. PK Szálló: a hostel is never let as one. One rule, one lexicon per language (folded: lowercase,
+ * no accents). A SINGULAR name — Villa, Kuća, Vendégház, „Apartman Mia” — states nothing and keeps its old path.
+ */
+
+/** A lodging TYPE in the name that lets rooms, never the whole place: szálló, hostel, pension, inn … (HU/HR/EN/DE/IT/SL). */
+const ROOM_TYPE_NAME =
+  /(?<![a-z])(?:(?:turista|ifjusagi|vendeg|munkas)?szallo|hostel|hostal|pansion|pension|pensione|penzion|prenociste|gostionica|gasthof|gastehaus|gaestehaus|albergo|ostello|locanda|inn|guest\s?rooms|bed\s?(?:&|and)\s?breakfast|b\s?&\s?b|zimmer|gastezimmer|gaestezimmer|camere|affittacamere|rooms|sobe|szobak|vendegszobak)(?![a-z])/;
+/** A camping / camp in the name: several units of their own kind (pitches, mobile homes, cabins). */
+const UNIT_SITE_NAME =
+  /(?<![a-z])(?:[a-z]*kemping|[a-z]*camping|campsite|campground|kamp|autokamp|campeggio|campingplatz|[a-z]*tabor|glamping|mobilhaz(?:ak|park)|fahazak|bungalow(?:s|ok)|bungalovi|kucice|holiday\s+park|ferienpark|villaggio)(?![a-z])/;
+/** A plural flat word in the NAME (the owner's own word for several units). */
+const FLATS_NAME =
+  /(?<![a-z])(?:apartmani|apartmanok|apartmanhaz|apartments|appartements|appartamenti|apartmaji|apartmany|studios|studio\s+apartments|studio\s+apartmani|studiok|lakasok|vendeglakasok|ferienwohnungen|ferienapartments|residence\s+apartments|villas|vile|kuce|vendeghazak|nyaralok|holiday\s+homes|suites|lakosztalyok)(?![a-z])/;
+/** The SOURCE says it lets several flats: plural forms that cannot describe one unit, and counted flats (2+). */
+const FLATS_PROSE =
+  /(?<![a-z])(?:apartmani|apartmanima|apartmane|apartmanskih\s+jedinica|smjestajne\s+jedinice|smjestajnih\s+jedinica|studio\s+apartmani|nasi\s+apartmani|our\s+apartments|the\s+apartments\s+(?:are|have|offer|feature)|apartments\s+(?:are|have|offer|for)|all\s+apartments|each\s+(?:apartment|studio|unit)|svaki\s+(?:apartman|studio)|svi\s+apartmani|lakasok|lakasaink|lakasainkban|vendeghazaink|vendeghazak|fahazaink|fahazak|studioink|studiok|ferienwohnungen|unsere\s+(?:apartments|ferienwohnungen|wohnungen)|appartamenti|i\s+nostri\s+appartamenti|apartmaji|nasi\s+apartmaji)(?![a-z])/;
+const NUM = "(?:[2-9]|[1-9]\\d|ket|harom|negy|ot|hat|het|nyolc|kilenc|tiz|dva|dvije|tri|cetiri|pet|sest|sedam|osam|devet|deset|two|three|four|five|six|seven|eight|nine|ten|zwei|drei|vier|funf|fuenf|sechs|due|tre|quattro|cinque|sei)";
+const FLATS_COUNTED = new RegExp(
+  `(?<![a-z\\d.,])${NUM}\\s+(?:(?:db\\.?|darab|kulon|kulonallo|onallo|modern|felujitott|komforna|moderna|moderno|lijepa|odvojena|separate|modern|cozy|spacious|luxury|luksuzna|komfortna)\\s+)?(?:lakas|lakast|lakasban|lakasunk|vendeghaz|vendeghazat|vendeghazban|fahaz|fahazat|studio(?:t|ban)?|apartmana|apartmanu|apartmanom|studija|apartments|apartment\\s+units|units|studios|ferienwohnungen|wohnungen|appartamenti|apartmaja|apartmaji)(?![a-z])`,
+);
+/** Several ROOMS let by the source in another language: a plural room-letting word („sobe”, „guest rooms”, „our rooms”). */
+const ROOMS_PROSE =
+  /(?<![a-z])(?:nase\s+sobe|sobe\s+(?:su|imaju|nude)|sve\s+sobe|svaka\s+soba|our\s+rooms|guest\s+rooms|all\s+rooms|each\s+room|rooms\s+(?:for\s+rent|available)|unsere\s+zimmer|alle\s+zimmer|gastezimmer|gaestezimmer|le\s+nostre\s+camere|tutte\s+le\s+camere|nase\s+sobe)(?![a-z])/;
+const ROOMS_COUNTED = new RegExp(
+  `(?<![a-z\\d.,])${NUM}\\s+(?:(?:dvokrevetne|trokrevetne|jednokrevetne|double|twin|single|guest|modern|separate)\\s+)?(?:sobe|soba|rooms|zimmer|camere)(?![a-z])`,
+);
+
+/** Does the name or the source state several flats (any language, lexicon above)? */
+export function multiFlatsOf(descriptions: readonly string[], leadName: string): boolean {
+  const hay = descriptions.map(fold).join(" ");
+  return FLATS_NAME.test(fold(leadName)) || FLATS_PROSE.test(hay) || FLATS_COUNTED.test(hay);
+}
+
+/** Does the name or the source state several rooms let as rooms, or a room-letting lodging type (szálló, hostel …)? */
+export function multiRoomsOf(descriptions: readonly string[], leadName: string): boolean {
+  const hay = descriptions.map(fold).join(" ");
+  return ROOM_TYPE_NAME.test(fold(leadName)) || ROOMS_PROSE.test(hay) || ROOMS_COUNTED.test(hay);
+}
+
+/**
+ * THE MOCK'S UNIT KIND from the source — one decision for the generator (generateEngine.sampleHintsOf) and the render gate
+ * (mockRenderGate.wholeOnlySeveralWhy): the source's own „csak egyben” → "whole"; else the kind of several units its name
+ * or prose states (unitKindOf, every language); else "whole" where it says the place can be let as a whole; else null
+ * (nothing stated — the mock shows the place's spaces, let only as one: templateKit.mockUnitsUnknown).
+ */
+export function sampleUnitKindOf(
+  descriptions: readonly string[],
+  leadName: string,
+): "rooms" | "apartments" | "both" | "units" | "whole" | null {
+  if (wholeLetOnly(descriptions)) return "whole";
+  return unitKindOf(descriptions, leadName) ?? (wholeLetStated(descriptions) ? "whole" : null);
 }

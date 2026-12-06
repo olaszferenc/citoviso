@@ -39,10 +39,11 @@ import { enqueueDispatch } from "../outreach/autoDispatch.js";
 import { DEFAULT_MIN_OWN_PHOTOS, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT, recordUsablePhotos, TOWN_HERO_FALLBACK } from "../outreach/mockPhotoGate.js";
 import { CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, QA_HOLD_PREFIX, QA_WAIT_NOTE, ownerKeepsLive } from "../outreach/mockQaReview.js";
 import { TOWN_PICK_VERSION } from "../media/townPick.js";
-import { cachedRenderGate, PAGE_TEXT_RULE, pageRecipientOf, RENDER_GATE_VERSION, type RenderGateResult, type RenderFindingCode } from "../outreach/mockRenderGate.js";
+import { cachedRenderGate, PAGE_TEXT_RULE, pageRecipientOf, RENDER_GATE_VERSION, UNIT_RULE_PREFIX, type RenderGateResult, type RenderFindingCode } from "../outreach/mockRenderGate.js";
 import { copyHashOf, recordReview, reviewOf, reviewStateOf } from "../outreach/mockVerdictGate.js";
 import { secondPlanOf } from "../outreach/secondPlan.js";
-import { generateEngineMock } from "./generateEngine.js";
+import { generateEngineMock, resampledSiteData } from "./generateEngine.js";
+import type { SiteData } from "../engine/recipe.js";
 import { FAIR_ORDER, memoryHasRoom, refreshMock } from "./mockRefresh.js";
 import { loadLead } from "./persist.js";
 import { townPhotosForMock, type TownPhotosForMock } from "./townHero.js";
@@ -537,6 +538,15 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
       // the contact block takes the letter's clean address — missing, a link remnant („…%20n”, „…com.”) or another address
       const clean = recipient ? cleanEmailAddress(recipient) : "";
       if (sd && clean && validEmailSyntax(clean) && sd.contact?.email !== clean) sd.contact = { ...(sd.contact ?? {}), email: clean };
+      // THE LETTING UNITS (QA 12-06, mockRenderGate.UNIT_RULE_PREFIX): the whole-only band on a lodging of several units is
+      // answered by the sample hints recomputed from the source (the stored ones said nothing of the units); a feature card's
+      // booking button by the re-render itself. Only these findings → the owner's Mehet is carried to the fixed file
+      // (refreshMock, inputs.unitsSwap — „a tulaj Mehet-je marad”, brief sub-egyben-kiado 12-06).
+      const textFindings = g0!.findings.filter((f) => f.code === "text");
+      if (textFindings.some((f) => f.detail.startsWith(UNIT_RULE_PREFIX))) {
+        if (sd) inputs.siteData = (await resampledSiteData(plan.lead_id, sd as unknown as SiteData, inputs).catch(() => sd as unknown as SiteData)) as unknown as typeof sd;
+        if (textFindings.every((f) => f.detail.startsWith(UNIT_RULE_PREFIX))) inputs.unitsSwap = true;
+      }
       // an approved plan too (ADR-0549 ④): a „text” fail never goes out, so the owner's Mehet cannot carry it — without the
       // flag refreshMock's backstop throws and the row sits held as „hibára futott” (prod 12-05: 7 Mehet rows)
       await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup"), sendBlockingFix: true });

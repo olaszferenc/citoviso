@@ -272,11 +272,13 @@ export async function refreshMock(
   // his yes on the new file; the row goes back to the machine gate and, passing, straight on to the send queue
   // (regateStaleQueue). Failing, the next re-render has no signageSwap mark: the yes goes stale, the offer back to his page.
   // …and through the swap of a photo another lead's source carries too (QA-3, 12-06, markCrossLeadPlans → inputs.crossLeadSwap).
-  const swapWhy = inputs.signageSwap === true ? "molinó / reklám kép cseréje (signage)" : inputs.crossLeadSwap === true ? "másik lead forrásában is szereplő kép cseréje (cross-lead)" : null;
+  // …and through the letting-unit fix (QA 12-06, chainSupply.retryFailedPlan → inputs.unitsSwap: unit cards instead of the
+  // whole-only band, no booking button on a feature card — brief sub-egyben-kiado: „a tulaj Mehet-je marad”)
+  const swapWhy = inputs.signageSwap === true ? "molinó / reklám kép cseréje (signage)" : inputs.crossLeadSwap === true ? "másik lead forrásában is szereplő kép cseréje (cross-lead)" : inputs.unitsSwap === true ? "kiadó egységek javítása (csak egyben / foglalás-gomb)" : null;
   const carry = swapWhy && approved ? { [OWNER_APPROVAL_KEY]: { ...ownerApprovalOf(inputs)!, mtime: fileMtime }, ownerApprovalCarried: { at: new Date().toISOString(), why: swapWhy } } : {};
   await db
     .updateTable("mock_artifact")
-    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), signageSwap: undefined, crossLeadSwap: undefined, ...carry, townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, programsRuleAt: MOCK_PROGRAMS_RULE_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime, ...heroStamp }) } as never)
+    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), signageSwap: undefined, crossLeadSwap: undefined, unitsSwap: undefined, ...carry, townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, programsRuleAt: MOCK_PROGRAMS_RULE_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime, ...heroStamp }) } as never)
     .where("id", "=", row.id)
     .execute();
   await persistMockLanguage(String(row.id), language);

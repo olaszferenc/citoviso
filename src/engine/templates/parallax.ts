@@ -489,6 +489,8 @@ function renderParallax(recipe: Recipe, data: SiteData, phase: RenderPhase): str
       : "";
 
   // -- alternating feature rows: photo + REAL highlight pairs (max 4) ---------
+  // A feature („Saját parkoló”, „Napozóterasz”) is no unit: no booking button under it (QA 12-06; the render gate's
+  // featureBookingWhy) — a booking is a unit's or the whole place's.
   const rowCount = plan.rows.length;
   const rows = Array.from({ length: rowCount }, (_, i) => {
     const h = data.highlights[i]!;
@@ -498,7 +500,6 @@ function renderParallax(recipe: Recipe, data: SiteData, phase: RenderPhase): str
         <div class="t-rowbody">
           ${amenityIconSvg(h, data.amenityIconMap)}
           <h3${highlightHook(data, i)}>${esc(h)}</h3>
-          ${hasContact ? `<a href="#cit-enquiry">${ctaLabel(data, phase)}</a>` : ""}
         </div>
       </div>`;
   }).join("\n      ");

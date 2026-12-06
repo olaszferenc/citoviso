@@ -58,6 +58,9 @@ import { SHARED_HERO_TOWNS, townName, townsSharingHero } from "../media/townPhot
 import { TEXT_MIN_CONTRAST } from "../engine/palette.js";
 import { headingKey } from "../text/headingKey.js";
 import { roomNameFault } from "../engine/roomNames.js";
+import { sampleUnitKindOf } from "../engine/sampleFromSource.js";
+import { loadLead } from "../generator/persist.js";
+import { collectWriterSources, type WriterSourceLead } from "../generator/writerSources.js";
 import { outreachPrefill } from "../email/leadEmails.js";
 import { cleanEmailAddress, validEmailSyntax } from "../scraper/contactEvidence.js";
 
@@ -266,7 +269,44 @@ export type RenderFindingCode = "repeat" | "subject" | "stock" | "overflow" | "b
  * Bump when the page-text rules (roomNamesWhy, contactMailtoWhy, sampleUnitBookingWhy) or the render steps answering them change: the chain's
  * retry re-renders a plan with a „text” finding once per rule (chainSupply, inputs.pageTextRule).
  */
-export const PAGE_TEXT_RULE = 3;
+// 4 (12-06, QA rooms.bookable): „csak egyben kiadó” on a lodging of several units, a booking button on a feature card
+//   (wholeOnlySeveralWhy, featureBookingWhy) — the text step re-renders with the sample hints recomputed from the source.
+export const PAGE_TEXT_RULE = 4;
+/** The detail prefix of the letting-unit findings — the text step (chainSupply.retryFailedPlan) recomputes the sample
+ *  hints from the source for them, and the owner's Mehet is carried to the fixed file (refreshMock, inputs.unitsSwap). */
+export const UNIT_RULE_PREFIX = "kiadó egység:";
+
+/**
+ * „CSAK EGYBEN KIADÓ” ON A LODGING OF SEVERAL UNITS (QA blind benchmark 12-06, rooms.bookable: „Apartmani Franić”, „Studio
+ * Apartments Bella”, Pásti Pincék with „2 lakás” in its source, PK Szálló, Badacsony Camping — „Cijeli smještaj — samo u
+ * cijelosti”). The page's whole-only band (data-cit-whole-mode="main") stands only on a lodging that is ONE unit: where its
+ * name or its source states several (a plural unit word in any language, counted units, a room-letting type, a camping —
+ * sampleFromSource.sampleUnitKindOf, the generator's own decision), the page fails. Pure: `unitKind` is that decision.
+ */
+/** The whole-only band ELEMENT (moduleSections.wholeBandBlock) — not the stylesheet's [data-cit-whole-mode="main"] selector. */
+const WHOLE_ONLY_BAND = /<div class="cit-wholeband" data-cit-whole-mode="main"/;
+export function wholeOnlySeveralWhy(html: string, unitKind: string | null | undefined): string | null {
+  if (!WHOLE_ONLY_BAND.test(html)) return null;
+  if (!unitKind || unitKind === "whole") return null;
+  return `${UNIT_RULE_PREFIX} „csak egyben kiadó” sáv, pedig a név vagy a forrás több kiadó egységet mond (${unitKind}) — egység-kártyák kellenek`;
+}
+
+/**
+ * A BOOKING BUTTON ON A CARD THAT IS NO UNIT (QA 12-06: „Saját parkoló”, „Napozóterasz” in the „Kiemelt” rows, each with a
+ * „Foglalás” under it). A booking is a unit's or the whole place's: a feature card (its line is a highlight —
+ * data-cit-copy="highlights") followed by a link to the booking box fails. Pure.
+ */
+export function featureBookingWhy(html: string): string | null {
+  const m = /\bdata-cit-copy="highlights"[^>]*>([^<]{0,120})<\/(?:h3|h4|p|span|strong|li|div)>\s*<a\b[^>]*\bhref="#cit-(?:enquiry|booking)"/.exec(html);
+  return m ? `${UNIT_RULE_PREFIX} foglalás-gomb nem kiadó egységen (kiemelt jellemző): „${unescHtml(m[1] ?? "").trim().slice(0, 40)}”` : null;
+}
+
+/** The generator's unit-kind decision for a lead, from its stored source (no network, no AI). */
+async function leadUnitKind(leadId: string): Promise<string | null> {
+  const { lead } = await loadLead(leadId);
+  const sources = collectWriterSources(lead as unknown as WriterSourceLead, []);
+  return sampleUnitKindOf(sources.descriptions, lead.name);
+}
 
 const unescHtml = (v: string): string =>
   v.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
@@ -337,6 +377,13 @@ async function pageTextFindings(leadId: string | null, html: string): Promise<Re
   // such a page, coordinator 12-05: a queued plan with a bookable bathroom) meets it; the chain re-renders the page
   const sample = sampleUnitBookingWhy(html);
   if (sample) out.push({ code: "text", detail: sample, fix: "page-text" });
+  // a feature card with a booking button, and the whole-only band on a lodging of several units (QA 12-06, PAGE_TEXT_RULE 4)
+  const feature = featureBookingWhy(html);
+  if (feature) out.push({ code: "text", detail: feature, fix: "page-text" });
+  if (leadId && WHOLE_ONLY_BAND.test(html)) {
+    const several = wholeOnlySeveralWhy(html, await leadUnitKind(leadId).catch(() => null));
+    if (several) out.push({ code: "text", detail: several, fix: "page-text" });
+  }
   if (leadId) {
     const mail = contactMailtoWhy(html, await pageRecipientOf(leadId));
     if (mail) out.push({ code: "text", detail: mail, fix: "page-text" });

@@ -404,7 +404,7 @@ export interface SiteData {
    * → a neutral „Szálláslehetőség” card (TARTVA ×30, 2026-10-26: the whole-place name was
    * the default, a letting-mode claim with no source). Mock-only hint.
    */
-  readonly sampleUnitKind?: "rooms" | "apartments" | "both" | "whole";
+  readonly sampleUnitKind?: "rooms" | "apartments" | "both" | "units" | "whole";
   /**
    * 0171 (brief 2026-12-01): what the LEAD ITSELF told us in its reply — its unit count („5 apartmannal
    * működő panzió”) and, per card, the photo it sent for that unit (index = unit − 1, null = none: a

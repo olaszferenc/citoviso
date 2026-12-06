@@ -3291,6 +3291,14 @@ if [ -f scripts/racs-szobafoto-check.mts ] && \
   echo "[pre-commit] racs-szobafoto-check (MINTA-jeles rács-töltelék, saját belső fotó a kártyán)…"
   npx tsx scripts/racs-szobafoto-check.mts >"$GATE_LOG" || gate_failed
 fi
+# „CSAK EGYBEN KIADÓ” CSAK EGY EGYSÉGEN (QA rooms.bookable 12-06, _planning/decisions/*-kiado-egyseg-tobbes-szam-nem-csak-egyben.md): többes név / több egységet író forrás / szobát
+# kiadó típus / kemping → egység-kártya, nem csak-egyben sáv; nem-egység kártyán nincs Foglalás; a kapu és a lánc bekötése.
+# Determinisztikus, AI/DB/böngésző nélkül.
+if [ -f scripts/egyben-kiado-check.mts ] && \
+   changed_files | grep -qE '^src/engine/(sampleFromSource|templateKit|moduleSections|render|recipe)\.ts$|^src/engine/templates/|^src/generator/(generateEngine|chainSupply|mockRefresh)\.ts$|^src/outreach/mockRenderGate\.ts$|^scripts/egyben-kiado-check'; then
+  echo "[pre-commit] egyben-kiado-check (csak egyben kiadó csak egy egységen, nem-egység kártyán nincs Foglalás)…"
+  npx tsx scripts/egyben-kiado-check.mts >"$GATE_LOG" || gate_failed
+fi
 # empty-set-check (koordinátor 2026-11-01, Panoráma Sümeg 0ff9c3d7): üres SET-es UPDATE nem futhat —
 # a Kysely `.set({})` „syntax error at or near "where"”-t ad (élesen 10-26/27 a csak telefonos
 # kiküldés held-re ment). Statikus, DB nélkül, ~1 s; minden src/ vagy scripts/ változásnál.

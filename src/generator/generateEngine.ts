@@ -12,7 +12,7 @@ import { ownerPlanOf } from "./ownerPlan.js";
 import { isClosedPlaceName } from "../scraper/closedPlace.js";
 import { assertTemplateHonoured, FIRST_TEMPLATE_DEFAULT } from "./templatePicks.js";
 import { hungarianBedNote, hungarianRoomName, localRoomName } from "../engine/roomNames.js";
-import { deniedSampleTypes, roomCountContradicted, roomCountInsideApartments, unitKindOf, unitNamesFromProse, wholeLetOnly, wholeLetStated } from "../engine/sampleFromSource.js";
+import { deniedSampleTypes, roomCountContradicted, roomCountInsideApartments, sampleUnitKindOf, unitNamesFromProse, wholeLetOnly } from "../engine/sampleFromSource.js";
 import { currentAiUsage, formatUsage, usageForArtifact } from "../ai/usage.js";
 import { withMockBudget } from "../ai/dailyCap.js";
 import { writeFile } from "node:fs/promises";
@@ -44,6 +44,7 @@ import { checkDesign } from "./designCheck.js";
 import { verifyFactuality, type FactCheckVerdict } from "./factCheck.js";
 import { MIN_GUEST_STARS } from "./guestVoice.js";
 import { collectWriterSources, quoteCorpusOf, type WriterSourceLead } from "./writerSources.js";
+import { quotedFactsOf } from "./copySources.js";
 import { descriptionFactIsOwn, groupAmenities, hostVenueOf, sampleFacilityItems, subordinateToCriticInputs, verifyMarketRelevance, withHostWellness, type MarketVerdict, type SalesSurface } from "./marketCheck.js";
 import { getRegionContext, resolveGatedPhotos, resolveRegion, slugify } from "./generate.js";
 import { curateMockPhotos } from "./photoCurate.js";
@@ -205,9 +206,8 @@ export function sampleHintsOf(
   const sampleRoomNames = wholeOnly ? [] : unitNamesFromProse(sources.descriptions, lead.name);
   // Several units, but no count and no names → the one card names their kind (Barackvirág).
   // The whole place only where the source says so; nothing stated → no hint, a neutral card.
-  const sampleUnitKind = wholeOnly
-    ? "whole"
-    : (unitKindOf(sources.descriptions, lead.name) ?? (wholeLetStated(sources.descriptions) ? "whole" : null));
+  // (12-06: every language, and the lodging types never let as one — sampleFromSource.sampleUnitKindOf)
+  const sampleUnitKind = sampleUnitKindOf(sources.descriptions, lead.name);
   const sampleAmenityDeny = deniedSampleTypes(sources.listedAmenities, sources.descriptions);
   // „Amit kínálunk” asks what the HOUSE offers: a prose fact about the town or the area
   // („a város strandjain”, „közel a homokos strand”) is true, but not this house's offer.
@@ -235,7 +235,7 @@ export function sampleHintsOf(
       // „Szobák és apartmanok” card.
       // Let as a whole (stated, not only „csak egyben”) → no numbered cards either (Délibáb 330d3c5a).
       ...(!units.rooms.length && units.count && units.count > 1 && !wholeOnly && sampleUnitKind !== "both" && sampleUnitKind !== "whole" &&
-        !roomCountInsideApartments(units.count, sources.descriptions, sampleUnitKind)
+        !roomCountInsideApartments(units.count, sources.descriptions, sampleUnitKind === "units" ? null : sampleUnitKind)
         ? { sampleRoomCount: units.count }
         : {}),
       // Unit names from the owner's prose (Hungarian only — the type word is Hungarian)
@@ -248,6 +248,27 @@ export function sampleHintsOf(
       ...(sampleAmenityDeny.length ? { sampleAmenityDeny } : {}),
     },
   };
+}
+
+/**
+ * A STORED plan's sample hints recomputed from its lead's source under today's rules (the same sampleHintsOf as
+ * `rerender-mock.mts --resample`, hints only — no AI, no network). The render gate's letting-unit rule (12-06,
+ * mockRenderGate.wholeOnlySeveralWhy) is answered by it: the stored hints still say nothing of several units, so a plain
+ * re-render would show the whole-only band again. A plan with a real room list keeps its rooms (the hints do not apply).
+ */
+export async function resampledSiteData(leadId: string, siteData: SiteData, inputs: Record<string, unknown>): Promise<SiteData> {
+  const { lead } = await loadLead(leadId);
+  const sources = collectWriterSources(lead as unknown as WriterSourceLead, []);
+  const amenities = [...sources.amenities];
+  for (const f of quotedFactsOf(inputs)) if (!amenities.some((a) => a.toLowerCase() === f.label.toLowerCase())) amenities.push(f.label);
+  const { hints } = sampleHintsOf(lead, siteData.lang || DEFAULT_LANG, {
+    listedAmenities: sources.listedAmenities,
+    amenities,
+    descriptions: sources.descriptions,
+    descriptionFacts: sources.descriptionFacts,
+  });
+  const { sampleRoomCount: _c, sampleRoomNames: _n, sampleAmenities: _a, sampleAmenityDeny: _d, sampleUnitKind: _k, ...rest } = siteData;
+  return { ...rest, ...hints };
 }
 
 /** Attach the editorial copy to each section by kind, and prefer the editorial hero (with a
