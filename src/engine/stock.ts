@@ -599,10 +599,10 @@ export function settlementKey(name: string | null | undefined): string {
   return (name ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 
-export function baseHeroInReach(d: SiteData, e: StockEntry, maxKm = BASE_HERO_MAX_KM): boolean {
+export function baseHeroInReach(d: SiteData, e: StockEntry, maxKm = BASE_HERO_MAX_KM, opts: { readonly ignoreShore?: boolean } = {}): boolean {
   // the water rule first (12-06): a sea picture only by the sea, a lake picture only on its lake's shore, an island's picture
-  // only on that island — a townscape too
-  if (shoreRefusal(d, e)) return false;
+  // only on that island — a townscape too (`ignoreShore`: the supply count's „what would be there without it”)
+  if (!opts.ignoreShore && shoreRefusal(d, e)) return false;
   // a townscape opens only its own settlement's pages (StockEntry.town, 12-04)
   if (e.town) return settlementKey(d.place?.city) !== "" && settlementKey(d.place?.city) === settlementKey(e.town);
   const dist = baseHeroDistanceKm(d, e);
@@ -680,6 +680,12 @@ function leadShore(lat: number, lon: number): { sea: number; island: string | nu
   return v;
 }
 
+/** The island the lead stands on (the shore map's key), or null — the mainland, inland, or no coordinate. */
+export function leadIsland(d: Pick<SiteData, "geo">): string | null {
+  const g = d.geo;
+  return g && Number.isFinite(g.lat) && Number.isFinite(g.lon) ? leadShore(g.lat, g.lon).island : null;
+}
+
 /**
  * Why the water rule refuses this library picture for this lead, or null (12-06):
  *   ① a sea picture: the lead within SEA_LEAD_MAX_KM of the Adriatic, never a lake's or an inland lead;
@@ -714,14 +720,14 @@ export function shoreRefusal(d: Pick<SiteData, "geo">, e: StockEntry): string | 
  * one; then the lead's own kind (landscapeCategory); then the nearer
  * (BASE_HERO_BAND_KM bands); each band in the lead's own seeded order (two leads in one place take different pictures).
  */
-export function baseHeroPool(d: SiteData, maxKm = BASE_HERO_MAX_KM, opts: { readonly ignoreBan?: boolean } = {}): StockEntry[] {
+export function baseHeroPool(d: SiteData, maxKm = BASE_HERO_MAX_KM, opts: { readonly ignoreBan?: boolean; readonly ignoreShore?: boolean } = {}): StockEntry[] {
   const seed = stockSeedOf(d);
   const cat = landscapeCategory(d);
   const avoid = new Set(d.baseHeroAvoid ?? []);
   // the owner's refused library pictures and the ones at the live-plan ceiling (SiteData.baseHeroBan, 12-06) never open
   const ban = new Set(opts.ignoreBan ? [] : (d.baseHeroBan ?? []));
   // Brief hero-kopar-szikla-vis (2026-12-01): a landscape the hero rules refused (StockEntry.heroBarren) never opens.
-  const reach = stockLibrary().filter((e) => e.category.startsWith("landscape-") && !e.heroBarren && baseHeroInReach(d, e, maxKm) && !ban.has(e.file));
+  const reach = stockLibrary().filter((e) => e.category.startsWith("landscape-") && !e.heroBarren && baseHeroInReach(d, e, maxKm, { ignoreShore: opts.ignoreShore }) && !ban.has(e.file));
   const band = (e: StockEntry): number => Math.floor((baseHeroDistanceKm(d, e) ?? 1e9) / BASE_HERO_BAND_KM);
   const seeded = new Map(spreadBy(seed, reach).map((e, i) => [e.file, i] as const));
   return reach.sort(

@@ -3,8 +3,9 @@
 //   npx tsx scripts/library-hero-cap.mts measure   — the live plans per library picture, the owner's refused pictures, how many
 //                                                    plans (on the owner's page / in the queue) the two rules take off, and
 //                                                    where each would go (the unit's next picture, or it waits)
-//   npx tsx scripts/library-hero-cap.mts supply    — per landscape unit: how many leads wait for an opening picture because of
-//                                                    the ceiling / the refusal (inputs.baseHeroWait) — for the Pixabay gatherer
+//   npx tsx scripts/library-hero-cap.mts supply    — per landscape unit: how many leads wait for an opening picture (inputs.baseHeroWait),
+//                                                    and per unit × reason × island (detail: ban = the owner's refusal, cap = the
+//                                                    ceiling, shore = the water rule, island = the island rule) — for the gatherer
 //   npx tsx scripts/library-hero-cap.mts history   — the dispatcher's hourly waiting counts (out/library-hero-wait.jsonl, last 48)
 //   npx tsx scripts/library-hero-cap.mts dry       — what the dispatcher's step would mark now (no write)
 //   npx tsx scripts/library-hero-cap.mts mark      — the dispatcher's step by hand (markLibraryHeroPlans)
@@ -15,7 +16,7 @@ import { sql } from "kysely";
 import { db } from "../src/db/client.js";
 import type { SiteData } from "../src/engine/recipe.js";
 import { baseHeroPool, leadUnit } from "../src/engine/stock.js";
-import { libraryHeroBan, libraryHeroOverCap, libraryHeroWaitCounts, liveLibraryHeroUses, markLibraryHeroPlans, LIBRARY_HERO_LIVE_MAX, LIBRARY_WAIT_LOG } from "../src/generator/baseHeroCap.js";
+import { libraryHeroBan, libraryHeroOverCap, libraryHeroWaitBreakdown, libraryHeroWaitCounts, liveLibraryHeroUses, markLibraryHeroPlans, LIBRARY_HERO_LIVE_MAX, LIBRARY_WAIT_LOG } from "../src/generator/baseHeroCap.js";
 import { APPROVAL_PENDING_NOTE } from "../src/outreach/mockQaReview.js";
 import { ownerRefusedLibraryHeroes } from "../src/outreach/refusedHero.js";
 
@@ -88,7 +89,7 @@ function history(): unknown {
 }
 
 const out =
-  cmd === "supply" ? await libraryHeroWaitCounts() : cmd === "history" ? history() : cmd === "mark" ? await markLibraryHeroPlans() : cmd === "dry" ? await markLibraryHeroPlans({ dry: true }) : await measure();
+  cmd === "supply" ? { units: await libraryHeroWaitCounts(), detail: await libraryHeroWaitBreakdown() } : cmd === "history" ? history() : cmd === "mark" ? await markLibraryHeroPlans() : cmd === "dry" ? await markLibraryHeroPlans({ dry: true }) : await measure();
 const json = JSON.stringify(out, null, 2);
 if (process.env.OUT) writeFileSync(process.env.OUT, json);
 console.log(json);

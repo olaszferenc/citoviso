@@ -25,7 +25,12 @@
 - Tenger **2 km**: 1 636 horvát leadből 1 408 ≤1 km. Az 1–2 km-es sáv parti városok felső utcái (Zadar, Makarska, Kaštela), a 2–8 km-es hátországi falvak (Bast, Slime, Žrnovnica, Solin, Bilice).
 - Tó **2 km**: a Balaton parti falvainak leadjei ≤2 km-re vannak (Csopak ≤1,97, Keresztúr ≤1,99). A nem parti falvak 2,4 km-től kezdődnek (Salföld, Főkajár 2,9+, Hegymagas 4,2+).
 
+## Kínálat-számláló (koordinátor záró kérése)
+- `baseHeroStamp` okot ír: `baseHeroWaitWhy` = ban / cap / shore / island, `baseHeroWaitIsland` = a lead szigete (a parttérkép kulcsa).
+  A render a tulaj-elutasítást külön adja (`SiteData.baseHeroRefused`, csak renderidőben). `libraryHeroWaitBreakdown` = tájegység × ok × sziget;
+  `library-hero-cap.mts supply` → `detail`, az óránkénti `out/library-hero-wait.jsonl` sor is viszi.
+
 ## Nyitott
-- Településkép-tár (`townPhoto`, Commons) víz/sziget szabálya NINCS benne: a QA-esetek mind tárképek voltak. Ha szigeti leaden
-  szárazföldi Commons-kép jön, ugyanezzel a `shore.ts`-sel kell kiterjeszteni.
+- Településkép-tár (`townPhoto`, Commons) sziget-szabálya NINCS benne: a tárolt `TownPick` csak a település-középponttól mért km-t
+  őrzi, a kép koordinátáját nem → a választóban (townPick.ts) kellene eltárolni és a halmazt újraválogatni (TOWN_PICK_RULES). Nem egy lépés.
 - A 15 km²-nél kisebb tavak (pl. Crveno jezero, Imotski) nincsenek a térképen: a vizes képük „folyó/tavacska”, szabály nem vonatkozik rájuk.

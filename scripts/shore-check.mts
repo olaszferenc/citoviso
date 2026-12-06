@@ -6,6 +6,7 @@
 //   ② the picture's water (stock.libraryWater): a coast picture is a sea picture with its island, a Balaton picture a Balaton
 //      picture, an upland picture with a large water share far from every shore (a river) no claim, a dry one no claim;
 //   ③ the rule (stock.shoreRefusal → baseHeroInReach / stockHeroOutOfReach): coastal / inland / lake / island / other-lake cases;
+//   ③b the supply count's reason (baseHeroStamp: ban / cap / shore / island, the lead's island);
 //   ④ the wiring: the base hero's pool and the render gate read it, the waiting plans meet it (BARREN_RULES), the build
 //      measures the water share (scripts/stock-water.mts).
 //
@@ -88,10 +89,41 @@ check("száraz kép belső leadnél: a víz-szabály nem szól bele", shoreRefus
 check("koordináta nélküli lead: vizes tárkép soha", shoreRefusal({ geo: undefined } as unknown as SiteData, kasjuni) !== null);
 check("a render-kapu oka megnevezi a víz-szabályt", /tengeri kép/.test(stockHeroOutOfReach("/assets/stock/landscape-coast/landscape-coast-ccd33347968.jpg", lead(P.trilj, "Trilj")) ?? "") || !readFileSync(path.join(ROOT, "public/assets/stock/manifest.json"), "utf8").includes("ccd33347968"));
 
-// ── ④ the wiring ──
 const src = (f: string): string => readFileSync(path.join(ROOT, f), "utf8");
+// ── ③b the supply count's reason (baseHeroCap.baseHeroStamp — coordinator 12-06: ban / cap / shore / island, per unit and island) ──
+{
+  const { baseHeroStamp } = await import("../src/generator/baseHeroCap.js");
+  const { baseHeroPool } = await import("../src/engine/stock.js");
+  const L = (p: readonly [number, number], city: string, country = "HR"): SiteData => ({ geo: { lat: p[0], lon: p[1] }, place: { city, country }, country, stockSeed: "s", photos: [] }) as unknown as SiteData;
+  const metk = L([43.054, 17.649], "Metković");
+  if (baseHeroPool(metk, undefined, { ignoreShore: true }).length) {
+    const st = baseHeroStamp(metk);
+    check("belső lead, a tájegység csak tengeri képpel: vár, oka „shore”, a tájegységgel", st.baseHeroWaitWhy === "shore" && st.baseHeroWait === "HR-south-dalmatia" && !st.baseHeroWaitIsland, JSON.stringify(st));
+  }
+  const losinj = L([44.531, 14.468], "Mali Lošinj");
+  if (baseHeroPool(losinj, undefined, { ignoreShore: true }).length && !baseHeroPool(losinj).length) {
+    const st = baseHeroStamp(losinj);
+    check("szigeti lead, a tájegység képe más szigetről: vár, oka „island”, a saját szigetével", st.baseHeroWaitWhy === "island" && st.baseHeroWaitIsland === islandAt(44.531, 14.468), JSON.stringify(st));
+  }
+  const hm = L(P.hegymagas, "Hegymagas", "HU");
+  if (baseHeroPool(hm, undefined, { ignoreShore: true }).length) check("nem tóparti lead (Hegymagas): vár, oka „shore”", baseHeroStamp(hm).baseHeroWaitWhy === "shore");
+  const split = L([46.776, 17.655], "Balatonboglár", "HU");
+  const pool = baseHeroPool(split);
+  check("a tóparti lead (Balatonboglár) medencéje nem üres (a ban/cap próba alapja)", pool.length > 0);
+  if (pool.length) {
+    const all = pool.map((e) => e.file);
+    check("minden kép a tulaj elutasítása: oka „ban”", baseHeroStamp({ ...split, baseHeroBan: all, baseHeroRefused: all } as SiteData).baseHeroWaitWhy === "ban");
+    check("minden kép a plafon: oka „cap”", baseHeroStamp({ ...split, baseHeroBan: all } as SiteData).baseHeroWaitWhy === "cap");
+  }
+  check("a nyitó terv bélyegén nincs várakozás", (() => { const st = baseHeroStamp(L(P.eger, "Eger", "HU")); return st.baseHeroWaitWhy === undefined; })());
+  const cap = src("src/generator/baseHeroCap.ts");
+  check("a kínálat-bontás tájegység × ok × sziget (libraryHeroWaitBreakdown), az óránkénti napló is írja", /export async function libraryHeroWaitBreakdown/.test(cap) && /detail = await libraryHeroWaitBreakdown\(\)/.test(cap) && /libraryHeroWaitBreakdown\(\)/.test(src("scripts/library-hero-cap.mts")));
+  check("a render a tulaj-elutasítást külön adja (baseHeroRefused), a tárolt adat nem viszi", /baseHeroRefused: banRefused/.test(cap) && /baseHeroRefused: _r/.test(cap));
+}
+
+// ── ④ the wiring ──
 const stock = src("src/engine/stock.ts");
-check("baseHeroInReach a víz-szabállyal kezd (a településkép is alá esik)", /export function baseHeroInReach[\s\S]{0,400}if \(shoreRefusal\(d, e\)\) return false;[\s\S]{0,200}if \(e\.town\)/.test(stock));
+check("baseHeroInReach a víz-szabállyal kezd (a településkép is alá esik)", /export function baseHeroInReach[\s\S]{0,600}if \(!opts\.ignoreShore && shoreRefusal\(d, e\)\) return false;[\s\S]{0,200}if \(e\.town\)/.test(stock));
 check("stockHeroOutOfReach megnevezi a víz-szabály okát", /const shore = shoreRefusal\(sd, e\);\s*if \(shore\) return shore;/.test(stock));
 check("a várakozó tervek újranézése a víz-szabállyal (BARREN_RULES ≥ 8)", Number(/export const BARREN_RULES = (\d+);/.exec(src("src/generator/mockRefresh.ts"))?.[1] ?? 0) >= 8);
 check("a tár-építés méri a víz-arányt (stock-water.markWater)", /markWater\(/.test(src("scripts/stock-build.mts")));

@@ -150,7 +150,7 @@ check("saját kép: a válogatás és a település-ág a nézet-szabályt is k�
 check("várakozó tervek: a saját kép teljes szabálya, verziózott újranézés, a sajátkép-bukás utáni alap hős, a város", /await ownHeroWhy\(r\.hero, v\)/.test(ref) && /heroBarRules/.test(ref) && /barrenRules/.test(ref) && /r\.noOwn \|\| r\.belowBar/.test(ref) && /pop >= CITY_POPULATION_MIN/.test(ref) && /wikidataPopulation\(r\.wikidata\)/.test(ref) && /TOWN_PICK_RULES = \d+;/.test(pick));
 check("stock: a minta-kép település-szabálya a jelölésben", /\{ foreign: true \}/.test(readFileSync("scripts/stock-hero-regions.mts", "utf8")));
 check("választó: a lakosság a készletben, a bíró a vízpartról és a műtárgyról", /net\.stats\.population = /.test(pick) && /vízparti üdülőhely/.test(judge) && /víztorony/.test(judge));
-check("alap hős: a jelölt tájképet kihagyja", /!e\.heroBarren && baseHeroInReach\(d, e, maxKm\)/.test(stock));
+check("alap hős: a jelölt tájképet kihagyja", /!e\.heroBarren && baseHeroInReach\(d, e, maxKm[,)]/.test(stock));
 check("készlet: a jelölt hős olvasáskor kiesik", /!\(p as \{ barren\?: string \}\)\.barren/.test(curated));
 check("várakozó tervek: egyszer megnézve, jelölve, újrarenderelve, a település újraválogatásra", /export async function markBarrenHeroPlans/.test(ref) && /await markBarrenHeroPlans\(/.test(od) && /\? 'barrenHero'/.test(pg) && /coalesce\(a\.inputs, '\{\}'::jsonb\) \? 'barrenHero'/.test(ref) && /barrenHero: _b/.test(ref) && /'\{"rules": 0\}'/.test(ref) && /\(!tp && due\)/.test(ref));
 // (12-05: the selection's join also takes a plan with no town picture — its key reads siteData.city or place.city)

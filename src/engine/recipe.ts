@@ -477,6 +477,11 @@ export interface SiteData {
    */
   readonly baseHeroBan?: readonly string[];
   /**
+   * The owner's refused library pictures among baseHeroBan (12-06, quality coordinator: the supply count names its reason —
+   * „ban” = the owner's refusal, „cap” = the live-plan ceiling). Render-only like baseHeroBan, never stored.
+   */
+  readonly baseHeroRefused?: readonly string[];
+  /**
    * A lead with NO own photo: a free-licence photo of its TOWN (Wikimedia Commons; owner
    * 2026-11-09, ADR-0436, plan assets/design-refs/tenant-site/varos-hero/) — the MOCK's hero
    * (render.ts withTownHero), credited in the footer. Resolved once at generation

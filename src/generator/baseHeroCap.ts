@@ -21,7 +21,7 @@ import { sql } from "kysely";
 import { db } from "../db/client.js";
 import type { SiteData } from "../engine/recipe.js";
 import { renderedHeroUrl } from "../engine/render.js";
-import { baseHeroPool, leadUnit, settlementKey } from "../engine/stock.js";
+import { baseHeroPool, leadIsland, leadUnit, settlementKey, shoreRefusal } from "../engine/stock.js";
 import { CHAIN_WAIT_NOTES, GATE_HOLD_PREFIX, QA_HOLD_PREFIX } from "../outreach/mockQaReview.js";
 import { ownerRefusedLibraryHeroes } from "../outreach/refusedHero.js";
 import { budapestIsoDay } from "../text/budapestTime.js";
@@ -155,33 +155,68 @@ export function libraryHeroUsed(uses: readonly LibraryHeroUse[], leadId: string)
 
 /** The render's site data with the day's cap and the hard ban (only for a plan that may open on a library landscape). */
 export async function withBaseHeroCap(sd: SiteData, leadId: string): Promise<SiteData> {
-  const { baseHeroAvoid: _old, baseHeroBan: _oldBan, ...rest } = sd;
-  const uses = await liveLibraryHeroUses().catch(() => null);
+  const { baseHeroAvoid: _old, baseHeroBan: _oldBan, baseHeroRefused: _oldRef, ...rest } = sd;
+  const [uses, refused] = await Promise.all([liveLibraryHeroUses().catch(() => null), ownerRefusedLibraryHeroes().catch(() => null)]);
   const [daily, ban] = await Promise.all([
     baseHeroDailyAvoid(sd.place?.country ?? sd.country, leadId).catch(() => [] as string[]),
     // no reading (a DB hiccup) → no ban this render; the stored-plan sweep (markLibraryHeroPlans) meets it afterwards
-    uses ? libraryHeroBan(sd, leadId, { uses }).catch(() => [] as string[]) : Promise.resolve([] as string[]),
+    uses ? libraryHeroBan(sd, leadId, { uses, ...(refused ? { refused } : {}) }).catch(() => [] as string[]) : Promise.resolve([] as string[]),
   ]);
+  // the supply count's reason (baseHeroStamp): which of the banned ones the owner refused („ban”), the rest is the ceiling („cap”)
+  const banRefused = refused ? ban.filter((f) => refused.has(f)) : [];
   // the spread: a picture another live plan opens on goes behind an unused one of the unit (it may still open, under the ceiling)
   const avoid = [...new Set([...daily, ...(uses ? libraryHeroUsed(uses, leadId) : [])])];
-  return { ...rest, ...(avoid.length ? { baseHeroAvoid: avoid } : {}), ...(ban.length ? { baseHeroBan: ban } : {}) } as SiteData;
+  return { ...rest, ...(avoid.length ? { baseHeroAvoid: avoid } : {}), ...(ban.length ? { baseHeroBan: ban } : {}), ...(banRefused.length ? { baseHeroRefused: banRefused } : {}) } as SiteData;
 }
 
+/** Why a plan waits for a library picture (the supply count — coordinator 12-06: „okkal együtt, tájegységenként és szigetenként”). */
+export type BaseHeroWaitWhy = "ban" | "cap" | "shore" | "island";
+
 /**
- * The stored plan's stamp: the library landscape it opened on today, or both keys cleared (JSON drops undefined) — and
- * `baseHeroWait` (the lead's landscape unit) when the plan has no hero of its own and every library picture in reach was banned
- * (the ceiling or the owner's refusal): the supply count per unit (scripts/library-hero-cap.mts supply → the Pixabay gatherer).
+ * The stored plan's stamp: the library landscape it opened on today, or every key cleared (JSON drops undefined) — and, when the
+ * plan has no hero of its own and no library picture may open it while some would without a rule, the wait:
+ * `baseHeroWait` (the lead's landscape unit), `baseHeroWaitWhy` — „ban” (every picture in reach is one the owner refused),
+ * „cap” (the live-plan ceiling took the rest), „shore” (the unit's pictures show water the lead is not by: a sea picture inland, a
+ * lake picture off the shore — engine/stock.shoreRefusal), „island” (the unit's pictures are another island's or the mainland's,
+ * or an island's on the mainland) — and `baseHeroWaitIsland` (the lead's island on the shore map). The supply count per unit,
+ * reason and island (libraryHeroWaitBreakdown → scripts/library-hero-cap.mts supply) tells the gatherer what to bring.
  */
-export function baseHeroStamp(sd: SiteData, now = new Date()): { baseHeroFile?: string; baseHeroDay?: string; baseHeroWait?: string } {
+export function baseHeroStamp(
+  sd: SiteData,
+  now = new Date(),
+): { baseHeroFile?: string; baseHeroDay?: string; baseHeroWait?: string; baseHeroWaitWhy?: BaseHeroWaitWhy; baseHeroWaitIsland?: string } {
+  const clear = { baseHeroWait: undefined, baseHeroWaitWhy: undefined, baseHeroWaitIsland: undefined };
   const f = libraryLandscapeOf(renderedHeroUrl(sd));
-  if (f) return { baseHeroFile: f, baseHeroDay: budapestIsoDay(now), baseHeroWait: undefined };
-  const waits = !renderedHeroUrl(sd) && (sd.baseHeroBan?.length ?? 0) > 0 && baseHeroPool(sd).length === 0 && baseHeroPool(sd, undefined, { ignoreBan: true }).length > 0;
-  return { baseHeroFile: undefined, baseHeroDay: undefined, baseHeroWait: waits ? (leadUnit(sd) ?? String(sd.place?.country ?? sd.country ?? "?")) : undefined };
+  if (f) return { baseHeroFile: f, baseHeroDay: budapestIsoDay(now), ...clear };
+  const why = !renderedHeroUrl(sd) && baseHeroPool(sd).length === 0 ? baseHeroWaitWhyOf(sd) : null;
+  if (!why) return { baseHeroFile: undefined, baseHeroDay: undefined, ...clear };
+  const island = leadIsland(sd);
+  return {
+    baseHeroFile: undefined,
+    baseHeroDay: undefined,
+    baseHeroWait: leadUnit(sd) ?? String(sd.place?.country ?? sd.country ?? "?"),
+    baseHeroWaitWhy: why,
+    baseHeroWaitIsland: island ?? undefined,
+  };
+}
+
+/** The reason an empty pool waits (null: the unit has no picture at all — nothing to wait for by these rules). */
+function baseHeroWaitWhyOf(sd: SiteData): BaseHeroWaitWhy | null {
+  const banned = sd.baseHeroBan ?? [];
+  if (banned.length && baseHeroPool(sd, undefined, { ignoreBan: true }).length > 0) {
+    const refused = new Set(sd.baseHeroRefused ?? []);
+    // without the ceiling (only the owner's refusals kept) a picture would open → the ceiling is the reason
+    return baseHeroPool({ ...sd, baseHeroBan: banned.filter((b) => refused.has(b)) } as SiteData).length > 0 ? "cap" : "ban";
+  }
+  const blocked = baseHeroPool(sd, undefined, { ignoreBan: true, ignoreShore: true });
+  if (!blocked.length) return null;
+  // the water rule took them: „island” when every refusal is the island part, else „shore”
+  return blocked.every((e) => /sziget/.test(shoreRefusal(sd, e) ?? "")) ? "island" : "shore";
 }
 
 /** The site data as stored: the render-only cap lists stripped. */
 export function withoutBaseHeroCap(sd: SiteData): SiteData {
-  const { baseHeroAvoid: _a, baseHeroBan: _b, ...rest } = sd;
+  const { baseHeroAvoid: _a, baseHeroBan: _b, baseHeroRefused: _r, ...rest } = sd;
   return rest as SiteData;
 }
 
@@ -288,10 +323,33 @@ export async function libraryHeroWaitCounts(): Promise<Record<string, number>> {
   return Object.fromEntries(rows.rows.map((r) => [r.unit, Number(r.n)]));
 }
 
+/** One line of the supply breakdown: the unit, the reason, the island (the shore map's key, "" = the mainland) and the leads. */
+export interface LibraryWaitRow {
+  readonly unit: string;
+  readonly why: string;
+  readonly island: string;
+  readonly n: number;
+}
+
+/**
+ * THE SUPPLY BREAKDOWN (coordinator 12-06: „okkal együtt (ban, cap, shore, island), tájegységenként és szigetenként” — the gatherer
+ * brings pictures by it): the waiting leads per unit × reason × island. A plan stamped before the reason existed counts as
+ * „ban” (the only reason then was the ceiling / the refusal together).
+ */
+export async function libraryHeroWaitBreakdown(): Promise<LibraryWaitRow[]> {
+  const rows = await sql<{ unit: string; why: string; island: string; n: number }>`select a.inputs->>'baseHeroWait' as unit,
+      coalesce(a.inputs->>'baseHeroWaitWhy', 'ban') as why, coalesce(a.inputs->>'baseHeroWaitIsland', '') as island,
+      count(distinct a.lead_id)::int as n from mock_artifact a
+    where a.status <> 'rejected' and a.inputs->>'baseHeroWait' is not null
+      and not exists (select 1 from outreach_dispatch s where s.lead_id = a.lead_id and s.status = 'sent')
+    group by 1, 2, 3 order by 4 desc, 1, 2, 3`.execute(db);
+  return rows.rows.map((r) => ({ unit: r.unit, why: r.why, island: r.island, n: Number(r.n) }));
+}
+
 export const LIBRARY_WAIT_LOG = "out/library-hero-wait.jsonl";
 
 /** Append the hourly count (once an hour); returns the line written, or null when the last one is under an hour old. */
-export async function logLibraryHeroWaitHourly(file = LIBRARY_WAIT_LOG, now = new Date()): Promise<{ at: string; total: number; units: Record<string, number> } | null> {
+export async function logLibraryHeroWaitHourly(file = LIBRARY_WAIT_LOG, now = new Date()): Promise<{ at: string; total: number; units: Record<string, number>; detail: LibraryWaitRow[] } | null> {
   const abs = path.resolve(process.cwd(), file);
   if (existsSync(abs)) {
     const last = readFileSync(abs, "utf8").trim().split("\n").pop();
@@ -299,7 +357,8 @@ export async function logLibraryHeroWaitHourly(file = LIBRARY_WAIT_LOG, now = ne
     if (Number.isFinite(at) && now.getTime() - at < 55 * 60_000) return null;
   }
   const units = await libraryHeroWaitCounts();
-  const line = { at: now.toISOString(), total: Object.values(units).reduce((a, b) => a + b, 0), units };
+  const detail = await libraryHeroWaitBreakdown().catch(() => [] as LibraryWaitRow[]);
+  const line = { at: now.toISOString(), total: Object.values(units).reduce((a, b) => a + b, 0), units, detail };
   mkdirSync(path.dirname(abs), { recursive: true });
   appendFileSync(abs, `${JSON.stringify(line)}\n`);
   return line;
