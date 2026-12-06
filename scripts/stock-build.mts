@@ -27,9 +27,9 @@ import path from "node:path";
 import sharp from "sharp";
 
 import { dHashFromBuffer } from "../src/generator/photoHash.js";
-import { RETIRED_KINDS } from "../src/engine/stock.js";
+import { libraryLicence, RETIRED_KINDS } from "../src/engine/stock.js";
 import { photoSmearWhy } from "../src/media/depthSmear.js";
-import { historicWorkWhy, markBarrenLandscapes, nearestSettlement, notLandscapeWhy, titledPlaceWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
+import { closeUpWhy, historicWorkWhy, markBarrenLandscapes, nearestSettlement, notLandscapeWhy, titledPlaceWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
 
 const ROOT = path.resolve(process.cwd(), "public/assets/stock");
 const MANIFEST = path.join(ROOT, "manifest.json");
@@ -295,6 +295,20 @@ const OWNER_REFUSED: Record<string, string> = {
   "landscape-plain/landscape-plain-c296e98e10f.jpg": "a tulaj megtiltotta a további használatát (2026-12-04)",
 };
 
+// THE HARVEST LIST (12-05, coordinator: the chain picks, no person — scripts/stock-harvest-unit.mts --picks): Commons files
+// that passed the harvester's machine rules for a landscape unit, with their own GPS point. Each joins its category's Commons
+// list and the PLACES table here, and is fetched and gated again like any listed file. A harvested file the build refuses
+// (licence, historical work, not a landscape) is skipped with its reason — the run goes on.
+const HARVEST_FILE = path.resolve(process.cwd(), "scripts/stock-harvest.json");
+const HARVEST: Record<string, { country: string; lat: number; lon: number; category: string }> = existsSync(HARVEST_FILE) ? JSON.parse(readFileSync(HARVEST_FILE, "utf8")) : {};
+const HARVESTED = new Set(Object.keys(HARVEST));
+const COMMONS_ALL: Record<string, readonly CommonsPick[]> = { ...COMMONS };
+for (const [title, h] of Object.entries(HARVEST)) {
+  if (!h.category.startsWith("landscape-") || RETIRED_KINDS.has(h.category as never)) continue;
+  if (!(COMMONS_ALL[h.category] ?? []).includes(title)) COMMONS_ALL[h.category] = [...(COMMONS_ALL[h.category] ?? []), title];
+  PLACES[title] ??= { country: h.country, lat: h.lat, lon: h.lon };
+}
+
 /** The place key of a manifest entry: its Commons title or its Pexels id. */
 function placeKeyOf(e: { pageUrl: string }): string {
   const c = /commons\.wikimedia\.org\/wiki\/File:(.+)$/.exec(e.pageUrl);
@@ -338,6 +352,7 @@ export interface StockManifestEntry {
   readonly lat?: number;
   readonly lon?: number;
   readonly town?: string;
+  readonly attributionRequired?: boolean;
 }
 
 function arg(name: string): string | undefined {
@@ -385,7 +400,7 @@ async function encode(img: sharp.Sharp): Promise<Buffer> {
 }
 
 const entries: StockManifestEntry[] = [];
-const categories = [...new Set([...Object.keys(SELECTION), ...Object.keys(COMMONS)])];
+const categories = [...new Set([...Object.keys(SELECTION), ...Object.keys(COMMONS_ALL)])];
 for (const category of categories) {
   if (RETIRED_KINDS.has(category as never)) continue;
   // --commons-only: the Pexels files of the category stay as built (no re-download), only the Commons list is (re)built
@@ -434,7 +449,7 @@ for (const category of categories) {
     });
     console.log(`${file}  ${(out.length / 1024).toFixed(0)} KB  ${author ?? "—"}`);
   }
-  for (const title of COMMONS[category] ?? []) {
+  for (const title of COMMONS_ALL[category] ?? []) {
     if (retiredFiles.has(`${category}/${category}-c${createHash("sha1").update(title).digest("hex").slice(0, 10)}.jpg`)) continue;
     // a file already built (on disk and in the manifest) is kept as it is — no re-download (Wikimedia 429s a long list);
     // --refetch builds every listed file again
@@ -462,10 +477,23 @@ for (const category of categories) {
       query?: { pages?: Record<string, { imageinfo?: { thumburl?: string; url?: string; descriptionurl?: string; extmetadata?: Record<string, { value?: string }> }[] }> };
     };
     const ii = Object.values(info.query?.pages ?? {})[0]?.imageinfo?.[0];
-    if (!ii?.thumburl) throw new Error(`Commons: nincs ilyen fájl: ${title}`);
+    if (!ii?.thumburl) {
+      if (HARVESTED.has(title)) {
+        console.log(`✗ ${title} nem kerül a tárba — nincs ilyen fájl`); // i18n-exempt: operator log
+        continue;
+      }
+      throw new Error(`Commons: nincs ilyen fájl: ${title}`);
+    }
     const licence = ii.extmetadata?.LicenseShortName?.value ?? "";
-    // ⛔ CC0 / public domain only: a library picture prints no credit line
-    if (!/^(CC0|Public domain)/i.test(licence)) throw new Error(`Commons: nem CC0 / közkincs (${licence}): ${title}`);
+    // ⛔ CC0 / public domain, or CC BY / BY-SA with the credit line (libraryLicence); NC / ND / anything else never
+    const kind = libraryLicence(licence);
+    if (!kind) {
+      if (HARVESTED.has(title)) {
+        console.log(`✗ ${title} nem kerül a tárba — licenc: ${licence}`); // i18n-exempt: operator log
+        continue;
+      }
+      throw new Error(`Commons: nem CC0 / közkincs / CC BY(-SA) (${licence}): ${title}`);
+    }
     // a painting, an old postcard or an archive scan is no photograph of the place today (12-04)
     const historic = historicWorkWhy(ii.extmetadata?.Categories?.value ?? "");
     if (historic) {
@@ -492,7 +520,7 @@ for (const category of categories) {
     const slug = createHash("sha1").update(title).digest("hex").slice(0, 10);
     const file = `${category}/${category}-c${slug}.jpg`;
     // only a landscape enters the library (12-04, stock-hero-regions.notLandscapeWhy)
-    const notLandscape = category.startsWith("landscape-") ? await notLandscapeWhy(out) : null;
+    const notLandscape = category.startsWith("landscape-") ? ((await notLandscapeWhy(out)) ?? (await closeUpWhy(out))) : null;
     if (notLandscape) {
       console.log(`✗ ${title} nem kerül a tárba — ${notLandscape}`); // i18n-exempt: operator log
       continue;
@@ -507,7 +535,8 @@ for (const category of categories) {
       author,
       authorUrl: null,
       license: licence,
-      licenseUrl: ii.extmetadata?.LicenseUrl?.value ?? "https://creativecommons.org/publicdomain/zero/1.0/",
+      licenseUrl: ii.extmetadata?.LicenseUrl?.value ?? (kind === "free" ? "https://creativecommons.org/publicdomain/zero/1.0/" : "https://creativecommons.org/licenses/"),
+      ...(kind === "attribution" ? { attributionRequired: true } : {}),
       md5: createHash("md5").update(out).digest("hex"),
       dhash: await dHashFromBuffer(out),
       sourceDhash: await dHashFromBuffer(framed),

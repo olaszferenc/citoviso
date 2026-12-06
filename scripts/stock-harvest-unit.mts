@@ -1,0 +1,281 @@
+// HARVEST CANDIDATES FOR THE BASE HERO'S LANDSCAPE LIBRARY, PER LANDSCAPE UNIT (12-05, the „nyitóképre vár” rows: a lead
+// with no own photo, no town picture and no library landscape in its unit waits off the owner's page — 668 rows on prod
+// 12-05, 45 of them in the Hajdúság, where the library held no picture at all).
+//
+// The library (public/assets/stock, scripts/stock-build.mts) takes only CC0 / public-domain pictures of a KNOWN place
+// (engine/stock.baseHeroInReach: the picture's landscape unit = the lead's, within BASE_HERO_MAX_KM). This tool finds such
+// candidates on Wikimedia Commons around given points and runs every machine rule the build and the render gate apply, so
+// only the survivors reach the contact sheet for the build list:
+//   ① Commons geosearch (the file's own GPS) around each point, ② licence CC0 / public domain only (no credit line on a
+//   library picture), not a historical work (stock-hero-regions.historicWorkWhy), no forbidden file name (townPick
+//   BAD_FILE_NAME — church, station, plaque …), landscape orientation, ≥ 1600 px wide, ③ the GPS point lies in the asked
+//   unit (engine/landscapeUnit — the same function the build uses), ④ the picture rules: a landscape (notLandscapeWhy), not
+//   grey / hazy / poor (dullLandscapeWhy), not barren rock or a settlement of elsewhere (heroRegions.barrenHeroWhy, the
+//   render gate's base-hero call); the townscape mass and the
+//   nearest settlement are reported (a townscape binds to its settlement: the build's `town` field). The depth-smear rule
+//   (the heaviest model) is left to the build, which runs it on every new library picture.
+//
+//   nice npx tsx scripts/stock-harvest-unit.mts --unit HU-hajdusag [--country HU] [--points "47.45,21.39;47.53,21.62"]
+//        [--leads <wait-units.json>] [--radius 10000] [--max 120] [--want n] [--licence free] [--picks scripts/stock-harvest.json] --out <dir>
+//
+// Writes <dir>/candidates.json (every candidate with its verdict) and <dir>/sheet-<n>.jpg (the survivors, numbered). Reads
+// only; nothing enters the library until its title is put in stock-build.mts (PLACES + COMMONS) and the build is run.
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import sharp from "sharp";
+import { LANDSCAPE_UNITS, landscapeUnitAt } from "../src/engine/landscapeUnit.js";
+import { BAD_FILE_NAME, FREE_LICENSE } from "../src/media/townPick.js";
+import { barrenHeroWhy } from "../src/media/heroRegions.js";
+import { photoKindAvailable } from "../src/media/photoKind.js";
+import { closeUpWhy, dullLandscapeWhy, historicWorkWhy, nearestSettlement, notLandscapeWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
+
+const UA = "CitovisoStockBuilder/1.0 (https://citoviso.com; landscape library harvest)";
+// THE MACHINE-WIDE WIKIMEDIA GATE (12-05, coordinator: the harvesters together drew 429s): one request per gap across every
+// harvester of this box (~/.cache/wm-gate/wmgate.py, flock-ed); after a 429 everybody backs off. Without the gate: no wait.
+const WM_GATE = `${process.env.HOME ?? ""}/.cache/wm-gate/wmgate.py`;
+function wmGate(backoff = false): void {
+  if (existsSync(WM_GATE)) spawnSync(WM_GATE, backoff ? ["backoff"] : [], { stdio: "ignore" });
+}
+const API = "https://commons.wikimedia.org/w/api.php";
+
+function arg(name: string): string | undefined {
+  const i = process.argv.indexOf(name);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+}
+
+const unit = arg("--unit");
+const outDir = arg("--out");
+if (!unit || !outDir) {
+  console.error("használat: --unit <HU-hajdusag> --out <mappa> [--points …] [--leads …] [--radius m] [--max n]"); // i18n-exempt: operator log
+  process.exit(2);
+}
+const country = (arg("--country") ?? unit.slice(0, 2)).toUpperCase();
+const radius = Math.min(10_000, Number(arg("--radius") ?? 10_000));
+const max = Number(arg("--max") ?? 120);
+// --want n: stop judging new pictures once n survived (the unit has its pictures; the machine time goes to the next unit)
+const want = Number(arg("--want") ?? Infinity);
+// --licence free: MEASURE ONLY — how many pictures the machine rules would let through if attribution licences (CC BY / BY-SA)
+// were allowed too (the owner's open question, 12-05). The library build itself still takes CC0 / public domain only.
+const anyFree = arg("--licence") === "free";
+// --picks <file>: THE CHAIN'S HAND-OFF — every survivor is merged into the build's harvest list (scripts/stock-harvest.json:
+// title → country, place, category), which stock-build.mts fetches and gates again. No person picks; the rules do.
+const picksFile = arg("--picks");
+const KIND_CATEGORY: Record<string, string> = { plain: "landscape-plain", hill: "landscape-upland", coast: "landscape-coast", mountain: "landscape-mountain", lake: "landscape-balaton" };
+mkdirSync(outDir, { recursive: true });
+
+// THE POINTS: the unit's anchors, the asked points and the waiting leads of the unit (deduplicated to one per ~8 km)
+const points: { lat: number; lon: number }[] = [];
+const def = (LANDSCAPE_UNITS[country] ?? []).find((u) => u.key === unit);
+for (const [lat, lon] of def?.at ?? []) points.push({ lat, lon });
+for (const p of (arg("--points") ?? "").split(";").filter(Boolean)) {
+  const [lat, lon] = p.split(",").map(Number);
+  if (Number.isFinite(lat) && Number.isFinite(lon)) points.push({ lat: lat!, lon: lon! });
+}
+const leadsFile = arg("--leads");
+if (leadsFile) {
+  for (const r of JSON.parse(readFileSync(leadsFile, "utf8")) as { u: string; lat: number | null; lon: number | null }[]) {
+    if (r.u === unit && r.lat != null && r.lon != null) points.push({ lat: Number(r.lat), lon: Number(r.lon) });
+  }
+}
+const km = (a: { lat: number; lon: number }, b: { lat: number; lon: number }): number => {
+  const r = Math.PI / 180;
+  const h = Math.sin(((b.lat - a.lat) * r) / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(((b.lon - a.lon) * r) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(h));
+};
+const spots: { lat: number; lon: number }[] = [];
+for (const p of points) if (!spots.some((s) => km(s, p) < 8)) spots.push(p);
+
+async function getJson(url: string): Promise<unknown> {
+  for (let n = 0; n < 8; n++) {
+    try {
+      wmGate();
+      const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(60_000) });
+      if (res.status === 429 || res.status >= 500) {
+        if (res.status === 429) wmGate(true);
+        await new Promise((r) => setTimeout(r, 15_000 * (n + 1)));
+        continue;
+      }
+      return await res.json();
+    } catch {
+      await new Promise((r) => setTimeout(r, 10_000 * (n + 1)));
+    }
+  }
+  throw new Error(`Commons: nem válaszol: ${url}`);
+}
+
+// ① geosearch
+const found = new Map<string, { lat: number; lon: number }>();
+for (const s of spots) {
+  const j = (await getJson(`${API}?action=query&format=json&list=geosearch&gsnamespace=6&gslimit=500&gsradius=${radius}&gscoord=${s.lat}|${s.lon}`)) as {
+    query?: { geosearch?: { title: string; lat: number; lon: number }[] };
+  };
+  for (const g of j.query?.geosearch ?? []) if (!found.has(g.title)) found.set(g.title, { lat: g.lat, lon: g.lon });
+  await new Promise((r) => setTimeout(r, 1000));
+}
+console.log(`${unit}: ${spots.length} pont, ${found.size} fájl a közelben`); // i18n-exempt: operator log
+
+interface Cand {
+  title: string;
+  lat: number;
+  lon: number;
+  licence?: string;
+  width?: number;
+  height?: number;
+  thumb?: string;
+  pageUrl?: string;
+  why?: string;
+  townscape?: number | null;
+  settlement?: string | null;
+  sheet?: number;
+}
+const cands: Cand[] = [];
+// ② metadata in batches of 50
+const titles = [...found.keys()];
+for (let i = 0; i < titles.length; i += 50) {
+  const batch = titles.slice(i, i + 50);
+  const j = (await getJson(
+    `${API}?action=query&format=json&prop=imageinfo&iiprop=url|size|extmetadata&iiurlwidth=1280&titles=${batch.map((t) => encodeURIComponent(t)).join("|")}`,
+  )) as { query?: { pages?: Record<string, { title: string; imageinfo?: { thumburl?: string; descriptionurl?: string; width: number; height: number; extmetadata?: Record<string, { value?: string }> }[] }> } };
+  for (const p of Object.values(j.query?.pages ?? {})) {
+    const ii = p.imageinfo?.[0];
+    const at = found.get(p.title)!;
+    const c: Cand = { title: p.title.replace(/^File:/, ""), lat: at.lat, lon: at.lon };
+    cands.push(c);
+    if (!ii) {
+      c.why = "nincs képadat";
+      continue;
+    }
+    c.licence = ii.extmetadata?.LicenseShortName?.value ?? "";
+    c.width = ii.width;
+    c.height = ii.height;
+    c.thumb = ii.thumburl;
+    c.pageUrl = ii.descriptionurl;
+    const cats = ii.extmetadata?.Categories?.value ?? "";
+    if (anyFree ? !FREE_LICENSE.test(c.licence.trim()) : !/^(CC0|Public domain)/i.test(c.licence)) c.why = `${anyFree ? "nem szabad licenc" : "nem CC0 / közkincs"} (${c.licence})`;
+    else if (!/\.jpe?g$/i.test(c.title)) c.why = "nem JPEG";
+    else if (ii.width < 1600 || ii.width < ii.height * 1.2) c.why = `kicsi vagy nem fekvő (${ii.width}×${ii.height})`;
+    else if (BAD_FILE_NAME.test(c.title)) c.why = "fájlnév: tiltott téma";
+    else if (historicWorkWhy(cats)) c.why = historicWorkWhy(cats)!;
+    else if (landscapeUnitAt(c.lat, c.lon, country)?.key !== unit) c.why = `más tájegység (${landscapeUnitAt(c.lat, c.lon, country)?.key ?? "nincs"})`;
+  }
+  await new Promise((r) => setTimeout(r, 1000));
+}
+// THE LOOK ORDER (12-05, Alsó-Tisza: 0 of the first 50 — the files nearest the leads are the towns' streets, stations and
+// building sites): the titles that name a landscape are judged first, the ones that name a town thing last. Only the
+// order changes; every picture is still judged by the same rules.
+const LAND_WORD = /l[aá]tk[eé]p|panor[aá]m|t[aá]j|mez[oő]|r[eé]t\b|erd[oő]|foly[oó]|\bt[oó]\b|t[oó]part|holt[aá]g|[aá]rt[eé]r|naplemente|napfelkelte|sz[oő]l[oő]|domb|hegy|kil[aá]t[aá]s|landscape|panorama|view|field|meadow|forest|river|lake|sunset|sunrise|vineyard|hill|valley|landschaft|pogled|uvala|pla[zž]a|otok|polje|[sš]uma|rijeka|jezero|zalazak|more\b|bay|coast|beach/i;
+const TOWN_WORD = /utca|\bt[eé]r\b|street|square|station|[aá]llom[aá]s|building|[eé]p[uü]let|h[aá]z\b|house|hotel|bus|tram|car\b|aut[oó]|road|\b[uú]t\b|bridge|h[ií]d|stadion|stadium|interior|museum|m[uú]zeum|plaque|t[aá]bla|monument|szobor|statue/i;
+const lookRank = (c: Cand): number => (LAND_WORD.test(c.title) ? 0 : 1) + (TOWN_WORD.test(c.title) ? 2 : 0);
+const open = cands.filter((c) => !c.why).sort((a, b) => lookRank(a) - lookRank(b));
+console.log(`${unit}: ${open.length} jelölt a licenc-, név- és helyszűrő után`); // i18n-exempt: operator log
+if (!(await photoKindAvailable())) {
+  console.error("a CLIP-modell hiányzik: a képszabályok nem futhatnak"); // i18n-exempt: operator log
+  process.exit(2);
+}
+
+// ④ the picture rules, one download at a time (polite). Every verdict is kept in <dir>/verdicts.json as it is made, so a
+// broken run (a dropped connection, a timeout) goes on where it stopped — a picture is never judged twice.
+const verdictFile = path.join(outDir, "verdicts.json");
+const verdicts: Record<string, { why: string | null; townscape?: number | null; settlement?: string | null }> = (() => {
+  try {
+    return JSON.parse(readFileSync(verdictFile, "utf8"));
+  } catch {
+    return {};
+  }
+})();
+const kept: { c: Cand; buf: Buffer }[] = [];
+let looked = 0;
+async function download(url: string): Promise<Buffer | null> {
+  for (let n = 0; n <= 6; n++) {
+    try {
+      wmGate();
+      const res = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(60_000) });
+      if (res.status === 429) {
+        wmGate(true);
+        await new Promise((r) => setTimeout(r, 20_000 * (n + 1)));
+        continue;
+      }
+      if (!res.ok) return null;
+      return Buffer.from(await res.arrayBuffer());
+    } catch {
+      await new Promise((r) => setTimeout(r, 5_000 * (n + 1)));
+    }
+  }
+  return null;
+}
+for (const c of open) {
+  const known = verdicts[c.title];
+  if (known?.why) {
+    c.why = known.why;
+    continue;
+  }
+  if ((looked >= max || kept.length >= want) && !known) {
+    c.why = "nem nézve (--max)";
+    continue;
+  }
+  if (!known) looked++;
+  const raw = await download(c.thumb!);
+  await new Promise((r) => setTimeout(r, 1500));
+  if (!raw) {
+    c.why = "letöltés nem sikerült";
+    continue;
+  }
+  const buf = await sharp(raw).rotate().resize(1280, 853, { fit: "cover", position: sharp.strategy.attention }).jpeg({ quality: 85 }).toBuffer();
+  if (known) {
+    c.townscape = known.townscape ?? null;
+    c.settlement = known.settlement ?? null;
+    kept.push({ c, buf });
+    continue;
+  }
+  c.why =
+    (await notLandscapeWhy(buf)) ??
+    (await closeUpWhy(buf)) ??
+    (await dullLandscapeWhy(buf)) ??
+    (await barrenHeroWhy(buf, "landscape", undefined, undefined, { foreign: true }).catch(() => null)) ??
+    undefined;
+  if (!c.why) {
+    c.townscape = await townscapeMass(buf);
+    c.settlement = nearestSettlement(c.lat, c.lon, country);
+    kept.push({ c, buf });
+    process.stdout.write(`✓ ${c.title}\n`);
+  }
+  verdicts[c.title] = { why: c.why ?? null, ...(c.why ? {} : { townscape: c.townscape ?? null, settlement: c.settlement ?? null }) };
+  writeFileSync(verdictFile, JSON.stringify(verdicts));
+}
+
+// the contact sheet: 4 × 3 per page, numbered, with the townscape mass and the nearest settlement
+const W = 400;
+const H = 267;
+const LABEL = 34;
+for (let p = 0; p * 12 < kept.length; p++) {
+  const page = kept.slice(p * 12, p * 12 + 12);
+  const tiles = await Promise.all(
+    page.map(async ({ c, buf }, i) => {
+      const n = p * 12 + i + 1;
+      c.sheet = n;
+      const txt = `${n} · ${(c.licence ?? "").replace(/[<&>]/g, "")} · ${(c.settlement ?? "?").replace(/[<&>]/g, "")} · város ${c.townscape != null ? c.townscape.toFixed(2) : "?"}${(c.townscape ?? 0) >= TOWNSCAPE_MIN ? " (kötött)" : ""}`;
+      const label = Buffer.from(`<svg width="${W}" height="${LABEL}"><rect width="100%" height="100%" fill="white"/><text x="6" y="23" font-size="18" font-family="sans-serif">${txt}</text></svg>`);
+      const img = await sharp(buf).resize(W, H).toBuffer();
+      return { input: await sharp({ create: { width: W, height: H + LABEL, channels: 3, background: "#fff" } }).composite([{ input: img, top: 0, left: 0 }, { input: label, top: H, left: 0 }]).jpeg().toBuffer(), left: (i % 4) * W, top: Math.floor(i / 4) * (H + LABEL) };
+    }),
+  );
+  await sharp({ create: { width: 4 * W, height: 3 * (H + LABEL), channels: 3, background: "#fff" } }).composite(tiles).jpeg({ quality: 80 }).toFile(path.join(outDir, `sheet-${p + 1}.jpg`));
+}
+if (picksFile) {
+  const picks = (() => {
+    try {
+      return JSON.parse(readFileSync(picksFile, "utf8")) as Record<string, unknown>;
+    } catch {
+      return {} as Record<string, unknown>;
+    }
+  })();
+  const category = KIND_CATEGORY[def?.kind ?? "plain"] ?? "landscape-plain";
+  for (const { c } of kept) picks[c.title] = { country, lat: Number(c.lat.toFixed(4)), lon: Number(c.lon.toFixed(4)), category, unit, licence: c.licence };
+  writeFileSync(picksFile, JSON.stringify(Object.fromEntries(Object.entries(picks).sort(([a], [b]) => a.localeCompare(b))), null, 1) + "\n");
+}
+writeFileSync(path.join(outDir, "candidates.json"), JSON.stringify({ unit, country, spots, looked, kept: kept.length, cands }, null, 1));
+const reasons = new Map<string, number>();
+for (const c of cands) if (c.why) reasons.set(c.why.replace(/\(.*$/, "").trim(), (reasons.get(c.why.replace(/\(.*$/, "").trim()) ?? 0) + 1);
+console.log(`${unit}: ${kept.length} kép maradt (${looked} nézve) — elutasítva: ${[...reasons].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([r, n]) => `${r} ${n}`).join(" · ")}`); // i18n-exempt: operator log
+process.exit(0);

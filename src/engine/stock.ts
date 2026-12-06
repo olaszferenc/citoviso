@@ -80,6 +80,17 @@ export interface StockEntry {
    * scripts/stock-build.mts (stock-hero-regions.townscapeMass). A unit-level picture is a neutral landscape only.
    */
   readonly town?: string;
+  /**
+   * AN ATTRIBUTION LICENCE (12-05, owner „Ok nézzük rá tesztet” via the coordinator): a CC BY / CC BY-SA picture — the page
+   * that opens on it prints its author and licence at the foot („Borítókép: Minta · Fotó: <author>, <licence>”, render.ts).
+   * Written by scripts/stock-build.mts from the Commons licence. Behind a run-time switch (stockAttributionOn): off, the
+   * picture is not in the library at all (stockLibrary) — no page opens on it, and a waiting plan that does is re-rendered.
+   */
+  readonly attributionRequired?: boolean;
+  readonly author?: string | null;
+  readonly license?: string;
+  readonly licenseUrl?: string;
+  readonly pageUrl?: string;
 }
 
 /**
@@ -93,11 +104,32 @@ export const RETIRED_KINDS: ReadonlySet<StockCategory> = new Set<StockCategory>(
 export const STOCK_GALLERY_MIN = 6;
 
 let cache: readonly StockEntry[] | null = null;
+let openCache: { on: boolean; all: readonly StockEntry[]; list: readonly StockEntry[] } | null = null;
 /** Fingerprints of library files a rebuild replaced (the 2026-11-07 watermarked set) — still refused. */
 let retiredCache: readonly { md5: string; dhash: string }[] = [];
 
-/** The library manifest — read once, from the app root (both servers run from there). */
+/**
+ * THE ATTRIBUTION SWITCH (12-05, owner: a test first, not the owner's page): `CIT_STOCK_ATTRIBUTION=on` lets the library's
+ * CC BY / BY-SA pictures (StockEntry.attributionRequired) open pages. Read at run time — no rebuild, no deploy; unset (prod
+ * today) = off.
+ */
+export function stockAttributionOn(): boolean {
+  return /^(?:on|1|true)$/i.test(String(process.env.CIT_STOCK_ATTRIBUTION ?? "").trim());
+}
+
+/**
+ * The library the pages may use: the manifest without the attribution pictures while the switch is off. The uploader's
+ * blocklist reads every entry (stockLibraryAll) — a library picture is never a tenant asset, switch or not.
+ */
 export function stockLibrary(): readonly StockEntry[] {
+  const all = stockLibraryAll();
+  const on = stockAttributionOn();
+  if (openCache?.on !== on || openCache.all !== all) openCache = { on, all, list: on ? all : all.filter((e) => !e.attributionRequired) };
+  return openCache.list;
+}
+
+/** Every manifest entry — read once, from the app root (both servers run from there). */
+export function stockLibraryAll(): readonly StockEntry[] {
   if (cache) return cache;
   try {
     const raw = JSON.parse(readFileSync(path.resolve(process.cwd(), "public/assets/stock/manifest.json"), "utf8")) as {
@@ -248,7 +280,7 @@ export function isStockPhoto(p: { readonly url: string; readonly stock?: boolean
 /** The library's own bytes (md5 of a published file) — the tenant uploader's blocklist. */
 export function isStockBytes(buf: Buffer): boolean {
   const md5 = createHash("md5").update(buf).digest("hex");
-  return stockLibrary().some((e) => e.md5 === md5) || retiredCache.some((e) => e.md5 === md5);
+  return stockLibraryAll().some((e) => e.md5 === md5) || retiredCache.some((e) => e.md5 === md5);
 }
 
 /**
@@ -266,7 +298,7 @@ export function isStockDhash(dhash: string | null | undefined): boolean {
     return d !== null && d <= STOCK_DHASH_BITS;
   };
   return (
-    stockLibrary().some((e) => near(e.dhash) || near(e.sourceDhash)) ||
+    stockLibraryAll().some((e) => near(e.dhash) || near(e.sourceDhash)) ||
     retiredCache.some((e) => near(e.dhash)) ||
     styledStockLibrary().some((e) => e.dhash != null && near(e.dhash))
   );
@@ -600,6 +632,26 @@ export function baseHeroPool(d: SiteData, maxKm = BASE_HERO_MAX_KM): StockEntry[
 /** Does the library hold any landscape for the base hero (a stripped checkout: no)? */
 export function hasBaseHeroLibrary(): boolean {
   return stockLibrary().some((e) => e.category.startsWith("landscape-"));
+}
+
+/**
+ * THE LICENCE GATE: CC0 / public domain prints no credit line; CC BY / CC BY-SA (any version, ported or not — never NC or ND)
+ * enters with `attributionRequired` (12-05, owner „Ok nézzük rá tesztet”): the page that opens on it prints the author and
+ * licence (render.ts), and only while the run-time switch is on (engine/stock.stockAttributionOn).
+ */
+export function libraryLicence(licence: string): "free" | "attribution" | null {
+  const l = licence.trim();
+  if (/^(CC0|Public domain)/i.test(l)) return "free";
+  if (/\b(NC|ND)\b/i.test(l)) return null;
+  return /^CC[ -]BY(?:[ -]SA)?(?:[ -]\d(?:\.\d)?)?(?:[ -][a-z]{2,})?$/i.test(l) ? "attribution" : null;
+}
+
+/** The credit an attribution library picture asks for (StockEntry.attributionRequired), or null — any other URL: null. */
+export function stockAttributionOf(url: string | undefined | null): { author: string; license: string; licenseUrl?: string; pageUrl?: string } | null {
+  const m = typeof url === "string" ? /(landscape-[a-z]+\/landscape-[a-z]+-[0-9a-f]+\.jpe?g)/.exec(url) : null;
+  const e = m ? stockLibraryAll().find((x) => x.file === m[1]) : undefined;
+  if (!e?.attributionRequired || !e.license) return null;
+  return { author: e.author?.trim() || "Wikimedia Commons", license: e.license, ...(e.licenseUrl ? { licenseUrl: e.licenseUrl } : {}), ...(e.pageUrl ? { pageUrl: e.pageUrl } : {}) };
 }
 
 export function stockBaseHero(d: SiteData, alt: string): Photo | undefined {

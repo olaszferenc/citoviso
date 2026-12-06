@@ -35,6 +35,7 @@ import {
   stockBaseHero,
   stockGallery,
   stockGalleryCategories,
+  libraryLicence,
   stockLibrary,
   stockStyle,
 } from "../src/engine/stock.js";
@@ -126,9 +127,16 @@ const cats = new Set(lib.map((e) => e.category));
 for (const c of ["bedroom-rustic", "bedroom-modern", "bathroom", "kitchen", "living", "terrace", "breakfast", "landscape-balaton", "landscape-plain", "landscape-village", "landscape-coast", "landscape-mountain"])
   check(`kategória megvan: ${c}`, cats.has(c as never));
 const manifest = JSON.parse(readFileSync("public/assets/stock/manifest.json", "utf8")).images as { file: string; author: string | null; license: string; sourceUrl: string; bytes: number }[];
-// Pexels, or (ADR-0519, the base-hero landscapes) Wikimedia Commons — CC0 / public domain only, with the file page
-check("minden képnek van szerzője, licence és forrás-URL-je (Pexels, vagy Commons csak CC0 / közkincs)", manifest.every((e) => e.author && e.license && (e.sourceUrl.startsWith("https://images.pexels.com/")
-  || (e.sourceUrl.startsWith("https://upload.wikimedia.org/") && /^(CC0|Public domain)/i.test(e.license) && /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/.test((e as { pageUrl?: string }).pageUrl ?? "")))));
+// Pexels, or (ADR-0519, the base-hero landscapes) Wikimedia Commons — CC0 / public domain, or (12-05 owner test) CC BY / BY-SA
+// only when marked attributionRequired with its licence link (the page prints the credit; the switch keeps it off prod) — never NC / ND
+check("minden képnek van szerzője, licence és forrás-URL-je (Pexels, vagy Commons CC0 / közkincs, vagy CC BY / BY-SA szerzői-sor jelöléssel)", manifest.every((e) => {
+  const x = e as { pageUrl?: string; attributionRequired?: boolean; licenseUrl?: string };
+  if (!e.author || !e.license) return false;
+  if (e.sourceUrl.startsWith("https://images.pexels.com/")) return true;
+  if (!e.sourceUrl.startsWith("https://upload.wikimedia.org/") || !/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/.test(x.pageUrl ?? "")) return false;
+  const kind = libraryLicence(e.license);
+  return kind === "free" ? !x.attributionRequired : kind === "attribution" && x.attributionRequired === true && !!x.licenseUrl;
+}));
 // 12-02 (owner, ADR-0543): the forest hill is a retired kind — none of its pictures in the library, none on disk
 check("az erdős domb fajta kivezetve: egy képe sincs a könyvtárban", RETIRED_KINDS.has("landscape-hills") && !lib.some((e) => e.category === "landscape-hills") && !manifest.some((e) => e.file.startsWith("landscape-hills/")));
 check("minden kép ≤ 260 KB", manifest.every((e) => e.bytes <= 260_000), manifest.filter((e) => e.bytes > 260_000).map((e) => e.file));

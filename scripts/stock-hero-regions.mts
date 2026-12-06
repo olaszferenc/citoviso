@@ -15,7 +15,8 @@
 import { LANDSCAPE_UNITS, landscapeUnitAt } from "../src/engine/landscapeUnit.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { clipImageEmbedding, photoKindAvailable } from "../src/media/photoKind.js";
+import { classifyPhotoBuffer, clipImageEmbedding, photoKindAvailable } from "../src/media/photoKind.js";
+import PHOTO_KIND_LABELS from "../src/media/photoKindLabels.json" with { type: "json" };
 import { scoreTownEmbedding, townJudgeInput } from "../src/media/townPick.js";
 import TOWN_LABELS from "../src/media/townPickLabels.json" with { type: "json" };
 import { barrenHeroWhy } from "../src/media/heroRegions.js";
@@ -104,6 +105,18 @@ export async function notLandscapeWhy(buf: Buffer): Promise<string | null> {
   if (s.topBadP >= LIBRARY_BAD_LABEL_MAX) return `nem tájkép: ${s.topBad} (${s.topBadP.toFixed(2)} ≥ ${LIBRARY_BAD_LABEL_MAX})`;
   if (LIBRARY_REFUSED_TOP.has(s.top)) return `nem tájkép: ${s.top}`;
   return null;
+}
+
+/**
+ * NOT A CLOSE-UP (12-05, the attribution harvest's first unit: a single poppy among grasses, a stock site's mark in its corner,
+ * passed every landscape rule): the lodging-photo judge (photoKind) names its subject; when that is one of its DETAIL labels
+ * (a flower bed close-up, a potted plant, a vase, a plate …) the picture shows a thing, not the area — it never enters the
+ * library. Measured 12-05 on the library's landscapes: none has a detail label on top (lake shore, castle, view, street …).
+ */
+const DETAIL_LABELS = new Set(((PHOTO_KIND_LABELS as unknown as { labels: { kind: string; label: string }[] }).labels ?? []).filter((l) => l.kind === "detail").map((l) => l.label));
+export async function closeUpWhy(buf: Buffer): Promise<string | null> {
+  const v = await classifyPhotoBuffer(buf).catch(() => null);
+  return v && DETAIL_LABELS.has(v.label) ? `közeli részlet, nem tájkép: ${v.label}` : null;
 }
 
 /**

@@ -422,6 +422,13 @@ if [ -f scripts/stock-fill-check.mts ] && \
   echo "[pre-commit] stock-fill-check (illusztráció csak galéria + szobakártya, soha hero, soha élesre)…"
   npx tsx scripts/stock-fill-check.mts >"$GATE_LOG" || gate_failed
 fi
+# Szerzői soros régiótár-képek (12-05, tulaj „Ok nézzük rá tesztet”): CC BY / BY-SA tájkép csak kapcsolóval
+# (CIT_STOCK_ATTRIBUTION), a terv alján szerzői sorral; NC / ND soha. ⚠️ ÖN-TRIGGER: a minta az őr saját fájlját is tartalmazza.
+if [ -f scripts/stock-attribution-check.mts ] && \
+   changed_files | grep -qE '^src/engine/(render|stock)\.ts$|^public/assets/stock/manifest\.json$|^scripts/stock-(attribution-check|build|harvest-unit)\.mts$|^scripts/stock-harvest\.json$'; then
+  echo "[pre-commit] stock-attribution-check (szerzői soros régiótár-kép: kapcsoló, licenc-kapu, szerzői sor)…"
+  npx tsx scripts/stock-attribution-check.mts >"$GATE_LOG" || gate_failed
+fi
 # M3 · H-2 (Elek 2026-10-01; terv: design-refs/console/mock-cards-fact-list): a „Tényhűség: megjelölve” jelvény nem mondta meg, MIT jelölt meg.
 # A jelvény a leletek számát viseli, és a kártyán nyitja a tárolt listát (valódi stíluslap, Chromium).
 # ⚠️ ÖN-TRIGGER: a minta az ŐR SAJÁT fájlját is tartalmazza (guard-wiring-check ②).

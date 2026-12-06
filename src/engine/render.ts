@@ -18,7 +18,7 @@ import { TEMPLATES } from "./templates.js";
 import { amenityIconSvg } from "./amenityIcon.js";
 import { MODULE_SLOTS, moduleSectionGroups, wholeBandBlock } from "./moduleSections.js";
 import { copyOf, esc, firstSentence, galleryPhotos, hasOwnBedroomPhoto, heroPhoto, fullUnitRooms, mockUnitsUnknown, roomsAreSample, roomsForMock, roomTypeName, sampleRooms, showsSpaces, spaceRooms, T, withSpaceNamedUnits } from "./templateKit.js";
-import { isStockPhoto, stockBaseHero, stockGallery, stockHeroBackdrop, stockUrl, styledStockLibrary } from "./stock.js";
+import { isStockPhoto, stockAttributionOf, stockBaseHero, stockGallery, stockHeroBackdrop, stockUrl, styledStockLibrary } from "./stock.js";
 import { addressWithCity, addressWithoutOwnCountry } from "./displayAddress.js";
 import { withoutFilenameAlts } from "./photoCaption.js";
 import { onePhoneIn } from "../text/phoneCountry.js";
@@ -1049,6 +1049,19 @@ function withMockNotes(html: string, data: SiteData): string {
       `<a href="${esc(t.pageUrl)}" target="_blank" rel="noopener" style="color:inherit">${esc(t.author)}</a>, Wikimedia Commons, ${license}</p>`;
     const i = out.lastIndexOf("</body>");
     out = i >= 0 ? out.slice(0, i) + credit + out.slice(i) : out + credit;
+  }
+  // 12-05 (owner, test behind a switch): a base hero under an attribution licence (CC BY / BY-SA) prints its author and licence
+  // at the page's foot, small, the licence linked — the town picture's credit line, with „Minta” for the place
+  const hero = data.photos.find((p) => p.baseHero);
+  const credit = hero ? stockAttributionOf(hero.url) : null;
+  if (credit) {
+    const author = credit.pageUrl ? `<a href="${esc(credit.pageUrl)}" target="_blank" rel="noopener" style="color:inherit">${esc(credit.author)}</a>` : esc(credit.author);
+    const license = credit.licenseUrl ? `<a href="${esc(credit.licenseUrl)}" target="_blank" rel="noopener license" style="color:inherit">${esc(credit.license)}</a>` : esc(credit.license);
+    const line =
+      `<p class="cit-town-credit cit-stock-credit" style="margin:0;padding:10px 16px;font-size:.75rem;line-height:1.4;opacity:.7;text-align:center">` +
+      `${T(data, "Borítókép")}: ${T(data, "Minta")} · ${T(data, "Fotó")}: ${author}, Wikimedia Commons, ${license}</p>`;
+    const i = out.lastIndexOf("</body>");
+    out = i >= 0 ? out.slice(0, i) + line + out.slice(i) : out + line;
   }
   return withSampleMarks(withPictureCredits(out, data), data);
 }
