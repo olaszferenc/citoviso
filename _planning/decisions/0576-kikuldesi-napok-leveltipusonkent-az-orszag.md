@@ -1,4 +1,4 @@
-## ADR-XXXX — Kiküldési napok levéltípusonként, az ország során (2026-12-06)
+## ADR-0576 — Kiküldési napok levéltípusonként, az ország során (2026-12-06)
 
 **Dátum:** 2026-12-06 · **Státusz:** elfogadva (megvalósítva, élesítés a koordinátoré) · **Kapcsolódó:** ADR-0571 (hétvégi
 kiküldés próbája), 0155 „Országok / Árazás” 4. fázis (az ország kiküldési szabályai), ADR-0287 (eszkalációs emlékeztető),

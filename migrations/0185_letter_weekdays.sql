@@ -1,4 +1,4 @@
--- KIKÜLDÉSI NAPOK LEVÉLTÍPUSONKÉNT (tulaj 2026-12-05/06, ADR-XXXX; terv: assets/design-refs/console/kikuldesi-napok/, „B”).
+-- KIKÜLDÉSI NAPOK LEVÉLTÍPUSONKÉNT (tulaj 2026-12-05/06, ADR-0576; terv: assets/design-refs/console/kikuldesi-napok/, „B”).
 --
 -- Az ország sora eddig EGY hétnap-maszkot hordozott (send_weekdays, 0155) — ma a hideg első levél napjai
 -- (a 0182 hétvégi próba HU/HR-en szombatot és vasárnapot is ad). A többi levél napjai a kódban voltak:

@@ -422,7 +422,7 @@ export function outreachTab(row: CountryOverviewRow, o: OutreachInfo): string {
   const nTag = `<b data-n>${d.minOwnPhotos}</b>`;
   const radioText = (key: string): string => esc(T(lang, key, { n: "{n}" })).replace("{n}", nTag);
   const err = (k: string): string => `<p class="cty-f__e" role="alert" data-err="${k}"></p>`;
-  // 0185 (ADR-XXXX): one row per letter — its days as chips, the week's count, the first day it may go on.
+  // 0185 (ADR-0576): one row per letter — its days as chips, the week's count, the first day it may go on.
   const dayRow = (name: string, title: string, sub: string, mask: number, hours: string, next: string | null, coded: boolean): string => {
     const cnt = [0, 1, 2, 3, 4, 5, 6].filter((i) => mask & (1 << i)).length;
     return `<div class="hub-dr" data-dr="${name}">

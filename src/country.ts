@@ -99,7 +99,7 @@ export interface CountryDispatch {
   readonly rules: DispatchRules;
   /** The FIRST COLD LETTER's days — weekday bits: Mon=1 Tue=2 Wed=4 Thu=8 Fri=16 Sat=32 Sun=64. */
   readonly weekdays: number;
-  /** 0185 (ADR-XXXX): the days of every later letter, same bits (the „Kiküldés” tab edits them per letter). */
+  /** 0185 (ADR-0576): the days of every later letter, same bits (the „Kiküldés” tab edits them per letter). */
   readonly letterDays: LetterDays;
   readonly skipHolidays: boolean;
   readonly nonOpener: { readonly on: boolean; readonly days: number; readonly count: number; readonly dailyCap: number };

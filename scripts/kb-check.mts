@@ -140,7 +140,7 @@ const VIEW_GROUPS = {
     "src/console/countryViews.ts",
     // „Országok / Árazás” (orszagok-arazas 1. fázis): the merged lap's table, tabs and Kiküldés tab.
     "src/console/countryHub.ts",
-    // 0185 (ADR-XXXX): the Kiküldés tab's letter-row names and its summary labels (letterName, dispatchChanges).
+    // 0185 (ADR-0576): the Kiküldés tab's letter-row names and its summary labels (letterName, dispatchChanges).
     "src/countryDispatch.ts",
     // „Országok / Árazás” 5. fázis: the price save dialog (summary + start date).
     "src/console/priceChangeViews.ts",

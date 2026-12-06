@@ -1,7 +1,7 @@
 # Kiküldési napok levéltípusonként — jóváhagyott terv (tulaj 2026-12-06: „B”)
 
 `terv.html` — a három változatot tartalmazó mock; a tulaj a **B · minden levél külön** változatot hagyta jóvá.
-Ez a megvalósítás kontraktusa (ADR-XXXX), a Kiküldés fül „5. Kiküldési napok” kártyája:
+Ez a megvalósítás kontraktusa (ADR-0576), a Kiküldés fül „5. Kiküldési napok” kártyája:
 
 - **Öt sor**, ebben a sorrendben: Hideg első levél · Nem nyitóknak szóló levél · Próba-levelek · Viselkedés-üzenet ·
   Eszkalációs emlékeztető. Mindegyik a saját oszlopát állítja az ország során (`send_weekdays`, `nonopener_weekdays`,

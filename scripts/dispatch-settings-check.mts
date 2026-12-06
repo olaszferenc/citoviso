@@ -10,7 +10,7 @@
 //      a country in 'owner' mode is never decided;
 //   ⑤ the migration creates every column the code reads, and the backfill default of the approval is
 //      'owner' (tulaj 2026-11-26: „B” — the owner approves everywhere until a country is set to Automata);
-//   ⑥ every letter's send days come from the row (0185, ADR-XXXX, tulaj 2026-12-06 „B”): the cold letter
+//   ⑥ every letter's send days come from the row (0185, ADR-0576, tulaj 2026-12-06 „B”): the cold letter
 //      send_weekdays, the non-opener / trial / behaviour / reminder letters their own column — no day baked
 //      into the code (no weekdaysOnly flag, no Mon–Fri cut, no isWorkingDay default in the letter clocks).
 // Static (reads files), no DB. Self-test: --self-test feeds a forbidden line and must go red.

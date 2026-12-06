@@ -108,7 +108,7 @@ export function behaviorWindowBlocksIn(now: Date, cfg: LeadClock | null): string
 
 /**
  * The non-opener letter: the mock-outreach window in the lead's country (countryOutreach.ts — the row's
- * send window, zone, holiday switch), on the row's NON-OPENER days (0185, ADR-XXXX). Until 0185 the
+ * send window, zone, holiday switch), on the row's NON-OPENER days (0185, ADR-0576). Until 0185 the
  * row's one mask was cut to Monday–Friday here (weekend trial, owner 2026-12-05: the weekend days are
  * for the first cold letter alone); 0185 wrote that cut into nonopener_weekdays, so nothing moved. The
  * HU row with its Mon–Fri days → mockOutreachWindowBlocks' sentence, as before.

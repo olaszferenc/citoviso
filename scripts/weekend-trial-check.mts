@@ -1,7 +1,7 @@
 // gate-runner: land-blocking
 // Weekend send trial (owner 2026-12-05, ADR-0571): with Saturday and Sunday switched on in a country row,
 // the first cold letter's window opens on the weekend (same hours, holidays still closed), while the
-// non-opener letter / trial messages and the behaviour message stay on weekdays. Since 0185 (ADR-XXXX) each of those reads
+// non-opener letter / trial messages and the behaviour message stay on weekdays. Since 0185 (ADR-0576) each of those reads
 // its OWN days from the row (leadClock.nonOpenerWindowBlocksIn / trialWindowBlocksIn / behaviorWindowBlocksIn) — the
 // 0182 weekend cut is the row's default, and the owner may open a letter's weekend on the „Kiküldés” tab.
 //   npx tsx scripts/weekend-trial-check.mts
