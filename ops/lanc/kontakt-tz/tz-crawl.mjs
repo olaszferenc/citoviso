@@ -59,7 +59,8 @@ export function pageEmails(html) {
   const out = new Set();
   const plain = html.replace(/&#64;|&#x40;|\s*\[\s*at\s*\]\s*|\s*\(\s*at\s*\)\s*/gi, "@").replace(/&#46;|\s*\[\s*dot\s*\]\s*/gi, ".");
   for (const m of plain.matchAll(EMAIL_RE)) {
-    const e = m[0].toLowerCase().replace(/^[._%+-]+|[._-]+$/g, "");
+    // a lowercase TLD run into the next word („…@gmail.comBroj”, visittrilj.com 12-06): the capital is the word's start
+    const e = m[0].replace(/(\.[a-z]{2,})[A-Z][A-Za-z]*$/, "$1").toLowerCase().replace(/^[._%+-]+|[._-]+$/g, "");
     if (!ASSET_RE.test(e)) out.add(e);
   }
   // Cloudflare email protection: data-cfemail="hex"

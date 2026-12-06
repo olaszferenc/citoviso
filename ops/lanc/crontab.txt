@@ -41,5 +41,7 @@
 */5 * * * * echo "$(date +\%FT\%H:\%M) $(cut -d" " -f1-3 /proc/loadavg) $(awk "/MemAvailable/{print int(\$2/1024)}" /proc/meminfo)" >> /home/citoviso/rc-briefs/uj-lanc/kontakt/out/load-5min.log  # terhelés-profil óránként (kontaktlánc időzítéséhez, 12-02)
 # lanc:kontakt-tz
 */30 * * * * APPLY_GO=1 SLICE=B /home/citoviso/citoviso/ops/lanc/kontakt-tz/tz-run.sh >> /home/citoviso/rc-briefs/uj-lanc/kontakt-tz/out/run.log 2>&1  # HR-B TZ-forrás (cita974f8ee), őrök: STOP, flock, LOADMAX/MEMMIN; --go: koordinátor 12-05
+# lanc:kontakt-tz-a
+*/30 * * * * APPLY_GO=1 SLICE=A SESSION=citd679e207 /home/citoviso/citoviso/ops/lanc/kontakt-tz/tz-run.sh >> /home/citoviso/rc-briefs/uj-lanc/kontakt-tz/out/run-A.log 2>&1  # HR-A TZ-forrás (citd679e207 kérése: a SUPPLY újranyitásával, 12-06), ugyanaz a futtató és bejárás, mint a B-é
 # lanc:kontakt-hr-a
 */30 * * * * APPLY_GO=1 SLICE=A COUNTRY=HR LOADMAX=70 CSERE_FILE=/home/citoviso/rc-briefs/uj-lanc/kontakt-hr-a/lista271-hr.txt /home/citoviso/rc-briefs/uj-lanc/kontakt-hr-a/forras-run.sh >> /home/citoviso/rc-briefs/uj-lanc/kontakt-hr-a/out/run.log 2>&1

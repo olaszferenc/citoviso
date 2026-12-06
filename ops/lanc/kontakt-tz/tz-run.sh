@@ -15,7 +15,7 @@ export TZ_OUT=$OUT
 mkdir -p "$OUT"
 [[ -f $OUT/STOP ]] && { echo "$(date -Is) STOP"; exit 0; }
 SLICE=${SLICE:-B}
-PASS=${PASS:-proof}   # supply OFF 12-06 11:40: 2 bad of 65 live (list page, first-name prefix); title+exact-word rules added, re-measure blind
+PASS=${PASS:-both}   # supply ON again 12-06 17:15: blind 35 unseen (B 14 + A 21, dry) = 35 good / 0 weak / 0 bad, after: name in the title as a whole word, prefix only with the street, the gate's verdict from any evidence
 SESSION=${SESSION:-cita974f8ee}   # the foglalas.jsonl reservations are made in this name (HR-A: citd679e207)
 exec 9>"$OUT/.run-$SLICE.lock"
 flock -n 9 || { echo "$(date -Is) fut már egy $SLICE-példány"; exit 0; }

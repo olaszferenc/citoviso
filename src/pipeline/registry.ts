@@ -314,7 +314,14 @@ export const RUNS: readonly RunDef[] = [
     chain: "tz-run.sh → tz-prio.py → tz-crawl.mjs (háttér, nice 10; hostok: tz-hosts.mjs) → tz-match.mts (a landolt kapu ítél; PROOF: op source, SUPPLY: op data tz:<url>) → kontakt/apply.mjs (adat: kontakt-tz/out, a repón kívül)", inRepo: true,
     writes: "éles lead kontakt-mezők", guards: "flock (szeletenként); LOADMAX 48, MEMMIN 3072 MB; crawl --par 8 --pages 1500",
     stop: `${UJ}/kontakt-tz/out/STOP`, threads: "1 (+ crawl 8 kérés)", owner: "cita974f8ee", log: `${UJ}/kontakt-tz/out/run.log`, maxSilentH: 2, status: "fut",
-    note: "SLICE=B (md5-partíció); a SUPPLY 12-06 11:40 óta KI (PASS=proof), a vak minta 0 rossza után vissza",
+    note: "SLICE=B (md5-partíció); SUPPLY 12-06 17:15 óta újra BE (vak 35/0/0), 11:40–17:15 KI volt (2 rossz élesen)",
+  },
+  {
+    id: "kontakt-tz-a", station: "2", where: "dev-cron", schedule: "*/30 * * * *", entry: "ops/lanc/kontakt-tz/tz-run.sh",
+    chain: "tz-run.sh (SLICE=A) → tz-match.mts (a közös TZ-index, a bejárást a kontakt-tz indítja) → apply: op source + op data (e-mail nélküli HR-A lead címe tz:<url> forrással; visszaküldött cím precheck.replaceEmail)", inRepo: true,
+    writes: "éles lead kontakt-mezők", guards: "flock (szeletenként, .run-A.lock); LOADMAX 48, MEMMIN 3072 MB; foglalás a HR-A nevén (SESSION=citd679e207)",
+    stop: `${UJ}/kontakt-tz/out/STOP`, threads: "1", owner: "citd679e207", log: `${UJ}/kontakt-tz/out/run-A.log`, maxSilentH: 2, status: "fut",
+    note: "SLICE=A (md5 < '8'); a HR-A kérésére a SUPPLY újranyitásával (12-06); a PASS a tz-run.sh alapértéke",
   },
   // ── dev-szolgáltatások (systemd --user a dev gépen, egységfájl: ops/lanc/<mappa>/<id>.service) ─────
   {

@@ -26,6 +26,7 @@ import {
   namesTheTown,
   namedAsLodging,
   showsLeadAddress,
+  showsLeadPhone,
   distinctiveNameWords,
   normEmail,
 } from "../../../src/scraper/contactEvidence.ts";
@@ -139,7 +140,10 @@ const reserve = (id: string) => DRY ? undefined : appendFileSync(FOGLALAS, JSON.
 
 // ---- the gate ----------------------------------------------------------------------------------------------------
 const fetcher = httpFetcher(15000);
-async function gate(row: { id: string; name: string; lat: number | null; lng: number | null; raw: Record<string, unknown> }, email: string, url: string) {
+// anySource: SUPPLY (a new address) counts the gate's verdict from ANY evidence it finds for the address (12-06: the gate
+// proved 14 of 36 TZ candidates by the lodging's own site or Maps card, while the TZ page alone no longer ties under
+// ADDRESS_RULE 6); PROOF (a source for an existing address) keeps to the page we bring.
+async function gate(row: { id: string; name: string; lat: number | null; lng: number | null; raw: Record<string, unknown> }, email: string, url: string, anySource = false) {
   const raw = { ...row.raw, email };
   raw.contacts = [...((raw.contacts as unknown[]) ?? []), { kind: "email", value: email, source: "curator", sourceUrl: url, accepted: true }];
   delete raw.contactEvidence;
@@ -147,7 +151,7 @@ async function gate(row: { id: string; name: string; lat: number | null; lng: nu
   let conflict = false;
   const ev = await findContactEvidence(lead, fetcher, null, new Date(), { onAddressConflict: () => (conflict = true), onDomainElsewhere: () => (conflict = true) });
   // Only the page we bring counts here: evidence from elsewhere is the prod runner's to find, not ours to claim.
-  return ev && ev.url === url && !conflict ? ev : null;
+  return ev && (anySource || ev.url === url) && !conflict ? ev : null;
 }
 const fullRows = (ids: string[]) => {
   const out = new Map<string, { id: string; name: string; lat: number | null; lng: number | null; raw: Record<string, unknown> }>();
@@ -229,6 +233,9 @@ const LODGING = ["apart", "apartman", "apartmani", "apartmana", "apartment", "ap
   "odmor", "odmora", "smjestaj", "hostel", "hotel", "camp", "kamp", "mobile", "boutique", "stone", "kamena", "old", "stara", "nova", "new"];
 const LODGING_PAGE = /smjestaj|accommodation|apartman|apartment|appartement|villa|vila\b|kuca|house|haus|rooms|sobe|pension|pansion|penzion|holiday|ferien|unterkunft|guest|studio|objekt|object|hostel|kamp|camp/;
 // free providers, incl. the Croatian ISPs' private mailboxes (t-com, htnet, inet, net.hr, vip.hr …)
+// The address's last label must be a real top-level domain: a stored page from before the crawler's fix may hold
+// „…@gmail.combroj” (a TLD run into the next word).
+const TLD_OK = /\.(com|net|org|info|biz|eu|hr|si|ba|rs|me|hu|at|de|ch|it|fr|es|nl|be|uk|cz|sk|pl|se|no|dk|fi|ie|pt|ru|ua|co|io|us|ca|au|online|travel|tours|apartments|holiday|house|villas|rentals|hotel)$/;
 const FREEMAIL_RE = /^(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|msn|icloud|me|aol|gmx|web|freenet|t-online|libero|virgilio|alice|tiscali|seznam|centrum|wp|o2|onet|interia|abv|mail|inbox|email|yandex|proton|protonmail|zoho)\.[a-z.]+$|(^|\.)(t-com\.hr|htnet\.hr|inet\.hr|net\.hr|vip\.hr|iskon\.hr|optinet\.hr|globalnet\.hr|hi\.htnet\.hr|post\.t-com\.hr|kabelnet\.hr|amis\.hr|bnet\.hr|ht\.hr)$/;
 const lodgingWord = (w: string) => LODGING.includes(w) || LODGING.some((l) => l.length >= 5 && w.startsWith(l));
 if (PASS !== "proof") {
@@ -309,7 +316,7 @@ if (PASS !== "proof") {
     // Kalajžić's page is a travel agency's (blind sample 2).
     const ownBox = (e: string) => FREEMAIL_RE.test(e.split("@")[1] ?? "") || words.some((w) => fold(e.split("@")[1]).replace(/[^a-z0-9]/g, "").includes(w));
     const own = named
-      .map((p) => ({ page: p, emails: p.emails.filter((e) => !officeBox(p, e) && e !== r.email && ownBox(e)) }))
+      .map((p) => ({ page: p, emails: p.emails.filter((e) => TLD_OK.test(e) && !officeBox(p, e) && e !== r.email && ownBox(e)) }))
       .filter((x) => x.emails.length === 1);
     if (RECHECK) { report.push(`RECHECK ${r.id} ${named.length ? "ok" : "FAIL"} ${r.email} ${recheckUrl.get(r.id)}`); continue; }
     if (own.length) hits.push({ id: r.id, ...own[0]!, replace: r.email });
@@ -321,8 +328,18 @@ if (PASS !== "proof") {
     const row = full.get(h.id);
     if (!row || normEmail(row.raw.email as string) !== h.replace) continue; // changed since the select
     const ok: string[] = [];
-    for (const e of h.emails) if (await gate(row, e, h.page.url)) ok.push(e);
-    if (ok.length !== 1) { if (ok.length > 1) tally.supplyAmbiguous++; continue; }
+    const kinds: string[] = [];
+    for (const e of h.emails) { const ev = await gate(row, e, h.page.url, true); if (ev) { ok.push(e); kinds.push(`${ev.kind}${ev.url && ev.url !== h.page.url ? ":" + ev.url : ""}`); } }
+    if (ok.length !== 1) {
+      if (ok.length > 1) tally.supplyAmbiguous++;
+      // why the gate refused (dry only): the third-party name tie needs the lead's street or phone on the page (ADDRESS_RULE 6)
+      if (DRY && !ok.length) {
+        const raw = row.raw as Record<string, string>;
+        const body = bodyOf(h.page);
+        report.push(`SUPPLY-NO ${h.id.slice(0, 8)} ${row.name} · ${raw.city} · addr=${raw.address ?? ""} → ${showsLeadAddress(body, { ...raw, name: row.name } as never) ? "LÁTSZIK" : "nincs"} · tel=${raw.phone ?? ""} → ${showsLeadPhone(body, raw.phone) ? "LÁTSZIK" : "nincs"} · ${h.emails.join(",")} ← ${h.page.url}`);
+      }
+      continue;
+    }
     const raw = row.raw as Record<string, string>;
     reserve(h.id);
     appendFileSync(WRITES, JSON.stringify({
@@ -331,7 +348,7 @@ if (PASS !== "proof") {
       fills: { email: ok[0] }, sources: { email: [`tz:${h.page.url}`] },
       precheck: h.replace ? { replaceEmail: h.replace } : { emptyBefore: ["email"] },
     }) + "\n");
-    report.push(`SUPPLY ${h.id.slice(0, 8)} ${row.name} · ${raw.city} · ${h.replace ? h.replace + " → " : ""}${ok[0]} ← ${h.page.url}`);
+    report.push(`SUPPLY ${h.id.slice(0, 8)} ${row.name} · ${raw.city} · ${h.replace ? h.replace + " → " : ""}${ok[0]} ← ${h.page.url} [kapu: ${kinds[0]}]`);
     tally.supplyOk++;
   }
 }
