@@ -1,4 +1,4 @@
-## ADR-XXXX — A talált honlap csak kemény azonossággal a lead saját oldala; három állapot (VAN / BIZONYTALAN / NINCS)
+## ADR-0574 — A talált honlap csak kemény azonossággal a lead saját oldala; három állapot (VAN / BIZONYTALAN / NINCS)
 
 **Dátum:** 2026-12-06 · **Döntéshozó:** koordinátor cit96bd8170 (QA-3) · **Gazda:** cit2fe66e73 · **Közös szabály:** cit97b73b2b honlapcheck `azonossag.py` · **Épít:** ADR-0409, ADR-0512
 
