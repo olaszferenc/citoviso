@@ -6,6 +6,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [2026-12-06_portalos-level-garancia-helyezes-zaras.md](2026-12-06_portalos-level-garancia-helyezes-zaras.md) — 2026-12-06 — Portálos levél mindenkinek, garancia 6/3, heti Google-helyezés, keresősor (koordinátor citbc5ac2c7, zárás)
 - [2026-12-05_freedom50-motorcsere-level.md](2026-12-05_freedom50-motorcsere-level.md) — 2026-12-05 — Freedom 50: kivezetett sablon → parallax, hosszabbítás, bocsánatkérő levél
 - [2026-12-05_adatbazis-kereso-irany.md](2026-12-05_adatbazis-kereso-irany.md) — 2026-12-05 — Adatbázis → „hol van szállás” kereső: mérés és fizetési modell (gondolkodás, nem döntés)
 - [2026-12-04_szoba-galeria-osztott.md](2026-12-04_szoba-galeria-osztott.md) — 2026-12-04 — Egység-ablak galéria: „A · Osztott” (a kép nem vágott)
