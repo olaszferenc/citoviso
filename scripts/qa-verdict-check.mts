@@ -49,6 +49,7 @@ check("[TESZT] lead nincs a QA-sorban", /!isTestLeadName\(i\.name\)/.test(qSrc))
 check("[TESZT] lead a tulaj lapján nem vár ítéletre", /!isTestLeadName\(r\.name\) && qaGateApplies/.test(aSrc));
 check("a foglalás újrakérésre nem hosszabbodik", /claims\.get\(i\.leadId\)\?\.by !== by\) claims\.set/.test(qSrc));
 check("multipart POST: 415 urlencoded", /error: "urlencoded"/.test(routeSrc));
+check("üres válasz: lánc-várakozó + újrakérdezés", /chainHeld,/.test(qSrc) && /hint: pick\.length/.test(qSrc) && /"JÓVÁHAGYÁSRA VÁR%"/.test(qSrc));
 
 // ── DB (dev) ──
 const { qaQueueFor, qaJudged } = await import("../src/console/qaQueue.js");

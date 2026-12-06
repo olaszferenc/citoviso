@@ -82,7 +82,25 @@ export interface QaQueue {
   /** Leads still waiting for a verdict (all judges together), and how many are with another judge now. */
   readonly waiting: number;
   readonly claimedByOthers: number;
+  /** Leads on the owner's list now (chain-passed, test leads left out), and how many of them have a fresh verdict. */
+  readonly onOwnerList: number;
+  readonly freshlyJudged: number;
+  /** Every row the chain holds for approval (not all are on the owner's list yet: the render and contact gates still
+   *  work on them) — so an empty batch never reads as "no more work" (coordinator 2026-12-06: qa1 stopped on one). */
+  readonly chainHeld: number;
+  /** Set when `items` is empty: why, and that the judge should ask again shortly instead of stopping. */
+  readonly hint: string | null;
   readonly items: readonly QaQueueItem[];
+}
+
+async function chainHeldCount(): Promise<number> {
+  const r = await db
+    .selectFrom("outreach_dispatch")
+    .select((eb) => eb.fn.countAll<string>().as("n"))
+    .where("status", "=", "held")
+    .where("note", "like", "JÓVÁHAGYÁSRA VÁR%")
+    .executeTakeFirst();
+  return Number(r?.n ?? 0);
 }
 
 /**
@@ -113,9 +131,17 @@ export async function qaQueueFor(by: string, limit: number): Promise<QaQueue> {
         ).map((r) => [r.id, r.path])
       : [],
   );
+  const claimedByOthers = open.filter((i) => claims.has(i.leadId) && claims.get(i.leadId)!.by !== by).length;
+  const chainHeld = await chainHeldCount();
   return {
     waiting: open.length,
-    claimedByOthers: open.filter((i) => claims.has(i.leadId) && claims.get(i.leadId)!.by !== by).length,
+    claimedByOthers,
+    onOwnerList: all.length,
+    freshlyJudged: done.size,
+    chainHeld,
+    hint: pick.length
+      ? null
+      : `Most nincs kiadható lead (${claimedByOthers} másik ítélőnél, ${done.size} friss ítélettel), de a lánc ${chainHeld} sort tart jóváhagyásra, és folyamatosan ad újat. Ne állj le: kérdezz újra 2 perc múlva.`,
     items: pick.map((i) => ({
       leadId: i.leadId,
       name: i.name,
