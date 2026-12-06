@@ -77,6 +77,33 @@ import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
 {
+  // QA-2 12-06: the address's source page names another settlement (Studio-apartman-Dubrava-Zagreb for Podstrana)
+  const m = await import("../src/scraper/contactEvidence.js");
+  const src = (url: string, name: string, city: string, email: string, country = "HR") => m.sourceNamesElsewhere({ name, email, city, country, contacts: [{ kind: "email", value: email, source: "curator", accepted: true, sourceUrl: url }] as never });
+  if (src("https://www.facebook.com/p/Studio-apartman-Dubrava-Zagreb-61554427558680/", "Apartmani Dubrava", "Podstrana - Grbavac", "dubrava.apartman@gmail.com") !== "Zagreb") fails.push("a más települést nevező forrás (FB …-Zagreb) nem ellentmondás");
+  if (src("https://www.facebook.com/p/Apartmani-Dubrava-Podstrana-615544/", "Apartmani Dubrava", "Podstrana - Grbavac", "dubrava.apartman@gmail.com")) fails.push("a lead települését nevező forrás ellentmondás");
+  if (src("https://split-apartments.com/kontakt", "Apartmani Dubrava", "Podstrana", "dubrava.apartman@gmail.com")) fails.push("a forrás DOMAINJÉBEN álló közeli város ellentmondás");
+  if (src("http://www.balatoni-villa.hu/balaton-nyaralo-szallas-kapcsolat.html", "Balatoni nyaraló, szállás - Balatonfenyves", "Budapest", "x@y.hu", "HU")) fails.push("a név szavából (balatoni) származó útvonal-szó településnek számít");
+  const ev = await m.findContactEvidence({ name: "Apartmani Dubrava", city: "Podstrana - Grbavac", country: "HR", email: "dubrava.apartman@gmail.com", contacts: [{ kind: "email", value: "dubrava.apartman@gmail.com", source: "curator", accepted: true, sourceUrl: "https://www.facebook.com/p/Studio-apartman-Dubrava-Zagreb-61554427558680/" }] } as never, async () => null, null, new Date(), {});
+  if (ev) fails.push(`a más települést nevező forrás címe igazol: ${ev.kind}`);
+}
+{
+  // QA-2 12-06: marica_topic@ for „Apartmani Marić” — the name word must stand whole in the mailbox
+  const m = await import("../src/scraper/contactEvidence.js");
+  const mar = { name: "Apartmani Marić", city: "Baška Voda" };
+  if (m.mailboxNamesLodging("marica_topic@hotmail.com", mar)) fails.push("a névtöredék (marica ≠ marić) név alapján köt");
+  for (const ok of ["villamaric@gmail.com", "maric.apartmani@gmail.com", "josipmaric@gmail.com", "maric123@gmail.com", "apartmanimaric@gmail.com"]) if (!m.mailboxNamesLodging(ok, mar)) fails.push(`a szállás nevét egész szóként viselő postafiók nem köt: ${ok}`);
+}
+{
+  // QA-2 12-06: harkany.cz (ThermalTravel) as „Fasor üdülő”'s own domain
+  const m = await import("../src/scraper/contactEvidence.js");
+  const tt = "ThermalTravel info@harkany.cz · TIP Boutique Hotel Divina **** · Xavin Hotel **** · Apartman Lili · Nové apartmany Bozsak · Hotel Aracs · Fasor üdülő, Bartók Béla utca 2";
+  if (!m.multiLodgingPage(tt, { name: "Fasor üdülő" })) fails.push("a több szállást kínáló közvetítő oldala nem ismerve");
+  if (m.multiLodgingPage("Napfény Apartmanház · Apartman Rózsa · Apartman Levendula · Apartman Pipacs · foglalás", { name: "Napfény Apartmanház" })) fails.push("a szállás saját egységeit felsoroló oldala közvetítőnek számít");
+  const ev = await m.findContactEvidence({ name: "Fasor üdülő", city: "Harkány", country: "HU", address: "Bartók Béla utca 2", phone: "+36309272985", email: "info@harkany.cz", website: "https://harkany.cz/" } as never, async () => tt, null, new Date(), {});
+  if (ev && (ev.kind === "own_domain" || ev.kind === "own_site")) fails.push(`a közvetítő domainje saját oldalként igazol: ${ev.kind}`);
+}
+{
   // QA-3 12-06: „Meggyes Vendégház”, Nyírmeggyes ← ph.meggyes@gmail.com on the village's site
   const m = await import("../src/scraper/contactEvidence.js");
   if (!m.nameOnlyTownPart("Meggyes Vendégház", "Nyírmeggyes") || m.nameOnlyTownPart("Klára Vendégház", "Somlóvásárhely")) fails.push("a település nevének részét viselő név rosszul ismerve");
@@ -801,14 +828,16 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   const nf = { name: "Nótafa Vendégház Eger", email: "kjanos77@gmail.com", city: "Eger", address: "Kossuth utca 4", country: "HU", website: null } as EvidenceLead;
   if (await findContactEvidence(nf, webPage("Eger városi hírek. A Nótafa dalkör tagjai idén is ott voltak a fesztiválon, a sok érdeklődő mellett: kjanos77@gmail.com"), web(""), now)) fails.push("a település + név (szállásként nem nevezve, utca nélkül) igazolt");
   if ((await findContactEvidence(nf, webPage("Eger, Kossuth utca 4. Nótafa Vendégház: kjanos77@gmail.com"), web(""), now))?.kind !== "portal") fails.push("a lead utcáját mutató oldal nem igazol");
-  if ((await findContactEvidence(nf, webPage("Nótafa Vendégház Eger — szállás, foglalás: kjanos77@gmail.com"), web(""), now))?.kind !== "portal") fails.push("a szállásként nevező oldal nem igazol");
+  // (QA-3 12-06, third-party name rule: a lead with a street is tied by the name only together with its street or phone)
+  if (await findContactEvidence(nf, webPage("Nótafa Vendégház Eger — szállás, foglalás: kjanos77@gmail.com"), web(""), now)) fails.push("utcás leadnél a név-egyezés utca és telefon nélkül igazol");
+  if ((await findContactEvidence({ ...nf, address: null } as EvidenceLead, webPage("Nótafa Vendégház Eger — szállás, foglalás: kjanos77@gmail.com"), web(""), now))?.kind !== "portal") fails.push("utca és telefon nélküli leadnél a teljes név nem igazol");
   if (await findContactEvidence(nf, webPage("Nótafa Vendégház Eger, Dobó tér 9 — szállás: kjanos77@gmail.com"), web(""), now)) fails.push("a település más címét mutató oldal igazolt");
   //   · a stored page evidence of an older rule: its page is read again, no search; stamped with ADDRESS_RULE.
   const pu = "https://web.example/old";
   const stored = { ...otthon, contactEvidence: { email: otthon.email, kind: "named_web", url: pu, at: "2026-12-03T00:00:00Z" } } as EvidenceLead;
   if (await findContactEvidence(stored, pages({ [pu]: care }), null, now)) fails.push("a tárolt oldal újraolvasva is igazol (más utca)");
   const nfStored = { ...nf, contactEvidence: { email: nf.email, kind: "portal", url: pu, at: "2026-12-03T00:00:00Z" } } as EvidenceLead;
-  const again = await findContactEvidence(nfStored, pages({ [pu]: "Nótafa Vendégház Eger — szállás: kjanos77@gmail.com" }), null, now);
+  const again = await findContactEvidence(nfStored, pages({ [pu]: "Nótafa Vendégház Eger, Kossuth utca 4 — szállás: kjanos77@gmail.com" }), null, now);
   if (again?.kind !== "portal" || again.addrRule !== ADDRESS_RULE) fails.push(`a tárolt oldal újraolvasása nem igazol a mostani szabállyal: ${JSON.stringify(again)}`);
   //   · a conflicting postal address is reported (the runner hands the lead back at once, the lead's address untouched).
   const seenConf: string[] = [];

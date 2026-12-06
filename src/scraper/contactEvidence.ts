@@ -246,7 +246,7 @@ function namesForeign(text: string | null | undefined, foreign: string): boolean
  *     country's / region's / island's name as the only mark (isPlaceWord in distinctiveNameWords) go by no name.
  * A lead held by an older version (raw.contactEvidenceTried.rule) is looked at again by the runner as well.
  */
-export const NAMED_MAILBOX_RULE = 7;
+export const NAMED_MAILBOX_RULE = 8;
 /**
  * 4 = (coordinator 2026-12-04, „Palermo Kert Vendégház” ← aliceroompalermo@) another language's lodging-type word
  * beside a stranger's word never proves (foreignTypeWithStranger), and a known place's name (isPlaceWord) is no
@@ -606,7 +606,7 @@ export interface PostalAddress {
  */
 export const ADDRESS_RULE = 5;
 /** OWN_SITE_TIE_RULE (ownSiteIsLodgings): own_site / own_domain evidence stamped below it is judged again. */
-export const OWN_SITE_TIE_RULE = 3;
+export const OWN_SITE_TIE_RULE = 4;
 
 let streetReCache: { hu: RegExp; other: RegExp } | null = null;
 function streetRes(): { hu: RegExp; other: RegExp } {
@@ -767,7 +767,13 @@ export function townPageTies(raw: string, lead: EvidenceLead): boolean {
   // name match — the street names are cut before the name is looked for; and a lead with neither a street nor a phone is
   // tied only by its WHOLE name as one phrase.
   const text = withoutStreetNames(raw);
-  if (!postalAddresses(lead.address ?? "").length && !(lead.phone ?? "").replace(/\D/g, "") && !wholePhraseOn(text, lead.name) && !wholeNameInMailbox(lead.email, lead.name)) return false;
+  const hasStreet = postalAddresses(lead.address ?? "").length > 0;
+  const hasPhone = (lead.phone ?? "").replace(/\D/g, "").length >= 8;
+  if (!hasStreet && !hasPhone && !wholePhraseOn(text, lead.name) && !wholeNameInMailbox(lead.email, lead.name)) return false;
+  // THIRD-PARTY NAME RULE (QA-3 2026-12-06: dlhv.hr/contact-us, a hotel group's page naming its „Hotel Dioklecijan”, for
+  // „Room Dioklecijan”, Reićeva ul. 8, +385 92 412 2651): on a third party's page a name match ties a lead that HAS a
+  // street or a phone only together with one of them (shown above) — the name alone is a namesake's.
+  if (hasStreet || hasPhone) return false;
   // One bare word, no lodging word („Okit”): only the lead's own street ties it (bareSingleName).
   if (bareSingleName(lead.name, lead.city)) return false;
   // A name whose only marks are given names („Apartman Renata”) is named by any owner of that first name: the page must
@@ -868,6 +874,37 @@ const COUNTRY_SLUG_WORDS = new Set(["croatia", "hrvatska", "hungary", "magyarors
  */
 export function affiliateGuidePage(html: string): boolean {
   return (html.match(/href=["'][^"']*(booking\.com|agoda\.com|expedia\.|hotels\.com)[^"']*["']/gi) ?? []).length >= 3;
+}
+
+/**
+ * An INTERMEDIARY'S PAGE (QA-2 2026-12-06: harkany.cz, ThermalTravel — a Czech agency selling Hotel Divina, Xavin Hotel,
+ * Apartman Lili …, taken as „Fasor üdülő”'s own domain): it offers several lodgings by name — three or more names of
+ * kinds, a hotel among them (four or more names). A lodging's own site names its own units with one kind. Not the lead's own site: judged as a third party (portal rules).
+ */
+export function multiLodgingPage(text: string, lead: { readonly name: string }): boolean {
+  const types = nameTypeWordSet();
+  const isType = (w: string): boolean => types.has(w) || isTypeCompound(w, types);
+  const own = new Set(foldWord(lead.name).split(/[^a-z0-9]+/).map(placeKey));
+  const toks = foldWord(text ?? "").split(/[^a-z0-9]+/).map(placeKey).filter(Boolean);
+  const names = new Set<string>();
+  const kinds = new Set<string>();
+  const kindOf = (w: string): string => (/^(hotel|szalloda|hostel)/.test(w) ? "hotel" : /^(apartm|studio)/.test(w) ? "apartment" : /^(panzio|penzion|pension|guesthouse|vendeghaz)/.test(w) ? "guesthouse" : "");
+  for (let i = 0; i < toks.length; i++) {
+    if (!isType(toks[i]!)) continue;
+    for (const j of [i + 1, i - 1]) {
+      const w = toks[j];
+      if (!w || w.length < 3 || isType(w) || /^[0-9]+$/.test(w) || own.has(w) || isPlaceWord(w)) continue;
+      const k = kindOf(toks[i]!);
+      if (k && !names.has(w)) {
+        names.add(w);
+        kinds.add(k);
+      }
+      break;
+    }
+  }
+  // several named offers of a HOTEL beside other kinds — a seller's list (a lodging's own site names its own units with
+  // one kind; blind check 12-06: apartments-grozdana.com, antalto.hu, ac-marko.com are not)
+  return names.size >= 4 && kinds.size >= 2 && kinds.has("hotel");
 }
 
 /** The lodging's whole name (before a „ - ” suffix), folded, as one phrase on the page. */
@@ -1466,6 +1503,29 @@ export function hasLodgingWord(text: string): boolean {
 }
 
 /** Does the address carry the lodging's distinctive name — its local part, or its domain with a lodging word? */
+/**
+ * A distinctive word of the name stands in the mailbox only INSIDE ANOTHER GIVEN NAME (QA-2 2026-12-06: marica_topic@
+ * for „Apartmani Marić” — „marica” is a woman's name, not the surname „marić”): every occurrence lies in a letter run
+ * of the local part that is a given name (lexicon givenNames) other than the word itself. Such a mailbox is the other
+ * person's, not the lodging's name. Joined names (villakata…, saravendeghazhb, pitypangtarkany) are untouched.
+ */
+export function nameWordOnlyInOtherName(local: string, lead: { readonly name: string; readonly city?: string | null }): boolean {
+  const words = distinctiveNameWords(lead.name, lead.city);
+  if (!words.length) return false;
+  const given = givenNameSet();
+  const runs = foldWord(local).split(/[^a-z]+/).map(placeKey).filter(Boolean);
+  let seen = false;
+  for (const w of words) {
+    const variants = [w, ...(w.length >= 6 && w.endsWith("i") ? [w.slice(0, -1)] : [])];
+    for (const run of runs) {
+      if (!variants.some((v) => run.includes(v))) continue;
+      seen = true;
+      if (!(given.has(run) && !variants.includes(run))) return false;
+    }
+  }
+  return seen;
+}
+
 /** Every distinctive word of the name is the lead's town or a part of its name („Meggyes” ⊂ „Nyírmeggyes”). */
 export function nameOnlyTownPart(name: string, city?: string | null): boolean {
   const c = city ? placeKey(city) : "";
@@ -1486,7 +1546,7 @@ export function mailboxNamesLodging(email: string, lead: { readonly name: string
   // carrying it is the town's as much as the lodging's (QA-3 2026-12-06: ph.meggyes@, the village office's) — no tie.
   if (nameOnlyTownPart(lead.name, lead.city)) return false;
   // The domain counts only with a lodging word beside the name: a surname domain (molnar.hu) is anyone's.
-  return namesTheLodging(local, lead.name, lead.city) || (namesTheLodging(label, lead.name, lead.city) && hasLodgingWord(label));
+  return (namesTheLodging(local, lead.name, lead.city) && !nameWordOnlyInOtherName(local, lead)) || (namesTheLodging(label, lead.name, lead.city) && hasLodgingWord(label));
 }
 
 /**
@@ -1888,6 +1948,53 @@ export function ownSiteElsewhere(text: string, lead: { readonly city?: string | 
   return towns[0]!;
 }
 
+/**
+ * The address's SOURCE names another settlement (QA-2 2026-12-06: dubrava.apartman@ for „Apartmani Dubrava”,
+ * Podstrana–Grbavac, read off facebook.com/p/Studio-apartman-Dubrava-Zagreb-…): the URL path of the page the address
+ * came from (raw.contacts[].sourceUrl, any source kind) carries a settlement of the lead's country other than the
+ * lead's town, and never the lead's town. A namesake elsewhere — no evidence of any kind. Only the PATH is read, not the
+ * host (a lodging's own domain often names the nearby big town: split-apartments.com for Podstrana). Returns the
+ * other settlement's name, else null. Words of the lodging's name, lodging-type words, given names and the lexicon's
+ * everyday place words (commonPlaceWords) are not read as a settlement.
+ */
+export const SOURCE_PLACE_RULE = 1;
+export function sourceNamesElsewhere(lead: Pick<EvidenceLead, "name" | "email" | "city" | "country" | "contacts">): string | null {
+  const email = normEmail(lead.email);
+  if (!email.includes("@") || !lead.city) return null;
+  const urls = (lead.contacts ?? []).filter((c) => c.kind === "email" && normEmail(c.value) === email && c.sourceUrl).map((c) => c.sourceUrl!);
+  if (!urls.length) return null;
+  const iso = (lead.country ?? "hu").toLowerCase();
+  const mine = placeKey(lead.city);
+  const cityParts = foldWord(lead.city).split(/[^a-z]+/).filter((w) => w.length >= 3).map(placeKey);
+  const types = nameTypeWordSet();
+  const given = givenNameSet();
+  const nameKeys = new Set(foldWord(lead.name).split(/[^a-z0-9]+/).map(placeKey).filter(Boolean));
+  // settlement names that are everyday words („marina”, „luka”, „polje”): not read as a place
+  const common = new Set(lexList(iso, "commonPlaceWords").map(placeKey));
+  for (const u of urls) {
+    let path = "";
+    try {
+      path = decodeURIComponent(new URL(u).pathname);
+    } catch {
+      continue;
+    }
+    const toks = foldWord(path).split(/[^a-z]+/).filter(Boolean).map(placeKey);
+    // the lead's town (or a part of it) on the path: the source is the lead's place
+    if (toks.some((t) => t === mine || cityParts.includes(t))) return null;
+    const skip = (t: string): boolean =>
+      t.length < 4 || nameKeys.has(t) || [...nameKeys].some((k) => k.startsWith(t)) || types.has(t) || isTypeCompound(t, types) || given.has(t) || common.has(t);
+    for (let i = 0; i < toks.length; i++) {
+      for (const key of [i + 1 < toks.length ? placeKey(`${toks[i]} ${toks[i + 1]}`) : "", toks[i]!]) {
+        if (!key || skip(key)) continue;
+        if (mine.includes(key) || key.includes(mine)) return null;
+        const hit = settlementByKey(iso, key);
+        if (hit && placeKey(hit.name) !== mine) return hit.name;
+      }
+    }
+  }
+  return null;
+}
+
 async function findEvidence(
   lead: EvidenceLead,
   fetchPage: Fetcher,
@@ -1897,6 +2004,8 @@ async function findEvidence(
 ): Promise<ContactEvidence | null> {
   // A defective address (mailboxDefect) is never proven, whatever page shows it.
   if (mailboxDefect(lead.email)) return null;
+  // …nor one whose source page names another settlement (sourceNamesElsewhere, SOURCE_PLACE_RULE).
+  if (sourceNamesElsewhere(lead)) return null;
   // An agency's holiday home (agencyLead): only its own Maps / OSM card's address.
   if (agencyLead(lead)) {
     const st = storedEvidence(lead, now);
@@ -1935,7 +2044,8 @@ async function findEvidence(
     }
     const homeRaw = base ? await fetchPage(base.href) : null;
     // an affiliate guide's card (affiliateGuidePage) is a third party's page, judged as a portal below — never the own site
-    const home = homeRaw && affiliateGuidePage(homeRaw) ? null : homeRaw;
+    // …and so is an intermediary's page offering several lodgings (multiLodgingPage)
+    const home = homeRaw && (affiliateGuidePage(homeRaw) || multiLodgingPage(pageText(homeRaw), lead)) ? null : homeRaw;
     ownLoaded = !!home;
     // CONTRA_RULE 5: the lead's own website on the address's domain, which refuses us (403 to the prod IP) — not a
     // page that names another town — vouches (the domain names the lodging: namedDom), but only
@@ -2089,7 +2199,9 @@ async function findEvidence(
   const ownish = (url: string): boolean => {
     const site = siteOf(hostOf(url));
     if (!site) return false;
-    if ((own && site === siteOf(hostOf(own))) || (mailSite && site === mailSite)) return true;
+    // (the address's own domain is the lodging's only when it names the lodging: dlhv.hr/contact-us is a hotel group's
+    // own contact page, not „Room Dioklecijan”'s — QA-3 2026-12-06)
+    if ((own && site === siteOf(hostOf(own))) || (mailSite && site === mailSite && domainNamesLodging(mailSite, lead, false, true))) return true;
     const label = site.split(".")[0] ?? "";
     return namesTheLodging(label, lead.name, lead.city) && !isPortalHost(url);
   };
