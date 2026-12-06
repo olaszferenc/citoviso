@@ -204,6 +204,17 @@ async function main(): Promise<void> {
         const b = await markBarrenHeroPlans(Math.min(HERO_BAR_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted)));
         if (b.barren || b.looked) console.log(`kopár-szikla hős: ${JSON.stringify(b)}`);
       }
+      // THE LIBRARY PICTURE'S CEILING + THE OWNER'S REFUSED LIBRARY PICTURES (owner 12-06, baseHeroCap.markLibraryHeroPlans): a
+      // waiting plan over the 3-live-plan / one-per-settlement ceiling, or on a picture the owner refused on any lead, is marked —
+      // the refresh below re-renders it with the unit's next picture, or it waits for one.
+      {
+        const { logLibraryHeroWaitHourly, markLibraryHeroPlans } = await import("../src/generator/baseHeroCap.js");
+        const l = await markLibraryHeroPlans().catch((e) => (console.error(`[könyvtári hős] ${(e as Error).message}`), null));
+        if (l && l.marked) console.log(`könyvtári hős plafon / tiltás: ${JSON.stringify(l)}`);
+        // the hourly count of the leads waiting for a picture, per unit (coordinator 12-06 — the 08/20 report reads it)
+        const w = await logLibraryHeroWaitHourly().catch(() => null);
+        if (w) console.log(`könyvtári hős — nyitóképre vár: ${JSON.stringify(w)}`);
+      }
       // 0171 (brief 2026-12-01): a lead that told us its unit count / sent its own photos in its reply gets its plan
       // re-rendered with them (same link) — before the stock refresh, these are answers a person waits for. Up to 2 min.
       {

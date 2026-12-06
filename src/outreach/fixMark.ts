@@ -438,11 +438,17 @@ export async function closeFixMarks(leadId: string): Promise<void> {
 export async function planPhotos(artifactId: string): Promise<{ hero: string | null; photos: string[] }> {
   const a = await db
     .selectFrom("mock_artifact")
-    .select([sql<string | null>`inputs->'siteData'->'townPhoto'->>'url'`.as("town"), sql<unknown>`inputs->'siteData'->'photos'`.as("photos")])
+    .select([
+      sql<string | null>`inputs->'siteData'->'townPhoto'->>'url'`.as("town"),
+      sql<unknown>`inputs->'siteData'->'photos'`.as("photos"),
+      sql<string | null>`inputs->>'baseHeroFile'`.as("baseHero"),
+    ])
     .where("id", "=", artifactId)
     .executeTakeFirst();
   const list = Array.isArray(a?.photos) ? (a.photos as { url?: unknown }[]).map((p) => (typeof p?.url === "string" ? p.url : "")).filter(Boolean) : [];
-  const hero = a?.town || list[0] || null;
+  // a plan opening on a library landscape (the base hero, inputs.baseHeroFile) shows it in the panel too (12-06): the mark
+  // names the picture, and the owner's refusal takes it out of the library for every lead (refusedHero.ownerRefusedLibraryHeroes)
+  const hero = a?.town || list[0] || (a?.baseHero ? `/assets/stock/${a.baseHero}` : null) /* engine/stock.STOCK_PREFIX */;
   return { hero, photos: [...new Set(list)].slice(0, 12) };
 }
 

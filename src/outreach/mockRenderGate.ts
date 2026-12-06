@@ -1518,13 +1518,33 @@ export async function renderGateFor(artifactId: string, opts: { readonly browser
   return result;
 }
 
+/** The owner's refused library pictures, read at most once a minute per process (a walk gates hundreds of plans). */
+let refusedLibraryCache: { at: number; map: Map<string, string> } | null = null;
+async function getRefusedLibrary(read: () => Promise<Map<string, string>>): Promise<Map<string, string>> {
+  if (!refusedLibraryCache || Date.now() - refusedLibraryCache.at > 60_000) refusedLibraryCache = { at: Date.now(), map: await read() };
+  return refusedLibraryCache.map;
+}
+
 /** The finding of a plan that opens with a picture the owner refused for its lead (null = it does not). */
 async function refusedHeroFinding(leadId: string, inputs: unknown, mockAbs: string): Promise<RenderFinding | null> {
-  const { ownerRefusedHeroes, planHeroUrl, pictureFileKey, pageOpening } = await import("./refusedHero.js");
+  const { ownerRefusedHeroes, ownerRefusedLibraryHeroes, libraryFileIn, planHeroUrl, pictureFileKey, pageOpening } = await import("./refusedHero.js");
+  const html = await readFile(mockAbs, "utf8").catch(() => "");
+  // THE OWNER'S REFUSED LIBRARY PICTURE, FOR EVERY LEAD (owner 12-06, refusedHero.ownerRefusedLibraryHeroes): a plan opening on
+  // a library landscape the owner refused on any lead fails — the chain re-renders it with the next picture of its unit, or it
+  // waits. The owner's live Mehet on this plan stands (ADR-0549).
+  const ap = (inputs as { ownerApproval?: { mtime?: unknown }; fileMtime?: unknown; renderGate?: { mtime?: unknown } } | null) ?? {};
+  const kept = ap.ownerApproval?.mtime != null && Number(ap.ownerApproval.mtime) === Number(ap.fileMtime ?? ap.renderGate?.mtime);
+  const lib =
+    libraryFileIn((inputs as { baseHeroFile?: string } | null)?.baseHeroFile) ??
+    libraryFileIn(/<img[^>]*data-cit-hero-img[^>]*>/.exec(html)?.[0] ?? /data-cit-depth-img="([^"]+)"/.exec(html)?.[1]);
+  if (lib && !kept) {
+    const why = (await getRefusedLibrary(ownerRefusedLibraryHeroes)).get(lib);
+    if (why) return { code: "subject", detail: `nyitókép: ${why} (${lib})`, url: `/assets/stock/${lib}` };
+  }
   const refused = await ownerRefusedHeroes(leadId);
   if (!refused.size) return null;
   const heroUrl = planHeroUrl(inputs);
-  const pageHero = pageOpening(await readFile(mockAbs, "utf8").catch(() => "")).hero;
+  const pageHero = pageOpening(html).hero;
   for (const u of [heroUrl, pageHero]) {
     const why = u ? refused.get(pictureFileKey(u)) : undefined;
     if (why) return { code: "subject", detail: `nyitókép: ${why} — ennél a leadnél többé nem nyithat (${pictureFileKey(u!)})`, ...(heroUrl ? { url: heroUrl } : {}) };

@@ -469,6 +469,14 @@ export interface SiteData {
    */
   readonly baseHeroAvoid?: readonly string[];
   /**
+   * Library landscapes (StockEntry.file) that may NOT open this page at all (owner 12-06, Vitamin K73, Boldogkőváralja: „ez már
+   * 10000000000000000000000 jön a kép … a régióra ezt a települést adja be állandóan”): the ones the owner refused as an opening
+   * picture on any lead, and the ones at the live-plan ceiling (generator/baseHeroCap.libraryHeroBan — 3 live plans, never two
+   * in one settlement). Set by the renderer's caller just for the render, never stored. Nothing banned takes its place from a
+   * weaker or farther pool: with no other picture in reach the plan waits for one.
+   */
+  readonly baseHeroBan?: readonly string[];
+  /**
    * A lead with NO own photo: a free-licence photo of its TOWN (Wikimedia Commons; owner
    * 2026-11-09, ADR-0436, plan assets/design-refs/tenant-site/varos-hero/) — the MOCK's hero
    * (render.ts withTownHero), credited in the footer. Resolved once at generation

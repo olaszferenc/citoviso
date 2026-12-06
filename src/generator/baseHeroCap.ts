@@ -4,10 +4,26 @@
 // SiteData.baseHeroAvoid (stock.baseHeroPool puts them behind every other picture — when every candidate is at the cap the
 // least-ordered one still opens: the cap spreads, it never leaves a page without its hero), and stamp the plan with the
 // picture it opened on (inputs.baseHeroFile + baseHeroDay, Budapest day) so the next render counts it.
+//
+// THE LIVE-PLAN CEILING + THE OWNER'S REFUSED LIBRARY PICTURES (owner 12-06, Vitamin K73, Boldogkőváralja: „ez már
+// 10000000000000000000000 jön a kép, majdnem olyan szar mint a balaton, a régióra ezt a települést adja be állandóan” — the QA
+// count: one Zemplén valley picture opened ≥ 6 pages in 4 settlements, the Balaton the same). Two hard rules over the soft
+// daily spread above (libraryHeroBan → SiteData.baseHeroBan, stock.baseHeroPool drops them):
+//   1. one library picture opens at most LIBRARY_HERO_LIVE_MAX live plans at a time (the owner's page, the send queue, a
+//      fresh plan), and never two leads of one settlement; above it the lead takes the next picture of its own landscape
+//      unit — with none, it waits for a picture (never a weaker one, never another unit's);
+//   2. a picture the owner refused as an opening picture on any lead (refusedHero.ownerRefusedLibraryHeroes) opens no lead.
+// The stored plans meet both rules in markLibraryHeroPlans (the chain's barren-hero re-render path): the plans over the
+// ceiling or on a refused picture leave the owner's page and are re-rendered. The owner's live Mehet stands (ADR-0549).
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { sql } from "kysely";
 import { db } from "../db/client.js";
 import type { SiteData } from "../engine/recipe.js";
 import { renderedHeroUrl } from "../engine/render.js";
+import { baseHeroPool, leadUnit, settlementKey } from "../engine/stock.js";
+import { CHAIN_WAIT_NOTES, GATE_HOLD_PREFIX, QA_HOLD_PREFIX } from "../outreach/mockQaReview.js";
+import { ownerRefusedLibraryHeroes } from "../outreach/refusedHero.js";
 import { budapestIsoDay } from "../text/budapestTime.js";
 
 /** One library landscape opens at most this many leads' plans a day in one country. */
@@ -30,21 +46,261 @@ export async function baseHeroDailyAvoid(country: string | null | undefined, lea
   return rows.rows.map((r) => r.f);
 }
 
-/** The render's site data with the day's cap (only for a plan that may open on a library landscape). */
+/** One library picture opens at most this many LIVE plans at a time (owner 12-06 via the coordinator: „legfeljebb 3”). */
+export const LIBRARY_HERO_LIVE_MAX = 3;
+/** A plan rendered within this many days counts as live even before the chain gave it a row (a fresh plan). */
+export const LIBRARY_HERO_FRESH_DAYS = 3;
+
+/** One live plan opening on a library picture. `tier`: 0 = the send queue, 1 = the owner's page / the chain, 2 = fresh. */
+export interface LibraryHeroUse {
+  readonly planId: string;
+  readonly leadId: string;
+  readonly file: string;
+  readonly town: string;
+  readonly tier: number;
+  /** The owner's live Mehet on one of the lead's plans (ADR-0549): it keeps its picture, and it counts. */
+  readonly kept: boolean;
+  readonly at: number;
+}
+
+/**
+ * THE LIVE PLANS ON LIBRARY PICTURES: a plan not rejected, opening on a library landscape (inputs.baseHeroFile — the render's
+ * stamp), not already marked for a new picture (inputs.barrenHero), of a lead not yet written to, and either in the chain
+ * (the send queue, the owner's page, a chain hold) or rendered in the last LIBRARY_HERO_FRESH_DAYS days.
+ */
+export async function liveLibraryHeroUses(): Promise<LibraryHeroUse[]> {
+  const notes = sql.join([...CHAIN_WAIT_NOTES]);
+  const rows = await sql<{ id: string; lead_id: string; f: string; city: string | null; tier: number; kept: boolean; at: Date }>`
+    select a.id, a.lead_id, a.inputs->>'baseHeroFile' as f, a.inputs->'siteData'->'place'->>'city' as city,
+      case when exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and d.status = 'queued') then 0
+           when exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and d.status = 'held'
+             and (d.note in (${notes}) or d.note like ${QA_HOLD_PREFIX + "%"} or d.note like ${GATE_HOLD_PREFIX + "%"} or d.note like 'FŐKÉP:%' or d.note like 'SZOBÁK:%')) then 1
+           else 2 end as tier,
+      exists (select 1 from mock_artifact oa where oa.lead_id = a.lead_id and oa.status <> 'rejected'
+        and (oa.inputs->'ownerApproval'->>'mtime') is not null
+        and (oa.inputs->'ownerApproval'->>'mtime')::numeric = coalesce(oa.inputs->>'fileMtime', oa.inputs->'renderGate'->>'mtime')::numeric) as kept,
+      coalesce(to_timestamp((a.inputs->>'fileMtime')::numeric), a.generated_at) as at
+    from mock_artifact a
+    where a.status <> 'rejected' and a.inputs->>'baseHeroFile' is not null
+      and not (coalesce(a.inputs, '{}'::jsonb) ? 'barrenHero')
+      and not exists (select 1 from outreach_dispatch s where s.lead_id = a.lead_id and s.status = 'sent')
+      and (exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and (d.status = 'queued' or (d.status = 'held'
+             and (d.note in (${notes}) or d.note like ${QA_HOLD_PREFIX + "%"} or d.note like ${GATE_HOLD_PREFIX + "%"} or d.note like 'FŐKÉP:%' or d.note like 'SZOBÁK:%'))))
+        or coalesce(to_timestamp((a.inputs->>'fileMtime')::numeric), a.generated_at) > now() - make_interval(days => ${LIBRARY_HERO_FRESH_DAYS}))`.execute(db);
+  return rows.rows.map((r) => ({ planId: r.id, leadId: r.lead_id, file: r.f, town: settlementKey(r.city), tier: Number(r.tier), kept: r.kept === true, at: new Date(r.at).getTime() }));
+}
+
+/**
+ * WHO KEEPS A PICTURE (rule 1, the stored plans): per library picture its leads in order — the owner's live Mehet first (it
+ * stands), then the send queue, the owner's page / chain, the fresh plans; the earlier first — and the first
+ * LIBRARY_HERO_LIVE_MAX leads of distinct settlements keep it. Returns the leads over the ceiling, with the reason; a kept
+ * (Mehet) lead is never among them.
+ */
+export function libraryHeroOverCap(uses: readonly LibraryHeroUse[], max = LIBRARY_HERO_LIVE_MAX): Map<string, { file: string; why: string }> {
+  const byFile = new Map<string, Map<string, LibraryHeroUse>>();
+  for (const u of uses) {
+    const leads = byFile.get(u.file) ?? new Map<string, LibraryHeroUse>();
+    const had = leads.get(u.leadId);
+    // a lead's best standing among its plans
+    if (!had || Number(u.kept) > Number(had.kept) || u.tier < had.tier || (u.tier === had.tier && u.at < had.at)) leads.set(u.leadId, had ? { ...u, kept: u.kept || had.kept, tier: Math.min(u.tier, had.tier), at: Math.min(u.at, had.at) } : u);
+    byFile.set(u.file, leads);
+  }
+  const over = new Map<string, { file: string; why: string }>();
+  for (const [file, leads] of byFile) {
+    const order = [...leads.values()].sort((a, b) => Number(b.kept) - Number(a.kept) || a.tier - b.tier || a.at - b.at || a.leadId.localeCompare(b.leadId));
+    const towns = new Set<string>();
+    let kept = 0;
+    for (const u of order) {
+      const sameTown = u.town !== "" && towns.has(u.town);
+      if (u.kept || (!sameTown && kept < max)) {
+        kept++;
+        if (u.town) towns.add(u.town);
+        continue;
+      }
+      over.set(u.leadId, { file, why: sameTown ? `könyvtári nyitókép: ugyanezen a településen már egy másik terv nyit vele (${file})` : `könyvtári nyitókép: már ${max} élő terv nyit vele (${file})` });
+    }
+  }
+  return over;
+}
+
+/**
+ * THE LIBRARY PICTURES THIS LEAD'S RENDER MAY NOT TAKE (rules 1 + 2): the owner's refused ones, the ones LIBRARY_HERO_LIVE_MAX
+ * other leads' live plans open on, and the ones another lead of the same settlement opens on. `uses`/`refused` may be given
+ * (a batch reads them once).
+ */
+export async function libraryHeroBan(
+  sd: Pick<SiteData, "place">,
+  leadId: string,
+  pre: { readonly uses?: readonly LibraryHeroUse[]; readonly refused?: ReadonlyMap<string, string> } = {},
+): Promise<string[]> {
+  const [uses, refused] = await Promise.all([pre.uses ?? liveLibraryHeroUses(), pre.refused ?? ownerRefusedLibraryHeroes()]);
+  const town = settlementKey(sd.place?.city);
+  const leads = new Map<string, Set<string>>();
+  const townTaken = new Set<string>();
+  for (const u of uses) {
+    if (u.leadId === leadId) continue;
+    (leads.get(u.file) ?? leads.set(u.file, new Set()).get(u.file)!).add(u.leadId);
+    if (town && u.town === town) townTaken.add(u.file);
+  }
+  const ban = new Set<string>(refused.keys());
+  for (const [f, ls] of leads) if (ls.size >= LIBRARY_HERO_LIVE_MAX) ban.add(f);
+  for (const f of townTaken) ban.add(f);
+  return [...ban].sort();
+}
+
+/** The library pictures other leads' live plans already open on (the render puts them behind an unused one: the spread). */
+export function libraryHeroUsed(uses: readonly LibraryHeroUse[], leadId: string): string[] {
+  return [...new Set(uses.filter((u) => u.leadId !== leadId).map((u) => u.file))].sort();
+}
+
+/** The render's site data with the day's cap and the hard ban (only for a plan that may open on a library landscape). */
 export async function withBaseHeroCap(sd: SiteData, leadId: string): Promise<SiteData> {
-  const { baseHeroAvoid: _old, ...rest } = sd;
-  const avoid = await baseHeroDailyAvoid(sd.place?.country ?? sd.country, leadId).catch(() => [] as string[]);
-  return (avoid.length ? { ...rest, baseHeroAvoid: avoid } : rest) as SiteData;
+  const { baseHeroAvoid: _old, baseHeroBan: _oldBan, ...rest } = sd;
+  const uses = await liveLibraryHeroUses().catch(() => null);
+  const [daily, ban] = await Promise.all([
+    baseHeroDailyAvoid(sd.place?.country ?? sd.country, leadId).catch(() => [] as string[]),
+    // no reading (a DB hiccup) → no ban this render; the stored-plan sweep (markLibraryHeroPlans) meets it afterwards
+    uses ? libraryHeroBan(sd, leadId, { uses }).catch(() => [] as string[]) : Promise.resolve([] as string[]),
+  ]);
+  // the spread: a picture another live plan opens on goes behind an unused one of the unit (it may still open, under the ceiling)
+  const avoid = [...new Set([...daily, ...(uses ? libraryHeroUsed(uses, leadId) : [])])];
+  return { ...rest, ...(avoid.length ? { baseHeroAvoid: avoid } : {}), ...(ban.length ? { baseHeroBan: ban } : {}) } as SiteData;
 }
 
-/** The stored plan's stamp: the library landscape it opened on today, or both keys cleared (JSON drops undefined). */
-export function baseHeroStamp(sd: SiteData, now = new Date()): { baseHeroFile?: string; baseHeroDay?: string } {
+/**
+ * The stored plan's stamp: the library landscape it opened on today, or both keys cleared (JSON drops undefined) — and
+ * `baseHeroWait` (the lead's landscape unit) when the plan has no hero of its own and every library picture in reach was banned
+ * (the ceiling or the owner's refusal): the supply count per unit (scripts/library-hero-cap.mts supply → the Pixabay gatherer).
+ */
+export function baseHeroStamp(sd: SiteData, now = new Date()): { baseHeroFile?: string; baseHeroDay?: string; baseHeroWait?: string } {
   const f = libraryLandscapeOf(renderedHeroUrl(sd));
-  return f ? { baseHeroFile: f, baseHeroDay: budapestIsoDay(now) } : { baseHeroFile: undefined, baseHeroDay: undefined };
+  if (f) return { baseHeroFile: f, baseHeroDay: budapestIsoDay(now), baseHeroWait: undefined };
+  const waits = !renderedHeroUrl(sd) && (sd.baseHeroBan?.length ?? 0) > 0 && baseHeroPool(sd).length === 0 && baseHeroPool(sd, undefined, { ignoreBan: true }).length > 0;
+  return { baseHeroFile: undefined, baseHeroDay: undefined, baseHeroWait: waits ? (leadUnit(sd) ?? String(sd.place?.country ?? sd.country ?? "?")) : undefined };
 }
 
-/** The site data as stored: the render-only cap list stripped. */
+/** The site data as stored: the render-only cap lists stripped. */
 export function withoutBaseHeroCap(sd: SiteData): SiteData {
-  const { baseHeroAvoid: _a, ...rest } = sd;
+  const { baseHeroAvoid: _a, baseHeroBan: _b, ...rest } = sd;
   return rest as SiteData;
+}
+
+/** How many plans one firing marks at most for a new picture (each is a re-render for the refresh). */
+export const LIBRARY_MARK_BATCH = 200;
+
+/**
+ * THE STORED PLANS MEET BOTH RULES (owner 12-06; the chain's barren-hero re-render path — never a hand swap): every live
+ * plan on a refused library picture, or of a lead over the ceiling (libraryHeroOverCap), gets inputs.barrenHero = the reason —
+ * it is no longer current (mockPhotoGate.MOCK_CURRENT_GENERATOR_SQL: off the owner's page), the refresh re-renders it with
+ * the ban (withBaseHeroCap: the unit's next picture, or none — it waits), and the gate judges it again. The owner's live
+ * Mehet stands (ADR-0549): such a plan is neither marked nor moved. `dry`: count only.
+ */
+export async function markLibraryHeroPlans(opts: { readonly dry?: boolean; readonly limit?: number } = {}): Promise<{ refused: number; overCap: number; wake: number; marked: number; keptOnRefused: number }> {
+  const [uses, refused] = await Promise.all([liveLibraryHeroUses(), ownerRefusedLibraryHeroes()]);
+  const live = uses.filter((u) => !refused.has(u.file));
+  const over = libraryHeroOverCap(live);
+  const marks = new Map<string, string>();
+  let keptOnRefused = 0;
+  for (const u of uses) {
+    if (u.kept) {
+      if (refused.has(u.file)) keptOnRefused++;
+      continue;
+    }
+    const why = refused.get(u.file) ?? over.get(u.leadId)?.why;
+    if (why && (refused.has(u.file) || over.get(u.leadId)?.file === u.file)) marks.set(u.planId, why);
+  }
+  const refusedN = uses.filter((u) => !u.kept && refused.has(u.file)).length;
+  const overN = uses.filter((u) => !u.kept && !refused.has(u.file) && over.get(u.leadId)?.file === u.file).length;
+  // THE WAITING LEADS GET A NEW PICTURE IN ORDER (coordinator 12-06: „tájegységenként az előrébb sorolt lead kapja meg elsőként
+  // a frissen beérkező tárképet”): a plan waiting for a picture (inputs.baseHeroWait) whose unit has room again (a new library
+  // picture, or a lead that left) is marked for the re-render — the send queue first, then the owner's page / the chain, then
+  // the earlier — and only as many as the room takes (each one is counted as if it already opened), so a later lead never
+  // takes the picture an earlier one waits for.
+  const after = uses.filter((u) => !marks.has(u.planId));
+  const woken = new Set<string>();
+  let wake = 0;
+  for (const w of await waitingLibraryHeroPlans()) {
+    if (woken.has(w.leadId)) {
+      marks.set(w.planId, LIBRARY_WAKE_WHY);
+      continue;
+    }
+    const ban = await libraryHeroBan(w.sd, w.leadId, { uses: after, refused });
+    const next = baseHeroPool({ ...w.sd, baseHeroBan: ban, baseHeroAvoid: libraryHeroUsed(after, w.leadId) } as SiteData)[0];
+    if (!next) continue;
+    woken.add(w.leadId);
+    wake++;
+    marks.set(w.planId, LIBRARY_WAKE_WHY);
+    after.push({ planId: w.planId, leadId: w.leadId, file: next.file, town: settlementKey(w.sd.place?.city), tier: w.tier, kept: false, at: Date.now() });
+  }
+  let marked = 0;
+  if (!opts.dry) {
+    for (const [id, why] of [...marks].slice(0, opts.limit ?? LIBRARY_MARK_BATCH)) {
+      await db
+        .updateTable("mock_artifact")
+        .set({ inputs: sql`coalesce(inputs, '{}'::jsonb) || ${JSON.stringify({ barrenHero: why })}::jsonb` as never })
+        .where("id", "=", id)
+        .where(sql<boolean>`not (coalesce(inputs, '{}'::jsonb) ? 'barrenHero')`)
+        .execute();
+      marked++;
+    }
+  }
+  return { refused: refusedN, overCap: overN, wake, marked, keptOnRefused };
+}
+
+/** The mark of a waiting plan whose unit has room again (markLibraryHeroPlans). */
+export const LIBRARY_WAKE_WHY = "nyitóképre várt — a tájegységben újra van szabad kiváló tárkép";
+
+/** A plan waiting for a library picture: its lead, its stored site data, its standing. */
+interface WaitingPlan {
+  readonly planId: string;
+  readonly leadId: string;
+  readonly sd: SiteData;
+  readonly tier: number;
+}
+
+/** The plans waiting for a library picture (inputs.baseHeroWait), in the order they get one: queue → page / chain → fresh, earlier first. */
+async function waitingLibraryHeroPlans(): Promise<WaitingPlan[]> {
+  const notes = sql.join([...CHAIN_WAIT_NOTES]);
+  const chain = sql`(d.note in (${notes}) or d.note like ${QA_HOLD_PREFIX + "%"} or d.note like ${GATE_HOLD_PREFIX + "%"} or d.note like 'FŐKÉP:%' or d.note like 'SZOBÁK:%')`;
+  const rows = await sql<{ id: string; lead_id: string; sd: unknown; tier: number }>`
+    select a.id, a.lead_id, a.inputs->'siteData' as sd,
+      case when exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and d.status = 'queued') then 0
+           when exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and d.status = 'held' and ${chain}) then 1 else 2 end as tier
+    from mock_artifact a
+    where a.status <> 'rejected' and a.inputs->>'baseHeroWait' is not null
+      and not (coalesce(a.inputs, '{}'::jsonb) ? 'barrenHero')
+      and not exists (select 1 from outreach_dispatch s where s.lead_id = a.lead_id and s.status = 'sent')
+      and exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and (d.status = 'queued' or (d.status = 'held' and ${chain})))
+    order by 4, coalesce(to_timestamp((a.inputs->>'fileMtime')::numeric), a.generated_at), a.lead_id`.execute(db);
+  return rows.rows.filter((r) => r.sd && typeof r.sd === "object").map((r) => ({ planId: r.id, leadId: r.lead_id, sd: r.sd as SiteData, tier: Number(r.tier) }));
+}
+
+/**
+ * THE HOURLY WAITING COUNT (coordinator 12-06, for the 08/20 report): per landscape unit, how many leads wait for an opening
+ * picture because of the ceiling / the refusal — the leads of the chain (inputs.baseHeroWait). Appended to `file` at most once
+ * an hour (the dispatcher calls it every firing); read with scripts/library-hero-cap.mts supply|history.
+ */
+export async function libraryHeroWaitCounts(): Promise<Record<string, number>> {
+  const rows = await sql<{ unit: string; n: number }>`select a.inputs->>'baseHeroWait' as unit, count(distinct a.lead_id)::int as n from mock_artifact a
+    where a.status <> 'rejected' and a.inputs->>'baseHeroWait' is not null
+      and not exists (select 1 from outreach_dispatch s where s.lead_id = a.lead_id and s.status = 'sent')
+    group by 1 order by 2 desc, 1`.execute(db);
+  return Object.fromEntries(rows.rows.map((r) => [r.unit, Number(r.n)]));
+}
+
+export const LIBRARY_WAIT_LOG = "out/library-hero-wait.jsonl";
+
+/** Append the hourly count (once an hour); returns the line written, or null when the last one is under an hour old. */
+export async function logLibraryHeroWaitHourly(file = LIBRARY_WAIT_LOG, now = new Date()): Promise<{ at: string; total: number; units: Record<string, number> } | null> {
+  const abs = path.resolve(process.cwd(), file);
+  if (existsSync(abs)) {
+    const last = readFileSync(abs, "utf8").trim().split("\n").pop();
+    const at = last ? Date.parse((JSON.parse(last) as { at?: string }).at ?? "") : NaN;
+    if (Number.isFinite(at) && now.getTime() - at < 55 * 60_000) return null;
+  }
+  const units = await libraryHeroWaitCounts();
+  const line = { at: now.toISOString(), total: Object.values(units).reduce((a, b) => a + b, 0), units };
+  mkdirSync(path.dirname(abs), { recursive: true });
+  appendFileSync(abs, `${JSON.stringify(line)}\n`);
+  return line;
 }

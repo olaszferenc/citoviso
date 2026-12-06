@@ -605,12 +605,14 @@ export function baseHeroInReach(d: SiteData, e: StockEntry, maxKm = BASE_HERO_MA
  * one; then the lead's own kind (landscapeCategory); then the nearer
  * (BASE_HERO_BAND_KM bands); each band in the lead's own seeded order (two leads in one place take different pictures).
  */
-export function baseHeroPool(d: SiteData, maxKm = BASE_HERO_MAX_KM): StockEntry[] {
+export function baseHeroPool(d: SiteData, maxKm = BASE_HERO_MAX_KM, opts: { readonly ignoreBan?: boolean } = {}): StockEntry[] {
   const seed = stockSeedOf(d);
   const cat = landscapeCategory(d);
   const avoid = new Set(d.baseHeroAvoid ?? []);
+  // the owner's refused library pictures and the ones at the live-plan ceiling (SiteData.baseHeroBan, 12-06) never open
+  const ban = new Set(opts.ignoreBan ? [] : (d.baseHeroBan ?? []));
   // Brief hero-kopar-szikla-vis (2026-12-01): a landscape the hero rules refused (StockEntry.heroBarren) never opens.
-  const reach = stockLibrary().filter((e) => e.category.startsWith("landscape-") && !e.heroBarren && baseHeroInReach(d, e, maxKm));
+  const reach = stockLibrary().filter((e) => e.category.startsWith("landscape-") && !e.heroBarren && baseHeroInReach(d, e, maxKm) && !ban.has(e.file));
   const band = (e: StockEntry): number => Math.floor((baseHeroDistanceKm(d, e) ?? 1e9) / BASE_HERO_BAND_KM);
   const seeded = new Map(spreadBy(seed, reach).map((e, i) => [e.file, i] as const));
   return reach.sort(
