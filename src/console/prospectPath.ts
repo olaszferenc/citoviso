@@ -51,14 +51,14 @@ export const OWN_VIEW_PARAM = "sajat";
 const PREVIEW_HOST_LINK = /(https?:\/\/(?!www\.|admin\.)[a-z0-9][a-z0-9-]*\.citoviso\.com)(?:\/\?[esmwfb](?![A-Za-z0-9_=&%-])|\/?(?![A-Za-z0-9_/?#.-]))/g;
 
 /**
- * ADR-XXXX: the CODED preview-host link — `https://<label>.citoviso.com/<token>`. The prefix of a
+ * ADR-0578: the CODED preview-host link — `https://<label>.citoviso.com/<token>`. The prefix of a
  * page-link group (alternative to `/p/(<slug>/)?`), so every own-view rule below marks both shapes.
  */
 const PREVIEW_CODE_PREFIX = "https?://(?!www\\.|admin\\.)[a-z0-9][a-z0-9-]*\\.citoviso\\.com/";
 const PAGE_LINK = `(?:/p/(?:[a-z0-9][a-z0-9-]*/)?|${PREVIEW_CODE_PREFIX})${TOKEN}`;
 
 /**
- * ⛔ ADR-XXXX (owner 2026-12-06): does this lead link carry the unguessable code? True for
+ * ⛔ ADR-0578 (owner 2026-12-06): does this lead link carry the unguessable code? True for
  * `…/p/<token>`, `…/p/<slug>/<token>` and `https://<label>.citoviso.com/<token>` (a channel
  * letter / query / anchor may follow). False for the bare `https://<label>.citoviso.com` —
  * guessable from the business name, so no message may carry it. The §C gates refuse such a
@@ -89,7 +89,7 @@ const ANCHORED_TAIL =
 
 /**
  * Mark every tracked PAGE link (/p/<token> or /p/<slug>/<token>, the coded preview host
- * `https://<label>.citoviso.com/<token>` (ADR-XXXX), the bare preview host of older sends) in a
+ * `https://<label>.citoviso.com/<token>` (ADR-0578), the bare preview host of older sends) in a
  * message body. Sub-routes (/unsubscribe, /feedback, …) and links that carry any other query are
  * left alone: the lookahead refuses a following path, query or token character.
  *

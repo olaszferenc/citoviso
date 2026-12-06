@@ -1,6 +1,6 @@
 # 2026-12-06 — Lead-link kitalálhatatlan kóddal (cit03809783, SUB → citf3c80cf2)
 
-**Feladat:** a tulaj 12-06-i leállítása után (kiküldés KI 13:26) minden lead-link `<címke>.citoviso.com/<kód>`; a csupasz címke csak rendelt/próbázó leadnél nyit. ADR-XXXX (az ADR-0330 ① és ③ felülírása).
+**Feladat:** a tulaj 12-06-i leállítása után (kiküldés KI 13:26) minden lead-link `<címke>.citoviso.com/<kód>`; a csupasz címke csak rendelt/próbázó leadnél nyit. ADR-0578 (az ADR-0330 ① és ③ felülírása).
 
 **Elvégezve:**
 - `previewLink(label, token, base)` — kód kötelező, kód nélkül dob; minden küldési út ebből (draft.ts levél+SMS, ownerPlan.leadPlanLink).

@@ -1,6 +1,6 @@
-// gate-runner: land-blocking — tartalmi kapu: a lead terve csak kóddal nyílik a címke-hoston (tulaj 2026-12-06, ADR-XXXX)
+// gate-runner: land-blocking — tartalmi kapu: a lead terve csak kóddal nyílik a címke-hoston (tulaj 2026-12-06, ADR-0578)
 //
-// ELŐNÉZETI HOST HTTP-ŐR (ADR-XXXX, az ADR-0330 ① felülírása).
+// ELŐNÉZETI HOST HTTP-ŐR (ADR-0578, az ADR-0330 ① felülírása).
 //
 // Tulaj, 2026-12-06: „aldomain.citoviso.com, mert mögötte egy kitalálhatatlan egyedi kód. Csak akkor
 // működik az aldomain.citoviso.com, hogyha megrendeli az oldalt … Vagy hogyha próbázik."

@@ -1,7 +1,7 @@
-// gate-runner: land-blocking — tartalmi kapu: kód nélküli (kitalálható) lead-link nem mehet ki (tulaj 2026-12-06, ADR-XXXX)
+// gate-runner: land-blocking — tartalmi kapu: kód nélküli (kitalálható) lead-link nem mehet ki (tulaj 2026-12-06, ADR-0578)
 // gate-scope: no-docs — kód-kapu: a kód-zárlata nem olvas MEMORY.md-t és _planning/-t
 //
-// LEAD-LINK KÓD-ŐR (ADR-XXXX, az ADR-0330 ① felülírása).
+// LEAD-LINK KÓD-ŐR (ADR-0578, az ADR-0330 ① felülírása).
 //
 // Tulaj, 2026-12-06: „aldomain.citoviso.com, mert mögötte egy kitalálhatatlan egyedi kód. Csak akkor
 // működik az aldomain.citoviso.com, hogyha megrendeli az oldalt … Vagy hogyha próbázik." A csupasz

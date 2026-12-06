@@ -30,4 +30,4 @@
   vállalta; a mock nyilvános adatból épül, noindex, tervként keretezett, a GET semmit nem mér (ADR-0291).
 - **Őr:** `scripts/check-preview-label.mts` (pre-commit).
 - **Visszafordíthatóság:** 🔄 — a `previewLink` elhagyásával a draft visszaáll a `/p/…` linkre; az oszlop additív.
-- **Státusz:** ELFOGADVA (tulaj, 2026-10-05). ⛔ Az ① (csupasz link) és a ③ (a csupasz host `/`-je a tervet adja) FELÜLÍRVA: ADR-XXXX (tulaj, 2026-12-06) — a link `<címke>.citoviso.com/<kód>`, a csupasz host csak rendelt/próbázó leadnél él.
+- **Státusz:** ELFOGADVA (tulaj, 2026-10-05). ⛔ Az ① (csupasz link) és a ③ (a csupasz host `/`-je a tervet adja) FELÜLÍRVA: ADR-0578 (tulaj, 2026-12-06) — a link `<címke>.citoviso.com/<kód>`, a csupasz host csak rendelt/próbázó leadnél él.

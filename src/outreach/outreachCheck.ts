@@ -31,7 +31,7 @@ import { legalTextForLang } from "../legalPack.js";
 import { gsm7FoldableLang } from "./countryOutreach.js";
 
 /**
- * ADR-XXXX (owner 2026-12-06): the reason a draft whose lead link has no unguessable code is
+ * ADR-0578 (owner 2026-12-06): the reason a draft whose lead link has no unguessable code is
  * refused. „nem adhatunk ki, csak domaines linket" — the bare <label>.citoviso.com was guessable.
  */
 export const LINK_NO_CODE =
@@ -797,7 +797,7 @@ export function checkOutreachSms(
   // element of the SMS gate: the link carries the privacy notice and the opt-out,
   // so a missing or unreachable link is a megkeresés with no way out.
   if (!text.includes(sms.link)) reasons.push("LINK: a követett mock-link nincs az SMS szövegében");
-  // ⛔ ADR-XXXX (owner 2026-12-06): a lead link without the unguessable code is guessable.
+  // ⛔ ADR-0578 (owner 2026-12-06): a lead link without the unguessable code is guessable.
   if (!leadLinkHasCode(sms.link)) reasons.push(LINK_NO_CODE);
   if (isUnreachableForRecipient(sms.link)) {
     reasons.push("LINK: a mock-link a címzett számára elérhetetlen (privát IP / nem-HTTPS / hiányzó PUBLIC_BASE_URL)");
@@ -932,7 +932,7 @@ export function checkOutreachDraft(
   if (!draft.body.includes(draft.link)) {
     reasons.push("LINK: a követett mock-link nincs a levél szövegében");
   }
-  // ⛔ ADR-XXXX (owner 2026-12-06): a lead link without the unguessable code is guessable.
+  // ⛔ ADR-0578 (owner 2026-12-06): a lead link without the unguessable code is guessable.
   if (!leadLinkHasCode(draft.link)) reasons.push(LINK_NO_CODE);
 
   // C2 — sender identity: no unfilled placeholders, no fake contact values.

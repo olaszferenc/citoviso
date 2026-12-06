@@ -239,7 +239,7 @@ try {
     check("…a régi host újra helyben szolgál, az elhagyott irányít", oldServes.status === 200 && newRedirects.status === 301 && newRedirects.location === `https://${oldHost}/`, `${oldServes.status} · ${newRedirects.status} ${newRedirects.location}`);
   }
 
-  // ⑩ ADR-XXXX (owner 2026-12-06): the preview host opens the plan its CODE names — the bare
+  // ⑩ ADR-0578 (owner 2026-12-06): the preview host opens the plan its CODE names — the bare
   // label opens nothing, a wrong code and another lead's code neither (Elek3 A9's "sent plan,
   // not a newer variant" is now exact: the letter carries the sent prospect's own token).
   {

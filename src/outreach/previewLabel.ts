@@ -1,4 +1,4 @@
-// The lead's OWN preview subdomain — https://<label>.citoviso.com/<code> (ADR-0330, ADR-XXXX).
+// The lead's OWN preview subdomain — https://<label>.citoviso.com/<code> (ADR-0330, ADR-0578).
 //
 // Why the subdomain (owner, 2026-10-05): the outreach link
 //   https://citoviso.com/p/vecsey-apartman/63cNoWfy448yNdmeietS2YWf
@@ -7,7 +7,7 @@
 // its own subdomain. If the buyer keeps that address at purchase it stays; if they
 // choose another one, the reservation is released.
 //
-// ⛔ Why the CODE (owner, 2026-12-06, ADR-XXXX overrides ADR-0330 ①): the bare
+// ⛔ Why the CODE (owner, 2026-12-06, ADR-0578 overrides ADR-0330 ①): the bare
 // https://<label>.citoviso.com link was guessable — anyone typing a business name opened
 // that lead's plan, while our letters say nobody else sees it. „aldomain.citoviso.com,
 // mert mögötte egy kitalálhatatlan egyedi kód." Every lead link is now
@@ -181,7 +181,7 @@ export const PREVIEW_CODE_RE = /^[A-Za-z0-9_-]{16,64}$/;
 /**
  * THE lead link — the one function every outbound message (cold mail, SMS/MMS pair,
  * messenger caption, non-opener / behaviour / escalation / fix / trial letters, the
- * owner-plan reply) and the console preview take their link from (ADR-XXXX).
+ * owner-plan reply) and the console preview take their link from (ADR-0578).
  *
  * On the real platform: https://<label>.<platform>/<token>. Off-platform (dev: no wildcard
  * DNS) or without a label: the /p/<slug>/<token> link, which has always carried the code.

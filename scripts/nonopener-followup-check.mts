@@ -72,7 +72,7 @@ await prepareMailLang(lang);
 
 // ── ① the letter ──────────────────────────────────────────────────────────────
 console.log("① a levél");
-// ADR-XXXX (owner 2026-12-06): the lead link carries its code — the bare host is refused by the §C gate.
+// ADR-0578 (owner 2026-12-06): the lead link carries its code — the bare host is refused by the §C gate.
 const baseLink = "https://lido-villa.citoviso.com/Xk3mintatokenmintatoken0";
 const sample = (o: Partial<NonOpenerLetterInput> = {}): NonOpenerLetterInput => ({
   lang,

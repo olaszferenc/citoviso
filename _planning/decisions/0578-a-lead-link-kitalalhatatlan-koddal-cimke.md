@@ -1,4 +1,4 @@
-## ADR-XXXX — A lead-link kitalálhatatlan kóddal: `<címke>.citoviso.com/<kód>` (az ADR-0330 ① felülírása)
+## ADR-0578 — A lead-link kitalálhatatlan kóddal: `<címke>.citoviso.com/<kód>` (az ADR-0330 ① felülírása)
 
 - **Kiváltó (tulaj, 2026-12-06, szó szerint):** „nem adhatunk ki, csak domaines linket. Lófasz. Saját magunkat
   köpjük, és hazudjuk tele az egész világot, hogy nem láthatja senki más." · „aldomain.citoviso.com, mert mögötte

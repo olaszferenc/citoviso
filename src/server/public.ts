@@ -778,14 +778,14 @@ function hostLabel(req: http.IncomingMessage): string {
   return host.slice(0, -`.${PLATFORM_DOMAIN}`.length);
 }
 
-/** ADR-XXXX: the preview code of a `/<code>` (or `/<code>/`) path — null for any other path. */
+/** ADR-0578: the preview code of a `/<code>` (or `/<code>/`) path — null for any other path. */
 function previewCodeOfPath(pathname: string): string | null {
   const seg = pathname.replace(/^\/|\/$/g, "");
   return seg && !seg.includes("/") && PREVIEW_CODE_RE.test(seg) ? seg : null;
 }
 
 /**
- * ADR-XXXX: THE answer of a preview host that shows no plan — the bare host, a wrong code,
+ * ADR-0578: THE answer of a preview host that shows no plan — the bare host, a wrong code,
  * an unknown label. One page, byte for byte, whichever it was: a difference would tell a
  * guesser that the label exists. Never indexed, never cached.
  */
@@ -2760,7 +2760,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   // with "Nincs ilyen oldal." — every owner/guest mail link was dead in production
   // (measured 2026-09-24). They fall through to the platform handlers below, on
   // the host the person is already on. One list: mailLinkRoutes.ts.
-  // ADR-XXXX (owner 2026-12-06): the lead link https://<label>.citoviso.com/<code>. A code of
+  // ADR-0578 (owner 2026-12-06): the lead link https://<label>.citoviso.com/<code>. A code of
   // a prospect of the lead holding the label opens that plan in place — also on a host the
   // lead's live site already owns (ordered / on trial), so a letter sent before the order
   // still reaches the console's /p/<token> page, which knows what an owner sees there.
@@ -2806,7 +2806,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   // An unresolved tenant subdomain must NOT fall through to the landing page.
   // A RESOLVED one that got here is a mail-link/asset pass-through (above) — it is
   // claimed, and the platform handler below is exactly what the mail pointed at.
-  // ADR-0330 + ADR-XXXX: a `<label>.citoviso.com` host with no live site. ⛔ The bare host
+  // ADR-0330 + ADR-0578: a `<label>.citoviso.com` host with no live site. ⛔ The bare host
   // opens NOTHING (owner 2026-12-06: the label is guessable from the business name, the plan
   // is behind the code — handled above). "/", a wrong code and an unknown label all answer
   // the same page, so nothing tells whether the label exists. Every other path behaves as

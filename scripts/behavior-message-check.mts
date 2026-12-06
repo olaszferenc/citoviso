@@ -79,7 +79,7 @@ const DISCOUNT = /%|kedvezm/i;
 // ── ① the copy ────────────────────────────────────────────────────────────────────
 console.log("① a szöveg");
 const lang = await prepareMailLang("hu");
-// ADR-XXXX (owner 2026-12-06): the lead link carries its code — the bare host is refused by the §C gate.
+// ADR-0578 (owner 2026-12-06): the lead link carries its code — the bare host is refused by the §C gate.
 const BARE_HOST = "https://rozsa-vendeghaz.citoviso.com";
 const host = `${BARE_HOST}/Xk3mintatokenmintatoken0`;
 const unsub = "https://citoviso.com/p/rozsa-vendeghaz/Xk3mintatokenmintatoken0/unsubscribe";

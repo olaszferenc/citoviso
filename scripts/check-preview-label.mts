@@ -1,4 +1,4 @@
-// ADR-0330 + ADR-XXXX — the lead's own preview subdomain, with its code (https://<label>.citoviso.com/<token>).
+// ADR-0330 + ADR-0578 — the lead's own preview subdomain, with its code (https://<label>.citoviso.com/<token>).
 // gate-scope: no-docs — kód-kapu: a kód-zárlata nem olvas MEMORY.md-t és _planning/-t (gate-scope-check méri)
 //
 // Pure checks of the pieces that decide what the lead SEES in the message and what the
@@ -58,7 +58,7 @@ eq("max 40 karakter, kötőjel-vég nélkül",
   eq("csak-emoji név → a site „oldalam” tartalékot kap", [siteSlugCandidate("🏡🌊", 0), siteSlugCandidate("🏡🌊", 1)], ["oldalam", "oldalam-2"]);
 }
 
-// ── The link: only on the real platform, ALWAYS with the code (ADR-XXXX) ──────
+// ── The link: only on the real platform, ALWAYS with the code (ADR-0578) ──────
 const TOK = "63cNoWfy448yNdmeietS2YWf";
 eq("éles platform → saját aldomain + kód", previewLink("vecsey-apartman", TOK, "https://citoviso.com"), `https://vecsey-apartman.citoviso.com/${TOK}`);
 eq("dev (Tailscale) → nincs aldomain-link", previewLink("vecsey-apartman", TOK, "https://mineral.tail3a89f.ts.net:8443"), null);

@@ -304,7 +304,7 @@ export async function renderDueOwnerPlans(budgetMs: number, refresh: typeof refr
   return { rendered, failed };
 }
 
-/** The lead's link: the sent prospect's code on its preview host (ADR-XXXX), else its /p/ link. */
+/** The lead's link: the sent prospect's code on its preview host (ADR-0578), else its /p/ link. */
 export async function leadPlanLink(leadId: string): Promise<string | null> {
   const { previewLink } = await import("../outreach/previewLabel.js");
   const lead = await db.selectFrom("lead").select(["name", "preview_label"]).where("id", "=", leadId).executeTakeFirst();
