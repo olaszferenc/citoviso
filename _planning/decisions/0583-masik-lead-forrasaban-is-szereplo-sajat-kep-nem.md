@@ -1,4 +1,4 @@
-## ADR-XXXX — Másik lead forrásában is szereplő „saját” kép nem hős és nem szakaszkép (2026-12-06)
+## ADR-0583 — Másik lead forrásában is szereplő „saját” kép nem hős és nem szakaszkép (2026-12-06)
 
 **Kérés:** minőség-koordinátor (QA-3), 2026-12-06. A bejelentett példa: Panoráma Vendégház és Remetei Vendégház, Mikóháza.
 

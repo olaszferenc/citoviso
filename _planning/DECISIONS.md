@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-masik-lead-forrasaban-is-szereplo-kep.md) — Másik lead forrásában is szereplő „saját” kép nem hős és nem szakaszkép (2026-12-06)
+- [ADR-0583](decisions/0583-masik-lead-forrasaban-is-szereplo-sajat-kep-nem.md) — Másik lead forrásában is szereplő „saját” kép nem hős és nem szakaszkép (2026-12-06)
 - [ADR-0582](decisions/0582-tarkep-viz-szabalya-tengeri-kep-csak-a-part.md) — Tárkép víz-szabálya: tengeri kép csak a part közelében, tavi kép csak a saját tava partján, szigeti kép csak a saját szigetén
 - [ADR-0581](decisions/0581-a-racs-toltelek-minta-jeles-es-tipushu-a.md) — A rács-töltelék MINTA-jeles és típushű; a helyiség-kártya előbb saját belső fotót kap
 - [ADR-0580](decisions/0580-minden-orszag-hu-is-sajat-szemelynevvel-es.md) — Minden ország (HU is) saját személynévvel és saját postafiókról küld; a tulaj neve és a „sender” kísérlet kivezetve
