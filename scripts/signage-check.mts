@@ -5,7 +5,8 @@
 //      rule (judgeTownPicture — the picker and the render gate), the library's opening landscapes are not;
 //   ③ the wiring: the town rule refuses on the signage mass first, the set gives a marked picture to no page, the chain
 //      looks at every stored picture once (markSignagePictures, in the dispatcher) and the plans that show a marked
-//      picture lose it (inputs.deadPhotos → the refresh drops the town picture, the owner's Mehet does not keep it).
+//      picture lose it (inputs.deadPhotos → the refresh drops the town picture); the owner's Mehet is carried to the new file
+//      and, past the machine gate, the offer goes on to the send queue; a sent plan is refreshed on its own link.
 //
 //   npx tsx scripts/signage-check.mts
 // gate-runner: land-blocking
@@ -55,6 +56,9 @@ check("a településkép-szabály a molinó-tömeggel kezd", /if \(\(s\.sign \?\
 check("a megjelölt kép a készletből egyik oldalra sem kerül (hős és galéria)", (tc.match(/\.sign\b/g) ?? []).length >= 2);
 check("a lánc egyszer minden tárolt képet megnéz, a diszpécser hívja", /export async function markSignagePictures/.test(mr) && /await markSignagePictures\(/.test(od));
 check("a molinós képet mutató terv deadPhotos-ba kapja, a frissítés kiveszi", /'deadPhotos', \(select coalesce/.test(mr) && /if \(deadSet\.has\(u\)\) deadTown\.add\(u\)/.test(mr));
+
+check("a tulaj Mehet-je a molinó-cserén átöröklődik, és a kapun átmenve a küldési sorba megy", /inputs\.signageSwap === true && approved/.test(mr) && /'signageSwap', true/.test(mr) && /molinó-csere után a kapun átment/.test(mr));
+check("a kiküldött terv ugyanazon a linken frissül (a kiküldött-terv frissítő újra esedékesnek veszi)", /'sentRefresh', coalesce\(inputs->'sentRefresh'/.test(mr));
 
 if (failures) {
   console.log(`\nsignage-check: ${failures} hiba`);

@@ -219,7 +219,7 @@ async function main(): Promise<void> {
       // the stored town pictures looked at once, a marked one leaves its set and the plans that show it. Up to a minute.
       {
         const g = await markSignagePictures(Math.min(HERO_BAR_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted)));
-        if (g.looked || g.plans) console.log(`molinós településkép: ${JSON.stringify(g)}`);
+        if (g.looked || g.plans || g.sent) console.log(`molinós településkép: ${JSON.stringify(g)}`);
       }
       // 0171 (brief 2026-12-01): a lead that told us its unit count / sent its own photos in its reply gets its plan
       // re-rendered with them (same link) — before the stock refresh, these are answers a person waits for. Up to 2 min.

@@ -32,7 +32,7 @@ import { stockHeroOutOfReach, stockLibrary } from "../engine/stock.js";
 import { DEFAULT_MIN_OWN_PHOTOS, TOWN_HERO_FALLBACK, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, ownerApprovalLiveOf, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT, MOCK_ROOMS_RULE_STAMP, MOCK_ROOMS_STALE_SQL, MOCK_PROGRAMS_RULE_STAMP, MOCK_PROGRAMS_STALE_SQL } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { GALLERY_LATE_SQL } from "../outreach/galleryGate.js";
-import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, OWNER_APPROVAL_KEY, mockFileMtime, ownerApprovalOf, ownerKeepsLive, qaReviewState } from "../outreach/mockQaReview.js";
+import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, OWNER_APPROVAL_KEY, mockFileMtime, ownerApprovalBlock, ownerApprovalOf, ownerKeepsLive, qaReviewState } from "../outreach/mockQaReview.js";
 import { planChainPassed, secondPlanOf } from "../outreach/secondPlan.js";
 import { auditPhaseStats, cachedRenderGate, missingLocalAssetsInHtml, preCacheFail, RENDER_GATE_VERSION, renderGateFor, stockOkFor, type RenderGateResult } from "../outreach/mockRenderGate.js";
 import { acquireRenderSlot } from "../outreach/heroShot.js";
@@ -264,9 +264,14 @@ export async function refreshMock(
   await writeFile(row.path, secured.html, "utf8");
   // the file's mtime as the database knows it: an owner approval stamped on the old file is stale from here (ownerApprovalLiveOf)
   const fileMtime = Math.floor(statSync(row.path).mtimeMs / 1000);
+  // THE MEHET STAYS THROUGH A SIGNAGE SWAP (coordinator 12-06, as the owner decided for Baracs Puszta): a plan the owner approved
+  // whose only change is a campaign banner / billboard picture swapped out (markSignagePictures → inputs.signageSwap) keeps
+  // his yes on the new file; the row goes back to the machine gate and, passing, straight on to the send queue
+  // (regateStaleQueue). Failing, the next re-render has no signageSwap mark: the yes goes stale, the offer back to his page.
+  const carry = inputs.signageSwap === true && approved ? { [OWNER_APPROVAL_KEY]: { ...ownerApprovalOf(inputs)!, mtime: fileMtime }, ownerApprovalCarried: { at: new Date().toISOString(), why: "molinó / reklám kép cseréje (signage)" } } : {};
   await db
     .updateTable("mock_artifact")
-    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, programsRuleAt: MOCK_PROGRAMS_RULE_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime, ...heroStamp }) } as never)
+    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), signageSwap: undefined, ...carry, townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, programsRuleAt: MOCK_PROGRAMS_RULE_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime, ...heroStamp }) } as never)
     .where("id", "=", row.id)
     .execute();
   await persistMockLanguage(String(row.id), language);
@@ -650,12 +655,14 @@ const SIGN_MISS_STOP = 3;
  *     (TownPick.sign — townCurated.townHeroesOnly gives it to no page) and the set records stats.signRules;
  *   ② the plans: every waiting plan that shows a marked picture (town hero or town gallery) gets it in inputs.deadPhotos
  *     and the town re-pick (townRepickDue) — the refresh drops it and takes the town's next picture, the owner's page
- *     first (the refresh's order). The OWNER'S MEHET does not keep such a plan (deadPhotos breaks MOCK_OWNER_KEPT_SQL, like
- *     a broken picture): no plan of ours goes out with a party's banner.
+ *     first (the refresh's order). An owner-approved plan is re-rendered too (deadPhotos breaks MOCK_OWNER_KEPT_SQL), but
+ *     his Mehet is carried to the new file (inputs.signageSwap → refreshMock) and, past the machine gate, the offer goes on
+ *     to the send queue (coordinator 12-06, as the owner decided for Baracs Puszta);
+ *   ③ the plans on links that went out: the sent-plan refresher takes them again, same link, no new letter.
  * A picture whose bytes do not come is looked at the next time (no stamp for its set).
  */
-export async function markSignagePictures(budgetMs: number, limit = SIGN_BATCH_SETS): Promise<{ sets: number; looked: number; signs: number; plans: number }> {
-  const out = { sets: 0, looked: 0, signs: 0, plans: 0 };
+export async function markSignagePictures(budgetMs: number, limit = SIGN_BATCH_SETS): Promise<{ sets: number; looked: number; signs: number; plans: number; sent: number }> {
+  const out = { sets: 0, looked: 0, signs: 0, plans: 0, sent: 0 };
   if (budgetMs <= 0 || !photoKindAvailable()) return out;
   const started = Date.now();
   const sets = await sql<{ country: string; city_key: string; heroes: unknown; gallery: unknown }>`
@@ -724,7 +731,35 @@ export async function markSignagePictures(budgetMs: number, limit = SIGN_BATCH_S
     await sql`update mock_artifact set inputs = coalesce(inputs, '{}'::jsonb)
         || jsonb_build_object('deadPhotos', (select coalesce(jsonb_agg(distinct x), '[]'::jsonb)
              from jsonb_array_elements(coalesce(inputs->'deadPhotos', '[]'::jsonb) || ${JSON.stringify(p.urls)}::jsonb) as x),
-           'townRepickDue', true)
+           'townRepickDue', true, 'signageSwap', true)
+      where id = ${p.id}`.execute(db);
+  }
+  // ③ the plans on links that WENT OUT (coordinator 12-06): the sent-plan refresher (sentPlanRefresh, same link, same file,
+  // no new letter) takes them again — the marked picture in deadPhotos, its stamp cleared so the plan is due. The sent
+  // condition is sentPlanRefresh.SENT_PROSPECT_SQL (not imported: that module imports this one).
+  const sent = await sql<{ id: string; urls: string[] }>`
+    with m as (select distinct e.h->>'url' as u from town_photo_set t,
+                 jsonb_array_elements(t.heroes || t.gallery) as e(h) where e.h ? 'sign'),
+    s as (select pr.mock_artifact_id as aid from prospect pr
+            where (pr.email_sent_at is not null or pr.sms_sent_at is not null or pr.mms_sent_at is not null or pr.sent_at is not null)
+              and pr.archived_at is null and pr.unsubscribed_at is null and pr.status <> 'converted' and pr.mock_artifact_id is not null
+          union
+          select v.mock_artifact_id from prospect pr join prospect_variant v on v.prospect_id = pr.id
+            where (pr.email_sent_at is not null or pr.sms_sent_at is not null or pr.mms_sent_at is not null or pr.sent_at is not null)
+              and pr.archived_at is null and pr.unsubscribed_at is null and pr.status <> 'converted')
+    select a.id, array_agg(distinct m.u) as urls
+      from s join mock_artifact a on a.id = s.aid
+      join m on m.u = a.inputs->'siteData'->'townPhoto'->>'url'
+             or a.inputs->'siteData'->'townGallery' @> jsonb_build_array(jsonb_build_object('url', m.u))
+     where not (coalesce(a.inputs->'deadPhotos', '[]'::jsonb) @> to_jsonb(array[m.u]))
+     group by a.id`.execute(db);
+  for (const p of sent.rows) {
+    out.sent++;
+    await sql`update mock_artifact set inputs = coalesce(inputs, '{}'::jsonb)
+        || jsonb_build_object('deadPhotos', (select coalesce(jsonb_agg(distinct x), '[]'::jsonb)
+             from jsonb_array_elements(coalesce(inputs->'deadPhotos', '[]'::jsonb) || ${JSON.stringify(p.urls)}::jsonb) as x),
+           'townRepickDue', true,
+           'sentRefresh', coalesce(inputs->'sentRefresh', '{}'::jsonb) || '{"stamp": "", "tries": 0}'::jsonb)
       where id = ${p.id}`.execute(db);
   }
   return out;
@@ -1245,6 +1280,13 @@ export async function regateStaleQueue(
       // ADR-0552: a take-down hold („levéve a lapról”) goes to the page only with both plans generated after its stamp.
       const since = takedownSince(r.note);
       const renderedSince = since instanceof Date && (await plansGeneratedAfter([r.mainId, alt.id], since));
+      // …and an offer whose BOTH current files carry the owner's live yes (his Mehet carried through a signage swap —
+      // refreshMock, coordinator 12-06) goes straight back to the send queue, not to his page again
+      if (onPage && r.note === QA_WAIT_NOTE && (await ownerApprovalBlock(r.mainId)) === null && (await ownerApprovalBlock(alt.id)) === null) {
+        const u = await db.updateTable("outreach_dispatch").set({ status: "queued", note: `${OWNER_APPROVED_ROW_NOTE} — molinó-csere után a kapun átment` }).where("id", "=", r.dispatchId).where("status", "=", "held").where("note", "=", r.note).executeTakeFirst();
+        released += Number(u.numUpdatedRows ?? 0);
+        return;
+      }
       const want = onPage ? APPROVAL_PENDING_NOTE : r.note?.startsWith(GATE_HOLD_PREFIX) ? QA_WAIT_NOTE : null;
       const from = r.note === QA_WAIT_NOTE || r.note === QA_WAIT_NOTE_LEGACY || r.note?.startsWith(GATE_HOLD_PREFIX) || (renderedSince && want === APPROVAL_PENDING_NOTE);
       if (want && from && want !== r.note && !cut) {

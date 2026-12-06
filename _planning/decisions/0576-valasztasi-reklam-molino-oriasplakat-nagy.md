@@ -15,8 +15,13 @@ FIDESZ-KDNP”). A kép egy tárolt Wikimedia-településkép (Jókai utca), tö
    (`stats.signRules`), a tulaj lapján álló tervek településeivel kezdve; a molinós kép jelölést kap (`TownPick.sign`), a
    készlet egyik oldalnak sem adja (`townCurated.townHeroesOnly`).
 4. **Kész tervek:** minden várakozó terv, amely jelölt képet mutat, `inputs.deadPhotos`-ba kapja + településkép-újraválasztás;
-   a frissítés kiveszi és a következő képet veszi. **A tulaj Mehet-je sem tartja meg** (mint a törött képnél): pártpolitikai
-   molinóval terv nem megy ki.
+   a frissítés kiveszi és a következő képet veszi. **A tulaj Mehet-je MARAD** (koordinátor 12-06, ahogy a tulaj a Baracs
+   Pusztánál döntött): csak a feliratos kép cserélődik, a jóváhagyás átöröklődik az új fájlra (`ownerApprovalCarried`), a
+   terv újra átmegy a gépi kapun, és utána a tulaj újabb jóváhagyása nélkül megy a küldési sorba; ha a kapun nem megy át,
+   a következő újrarendereléssel a jóváhagyás elévül, és az ajánlat visszaesik a lapra.
+4b. **Kiküldött tervek:** a már kiküldött linken álló jelölt kép ugyanígy deadPhotos-ba kerül, és a kiküldött-terv frissítő
+   (`sentPlanRefresh`) újra esedékesnek veszi: ugyanazon a linken cseréli, új megkeresés nélkül. Élesen 12-06: 8 terv
+   (4 lead, mind az egri kép).
 5. **OCR nem viszi:** a helyi Tesseract (eng fast) az egri molinóból semmit nem olvas, kivágva sem (mérve 12-06) — ezért CLIP.
 
 ### Mérés (2026-12-06, élesen csak olvasva)
