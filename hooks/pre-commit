@@ -821,7 +821,7 @@ if [ -f scripts/check-preview-label.mts ]; then
   echo "[pre-commit] check-preview-label (a lead saját aldomain-linkje)…"
   npx tsx scripts/check-preview-label.mts
 fi
-# ADR-XXXX (owner 2026-12-06): no send path may emit a lead link without the unguessable code —
+# decisions/*-lead-link-kitalalhatatlan-koddal.md (owner 2026-12-06): no send path may emit a lead link without the unguessable code —
 # the bare <label>.citoviso.com was guessable from the business name. Land-blocking content gate.
 if [ -f scripts/lead-link-code-check.mts ]; then
   echo "[pre-commit] lead-link-code-check (minden lead-link kódos)…"
