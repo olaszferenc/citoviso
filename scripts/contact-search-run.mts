@@ -74,6 +74,19 @@ export function engineOf(iso2: string): ContactSearchEngine | null {
   return null;
 }
 
+/**
+ * The engine a country's lead is searched on in this run: the first of its lexicon engines (contactSearchEngines, in
+ * order) that still has budget. Coordinator 2026-12-06: HR is ["google","yandex"], and with Google's learnt cap
+ * (29/day, eaten by the evidence phase) its supply searched nothing while Yandex's 40 a day stood unused — an engine
+ * whose day is spent falls through to the next one, for every country.
+ */
+export function engineFor(iso2: string, left: ReadonlyMap<ContactSearchEngine, number>): ContactSearchEngine | null {
+  for (const e of lexList(iso2, "contactSearchEngines")) {
+    if ((CONTACT_SEARCH_ENGINES as readonly string[]).includes(e) && (left.get(e as ContactSearchEngine) ?? 0) > 0) return e as ContactSearchEngine;
+  }
+  return null;
+}
+
 /** Queries an engine may still run today: its cap minus today's, none after a block today. */
 export function budgetLeft(cap: number, usedToday: number, blockedToday: boolean): number {
   if (blockedToday || !Number.isFinite(cap) || cap <= 0) return 0;
@@ -249,8 +262,8 @@ async function main(): Promise<void> {
     .sort((a, b) => Number(!!b.raw.emailCuratedAt) - Number(!!a.raw.emailCuratedAt)).filter((r) => !isTestLeadName(r.name) && !publicDomainOf(r.raw.email as string) && !placeholderMailbox(r.raw.email as string));
   const evByEngine = new Map<ContactSearchEngine, Row[]>();
   for (const r of evRows) {
-    const e = engineOf(r.iso2);
-    if (!e || (evLeft.get(e) ?? 0) <= 0) continue;
+    const e = engineFor(r.iso2, new Map([...evLeft].map(([k, v]) => [k, v - (evByEngine.get(k)?.length ?? 0)])));
+    if (!e) continue;
     const list = evByEngine.get(e) ?? [];
     if (list.length < Math.min(evLeft.get(e)!, LIMIT)) list.push(r);
     evByEngine.set(e, list);
@@ -279,8 +292,8 @@ async function main(): Promise<void> {
   ).rows.filter((r) => !isTestLeadName(r.name));
   const byEngine = new Map<ContactSearchEngine, Row[]>();
   for (const r of rows) {
-    const e = engineOf(r.iso2);
-    if (!e || (left.get(e) ?? 0) <= 0) continue;
+    const e = engineFor(r.iso2, new Map([...left].map(([k, v]) => [k, Math.min(v, LIMIT) - (byEngine.get(k)?.length ?? 0)])));
+    if (!e) continue;
     const list = byEngine.get(e) ?? [];
     if (list.length < Math.min(left.get(e)!, LIMIT)) list.push(r);
     byEngine.set(e, list);

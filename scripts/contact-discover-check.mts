@@ -241,11 +241,17 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
 
 // 9 e-mail search from the box's IP
 {
-  const { budgetLeft, engineOf, runShare, learntCap, mergeBlockMemory } = await import("./contact-search-run.mts");
+  const { budgetLeft, engineOf, engineFor, runShare, learntCap, mergeBlockMemory } = await import("./contact-search-run.mts");
   const { nextEmptyStreak, EMPTY_STREAK_BLOCK, EMPTY_PAGE } = await import("../src/scraper/sources/contactSearch.ts");
   const { externalLink, contactQuery, engineRedirect } = await import("../src/scraper/sources/contactSearch.js");
   const { config } = await import("../src/config.js");
   ok(engineOf("HU") === "google" && engineOf("HR") === "google" && engineOf("AT") === null, `9 a kereső az ország szótárából (HU ${engineOf("HU")}, HR ${engineOf("HR")}, AT ${engineOf("AT")})`);
+  {
+    // 12-06: a spent engine falls through to the country's next one with budget (HR: google → yandex)
+    const m = (g: number, y: number) => new Map([["google", g], ["yandex", y]] as [never, number][]);
+    ok(engineFor("HR", m(0, 5)) === "yandex" && engineFor("HR", m(3, 5)) === "google" && engineFor("HU", m(0, 5)) === null && engineFor("HR", m(0, 0)) === null,
+      `9b a kimerült kereső helyett a következő kerettel rendelkező (HR 0/5 → ${engineFor("HR", m(0, 5))}, HU 0/5 → ${engineFor("HU", m(0, 5))})`);
+  }
   ok(budgetLeft(150, 0, false) === 150 && budgetLeft(150, 140, false) === 10 && budgetLeft(150, 150, false) === 0 && budgetLeft(150, 3, true) === 0 && budgetLeft(0, 0, false) === 0 && budgetLeft(NaN, 0, false) === 0, "9 napi plafon: elfogy, blokk után aznap 0, hiányzó plafon = 0");
   {
     // Budapest is UTC+1 in December: 00:13 local = 23:13Z the day before.
