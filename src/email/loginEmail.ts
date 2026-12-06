@@ -29,6 +29,7 @@
 // reset letter did not carry it at all. Both letters now put the login address in the details
 // box, right under the username, and early in the plain-text part (loginDetailRow / loginTextLine).
 
+import { coldSenderEmail } from "../outreach/coldLane.js";
 import { T } from "../i18n/mail.js";
 import { config } from "../config.js";
 import { huArticle, huArticleLower } from "../hu.js";
@@ -384,6 +385,12 @@ export function buildTrialHelperEmail(input: {
   helperName: string | null;
   fromName: string;
   lang?: string;
+  /**
+   * The trial lead's country (owner 2026-12-06: „minden levél” from the country's own, watched mailbox): the
+   * letter leaves on the cold lane from the country's mailbox (email/sender.ts), and its signature names that box.
+   * Absent = the platform mailbox, as before (previews, samples).
+   */
+  country?: string;
 }): EmailMessage {
   const { to, username, setPasswordUrl, loginUrl, siteName, lang } = input;
   const greeting = mailGreeting(lang, input.contactName, true);
@@ -419,7 +426,8 @@ export function buildTrialHelperEmail(input: {
     `${loginTextLine(lang, loginUrl)}\n\n` +
     `${help}\n\n${left}\n\n${bye}\n${sig}\n`;
   // ADR-0444: the approved variant-A signature block (src/email/signature.ts).
-  const sigBlock = signatureBlock(helperSignature(input.helperName, lang, config.supportEmail, bye));
+  const replyBox = input.country ? coldSenderEmail(input.country) || config.supportEmail : config.supportEmail;
+  const sigBlock = signatureBlock(helperSignature(input.helperName, lang, replyBox, bye));
   const mail = platformMail({
     to,
     subject,
@@ -443,7 +451,7 @@ export function buildTrialHelperEmail(input: {
     ],
     attachments: sigBlock.attachments,
   });
-  return { ...mail, fromName: input.fromName };
+  return { ...mail, fromName: input.fromName, ...(input.country ? { lane: "cold" as const, country: input.country } : {}) };
 }
 
 /** ADR-0425 — the companion SMS of the day-5 live-site MMS: accent-free, 1 segment with a real link. */

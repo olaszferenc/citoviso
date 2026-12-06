@@ -12,7 +12,8 @@ import type SMTPTransport from "nodemailer/lib/smtp-transport/index.js";
 import { config } from "../config.js";
 import { hasTrackedLink, markOwnViewLinks } from "../console/prospectPath.js";
 import { noteDeadKey } from "../console/keyDeath.js";
-import { bareMailbox, countryMailbox, isColdDomainMailbox, mailboxRequired, mailboxSmtpOptions, noteMailboxFallback } from "../outreach/countryMailbox.js";
+import { bareMailbox, countryMailbox, isColdDomainMailbox, mailboxMissingReason, mailboxRequired, mailboxSmtpOptions, noteMailboxFallback } from "../outreach/countryMailbox.js";
+import { countrySenderName, senderMissingReason, SENDER_HOME_COUNTRY } from "../outreach/countrySender.js";
 
 export interface EmailAttachment {
   readonly filename: string;
@@ -277,10 +278,11 @@ export interface SendFrom {
  * country-mailbox-check guard measures it):
  *   · cold lane, From already a cold-domain mailbox (an answer leaving from where the reply came) → that box;
  *   · cold lane, the lead's country has its own mailbox → that box;
- *   · cold lane, a foreign country whose own box is not ready (not created / renamed / COLD_MAILBOX_* env
- *     missing) → the lane's box, and the house is alerted once per country per day (coordinator 2026-11-30:
- *     a deploy before the provisioning must not stop sending; the display name stays the country's own);
- *   · cold lane otherwise (HU, no country) → the lane's box (COLD_OUTREACH_FROM);
+ *   · cold lane, a country (HU too; no country = HU) whose own box is not ready (not created / renamed /
+ *     COLD_MAILBOX_* env missing) → NOT SENT: owner 2026-12-06 („Külön generált e-mail-címről, amit figyelünk
+ *     megállás nélkül”) — the shared box never stands in. The house is alerted once per country per day and the
+ *     machine tries to create the box (noteMailboxFallback), so the next letter goes;
+ *   · cold lane, the country has no person's name of its own → NOT SENT (coldDisplayName);
  *   · everything else → the platform mailbox, neutral (platformFrom).
  */
 export function resolveSendFrom(msg: Pick<EmailMessage, "lane" | "country" | "fromAddress">, laneOn: boolean): SendFrom {
@@ -294,17 +296,33 @@ export function resolveSendFrom(msg: Pick<EmailMessage, "lane" | "country" | "fr
       if (msg.country) noteMailboxFallback(msg.country);
       return { address: bareMailbox(config.coldOutreach.from), via: "fallback" };
     }
-    const own = msg.country ? countryMailbox(msg.country) : null;
+    const cc = msg.country || SENDER_HOME_COUNTRY;
+    const own = countryMailbox(cc);
     if (own) return { address: own, via: "country" };
-    if (msg.country && mailboxRequired(msg.country)) {
-      noteMailboxFallback(msg.country);
-      return { address: bareMailbox(config.coldOutreach.from), via: "fallback" };
+    if (mailboxRequired(cc)) {
+      noteMailboxFallback(cc);
+      throw new Error(`[email] hideg levél NEM ment ki: ${mailboxMissingReason(cc)}`); // i18n-exempt: operátori hiba
     }
     return { address: bareMailbox(config.coldOutreach.from), via: "lane" };
   }
   // An explicit platform alias (foglalas@ booking mail) stays — unless it is the owner's own mailbox.
   const explicit = msg.fromAddress && !carriesHomePersonName(msg.fromAddress) ? msg.fromAddress : "";
   return { address: bareAddress(explicit || platformFrom()), via: "platform" };
+}
+
+/**
+ * THE display name of a lead letter (owner 2026-12-06: „Minden ország saját személynév-specifikus feladóként
+ * szerepel, és úgy megy ki a levél”): every cold-lane letter shows the lead's COUNTRY's person (countrySenderName)
+ * — whatever name the builder passed (no experiment variant, no brand, never the owner). With the lane on, a
+ * country without a name of its own does not send. Off the cold lane: the builder's name.
+ */
+export function coldDisplayName(msg: Pick<EmailMessage, "lane" | "country" | "fromName">, laneOn: boolean): string | undefined {
+  if (msg.lane !== "cold") return msg.fromName;
+  const cc = msg.country || SENDER_HOME_COUNTRY;
+  const name = countrySenderName(cc);
+  if (name) return name;
+  if (laneOn) throw new Error(`[email] hideg levél NEM ment ki: ${senderMissingReason(cc)}`); // i18n-exempt: operátori hiba
+  return msg.fromName;
 }
 
 /** Local adapter: writes an .eml-style file to outbox/ and logs it. */
@@ -314,9 +332,11 @@ class MockEmailSender implements EmailSender {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     const id = `${stamp}-${safeSlug(msg.to)}`;
     // ADR-0529: the SAME From rule the SMTP adapter sends with (resolveSendFrom).
-    const resolved = resolveSendFrom(msg, Boolean(config.coldOutreach.smtpUrl && config.coldOutreach.from));
+    const laneUp = Boolean(config.coldOutreach.smtpUrl && config.coldOutreach.from);
+    const displayName = coldDisplayName(msg, laneUp);
+    const resolved = resolveSendFrom(msg, laneUp);
     const fromAddr = resolved.address || "hello@citoviso.com";
-    const from = msg.fromName ? formatFrom(msg.fromName, fromAddr) : resolved.via === "platform" && !msg.fromAddress ? platformFrom() : fromAddr;
+    const from = displayName ? formatFrom(displayName, fromAddr) : resolved.via === "platform" && !msg.fromAddress ? platformFrom() : fromAddr;
     // Elek 10-12 N3: a header value is one line — the mock folds a stray CR/LF the way
     // nodemailer does in production, so a mock-based test never sees a forged header.
     const hv = (v: string): string => v.replace(/[\r\n]+/g, " ");
@@ -427,6 +447,7 @@ class SmtpEmailSender implements EmailSender {
   async send(msg: EmailMessage): Promise<SendResult> {
     const bcc = pilotBcc(msg);
     // ADR-0529: THE From rule (resolveSendFrom) — a country's own mailbox sends over its own login.
+    const displayName = coldDisplayName(msg, Boolean(this.cold));
     const via = resolveSendFrom(msg, Boolean(this.cold));
     const lane =
       via.via === "country"
@@ -438,8 +459,8 @@ class SmtpEmailSender implements EmailSender {
     // With a fromName only the BARE address may ride along (see bareAddress).
     const info = await lane.transporter
       .sendMail({
-        from: msg.fromName
-          ? { name: msg.fromName, address: fromBare }
+        from: displayName
+          ? { name: displayName, address: fromBare }
           : via.via === "platform" && !msg.fromAddress ? lane.from : fromBare,
         to: msg.to,
         ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),

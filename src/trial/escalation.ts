@@ -242,6 +242,8 @@ export async function runTrialEscalation(
         helperName: sender,
         fromName: sender,
         lang: c.lang,
+        // Owner 2026-12-06: from the country's own, watched mailbox (sender_mailbox), not info@.
+        ...(cfg ? { country: cfg.iso2 } : {}),
       });
       await deps.email.send(msg);
       await logTenantMessage({

@@ -84,8 +84,8 @@ export function mailboxLocalPart(name: string | null | undefined): string {
 export function ownSenderNameOf(cfg: Pick<CountryConfig, "iso2" | "senderName"> | null, iso: string): string {
   const own = norm(cfg?.senderName) || envSenderName(iso);
   if (!own) return "";
-  // A foreign row holding the home name by mistake counts as none (countrySender.ts).
-  if (iso !== SENDER_HOME_COUNTRY && sameSenderName(own, config.outreachFollowupSenderName)) return "";
+  // A row holding the owner's own name by mistake counts as none, in every country (countrySender.ts).
+  if (sameSenderName(own, config.outreachFollowupSenderName)) return "";
   return own;
 }
 
@@ -100,10 +100,14 @@ export function expectedMailbox(country: string | null | undefined, cfgIn?: Pick
   return `${local}@${domain}`;
 }
 
-/** Does this country need a mailbox of its own before it may send? (every foreign country, on the cold lane) */
+/**
+ * Does this country need a mailbox of its own before it may send? Every country on the cold lane — HU too
+ * (owner 2026-12-06: „Külön generált e-mail-címről, amit figyelünk megállás nélkül”). No country given counts
+ * as HU (an offline sample of a Hungarian lead).
+ */
 export function mailboxRequired(country: string | null | undefined): boolean {
-  const iso = resolveCountryCode(country) ?? norm(country).toUpperCase();
-  return laneOn() && iso !== "" && iso !== SENDER_HOME_COUNTRY;
+  void SENDER_HOME_COUNTRY;
+  return laneOn();
 }
 
 /**
@@ -126,7 +130,7 @@ export function mailboxReady(country: string | null | undefined, cfgIn?: Country
   return !mailboxRequired(country) || countryMailbox(country, cfgIn) !== null;
 }
 
-/** A foreign letter on the cold lane that goes from the lane's shared box, because its own is not ready. */
+/** A letter on the cold lane whose country has no ready mailbox — it is NOT sent (owner 2026-12-06). */
 export function mailboxFallback(country: string | null | undefined, cfgIn?: CountryConfig | null): boolean {
   return mailboxRequired(country) && countryMailbox(country, cfgIn) === null;
 }
@@ -166,15 +170,15 @@ const realFallbackSink: MailboxFallbackSink = async (iso, reason, day) => {
   await alertHouse({
     tag: "mailbox-fallback",
     subject: healed
-      ? `Citoviso: ${iso} — egy hideg levél a közös postafiókról ment; a gép most létrehozta a saját fiókot` // i18n-exempt: house alert (operator)
-      : `Citoviso: ${iso} — a hideg levél a közös postafiókról ment, nincs saját postafiók`, // i18n-exempt: house alert (operator)
+      ? `Citoviso: ${iso} — egy hideg levél nem ment ki (nem volt saját postafiók); a gép most létrehozta` // i18n-exempt: house alert (operator)
+      : `Citoviso: ${iso} — a hideg levél nem megy ki, nincs saját postafiók`, // i18n-exempt: house alert (operator)
     text:
-      `A(z) ${iso} ország hideg levele ma a közös hideg postafiókról (${bareMailbox(config.coldOutreach.from)}) ment ki, ` + // i18n-exempt: house alert (operator)
-      `a kijelzett név az ország saját feladóneve.\n\nOk: ${reason}\n\n` + // i18n-exempt: house alert (operator)
+      `A(z) ${iso} ország hideg levele ma NEM ment ki: saját postafiók nélkül az ország nem küld ` + // i18n-exempt: house alert (operator)
+      `(tulaj 2026-12-06 — a közös fiók nem helyettesíti).\n\nOk: ${reason}\n\n` + // i18n-exempt: house alert (operator)
       (healed
         ? `A gép a riasztás előtt létrehozta a fiókot (${countryMailbox(iso)}) — a következő levél már onnan megy, teendő nincs.` // i18n-exempt: house alert (operator)
-        : `Az automatikus létrehozás nem sikerült (${made?.detail ?? "—"}). Teendő: az éles .env COLD_MAILBOX_* beállításai, majd \`npx tsx scripts/country-mailbox.mts --go\`. ` + // i18n-exempt: house alert (operator)
-          `A kiküldés addig sem áll; ez a riasztás országonként naponta egyszer jön.`), // i18n-exempt: house alert (operator)
+        : `Az automatikus létrehozás nem sikerült (${made?.detail ?? "—"}). Teendő: az ország feladóneve (Országok › Kiküldés), az éles .env COLD_MAILBOX_* beállításai, majd \`npx tsx scripts/country-mailbox.mts --go\`. ` + // i18n-exempt: house alert (operator)
+          `Addig az ország levele nem megy ki; ez a riasztás országonként naponta egyszer jön.`), // i18n-exempt: house alert (operator)
   });
 };
 

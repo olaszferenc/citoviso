@@ -13,7 +13,7 @@ import { countryConfigSync, DISPATCH_DEFAULTS, type CountryConfig } from "./coun
 import { T } from "./i18n/mail.js";
 import { minorDigits } from "./text/money.js";
 import { catalogCountry, countryNameIn } from "./countryCatalog.js";
-import { homeSenderName, sameSenderName, SENDER_HOME_COUNTRY } from "./outreach/countrySender.js";
+import { homeSenderName, sameSenderName } from "./outreach/countrySender.js";
 import { personalSenderName as brandFreeName } from "./outreach/senderName.js";
 import { suggestSenderName } from "./outreach/senderNameBank.js";
 
@@ -268,15 +268,17 @@ export function validateCountryDraft(
   if (!intIn(r.dailyQuota, 0, 100000)) e.dailyQuota = T(lang, "Nem negatív egész szám (0 = ma nem megy ki semmi).");
   const badDay = r.publicHolidays.find((d) => !validHoliday(d));
   if (badDay) e.publicHolidays = T(lang, "Hibás dátum: „{day}”.", { day: badDay });
-  // ADR-0521 (owner 2026-11-30: „új ország felvételénél ez ne forduljon legközelebb elő”): a person of the
-  // country signs the letter — required outside HU, a person (not the brand), never the Hungarian name.
+  // ADR-0521 (owner 2026-11-30: „új ország felvételénél ez ne forduljon legközelebb elő”) + owner 2026-12-06
+  // („Minden ország saját személynév-specifikus feladóként szerepel”): a person of the country signs the
+  // letter — a person (not the brand), never the owner's own name, in every country. Required outside HU; the HU
+  // row stays savable without one (the row's validity opens the HOME market — orders must never stop over the
+  // sender setup): without a name no HU letter goes (email/sender.ts), and the readiness says so (YELLOW).
   const sender = r.senderName.trim();
-  const homeRow = r.iso2 === SENDER_HOME_COUNTRY;
-  if (!sender && !homeRow) e.senderName = T(lang, "Kötelező: az ország helyi személyneve írja alá a levelet. Név nélkül nem megy ki levél.");
+  if (!sender && r.iso2 !== "HU") e.senderName = T(lang, "Kötelező: az ország helyi személyneve írja alá a levelet. Név nélkül nem megy ki levél.");
   else if (sender.length > 80) e.senderName = T(lang, "Legfeljebb 80 karakter.");
   else if (sender && !brandFreeName(sender)) e.senderName = T(lang, "Személynév kell (nem a márkanév) — a levél egyes szám első személyben szól.");
-  else if (sender && !homeRow && sameSenderName(sender, homeSenderName())) {
-    e.senderName = T(lang, "Ez a magyar feladó neve — külföldi levél nem mehet vele. Az ország saját nevét írd be.");
+  else if (sameSenderName(sender, homeSenderName())) {
+    e.senderName = T(lang, "Ez a tulaj saját neve — levél nem mehet vele. Az ország saját feladónevét írd be.");
   }
   return e;
 }

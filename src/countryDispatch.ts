@@ -19,7 +19,7 @@ import { db } from "./db/client.js";
 import { LEAD_COUNTRY_SQL } from "./db/leadCountrySql.js";
 import { T } from "./i18n/mail.js";
 import { LEAD_OWN_PHOTOS_SQL } from "./outreach/mockPhotoGate.js";
-import { countrySenderName, SENDER_HOME_COUNTRY } from "./outreach/countrySender.js";
+import { countrySenderName } from "./outreach/countrySender.js";
 
 /** What the tab edits: the dispatch rules plus the existing row columns it owns (quota, window, guarantee). */
 export interface DispatchDraft extends CountryDispatch {
@@ -108,7 +108,7 @@ export function validateDispatch(d: DispatchDraft, cfg: CountryConfig, lang = "h
   else if (!Number.isInteger(d.nonOpener.dailyCap) || d.nonOpener.dailyCap < 0 || d.nonOpener.dailyCap > 5000) e.nonOpener = T(lang, "A napi keret 0 és 5000 között.");
   // ADR-0521 (owner 2026-11-30): without a sender of its own a foreign country's sending cannot be switched on —
   // the name is entered on the country's data editor (Megkeresés step), never borrowed from HU.
-  if (cfg.iso2 !== SENDER_HOME_COUNTRY && !countrySenderName(cfg.iso2) && (d.dailyQuota > 0 || d.nonOpener.on)) {
+  if (!countrySenderName(cfg.iso2) && (d.dailyQuota > 0 || d.nonOpener.on)) {
     e.senderName = T(lang, "Nincs saját feladónév — a kiküldés nem kapcsolható be. Add meg az ország adatainál (Megkeresés › Feladó neve).");
   }
   // ADR-0529 (coordinator 2026-11-30): a missing country mailbox does NOT block the switch — the letter goes from

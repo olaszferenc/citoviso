@@ -11,14 +11,23 @@
 // COLD_MAILBOX_KEY (a jelszavak titka — ugyanaz a dev-gép .env-jében is, a válaszolvasónak),
 // COLD_MAILBOX_HOSTING_ID, COLD_MAILBOX_DOMAIN_ID, WEBSUPPORT_API_KEY/_SECRET.
 //
-// Usage: npx tsx scripts/country-mailbox.mts [--go] [--force] [HR BG …]
+// `--fill-name` (tulaj 2026-12-06: „Minden ország saját személynév-specifikus feladóként szerepel … külön generált
+// e-mail-címről”): a saját feladónév nélküli ország a gép javaslatát kapja (senderNameBank, az ország nyelvén —
+// HU is), a postafiók ebből készül. Száraz módban csak kiírja a javaslatot; `--go` mellett a sorba írja
+// (country.sender_name), és utána ugyanebben a futásban létrehozza a postafiókot.
+//
+// Usage: npx tsx scripts/country-mailbox.mts [--go] [--force] [--fill-name] [HU HR …]
 import { config } from "../src/config.js";
 import { allCountriesSync, refreshCountries } from "../src/country.js";
+import { db } from "../src/db/client.js";
+import { countrySenderName } from "../src/outreach/countrySender.js";
+import { suggestSenderName } from "../src/outreach/senderNameBank.js";
 import { coldMailDomain, expectedMailbox, mailboxRequired, provisionCountryMailbox, replyMailboxes } from "../src/outreach/countryMailbox.js";
 
 const args = process.argv.slice(2);
 const GO = args.includes("--go");
 const FORCE = args.includes("--force");
+const FILL_NAME = args.includes("--fill-name");
 const only = args.filter((a) => /^[A-Za-z]{2}$/.test(a)).map((a) => a.toUpperCase());
 
 await refreshCountries();
@@ -43,6 +52,20 @@ if (GO && provider === "websupport") {
 }
 
 let failed = 0;
+if (FILL_NAME) {
+  for (const c of allCountriesSync().filter((x) => !only.length || only.includes(x.iso2))) {
+    if (countrySenderName(c.iso2)) continue;
+    const name = suggestSenderName(c.iso2, c.defaultLang);
+    if (!name) {
+      failed++;
+      console.error(`❌ ${c.iso2}: nincs saját feladónév, és a gép nem tud javasolni (${c.defaultLang} nyelv nincs a névtárban) — Országok › Kiküldés › Feladó neve`);
+      continue;
+    }
+    console.log(`${GO ? "✅" : "→"} ${c.iso2}: feladónév ${GO ? "beírva" : "lenne"}: „${name}” → ${expectedMailbox(c.iso2, { iso2: c.iso2, senderName: name }) ?? "—"}`);
+    if (GO) await db.updateTable("country").set({ sender_name: name } as never).where("iso2", "=", c.iso2).execute();
+  }
+  if (GO) await refreshCountries();
+}
 const rows = allCountriesSync().filter((c) => !only.length || only.includes(c.iso2));
 for (const c of rows) {
   const want = expectedMailbox(c.iso2, c);

@@ -37,16 +37,17 @@ import { alertHouse } from "../console/houseAlert.js";
 import { config } from "../config.js";
 import { budapestIsoDay, budapestMidnight } from "../text/budapestTime.js";
 import type { ExperimentDimension } from "../db/schema.js";
-import { isHomeSenderCountry } from "./countrySender.js";
-import { personalSenderName as brandFreeName } from "./senderName.js";
 import { personalSenderName, portalLetterTexts, priceSentence, subjectIsThisYours, type PortalLetter } from "./experimentCopy.js";
 import { T } from "../i18n/mail.js";
 import { collectFallbacks } from "../i18n/packs.js";
 
-export const DIMENSIONS: readonly ExperimentDimension[] = ["subject", "first_line", "sender", "body_style", "image", "price_line"];
+// Owner 2026-12-06 („Minden ország saját személynév-specifikus feladóként szerepel, és úgy megy ki a levél”): the
+// „sender” dimension is RETIRED — every letter's From is the country's person (email/sender.ts coldDisplayName);
+// its catalog rows and stats stay in the DB for history, nothing assigns or reports them.
+export const DIMENSIONS: readonly ExperimentDimension[] = ["subject", "first_line", "body_style", "image", "price_line"];
 export const CONTROL_KEY = "control";
 /** The order assignVariants decides the dimensions in (body_style first — the others depend on it). */
-const ASSIGN_ORDER: readonly ExperimentDimension[] = ["body_style", "subject", "first_line", "sender", "image", "price_line"];
+const ASSIGN_ORDER: readonly ExperimentDimension[] = ["body_style", "subject", "first_line", "image", "price_line"];
 export const EXPERIMENT_SETTING_KEY = "outreach_experiment";
 
 export interface ExperimentSettings {
@@ -296,17 +297,9 @@ export function renderTemplate(
 
 /** The From display name a sender variant asks for; undefined = the control (no override); null = not applicable. */
 export function senderNameOf(key: string, country?: string | null): string | undefined | null {
-  if (key === CONTROL_KEY) return undefined;
-  // „szemelyes” (coordinator 2026-11-22): the personal sender of the follow-up letter — config, never hardcoded.
-  if (key === "szemelyes") return personalSenderName(country) || null;
-  const person = (config.outreachSender.name || "").trim();
-  if (!person) return null;
-  // ADR-0521 (owner 2026-11-30): OUTREACH_SENDER_NAME is one name for every country — if it holds a
-  // PERSON (not only the brand), it must not sign a foreign letter; there these variants do not apply.
-  if (!isHomeSenderCountry(country) && brandFreeName(person)) return null;
-  if (key === "person") return person;
-  if (key === "person_brand") return `${person} – Citoviso`;
-  return null;
+  // Owner 2026-12-06: no sender variant any more — every key is the country's person (null = none: no letter).
+  void key;
+  return personalSenderName(country) || null;
 }
 
 // ── settings + plan ─────────────────────────────────────────────────────────────────────────

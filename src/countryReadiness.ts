@@ -302,18 +302,19 @@ export async function countryReadiness(country: string | null | undefined, opts:
   } else if (email && mobile.length) {
     cDetail = T(lang, "e-mail + {channels}", { channels: mobile.join(", ") });
   }
-  // ADR-0521 (owner 2026-11-30): the personal letter is signed by a person of the country — without a name
-  // of its own a foreign country is NOT ready (the Hungarian name never stands in; „a helyi névvel nincs kész”).
+  // ADR-0521 + owner 2026-12-06 („Minden ország saját személynév-specifikus feladóként szerepel … külön
+  // generált e-mail-címről”): EVERY country (HU too) sends as a person of its own, from a mailbox of its own —
+  // without either NO letter of the country goes (the owner's name and the shared box never stand in — the send
+  // path refuses: email/sender.ts). The readiness says so; it closes the market (orders) only where it did before
+  // (a foreign country without a name) — the home market's orders never stop over the sender setup, and a missing
+  // mailbox stops the letters, not the ordering (YELLOW, the machine creates the box at the first letter).
   const ownSender = resolveSenderName({ country: cc, rowName: cfg?.senderName ?? null, envName: envSenderName(cc), homeDefault: config.outreachFollowupSenderName });
-  if (email && !home && !ownSender) {
-    cState = "bad";
-    cDetail = T(lang, "nincs saját feladónév (Megkeresés › Feladó neve) — levél nem mehet ki, a magyar név nem helyettesíti");
+  if (email && !ownSender) {
+    cState = home ? (cState === "bad" ? "bad" : "warn") : "bad";
+    cDetail = T(lang, "nincs saját feladónév (Megkeresés › Feladó neve) — név nélkül az ország nem küld");
   } else if (email && !mailboxReady(cc, cfg)) {
-    // ADR-0529 (owner 2026-11-30; coordinator 2026-11-30: never a stop): on the cold lane every foreign country
-    // sends from its OWN mailbox — until it exists (or after a rename, or without the COLD_MAILBOX_* env) the
-    // letter goes from the lane's shared box and the house is alerted: YELLOW, the country stays open.
     if (cState !== "bad") cState = "warn";
-    cDetail = T(lang, "saját postafiók még nincs ({address}) — a levél addig a közös hideg postafiókról megy, a ház riasztást kap", { address: expectedMailbox(cc, cfg) ?? "—" });
+    cDetail = T(lang, "saját postafiók még nincs ({address}) — postafiók nélkül az ország nem küld (a gép az első levélnél létrehozza)", { address: expectedMailbox(cc, cfg) ?? "—" });
   }
   items.push({ key: "channel", gating: true, title: T(lang, "Kiküldési csatorna"), state: cState, detail: cDetail });
 

@@ -7,11 +7,11 @@
 //   ① the country row's `sender_name` (0166, edited on Országok › Kiküldés);
 //   ② the emergency env `OUTREACH_FOLLOWUP_SENDER_NAME_<CC>` (the 11-30 SOS switch; it also covers a
 //      DB before 0166);
-//   ③ ONLY the home market falls back to the configured default (OUTREACH_FOLLOWUP_SENDER_NAME — the
-//      owner's own name, config, never in the repo).
-// A foreign country without a name of its own gets "" — never the home name: the personal letter then
-// does not apply there and the send path says why (senderMissingReason). A foreign name that IS the
-// home name (typed by mistake) counts as none.
+//   ③ nothing else: owner 2026-12-06 („Minden ország saját személynév-specifikus feladóként szerepel”) — HU
+//      too has a person of its own; the configured default (OUTREACH_FOLLOWUP_SENDER_NAME, the owner's own
+//      name) is no sender any more, it is only what no letter may carry.
+// A country without a name of its own gets "": it does not send, and the send path says why
+// (senderMissingReason). A name that IS the owner's (typed by mistake) counts as none.
 import { config } from "../config.js";
 import { countryConfigSync, resolveCountryCode } from "../country.js";
 
@@ -26,20 +26,19 @@ export function sameSenderName(a: string | null | undefined, b: string | null | 
   return k(a) !== "" && k(a) === k(b);
 }
 
-/** The pure rule (the guard feeds it every row): row → env override → (home only) default. */
+/**
+ * The pure rule (the guard feeds it every row): row → env override. Owner 2026-12-06 („Minden ország saját
+ * személynév-specifikus feladóként szerepel”): HU too — the configured default (the owner's own name) never
+ * signs a letter any more; a name equal to it counts as none, in every country.
+ */
 export function resolveSenderName(input: {
   readonly country: string | null | undefined;
   readonly rowName: string | null | undefined;
   readonly envName: string | null | undefined;
   readonly homeDefault: string | null | undefined;
 }): string {
-  const cc = norm(input.country).toUpperCase();
-  // No country = an offline sample of a Hungarian lead (DraftInput.country's own reading).
-  const home = cc === "" || cc === SENDER_HOME_COUNTRY;
   const own = norm(input.rowName) || norm(input.envName);
-  const homeName = norm(input.homeDefault);
-  if (home) return own || homeName;
-  if (!own || sameSenderName(own, homeName)) return "";
+  if (!own || sameSenderName(own, input.homeDefault)) return "";
   return own;
 }
 
@@ -58,7 +57,8 @@ export function envSenderName(country: string | null | undefined): string {
 /** The personal sender of a letter to `country`; "" → the personal letter does not apply there. */
 export function countrySenderName(country: string | null | undefined): string {
   // An alias („HRVATSKA”) reads as its ISO; an unknown code stays itself — foreign, so it fails closed.
-  const cc = resolveCountryCode(country) ?? norm(country);
+  // No country = an offline sample of a Hungarian lead (DraftInput.country's own reading) → the HU row.
+  const cc = resolveCountryCode(country) ?? (norm(country) || SENDER_HOME_COUNTRY);
   return resolveSenderName({
     country: cc,
     rowName: countryConfigSync(cc)?.senderName ?? null,
@@ -67,16 +67,13 @@ export function countrySenderName(country: string | null | undefined): string {
   });
 }
 
-/** The home market's name (the default) — what a foreign letter must never carry. */
+/** The owner's own configured name (OUTREACH_FOLLOWUP_SENDER_NAME) — what no letter may carry as its sender. */
 export function homeSenderName(): string {
-  return norm(countrySenderName(SENDER_HOME_COUNTRY));
+  return norm(config.outreachFollowupSenderName);
 }
 
 /** Why a personal letter cannot be built for `country` (operator language, the send path's skip reason). */
 export function senderMissingReason(country: string | null | undefined): string {
-  const cc = norm(country).toUpperCase();
-  if (!cc || cc === SENDER_HOME_COUNTRY) {
-    return "nincs beállítva a személyes feladónév (OUTREACH_FOLLOWUP_SENDER_NAME, vagy Országok › Kiküldés › Feladó neve)"; // i18n-exempt: operátori kimenet
-  }
-  return `a(z) ${cc} országnak nincs saját feladóneve (Országok › Kiküldés › Feladó neve) — a magyar név külföldi levélbe nem kerülhet (tulaj 2026-11-30)`; // i18n-exempt: operátori kimenet
+  const cc = norm(country).toUpperCase() || SENDER_HOME_COUNTRY;
+  return `a(z) ${cc} országnak nincs saját feladóneve (Országok › Kiküldés › Feladó neve) — név nélkül az ország nem küld, a tulaj neve egyik levélbe sem kerül (tulaj 2026-12-06)`; // i18n-exempt: operátori kimenet
 }

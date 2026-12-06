@@ -111,7 +111,10 @@ async function newCountryRules(): Promise<void> {
   say(Boolean(validateCountryDraft({ ...probe, senderName: "" }, ctx).senderName), "új próbaország név nélkül: a mentés BUKIK (kötelező)");
   say(Boolean(validateCountryDraft({ ...probe, senderName: HOME_SENTINEL }, ctx).senderName), "új próbaország a magyar névvel: a mentés BUKIK");
   say(Boolean(validateCountryDraft({ ...probe, senderName: "Citoviso" }, ctx).senderName), "új próbaország márkanévvel: a mentés BUKIK (személynév kell)");
-  say(!validateCountryDraft({ ...blankDraft("HU"), senderName: "" }, ctx).senderName, "HU név nélkül menthető (a beállított alapnév ír alá)");
+  // Owner 2026-12-06: HU too — a person of its own, never the owner's name.
+  // The HU row stays savable without a name (its validity opens the home market — orders never stop); the letter does not go.
+  say(!validateCountryDraft({ ...blankDraft("HU"), senderName: "" }, ctx).senderName, "HU név nélkül menthető (a hazai piac nem zárul be), de levél nem megy ki — a küldés ellenőrzi");
+  say(Boolean(validateCountryDraft({ ...blankDraft("HU"), senderName: HOME_SENTINEL }, ctx).senderName), "HU a tulaj nevével: a mentés BUKIK");
   const rNo = await countryReadiness("RO", { lang: "hu", draft: { ...probe, senderName: "" } });
   const rYes = await countryReadiness("RO", { lang: "hu", draft: probe });
   const ch = (r: typeof rNo) => r.items.find((i) => i.key === "channel");
@@ -121,19 +124,21 @@ async function newCountryRules(): Promise<void> {
   const EU = ["AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE", "NO", "IS"];
   const miss = EU.filter((cc) => { const d = blankDraft(cc); return !d.senderName || homeNameIn({ s: d.senderName }).length > 0; });
   say(!miss.length, "minden EU/EGT-országnak van helyi javaslata", miss);
-  say(suggestSenderName("HU", "hu") === "", "HU-ra a tár nem javasol (ott az alapnév él)");
+  const huName = suggestSenderName("HU", "hu");
+  say(/^\p{Lu}\p{Ll}+ \p{Lu}\p{Ll}+$/u.test(huName) && !homeNameIn({ s: huName }).length, `HU-ra a tár magyar nevet javasol, családnév elöl („${huName}”), nem a tulajét`);
 }
 
 if (selfTest) {
-  // ① the rule table (pure): row → env → (home only) default; foreign never the home name.
+  // ① the rule table (pure): row → env; the owner's name never (owner 2026-12-06: HU too).
   const r = (country: string, rowName: string | null, envName: string | null) => resolveSenderName({ country, rowName, envName, homeDefault: HOME_SENTINEL });
-  say(r("HU", null, null) === HOME_SENTINEL, "HU sor név nélkül → az alapnév");
+  say(r("HU", null, null) === "", "HU sor név nélkül → üres (nem a tulaj neve; tulaj 12-06)");
+  say(r("HU", HOME_SENTINEL, null) === "", "HU soron a tulaj neve → nem számít névnek");
   say(r("HU", "Kiss Éva", null) === "Kiss Éva", "HU sor saját névvel → a sor neve");
   say(r("HR", "Ana Kovačić", "Más Név") === "Ana Kovačić", "a sor neve előbb jön az env-felülírásnál");
   say(r("HR", null, "Ana Kovačić") === "Ana Kovačić", "env-vészkapcsoló a sor helyett (migráció előtti DB)");
   say(r("DE", null, null) === "", "név nélküli külföldi ország → üres, NEM a magyar név");
   say(r("DE", "ŐRSZEM hazai szemely", null) === "", "a magyar név tévedésből a külföldi soron → nem számít névnek");
-  say(r("", null, null) === HOME_SENTINEL, "ország nélkül (offline HU-minta) → az alapnév");
+  say(r("", null, null) === "", "ország nélkül (offline HU-minta) → üres, nem a tulaj neve");
   say(senderMissingReason("DE").includes("DE"), "a kiküldés oka megnevezi az országot");
   // ② the detector catches the OLD behaviour: a foreign letter built with the home name.
   const lang = await prepareMailLang("hr");
@@ -154,10 +159,8 @@ if (selfTest) {
   for (const { cc, lang: want } of cases) {
     const lang = await prepareMailLang(want);
     const sender = personalSenderName(cc);
-    const home = cc === SENDER_HOME_COUNTRY;
-    if (home) say(sender === HOME_SENTINEL, "HU: a személyes levél az alapnévvel ír alá", sender);
-    else say(!homeNameIn({ sender }).length, `${cc}: a feladó ${sender ? `„${sender}”` : "üres (nincs személyes levél)"} — nem a magyar név`);
-    if (home) continue;
+    // Owner 2026-12-06: HU is no exception — the owner's configured name never signs, in any country.
+    say(!homeNameIn({ sender }).length, `${cc}: a feladó ${sender ? `„${sender}”` : "üres (nincs személyes levél)"} — nem a tulaj neve`);
     const judge = async (label: string, name: string): Promise<void> => {
       for (const l of await lettersOf(cc, lang, name)) {
         const hits = homeNameIn(l.fields);
@@ -205,7 +208,7 @@ if (selfTest) {
 }
 
 if (failed) {
-  console.error(`\n❌ country-sender-name-check: ${failed} hiba — külföldi levélben a magyar feladónév (tulaj 2026-11-30)`);
+  console.error(`\n❌ country-sender-name-check: ${failed} hiba — levélben a tulaj neve / nem az ország személyneve (tulaj 2026-11-30, 12-06)`);
   process.exit(1);
 }
 console.log(`\n✅ country-sender-name-check${selfTest ? " --self-test" : ""}: rendben`);

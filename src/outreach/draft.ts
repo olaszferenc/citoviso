@@ -18,8 +18,7 @@ import { db } from "../db/client.js";
 import { slugify } from "../domains.js";
 import { ensurePreviewLabel, peekPreviewLabel, previewLink } from "./previewLabel.js";
 import { coldLinkBase, coldSenderCompany, coldSenderEmail } from "./coldLane.js";
-import { isHomeSenderCountry } from "./countrySender.js";
-import { personalSenderName as brandFreeName } from "./senderName.js";
+import { countrySenderName } from "./countrySender.js";
 import { listProspectPlans } from "./planSet.js";
 import { formatMinor, formatNumber } from "../text/money.js";
 import { smsEncoding, toGsm7 } from "../sms/encoding.js";
@@ -146,13 +145,14 @@ export interface OutreachParts {
  */
 export function senderParts(country?: string | null): { sigName: string; sigCo: string; sigMail: string } {
   const s = config.outreachSender;
-  // ADR-0521 (owner 2026-11-30): OUTREACH_SENDER_NAME is ONE name for every country. If it holds a
-  // person (not only the brand), a foreign letter signs with the brand — never a Hungarian person.
-  const foreignPerson = Boolean(s.name) && !isHomeSenderCountry(country) && brandFreeName(s.name) !== "";
+  // Owner 2026-12-06 („Minden ország saját személynév-specifikus feladóként szerepel”): every letter — the cold
+  // letter, the trial campaign, the escalation — signs with the lead's COUNTRY's person (countrySenderName);
+  // no country name → the loud placeholder, which the §C gate refuses (the letter does not go).
+  const person = countrySenderName(country);
   // On the cold lane the reply address and a host-only company line are the COLD domain's
   // (coldLane.ts): the letter must not point back at the main domain anywhere.
   return {
-    sigName: foreignPerson ? "Citoviso" : s.name || "[KÜLDŐ NEVE — OUTREACH_SENDER_NAME]", // i18n-exempt: konfig-hiba jelölő, nem vevő-szöveg (a §C-kapu kidobja)
+    sigName: person || "[KÜLDŐ NEVE — Országok › Kiküldés › Feladó neve]", // i18n-exempt: konfig-hiba jelölő, nem vevő-szöveg (a §C-kapu kidobja)
     sigCo: coldSenderCompany() || "[CÉG — OUTREACH_SENDER_COMPANY]", // i18n-exempt: konfig-hiba jelölő, nem vevő-szöveg (a §C-kapu kidobja)
     sigMail: [coldSenderEmail(country) || "[E-MAIL — OUTREACH_SENDER_EMAIL]", s.phone].filter(Boolean).join(" · "), // i18n-exempt: konfig-hiba jelölő, nem vevő-szöveg (a §C-kapu kidobja)
   };

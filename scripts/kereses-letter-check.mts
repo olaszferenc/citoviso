@@ -14,7 +14,8 @@
 //
 //   npx tsx scripts/kereses-letter-check.mts
 
-process.env.OUTREACH_FOLLOWUP_SENDER_NAME ||= "Teszt Feladó";
+// The fixture HU lead's sender: the HU row's own name (owner 2026-12-06 — the owner's default no longer signs), via the ADR-0521 env override.
+process.env.OUTREACH_FOLLOWUP_SENDER_NAME_HU = "Teszt Feladó";
 
 const { guaranteeSentence, ownerLetter, portalParagraphs, portalPriceSentence, CORNELL_BILLBOARD_URL } = await import("../src/outreach/experimentCopy.js");
 const { portalLetterEligible } = await import("../src/outreach/searchProof.js");
