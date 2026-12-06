@@ -3366,6 +3366,13 @@ if [ -f scripts/signage-check.mts ] && \
   echo "[pre-commit] signage-check (molinó / óriásplakát nem kerül oldalra)…"
   npx tsx scripts/signage-check.mts >"$GATE_LOG" || gate_failed
 fi
+# cross-lead-check (minőség-koordinátor 2026-12-06, QA-3): ugyanaz a „saját” fotó két lead forrásában = kétes tulajdonítás —
+# egyik terven sem hős és nem szakaszkép, kivéve igazoltan azonos gazda / azonos hely; a tárolt tervekre is (söprés, kapu).
+if [ -f scripts/cross-lead-check.mts ] && \
+   changed_files | grep -qE '^src/generator/(crossLeadPhoto|photoCurate|mockRefresh|generateEngine)\.ts$|^src/outreach/mockRenderGate\.ts$|^scripts/(cross-lead-check|outreach-dispatch)\.mts$'; then
+  echo "[pre-commit] cross-lead-check (másik lead forrásában is szereplő kép nem hős, nem szakaszkép)…"
+  npx tsx scripts/cross-lead-check.mts >"$GATE_LOG" || gate_failed
+fi
 # email-label-check (koordinátor 2026-11-30: „e-mailaranyoroszlanpanzio@…” címre ment levél; a tulaj másolatának
 # csatorna-jeles linkje nem volt jelölve): címke-levágás minden kinyerőben + küldés előtti kapu; a másolat minden
 # linkje saját nézés, a régi tulaj-profilú nézés bizonytalan. Tiszta, DB nélkül, ~2 s.

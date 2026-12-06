@@ -11,7 +11,7 @@
 // puts it on the owner's approval page — nothing is sent by a refresh.
 //
 // One function, two callers: this timer step and the manual round script (rerender-terhatas.mts).
-import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import { chromium } from "playwright-core";
 import { config } from "../config.js";
@@ -42,6 +42,7 @@ import { withLeadPrograms, withoutLeadPrograms } from "../events/leadPrograms.js
 import { persistMockLanguage, renderMockMeasured } from "./mockLanguage.js";
 import { secureMockPhotos } from "./photoTransport.js";
 import { curateMockPhotos } from "./photoCurate.js";
+import { CROSS_LEAD_RULES, crossLeadIndex, crossLeadOf } from "./crossLeadPhoto.js";
 import { deadPhotoUrls } from "./photoAlive.js";
 import { getHeroPin } from "./heroOverride.js";
 import { townPhotosForMock } from "./townHero.js";
@@ -164,7 +165,9 @@ export async function refreshMock(
   if (new Date(String(row.generated_at)) >= new Date(MOCK_MIN_GENERATED_AT) && (siteData.photos?.length ?? 0) > 0) {
     // The colleague's hero choice (lead_hero_override) wins over the machine's.
     const pin = await getHeroPin(String(row.lead_id)).catch(() => null);
-    const c = await curateMockPhotos(siteData.photos as readonly Photo[], { pinnedUrl: keepHero ?? pin?.url ?? null });
+    const c = await curateMockPhotos(siteData.photos as readonly Photo[], { pinnedUrl: keepHero ?? pin?.url ?? null, leadId: String(row.lead_id) });
+    // the approved opening stays only while it is not a photo another lead's source carries too (QA-3)
+    const keepLive = keepHero && !c.crossLead.has(keepHero) ? keepHero : null;
     duplicates = c.duplicates.length;
     offPage = c.offPage.length;
     heroMoved = c.heroMoved;
@@ -172,7 +175,7 @@ export async function refreshMock(
     // THE OPENING BAR (owner 11-30, Galagonya): no own photo passes it → the town's picture opens (taken now when the plan
     // has none), else the base hero (ownHeroBelowBar, render.withBaseHero); the own photos stay for the gallery and rooms.
     const sdb = siteData as SiteData & { townPhoto?: unknown; ownHeroBelowBar?: boolean };
-    if (c.heroBelowBar && !sdb.townPhoto && !keepHero) {
+    if (c.heroBelowBar && !sdb.townPhoto && !keepLive) {
       const lead = (await loadLead(String(row.lead_id)).catch(() => null))?.lead;
       const town = lead
         ? await townPhotosForMock({ leadId: String(row.lead_id), city: lead.city, country: await countryOfLead(String(row.lead_id)).catch(() => null), lat: lead.lat, lon: lead.lon, email: lead.email, ownPhotos: c.photos }).catch(() => null)
@@ -182,7 +185,7 @@ export async function refreshMock(
       siteData = (town?.hero
         ? { ...rest, townPhoto: c.photos.length >= minOwn ? { ...town.hero, fallback: TOWN_HERO_FALLBACK } : town.hero, ...(town.gallery.length ? { townGallery: town.gallery } : {}), ...(town.style ? { townStyle: town.style } : {}) }
         : { ...rest, ownHeroBelowBar: true, ...(town?.gallery.length && !(rest as { townGallery?: unknown }).townGallery ? { townGallery: town.gallery } : {}), ...(town?.style ? { townStyle: town.style } : {}) }) as SiteData;
-    } else if (!c.heroBelowBar && sdb.ownHeroBelowBar && !keepHero) {
+    } else if (!c.heroBelowBar && sdb.ownHeroBelowBar && !keepLive) {
       const { ownHeroBelowBar: _b, ...rest } = sdb;
       siteData = rest as SiteData;
     }
@@ -268,10 +271,12 @@ export async function refreshMock(
   // whose only change is a campaign banner / billboard picture swapped out (markSignagePictures → inputs.signageSwap) keeps
   // his yes on the new file; the row goes back to the machine gate and, passing, straight on to the send queue
   // (regateStaleQueue). Failing, the next re-render has no signageSwap mark: the yes goes stale, the offer back to his page.
-  const carry = inputs.signageSwap === true && approved ? { [OWNER_APPROVAL_KEY]: { ...ownerApprovalOf(inputs)!, mtime: fileMtime }, ownerApprovalCarried: { at: new Date().toISOString(), why: "molinó / reklám kép cseréje (signage)" } } : {};
+  // …and through the swap of a photo another lead's source carries too (QA-3, 12-06, markCrossLeadPlans → inputs.crossLeadSwap).
+  const swapWhy = inputs.signageSwap === true ? "molinó / reklám kép cseréje (signage)" : inputs.crossLeadSwap === true ? "másik lead forrásában is szereplő kép cseréje (cross-lead)" : null;
+  const carry = swapWhy && approved ? { [OWNER_APPROVAL_KEY]: { ...ownerApprovalOf(inputs)!, mtime: fileMtime }, ownerApprovalCarried: { at: new Date().toISOString(), why: swapWhy } } : {};
   await db
     .updateTable("mock_artifact")
-    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), signageSwap: undefined, ...carry, townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, programsRuleAt: MOCK_PROGRAMS_RULE_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime, ...heroStamp }) } as never)
+    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), signageSwap: undefined, crossLeadSwap: undefined, ...carry, townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, programsRuleAt: MOCK_PROGRAMS_RULE_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime, ...heroStamp }) } as never)
     .where("id", "=", row.id)
     .execute();
   await persistMockLanguage(String(row.id), language);
@@ -766,6 +771,91 @@ export async function markSignagePictures(budgetMs: number, limit = SIGN_BATCH_S
            'sentRefresh', coalesce(inputs->'sentRefresh', '{}'::jsonb) || '{"stamp": "", "tries": 0}'::jsonb)
       where id = ${p.id}`.execute(db);
   }
+  return out;
+}
+
+/** The cross-lead sweep's log (one line a run, about hourly) — the QA-3 „before / after” counts are read from it. */
+export const CROSS_LEAD_SWEEP_LOG = "sites/_outreach-shots/_crosslead-sweep.jsonl";
+/** Minutes between two sweeps (the index is ~1 s, the plans ~2 s on prod). */
+export const CROSS_LEAD_SWEEP_MIN = 55;
+
+/** Plan photo as the sweep reads it from the stored siteData. */
+interface SweepPhoto {
+  readonly url?: string;
+  readonly dhash?: string;
+  readonly okOpening?: boolean;
+  readonly okBand?: boolean;
+  readonly okContact?: boolean;
+  readonly notCard?: boolean;
+}
+
+/**
+ * The photos of a stored plan that OPEN it or may FILL A SECTION SLOT (pure): the first own photo when it opens (no town
+ * picture, not below the opening bar — refusedHero.planHeroUrl), and every later one carrying a slot mark that is not
+ * sent to the gallery's end (notCard). After the re-render a cross-lead photo carries no mark and notCard: not again.
+ */
+export function slotPhotosOf(photos: readonly SweepPhoto[], opensOnTown: boolean): { url: string; dhash?: string }[] {
+  return photos
+    .filter((p, i) => typeof p.url === "string" && (i === 0 ? !opensOnTown : !p.notCard && (p.okOpening === true || p.okBand === true || p.okContact === true)))
+    .map((p) => ({ url: p.url!, ...(p.dhash ? { dhash: p.dhash } : {}) }));
+}
+
+/**
+ * THE SAME „OWN” PHOTO IN ANOTHER LEAD'S SOURCE, ON THE STORED PLANS (quality coordinator 12-06, QA-3 — crossLeadPhoto.ts):
+ * about hourly, every plan waiting in the chain (queued / held rows; the owner's page included, counted apart) and every
+ * plan on a link that went out is looked at: a photo opening it or fit for a section slot that another lead's source
+ * carries too (and the two leads are not proven one owner) puts the plan in the re-render — the photo in inputs.deadPhotos
+ * (the existing re-render trigger: no longer current, the owner's kept hero released), inputs.crossLeadSwap (the owner's
+ * Mehet is carried to the new file, as with the banner swap — refreshMock, regateStaleQueue), and for a sent plan the
+ * sent-plan refresher's stamp cleared (same link, same file, no new letter). The curation then gives that photo no hero and
+ * no slot (photoCurate). Returns the run's counts (null: not due yet), also appended to CROSS_LEAD_SWEEP_LOG.
+ */
+export async function markCrossLeadPlans(now = new Date(), file = CROSS_LEAD_SWEEP_LOG): Promise<{ at: string; rules: number; plans: number; page: number; waiting: number; sent: number; marked: number } | null> {
+  const abs = path.resolve(process.cwd(), file);
+  if (existsSync(abs)) {
+    const last = readFileSync(abs, "utf8").trim().split("\n").pop();
+    const at = last ? Date.parse((JSON.parse(last) as { at?: string }).at ?? "") : NaN;
+    if (Number.isFinite(at) && now.getTime() - at < CROSS_LEAD_SWEEP_MIN * 60_000) return null;
+  }
+  const ix = await crossLeadIndex();
+  // the sent condition is sentPlanRefresh.SENT_PROSPECT_SQL (not imported: that module imports this one)
+  const rows = await sql<{ id: string; lead_id: string; page: boolean; waiting: boolean; sent: boolean; photos: unknown; town: boolean; below: boolean; dead: unknown }>`
+    with w as (select a.id, bool_or(${ON_OWNER_PAGE_SQL}) as page
+                 from outreach_dispatch d join mock_artifact a on a.lead_id = d.lead_id
+                where d.status in ('queued', 'held') and a.status <> 'rejected' group by a.id),
+    s as (select pr.mock_artifact_id as aid from prospect pr
+            where (pr.email_sent_at is not null or pr.sms_sent_at is not null or pr.mms_sent_at is not null or pr.sent_at is not null)
+              and pr.archived_at is null and pr.unsubscribed_at is null and pr.status <> 'converted' and pr.mock_artifact_id is not null
+          union
+          select v.mock_artifact_id from prospect pr join prospect_variant v on v.prospect_id = pr.id
+            where (pr.email_sent_at is not null or pr.sms_sent_at is not null or pr.mms_sent_at is not null or pr.sent_at is not null)
+              and pr.archived_at is null and pr.unsubscribed_at is null and pr.status <> 'converted')
+    select a.id, a.lead_id::text as lead_id, coalesce(w.page, false) as page, w.id is not null as waiting,
+           ss.aid is not null as sent,
+           a.inputs->'siteData'->'photos' as photos, a.inputs->'siteData'->'townPhoto' is not null as town,
+           coalesce(a.inputs->'siteData'->>'ownHeroBelowBar', '') = 'true' as below, coalesce(a.inputs->'deadPhotos', '[]'::jsonb) as dead
+      from mock_artifact a left join w on w.id = a.id left join (select distinct aid from s) ss on ss.aid = a.id
+     where a.status <> 'rejected' and a.lead_id is not null and (w.id is not null or ss.aid is not null)`.execute(db);
+  const out = { at: now.toISOString(), rules: CROSS_LEAD_RULES, plans: rows.rows.length, page: 0, waiting: 0, sent: 0, marked: 0 };
+  for (const r of rows.rows) {
+    const photos = (Array.isArray(r.photos) ? r.photos : []) as SweepPhoto[];
+    const dead = new Set((Array.isArray(r.dead) ? r.dead : []).map(String));
+    const hits = [...crossLeadOf(ix, r.lead_id, slotPhotosOf(photos, r.town || r.below)).keys()].filter((u) => !dead.has(u));
+    if (!hits.length) continue;
+    if (r.page) out.page++;
+    if (r.waiting) out.waiting++;
+    if (r.sent) out.sent++;
+    await sql`update mock_artifact set inputs = coalesce(inputs, '{}'::jsonb)
+        || jsonb_build_object('deadPhotos', (select coalesce(jsonb_agg(distinct x), '[]'::jsonb)
+             from jsonb_array_elements(coalesce(inputs->'deadPhotos', '[]'::jsonb) || ${JSON.stringify(hits)}::jsonb) as x),
+           'crossLeadSwap', true)
+        || (case when ${r.sent} then jsonb_build_object('sentRefresh', coalesce(inputs->'sentRefresh', '{}'::jsonb) || '{"stamp": "", "tries": 0}'::jsonb)
+                 else '{}'::jsonb end)
+      where id = ${r.id}`.execute(db);
+    out.marked++;
+  }
+  mkdirSync(path.dirname(abs), { recursive: true });
+  appendFileSync(abs, `${JSON.stringify(out)}\n`);
   return out;
 }
 

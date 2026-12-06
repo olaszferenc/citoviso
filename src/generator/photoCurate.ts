@@ -17,6 +17,7 @@ import { fingerprintAndDedupe } from "./photoHash.js";
 import { deadPhotoUrls } from "./photoAlive.js";
 import { detectPhotoObjects, type DetectedObject, showsBathroomFixture, showsBed, showsPerson, showsSittingArea, showsVehicleOrAnimal } from "../media/photoObjects.js";
 import { applyHeroPin } from "./heroOverride.js";
+import { crossLeadPhotos, crossLeadWhy } from "./crossLeadPhoto.js";
 
 export interface CuratedPhotos<T> {
   readonly photos: T[];
@@ -31,6 +32,11 @@ export interface CuratedPhotos<T> {
   readonly heroBelowBar: boolean;
   /** Why the first own photo is below the bar (operator log), or null. */
   readonly heroBarWhy: string | null;
+  /**
+   * The photos another lead's source carries too (crossLeadPhoto.ts, QA-3 12-06): URL → the other lead. Never the hero,
+   * never a slot; the gallery may keep them. Empty without `leadId`.
+   */
+  readonly crossLead: ReadonlyMap<string, string>;
 }
 
 /**
@@ -56,12 +62,18 @@ const fileOf = (u: string): string => u.split(/[?#]/)[0]!.split("/").pop() ?? u;
 export async function curateMockPhotos<T extends { url: string }>(
   input: readonly T[],
   /** The quality colleague's hero choice (lead_hero_override, owner 2026-11-25: „wow-hatás”) — it wins. */
-  opts: { readonly pinnedUrl?: string | null } = {},
+  opts: {
+    readonly pinnedUrl?: string | null;
+    /** The lead the photos belong to: its photos another lead's source carries too lose the hero and every slot (QA-3). */
+    readonly leadId?: string | null;
+  } = {},
 ): Promise<CuratedPhotos<T & { dhash?: string }>> {
   // A DEAD PHOTO NEVER REACHES A SLOT (11-29, Bodzavirág: 6 empty gallery frames, the portal had taken them down):
   // 404 / 410 / an HTML page instead of the picture — out before anything is picked (photoAlive.ts).
   const dead = new Set(await deadPhotoUrls(input.map((p) => p.url)).catch(() => [] as string[]));
   const dd = await fingerprintAndDedupe(dead.size ? input.filter((p) => !dead.has(p.url)) : input);
+  // THE SAME PHOTO IN ANOTHER LEAD'S SOURCE (QA-3, 12-06 — crossLeadPhoto.ts): attribution doubtful → no hero, no slot.
+  const cross = opts.leadId ? await crossLeadPhotos(opts.leadId, dd.photos).catch(() => new Map<string, string>()) : new Map<string, string>();
   const judged = await Promise.all(dd.photos.map((p) => classifyPhotoUrl(p.url)));
   // ㉒ LETTERING ON EVERY PHOTO (11-29, until then the hero only — the band picker put the labelled photo back): the camera
   // watermark and painted labels (photoKind.withLetters, the gate's own read) attached to the verdict, so isOffPagePhoto
@@ -81,7 +93,7 @@ export async function curateMockPhotos<T extends { url: string }>(
   // hero place stayed on the page and filled the contact picture, which the render gate then refused.
   // Hero candidates: no person / WC detail (the object detector), the hero no-gos of photoKind (fitsHero).
   // (a snowy / night / people shot is off the page even as the hero: never a candidate)
-  const heroKinds = dd.photos.map((_, i) => (detailOff(i) || isOffPagePhoto(kinds[i] ?? null, true) ? null : kinds[i] ?? null));
+  const heroKinds = dd.photos.map((p, i) => (detailOff(i) || cross.has(p.url) || isOffPagePhoto(kinds[i] ?? null, true) ? null : kinds[i] ?? null));
   const machine = withBestHeroFirst(dd.photos, heroKinds);
   // The colleague's pick wins — only when it passes the gate's hero rule (fitsHero: sized for the moving cover
   // 11-26 Badacsony, no person / vehicle, not dark, not a kitchen / bathroom); else the machine's hero stands.
@@ -151,7 +163,8 @@ export async function curateMockPhotos<T extends { url: string }>(
     // gallery had the twin room): the local classifier's best label, clearly a bedroom and showcase-fit.
     const bedroomClip = v != null && v.label === "a bedroom with a bed" && (pr["a bedroom with a bed"] ?? 0) >= 0.35 && isShowcase(v);
     const objs = objOf.get(p as never) ?? null;
-    const { okOpening, okBand, okContact, notCard } = slotMarks(v, objs);
+    // …and a photo another lead's source carries too fills no slot at all (QA-3): the gallery's end, like a vehicle shot
+    const { okOpening, okBand, okContact, notCard } = cross.has(p.url) ? { okOpening: false, okBand: false, okContact: false, notCard: true } : slotMarks(v, objs);
     // a sofa / armchairs (the lone card's picture when there is no bed — never a corridor, BaBo 11-26)
     // …INDOOR only (11-26: a garden sofa and a swing passed): the classifier's best label is a room
     const lounge = objs != null && showsSittingArea(objs) && v != null && isShowcase(v) && ["a living room", "a hotel room interior", "a bedroom with a bed"].includes(v.label);
@@ -180,7 +193,9 @@ export async function curateMockPhotos<T extends { url: string }>(
     heroMoved: curated[0]?.url !== dd.photos.find((_, i) => !isOffPagePhoto(kinds[i] ?? null, false) && !detailOff(i))?.url,
     // no verdict at all (no model on the box, an unreadable image) makes no claim — the own hero stays, as before
     // by URL: the curated photos are new objects (slot marks), the verdict map is keyed by the input's URL
-    heroBelowBar: curated.length > 0 && verdictOf(curated[0]!) != null && (!passesOwnHeroBar(heroOf(curated[0]!)) || heroView !== null),
-    heroBarWhy: curated.length > 0 && verdictOf(curated[0]!) != null ? ownHeroBarWhy(heroOf(curated[0]!)) ?? heroView : null,
+    // a first photo another lead's source carries too is below the bar whatever its verdict (QA-3): the ladder opens
+    heroBelowBar: curated.length > 0 && (cross.has(curated[0]!.url) || (verdictOf(curated[0]!) != null && (!passesOwnHeroBar(heroOf(curated[0]!)) || heroView !== null))),
+    heroBarWhy: curated.length > 0 && cross.has(curated[0]!.url) ? crossLeadWhy(cross.get(curated[0]!.url)!) : curated.length > 0 && verdictOf(curated[0]!) != null ? ownHeroBarWhy(heroOf(curated[0]!)) ?? heroView : null,
+    crossLead: cross,
   };
 }

@@ -57,7 +57,7 @@ check("a megjelölt kép a készletből egyik oldalra sem kerül (hős és galé
 check("a lánc egyszer minden tárolt képet megnéz, a diszpécser hívja", /export async function markSignagePictures/.test(mr) && /await markSignagePictures\(/.test(od));
 check("a molinós képet mutató terv deadPhotos-ba kapja, a frissítés kiveszi", /'deadPhotos', \(select coalesce/.test(mr) && /if \(deadSet\.has\(u\)\) deadTown\.add\(u\)/.test(mr));
 
-check("a tulaj Mehet-je a molinó-cserén átöröklődik, és a kapun átmenve a küldési sorba megy", /inputs\.signageSwap === true && approved/.test(mr) && /'signageSwap', true/.test(mr) && /molinó-csere után a kapun átment/.test(mr));
+check("a tulaj Mehet-je a molinó-cserén átöröklődik, és a kapun átmenve a küldési sorba megy", /inputs\.signageSwap === true \? \"molinó/.test(mr) && /swapWhy && approved \?/.test(mr) && /'signageSwap', true/.test(mr) && /molinó-csere után a kapun átment/.test(mr));
 check("a kiküldött terv ugyanazon a linken frissül (a kiküldött-terv frissítő újra esedékesnek veszi)", /'sentRefresh', coalesce\(inputs->'sentRefresh'/.test(mr));
 
 if (failures) {

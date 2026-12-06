@@ -80,13 +80,13 @@ const od = rd("./outreach-dispatch.mts");
 check("válogatás: a mércén átmenő saját kép kerül előre, különben heroBelowBar (ítélet nélkül nincs állítás)",
   // 12-01 (ADR-0534): the bar AND the hero views (ownHeroFit.ownHeroViewWhy) — the best photo passing both goes first
   // 12-02: the machine's photos are ranked by appeal first; the colleague's passing pin stays (/if (pinned[0] && !(colleaguePin …/)
-  /if \(pinned\[0\] && !\(colleaguePin && \(await passesAll\(pinned\[0\]\)\)\)\)/.test(cur) && /for \(const p of byAppeal\) \{\s*if \(await passesAll\(p\)\)/.test(cur) && /if \(!passesOwnHeroBar\(kindAt\(p\)\)\) return false;/.test(cur) && /heroBelowBar: curated\.length > 0 && verdictOf\(curated\[0\]!\) != null && \(!passesOwnHeroBar\(heroOf\(curated\[0\]!\)\) \|\| heroView !== null\)/.test(cur));
+  /if \(pinned\[0\] && !\(colleaguePin && \(await passesAll\(pinned\[0\]\)\)\)\)/.test(cur) && /for \(const p of byAppeal\) \{\s*if \(await passesAll\(p\)\)/.test(cur) && /if \(!passesOwnHeroBar\(kindAt\(p\)\)\) return false;/.test(cur) && /heroBelowBar: curated\.length > 0 && (?:\(cross\.has\(curated\[0\]!\.url\) \|\| \()?verdictOf\(curated\[0\]!\) != null && \(!passesOwnHeroBar\(heroOf\(curated\[0\]!\)\) \|\| heroView !== null\)/.test(cur));
 check("generátor: mérce alatt a település képe, ha az sincs: alap hős (ownHeroBelowBar)",
   /\|\| photoSet\.heroBelowBar\) && !opts\.archetype/.test(gen) && /photoSet\.heroBelowBar && photos\.length > 0 && !townPhoto \? \{ ownHeroBelowBar: true \}/.test(gen));
 check("település-létra: a saját nyitókép a mércével marad (passesOwnHeroBar)", /ownHeroStays = Boolean\(v && passesOwnHeroBar\(v\)/.test(th));
 check("megjelenítés: ownHeroBelowBar + nincs településkép → alap hős elöl, a saját képek utána",
   /const belowBar = data\.ownHeroBelowBar === true && !data\.townPhoto;/.test(ren) && /photos: \[hero, \.\.\.data\.photos\]/.test(ren));
-check("frissítő: ugyanaz a létra, a jel lekerül", /if \(c\.heroBelowBar && !sdb\.townPhoto( && !keepHero)?\)/.test(ref) && /weakOwnHero: _w/.test(ref));
+check("frissítő: ugyanaz a létra, a jel lekerül", /if \(c\.heroBelowBar && !sdb\.townPhoto( && !keep(?:Hero|Live))?\)/.test(ref) && /weakOwnHero: _w/.test(ref));
 check("várakozó tervek: egyszer megnézve, a tulaj lapja elöl; mérce alatt nem aktuális, a frissítő viszi",
   /export async function markWeakHeroPlans/.test(ref) && /\? 'weakOwnHero'/.test(pg) && /coalesce\(a\.inputs, '\{\}'::jsonb\) \? 'weakOwnHero'/.test(ref) && /await markWeakHeroPlans\(/.test(od)
     && /markWeakHeroPlans[\s\S]{0,2000}orderBy\(sql`\$\{OFFER_PROGRESS_SQL\} desc`\)/.test(ref));

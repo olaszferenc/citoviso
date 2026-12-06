@@ -221,6 +221,13 @@ async function main(): Promise<void> {
         const g = await markSignagePictures(Math.min(HERO_BAR_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted)));
         if (g.looked || g.plans || g.sent) console.log(`molinós településkép: ${JSON.stringify(g)}`);
       }
+      // The same „own” photo in another lead's source (QA-3, quality coordinator 12-06 — mockRefresh.markCrossLeadPlans): about
+      // hourly the waiting and the sent plans showing such a photo as the opening or a section picture are marked for the re-render.
+      {
+        const { markCrossLeadPlans } = await import("../src/generator/mockRefresh.js");
+        const x = await markCrossLeadPlans().catch((e) => (console.error(`[másik lead képe] ${(e as Error).message}`), null));
+        if (x) console.log(`másik lead forrásában is szereplő kép: ${JSON.stringify(x)}`);
+      }
       // 0171 (brief 2026-12-01): a lead that told us its unit count / sent its own photos in its reply gets its plan
       // re-rendered with them (same link) — before the stock refresh, these are answers a person waits for. Up to 2 min.
       {

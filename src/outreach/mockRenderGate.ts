@@ -1553,6 +1553,21 @@ async function refusedHeroFinding(leadId: string, inputs: unknown, mockAbs: stri
 }
 
 /**
+ * The finding of a plan that opens on its own photo while another lead's source carries the same picture (QA-3, quality
+ * coordinator 12-06 — generator/crossLeadPhoto.ts: the attribution is doubtful, unless the two leads are proven one owner).
+ * Null = it does not (a town picture or the base hero opens, or the photo is the lead's alone).
+ */
+async function crossLeadHeroFinding(leadId: string, inputs: unknown): Promise<RenderFinding | null> {
+  const sd = (inputs as { siteData?: { townPhoto?: unknown; ownHeroBelowBar?: unknown; photos?: { url?: unknown; dhash?: unknown }[] } } | null)?.siteData;
+  if (!sd || sd.townPhoto || sd.ownHeroBelowBar === true) return null;
+  const h = sd.photos?.[0];
+  if (!h || typeof h.url !== "string") return null;
+  const { crossLeadPhotos, crossLeadWhy } = await import("../generator/crossLeadPhoto.js");
+  const hit = (await crossLeadPhotos(leadId, [{ url: h.url, dhash: typeof h.dhash === "string" ? h.dhash : null }])).get(h.url);
+  return hit ? { code: "subject", detail: `nyitókép: ${crossLeadWhy(hit)}: ${fileOf(h.url)}`, url: h.url } : null;
+}
+
+/**
  * THE CHECKS THAT RUN BEFORE THE CACHE (the owner's refused opening picture, the motion smear): a stored PASS does not
  * protect a plan from them — the mark / the rule came after the verdict and the page file did not change. A hit is stored
  * as the plan's verdict (fail, the picture's URL named), so the owner's page (cachedRenderGate) drops the plan and the
@@ -1569,6 +1584,8 @@ async function preCacheFailOf(
   const mockAbs = path.resolve(process.cwd(), a.path ?? "");
   const finding =
     (a.lead_id ? await refusedHeroFinding(a.lead_id, a.inputs, mockAbs).catch(() => null) : null) ??
+    // the same „own” opening photo in another lead's source (QA-3, 12-06): a stored pass does not protect it
+    (a.lead_id ? await crossLeadHeroFinding(a.lead_id, a.inputs).catch(() => null) : null) ??
     (await depthSmearFinding(artifactId, a.lead_id, a.inputs, budgeted).catch(() => null));
   // THE PAGE'S TEXT (12-05: unit names, the contact block's e-mail) — read from the file, so a stored pass and a queued row meet it
   const findings = finding ? [finding] : await pageTextFindings(a.lead_id, await readFile(mockAbs, "utf8").catch(() => "")).catch(() => []);
