@@ -158,6 +158,10 @@ const PLACES: Record<string, { country: string; lat?: number; lon?: number }> = 
   "Győr, Mosoni-Duna holtág, 37.jpg": { country: "HU", lat: 47.7009, lon: 17.6283 },
   "Győr, kilátás a Pinnyédi hídról, 2.jpg": { country: "HU", lat: 47.6924, lon: 17.6176 },
   "Duna Szentendre.JPG": { country: "HU", lat: 47.6706, lon: 19.0793 },
+  "Bakonynána, 23.jpg": { country: "HU", lat: 47.2709, lon: 17.9808 },
+  "Bakonynána, 46.jpg": { country: "HU", lat: 47.2709, lon: 17.9887 },
+  "Bakonynána, 47.jpg": { country: "HU", lat: 47.2709, lon: 17.9887 },
+  "Bakonynána, 48.jpg": { country: "HU", lat: 47.2709, lon: 17.9887 },
   "Balatonboglár, Balaton, 197.jpg": { country: "HU", lat: 46.7797, lon: 17.6483 },
   "Balatonboglár, Balaton, 198.jpg": { country: "HU", lat: 46.7797, lon: 17.6483 },
   "Balatonlelle, Balaton, 135.jpg": { country: "HU", lat: 46.7897, lon: 17.6868 },
@@ -255,6 +259,11 @@ const COMMONS: Record<string, readonly CommonsPick[]> = {
   ],
   "landscape-hills": ["Háromhuta, Óhuta látképe.JPG", "Háromhuta, Pálos-forrás 01.JPG"],
   "landscape-upland": [
+    // 12-06: the Bakony (no library picture, 14 plans waiting) — the Gaja gorge forest at Bakonynána (CC0, unit harvest by GPS)
+    "Bakonynána, 23.jpg",
+    "Bakonynána, 46.jpg",
+    "Bakonynána, 47.jpg",
+    "Bakonynána, 48.jpg",
     "Szokolya, 20.jpg",
     "Királyrét.jpg",
     "View of Kékestető from Galyatető.jpg",
@@ -358,6 +367,12 @@ async function encode(img: sharp.Sharp): Promise<Buffer> {
   for (const q of [80, 74, 68, 62, 56, 50, 44]) {
     out = await img.clone().jpeg({ quality: q, mozjpeg: true, progressive: true }).toBuffer();
     if (out.length <= TARGET_BYTES) break;
+  }
+  // a dense forest stays over the size even at the lowest quality (12-06, the Bakony gorge: 277–311 KB at q44): the frame
+  // steps down in width, the 3:2 kept, at a middle quality — never a heavier file than the library's ceiling
+  for (const w of [1400, 1200, 1000]) {
+    if (out.length <= TARGET_BYTES) break;
+    out = await img.clone().resize(w, Math.round((w * 2) / 3), { fit: "cover" }).jpeg({ quality: 62, mozjpeg: true, progressive: true }).toBuffer();
   }
   return out;
 }
