@@ -15,6 +15,9 @@
 //      so the page does not empty at once.
 // The colleague records a verdict through the console's own endpoint (POST /qa-itelet), never by writing the DB.
 
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { sql, type Selectable } from "kysely";
 import { db } from "../db/client.js";
 import type { QaVerdictTable } from "../db/schema.js";
@@ -38,6 +41,8 @@ export interface QaVerdict {
   readonly altId: string | null;
   readonly mainMtime: number;
   readonly altMtime: number | null;
+  readonly mainSha: string | null;
+  readonly altSha: string | null;
   readonly verdict: QaVerdictKind;
   readonly seenIn: FixSeenIn;
   readonly categories: readonly FixMarkCategory[];
@@ -120,8 +125,13 @@ export async function recordQaVerdict(input: QaVerdictInput, chk: Extract<QaVerd
   if (row.artifact_id !== input.mainId) return { ok: false, error: "plan_changed" };
   const alt = await secondPlanOf(input.leadId, input.mainId);
   if (!alt || alt.id !== input.altId) return { ok: false, error: "plan_changed" };
-  const [mainMtime, altMtime] = await Promise.all([mockFileMtime(input.mainId), mockFileMtime(input.altId)]);
-  if (mainMtime == null || altMtime == null) return { ok: false, error: "nofile" };
+  const [mainMtime, altMtime, mainSha, altSha] = await Promise.all([
+    mockFileMtime(input.mainId),
+    mockFileMtime(input.altId),
+    mockFileSha(input.mainId),
+    mockFileSha(input.altId),
+  ]);
+  if (mainMtime == null || altMtime == null || mainSha == null || altSha == null) return { ok: false, error: "nofile" };
   const r = await db
     .insertInto("qa_verdict")
     .values({
@@ -130,6 +140,8 @@ export async function recordQaVerdict(input: QaVerdictInput, chk: Extract<QaVerd
       alt_artifact_id: input.altId,
       main_mtime: mainMtime,
       alt_mtime: altMtime,
+      main_sha: mainSha,
+      alt_sha: altSha,
       verdict: chk.verdict,
       seen_in: chk.seenIn,
       categories: JSON.stringify(chk.categories),
@@ -150,6 +162,8 @@ function rowToVerdict(r: Selectable<QaVerdictTable>): QaVerdict {
     // bigint columns come back as strings from node-pg
     mainMtime: Number(r.main_mtime),
     altMtime: r.alt_mtime == null ? null : Number(r.alt_mtime),
+    mainSha: r.main_sha,
+    altSha: r.alt_sha,
     verdict: r.verdict === "fix" ? "fix" : "go",
     seenIn: (r.seen_in as FixSeenIn) ?? "plan1",
     categories: Array.isArray(r.categories) ? (r.categories as FixMarkCategory[]) : [],
@@ -159,9 +173,32 @@ function rowToVerdict(r: Selectable<QaVerdictTable>): QaVerdict {
   };
 }
 
+/** SHA-256 (hex) of a plan's current file, null when the file is missing — the content key of a verdict (0184). */
+export async function mockFileSha(artifactId: string): Promise<string | null> {
+  const a = await db.selectFrom("mock_artifact").select("path").where("id", "=", artifactId).executeTakeFirst();
+  if (!a?.path) return null;
+  try {
+    return createHash("sha256").update(await readFile(path.resolve(process.cwd(), a.path))).digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Is a plan file still the one the colleague judged? The same mtime — or, when the file was written again since, the
+ * same BYTES (coordinator 12-06: the chain re-renders waiting plans for a rule stamp, and a re-render that changes nothing
+ * must not send the lead back to the queue). A verdict from before 0184 has no hash: only its mtime binds it.
+ */
+export async function sameJudgedFile(artifactId: string, mtime: number | null, sha: string | null): Promise<boolean> {
+  const now = await mockFileMtime(artifactId);
+  if (now == null) return false;
+  if (mtime != null && now === mtime) return true;
+  return sha != null && (await mockFileSha(artifactId)) === sha;
+}
+
 /**
  * The latest verdict on the lead's CURRENT plans, if it is still fresh: the same plan pair (main + second plan) and both
- * files unchanged since (mtime). Null = no verdict, or a stale one (a re-render, a swapped second plan).
+ * files unchanged in content since (sameJudgedFile). Null = no verdict, or a stale one (a changed page, a swapped second plan).
  */
 export async function freshQaVerdict(leadId: string, mainId: string, altId: string | null): Promise<QaVerdict | null> {
   const r = await db
@@ -174,9 +211,8 @@ export async function freshQaVerdict(leadId: string, mainId: string, altId: stri
   if (!r) return null;
   const v = rowToVerdict(r);
   if (v.altId !== altId) return null;
-  const [m, a] = await Promise.all([mockFileMtime(mainId), altId ? mockFileMtime(altId) : Promise.resolve(null)]);
-  if (m == null || m !== v.mainMtime) return null;
-  if (altId && (a == null || a !== v.altMtime)) return null;
+  if (!(await sameJudgedFile(mainId, v.mainMtime, v.mainSha))) return null;
+  if (altId && !(await sameJudgedFile(altId, v.altMtime, v.altSha))) return null;
   return v;
 }
 

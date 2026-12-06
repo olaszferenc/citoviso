@@ -6,7 +6,7 @@
 
 import { sql } from "kysely";
 import { db } from "../db/client.js";
-import { mockFileMtime } from "../outreach/mockQaReview.js";
+import { sameJudgedFile } from "../outreach/qaVerdict.js";
 import { isTestLeadName } from "../outreach/ownerTestPhone.js";
 import { listPendingApprovals, type PendingApproval } from "./approvalQueue.js";
 
@@ -46,8 +46,8 @@ async function chainPassed(): Promise<readonly PendingApproval[]> {
 async function freshlyJudged(items: readonly PendingApproval[]): Promise<Set<string>> {
   const out = new Set<string>();
   if (!items.length) return out;
-  const r = await sql<{ lead_id: string; artifact_id: string; alt_artifact_id: string | null; main_mtime: string; alt_mtime: string | null }>`
-    select distinct on (lead_id) lead_id, artifact_id, alt_artifact_id, main_mtime, alt_mtime
+  const r = await sql<{ lead_id: string; artifact_id: string; alt_artifact_id: string | null; main_mtime: string; alt_mtime: string | null; main_sha: string | null; alt_sha: string | null }>`
+    select distinct on (lead_id) lead_id, artifact_id, alt_artifact_id, main_mtime, alt_mtime, main_sha, alt_sha
       from qa_verdict where lead_id in (${sql.join(items.map((i) => i.leadId))})
      order by lead_id, created_at desc`.execute(db);
   const latest = new Map(r.rows.map((x) => [x.lead_id, x]));
@@ -55,8 +55,10 @@ async function freshlyJudged(items: readonly PendingApproval[]): Promise<Set<str
     items.map(async (i) => {
       const v = latest.get(i.leadId);
       if (!v || v.artifact_id !== i.mainId || v.alt_artifact_id !== i.altId) return;
-      const [m, a] = await Promise.all([mockFileMtime(i.mainId), i.altId ? mockFileMtime(i.altId) : Promise.resolve(null)]);
-      if (m != null && m === Number(v.main_mtime) && (!i.altId || (a != null && a === Number(v.alt_mtime)))) out.add(i.leadId);
+      // the same file content as judged (mtime, or the bytes after a re-render that changed nothing — 0184)
+      if (!(await sameJudgedFile(i.mainId, Number(v.main_mtime), v.main_sha))) return;
+      if (i.altId && !(await sameJudgedFile(i.altId, v.alt_mtime == null ? null : Number(v.alt_mtime), v.alt_sha))) return;
+      out.add(i.leadId);
     }),
   );
   return out;

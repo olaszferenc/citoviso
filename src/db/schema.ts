@@ -2691,6 +2691,9 @@ export interface QaVerdictTable {
   alt_artifact_id: string | null;
   main_mtime: number;
   alt_mtime: number | null;
+  /** 0184: SHA-256 of the two plan files at the verdict — a re-render with the same bytes keeps the verdict fresh. */
+  main_sha: string | null;
+  alt_sha: string | null;
   verdict: "go" | "fix";
   seen_in: Generated<"plan1" | "plan2" | "both" | "letter">;
   /** FixMarkCategory[] (fixMark.ts) as JSON — the same parts and reason codes as the owner's „Hibás” mark. */

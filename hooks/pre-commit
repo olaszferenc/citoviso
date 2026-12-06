@@ -4461,7 +4461,7 @@ fi
 #     (mtime → elévül). Dev DB, csak a saját sorait írja és törli, ~5 mp.
 #     ⚠️ ÖN-TRIGGER: a minta az ŐR SAJÁT fájlját is tartalmazza (guard-wiring-check ②).
 if [ -f scripts/qa-verdict-check.mts ] && \
-   changed_files | grep -qE '^src/outreach/(qaVerdict|fixMark)\.ts$|^src/console/(qaQueue|approvalQueue)\.ts$|^migrations/018[23]_qa_[a-z_]+\.sql$|^scripts/qa-verdict-check\.mts$'; then
+   changed_files | grep -qE '^src/outreach/(qaVerdict|fixMark)\.ts$|^src/console/(qaQueue|approvalQueue)\.ts$|^migrations/018[2-4]_qa_[a-z_]+\.sql$|^scripts/qa-verdict-check\.mts$'; then
   echo "[pre-commit] qa-verdict-check (QA vak ítélet: okkódok, kapcsoló, sor-foglalás, frissesség)…"
   npx tsx scripts/qa-verdict-check.mts >"$GATE_LOG" || gate_failed
 fi

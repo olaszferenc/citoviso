@@ -4,11 +4,11 @@
 // DB part (dev DB, only rows it writes itself, deleted at the end): a lead from the colleagues' queue is judged, it leaves
 // the queue, the verdict is fresh on the current plan files and goes stale when a file changes (mtime), two judges never
 // get the same lead, and the owner's page asks for the verdict only behind the switch.
-import { utimes, stat } from "node:fs/promises";
+import { readFile, stat, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { db } from "../src/db/client.js";
 import { FIX_PARTS } from "../src/outreach/fixMark.js";
-import { checkQaVerdict, freshQaVerdict, qaGateApplies, qaVerdictFromForm, recordQaVerdict } from "../src/outreach/qaVerdict.js";
+import { checkQaVerdict, freshQaVerdict, mockFileSha, qaGateApplies, qaVerdictFromForm, recordQaVerdict } from "../src/outreach/qaVerdict.js";
 
 let failed = 0;
 const check = (name: string, ok: boolean, info = ""): void => {
@@ -84,6 +84,23 @@ if (!q1.items.length) {
     check("újrarenderelt (mtime) második terv: elévül", (await freshQaVerdict(p.lead, p.main, p.alt)) == null);
     await utimes(file, st.atime, st.mtime);
     check("visszaállított fájlon újra friss", (await freshQaVerdict(p.lead, p.main, p.alt)) != null);
+    // 0184: with the content hash, a re-render that writes the SAME bytes keeps the verdict; changed bytes make it stale
+    const [ms, as] = [await mockFileSha(p.main), await mockFileSha(p.alt)];
+    const row2 = await db
+      .insertInto("qa_verdict")
+      .values({ lead_id: p.lead, artifact_id: p.main, alt_artifact_id: p.alt, main_mtime: m, alt_mtime: a, main_sha: ms, alt_sha: as, verdict: "go", judged_by: "qa-check" })
+      .returning("id")
+      .executeTakeFirstOrThrow();
+    written.push(row2.id);
+    const orig = await readFile(file);
+    await writeFile(file, orig);
+    await utimes(file, st.atime, new Date(st.mtimeMs + 7000));
+    check("tartalmilag azonos újrarender (új mtime, ugyanaz a bájt): az ítélet friss marad", (await freshQaVerdict(p.lead, p.main, p.alt))?.id === row2.id);
+    await writeFile(file, Buffer.concat([orig, Buffer.from("\n<!-- qa-verdict-check -->\n")]));
+    check("tartalmilag változott terv: elévül", (await freshQaVerdict(p.lead, p.main, p.alt)) == null);
+    await writeFile(file, orig);
+    await utimes(file, st.atime, st.mtime);
+    check("visszaállított tartalmon újra friss", (await freshQaVerdict(p.lead, p.main, p.alt))?.id === row2.id);
     break;
   }
   if (!written.length) check("van két terv-fájlos lead a dev DB-n", false);
