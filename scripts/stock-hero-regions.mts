@@ -12,6 +12,7 @@
 //   npx tsx scripts/stock-hero-regions.mts            write the marks (only `heroBarren` changes)
 //   npx tsx scripts/stock-hero-regions.mts --check    list, write nothing; exit 1 when a mark is missing or stale
 // Exit 2 when the CLIP model is missing (nothing can be measured).
+import { LANDSCAPE_UNITS, landscapeUnitAt } from "../src/engine/landscapeUnit.js";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { clipImageEmbedding, photoKindAvailable } from "../src/media/photoKind.js";
@@ -44,6 +45,12 @@ export const LIBRARY_SAT_MIN = 0.15;
  * train-window view (Anonymus, Siófok — the second mark) 4.81, every other unmarked landscape 5.06 or more.
  */
 export const LIBRARY_AES_MIN = 5.0;
+/**
+ * BLEAK — a library landscape whose „dull scene” mass (heroAppeal: an empty field, bare ground …) reaches this never opens a
+ * page (12-06, coordinator: the Mecsek harvest's dried lake bed passed every rule and only the eye refused it — „gépi
+ * szabály fogja meg, ne a szemed”). Measured 12-06: the dried bed 0.96 / 0.99, every opening library landscape 0.91 or less.
+ */
+export const LIBRARY_DULL_MAX = 0.95;
 
 /** Mean HSV saturation of the picture (0–1), on a 200 px copy. */
 export async function meanSaturation(buf: Buffer): Promise<number> {
@@ -69,6 +76,7 @@ export async function dullLandscapeWhy(buf: Buffer): Promise<string | null> {
   if (hazy) return hazy;
   const a = await appealOfBuffer(buf);
   if (a && a.aes < LIBRARY_AES_MIN) return `kevéssé vonzó mintakép (esztétika ${a.aes.toFixed(2)} < ${LIBRARY_AES_MIN})`;
+  if (a && a.dull >= LIBRARY_DULL_MAX) return `sivár kép (üres mező, csupasz talaj — sivárság ${a.dull.toFixed(2)} ≥ ${LIBRARY_DULL_MAX})`;
   return null;
 }
 
@@ -136,6 +144,41 @@ export async function townscapeMass(buf: Buffer): Promise<number | null> {
   const ex = sim.map((v) => Math.exp(v - mx));
   const sum = ex.reduce((a, b) => a + b, 0);
   return labels.reduce((a, l, i) => a + (l.kind === "town" && !TOWNSCAPE_OPEN.has(l.label) ? ex[i]! / sum : 0), 0);
+}
+
+/**
+ * Does the file's TITLE name another place than its GPS? (12-06: „Balaton (200922297).jpeg” — a view over the lake — carried
+ * the uploader's default GPS in the Kiskunság and opened six Kiskunság leads' pages.) The title's named places: the
+ * landscape units' own names (Balaton, Bakony, Mátra …) and the country's settlements (5+ letters, one point, an unambiguous
+ * name). When the title names any and none of them lies in the GPS's own unit, the file has no reliable place: the reason.
+ */
+export function titledPlaceWhy(title: string, lat: number, lon: number, country: string): string | null {
+  const cc = country.toUpperCase();
+  const gpsUnit = landscapeUnitAt(lat, lon, cc)?.key;
+  if (!gpsUnit) return null;
+  const named = new Map<string, string>();
+  for (const u of LANDSCAPE_UNITS[cc] ?? []) {
+    for (const w of u.name.split(/[\s,()–-]+/)) if (/^\p{Lu}\p{Ll}{4,}$/u.test(w) && !/^(Alsó|Felső|Közép|Külső|Belső|Kis|Nagy)/.test(w)) named.set(w, u.key);
+  }
+  let rows: (string | number)[][] = [];
+  try {
+    rows = JSON.parse(readFileSync(`src/countryLexicon/settlements/${cc.toLowerCase()}.json`, "utf8")).settlements;
+  } catch {
+    rows = [];
+  }
+  const seen = new Map<string, number>();
+  for (const r of rows) seen.set(r[0] as string, (seen.get(r[0] as string) ?? 0) + 1);
+  for (const r of rows) {
+    const n = r[0] as string;
+    if (r.length !== 3 || n.length < 5 || seen.get(n) !== 1 || named.has(n)) continue;
+    const k = landscapeUnitAt(r[1] as number, r[2] as number, cc)?.key;
+    if (k) named.set(n, k);
+  }
+  const t = title.replace(/^File:/, "").replace(/\.[a-z]+$/i, "");
+  const hits: [string, string][] = [];
+  for (const [n, k] of named) if (new RegExp(`(^|[^\\p{L}])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^\\p{L}]|$)`, "u").test(t)) hits.push([n, k]);
+  if (!hits.length || hits.some(([, k]) => k === gpsUnit)) return null;
+  return `a fájl címe más helyet nevez (${hits.map(([n]) => n).join(", ")}), mint a GPS-e (${gpsUnit}) — a hely megbízhatatlan`;
 }
 
 /** The settlement nearest a point (the Wikidata settlement table of the country), within maxKm, or null. */

@@ -1090,7 +1090,7 @@
       "bytes": 188113,
       "lat": 47.1625,
       "lon": 19.5033,
-      "region": "HU-kiskunsag"
+      "heroBarren": "a fájl címe más helyet nevez (Balaton), mint a GPS-e (HU-kiskunsag) — a hely megbízhatatlan"
     },
     {
       "file": "landscape-balaton/landscape-balaton-cd550b7896f.jpg",
@@ -1844,8 +1844,7 @@
       "bytes": 210526,
       "lat": 44.9843,
       "lon": 14.7963,
-      "heroBarren": "kopár szikla uralja (asztali sáv: szikla 32%, település 7%)",
-      "region": "HR-kvarner-coast"
+      "heroBarren": "a fájl címe más helyet nevez (Baška, Vela Luka), mint a GPS-e (HR-kvarner-coast) — a hely megbízhatatlan"
     },
     {
       "file": "landscape-coast/landscape-coast-c462cc52f9b.jpg",
@@ -1900,8 +1899,7 @@
       "bytes": 200277,
       "lat": 44.9977,
       "lon": 14.7839,
-      "heroBarren": "tengerparti tájon nem látszik a tenger (asztali sáv: víz 7%, hegy+szikla 85%, ég 3%)",
-      "region": "HR-kvarner-coast"
+      "heroBarren": "a fájl címe más helyet nevez (Baška, Vela Luka), mint a GPS-e (HR-kvarner-coast) — a hely megbízhatatlan"
     },
     {
       "file": "landscape-coast/landscape-coast-cd74f6d45cb.jpg",
@@ -1974,8 +1972,7 @@
       "bytes": 188775,
       "lat": 44.9866,
       "lon": 14.7996,
-      "heroBarren": "tengerparti tájon nem látszik a tenger (asztali sáv: víz 1%, hegy+szikla 42%, ég 1%)",
-      "region": "HR-kvarner-coast"
+      "heroBarren": "a fájl címe más helyet nevez (Baška), mint a GPS-e (HR-kvarner-coast) — a hely megbízhatatlan"
     },
     {
       "file": "landscape-coast/landscape-coast-c9136ea7ca8.jpg",
@@ -2010,8 +2007,7 @@
       "bytes": 205790,
       "lat": 43.5062,
       "lon": 15.9853,
-      "region": "HR-north-dalmatia",
-      "town": "Ražanj"
+      "heroBarren": "a fájl címe más helyet nevez (Trogir), mint a GPS-e (HR-north-dalmatia) — a hely megbízhatatlan"
     },
     {
       "file": "landscape-coast/landscape-coast-ccedd8a08b3.jpg",

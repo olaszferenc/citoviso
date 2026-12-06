@@ -29,7 +29,7 @@ import sharp from "sharp";
 import { dHashFromBuffer } from "../src/generator/photoHash.js";
 import { RETIRED_KINDS } from "../src/engine/stock.js";
 import { photoSmearWhy } from "../src/media/depthSmear.js";
-import { historicWorkWhy, markBarrenLandscapes, nearestSettlement, notLandscapeWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
+import { historicWorkWhy, markBarrenLandscapes, nearestSettlement, notLandscapeWhy, titledPlaceWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
 
 const ROOT = path.resolve(process.cwd(), "public/assets/stock");
 const MANIFEST = path.join(ROOT, "manifest.json");
@@ -310,6 +310,13 @@ function placed<T extends { pageUrl: string; category: string; lat?: number; lon
   const lat = rest.lat ?? p.lat;
   const lon = rest.lon ?? p.lon;
   if (lat == null || lon == null) return rest as T;
+  // the title names another place than the GPS (12-06, „Balaton (200922297).jpeg” at the uploader's Kiskunság default): no
+  // reliable place — never opens a page (stock-hero-regions.titledPlaceWhy)
+  const titled = titledPlaceWhy(placeKeyOf(e), lat, lon, p.country);
+  if (titled) {
+    console.log(`⚑ ${e.category}: ${placeKeyOf(e)} — ${titled}`); // i18n-exempt: build log
+    return { ...rest, lat, lon, heroBarren: titled } as T & { region?: string };
+  }
   const unit = landscapeUnitAt(lat, lon, p.country);
   return { ...rest, lat, lon, region: unit?.key ?? `${p.country}-x` } as T & { region?: string };
 }

@@ -203,6 +203,18 @@ check("stock-build: minden új tájképet megmér", /await markBarrenLandscapes\
   );
   const build = readFileSync("scripts/stock-build.mts", "utf8");
   check("tárfelvétel: a build mindkét szabályt alkalmazza, új és meglévő fájlra", (build.match(/notLandscapeWhy\(/g) ?? []).length >= 3 && /historicWorkWhy\(ii\.extmetadata/.test(build));
+  // 12-06: the title names another place than the GPS (the uploader's default) — no reliable place; the bleak picture
+  const { titledPlaceWhy, LIBRARY_DULL_MAX } = await import("./stock-hero-regions.mjs");
+  check(
+    "tárfelvétel: a cím más helyet nevez, mint a GPS (feltöltői alapérték) → a kép helye megbízhatatlan, nem nyit",
+    titledPlaceWhy("Balaton (200922297).jpeg", 47.1625, 19.5033, "HU") !== null &&
+      titledPlaceWhy("Bakonynána, 23.jpg", 47.2709, 17.9808, "HU") === null &&
+      titledPlaceWhy("Balatonlelle, Balaton, 135.jpg", 46.7897, 17.6868, "HU") === null &&
+      titledPlaceWhy("Autumn Forest (201072635).jpeg", 47.1625, 19.5033, "HU") === null &&
+      /titledPlaceWhy\(placeKeyOf\(e\)/.test(build),
+  );
+  const regions = readFileSync("scripts/stock-hero-regions.mts", "utf8");
+  check("tárfelvétel: a sivár kép (üres mező, csupasz talaj) nem nyit", LIBRARY_DULL_MAX === 0.95 && /a\.dull >= LIBRARY_DULL_MAX/.test(regions));
 }
 
 console.log(failures ? `\n✗ ${failures} hiba` : "\n✓ minden rendben");
