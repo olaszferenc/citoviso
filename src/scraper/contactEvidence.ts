@@ -608,7 +608,7 @@ export interface PostalAddress {
  */
 export const ADDRESS_RULE = 6;
 /** OWN_SITE_TIE_RULE (ownSiteIsLodgings): own_site / own_domain evidence stamped below it is judged again. */
-export const OWN_SITE_TIE_RULE = 4;
+export const OWN_SITE_TIE_RULE = 5;
 
 let streetReCache: { hu: RegExp; other: RegExp } | null = null;
 function streetRes(): { hu: RegExp; other: RegExp } {
@@ -897,7 +897,10 @@ export function multiLodgingPage(text: string, lead: { readonly name: string }):
   const kinds = new Set<string>();
   const kindOf = (w: string): string => (/^(hotel|szalloda|hostel)/.test(w) ? "hotel" : /^(apartm|studio)/.test(w) ? "apartment" : /^(panzio|penzion|pension|guesthouse|vendeghaz)/.test(w) ? "guesthouse" : "");
   for (let i = 0; i < toks.length; i++) {
-    if (!isType(toks[i]!)) continue;
+    // the plain type word only — a compound („Hotelünk”, „hotelszoba”) is running text
+    if (!types.has(toks[i]!)) continue;
+    // the lodging's own name beside it („Sástó Hotel”): its own mention, not an offer
+    if (own.has(toks[i - 1] ?? "") || own.has(toks[i + 1] ?? "")) continue;
     for (const j of [i + 1, i - 1]) {
       const w = toks[j];
       if (!w || w.length < 3 || isType(w) || /^[0-9]+$/.test(w) || own.has(w) || isPlaceWord(w)) continue;
@@ -1535,13 +1538,24 @@ export function nameWordOnlyInOtherName(local: string, lead: { readonly name: st
 }
 
 /** Every distinctive word of the name is the lead's town or a part of its name („Meggyes” ⊂ „Nyírmeggyes”). */
+/**
+ * The ending of a town-part name made from the town's (Parád-óhuta, Parád-fürdő, Balaton-fenyves …): the settlement-part
+ * words of the gazetteer-less parts (huta, fürdő, falu, telep, puszta, szőlő, hegy, liget, major, tanya, völgy is NOT —
+ * „Veszprémvölgyi Kúria” is a name of its own, prod 12-06).
+ */
+function townPartSuffix(rest: string): boolean {
+  return /^(o?huta|furdo|falu|telep|puszta|szolo|szolohegy|hegy|liget|major|tanya|tanyak|ujfalu|ujtelep)$/.test(rest);
+}
+
 export function nameOnlyTownPart(name: string, city?: string | null): boolean {
   const c = city ? placeKey(city) : "";
   if (!c) return false;
   const types = nameTypeWordSet();
   const bare = name.split(/\s+[-–—|]\s+/)[0] ?? name;
   const ws = foldWord(bare).split(/[^a-z0-9]+/).map(placeKey).filter((w) => w.length >= 3 && !types.has(w) && !isTypeCompound(w, types));
-  return ws.length > 0 && ws.every((w) => c.includes(w));
+  // (a town-part named after the town counts too: „Parádóhuta Apartman” in Parád — QA-3 2026-12-06, woodhouseparadohuta@
+  // is the „Wood House”'s; the place name in an address is anyone's of the place)
+  return ws.length > 0 && ws.every((w) => c.includes(w) || (c.length >= 4 && w.startsWith(c) && w !== c && townPartSuffix(w.slice(c.length))));
 }
 
 export function mailboxNamesLodging(email: string, lead: { readonly name: string; readonly city?: string | null }): boolean {
@@ -1986,11 +2000,23 @@ export function sourceNamesElsewhere(lead: Pick<EvidenceLead, "name" | "email" |
     } catch {
       continue;
     }
-    const toks = foldWord(path).split(/[^a-z]+/).filter(Boolean).map(placeKey);
+    // camelCase pieces read apart („JovicPag” → jovic, pag — QA-2 2026-12-06, Apartmani Jović in Mali Lošinj); a piece
+    // of a split joined word may be three letters (Pag, Rab), a plain path word not
+    const pieces = new Set<string>();
+    const toks: string[] = [];
+    for (const word of path.split(/[^\p{L}]+/u).filter(Boolean)) {
+      const parts = word.split(/(?<=\p{Ll})(?=\p{Lu})/u);
+      for (const part of parts) {
+        const k = placeKey(foldWord(part));
+        if (!k) continue;
+        toks.push(k);
+        if (parts.length > 1) pieces.add(k);
+      }
+    }
     // the lead's town (or a part of it) on the path: the source is the lead's place
     if (toks.some((t) => t === mine || cityParts.includes(t))) return null;
     const skip = (t: string): boolean =>
-      t.length < 4 || nameKeys.has(t) || [...nameKeys].some((k) => k.startsWith(t)) || types.has(t) || isTypeCompound(t, types) || given.has(t) || common.has(t);
+      t.length < (pieces.has(t) ? 3 : 4) || nameKeys.has(t) || [...nameKeys].some((k) => k.startsWith(t)) || types.has(t) || isTypeCompound(t, types) || given.has(t) || common.has(t);
     for (let i = 0; i < toks.length; i++) {
       for (const key of [i + 1 < toks.length ? placeKey(`${toks[i]} ${toks[i + 1]}`) : "", toks[i]!]) {
         if (!key || skip(key)) continue;
@@ -2020,6 +2046,20 @@ async function findEvidence(
     return st?.kind === "maps" ? st : null;
   }
   const stored = storedEvidence(lead, now);
+  // The no-read own_domain form (a domain bearing the name and a lodging word, the lead's website): the site is read
+  // when it loads — an own site in another settlement or an intermediary's page is not the lodging's (prod 12-06:
+  // sastohotel.hu, 3200 Gyöngyös-Sástó, proved „Sástó”, Budapest, again an hour after its own-site evidence fell).
+  if (stored?.kind === "own_domain" && !stored.unread) {
+    const homeRaw = stored.url ? await fetchPage(stored.url) : null;
+    if (homeRaw) {
+      const away = ownSiteElsewhere(pageText(homeRaw), lead);
+      if (away) {
+        opts.onDomainElsewhere?.(stored.url!, away);
+        return null;
+      }
+      if (multiLodgingPage(pageText(homeRaw), lead) || affiliateGuidePage(homeRaw)) return null;
+    }
+  }
   if (stored) return stored;
   const e = normEmail(lead.email);
   if (!e.includes("@")) return null;

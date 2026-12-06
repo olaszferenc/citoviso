@@ -77,11 +77,28 @@ import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
 {
+  // prod 12-06: the no-read own_domain form must read the site — sastohotel.hu (3200 Gyöngyös-Sástó) for „Sástó”, Budapest
+  const m = await import("../src/scraper/contactEvidence.js");
+  const sasto = { name: "Sástó", city: "Budapest", country: "HU", address: "Mészáros u. 18", email: "info@sastohotel.hu", website: "https://sastohotel.hu/" };
+  let back = "";
+  const ev = await m.findContactEvidence(sasto as never, async () => "<title>Sástó Hotel</title> Szálloda a Mátrában. 3200 Gyöngyös-Sástó, Sástói út 2. info@sastohotel.hu Szobák, foglalás", null, new Date(), { onDomainElsewhere: (_u: string, t: string) => { back = t; } });
+  if (ev) fails.push(`a más településben álló saját oldal olvasás nélküli own_domain-nal igazol: ${ev.kind}`);
+  if (!back) fails.push("a más településben álló saját oldal leadjét a futtató nem kapja vissza");
+  if (!m.mailboxNamesLodging("veszpremvolgyikuria@gmail.com", { name: "Veszprémvölgyi Kúria", city: "Veszprém" })) fails.push("a településnévvel kezdődő saját név (Veszprémvölgyi) postafiókja nem köt");
+}
+{
+  // QA-3 12-06: „Parádóhuta Apartman” (Parád) — a name of the town-part only: no mailbox ties it
+  const m = await import("../src/scraper/contactEvidence.js");
+  if (m.mailboxNamesLodging("woodhouseparadohuta@gmail.com", { name: "Parádóhuta Apartman", city: "Parád" })) fails.push("a csak településrész-nevű szállás (Parádóhuta) postafiókja név alapján köt");
+  if (!m.mailboxNamesLodging("csuszka.vendeghaz@gmail.com", { name: "Csuszka vendégház", city: "Tiszafüred" })) fails.push("a saját névszót viselő postafiók nem köt (Csuszka)");
+}
+{
   // QA-2 12-06: the address's source page names another settlement (Studio-apartman-Dubrava-Zagreb for Podstrana)
   const m = await import("../src/scraper/contactEvidence.js");
   const src = (url: string, name: string, city: string, email: string, country = "HR") => m.sourceNamesElsewhere({ name, email, city, country, contacts: [{ kind: "email", value: email, source: "curator", accepted: true, sourceUrl: url }] as never });
   if (src("https://www.facebook.com/p/Studio-apartman-Dubrava-Zagreb-61554427558680/", "Apartmani Dubrava", "Podstrana - Grbavac", "dubrava.apartman@gmail.com") !== "Zagreb") fails.push("a más települést nevező forrás (FB …-Zagreb) nem ellentmondás");
   if (src("https://www.facebook.com/p/Apartmani-Dubrava-Podstrana-615544/", "Apartmani Dubrava", "Podstrana - Grbavac", "dubrava.apartman@gmail.com")) fails.push("a lead települését nevező forrás ellentmondás");
+  if (src("https://www.facebook.com/JovicPag/", "Apartmani Jović", "Mali Lošinj", "zmjovic@gmail.com") !== "Pag") fails.push("az egybeírt (camelCase) településnév a forrásban nem ellentmondás (JovicPag)");
   if (src("https://split-apartments.com/kontakt", "Apartmani Dubrava", "Podstrana", "dubrava.apartman@gmail.com")) fails.push("a forrás DOMAINJÉBEN álló közeli város ellentmondás");
   if (src("http://www.balatoni-villa.hu/balaton-nyaralo-szallas-kapcsolat.html", "Balatoni nyaraló, szállás - Balatonfenyves", "Budapest", "x@y.hu", "HU")) fails.push("a név szavából (balatoni) származó útvonal-szó településnek számít");
   const ev = await m.findContactEvidence({ name: "Apartmani Dubrava", city: "Podstrana - Grbavac", country: "HR", email: "dubrava.apartman@gmail.com", contacts: [{ kind: "email", value: "dubrava.apartman@gmail.com", source: "curator", accepted: true, sourceUrl: "https://www.facebook.com/p/Studio-apartman-Dubrava-Zagreb-61554427558680/" }] } as never, async () => null, null, new Date(), {});
