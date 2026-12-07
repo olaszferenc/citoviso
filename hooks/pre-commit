@@ -2704,7 +2704,7 @@ if [ -f scripts/town-photo-check.mts ]; then
 fi
 # The material measurement keeps the chain's stamps (gallery galleryAt / galleryResult / placesPhotosAt; 12-07). Hermetic.
 if [ -f scripts/material-stamp-check.mts ] && \
-   changed_files | grep -qE '^src/scraper/(enrichMaterial|types)\.ts$|^scripts/material-stamp-check\.mts$'; then
+   changed_files | grep -qE '^src/scraper/(enrichMaterial|types)\.ts$|^scripts/(material-stamp-check|maps-card-photos)\.mts$'; then
   echo "[pre-commit] material-stamp-check (az anyag-mérés megtartja a galéria bélyegét)…"
   npx tsx scripts/material-stamp-check.mts >"$GATE_LOG" || gate_failed
 fi

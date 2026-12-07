@@ -57,9 +57,11 @@ const FILE = fileArg > 0 ? process.argv[fileArg + 1] : undefined;
 const settledArg = process.argv.indexOf("--settled");
 const SETTLED = settledArg > 0 ? process.argv[settledArg + 1] : undefined;
 const viaArg = process.argv.indexOf("--via");
+/** --heal: the gallery's stored answers whose stamp / photo count the lead lost (see HEAL below). */
+const HEAL = process.argv.includes("--heal");
 const VIA = SETTLED ? "maps_gallery" : viaArg > 0 ? process.argv[viaArg + 1] : "maps_card";
-if ((!FILE && !SETTLED) || (FILE && SETTLED) || (VIA !== "maps_card" && VIA !== "maps_gallery")) {
-  console.error("usage: npx tsx scripts/maps-card-photos.mts (--file <tsv|-> [--via maps_card|maps_gallery] | --settled <tsv|->) [--go]"); // i18n-exempt: operator CLI
+if (!HEAL && ((!FILE && !SETTLED) || (FILE && SETTLED) || (VIA !== "maps_card" && VIA !== "maps_gallery"))) {
+  console.error("usage: npx tsx scripts/maps-card-photos.mts (--file <tsv|-> [--via maps_card|maps_gallery] | --settled <tsv|-> | --heal) [--go]"); // i18n-exempt: operator CLI
   process.exit(2);
 }
 
@@ -80,6 +82,47 @@ async function stampGallery(id: string, result: GalleryResult): Promise<void> {
 /** The gallery wrote to this database now (a stale heartbeat opens the page gate and alerts the house). */
 async function heartbeat(): Promise<void> {
   await setSetting(GALLERY_HEARTBEAT_KEY, new Date().toISOString());
+}
+
+// HEAL (coordinator 2026-12-07): a lead keeps the gallery's stored answer (lead_places_cache via maps_gallery) but its
+// material lost the stamp and the photo count — a material rebuild (src/scraper/enrichMaterial.ts buildMaterial, fixed
+// in 50f70d98d) dropped galleryAt / galleryResult / placesPhotosAt; measured on prod 12-07: 50 such leads. The lead's
+// own photos then count as the old Places number, and the plan is made without them. From the stored answer (never a
+// manual write): placesPhotos = at least the stored photo count, placesPhotosAt / galleryAt = when it was stored,
+// galleryResult = kep. A lead whose stored answer is gone too has no stamp and no answer — the gallery queue reads it
+// again (chain galeria_potlas.py PLAN_SQL; a chain row first). Idempotent: a healed lead never matches again.
+if (HEAL) {
+  const lost = sql<boolean>`(jsonb_typeof(l.raw->'material'->'placesPhotosAt') is distinct from 'string'
+    or jsonb_typeof(l.raw->'material'->'galleryAt') is distinct from 'string')`;
+  const n = sql<number>`coalesce(jsonb_array_length(case when jsonb_typeof(pc.result->'match'->'photoUrls') = 'array' then pc.result->'match'->'photoUrls' end), 0)`;
+  const rows = await db
+    .selectFrom("lead as l")
+    .innerJoin("lead_places_cache as pc", "pc.lead_id", "l.id")
+    .select(["l.id", n.as("n"), "pc.fetched_at as at", sql<number>`coalesce((l.raw->'material'->>'placesPhotos')::int, 0)`.as("was")])
+    .where(sql<boolean>`pc.result->>'via' = 'maps_gallery'`)
+    .where(lost)
+    .execute();
+  let photos = 0;
+  for (const r of rows) {
+    photos += Math.max(0, r.n - r.was);
+    if (!GO || r.n <= 0) continue;
+    const at = new Date(r.at).toISOString();
+    await db
+      .updateTable("lead")
+      .set({
+        raw: sql`jsonb_set(raw, '{material}', coalesce(case when jsonb_typeof(raw->'material') = 'object' then raw->'material' end, '{}'::jsonb)
+          || jsonb_build_object('placesPhotos', greatest(coalesce((raw->'material'->>'placesPhotos')::int, 0), ${r.n}::int),
+               'placesPhotosAt', coalesce(raw->'material'->>'placesPhotosAt', ${at}::text),
+               'galleryAt', coalesce(raw->'material'->>'galleryAt', ${at}::text),
+               'galleryResult', coalesce(raw->'material'->>'galleryResult', 'kep')))` as never,
+      })
+      .where("id", "=", r.id)
+      .execute();
+  }
+  const empty = rows.filter((r) => r.n <= 0).length;
+  console.log(`${GO ? "KÉSZ" : "DRY-RUN"} — gyógyítva: ${rows.length - empty}, visszakapott saját kép: ${photos}, üres tárolt válasz: ${empty}`); // i18n-exempt: operator log
+  await db.destroy();
+  process.exit(0);
 }
 
 if (SETTLED) {

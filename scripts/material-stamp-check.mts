@@ -34,6 +34,12 @@ ok(!("galleryAt" in bare) && !("placesPhotosAt" in bare), "③ bélyeg nélküli
 const settled = buildMaterial({ photoCount: 0, material: { galleryAt: "2026-12-03T19:30:00Z", galleryResult: "csak_partner" } } as unknown as QualifiedLead, false) as unknown as Record<string, unknown>;
 ok(settled.galleryResult === "csak_partner" && settled.placesPhotos === 0, "④ a kép nélküli lezárás bélyege elveszett vagy képszám keletkezett");
 
+// ⑤ a már elveszett bélyeg a tárolt galéria-válaszból áll vissza (maps-card-photos.mts --heal), kézi írás nélkül
+const mcp = (await import("node:fs")).readFileSync(new URL("./maps-card-photos.mts", import.meta.url), "utf8");
+ok(/const HEAL = process\.argv\.includes\("--heal"\)/.test(mcp), "⑤ a --heal mód hiányzik");
+ok(/pc\.result->>'via' = 'maps_gallery'/.test(mcp) && /greatest\(coalesce\(\(raw->'material'->>'placesPhotos'\)::int, 0\), \$\{r\.n\}::int\)/.test(mcp), "⑤ a gyógyítás nem a tárolt galéria-válaszból számol, vagy csökkentheti a képszámot");
+ok(/'galleryAt', coalesce\(raw->'material'->>'galleryAt'/.test(mcp), "⑤ a gyógyítás felülírná a meglévő bélyeget");
+
 if (fails.length) {
   console.log(`⛔ material-stamp-check: ${fails.length} hiba:\n  ${fails.join("\n  ")}`);
   process.exit(1);
