@@ -12,6 +12,7 @@
 - Magától értetődő termékdöntést (garancia-link a fizetésnél, kikapcsolt űrlap) a koordinátor dönt el, nem kérdez.
 
 ## Nyitott
+- Helyezés-mérés javítva és élesítve (38408f14 → prod/20261206-1427, timer 4 óránként). 12-06 16:36 első mérés: „Duna Vibe House Dömsöd” → 2. hely (egybeírva 1.); a levél „első hely” szövege fix marad (tulaj).
 - SUB „Garancia: link a fizetésnél + kikapcsolt űrlap” fut (brief: ~/rc-briefs/garancia-checkout-link-urlap-20261206.md); élesítés utána külön tulaj-engedéllyel.
 
 ## Fájlok (ez a session)
