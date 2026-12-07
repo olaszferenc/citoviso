@@ -61,6 +61,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DRAIN_BUDGET_MS = 8 * 60_000;
 /** The refresh step's share of a firing, and the unit's whole budget (TimeoutStartSec=600, with air). */
 const REFRESH_BUDGET_MS = 75_000;
+/** REFRESH FIRST WHEN BEHIND (coordinator 12-07: after the 08:57 deploy the owner's page fell 109 → 40 while the refresh did
+ *  12 plans a firing with 156 waiting — the six look-again sweeps took ~4 of the firing's 9 minutes before it). With more than
+ *  REFRESH_BEHIND plans marked for the re-render, the re-render runs FIRST with the larger share, and every look-again sweep
+ *  gets SWEEP_BEHIND_MS (they mark more plans for a queue that is already behind; their cursors carry on next firing). */
+const REFRESH_BEHIND = 20;
+const REFRESH_BEHIND_BUDGET_MS = 180_000;
+const SWEEP_BEHIND_MS = 15_000;
 /** The dead-photo look per firing (mockRefresh.markDeadPhotoPlans): one request per photo, three at a time. */
 const ALIVE_BUDGET_MS = 60_000;
 /** The opening-bar look per firing (mockRefresh.markWeakHeroPlans): the local classifier, cached per photo URL. */
@@ -186,22 +193,38 @@ async function main(): Promise<void> {
         const p = await replanUnfitQueue();
         if (p.replanned || p.setAside || p.measured || p.released) console.log(`újratervezés: ${JSON.stringify(p)}`);
       }
+      // REFRESH FIRST WHEN BEHIND (12-07): the plans already marked for the re-render go before the sweeps mark more.
+      const refreshOnce = async (want: number): Promise<number> => {
+        const budget = Math.min(want, UNIT_BUDGET_MS - (Date.now() - tickStarted));
+        if (budget <= 0) return -1;
+        // THE REFRESH BRAKE (coordinator 11-29): the gate's own queue over the bar → only the page's offers are refreshed.
+        const gateQueue = await gateBacklogOver(REFRESH_MAX_GATE_BACKLOG);
+        const pageOnly = gateQueue > REFRESH_MAX_GATE_BACKLOG;
+        const r = await refreshStaleQueue(budget, undefined, { pageOnly });
+        if (pageOnly) console.log(`mock-frissítés: szünetel — a kapu sora > ${REFRESH_MAX_GATE_BACKLOG}, csak a lap és a félkész ajánlatok sorai: ${JSON.stringify(r)}`);
+        else if (r.refreshed || r.failed) console.log(`mock-frissítés: ${JSON.stringify(r)}`);
+        return r.left;
+      };
+      const firstLeft = await refreshOnce(REFRESH_BUDGET_MS);
+      const behind = firstLeft > REFRESH_BEHIND;
+      const sweepMs = (ms: number) => Math.min(behind ? SWEEP_BEHIND_MS : ms, UNIT_BUDGET_MS - (Date.now() - tickStarted));
+      if (behind) console.log(`mock-frissítés lemaradásban (${firstLeft} vár): a söprések ${SWEEP_BEHIND_MS / 1000} s-ot kapnak, a frissítés többet`);
       // A waiting plan whose photo the portal took down (404 / an HTML page) is no longer current: the refresh below
       // re-renders it without the dead photo (11-29, Bodzavirág — photoAlive.ts). Up to a minute per firing.
       {
-        const a = await markDeadPhotoPlans(Math.min(ALIVE_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted)));
+        const a = await markDeadPhotoPlans(sweepMs(ALIVE_BUDGET_MS));
         if (a.dead) console.log(`halott képes tervek: ${JSON.stringify(a)}`);
       }
       // The opening bar (owner 11-30, Galagonya): a waiting plan that opens on a room / a dark photo is marked once, the
       // refresh below re-renders it with the ladder (passing own photo → town picture → base hero). Up to a minute.
       {
-        const w = await markWeakHeroPlans(Math.min(HERO_BAR_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted)));
+        const w = await markWeakHeroPlans(sweepMs(HERO_BAR_BUDGET_MS));
         if (w.weak || w.looked) console.log(`nyitókép-mérce: ${JSON.stringify(w)}`);
       }
       // Bare rock / a mountain face over a town strip (brief hero-kopar-szikla-vis, 12-01: Vis, Makarska): a waiting plan that
       // opens on such a town picture or library landscape is marked once, the refresh below takes the next one. Up to a minute.
       {
-        const b = await markBarrenHeroPlans(Math.min(HERO_BAR_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted)));
+        const b = await markBarrenHeroPlans(sweepMs(HERO_BAR_BUDGET_MS));
         if (b.barren || b.looked) console.log(`kopár-szikla hős: ${JSON.stringify(b)}`);
       }
       // THE LIBRARY PICTURE'S CEILING + THE OWNER'S REFUSED LIBRARY PICTURES (owner 12-06, baseHeroCap.markLibraryHeroPlans): a
@@ -222,7 +245,7 @@ async function main(): Promise<void> {
       // No campaign banner / billboard on a page (quality coordinator 12-06, Illaberek / Eger — mockRefresh.markSignagePictures):
       // the stored town pictures looked at once, a marked one leaves its set and the plans that show it. Up to a minute.
       {
-        const g = await markSignagePictures(Math.min(HERO_BAR_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted)));
+        const g = await markSignagePictures(sweepMs(HERO_BAR_BUDGET_MS));
         if (g.looked || g.plans || g.sent) console.log(`molinós településkép: ${JSON.stringify(g)}`);
       }
       // The same „own” photo in another lead's source (QA-3, quality coordinator 12-06 — mockRefresh.markCrossLeadPlans): about
@@ -237,7 +260,7 @@ async function main(): Promise<void> {
       // marked once for the re-render (the owner's Mehet carried). Up to a minute.
       {
         const { markOwnHeroRestorePlans } = await import("../src/generator/mockRefresh.js");
-        const o = await markOwnHeroRestorePlans(Math.min(HERO_BAR_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted))).catch((e) => (console.error(`[saját nyitókép vissza] ${(e as Error).message}`), null));
+        const o = await markOwnHeroRestorePlans(sweepMs(HERO_BAR_BUDGET_MS)).catch((e) => (console.error(`[saját nyitókép vissza] ${(e as Error).message}`), null));
         if (o && (o.looked || o.restored)) console.log(`saját nyitókép vissza: ${JSON.stringify(o)}`);
       }
       // Another business's sign never opens a page (quality coordinator 12-07 — mockRefresh.markForeignSignPlans): the waiting
@@ -245,7 +268,7 @@ async function main(): Promise<void> {
       // lodging's name puts the plan in the re-render (the owner's Mehet carried). Up to a minute.
       {
         const { markForeignSignPlans } = await import("../src/generator/mockRefresh.js");
-        const f = await markForeignSignPlans(Math.min(HERO_BAR_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted))).catch((e) => (console.error(`[idegen felirat] ${(e as Error).message}`), null));
+        const f = await markForeignSignPlans(sweepMs(HERO_BAR_BUDGET_MS)).catch((e) => (console.error(`[idegen felirat] ${(e as Error).message}`), null));
         if (f && (f.looked || f.marked)) console.log(`idegen üzlet felirata a nyitóképen: ${JSON.stringify(f)}`);
       }
       // 0171 (brief 2026-12-01): a lead that told us its unit count / sent its own photos in its reply gets its plan
@@ -256,15 +279,8 @@ async function main(): Promise<void> {
         const o = await renderDueOwnerPlans(Math.min(120_000, UNIT_BUDGET_MS - (Date.now() - tickStarted)));
         if (noted || o.rendered || o.failed) console.log(`lead saját adataival újrarenderelt terv: ${JSON.stringify({ noted, ...o })}`);
       }
-      const budget = Math.min(REFRESH_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted));
-      if (budget > 0) {
-        // THE REFRESH BRAKE (coordinator 11-29): the gate's own queue over the bar → only the page's offers are refreshed.
-        const gateQueue = await gateBacklogOver(REFRESH_MAX_GATE_BACKLOG);
-        const pageOnly = gateQueue > REFRESH_MAX_GATE_BACKLOG;
-        const r = await refreshStaleQueue(budget, undefined, { pageOnly });
-        if (pageOnly) console.log(`mock-frissítés: szünetel — a kapu sora > ${REFRESH_MAX_GATE_BACKLOG}, csak a lap és a félkész ajánlatok sorai: ${JSON.stringify(r)}`);
-        else if (r.refreshed || r.failed) console.log(`mock-frissítés: ${JSON.stringify(r)}`);
-      }
+      // the second pass: what the sweeps just marked, and — when behind — the larger share of the firing
+      if (firstLeft !== 0) await refreshOnce(behind ? REFRESH_BEHIND_BUDGET_MS - REFRESH_BUDGET_MS : REFRESH_BUDGET_MS);
       // …and re-judges the waiting plans whose render-gate verdict is from an older rule version (11-26).
       const left = UNIT_BUDGET_MS - (Date.now() - tickStarted);
       const gateBudget = Math.min(left, Math.max(REGATE_BUDGET_MS, left - REGATE_TAIL_MS));
