@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-kivalo-sajat-kep-a-tarkep-elott.md) — A ma minden nyitókép-szabályon átmenő saját kép a település- / tárkép előtt, a tárolt terveken is (2026-12-07)
+- [ADR-0585](decisions/0585-a-ma-minden-nyitokep-szabalyon-atmeno-sajat-kep.md) — A ma minden nyitókép-szabályon átmenő saját kép a település- / tárkép előtt, a tárolt terveken is (2026-12-07)
 - [ADR-0584](decisions/0584-csak-egyben-kiado-csak-egyetlen-kiado-egysegen.md) — „Csak egyben kiadó” csak egyetlen kiadó egységen; nem-egység kártyán nincs Foglalás (2026-12-06)
 - [ADR-0583](decisions/0583-masik-lead-forrasaban-is-szereplo-sajat-kep-nem.md) — Másik lead forrásában is szereplő „saját” kép nem hős és nem szakaszkép (2026-12-06)
 - [ADR-0582](decisions/0582-tarkep-viz-szabalya-tengeri-kep-csak-a-part.md) — Tárkép víz-szabálya: tengeri kép csak a part közelében, tavi kép csak a saját tava partján, szigeti kép csak a saját szigetén

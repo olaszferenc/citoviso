@@ -1,4 +1,4 @@
-## ADR-XXXX — A ma minden nyitókép-szabályon átmenő saját kép a település- / tárkép előtt, a tárolt terveken is (2026-12-07)
+## ADR-0585 — A ma minden nyitókép-szabályon átmenő saját kép a település- / tárkép előtt, a tárolt terveken is (2026-12-07)
 
 **Kérés:** minőség-koordinátor, 2026-12-07 (QA-ítélet bf48b136, Hotel Modo, Pula: tengeri naplemente nyit, a galériában saját étterem- és teraszképek).
 
