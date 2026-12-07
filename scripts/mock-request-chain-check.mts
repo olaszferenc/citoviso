@@ -64,6 +64,8 @@ if (sample) {
   const gotRow = got ? await db.selectFrom("lead").select("name").where("id", "=", got).executeTakeFirst() : null;
   say(!!gotRow && normalizeName(gotRow.name) === normalizeName(sample.name), "④ azonos név (kis/nagybetűtől függetlenül) + azonos település → a meglévő lead", { sample, got });
   say((await matchExistingLead({ name: sample.name, town: "Nemlétező Falu 12345" })) === null, "④ más település, pont nélkül → nem ugyanaz a lead");
+  const prefilter = intake.slice(intake.indexOf("export async function matchExistingLead"), intake.indexOf("export async function attachRequestContact"));
+  say(/words\.map\(/.test(prefilter) && !/\[0\] \?\? ""/.test(prefilter), "④ az előszűrés a név MINDEN szavára megy (egy gyakori szó — „vendégház” — ezrével hoz régebbi leadet, a meglévő kiesne)");
 } else {
   console.log("  ⚠️  KIMARAD ④: nincs lead a dev DB-ben");
 }

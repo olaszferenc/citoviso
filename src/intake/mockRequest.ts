@@ -141,14 +141,16 @@ export async function matchExistingLead(input: {
 }): Promise<string | null> {
   const key = normalizeName(input.name);
   if (!key) return null;
-  // Prefilter on the name's longest word (accent-insensitive enough: the word is matched case-blind, the exact
-  // comparison happens on the normalized key below).
-  const word = key.split(" ").sort((a, b) => b.length - a.length)[0] ?? "";
-  if (word.length < 3) return null;
+  // Prefilter on EVERY word of the name (accent-insensitive enough: matched case-blind, the exact comparison happens
+  // on the normalized key below). One word alone is not enough: „vendégház” matches thousands of older leads and
+  // the cap cut off the lead we held (prod 12-07: Leander Vendégház, Keszthely — 2511 older „vendégház” leads).
+  const words = key.split(" ").filter((w) => w.length >= 3);
+  if (!words.length) return null;
+  const folded = sql`translate(lower(name), 'áéíóöőúüűčćšžđ', 'aeiooouuuccszd')`;
   const rows = await db
     .selectFrom("lead")
     .select(["id", "name", "lat", "lng", sql<string | null>`raw->>'city'`.as("city"), "created_at"])
-    .where(sql<boolean>`translate(lower(name), 'áéíóöőúüűčćšžđ', 'aeiooouuuccszd') like ${"%" + word + "%"}`)
+    .where(sql<boolean>`${sql.join(words.map((w) => sql`${folded} like ${"%" + w + "%"}`), sql` and `)}`)
     .orderBy("created_at", "asc")
     .limit(200)
     .execute();
