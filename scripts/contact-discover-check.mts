@@ -338,6 +338,7 @@ const base = (o: Partial<EvidenceLead>): EvidenceLead => ({ name: "Papoula Vend�
     }
   }
   ok((config.contactSearchEvidenceCaps.google ?? 0) <= (config.contactSearchCaps.google ?? 0), "9b a bizonyíték-keret a napi plafonon belül van");
+  ok((config.contactSearchEvidenceCaps.yandex ?? 0) > 0 && (config.contactSearchEvidenceCaps.yandex ?? 0) < (config.contactSearchCaps.yandex ?? 0), "9b a Yandex is ad bizonyíték-keresést a jóváhagyásra váró soroknak, és marad belőle az utánpótlásnak");
   const unit = readFileSync(new URL("../deploy/systemd/citoviso-contact-search.service", import.meta.url), "utf8");
   ok(/ExecStart=.*scripts\/contact-search-run\.mts/.test(unit), "9 az egység futtatja a keresőt");
 }
