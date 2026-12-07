@@ -1,4 +1,4 @@
-## ADR-XXXX — A címben a kötőjeles szó egyben marad; a tört szavas tartott sor egyszer újrarenderelődik
+## ADR-0591 — A címben a kötőjeles szó egyben marad; a tört szavas tartott sor egyszer újrarenderelődik
 
 **Dátum:** 2026-12-07 · **Döntő:** koordinátor (Terv-kép, cite6addd91). Élesen 110 tartott sor viseli a „két sorba tört szó a címben” okot, mind parallax.
 

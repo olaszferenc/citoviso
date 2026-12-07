@@ -149,7 +149,7 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
     check("a címsort visszhangozó tagline lekerül, a nem ismétlő marad, a H1-hez nem nyúl", !/Arany János úton/.test(out) && /Csend a domb tetején/.test(out) && /<h1 [^>]*>Így talál meg minket<\/h1>/.test(out));
   }
   {
-    // ADR-XXXX (12-07): a compound's hyphen in a heading is no line break (word joiner); text only, body copy untouched
+    // ADR-0591 (12-07): a compound's hyphen in a heading is no line break (word joiner); text only, body copy untouched
     const out = withJoinedCompounds(`<h2 class="a-b">Az Istállós-kői-barlang <em>Híd-házban.</em></h2><p class="t-quote">Mohos-tavat</p><p>süthet-főzhet</p><h3>2-3 fő</h3>`);
     check("címsorban a kötőjeles szó egyben marad (U+2060), attribútum, törzsszöveg és szám-kötőjel érintetlen", out.includes("Istállós-\u2060kői-\u2060barlang") && out.includes("Híd-\u2060házban") && out.includes("Mohos-\u2060tavat") && out.includes('class="a-b"') && out.includes("<p>süthet-főzhet</p>") && out.includes("2-3 fő"));
     check("a generátor a közös befejező lépésben futtatja", /const noted = withJoinedCompounds\(withTaglineNotEchoingHeadings\(/.test(read("../src/engine/render.ts")));
