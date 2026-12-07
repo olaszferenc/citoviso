@@ -196,7 +196,7 @@ if (!(await photoKindAvailable())) {
 // ④ the picture rules, one download at a time (polite). Every verdict is kept in <dir>/verdicts.json as it is made, so a
 // broken run (a dropped connection, a timeout) goes on where it stopped — a picture is never judged twice.
 const verdictFile = path.join(outDir, "verdicts.json");
-const verdicts: Record<string, { why: string | null; townscape?: number | null; settlement?: string | null }> = (() => {
+const verdicts: Record<string, { why: string | null; rules?: number; townscape?: number | null; settlement?: string | null }> = (() => {
   try {
     return JSON.parse(readFileSync(verdictFile, "utf8"));
   } catch {
@@ -223,8 +223,12 @@ async function download(url: string): Promise<Buffer | null> {
   }
   return null;
 }
+// THE VERDICT CACHE'S RULES (12-07: 39 of the 47 picks of 12-06 were cached passes from before the excellence probe — the build
+// refused them): a cached PASS counts only under the current rules; a refusal stays (a later rule never lets a refused picture in)
+const HARVEST_RULES = 2; // 2: the excellence probe + the water rule (12-06)
 for (const c of open) {
-  const known = verdicts[c.title];
+  const cached = verdicts[c.title];
+  const known = cached && (cached.why || cached.rules === HARVEST_RULES) ? cached : undefined;
   if (known?.why) {
     c.why = known.why;
     continue;
@@ -267,7 +271,7 @@ for (const c of open) {
     kept.push({ c, buf });
     process.stdout.write(`✓ ${c.title}\n`);
   }
-  verdicts[c.title] = { why: c.why ?? null, ...(c.why ? {} : { townscape: c.townscape ?? null, settlement: c.settlement ?? null }) };
+  verdicts[c.title] = { why: c.why ?? null, rules: HARVEST_RULES, ...(c.why ? {} : { townscape: c.townscape ?? null, settlement: c.settlement ?? null }) };
   writeFileSync(verdictFile, JSON.stringify(verdicts));
 }
 
