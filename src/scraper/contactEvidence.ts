@@ -357,6 +357,51 @@ export function institutionMailbox(email: string | null | undefined, lead: { rea
   return null;
 }
 
+/**
+ * WEBMAKER_RULE: the web designer's address on the lodging's own site is never the lodging's (coordinator 12-07,
+ * QA-1: webarba@gmail.com on villaolga-croatia.com — „realisation <a href="mailto:webarba@gmail.com">” in the footer,
+ * <meta name="author" content="WebArba.hr">). The address is the maker's when
+ *   (a) a maker word stands right before one of its sightings (lexicon contactWebmakerWords: „realisation”,
+ *       „izrada”, „készítette”, „Webdesign”), or
+ *   (b) its mailbox or its domain matches the page's meta author / generator, when that is a maker's brand (a domain,
+ *       a web / studio word) and not a person's name — the owner often signs the own site himself.
+ * An address that carries the lodging's own name is never the maker's.
+ */
+export function webmakerAddress(html: string, email: string, lead: { readonly name: string; readonly city?: string | null }): boolean {
+  const e = normEmail(email);
+  const at = e.lastIndexOf("@");
+  if (at <= 0 || !html) return false;
+  if (mailboxNamesLodging(e, lead)) return false;
+  const alnum = (s: string): string => foldWord(s).replace(/[^a-z0-9]+/g, "");
+  const local = alnum(e.slice(0, at));
+  const domain = e.slice(at + 1);
+  const domainLabel = FREEMAIL.test(`@${domain}`) ? "" : alnum((siteOf(domain) || domain).split(".")[0] ?? "");
+  const name = alnum(lead.name);
+  // (b) the page's author / generator names the mailbox or its domain
+  for (const m of html.matchAll(/<meta\b[^>]*>/gi)) {
+    const tag = m[0];
+    if (!/\bname\s*=\s*["']?(?:author|web_author|designer|generator)\b/i.test(tag)) continue;
+    const content = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
+    const value = content?.[1] ?? content?.[2] ?? "";
+    if (!value || namesTheLodging(value, lead.name, lead.city)) continue;
+    // the owner often signs the own site himself („Kovács Márta”): only a maker's brand counts — a domain, a web /
+    // studio word, or the generator field
+    const brand = /generator/i.test(tag) || /[a-z0-9-]\.[a-z]{2,}\b/i.test(value) || /web|studio|design|dizajn|media|digital|soft|solution|agenc|informati|\bkft\b|d\.o\.o|\bcms\b/i.test(value);
+    if (!brand) continue;
+    const tokens = foldWord(value).split(/[^a-z0-9]+/).filter((t) => t.length >= 5 && !name.includes(t));
+    if (tokens.some((t) => local.includes(t) || (!!domainLabel && domainLabel.includes(t)))) return true;
+  }
+  // (a) a maker word right before a sighting (the mailto href or the address in the text)
+  const words = lexListAll("contactWebmakerWords").map((w) => foldWord(w));
+  const strip = (s: string): string => foldWord(s.replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/\s+/g, " "));
+  const low = html.toLowerCase();
+  for (let i = low.indexOf(e); i >= 0; i = low.indexOf(e, i + e.length)) {
+    const before = strip(html.slice(Math.max(0, i - 400), i)).replace(/<[^>]*$/, "").slice(-48);
+    if (words.some((w) => new RegExp(`(?:^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:[^a-z0-9]|$)`).test(before))) return true;
+  }
+  return false;
+}
+
 /** A portal's or listing service's own mailbox (support@booked.net, …@booking.com): never the lodging's address. */
 export function portalMailbox(email: string | null | undefined): boolean {
   const e = normEmail(email);
@@ -649,8 +694,8 @@ export interface PostalAddress {
  * phone is tied by its name only together with one of them — every portal / named_web evidence is read again.
  */
 export const ADDRESS_RULE = 6;
-/** OWN_SITE_TIE_RULE (ownSiteIsLodgings): own_site / own_domain evidence stamped below it is judged again. */
-export const OWN_SITE_TIE_RULE = 7;
+/** OWN_SITE_TIE_RULE (ownSiteIsLodgings; 8: webmakerAddress): own_site / own_domain evidence stamped below it is judged again. */
+export const OWN_SITE_TIE_RULE = 8;
 
 let streetReCache: { hu: RegExp; other: RegExp } | null = null;
 function streetRes(): { hu: RegExp; other: RegExp } {
@@ -2374,7 +2419,7 @@ async function findEvidence(
     if (home && base && (townNamed || (!onNamedSite && lodgingNamed && hasLodgingWord(homeText)))) {
       // (an own page listing other businesses' addresses — a restaurant / programme guide — shows no contact of its own)
       const listed = (html: string, url: string): boolean => foreignAddressList(html, url) && !onPageSite(e, url);
-      if (homeTie && emailsOnPage(home).includes(e) && !listed(home, base.href)) return { email: e, kind: "own_site", url: base.href, at };
+      if (homeTie && emailsOnPage(home).includes(e) && !listed(home, base.href) && !webmakerAddress(home, e, lead)) return { email: e, kind: "own_site", url: base.href, at };
       const siteKey = siteOf(base.hostname.replace(/^www\./, ""));
       const onOwnDomain = (html: string): string[] => emailsOnPage(html).filter((x) => siteOf(x.slice(x.lastIndexOf("@") + 1)) === siteKey && !placeholderMailbox(x));
       ownSiteMail ??= onOwnDomain(home)[0] ? { url: base.href, email: onOwnDomain(home)[0]! } : null;
@@ -2392,7 +2437,7 @@ async function findEvidence(
         }
         const tie = homeTie || (!!page && ownSiteIsLodgings(`${homeText} ${pageText(page)}`, lead));
         anyTie ||= tie;
-        if (page && tie && !(pub && onPublicSite(link)) && emailsOnPage(page).includes(e) && !listed(page, link)) return { email: e, kind: "own_site", url: link, at };
+        if (page && tie && !(pub && onPublicSite(link)) && emailsOnPage(page).includes(e) && !listed(page, link) && !webmakerAddress(page, e, lead) && !webmakerAddress(home, e, lead)) return { email: e, kind: "own_site", url: link, at };
         if (page && !ownSiteMail && onOwnDomain(page)[0]) ownSiteMail = { url: link, email: onOwnDomain(page)[0]! };
       }
       // the address on the site's own domain, the contact page showing THIS lodging (its address on „Elérhetőségek”)

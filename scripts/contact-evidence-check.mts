@@ -81,6 +81,15 @@ const fails: string[] = [];
   const m = await import("../src/scraper/contactEvidence.js");
   if (m.institutionMailbox("vaszarygaleria@furedkult.hu", { name: "Vaszary Secret Nest" }) === null) fails.push("a galéria / kulturális intézmény postafiókja nem ismerszik fel");
   if (m.institutionMailbox("info@galeriapanzio.hu", { name: "Galéria Panzió" }) !== null) fails.push("a nevében galériát viselő szállás címe intézménynek számít");
+  // WEBMAKER_RULE: the web designer's address on the own site (Villa Olga, webarba@gmail.com, coordinator 12-07).
+  const olga = { name: "Apartments Villa Olga", city: "Janjići" };
+  const olgaHtml = `<head><meta name="author" content="WebArba.hr" /></head><body><h1>Villa Olga</h1> apartments Janjići
+    <div>villa olga @ 2009 ::: realisation <a href="mailto:webarba@gmail.com">weBARba</a> ::: valid XHTML</div></body>`;
+  if (!m.webmakerAddress(olgaHtml, "webarba@gmail.com", olga)) fails.push("a honlapkészítő címe (realisation + meta author) a saját oldalon nem ismerszik fel");
+  if (!m.webmakerAddress(`<p>Kontakt: villa@olga.hr</p><footer>Izrada: <a href="mailto:studio.pixel@gmail.com">Pixel</a></footer>`, "studio.pixel@gmail.com", olga)) fails.push("a láblécbeli „Izrada:” készítő-cím nem ismerszik fel");
+  if (!m.webmakerAddress(`<meta name="generator" content="Pixelmedia CMS"><p>info: pixelmedia.web@gmail.com</p>`, "pixelmedia.web@gmail.com", olga)) fails.push("a meta generatorhoz illő cím nem ismerszik fel");
+  if (m.webmakerAddress(`<meta name="author" content="Villa Olga"><p>Kontakt: <a href="mailto:villaolga@gmail.com">villaolga@gmail.com</a></p><footer>Design by Pixel</footer>`, "villaolga@gmail.com", olga)) fails.push("a szállás nevét viselő cím készítőnek számít");
+  if (m.webmakerAddress(`<meta name="author" content="Kovács Márta"><p>Elérhetőség: kovacs.marta@gmail.com</p><footer>Készítette: Pixel Studio</footer>`, "kovacs.marta@gmail.com", { name: "Márta Vendégház", city: "Tihany" })) fails.push("a saját oldalát aláíró tulaj címe készítőnek számít");
   const v = { name: "Vaszary Secret Nest", city: "Balatonfüred", country: "HU", address: "Vaszary Gábor u. 18", email: "vaszarygaleria@example.hu", website: "https://vaszarygaleria.hu/",
     contacts: [{ kind: "email", value: "vaszarygaleria@example.hu", source: "curator", sourceUrl: "https://vaszarygaleria.hu/", accepted: true }] };
   if (m.storedEvidence(v as never, new Date())) fails.push("a saját oldali naplósor oldal-olvasás nélkül igazol");
@@ -434,6 +443,10 @@ if (await findContactEvidence(room, pages({ [rd]: "<h1>Room Dioklecijan</h1> Spl
 }
 if ((await findContactEvidence(room, pages({ [rd]: "<h1>Room Dioklecijan</h1> Split, Reića ul. 8 — contact: mjenjacnica.dioklecijan@gmail.com" }), null, now))?.kind !== "own_site") {
   fails.push("a saját honlapon kiírt más tevékenységű cím nem igazolt");
+}
+// WEBMAKER_RULE: the designer's address in the own site's footer is no own-site evidence (Villa Olga, 12-07).
+if (await findContactEvidence({ ...room, email: "webarba@gmail.com" }, pages({ [rd]: `<meta name="author" content="WebArba.hr"><h1>Room Dioklecijan</h1> Split, Reića ul. 8 — apartment, rooms <div>realisation <a href="mailto:webarba@gmail.com">weBARba</a></div>` }), null, now)) {
+  fails.push("a honlapkészítő láblécbeli címe saját oldali bizonyíték lett");
 }
 if (await findContactEvidence({ ...manci, email: "kovacs.bela@t-online.hu" }, pages({ [mc]: "<h1>Manci Apartman</h1> Siófok" }), null, now)) {
   fails.push("névtelen magáncím a honlap mellett igazolt");
