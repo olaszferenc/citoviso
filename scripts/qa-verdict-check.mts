@@ -50,6 +50,7 @@ check("[TESZT] lead a tulaj lapján nem vár ítéletre", /!isTestLeadName\(r\.n
 check("a foglalás újrakérésre nem hosszabbodik", /claims\.get\(i\.leadId\)\?\.by !== by\) claims\.set/.test(qSrc));
 check("multipart POST: 415 urlencoded", /error: "urlencoded"/.test(routeSrc));
 check("üres válasz: lánc-várakozó + újrakérdezés", /chainHeld,/.test(qSrc) && /hint: pick\.length/.test(qSrc) && /"JÓVÁHAGYÁSRA VÁR%"/.test(qSrc));
+check("a sor csak a POST által elfogadott leadet adja ki (held + lánc-várakozó jegyzet + ugyanaz a fő terv), az elakadt pillanatkép-lekérdezés 3 perc után feladva", /const all = listed\.filter\(\(i\) => waitingNow\.has\(i\.leadId\)\)/.test(qSrc) && /\.where\("status", "=", "held"\)\s*\.where\("note", "in", \[\.\.\.CHAIN_WAIT_NOTES\]\)/.test(qSrc) && /SNAP_RUN_MAX_MS = 180_000/.test(qSrc));
 
 // ── DB (dev) ──
 const { qaQueueFor, qaJudged } = await import("../src/console/qaQueue.js");

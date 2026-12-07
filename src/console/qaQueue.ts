@@ -6,6 +6,7 @@
 
 import { sql } from "kysely";
 import { db } from "../db/client.js";
+import { CHAIN_WAIT_NOTES } from "../outreach/mockQaReview.js";
 import { sameJudgedFile } from "../outreach/qaVerdict.js";
 import { isTestLeadName } from "../outreach/ownerTestPhone.js";
 import { listPendingApprovals, type PendingApproval } from "./approvalQueue.js";
@@ -14,26 +15,54 @@ import { listPendingApprovals, type PendingApproval } from "./approvalQueue.js";
 export const QA_CLAIM_MS = 30 * 60_000;
 /** The chain-passed list is 4–6 s on citoviso-2 (approvalQueue.ts): a snapshot younger than this is used as is. */
 const SNAP_FRESH_MS = 60_000;
+/** A snapshot query still running after this is given up, so the next ask starts a new one (a hung query must not
+ *  freeze the queue on an old list — qa1 12-07: a lead the owner had approved kept coming back, the POST said 409). */
+const SNAP_RUN_MAX_MS = 180_000;
 
 let snap: { readonly at: number; readonly items: readonly PendingApproval[] } | null = null;
 let run: Promise<readonly PendingApproval[]> | null = null;
+let runAt = 0;
 const claims = new Map<string, { readonly by: string; readonly until: number }>();
 /** Leads judged since the snapshot was taken (dropped at once, before the next snapshot sees the verdict). */
 const judged = new Map<string, number>();
 
 function refresh(): Promise<readonly PendingApproval[]> {
-  if (run) return run;
+  if (run && Date.now() - runAt < SNAP_RUN_MAX_MS) return run;
   const started = Date.now();
-  run = listPendingApprovals({ qa: "ignore" })
+  runAt = started;
+  const mine: Promise<readonly PendingApproval[]> = listPendingApprovals({ qa: "ignore" })
     .then((items) => {
       for (const [id, t] of judged) if (t < started - 120_000) judged.delete(id);
-      snap = { at: started, items };
+      if (!snap || snap.at < started) snap = { at: started, items };
       return items;
     })
+    .catch((e: unknown) => {
+      console.error(`[qa-queue] chain-passed snapshot failed: ${e instanceof Error ? e.message : String(e)}`);
+      throw e;
+    })
     .finally(() => {
-      run = null;
+      if (run === mine) run = null;
     });
-  return run;
+  run = mine;
+  return mine;
+}
+
+/**
+ * The leads among `items` the verdict POST would still accept (recordQaVerdict: the dispatch row held with a chain-wait
+ * note, on the same main plan) — the snapshot may be up to a minute old, and the owner may have decided meanwhile; a lead
+ * handed out must never answer 409 not_waiting (qa1 12-07, Apartmani Esperansa: approved, queued, still offered).
+ */
+async function stillWaiting(items: readonly PendingApproval[]): Promise<Set<string>> {
+  if (!items.length) return new Set();
+  const r = await db
+    .selectFrom("outreach_dispatch")
+    .select(["lead_id", "artifact_id"])
+    .where("lead_id", "in", items.map((i) => i.leadId))
+    .where("status", "=", "held")
+    .where("note", "in", [...CHAIN_WAIT_NOTES])
+    .execute();
+  const main = new Map(items.map((i) => [i.leadId, i.mainId]));
+  return new Set(r.filter((x) => x.artifact_id != null && main.get(x.lead_id) === x.artifact_id).map((x) => x.lead_id));
 }
 
 async function chainPassed(): Promise<readonly PendingApproval[]> {
@@ -111,7 +140,9 @@ export async function qaQueueFor(by: string, limit: number): Promise<QaQueue> {
   const now = Date.now();
   for (const [id, c] of claims) if (c.until < now) claims.delete(id);
   // the owner's own "[TESZT]" leads are no benchmark items: a verdict on them would skew the blind measurement
-  const all = (await chainPassed()).filter((i) => i.altId && !judged.has(i.leadId) && !isTestLeadName(i.name));
+  const listed = (await chainPassed()).filter((i) => i.altId && !judged.has(i.leadId) && !isTestLeadName(i.name));
+  const waitingNow = await stillWaiting(listed);
+  const all = listed.filter((i) => waitingNow.has(i.leadId));
   const done = await freshlyJudged(all);
   const open = all.filter((i) => !done.has(i.leadId));
   const mine = open.filter((i) => claims.get(i.leadId)?.by === by);
