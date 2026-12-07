@@ -18,6 +18,18 @@ import type { TownStyle } from "../media/townPick.js";
 /** An own first photo opens the page only when it passes the opening bar (photoKind.passesOwnHeroBar) and has at least this long edge. */
 const OWN_HERO_MIN_PX = 1200;
 
+/**
+ * Does a few-photo lead's own first photo keep the opening over the town's picture? The opening bar (photoKind.ownHeroBarWhy,
+ * owner 11-30 Galagonya — the one rule the generator, the refresh and the render gate read), at least OWN_HERO_MIN_PX on its
+ * long edge, and the hero views as the guest sees them (media/ownHeroFit, owner 12-01: a portrait strip, a scene flaw, a
+ * cable). Read by townPhotosForMock and by the own-opening restore sweep (mockRefresh.markOwnHeroRestorePlans).
+ */
+export async function ownHeroKeepsOpening(url: string): Promise<boolean> {
+  const v = await classifyPhotoUrl(url).catch(() => null);
+  if (!(v && passesOwnHeroBar(v) && (v.quality?.long ?? 0) >= OWN_HERO_MIN_PX)) return false;
+  return (await ownHeroViewWhy(url).catch(() => null)) === null;
+}
+
 export interface TownPhotosForMock {
   /** The page's hero when it is the town's picture; null = the own first photo stays the hero (or none). */
   readonly hero: TownPhoto | null;
@@ -78,16 +90,8 @@ export async function townPhotosForMock(input: {
   const slot = await leadSlotInTown(input.leadId, country, city);
   const shared = shareTownSet(set, slot);
 
-  let ownHeroStays = false;
   const first = input.ownPhotos[0];
-  if (first) {
-    const v = await classifyPhotoUrl(first.url).catch(() => null);
-    // the opening bar (photoKind.ownHeroBarWhy, owner 11-30 Galagonya) — the one rule the generator, the refresh and the
-    // render gate read; a small cover still does not keep the opening (OWN_HERO_MIN_PX)
-    ownHeroStays = Boolean(v && passesOwnHeroBar(v) && (v.quality?.long ?? 0) >= OWN_HERO_MIN_PX);
-    // …and as the guest sees it in the hero views (media/ownHeroFit, owner 12-01: a portrait strip, a scene flaw, a cable)
-    if (ownHeroStays) ownHeroStays = (await ownHeroViewWhy(first.url).catch(() => null)) === null;
-  }
+  const ownHeroStays = first ? await ownHeroKeepsOpening(first.url) : false;
   if (ownHeroStays || !shared.hero) {
     // The own photo opens the page: the town's hero joins the local gallery instead (still once).
     const gallery = [...(shared.hero ? [shared.hero] : []), ...shared.gallery].slice(0, 6);

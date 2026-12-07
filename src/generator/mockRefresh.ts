@@ -45,7 +45,8 @@ import { curateMockPhotos } from "./photoCurate.js";
 import { CROSS_LEAD_RULES, crossLeadIndex, crossLeadOf } from "./crossLeadPhoto.js";
 import { deadPhotoUrls } from "./photoAlive.js";
 import { getHeroPin } from "./heroOverride.js";
-import { townPhotosForMock } from "./townHero.js";
+import { ownHeroKeepsOpening, townPhotosForMock } from "./townHero.js";
+import { sizelessPhotoKey } from "../engine/samePicture.js";
 import { loadLead } from "./persist.js";
 import { countryConfigSync, countryOfLead } from "../country.js";
 import { CITY_POPULATION_MIN, TOWN_PICK_VERSION, wikidataPopulation } from "../media/townPick.js";
@@ -185,7 +186,8 @@ export async function refreshMock(
       siteData = (town?.hero
         ? { ...rest, townPhoto: c.photos.length >= minOwn ? { ...town.hero, fallback: TOWN_HERO_FALLBACK } : town.hero, ...(town.gallery.length ? { townGallery: town.gallery } : {}), ...(town.style ? { townStyle: town.style } : {}) }
         : { ...rest, ownHeroBelowBar: true, ...(town?.gallery.length && !(rest as { townGallery?: unknown }).townGallery ? { townGallery: town.gallery } : {}), ...(town?.style ? { townStyle: town.style } : {}) }) as SiteData;
-    } else if (!c.heroBelowBar && sdb.ownHeroBelowBar && !keepLive) {
+    } else if (!c.heroBelowBar && sdb.ownHeroBelowBar && (!keepLive || inputs.ownHeroRestore === true)) {
+      // (the restore sweep gives the opening back to the own photo on an approved plan too — his Mehet is carried)
       const { ownHeroBelowBar: _b, ...rest } = sdb;
       siteData = rest as SiteData;
     }
@@ -274,11 +276,13 @@ export async function refreshMock(
   // …and through the swap of a photo another lead's source carries too (QA-3, 12-06, markCrossLeadPlans → inputs.crossLeadSwap).
   // …and through the letting-unit fix (QA 12-06, chainSupply.retryFailedPlan → inputs.unitsSwap: unit cards instead of the
   // whole-only band, no booking button on a feature card — brief sub-egyben-kiado: „a tulaj Mehet-je marad”)
-  const swapWhy = inputs.signageSwap === true ? "molinó / reklám kép cseréje (signage)" : inputs.crossLeadSwap === true ? "másik lead forrásában is szereplő kép cseréje (cross-lead)" : inputs.unitsSwap === true ? "kiadó egységek javítása (csak egyben / foglalás-gomb)" : null;
+  // …and through the opening given back to an own photo that passes every opening rule today (markOwnHeroRestorePlans →
+  // inputs.ownHeroRestore, quality coordinator 12-07).
+  const swapWhy = inputs.signageSwap === true ? "molinó / reklám kép cseréje (signage)" : inputs.crossLeadSwap === true ? "másik lead forrásában is szereplő kép cseréje (cross-lead)" : inputs.unitsSwap === true ? "kiadó egységek javítása (csak egyben / foglalás-gomb)" : inputs.ownHeroRestore === true ? "a nyitókép vissza a saját képnek (own-hero restore)" : null;
   const carry = swapWhy && approved ? { [OWNER_APPROVAL_KEY]: { ...ownerApprovalOf(inputs)!, mtime: fileMtime }, ownerApprovalCarried: { at: new Date().toISOString(), why: swapWhy } } : {};
   await db
     .updateTable("mock_artifact")
-    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), signageSwap: undefined, crossLeadSwap: undefined, unitsSwap: undefined, ...carry, townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, programsRuleAt: MOCK_PROGRAMS_RULE_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime, ...heroStamp }) } as never)
+    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), signageSwap: undefined, crossLeadSwap: undefined, unitsSwap: undefined, ownHeroRestore: undefined, ...carry, townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, programsRuleAt: MOCK_PROGRAMS_RULE_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime, ...heroStamp }) } as never)
     .where("id", "=", row.id)
     .execute();
   await persistMockLanguage(String(row.id), language);
@@ -858,6 +862,120 @@ export async function markCrossLeadPlans(now = new Date(), file = CROSS_LEAD_SWE
   }
   mkdirSync(path.dirname(abs), { recursive: true });
   appendFileSync(abs, `${JSON.stringify(out)}\n`);
+  return out;
+}
+
+/** The own-opening restore sweep's log (one line a firing that looked at plans) — its „before / after” counts are read from it. */
+export const OWN_HERO_RESTORE_LOG = "sites/_outreach-shots/_own-hero-restore.jsonl";
+/** The restore rule's version on the stored plans. */
+export const OWN_HERO_RESTORE_RULES = 1;
+/**
+ * The state a plan was looked at in (inputs.ownHeroRestoreKey, pure): the rule's version and the opening it had — its town
+ * picture, or the base hero. A plan is looked at again only when that changes (a later retry gave it a town picture); a
+ * restored plan that fails the gate and takes the same town way again is not flipped twice.
+ */
+export function ownHeroRestoreKey(town: string | null | undefined): string {
+  return `${OWN_HERO_RESTORE_RULES}|${town ?? "base"}`;
+}
+/** How many plans one firing looks at at most (the curation reads cached verdicts: ~0.5 s a plan, more for a new photo). */
+export const OWN_HERO_RESTORE_BATCH = 40;
+
+/**
+ * Does today's curation give the opening back to an own photo (pure)? The curated first photo passes every opening rule
+ * (`belowBar` false: photoCurate's bar + hero views + appeal), it is not a picture the render gate's retry took out before
+ * (`excluded`, sizeless keys), and on a town-picture page with fewer own photos than the country's minimum it also keeps the
+ * opening there (`keepsOpening`: townHero.ownHeroKeepsOpening — the generator's own few-photo rule).
+ */
+export function ownOpeningRestores(p: {
+  readonly belowBar: boolean;
+  readonly first: string | undefined;
+  readonly excluded: ReadonlySet<string>;
+  readonly town: boolean;
+  readonly count: number;
+  readonly min: number;
+  readonly keepsOpening: boolean;
+}): boolean {
+  if (p.belowBar || !p.first || p.excluded.has(sizelessPhotoKey(p.first))) return false;
+  return !p.town || p.count >= p.min || p.keepsOpening;
+}
+
+/**
+ * AN EXCELLENT OWN PHOTO OPENS BEFORE THE LIBRARY (quality coordinator 12-07, QA bf48b136 — the diagnosis: on prod 93 live
+ * plans opened on a town / library picture while an own photo of the page passed every opening rule; the deployed curation
+ * would open 83 of them on the own photo today). How they got there: the chain's retry took the town way for a failed
+ * opening (chainSupply „town”, TOWN_HERO_FALLBACK — the failed pictures left, the next own photo was never offered), or the
+ * plan was curated under an older verdict; and nothing ever gave the opening back — the refresh keeps a stored town picture.
+ * The sweep: every waiting plan (queued / held) and every plan on a link that went out, opening on the town's picture or on
+ * the base hero (ownHeroBelowBar) with own photos, is looked at once per state (ownHeroRestoreKey). When ownOpeningRestores says
+ * so, the plan is re-rendered: the town picture in inputs.deadPhotos (the refresh drops it; no town picture → the existing
+ * re-render trigger alone), the retry record cleared (a page that fails the gate again may take the town way once more —
+ * never a loop: the plan is not looked at again in the same state), inputs.ownHeroRestore (the owner's Mehet is carried to
+ * the new file, as with the banner swap — refreshMock, regateStaleQueue), and for a sent plan the sent-plan refresher's
+ * stamp cleared (same link, same file, no new letter). The curation then opens the page on the own photo.
+ */
+export async function markOwnHeroRestorePlans(budgetMs: number, limit = OWN_HERO_RESTORE_BATCH, file = OWN_HERO_RESTORE_LOG): Promise<{ looked: number; restored: number; page: number; waiting: number; sent: number }> {
+  const out = { looked: 0, restored: 0, page: 0, waiting: 0, sent: 0 };
+  if (budgetMs <= 0 || !photoKindAvailable()) return out;
+  const started = Date.now();
+  // the sent condition is sentPlanRefresh.SENT_PROSPECT_SQL (not imported: that module imports this one)
+  const rows = await sql<{ id: string; lead_id: string; page: boolean; waiting: boolean; sent: boolean; photos: unknown; town: string | null; transport: unknown; excluded: unknown; country: string | null }>`
+    with w as (select a.id, bool_or(${ON_OWNER_PAGE_SQL}) as page
+                 from outreach_dispatch d join mock_artifact a on a.lead_id = d.lead_id
+                where d.status in ('queued', 'held') and a.status <> 'rejected' group by a.id),
+    s as (select pr.mock_artifact_id as aid from prospect pr
+            where (pr.email_sent_at is not null or pr.sms_sent_at is not null or pr.mms_sent_at is not null or pr.sent_at is not null)
+              and pr.archived_at is null and pr.unsubscribed_at is null and pr.status <> 'converted' and pr.mock_artifact_id is not null
+          union
+          select v.mock_artifact_id from prospect pr join prospect_variant v on v.prospect_id = pr.id
+            where (pr.email_sent_at is not null or pr.sms_sent_at is not null or pr.mms_sent_at is not null or pr.sent_at is not null)
+              and pr.archived_at is null and pr.unsubscribed_at is null and pr.status <> 'converted')
+    select a.id, a.lead_id::text as lead_id, coalesce(w.page, false) as page, w.id is not null as waiting, ss.aid is not null as sent,
+           a.inputs->'siteData'->'photos' as photos, a.inputs->'siteData'->'townPhoto'->>'url' as town,
+           a.inputs->'photoTransport' as transport, a.inputs->'gateRetry'->'excluded' as excluded,
+           a.inputs->'siteData'->>'country' as country
+      from mock_artifact a left join w on w.id = a.id left join (select distinct aid from s) ss on ss.aid = a.id
+     where a.status <> 'rejected' and a.lead_id is not null and (w.id is not null or ss.aid is not null)
+       and (a.inputs->'siteData'->'townPhoto' is not null or coalesce(a.inputs->'siteData'->>'ownHeroBelowBar', '') = 'true')
+       and jsonb_typeof(a.inputs->'siteData'->'photos') = 'array' and jsonb_array_length(a.inputs->'siteData'->'photos') > 0
+       and not (coalesce(a.inputs, '{}'::jsonb) ? 'deadPhotos')
+       and coalesce(a.inputs->>'ownHeroRestoreKey', '') <> (${String(OWN_HERO_RESTORE_RULES)} || '|' || coalesce(a.inputs->'siteData'->'townPhoto'->>'url', 'base'))
+     order by coalesce(w.page, false) desc, a.generated_at desc
+     limit ${limit}`.execute(db);
+  for (const r of rows.rows) {
+    if (Date.now() - started > budgetMs) break;
+    const photos = ((Array.isArray(r.photos) ? r.photos : []) as Photo[]).filter((p) => typeof p?.url === "string");
+    if (!photos.length) continue;
+    // the retry's excluded pictures are recorded as served (proxy) URLs: their sources through the plan's transport list
+    const served = new Map(((Array.isArray(r.transport) ? r.transport : []) as { served?: string; source?: string }[]).filter((t) => t.served && t.source).map((t) => [t.served!, t.source!] as const));
+    const excluded = new Set(((Array.isArray(r.excluded) ? r.excluded : []) as unknown[]).map(String).flatMap((u) => [u, served.get(u) ?? u]).map((u) => sizelessPhotoKey(u)));
+    const pin = await getHeroPin(r.lead_id).catch(() => null);
+    const c = await curateMockPhotos(photos, { pinnedUrl: pin?.url ?? null, leadId: r.lead_id });
+    const first = c.photos[0]?.url;
+    const min = countryConfigSync(r.country ?? (await countryOfLead(r.lead_id).catch(() => null)))?.dispatch.minOwnPhotos ?? DEFAULT_MIN_OWN_PHOTOS;
+    const town = r.town != null;
+    const keepsOpening = town && first && c.photos.length < min && !c.heroBelowBar ? await ownHeroKeepsOpening(first) : false;
+    const restores = ownOpeningRestores({ belowBar: c.heroBelowBar, first, excluded, town, count: c.photos.length, min, keepsOpening });
+    out.looked++;
+    if (!restores) {
+      await sql`update mock_artifact set inputs = coalesce(inputs, '{}'::jsonb) || jsonb_build_object('ownHeroRestoreKey', ${ownHeroRestoreKey(r.town)}::text) where id = ${r.id}`.execute(db);
+      continue;
+    }
+    out.restored++;
+    if (r.page) out.page++;
+    if (r.waiting) out.waiting++;
+    if (r.sent) out.sent++;
+    await sql`update mock_artifact set inputs = (coalesce(inputs, '{}'::jsonb) - 'gateRetry')
+        || jsonb_build_object('deadPhotos', ${JSON.stringify(town ? [r.town] : [])}::jsonb, 'ownHeroRestore', true,
+             'ownHeroRestoreKey', ${ownHeroRestoreKey(r.town)}::text, 'ownHeroRestored', jsonb_build_object('at', now(), 'url', ${first!}::text))
+        || (case when ${r.sent} then jsonb_build_object('sentRefresh', coalesce(inputs->'sentRefresh', '{}'::jsonb) || '{"stamp": "", "tries": 0}'::jsonb)
+                 else '{}'::jsonb end)
+      where id = ${r.id}`.execute(db);
+  }
+  if (out.looked) {
+    const abs = path.resolve(process.cwd(), file);
+    mkdirSync(path.dirname(abs), { recursive: true });
+    appendFileSync(abs, `${JSON.stringify({ at: new Date().toISOString(), rules: OWN_HERO_RESTORE_RULES, ...out })}\n`);
+  }
   return out;
 }
 

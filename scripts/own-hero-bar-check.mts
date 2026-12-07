@@ -83,7 +83,7 @@ check("válogatás: a mércén átmenő saját kép kerül előre, különben he
   /if \(pinned\[0\] && !\(colleaguePin && \(await passesAll\(pinned\[0\]\)\)\)\)/.test(cur) && /for \(const p of byAppeal\) \{\s*if \(await passesAll\(p\)\)/.test(cur) && /if \(!passesOwnHeroBar\(kindAt\(p\)\)\) return false;/.test(cur) && /heroBelowBar: curated\.length > 0 && (?:\(cross\.has\(curated\[0\]!\.url\) \|\| \()?verdictOf\(curated\[0\]!\) != null && \(!passesOwnHeroBar\(heroOf\(curated\[0\]!\)\) \|\| heroView !== null\)/.test(cur));
 check("generátor: mérce alatt a település képe, ha az sincs: alap hős (ownHeroBelowBar)",
   /\|\| photoSet\.heroBelowBar\) && !opts\.archetype/.test(gen) && /photoSet\.heroBelowBar && photos\.length > 0 && !townPhoto \? \{ ownHeroBelowBar: true \}/.test(gen));
-check("település-létra: a saját nyitókép a mércével marad (passesOwnHeroBar)", /ownHeroStays = Boolean\(v && passesOwnHeroBar\(v\)/.test(th));
+check("település-létra: a saját nyitókép a mércével marad (passesOwnHeroBar)", /ownHeroStays = Boolean\(v && passesOwnHeroBar\(v\)/.test(th) || (/if \(!\(v && passesOwnHeroBar\(v\) && \(v\.quality\?\.long \?\? 0\) >= OWN_HERO_MIN_PX\)\) return false;/.test(th) && /await ownHeroKeepsOpening\(first\.url\)/.test(th)));
 check("megjelenítés: ownHeroBelowBar + nincs településkép → alap hős elöl, a saját képek utána",
   /const belowBar = data\.ownHeroBelowBar === true && !data\.townPhoto;/.test(ren) && /photos: \[hero, \.\.\.data\.photos\]/.test(ren));
 check("frissítő: ugyanaz a létra, a jel lekerül", /if \(c\.heroBelowBar && !sdb\.townPhoto( && !keep(?:Hero|Live))?\)/.test(ref) && /weakOwnHero: _w/.test(ref));

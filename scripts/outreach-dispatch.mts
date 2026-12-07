@@ -228,6 +228,14 @@ async function main(): Promise<void> {
         const x = await markCrossLeadPlans().catch((e) => (console.error(`[másik lead képe] ${(e as Error).message}`), null));
         if (x) console.log(`másik lead forrásában is szereplő kép: ${JSON.stringify(x)}`);
       }
+      // An excellent own photo opens before the library (quality coordinator 12-07 — mockRefresh.markOwnHeroRestorePlans): the
+      // waiting and the sent plans opening on a town / library picture while an own photo passes every opening rule today are
+      // marked once for the re-render (the owner's Mehet carried). Up to a minute.
+      {
+        const { markOwnHeroRestorePlans } = await import("../src/generator/mockRefresh.js");
+        const o = await markOwnHeroRestorePlans(Math.min(HERO_BAR_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted))).catch((e) => (console.error(`[saját nyitókép vissza] ${(e as Error).message}`), null));
+        if (o && (o.looked || o.restored)) console.log(`saját nyitókép vissza: ${JSON.stringify(o)}`);
+      }
       // 0171 (brief 2026-12-01): a lead that told us its unit count / sent its own photos in its reply gets its plan
       // re-rendered with them (same link) — before the stock refresh, these are answers a person waits for. Up to 2 min.
       {

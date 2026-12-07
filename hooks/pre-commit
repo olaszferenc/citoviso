@@ -3381,6 +3381,13 @@ if [ -f scripts/cross-lead-check.mts ] && \
   echo "[pre-commit] cross-lead-check (másik lead forrásában is szereplő kép nem hős, nem szakaszkép)…"
   npx tsx scripts/cross-lead-check.mts >"$GATE_LOG" || gate_failed
 fi
+# own-hero-restore-check (minőség-koordinátor 2026-12-07, QA bf48b136): a ma minden nyitókép-szabályon átmenő saját kép a
+# település- / tárkép elé kerül a tárolt terveken is (söprés, a tulaj Mehet-je marad).
+if [ -f scripts/own-hero-restore-check.mts ] && \
+   changed_files | grep -qE '^src/generator/(townHero|mockRefresh)\.ts$|^scripts/(own-hero-restore-check|outreach-dispatch)\.mts$'; then
+  echo "[pre-commit] own-hero-restore-check (kiváló saját kép a tárkép előtt)…"
+  npx tsx scripts/own-hero-restore-check.mts >"$GATE_LOG" || gate_failed
+fi
 # email-label-check (koordinátor 2026-11-30: „e-mailaranyoroszlanpanzio@…” címre ment levél; a tulaj másolatának
 # csatorna-jeles linkje nem volt jelölve): címke-levágás minden kinyerőben + küldés előtti kapu; a másolat minden
 # linkje saját nézés, a régi tulaj-profilú nézés bizonytalan. Tiszta, DB nélkül, ~2 s.
