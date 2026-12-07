@@ -1661,6 +1661,24 @@ async function crossLeadHeroFinding(leadId: string, inputs: unknown): Promise<Re
 }
 
 /**
+ * ANOTHER BUSINESS'S SIGN ON THE OPENING (quality coordinator 12-07 — media/foreignSign.ts): the own opening photo judged
+ * against the lead's name, the town's opening picture as nobody's. Only an already read picture (the scene-text cache, which
+ * the curation and mockRefresh.markForeignSignPlans fill): the owner's page never waits on a model. The library landscapes
+ * carry the rule as a manifest mark (stock-hero-regions.markForeignSigns).
+ */
+async function foreignSignHeroFinding(inputs: unknown): Promise<RenderFinding | null> {
+  const sd = (inputs as { siteData?: { name?: unknown; townPhoto?: { url?: unknown }; ownHeroBelowBar?: unknown; photos?: { url?: unknown }[] } } | null)?.siteData;
+  if (!sd) return null;
+  const town = typeof sd.townPhoto?.url === "string" ? sd.townPhoto.url : null;
+  const own = !town && sd.ownHeroBelowBar !== true && typeof sd.photos?.[0]?.url === "string" ? (sd.photos[0]!.url as string) : null;
+  const url = town ?? own;
+  if (!url || (own && typeof sd.name !== "string")) return null;
+  const { foreignSignOfUrl } = await import("../media/foreignSign.js");
+  const why = await foreignSignOfUrl(url, own ? (sd.name as string) : null, undefined, true);
+  return why ? { code: "subject", detail: `nyitókép: ${why}: ${fileOf(url)}`, url } : null;
+}
+
+/**
  * THE CHECKS THAT RUN BEFORE THE CACHE (the owner's refused opening picture, the motion smear): a stored PASS does not
  * protect a plan from them — the mark / the rule came after the verdict and the page file did not change. A hit is stored
  * as the plan's verdict (fail, the picture's URL named), so the owner's page (cachedRenderGate) drops the plan and the
@@ -1679,6 +1697,8 @@ async function preCacheFailOf(
     (a.lead_id ? await refusedHeroFinding(a.lead_id, a.inputs, mockAbs).catch(() => null) : null) ??
     // the same „own” opening photo in another lead's source (QA-3, 12-06): a stored pass does not protect it
     (a.lead_id ? await crossLeadHeroFinding(a.lead_id, a.inputs).catch(() => null) : null) ??
+    // another business's sign on the opening picture (12-07): a stored pass does not protect it
+    (await foreignSignHeroFinding(a.inputs).catch(() => null)) ??
     (await depthSmearFinding(artifactId, a.lead_id, a.inputs, budgeted).catch(() => null));
   // THE PAGE'S TEXT (12-05: unit names, the contact block's e-mail) — read from the file, so a stored pass and a queued row meet it
   const findings = finding ? [finding] : await pageTextFindings(a.lead_id, await readFile(mockAbs, "utf8").catch(() => "")).catch(() => []);

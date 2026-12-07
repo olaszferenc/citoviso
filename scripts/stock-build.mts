@@ -30,7 +30,7 @@ import { dHashFromBuffer } from "../src/generator/photoHash.js";
 import { libraryLicence, RETIRED_KINDS } from "../src/engine/stock.js";
 import { photoSmearWhy } from "../src/media/depthSmear.js";
 import { markWater } from "./stock-water.mjs";
-import { closeUpWhy, historicWorkWhy, libraryFlawWhy, markBarrenLandscapes, markDuplicateViews, markNotExcellent, nearestSettlement, notLandscapeWhy, titledPlaceWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
+import { closeUpWhy, historicWorkWhy, libraryFlawWhy, markBarrenLandscapes, markDuplicateViews, markForeignSigns, markNotExcellent, nearestSettlement, notLandscapeWhy, titledPlaceWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
 
 const ROOT = path.resolve(process.cwd(), "public/assets/stock");
 const MANIFEST = path.join(ROOT, "manifest.json");
@@ -601,6 +601,8 @@ for (let i = 0; i < entries.length; i++) {
 // only an EXCELLENT landscape opens (12-06, the owner's rule of 11-23 made a machine rule — stock-hero-regions.markNotExcellent,
 // the CLIP probe checked blind: above its threshold 6 excellent · 0 weak · 0 bad of 24 unseen)
 entries.splice(0, entries.length, ...((await markNotExcellent(entries as never, (s) => console.log(s))).entries as unknown as typeof entries));
+// no other business's sign on an opener (12-07, stock-hero-regions.markForeignSigns — media/foreignSign.ts)
+entries.splice(0, entries.length, ...((await markForeignSigns(entries as never, (s) => console.log(s))).entries as unknown as typeof entries));
 // one opener per view (12-06, stock-hero-regions.markDuplicateViews): the lower-appeal twin of a same-view pair is marked
 entries.splice(0, entries.length, ...((await markDuplicateViews(entries as never, (s) => console.log(s))).entries as unknown as typeof entries));
 // the water share (12-06, scripts/stock-water.mts): with the picture's own coordinate it makes a sea / lake picture — the water rule

@@ -40,7 +40,7 @@ console.log("③ a bekötés");
 const town = readFileSync("src/generator/townHero.ts", "utf8");
 check("a kevés-képes szabály egy exportált predikátum", /export async function ownHeroKeepsOpening\(/.test(town) && /await ownHeroKeepsOpening\(first\.url\)/.test(town));
 const refresh = readFileSync("src/generator/mockRefresh.ts", "utf8");
-check("a söprés a kurálással dönt", /const c = await curateMockPhotos\(photos, \{ pinnedUrl: pin\?\.url \?\? null, leadId: r\.lead_id \}\)/.test(refresh));
+check("a söprés a kurálással dönt", /const c = await curateMockPhotos\(photos, \{ pinnedUrl: pin\?\.url \?\? null, leadId: r\.lead_id(, leadName: r\.name)? \}\)/.test(refresh));
 check("a söprés a várakozó és a kiküldött terveket nézi", /markOwnHeroRestorePlans/.test(refresh) && /ss\.aid is not null as sent/.test(refresh));
 check("jelölés: deadPhotos + ownHeroRestore, az újrapróba törölve", /- 'gateRetry'\)/.test(refresh) && /'ownHeroRestore', true/.test(refresh));
 check("kiküldöttnél a frissítő bélyege törölve", /case when \$\{r\.sent\} then jsonb_build_object\('sentRefresh'/.test(refresh));

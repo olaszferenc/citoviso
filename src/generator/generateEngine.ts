@@ -443,7 +443,7 @@ async function generateEngineMockInner(
   // One shared step (generator/photoCurate.ts) — the rerender and the land/deploy fixture check run
   // the very same one, so what the check tests is what a lead gets.
   const heroPin = await getHeroPin(leadId).catch(() => null);
-  const photoSet = await curateMockPhotos(gated.photos, { pinnedUrl: heroPin?.url ?? null, leadId: leadId ?? null });
+  const photoSet = await curateMockPhotos(gated.photos, { pinnedUrl: heroPin?.url ?? null, leadId: leadId ?? null, leadName: lead.name ?? null });
   if (photoSet.duplicates.length) {
     console.log(`  ↳ ${photoSet.duplicates.length} ismétlődő kép kiszűrve (ugyanaz a fotó más néven): ${photoSet.duplicates.join(", ")}`); // i18n-exempt: operator log
   }

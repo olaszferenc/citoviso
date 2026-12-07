@@ -166,9 +166,10 @@ export async function refreshMock(
   if (new Date(String(row.generated_at)) >= new Date(MOCK_MIN_GENERATED_AT) && (siteData.photos?.length ?? 0) > 0) {
     // The colleague's hero choice (lead_hero_override) wins over the machine's.
     const pin = await getHeroPin(String(row.lead_id)).catch(() => null);
-    const c = await curateMockPhotos(siteData.photos as readonly Photo[], { pinnedUrl: keepHero ?? pin?.url ?? null, leadId: String(row.lead_id) });
+    const c = await curateMockPhotos(siteData.photos as readonly Photo[], { pinnedUrl: keepHero ?? pin?.url ?? null, leadId: String(row.lead_id), leadName: (siteData as { name?: string }).name ?? null });
     // the approved opening stays only while it is not a photo another lead's source carries too (QA-3)
-    const keepLive = keepHero && !c.crossLead.has(keepHero) ? keepHero : null;
+    // …nor when it carries another business's sign (markForeignSignPlans, 12-07)
+    const keepLive = keepHero && !c.crossLead.has(keepHero) && inputs.foreignSignSwap !== true ? keepHero : null;
     duplicates = c.duplicates.length;
     offPage = c.offPage.length;
     heroMoved = c.heroMoved;
@@ -277,12 +278,13 @@ export async function refreshMock(
   // …and through the letting-unit fix (QA 12-06, chainSupply.retryFailedPlan → inputs.unitsSwap: unit cards instead of the
   // whole-only band, no booking button on a feature card — brief sub-egyben-kiado: „a tulaj Mehet-je marad”)
   // …and through the opening given back to an own photo that passes every opening rule today (markOwnHeroRestorePlans →
-  // inputs.ownHeroRestore, quality coordinator 12-07).
-  const swapWhy = inputs.signageSwap === true ? "molinó / reklám kép cseréje (signage)" : inputs.crossLeadSwap === true ? "másik lead forrásában is szereplő kép cseréje (cross-lead)" : inputs.unitsSwap === true ? "kiadó egységek javítása (csak egyben / foglalás-gomb)" : inputs.ownHeroRestore === true ? "a nyitókép vissza a saját képnek (own-hero restore)" : null;
+  // inputs.ownHeroRestore, quality coordinator 12-07), and the swap of an opening carrying another business's sign
+  // (markForeignSignPlans → inputs.foreignSignSwap, 12-07).
+  const swapWhy = inputs.signageSwap === true ? "molinó / reklám kép cseréje (signage)" : inputs.crossLeadSwap === true ? "másik lead forrásában is szereplő kép cseréje (cross-lead)" : inputs.unitsSwap === true ? "kiadó egységek javítása (csak egyben / foglalás-gomb)" : inputs.ownHeroRestore === true ? "a nyitókép vissza a saját képnek (own-hero restore)" : inputs.foreignSignSwap === true ? "idegen üzlet feliratos nyitóképének cseréje (foreign sign)" : null;
   const carry = swapWhy && approved ? { [OWNER_APPROVAL_KEY]: { ...ownerApprovalOf(inputs)!, mtime: fileMtime }, ownerApprovalCarried: { at: new Date().toISOString(), why: swapWhy } } : {};
   await db
     .updateTable("mock_artifact")
-    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), signageSwap: undefined, crossLeadSwap: undefined, unitsSwap: undefined, ownHeroRestore: undefined, ...carry, townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, programsRuleAt: MOCK_PROGRAMS_RULE_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime, ...heroStamp }) } as never)
+    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), signageSwap: undefined, crossLeadSwap: undefined, unitsSwap: undefined, ownHeroRestore: undefined, foreignSignSwap: undefined, ...carry, townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, programsRuleAt: MOCK_PROGRAMS_RULE_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime, ...heroStamp }) } as never)
     .where("id", "=", row.id)
     .execute();
   await persistMockLanguage(String(row.id), language);
@@ -918,7 +920,7 @@ export async function markOwnHeroRestorePlans(budgetMs: number, limit = OWN_HERO
   if (budgetMs <= 0 || !photoKindAvailable()) return out;
   const started = Date.now();
   // the sent condition is sentPlanRefresh.SENT_PROSPECT_SQL (not imported: that module imports this one)
-  const rows = await sql<{ id: string; lead_id: string; page: boolean; waiting: boolean; sent: boolean; photos: unknown; town: string | null; transport: unknown; excluded: unknown; country: string | null }>`
+  const rows = await sql<{ id: string; lead_id: string; name: string | null; page: boolean; waiting: boolean; sent: boolean; photos: unknown; town: string | null; transport: unknown; excluded: unknown; country: string | null }>`
     with w as (select a.id, bool_or(${ON_OWNER_PAGE_SQL}) as page
                  from outreach_dispatch d join mock_artifact a on a.lead_id = d.lead_id
                 where d.status in ('queued', 'held') and a.status <> 'rejected' group by a.id),
@@ -932,7 +934,7 @@ export async function markOwnHeroRestorePlans(budgetMs: number, limit = OWN_HERO
     select a.id, a.lead_id::text as lead_id, coalesce(w.page, false) as page, w.id is not null as waiting, ss.aid is not null as sent,
            a.inputs->'siteData'->'photos' as photos, a.inputs->'siteData'->'townPhoto'->>'url' as town,
            a.inputs->'photoTransport' as transport, a.inputs->'gateRetry'->'excluded' as excluded,
-           a.inputs->'siteData'->>'country' as country
+           a.inputs->'siteData'->>'country' as country, a.inputs->'siteData'->>'name' as name
       from mock_artifact a left join w on w.id = a.id left join (select distinct aid from s) ss on ss.aid = a.id
      where a.status <> 'rejected' and a.lead_id is not null and (w.id is not null or ss.aid is not null)
        and (a.inputs->'siteData'->'townPhoto' is not null or coalesce(a.inputs->'siteData'->>'ownHeroBelowBar', '') = 'true')
@@ -949,7 +951,7 @@ export async function markOwnHeroRestorePlans(budgetMs: number, limit = OWN_HERO
     const served = new Map(((Array.isArray(r.transport) ? r.transport : []) as { served?: string; source?: string }[]).filter((t) => t.served && t.source).map((t) => [t.served!, t.source!] as const));
     const excluded = new Set(((Array.isArray(r.excluded) ? r.excluded : []) as unknown[]).map(String).flatMap((u) => [u, served.get(u) ?? u]).map((u) => sizelessPhotoKey(u)));
     const pin = await getHeroPin(r.lead_id).catch(() => null);
-    const c = await curateMockPhotos(photos, { pinnedUrl: pin?.url ?? null, leadId: r.lead_id });
+    const c = await curateMockPhotos(photos, { pinnedUrl: pin?.url ?? null, leadId: r.lead_id, leadName: r.name });
     const first = c.photos[0]?.url;
     const min = countryConfigSync(r.country ?? (await countryOfLead(r.lead_id).catch(() => null)))?.dispatch.minOwnPhotos ?? DEFAULT_MIN_OWN_PHOTOS;
     const town = r.town != null;
@@ -975,6 +977,94 @@ export async function markOwnHeroRestorePlans(budgetMs: number, limit = OWN_HERO
     const abs = path.resolve(process.cwd(), file);
     mkdirSync(path.dirname(abs), { recursive: true });
     appendFileSync(abs, `${JSON.stringify({ at: new Date().toISOString(), rules: OWN_HERO_RESTORE_RULES, ...out })}\n`);
+  }
+  return out;
+}
+
+/** The foreign-sign sweep's log (one line a firing that looked at plans). */
+export const FOREIGN_SIGN_LOG = "sites/_outreach-shots/_foreign-sign.jsonl";
+/** How many plans one firing looks at at most (a new picture's scene text is ~1.5–4 s on the box, a read one is cached). */
+export const FOREIGN_SIGN_BATCH = 40;
+
+/**
+ * The opening picture a stored plan shows, as the foreign-sign rule judges it (pure): the town's picture (judged as nobody's),
+ * else the first own photo unless the plan opens below the bar (the base hero; the library carries its own mark).
+ */
+export function signOpeningOf(sd: { townPhoto?: { url?: unknown } | null; ownHeroBelowBar?: unknown; photos?: readonly { url?: unknown }[] | null } | null | undefined): { url: string; own: boolean } | null {
+  if (!sd) return null;
+  if (typeof sd.townPhoto?.url === "string") return { url: sd.townPhoto.url, own: false };
+  const u = sd.ownHeroBelowBar === true ? undefined : sd.photos?.[0]?.url;
+  return typeof u === "string" ? { url: u, own: true } : null;
+}
+
+/**
+ * ANOTHER BUSINESS'S SIGN NEVER OPENS A PAGE, ON THE STORED PLANS (quality coordinator 12-07 — media/foreignSign.ts): every
+ * waiting plan (queued / held) and every plan on a link that went out is looked at once per opening picture and rule
+ * version (inputs.foreignSignKey); the scene text of its opening is read (and cached — the render gate's backstop reads only
+ * the cache). A foreign sign puts the plan in the re-render: an own photo → the curation gives the opening to the next own
+ * photo passing every rule, else the ladder (the trigger: inputs.deadPhotos present, empty); a town picture → listed in
+ * inputs.deadPhotos with the town re-pick, as for a campaign banner. inputs.foreignSignSwap carries the owner's Mehet to the
+ * new file (refreshMock, regateStaleQueue); a sent plan's refresher stamp is cleared (same link, same file, no new letter).
+ */
+export async function markForeignSignPlans(budgetMs: number, limit = FOREIGN_SIGN_BATCH, file = FOREIGN_SIGN_LOG): Promise<{ looked: number; marked: number; page: number; waiting: number; sent: number }> {
+  const out = { looked: 0, marked: 0, page: 0, waiting: 0, sent: 0 };
+  const { foreignSignOfUrl, FOREIGN_SIGN_RULES } = await import("../media/foreignSign.js");
+  const { sceneTextAvailable } = await import("../media/sceneText.js");
+  if (budgetMs <= 0 || !sceneTextAvailable()) return out;
+  const started = Date.now();
+  // the sent condition is sentPlanRefresh.SENT_PROSPECT_SQL (not imported: that module imports this one)
+  const rows = await sql<{ id: string; page: boolean; waiting: boolean; sent: boolean; sd: unknown }>`
+    with w as (select a.id, bool_or(${ON_OWNER_PAGE_SQL}) as page
+                 from outreach_dispatch d join mock_artifact a on a.lead_id = d.lead_id
+                where d.status in ('queued', 'held') and a.status <> 'rejected' group by a.id),
+    s as (select pr.mock_artifact_id as aid from prospect pr
+            where (pr.email_sent_at is not null or pr.sms_sent_at is not null or pr.mms_sent_at is not null or pr.sent_at is not null)
+              and pr.archived_at is null and pr.unsubscribed_at is null and pr.status <> 'converted' and pr.mock_artifact_id is not null
+          union
+          select v.mock_artifact_id from prospect pr join prospect_variant v on v.prospect_id = pr.id
+            where (pr.email_sent_at is not null or pr.sms_sent_at is not null or pr.mms_sent_at is not null or pr.sent_at is not null)
+              and pr.archived_at is null and pr.unsubscribed_at is null and pr.status <> 'converted'),
+    o as (select a.id, coalesce(w.page, false) as page, w.id is not null as waiting, ss.aid is not null as sent,
+                 jsonb_build_object('name', a.inputs->'siteData'->'name', 'townPhoto', a.inputs->'siteData'->'townPhoto',
+                   'ownHeroBelowBar', a.inputs->'siteData'->'ownHeroBelowBar', 'photos', a.inputs->'siteData'->'photos') as sd,
+                 coalesce(a.inputs->'siteData'->'townPhoto'->>'url',
+                   case when coalesce(a.inputs->'siteData'->>'ownHeroBelowBar', '') = 'true' then null else a.inputs->'siteData'->'photos'->0->>'url' end) as opening,
+                 a.inputs->>'foreignSignKey' as key, a.generated_at
+            from mock_artifact a left join w on w.id = a.id left join (select distinct aid from s) ss on ss.aid = a.id
+           where a.status <> 'rejected' and a.lead_id is not null and (w.id is not null or ss.aid is not null)
+             and not (coalesce(a.inputs, '{}'::jsonb) ? 'deadPhotos'))
+    select id, page, waiting, sent, sd from o
+     where opening is not null and coalesce(key, '') <> (${String(FOREIGN_SIGN_RULES)} || '|' || opening)
+     order by page desc, waiting desc, generated_at desc
+     limit ${limit}`.execute(db);
+  for (const r of rows.rows) {
+    if (Date.now() - started > budgetMs) break;
+    const sd = r.sd as { name?: unknown; townPhoto?: { url?: unknown }; ownHeroBelowBar?: unknown; photos?: { url?: unknown }[] };
+    const o = signOpeningOf(sd);
+    if (!o || (o.own && typeof sd.name !== "string")) continue;
+    const key = `${FOREIGN_SIGN_RULES}|${o.url}`;
+    const why = await foreignSignOfUrl(o.url, o.own ? (sd.name as string) : null).catch(() => null);
+    out.looked++;
+    if (!why) {
+      await sql`update mock_artifact set inputs = coalesce(inputs, '{}'::jsonb) || jsonb_build_object('foreignSignKey', ${key}::text) where id = ${r.id}`.execute(db);
+      continue;
+    }
+    out.marked++;
+    if (r.page) out.page++;
+    if (r.waiting) out.waiting++;
+    if (r.sent) out.sent++;
+    await sql`update mock_artifact set inputs = coalesce(inputs, '{}'::jsonb)
+        || jsonb_build_object('deadPhotos', ${JSON.stringify(o.own ? [] : [o.url])}::jsonb, 'foreignSignSwap', true,
+             'foreignSignKey', ${key}::text, 'foreignSign', jsonb_build_object('at', now(), 'url', ${o.url}::text, 'why', ${why}::text))
+        || (case when ${!o.own} then jsonb_build_object('townRepickDue', true) else '{}'::jsonb end)
+        || (case when ${r.sent} then jsonb_build_object('sentRefresh', coalesce(inputs->'sentRefresh', '{}'::jsonb) || '{"stamp": "", "tries": 0}'::jsonb)
+                 else '{}'::jsonb end)
+      where id = ${r.id}`.execute(db);
+  }
+  if (out.looked) {
+    const abs = path.resolve(process.cwd(), file);
+    mkdirSync(path.dirname(abs), { recursive: true });
+    appendFileSync(abs, `${JSON.stringify({ at: new Date().toISOString(), ...out })}\n`);
   }
   return out;
 }

@@ -240,6 +240,14 @@ async function main(): Promise<void> {
         const o = await markOwnHeroRestorePlans(Math.min(HERO_BAR_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted))).catch((e) => (console.error(`[saját nyitókép vissza] ${(e as Error).message}`), null));
         if (o && (o.looked || o.restored)) console.log(`saját nyitókép vissza: ${JSON.stringify(o)}`);
       }
+      // Another business's sign never opens a page (quality coordinator 12-07 — mockRefresh.markForeignSignPlans): the waiting
+      // and the sent plans' opening pictures read once (scene text, cached), a restaurant / shop / bank sign or another
+      // lodging's name puts the plan in the re-render (the owner's Mehet carried). Up to a minute.
+      {
+        const { markForeignSignPlans } = await import("../src/generator/mockRefresh.js");
+        const f = await markForeignSignPlans(Math.min(HERO_BAR_BUDGET_MS, UNIT_BUDGET_MS - (Date.now() - tickStarted))).catch((e) => (console.error(`[idegen felirat] ${(e as Error).message}`), null));
+        if (f && (f.looked || f.marked)) console.log(`idegen üzlet felirata a nyitóképen: ${JSON.stringify(f)}`);
+      }
       // 0171 (brief 2026-12-01): a lead that told us its unit count / sent its own photos in its reply gets its plan
       // re-rendered with them (same link) — before the stock refresh, these are answers a person waits for. Up to 2 min.
       {

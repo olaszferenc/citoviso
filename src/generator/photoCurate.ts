@@ -18,6 +18,7 @@ import { deadPhotoUrls } from "./photoAlive.js";
 import { detectPhotoObjects, type DetectedObject, showsBathroomFixture, showsBed, showsPerson, showsSittingArea, showsVehicleOrAnimal } from "../media/photoObjects.js";
 import { applyHeroPin } from "./heroOverride.js";
 import { crossLeadPhotos, crossLeadWhy } from "./crossLeadPhoto.js";
+import { foreignSignOfUrl } from "../media/foreignSign.js";
 
 export interface CuratedPhotos<T> {
   readonly photos: T[];
@@ -66,6 +67,8 @@ export async function curateMockPhotos<T extends { url: string }>(
     readonly pinnedUrl?: string | null;
     /** The lead the photos belong to: its photos another lead's source carries too lose the hero and every slot (QA-3). */
     readonly leadId?: string | null;
+    /** The lead's name: a photo whose lettering is another business's (foreignSign.ts) never opens the page. Unset → not looked at. */
+    readonly leadName?: string | null;
   } = {},
 ): Promise<CuratedPhotos<T & { dhash?: string }>> {
   // A DEAD PHOTO NEVER REACHES A SLOT (11-29, Bodzavirág: 6 empty gallery frames, the portal had taken them down):
@@ -107,10 +110,19 @@ export async function curateMockPhotos<T extends { url: string }>(
   // also pass the hero views (media/ownHeroFit.ownHeroViewWhy: no portrait strip, no scene flaw, no cable). The best photo
   // (heroScore) passing both opens the page; looked at in that order and only until one passes (cached per URL).
   const viewWhy = new Map<string, string | null>();
+  // …AND NO OTHER BUSINESS'S SIGN ON IT (quality coordinator 12-07 — a restaurant's, shop's, bank's lettering or another
+  // lodging's name across it: media/foreignSign.ts, the scene text read once per URL, judged against the lead's name)
+  const signWhy = new Map<string, string | null>();
+  const signOf = async (url: string): Promise<string | null> => {
+    if (opts.leadName == null) return null;
+    if (!signWhy.has(url)) signWhy.set(url, await foreignSignOfUrl(url, opts.leadName).catch(() => null));
+    return signWhy.get(url)!;
+  };
   const passesAll = async (p: T): Promise<boolean> => {
     if (!passesOwnHeroBar(kindAt(p))) return false;
     if (!viewWhy.has(p.url)) viewWhy.set(p.url, await ownHeroViewWhy(p.url).catch(() => null));
-    return viewWhy.get(p.url) === null;
+    if (viewWhy.get(p.url) !== null) return false;
+    return (await signOf(p.url)) === null;
   };
   // THE MOST INVITING ONE OPENS (owner 12-02, 24 „Rossz főkép” marks: „nagyon gagyi lett a főkép” — a street facade, a
   // side wall over a lawn, an overgrown garden corner opened while a sunny terrace waited): the machine's photos passing
@@ -185,7 +197,9 @@ export async function curateMockPhotos<T extends { url: string }>(
     curated[0] = (fx == null ? h : { ...h, focusX: fx }) as typeof curated[0];
   }
   // the opening's view verdict (cached: the hero was looked at above, or is looked at now)
-  const heroView = curated[0] && verdictOf(curated[0]) != null && passesOwnHeroBar(heroOf(curated[0])) ? await ownHeroViewWhy(curated[0].url).catch(() => null) : null;
+  const heroView0 = curated[0] && verdictOf(curated[0]) != null && passesOwnHeroBar(heroOf(curated[0])) ? await ownHeroViewWhy(curated[0].url).catch(() => null) : null;
+  // another business's sign on the opening sends it down the ladder too (foreignSign.ts)
+  const heroView = heroView0 ?? (curated[0] && verdictOf(curated[0]) != null && passesOwnHeroBar(heroOf(curated[0])) ? await signOf(curated[0].url) : null);
   return {
     photos: curated,
     duplicates: dd.dropped.map((p) => fileOf(p.url)),

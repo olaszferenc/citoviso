@@ -26,6 +26,8 @@ import { barrenHeroWhy } from "../src/media/heroRegions.js";
 import { hazyHeroWhy } from "../src/media/ownHeroFit.js";
 import { appealOfBuffer, appealOfEmbedding } from "../src/media/heroAppeal.js";
 import sharp from "sharp";
+import { readSceneText } from "../src/media/sceneText.js";
+import { foreignSignWhy } from "../src/media/foreignSign.js";
 
 const ROOT = path.resolve(process.cwd(), "public/assets/stock");
 const MANIFEST = path.join(ROOT, "manifest.json");
@@ -366,6 +368,27 @@ export async function markNotExcellent(entries: Entry[], log: (s: string) => voi
     out[i] = { ...e, heroBarren: why };
     marked++;
     log(`▽ ${e.file} — ${why}`); // i18n-exempt: operator log
+  }
+  return { entries: out, marked };
+}
+
+/**
+ * ANOTHER BUSINESS'S SIGN ON A LIBRARY LANDSCAPE (quality coordinator 12-07 — media/foreignSign.ts, judged as nobody's
+ * picture): a restaurant's, shop's, bank's lettering or a lodging's name across an opening landscape marks it (heroBarren),
+ * so no page opens on it. Measured 12-07: 0 of the library's 152 landscapes. Without the scene-text model nothing is marked.
+ */
+export async function markForeignSigns(entries: Entry[], log: (s: string) => void = () => undefined): Promise<{ entries: Entry[]; marked: number }> {
+  const out = [...entries];
+  let marked = 0;
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i]!;
+    if (!e.category.startsWith("landscape-") || e.heroBarren) continue;
+    const lines = await readSceneText(readFileSync(path.join(ROOT, e.file))).catch(() => null);
+    const why = lines ? foreignSignWhy(lines, null) : null;
+    if (!why) continue;
+    out[i] = { ...e, heroBarren: why };
+    marked++;
+    log(`▤ ${e.file} — ${why}`); // i18n-exempt: operator log
   }
   return { entries: out, marked };
 }

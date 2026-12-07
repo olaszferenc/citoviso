@@ -3388,6 +3388,13 @@ if [ -f scripts/own-hero-restore-check.mts ] && \
   echo "[pre-commit] own-hero-restore-check (kiváló saját kép a tárkép előtt)…"
   npx tsx scripts/own-hero-restore-check.mts >"$GATE_LOG" || gate_failed
 fi
+# foreign-sign-check (minőség-koordinátor 2026-12-07): idegen üzlet felirata (étterem, bolt, bank, más szállás neve) nem
+# nyithat oldalt — saját képen és tárképen sem; a tárolt terveken is (söprés, a tulaj Mehet-je marad).
+if [ -f scripts/foreign-sign-check.mts ] && \
+   changed_files | grep -qE '^src/media/(foreignSign|sceneText)\.ts$|^src/generator/(photoCurate|mockRefresh|generateEngine)\.ts$|^src/outreach/mockRenderGate\.ts$|^scripts/(foreign-sign-check|outreach-dispatch|stock-build|stock-hero-regions|scene-text-model-fetch)\.mts$'; then
+  echo "[pre-commit] foreign-sign-check (idegen üzlet felirata nem nyit)…"
+  npx tsx scripts/foreign-sign-check.mts >"$GATE_LOG" || gate_failed
+fi
 # email-label-check (koordinátor 2026-11-30: „e-mailaranyoroszlanpanzio@…” címre ment levél; a tulaj másolatának
 # csatorna-jeles linkje nem volt jelölve): címke-levágás minden kinyerőben + küldés előtti kapu; a másolat minden
 # linkje saját nézés, a régi tulaj-profilú nézés bizonytalan. Tiszta, DB nélkül, ~2 s.
