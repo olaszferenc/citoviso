@@ -21,7 +21,7 @@ import { slotMarker } from "../moduleSections.js";
 import type { Recipe, RenderPhase, SiteData } from "../recipe.js";
 import { renderSeoHead, seoTitle } from "../seo.js";
 import { renderSkinFontLinks, renderSkinVars, SKINS } from "../skins.js";
-import { statedRoomCount, accented, copyHook, galleryPhotos, highlightHook, hookPick, bookingCardCss, bookingSlot, centredModsecCss, copyOf, esc, firstSentence, heroPhoto, honestStarCount, photoFill, roomDetails, roomHint, roomsFor, roomShell, T, hasBookingSurface, type ArtTemplate } from "../templateKit.js";
+import { statedRoomCount, unitsTitle, accented, copyHook, galleryPhotos, highlightHook, hookPick, bookingCardCss, bookingSlot, centredModsecCss, copyOf, esc, firstSentence, heroPhoto, honestStarCount, photoFill, roomDetails, roomHint, roomsFor, roomShell, T, hasBookingSurface, type ArtTemplate } from "../templateKit.js";
 
 const TILTED_CSS = `
 /* shared module sections (.cit-modsec) dressed to this template's rhythm (ADR-0057):
@@ -283,7 +283,7 @@ function renderTilted(recipe: Recipe, data: SiteData, phase: RenderPhase): strin
   const nav = `<nav class="t-nav">
     <span class="t-brand-s">${esc(data.name)}</span>
     <span class="t-links" data-cit-navsrc>
-      ${rooms ? `<a href="#cit-rooms">${T(data, "Szobák")}</a>` : ""}
+      ${rooms ? `<a href="#cit-rooms">${unitsTitle(data)}</a>` : ""}
       <a href="#cit-contact">${T(data, "Kapcsolat")}</a>
       <a href="#cit-enquiry">${T(data, "Foglalás")}</a>
     </span>
@@ -333,7 +333,7 @@ function renderTilted(recipe: Recipe, data: SiteData, phase: RenderPhase): strin
   const roomsBlock = rooms
     ? `<section class="t-rooms" id="cit-rooms" data-cit-module="rooms" style="padding-bottom:0">
     <div class="t-wrap" style="text-align:center">
-      <div class="t-kick" ${mo("in")}>${T(data, "Szobák")}</div>
+      <div class="t-kick" ${mo("in")}>${unitsTitle(data)}</div>
       <h2 style="font-size:clamp(25px,4.2vw,40px);margin-top:.4em"${hookPick(["rooms.title", roomsCopy.title])} ${mo("up", 90)}>${esc(
         roomsCopy.title ?? T(data, "Ahol megszáll"),
       )}</h2>

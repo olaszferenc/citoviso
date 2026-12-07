@@ -107,17 +107,55 @@ function hasSeveralRooms(d: SiteData): boolean {
   if (showsSpaces(d)) return false;
   // With the whole place split into its own band, even ONE remaining card is a room,
   // not "A szállás" — the place as a whole is the band below it.
-  return (d.rooms?.length ?? 0) > 1 || Boolean(d.wholeBand);
+  // A lodging whose name or source states several units of a kind (camping, apartment house, hostel) lets several,
+  // even where one sample card names their kind (sampleFromSource.sampleUnitNounOf).
+  return (d.rooms?.length ?? 0) > 1 || Boolean(d.wholeBand) || Boolean(d.sampleUnitNoun);
 }
 
-/** Nav link / eyebrow: "Szobák" vs "A szállás". */
+/**
+ * THE UNITS' NOUN (Terv-kép 12-07): the section names what the lodging lets — a camping's pitches / mobile homes /
+ * cabins, a hostel's rooms and beds, an apartment house's apartments — never a hard-wired „Szobák”. Null = rooms.
+ */
+export function unitsNounLabel(d: Pick<SiteData, "sampleUnitNoun" | "lang">): string | null {
+  if (!d.sampleUnitNoun) return null;
+  // Not yet translated for the page's language (Bábel translates later): a Hungarian word would hold the plan at the
+  // language gate, so the nearest translated label stands in — the camping's units „Szálláslehetőség”, a hostel's „Szobák”.
+  const { value, fellBack } = quietFallbacks(() => unitsNounExact(d));
+  if (!fellBack) return value;
+  return d.sampleUnitNoun === "hostel" ? T(d, "Szobák") : d.sampleUnitNoun === "apartments" ? T(d, "Apartmanok") : d.sampleUnitNoun === "both" ? T(d, "Szobák és apartmanok") : T(d, "Szálláslehetőség");
+}
+
+function unitsNounExact(d: Pick<SiteData, "sampleUnitNoun" | "lang">): string | null {
+  switch (d.sampleUnitNoun) {
+    case "apartments": return T(d, "Apartmanok");
+    case "both": return T(d, "Szobák és apartmanok");
+    case "hostel": return T(d, "Szobák és ágyak");
+    case "pitches": return T(d, "Parcellák");
+    case "mobilehomes": return T(d, "Mobilházak");
+    case "cabins": return T(d, "Faházak");
+    case "pitchesMobile": return T(d, "Parcellák és mobilházak");
+    case "pitchesCabins": return T(d, "Parcellák és faházak");
+    case "mobileCabins": return T(d, "Mobilházak és faházak");
+    case "pitchesMobileCabins": return T(d, "Parcellák, mobilházak és faházak");
+    case "pitchesApartments": return T(d, "Parcellák és apartmanok");
+    case "sites": return T(d, "Szálláshelyek");
+    default: return null;
+  }
+}
+
+/** A template's units-section title where it names several units outright: the units' noun, else „Szobák”. */
+export function unitsTitle(d: SiteData): string {
+  return unitsNounLabel(d) ?? T(d, "Szobák");
+}
+
+/** Nav link / eyebrow: "Szobák" (or the units' noun) vs "A szállás". */
 export function roomsLabel(d: SiteData): string {
-  return hasSeveralRooms(d) ? T(d, "Szobák") : T(d, "A szállás");
+  return hasSeveralRooms(d) ? unitsTitle(d) : T(d, "A szállás");
 }
 
-/** Section heading: "Szobáink" vs "A szállás". */
+/** Section heading: "Szobáink" (or the units' noun) vs "A szállás". */
 export function roomsHeading(d: SiteData): string {
-  return hasSeveralRooms(d) ? T(d, "Szobáink") : T(d, "A szállás");
+  return hasSeveralRooms(d) ? (unitsNounLabel(d) ?? T(d, "Szobáink")) : T(d, "A szállás");
 }
 
 /**
@@ -126,7 +164,10 @@ export function roomsHeading(d: SiteData): string {
  * placeholder habit §B.17 forbids, so it stays empty.
  */
 export function roomsLead(d: SiteData): string {
-  return hasSeveralRooms(d) ? T(d, "Amit lát, azt kapja — minden szoba a saját, valós adataival.") : "";
+  // The promise speaks of rooms: under another noun (pitches, apartments …) it would overclaim — it stays empty.
+  return hasSeveralRooms(d) && (!unitsNounLabel(d) || d.sampleUnitNoun === "hostel")
+    ? T(d, "Amit lát, azt kapja — minden szoba a saját, valós adataival.")
+    : "";
 }
 
 /** §B.17: filled-star count mirroring the REAL rating (never a flattering 5-of-5 default).
@@ -252,7 +293,7 @@ function sampleRoomCards(d: SiteData): readonly Room[] {
             : d.sampleUnitKind === "apartments"
               ? T(d, "Apartmanok")
               : d.sampleUnitKind === "units"
-                ? T(d, "Szálláslehetőség")
+                ? (unitsNounLabel(d) ?? T(d, "Szálláslehetőség"))
                 : whole
                 ? T(d, "Az egész szállás")
                 : T(d, "Szálláslehetőség");

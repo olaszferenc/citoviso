@@ -25,7 +25,7 @@ import { slotMarker } from "../moduleSections.js";
 import type { Recipe, RenderPhase, SiteData } from "../recipe.js";
 import { renderSeoHead, seoTitle } from "../seo.js";
 import { renderSkinFontLinks, renderSkinVars, SKINS } from "../skins.js";
-import { statedRoomCount, accented, copyHook, highlightHook, hookPick, bookingCardCss, bookingSlot, centredModsecCss, copyOf, esc, firstSentence, heroPhoto, honestStarCount, photoFill, roomDetails, roomHint, roomsFor, roomShell, T, galleryOrder, galleryPager, hasBookingSurface, type ArtTemplate, galleryPhotos } from "../templateKit.js";
+import { statedRoomCount, unitsTitle, accented, copyHook, highlightHook, hookPick, bookingCardCss, bookingSlot, centredModsecCss, copyOf, esc, firstSentence, heroPhoto, honestStarCount, photoFill, roomDetails, roomHint, roomsFor, roomShell, T, galleryOrder, galleryPager, hasBookingSurface, type ArtTemplate, galleryPhotos } from "../templateKit.js";
 
 /** A drawn sprig — inline SVG, never an emoji (§B.4). Dresses from currentColor. */
 const SPRIG = `<svg viewBox="0 0 60 160" width="56" height="150" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true">
@@ -287,7 +287,7 @@ function renderArch(recipe: Recipe, data: SiteData, phase: RenderPhase): string 
   const nav = `<nav class="a-nav" data-cit-ownnav>
     <span class="a-links">
       <a href="#cit-about">${T(data, "A ház")}</a>
-      ${rooms ? `<a href="#cit-rooms">${T(data, "Szobák")}</a>` : ""}
+      ${rooms ? `<a href="#cit-rooms">${unitsTitle(data)}</a>` : ""}
       <a href="#cit-contact">${T(data, "Kapcsolat")}</a>
     </span>
     <span class="a-brand">${esc(data.name)}${place ? `<small>${esc(place)}</small>` : ""}</span>
@@ -332,7 +332,7 @@ function renderArch(recipe: Recipe, data: SiteData, phase: RenderPhase): string 
   const roomsBlock = rooms
     ? `<section id="cit-rooms" data-cit-module="rooms" style="padding-top:0">
     <div class="a-wrap">
-      <div class="a-title"><h2${hookPick(["rooms.title", roomsCopy.title])} ${mo("up")}>${esc(roomsCopy.title ?? T(data, "Szobák"))}</h2></div>
+      <div class="a-title"><h2${hookPick(["rooms.title", roomsCopy.title])} ${mo("up")}>${esc(roomsCopy.title ?? unitsTitle(data))}</h2></div>
       <div class="a-trio">
         ${rooms
           // EVERY room, never the first three: the 3-column grid wraps. Measured 2026-09-28

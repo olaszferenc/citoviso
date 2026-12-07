@@ -34,7 +34,7 @@ import { depthHeroAttr, depthHeroJs } from "../depthHero.js";
 import { renderSeoHead, seoTitle } from "../seo.js";
 import { renderSkinFontLinks, renderSkinVars, SKINS } from "../skins.js";
 import { isStockPhoto } from "../stock.js";
-import { statedRoomCount, showsSpaces, roomsLabel as roomsNavLabel, accented, heroFocusVars, copyHook, highlightHook, hookPick, bookingCardCss, bookingSlot, copyOf, esc, firstSentence, heroPhoto, honestStarCount, photoFill, roomDetails, roomHint, roomsFor, roomShell, T, galleryOrder, galleryPager, hasBookingSurface, type ArtTemplate, galleryPhotos, fitsSlot, heroWordFit } from "../templateKit.js";
+import { statedRoomCount, unitsTitle, showsSpaces, roomsLabel as roomsNavLabel, accented, heroFocusVars, copyHook, highlightHook, hookPick, bookingCardCss, bookingSlot, copyOf, esc, firstSentence, heroPhoto, honestStarCount, photoFill, roomDetails, roomHint, roomsFor, roomShell, T, galleryOrder, galleryPager, hasBookingSurface, type ArtTemplate, galleryPhotos, fitsSlot, heroWordFit } from "../templateKit.js";
 
 /** A drawn four-point star — the reference's section mark. Inline SVG (§B.4). */
 const SPARK = `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12 2c.5 5 2.5 7.5 8 8-5.5.5-7.5 3-8 8-.5-5-2.5-7.5-8-8 5.5-.5 7.5-3 8-8Z"/></svg>`;
@@ -290,7 +290,7 @@ function renderWordmark(recipe: Recipe, data: SiteData, phase: RenderPhase): str
   const nav = `<nav class="w-nav" data-cit-ownnav>
     <span class="w-links">
       <a href="#cit-about">${T(data, "A ház")}</a>
-      ${rooms ? `<a href="#cit-rooms">${showsSpaces(data) ? roomsNavLabel(data) : T(data, "Szobák")}</a>` : ""}
+      ${rooms ? `<a href="#cit-rooms">${showsSpaces(data) ? roomsNavLabel(data) : unitsTitle(data)}</a>` : ""}
     </span>
     <span class="w-brand-s">${esc(data.name)}</span>
     <span class="w-right">
@@ -367,7 +367,7 @@ function renderWordmark(recipe: Recipe, data: SiteData, phase: RenderPhase): str
     <div class="w-wrap">
       <span class="w-spark">${SPARK}</span>
       <h2 style="font-size:clamp(26px,4vw,46px)"${hookPick(["rooms.title", roomsCopy.title])} ${mo("up")}>${esc(
-        roomsCopy.title ?? (showsSpaces(data) ? roomsNavLabel(data) : T(data, "Szobák")),
+        roomsCopy.title ?? (showsSpaces(data) ? roomsNavLabel(data) : unitsTitle(data)),
       )}</h2>
       <div class="w-rooms${rooms.length === 1 ? " w-rooms--one" : rooms.length === 2 ? " w-rooms--two" : ""}">
         ${rooms

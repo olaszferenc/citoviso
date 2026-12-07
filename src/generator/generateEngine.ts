@@ -12,7 +12,7 @@ import { ownerPlanOf } from "./ownerPlan.js";
 import { isClosedPlaceName } from "../scraper/closedPlace.js";
 import { assertTemplateHonoured, FIRST_TEMPLATE_DEFAULT } from "./templatePicks.js";
 import { hungarianBedNote, hungarianRoomName, localRoomName } from "../engine/roomNames.js";
-import { deniedSampleTypes, roomCountContradicted, roomCountInsideApartments, sampleUnitKindOf, unitNamesFromProse, wholeLetOnly } from "../engine/sampleFromSource.js";
+import { deniedSampleTypes, roomCountContradicted, roomCountInsideApartments, sampleUnitKindOf, sampleUnitNounOf, unitNamesFromProse, wholeLetOnly } from "../engine/sampleFromSource.js";
 import { currentAiUsage, formatUsage, usageForArtifact } from "../ai/usage.js";
 import { withMockBudget } from "../ai/dailyCap.js";
 import { writeFile } from "node:fs/promises";
@@ -192,7 +192,7 @@ export function sampleHintsOf(
   },
 ): {
   units: { rooms: Room[]; count: number | null };
-  hints: Pick<SiteData, "sampleRoomCount" | "sampleRoomNames" | "sampleAmenities" | "sampleAmenityDeny" | "sampleUnitKind">;
+  hints: Pick<SiteData, "sampleRoomCount" | "sampleRoomNames" | "sampleAmenities" | "sampleAmenityDeny" | "sampleUnitKind" | "sampleUnitNoun">;
 } {
   const raw = portalRooms(lead, { lang });
   const units =
@@ -208,6 +208,8 @@ export function sampleHintsOf(
   // The whole place only where the source says so; nothing stated → no hint, a neutral card.
   // (12-06: every language, and the lodging types never let as one — sampleFromSource.sampleUnitKindOf)
   const sampleUnitKind = sampleUnitKindOf(sources.descriptions, lead.name);
+  // The units section's noun (Parcellák, Mobilházak, Apartmanok …) — with a real room list too: it names their kind.
+  const sampleUnitNoun = sampleUnitNounOf(sources.descriptions, lead.name);
   const sampleAmenityDeny = deniedSampleTypes(sources.listedAmenities, sources.descriptions);
   // „Amit kínálunk” asks what the HOUSE offers: a prose fact about the town or the area
   // („a város strandjain”, „közel a homokos strand”) is true, but not this house's offer.
@@ -242,6 +244,7 @@ export function sampleHintsOf(
       // beat a bare count.
       ...(!units.rooms.length && lang === DEFAULT_LANG && sampleRoomNames.length ? { sampleRoomNames } : {}),
       ...(!units.rooms.length && sampleUnitKind ? { sampleUnitKind } : {}),
+      ...(sampleUnitNoun ? { sampleUnitNoun } : {}),
       // The services sample: the listing's own offers (Hungarian source labels → Hungarian
       // pages only); the types the source contradicts drop out on every page.
       ...(lang === DEFAULT_LANG && sampleAmenities.length ? { sampleAmenities } : {}),
@@ -267,7 +270,7 @@ export async function resampledSiteData(leadId: string, siteData: SiteData, inpu
     descriptions: sources.descriptions,
     descriptionFacts: sources.descriptionFacts,
   });
-  const { sampleRoomCount: _c, sampleRoomNames: _n, sampleAmenities: _a, sampleAmenityDeny: _d, sampleUnitKind: _k, ...rest } = siteData;
+  const { sampleRoomCount: _c, sampleRoomNames: _n, sampleAmenities: _a, sampleAmenityDeny: _d, sampleUnitKind: _k, sampleUnitNoun: _u, ...rest } = siteData;
   return { ...rest, ...hints };
 }
 

@@ -43,5 +43,27 @@
 - Vak minta, 26 új élesi lead (HU+HR; apartmanház, villa, szálló, kemping), 390px + asztali: 23 jó, 3 gyenge, 0 rossz.
   - A gyenge: kempingnél a kártya „Szálláslehetőség”, de a sablonok szekciócíme beégetve „Szobák”.
 
+### Kiegészítés 2026-12-07 — az egység-szakasz címe a típusból (Terv-kép kérése)
+- **Baj:** a kemping kártyája „Szálláslehetőség” lett, de a sablon szekciócíme beégetve „Szobák” maradt (wordmark-grow,
+  arch-frames, tilted-gallery); az apartmanházé „Szobáink” volt.
+- **Szabály:** a szakasz a kiadott egységeket nevezi meg. Ezt egy döntés adja (`sampleFromSource.sampleUnitNounOf`, a
+  `siteData.sampleUnitNoun` jel), és egy hely írja ki (`templateKit.unitsNounLabel` → `roomsLabel` / `roomsHeading` /
+  `unitsTitle`):
+  - kemping: Parcellák / Mobilházak / Faházak, a forrás szavai szerint, párosítva is (pl. „Parcellák és mobilházak”);
+    apartmanokkal „Parcellák és apartmanok”; kemping név, egységszó nélkül → Parcellák; tábor / glamping → Szálláshelyek;
+  - hostel / szálló: Szobák és ágyak; apartmanház: Apartmanok; szobák és apartmanok: Szobák és apartmanok;
+  - minden más: Szobák / Szobáink, illetve egyben kiadónál „A szállás” (változatlan).
+  - A bungaló-, mobilház- és apartmanpark is többegységes név.
+- **Fordítás:** T()-vel, magyar forráskulccsal. Ha a lap nyelvén még nincs fordítás, a legközelebbi lefordított felirat
+  áll (pl. „Szálláslehetőség”), hogy a nyelvi kapu ne tartsa vissza a tervet. Bábel utólag fordít.
+- **Tárolt tervek:** a render-kapu `unitsNounWhy` lelete (`PAGE_TEXT_RULE 5`, „kiadó egység:” előtag): az egység-szakasz
+  linkje a lap nyelvén „Szobák” / „Szobáink”, pedig a forrás más egységet nevez. A lánc a jeleket a forrásból
+  újraszámolva újrarenderel, a Mehet marad.
+- **Mérés (élesről csak olvasva):** előtte a tulaj lapján 9/99 ajánlat (7 apartmanház, 1 vegyes, 1 kemping), a sorban
+  0/217. Utána ugyanaz a 9 terv az új kóddal: 9/9 rendben. Vak minta: 23 új lead (5 kemping, 2 bungaló / tábor, 7
+  apartmanház HU + HR, 3 szálló, 6 egyes), 390px + asztali: 22 jó, 1 gyenge, 0 rossz. A gyenge: a horvát kemping a
+  fordításig „Mogućnosti smještaja” címet kap.
+- Élő (tenant) oldalon is a típus szerinti cím áll, ha a jel megvan; ez ott is igaz.
+
 ### Visszafordíthatóság
 🔄 Render-idejű szabály és kapu-lelet. Élő (tenant) oldalt nem érint, csak a mock fázist.

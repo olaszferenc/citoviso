@@ -16,12 +16,13 @@
 // Run: npx tsx scripts/egyben-kiado-check.mts
 
 import { readFileSync } from "node:fs";
-import { sampleUnitKindOf, unitKindOf } from "../src/engine/sampleFromSource.js";
-import { mockUnitsUnknown } from "../src/engine/templateKit.js";
+import { sampleUnitKindOf, sampleUnitNounOf, unitKindOf } from "../src/engine/sampleFromSource.js";
+import { T, mockUnitsUnknown, unitsNounLabel } from "../src/engine/templateKit.js";
 import { renderSite } from "../src/engine/render.js";
+import { loadPack } from "../src/i18n/packs.js";
 import { TEMPLATES } from "../src/engine/templates.js";
 import type { Recipe, SiteData } from "../src/engine/recipe.js";
-import { featureBookingWhy, wholeOnlySeveralWhy } from "../src/outreach/mockRenderGate.js";
+import { featureBookingWhy, unitsNounWhy, wholeOnlySeveralWhy } from "../src/outreach/mockRenderGate.js";
 
 let failed = 0;
 function check(label: string, ok: boolean, detail?: unknown): void {
@@ -128,6 +129,59 @@ check("élesi alak: a link #cit-booking-ra írva → bukik",
   !!featureBookingWhy(`<h3 data-cit-copy="highlights" data-cit-copy-i="0">Napozóterasz</h3>\n          <a href="#cit-booking">Foglalás</a>`));
 check("⛔ egység-kártya Foglalás linkje → átmegy", featureBookingWhy(`<h3 data-cit-room-name="Apartman 1">Apartman 1</h3><a href="#cit-enquiry">Foglalás</a>`) === null);
 
+console.log("⑧ az egység-szakasz címe a típusból és az egységek fajtájából (Terv-kép 12-07): soha nem beégetett „Szobák”");
+const noun = (name: string, desc: string[] = []) => sampleUnitNounOf(desc, name);
+for (const [name, desc, want] of [
+  ["Badacsony Camping", [], "pitches"],
+  ["Balaton Kemping", ["Sátorhelyek és lakókocsi-parcellák árnyas fák alatt."], "pitches"],
+  ["Autokamp Jadran", ["Mobilne kućice i kamp mjesta uz more."], "pitchesMobile"],
+  ["Camping Polari", ["Pitches, mobile homes and bungalows by the sea."], "pitchesMobileCabins"],
+  ["Vízikemping Tisza", ["Faházaink a folyóparton."], "cabins"],
+  ["Kamp Soline", ["Nudimo mobilne kućice s terasom."], "mobilehomes"],
+  ["Jurtatábor Erdő", [], "sites"],
+  ["Bungalow Park Balatonboglár", [], "cabins"],
+  ["Ceglédi Apartmanpark & Kemping", [], "pitchesApartments"],
+  ["PK Szálló", [], "hostel"],
+  ["Hostel Split", ["Dorms and private rooms."], "hostel"],
+  ["Apartmani Franić", [], "apartments"],
+  ["Belvárosi Apartmanház", [], "apartments"],
+  ["Gála Panzió", ["Négy apartman, valamint további 3 szoba."], "both"],
+] as const) check(`„${name}” → ${want}`, noun(name, [...desc]) === want, noun(name, [...desc]));
+for (const [name, desc] of [["Bungalow mit Garten und Pool", []], ["Villa Ana", ["Mirno mjesto."]], ["Kuća Marija", []], ["Szömörce Vendégház", ["Csak egyben adjuk ki."]], ["Hotel Lux", []], ["Apartmani Lada", ["Csak egyben adjuk ki a házat."]]] as const)
+  check(`⛔ „${name}” → nincs külön főnév (Szobák / A szállás marad)`, noun(name, [...desc]) === null, noun(name, [...desc]));
+const camp: SiteData = { ...base, name: "Balaton Kemping", sampleUnitKind: "units", sampleUnitNoun: "pitches" };
+const hrCamp: SiteData = { ...camp, name: "Autokamp Jadran", lang: "hr", place: { city: "Zadar", country: "HR" }, sampleUnitNoun: "pitchesMobile" };
+const aptHouse: SiteData = { ...base, sampleUnitKind: "apartments", sampleUnitNoun: "apartments" };
+const roomsPlain: SiteData = { ...base, name: "Kis Panzió", sampleUnitKind: "rooms", sampleRoomCount: 3 };
+const badCamp: string[] = [];
+const badRooms: string[] = [];
+const roomWordLink = /<a\b[^>]*href="#(?:cit|[a-z]{2})-rooms"[^>]*>\s*(?:Szobák|Szobáink|Sobe|Naše sobe)\s*<\/a>/;
+for (const [id, tpl] of Object.entries(TEMPLATES)) {
+  const recipe: Recipe = { template: id, skin: tpl.skins[0] ?? "editorial-warm", archetype: "stacked", sections: [] };
+  for (const [d, want] of [[camp, "Parcellák"], [aptHouse, "Apartmanok"]] as const) {
+    const h = renderSite(recipe, d, { phase: "mock" });
+    if (roomWordLink.test(h) || unitsNounWhy(h, d.sampleUnitNoun)) badCamp.push(`${id}/${d.name}: „Szobák” link`);
+    if (/-rooms"/.test(h) && !h.includes(want)) badCamp.push(`${id}/${d.name}: nincs „${want}”`);
+  }
+  const hr = renderSite(recipe, hrCamp, { phase: "mock" });
+  if (unitsNounWhy(hr, "pitchesMobile")) badCamp.push(`${id}/hr: ${unitsNounWhy(hr, "pitchesMobile")}`);
+  const hrp = renderSite(recipe, roomsPlain, { phase: "mock" });
+  if (/href="#(?:cit|[a-z]{2})-rooms"/.test(hrp) && !/>\s*Szob(?:ák|áink)\s*</.test(hrp)) badRooms.push(id);
+}
+check("minden sablon: kemping → „Parcellák”, apartmanház → „Apartmanok”, HR kemping sem „Sobe”", badCamp.length === 0, badCamp);
+check("⛔ minden sablon: sima többszobás panzió → „Szobák” / „Szobáink” marad", badRooms.length === 0, badRooms);
+await loadPack("hr");
+check("HR kemping, a „Parcellák” még fordítatlan → a lefordított „Szálláslehetőség” (nincs magyar szó a horvát lapon)",
+  unitsNounLabel({ lang: "hr", sampleUnitNoun: "pitches" }) === T({ lang: "hr" }, "Szálláslehetőség") || T({ lang: "hr" }, "Parcellák") !== "Parcellák", unitsNounLabel({ lang: "hr", sampleUnitNoun: "pitches" }));
+check("HR apartmanház → „Apartmani”", unitsNounLabel({ lang: "hr", sampleUnitNoun: "apartments" }) === T({ lang: "hr" }, "Apartmanok"));
+// the gate reads the page language's room words (pageTextFindings loads the pack the same way)
+const link = (label: string, lang = "hu") => `<html lang="${lang}"><nav><a href="#cit-rooms">${label}</a></nav>`;
+check("kapu: kemping „Szobák” linkkel → bukik; HR „Sobe” → bukik", !!unitsNounWhy(link("Szobák"), "pitches") && !!unitsNounWhy(link("Sobe", "hr"), "pitchesMobile"));
+check("kapu: apartmanház „Szobáink” → bukik; hostel „Szobák” → bukik", !!unitsNounWhy(link("Szobáink"), "apartments") && !!unitsNounWhy(link("Szobák"), "hostel"));
+check("⛔ kapu: nincs főnév (sima szobák) → átmegy; „Parcellák” → átmegy; „A szállás” → átmegy",
+  unitsNounWhy(link("Szobák"), null) === null && unitsNounWhy(link("Parcellák"), "pitches") === null && unitsNounWhy(link("A szállás"), "pitches") === null);
+check("kapu: a lelet „kiadó egység:” előtagú (a lánc újraszámol, a Mehet marad)", /^kiadó egység:/.test(unitsNounWhy(link("Szobák"), "pitches") ?? ""));
+
 console.log("⑦ bekötés: a generátor, a kapu, a lánc újrarenderelése és a Mehet átvitele");
 const ge = readFileSync(new URL("../src/generator/generateEngine.ts", import.meta.url), "utf8");
 const gate = readFileSync(new URL("../src/outreach/mockRenderGate.ts", import.meta.url), "utf8");
@@ -137,6 +191,8 @@ check("generátor: sampleUnitKindOf dönt", /const sampleUnitKind = sampleUnitKi
 check("kapu: a két szabály az oldal-szöveg leletek közt, PAGE_TEXT_RULE ≥ 4",
   /const feature = featureBookingWhy\(html\)/.test(gate) && /wholeOnlySeveralWhy\(html, await leadUnitKind\(leadId\)/.test(gate) && /PAGE_TEXT_RULE = (?:[4-9]|\d\d);/.test(gate));
 check("lánc: egységszabály-bukásnál a minta-jelek a forrásból újraszámolva, unitsSwap", /resampledSiteData\(plan\.lead_id/.test(cs) && /inputs\.unitsSwap = true/.test(cs));
+check("generátor: sampleUnitNounOf dönt, és az újraszámolás is cseréli", /const sampleUnitNoun = sampleUnitNounOf\(sources\.descriptions, lead\.name\)/.test(ge) && /sampleUnitNoun: _u/.test(ge));
+check("kapu: a főnév-szabály az oldal-szöveg leletek közt, PAGE_TEXT_RULE ≥ 5", /unitsNounWhy\(html, await leadUnitNoun\(leadId\)/.test(gate) && /PAGE_TEXT_RULE = (?:[5-9]|\d\d);/.test(gate));
 check("frissítés: a Mehet az új fájlra száll (unitsSwap)", /inputs\.unitsSwap === true \? "kiadó egységek javítása/.test(mr) && /unitsSwap: undefined/.test(mr));
 
 console.log(failed ? `\n❌ ${failed} hiba` : "\n✅ minden rendben");

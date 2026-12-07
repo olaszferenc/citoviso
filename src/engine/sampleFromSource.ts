@@ -281,7 +281,7 @@ const ROOM_TYPE_NAME =
   /(?<![a-z])(?:(?:turista|ifjusagi|vendeg|munkas)?szallo|hostel|hostal|pansion|pension|pensione|penzion|prenociste|gostionica|gasthof|gastehaus|gaestehaus|albergo|ostello|locanda|inn|guest\s?rooms|bed\s?(?:&|and)\s?breakfast|b\s?&\s?b|zimmer|gastezimmer|gaestezimmer|camere|affittacamere|rooms|sobe|szobak|vendegszobak)(?![a-z])/;
 /** A camping / camp in the name: several units of their own kind (pitches, mobile homes, cabins). */
 const UNIT_SITE_NAME =
-  /(?<![a-z])(?:[a-z]*kemping|[a-z]*camping|campsite|campground|kamp|autokamp|campeggio|campingplatz|[a-z]*tabor|glamping|mobilhaz(?:ak|park)|fahazak|bungalow(?:s|ok)|bungalovi|kucice|holiday\s+park|ferienpark|villaggio)(?![a-z])/;
+  /(?<![a-z])(?:[a-z]*kemping|[a-z]*camping|campsite|campground|kamp|autokamp|campeggio|campingplatz|[a-z]*tabor|glamping|mobilhaz(?:ak|park)|fahazak|bungalow(?:s|ok)|bungalovi|kucice|holiday\s+park|ferienpark|villaggio|(?:bungalow|bungalo|mobilhaz|apartman|nyaralo|fahaz)\s?park|park\s+(?:bungalow|bungalo)[a-z]*)(?![a-z])/;
 /** A plural flat word in the NAME (the owner's own word for several units). */
 const FLATS_NAME =
   /(?<![a-z])(?:apartmani|apartmanok|apartmanhaz|apartments|appartements|appartamenti|apartmaji|apartmany|studios|studio\s+apartments|studio\s+apartmani|studiok|lakasok|vendeglakasok|ferienwohnungen|ferienapartments|residence\s+apartments|villas|vile|kuce|vendeghazak|nyaralok|holiday\s+homes|suites|lakosztalyok)(?![a-z])/;
@@ -323,4 +323,65 @@ export function sampleUnitKindOf(
 ): "rooms" | "apartments" | "both" | "units" | "whole" | null {
   if (wholeLetOnly(descriptions)) return "whole";
   return unitKindOf(descriptions, leadName) ?? (wholeLetStated(descriptions) ? "whole" : null);
+}
+
+/*
+ * THE UNITS SECTION'S NOUN (Terv-kép 12-07, after QA rooms.bookable 12-06): a camping's sample cards stood under a
+ * template's hard-wired „Szobák”, an apartment house's under „Szobáink”. The section names the units the lodging lets:
+ * a camping its pitches / mobile homes / cabins as the source names them, a hostel „rooms and beds”, an apartment house
+ * its apartments. One decision (here), the labels in templateKit.unitsNounLabel, the stored plans by the render gate.
+ */
+export type SampleUnitNoun =
+  | "apartments"
+  | "both"
+  | "hostel"
+  | "pitches"
+  | "mobilehomes"
+  | "cabins"
+  | "pitchesMobile"
+  | "pitchesCabins"
+  | "mobileCabins"
+  | "pitchesMobileCabins"
+  | "pitchesApartments"
+  | "sites";
+
+/** Pitches named by the source (HU/HR/EN/DE/IT/SL, folded). */
+const PITCH_PROSE =
+  /(?<![a-z])(?:parcell[a-z]*|satorhely[a-z]*|lakokocsi[a-z]*|kamp(?:ing)?\s*mjest[a-z]*|kamp\s+parcel[a-z]*|parcel[aei]?|pitch(?:es)?|stellplatz[a-z]*|stellplaetze|stellplatze|standplatz[a-z]*|piazzol[ae]|kampirn[a-z]*\s+mest[a-z]*)(?![a-z])/;
+/** Mobile homes named by the source. */
+const MOBILE_PROSE =
+  /(?<![a-z])(?:mobilhaz[a-z]*|mobil\s?homes?|mobile\s?homes?|mobiln[a-z]*\s+kucic[a-z]*|mobilheim[a-z]*|case\s+mobili|casa\s+mobile|mobiln[a-z]*\s+hisic[a-z]*)(?![a-z])/;
+/** Cabins / bungalows named by the source. */
+const CABIN_PROSE =
+  /(?<![a-z])(?:fahaz[a-z]*|bungalo[a-z]*|chalets?|cabins?|drven[a-z]*\s+kucic[a-z]*|holzhaus[a-z]*|holzhutte[a-z]*|hutten|lesen[a-z]*\s+hisic[a-z]*)(?![a-z])/;
+/** A camping proper (not a camp / tábor): its units are pitches even where the source names none. */
+const CAMPING_NAME = /(?<![a-z])(?:[a-z]*kemping|[a-z]*camping|campsite|campground|kamp|autokamp|campeggio|campingplatz)(?![a-z])/;
+/** A hostel-like lodging that lets rooms and beds. */
+const HOSTEL_NAME = /(?<![a-z])(?:(?:turista|ifjusagi|munkas)?szallo|hostel|hostal|ostello|youth\s+hostel|jugendherberge)(?![a-z])/;
+
+/**
+ * The noun for the units section: null = the default („Szobák”, or „A szállás” for one place let as a whole).
+ * Never for a lodging let only as a whole (sampleUnitKindOf → "whole").
+ */
+export function sampleUnitNounOf(descriptions: readonly string[], leadName: string): SampleUnitNoun | null {
+  const kind = sampleUnitKindOf(descriptions, leadName);
+  if (kind === "whole") return null;
+  const name = fold(leadName);
+  if (UNIT_SITE_NAME.test(name)) {
+    const hay = [name, ...descriptions.map(fold)].join(" ");
+    const p = PITCH_PROSE.test(hay), m = MOBILE_PROSE.test(hay), c = CABIN_PROSE.test(hay);
+    if (p && m && c) return "pitchesMobileCabins";
+    if (p && m) return "pitchesMobile";
+    if (p && c) return "pitchesCabins";
+    if (m && c) return "mobileCabins";
+    if (m) return "mobilehomes";
+    if (c) return "cabins";
+    // a camping that also lets apartments („Ceglédi Apartmanpark & Kemping”): both kinds are named
+    const apts = /(?<![a-z])(?:apartman(?:ok|okat|okban|park|haz|jaink)|apartmani|apartments|appartamenti)(?![a-z])/.test(hay);
+    const pitches = p || CAMPING_NAME.test(name);
+    if (apts) return pitches ? "pitchesApartments" : "apartments";
+    return pitches ? "pitches" : "sites";
+  }
+  if (HOSTEL_NAME.test(name)) return "hostel";
+  return kind === "apartments" ? "apartments" : kind === "both" ? "both" : null;
 }

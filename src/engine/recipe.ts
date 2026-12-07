@@ -405,6 +405,8 @@ export interface SiteData {
    * the default, a letting-mode claim with no source). Mock-only hint.
    */
   readonly sampleUnitKind?: "rooms" | "apartments" | "both" | "units" | "whole";
+  /** The units section's noun (sampleFromSource.sampleUnitNounOf): pitches, mobile homes, cabins, hostel, apartments … */
+  readonly sampleUnitNoun?: import("./sampleFromSource.js").SampleUnitNoun;
   /**
    * 0171 (brief 2026-12-01): what the LEAD ITSELF told us in its reply — its unit count („5 apartmannal
    * működő panzió”) and, per card, the photo it sent for that unit (index = unit − 1, null = none: a

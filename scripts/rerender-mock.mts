@@ -97,7 +97,7 @@ for (const row of rows) {
       descriptions: sources.descriptions,
       descriptionFacts: sources.descriptionFacts,
     });
-    const { sampleRoomCount: _c, sampleRoomNames: _n, sampleAmenities: _a, sampleAmenityDeny: _d, sampleUnitKind: _k, ...rest } = siteData;
+    const { sampleRoomCount: _c, sampleRoomNames: _n, sampleAmenities: _a, sampleAmenityDeny: _d, sampleUnitKind: _k, sampleUnitNoun: _u, ...rest } = siteData;
     // The room cards' bedroom flag (Photo.bedroom), from the CACHED verdicts — no AI call.
     const scores = await readCachedScores((rest.photos ?? []).map((p) => p.url));
     const photos = (rest.photos ?? []).map((p) => {
@@ -106,7 +106,7 @@ for (const row of rows) {
     });
     const next: SiteData = { ...rest, photos, ...hints };
     const show = (d: SiteData) =>
-      `szolgáltatás=[${(d.sampleAmenities ?? []).join(", ")}] tiltott=[${(d.sampleAmenityDeny ?? []).join(", ")}] szobaszám=${d.sampleRoomCount ?? "—"} nevek=[${(d.sampleRoomNames ?? []).join(", ")}] egység=${d.sampleUnitKind ?? "—"} hálószobakép=${(d.photos ?? []).some((p) => p.bedroom !== undefined) ? (d.photos ?? []).filter((p) => p.bedroom).length : "—"}`;
+      `szolgáltatás=[${(d.sampleAmenities ?? []).join(", ")}] tiltott=[${(d.sampleAmenityDeny ?? []).join(", ")}] szobaszám=${d.sampleRoomCount ?? "—"} nevek=[${(d.sampleRoomNames ?? []).join(", ")}] egység=${d.sampleUnitKind ?? "—"} főnév=${d.sampleUnitNoun ?? "—"} hálószobakép=${(d.photos ?? []).some((p) => p.bedroom !== undefined) ? (d.photos ?? []).filter((p) => p.bedroom).length : "—"}`;
     console.log(`  · ${row.name} (${String(row.id).slice(0, 8)}) minta-jelzések\n      előtte: ${show(siteData)}\n      utána:  ${show(next)}`);
     await db
       .updateTable("mock_artifact")

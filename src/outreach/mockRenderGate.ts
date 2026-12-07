@@ -58,7 +58,9 @@ import { SHARED_HERO_TOWNS, townName, townsSharingHero } from "../media/townPhot
 import { TEXT_MIN_CONTRAST } from "../engine/palette.js";
 import { headingKey } from "../text/headingKey.js";
 import { roomNameFault } from "../engine/roomNames.js";
-import { sampleUnitKindOf } from "../engine/sampleFromSource.js";
+import { sampleUnitKindOf, sampleUnitNounOf, type SampleUnitNoun } from "../engine/sampleFromSource.js";
+import { T, unitsNounLabel } from "../engine/templateKit.js";
+import { loadPack } from "../i18n/packs.js";
 import { loadLead } from "../generator/persist.js";
 import { collectWriterSources, type WriterSourceLead } from "../generator/writerSources.js";
 import { outreachPrefill } from "../email/leadEmails.js";
@@ -271,7 +273,8 @@ export type RenderFindingCode = "repeat" | "subject" | "stock" | "overflow" | "b
  */
 // 4 (12-06, QA rooms.bookable): „csak egyben kiadó” on a lodging of several units, a booking button on a feature card
 //   (wholeOnlySeveralWhy, featureBookingWhy) — the text step re-renders with the sample hints recomputed from the source.
-export const PAGE_TEXT_RULE = 4;
+// 5 (12-07, Terv-kép): the units section named „Szobák” on a camping / apartment house / hostel (unitsNounWhy).
+export const PAGE_TEXT_RULE = 5;
 /** The detail prefix of the letting-unit findings — the text step (chainSupply.retryFailedPlan) recomputes the sample
  *  hints from the source for them, and the owner's Mehet is carried to the fixed file (refreshMock, inputs.unitsSwap). */
 export const UNIT_RULE_PREFIX = "kiadó egység:";
@@ -299,6 +302,41 @@ export function wholeOnlySeveralWhy(html: string, unitKind: string | null | unde
 export function featureBookingWhy(html: string): string | null {
   const m = /\bdata-cit-copy="highlights"[^>]*>([^<]{0,120})<\/(?:h3|h4|p|span|strong|li|div)>\s*<a\b[^>]*\bhref="#cit-(?:enquiry|booking)"/.exec(html);
   return m ? `${UNIT_RULE_PREFIX} foglalás-gomb nem kiadó egységen (kiemelt jellemző): „${unescHtml(m[1] ?? "").trim().slice(0, 40)}”` : null;
+}
+
+/**
+ * THE UNITS SECTION NAMED „SZOBÁK” ON A LODGING OF ANOTHER KIND (Terv-kép 12-07, after QA 12-06: Badacsony Camping's
+ * cards stood under „Szobák”). A template's link to its units section (href="#cit-rooms" / "#xx-rooms") reads the page
+ * language's „Szobák” / „Szobáink”, while the lead's source names pitches, mobile homes, cabins, a hostel's beds or
+ * apartments (sampleFromSource.sampleUnitNounOf) — the page fails; the re-render names them (templateKit.unitsNounLabel).
+ * Pure: `noun` is that decision.
+ */
+const UNITS_LINK = /<a\b[^>]*\bhref="#(?:cit|[a-z]{2})-rooms"[^>]*>\s*([^<]{1,60}?)\s*<\/a>/g;
+export function unitsNounWhy(html: string, noun: SampleUnitNoun | null | undefined): string | null {
+  if (!noun) return null;
+  const lang = /<html\b[^>]*\blang="([a-z]{2})/i.exec(html)?.[1]?.toLowerCase() ?? "hu";
+  const roomWords = new Set([T({ lang }, "Szobák"), T({ lang }, "Szobáink")]);
+  const want = unitsNounLabel({ sampleUnitNoun: noun, lang });
+  for (const m of html.matchAll(UNITS_LINK)) {
+    const label = unescHtml(m[1] ?? "");
+    if (roomWords.has(label) && label !== want) return `${UNIT_RULE_PREFIX} az egység-szakasz címe „${label}”, pedig a szállás egységei: ${want ?? noun}`;
+  }
+  return null;
+}
+
+/** Cheap pre-check before the lead is read: does any units-section link read a room word at all? */
+function unitsLinkSaysRooms(html: string): boolean {
+  const lang = /<html\b[^>]*\blang="([a-z]{2})/i.exec(html)?.[1]?.toLowerCase() ?? "hu";
+  const roomWords = new Set([T({ lang }, "Szobák"), T({ lang }, "Szobáink")]);
+  for (const m of html.matchAll(UNITS_LINK)) if (roomWords.has(unescHtml(m[1] ?? ""))) return true;
+  return false;
+}
+
+/** The generator's units-noun decision for a lead, from its stored source (no network, no AI). */
+async function leadUnitNoun(leadId: string): Promise<SampleUnitNoun | null> {
+  const { lead } = await loadLead(leadId);
+  const sources = collectWriterSources(lead as unknown as WriterSourceLead, []);
+  return sampleUnitNounOf(sources.descriptions, lead.name);
 }
 
 /** The generator's unit-kind decision for a lead, from its stored source (no network, no AI). */
@@ -383,6 +421,14 @@ async function pageTextFindings(leadId: string | null, html: string): Promise<Re
   if (leadId && WHOLE_ONLY_BAND.test(html)) {
     const several = wholeOnlySeveralWhy(html, await leadUnitKind(leadId).catch(() => null));
     if (several) out.push({ code: "text", detail: several, fix: "page-text" });
+  }
+  // the units section named „Szobák” on a camping / apartment house / hostel (Terv-kép 12-07, PAGE_TEXT_RULE 5)
+  // the room words are read in the page's language: its pack in the cache first (T falls back to Hungarian without it)
+  const pageLang = /<html\b[^>]*\blang="([a-z]{2})/i.exec(html)?.[1]?.toLowerCase();
+  if (leadId && pageLang) await loadPack(pageLang).catch(() => null);
+  if (leadId && unitsLinkSaysRooms(html)) {
+    const noun = unitsNounWhy(html, await leadUnitNoun(leadId).catch(() => null));
+    if (noun) out.push({ code: "text", detail: noun, fix: "page-text" });
   }
   if (leadId) {
     const mail = contactMailtoWhy(html, await pageRecipientOf(leadId));
