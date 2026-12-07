@@ -143,7 +143,7 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   check("normalizált egyezés (kis/nagybetű, írásjel, szóköz)", headingKey("Ami  nálunk VÁR!") === headingKey("Ami nálunk vár"));
   check("a generátor a közös befejező lépésben futtatja (minden sablon)", /const noted = withTaglineNotEchoingHeadings\(withUniqueSectionHeadings\(withLongWordBreak\(/.test(read("../src/engine/render.ts")));
   {
-    // ADR-XXXX (12-07): the tagline is the free line — when it repeats a heading of the final page it leaves; the H1 stays
+    // ADR-0588 (12-07): the tagline is the free line — when it repeats a heading of the final page it leaves; the H1 stays
     const page = `<h1 data-cit-copy="tagline">Így talál meg minket</h1><p class="t-quote" data-cit-copy="tagline">Cserépfaluban, az Arany János úton talál meg minket.</p><h2>Így talál meg minket</h2><h2 data-cit-copy="tagline">Csend a domb tetején.</h2><p data-cit-copy="tagline">Csend a domb tetején.</p>`;
     const out = withTaglineNotEchoingHeadings(page, ["Kövirózsa Vendégház", "Cserépfalu"]);
     check("a címsort visszhangozó tagline lekerül, a nem ismétlő marad, a H1-hez nem nyúl", !/Arany János úton/.test(out) && /Csend a domb tetején/.test(out) && /<h1 [^>]*>Így talál meg minket<\/h1>/.test(out));

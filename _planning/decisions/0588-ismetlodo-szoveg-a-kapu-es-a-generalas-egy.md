@@ -1,4 +1,4 @@
-## ADR-XXXX — Ismétlődő szöveg: a kapu és a generálás egy mércével mér, a kimerült sor visszatér a sorba
+## ADR-0588 — Ismétlődő szöveg: a kapu és a generálás egy mércével mér, a kimerült sor visszatér a sorba
 
 **Dátum:** 2026-12-07 · **Döntő:** koordinátor (Terv-kép, cite6addd91-3d). Élesen 127 sor állt véglegesen tartva „az automata újrapróba kimerült: ismétlődő szöveg” okkal.
 

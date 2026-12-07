@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-ismetlodo-szoveg-kapu-merce-es-generalas-egy-szabaly.md) — Ismétlődő szöveg: a kapu és a generálás egy mércével mér, a kimerült sor visszatér a sorba
+- [ADR-0588](decisions/0588-ismetlodo-szoveg-a-kapu-es-a-generalas-egy.md) — Ismétlődő szöveg: a kapu és a generálás egy mércével mér, a kimerült sor visszatér a sorba
 - [ADR-0587](decisions/0587-a-hos-cim-minden-sora-a-mogotte-allo-kepreszhez.md) — A hős-cím minden sora a mögötte álló képrészhez mérve, mobilon és asztalin, görgetve is; bukáskor a gép lép
 - [ADR-0586](decisions/0586-idegen-uzlet-felirata-nem-nyithat-oldalt-sem.md) — Idegen üzlet felirata nem nyithat oldalt, sem saját képen, sem tárképen (2026-12-07)
 - [ADR-0585](decisions/0585-a-ma-minden-nyitokep-szabalyon-atmeno-sajat-kep.md) — A ma minden nyitókép-szabályon átmenő saját kép a település- / tárkép előtt, a tárolt terveken is (2026-12-07)
