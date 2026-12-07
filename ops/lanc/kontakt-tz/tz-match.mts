@@ -351,6 +351,19 @@ if (PASS !== "proof") {
   const cand = hits.slice(0, LIMIT);
   tally.supplyCand = cand.length;
   const full = fullRows(cand.map((h) => h.id));
+  // SHARED address (minta 12-07, Mošćenička Draga: info.deskovic@gmail.com on „Guest House Dešković”'s page — its
+  // phone — went to „Apartments and Rooms Deskovic” too, another street and phone, by the family name in the mailbox):
+  // an address that also stands by another lead — another candidate of this run, another HR lead's address on prod,
+  // or another lead's collected sample — goes only to a lead the page ties by its phone or street.
+  const candOf = new Map<string, Set<string>>();
+  for (const h of cand) for (const e of h.emails) candOf.set(e, (candOf.get(e) ?? new Set()).add(h.id));
+  const elsewhere = new Map<string, Set<string>>();
+  const standsBy = (e: string, id: string) => elsewhere.set(e, (elsewhere.get(e) ?? new Set()).add(id));
+  for (const l of prodQuery(`select lower(btrim(raw->>'email')) || '|' || id from lead where upper(raw->>'country')='HR' and coalesce(raw->>'email','') like '%@%';`)) {
+    const [e, id] = l.split("|"); if (e && id) standsBy(e, id);
+  }
+  if (existsSync(MINTA)) for (const l of readFileSync(MINTA, "utf8").split("\n")) { if (!l) continue; try { const m = JSON.parse(l); standsBy(m.email, m.lead); } catch {} }
+  const shared = (e: string, id: string) => (candOf.get(e)?.size ?? 0) > 1 || [...(elsewhere.get(e) ?? [])].some((x) => x !== id);
   for (const h of cand) {
     const row = full.get(h.id);
     if (!row || normEmail(row.raw.email as string) !== h.replace) continue; // changed since the select
@@ -360,7 +373,7 @@ if (PASS !== "proof") {
     // there too (minta 12-07, Pula: „Apartman Maja” ← „Apartman Margareta / Apartman Maja”, Borik 11 vs the lead's
     // Tršćanska 13, no phone — a given name alone named another house). The other kinds tie the address itself.
     const tiedHere = showsLeadPhone(bodyOf(h.page), row.raw.phone as string) || streetOnPage(bodyOf(h.page), row.raw.address as string);
-    for (const e of h.emails) { const ev = await gate(row, e, h.page.url, true); if (ev && (ev.kind !== "portal" || tiedHere)) { ok.push(e); kinds.push(`${ev.kind}${ev.url && ev.url !== h.page.url ? ":" + ev.url : ""}`); } }
+    for (const e of h.emails) { const ev = await gate(row, e, h.page.url, true); if (ev && (ev.kind !== "portal" || tiedHere) && (tiedHere || !shared(e, h.id))) { ok.push(e); kinds.push(`${ev.kind}${ev.url && ev.url !== h.page.url ? ":" + ev.url : ""}`); } }
     if (ok.length !== 1) {
       if (ok.length > 1) tally.supplyAmbiguous++;
       // why the gate refused (dry only): the third-party name tie needs the lead's street or phone on the page (ADDRESS_RULE 6)
