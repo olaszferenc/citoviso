@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-fooldali-elonezet-keres-lead-bemenet-rendes-lanc.md) — A főoldali előnézet-kérés egy lead-bemenet: ugyanaz a lánc, mint minden megkeresésnél
+- [ADR-0590](decisions/0590-a-fooldali-elonezet-keres-egy-lead-bemenet.md) — A főoldali előnézet-kérés egy lead-bemenet: ugyanaz a lánc, mint minden megkeresésnél
 - [ADR-0589](decisions/0589-a-kuldesi-pont-szemelyesit-minden-lead-es-vevo.md) — A küldési pont személyesít: minden lead- és vevő-levél az ország személynevével és postafiókjából
 - [ADR-0588](decisions/0588-ismetlodo-szoveg-a-kapu-es-a-generalas-egy.md) — Ismétlődő szöveg: a kapu és a generálás egy mércével mér, a kimerült sor visszatér a sorba
 - [ADR-0587](decisions/0587-a-hos-cim-minden-sora-a-mogotte-allo-kepreszhez.md) — A hős-cím minden sora a mögötte álló képrészhez mérve, mobilon és asztalin, görgetve is; bukáskor a gép lép

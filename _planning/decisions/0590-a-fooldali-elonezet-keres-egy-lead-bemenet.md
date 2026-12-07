@@ -1,4 +1,4 @@
-## ADR-XXXX — A főoldali előnézet-kérés egy lead-bemenet: ugyanaz a lánc, mint minden megkeresésnél
+## ADR-0590 — A főoldali előnézet-kérés egy lead-bemenet: ugyanaz a lánc, mint minden megkeresésnél
 
 **Dátum:** 2026-12-07 · **Döntött:** tulaj (a kiküldés-koordinátor közvetítésével, szó szerint: „ugyanolyan lead keresést
 kéne két tervvel küldeni ilyen esetben, mintha egy normál megkeresés lenne… minden úgy megy mintha lead megkeresés
