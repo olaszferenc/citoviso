@@ -90,7 +90,10 @@ import { cleanEmailAddress, validEmailSyntax } from "../scraper/contactEvidence.
 // 28 (12-06, QA-3 — Réti dc0453d1, Orgona d8bc3e8d): every hero title line (the accent too) against the ground behind it
 //    on the phone AND the desktop, at three scroll positions (the Parallax's desktop photo is fixed: the title slides over
 //    the sky); a faint line gets the accent switch, then a stronger veil (heroLinesContrast / heroLineFix).
-export const RENDER_GATE_VERSION = 28;
+// 29 (12-07, coordinator Terv-kép — deploy gate 1d, Linetta Vendégház: a booked calendar day 4.42:1 under load): every
+//    measurement waits for the runtime widgets to hydrate and for every finite transition to end (SETTLED_JS); the
+//    runtime's widgets never ease under data-cit-no-motion (cit-modules.css). A contrast fail read mid-transition re-judges.
+export const RENDER_GATE_VERSION = 29;
 /**
  * The tallest ink-free vertical run a phone page may have (CSS px at 390). Above it a whole band rendered empty
  * (a background that never painted, a section whose content is missing — the §B no-JS empty-band case). The
@@ -873,6 +876,24 @@ export function auditPhaseStats(reset = false): Record<string, number> {
   return out;
 }
 
+/**
+ * THE PAGE STANDS STILL BEFORE A MEASUREMENT (coordinator Terv-kép 12-07: the deploy gate failed Linetta Vendégház twice on a
+ * booked calendar day at 4.42:1 where the skin gives 5.95 — on a loaded machine the gate read the widget mid-transition or
+ * before the runtime had built it). Waits until every runtime widget on the page is hydrated (data-cit-ready) and no finite
+ * animation or transition runs; an endless one (a spinner, the moving hero) does not hold it. Never longer than `ms`.
+ */
+export const SETTLED_JS = `(function(){
+  var reg=["booking","pricing","gallery","rooms","map","reviews"];
+  var slots=document.querySelectorAll("[data-cit-module]");
+  for(var i=0;i<slots.length;i++){var t=slots[i].getAttribute("data-cit-module");if(reg.indexOf(t)>=0&&window.CitModules&&!slots[i].hasAttribute("data-cit-ready"))return false;}
+  var an=document.getAnimations?document.getAnimations():[];
+  for(var j=0;j<an.length;j++){var a=an[j];var it=a.effect&&a.effect.getTiming?a.effect.getTiming().iterations:1;if(a.playState==="running"&&it!==Infinity)return false;}
+  return true;})()`;
+
+async function settled(page: Page, ms = 4000): Promise<void> {
+  await page.waitForFunction(SETTLED_JS, undefined, { timeout: ms, polling: 100 }).catch(() => undefined);
+}
+
 export async function auditMockFile(
   mockAbs: string,
   town: TownUrls = { gallery: [] },
@@ -1025,6 +1046,7 @@ export async function auditMockFile(
     await page.goto(`file://${mockAbs}`, { waitUntil: "networkidle", timeout: 60000 });
     // The first screen exactly as it opens (the hero's fitted headline can reflow after a scroll).
     await page.waitForTimeout(1200);
+    await settled(page);
     opening = (await page.evaluate(MEASURE_JS)) as PageMeasure;
     // The hero's CONTENT, not only its presence: the top of the first screen, as pixels.
     phase("load");
@@ -1052,6 +1074,7 @@ export async function auditMockFile(
     // faint bar passed). One look half-way down the page — its contrast findings join the rest.
     await page.evaluate(`window.scrollTo(0, ${Math.max(VIEWPORT.height * 1.5, Math.round(height * 0.5))})`);
     await page.waitForTimeout(700);
+    await settled(page);
     const midway = (await page.evaluate(MEASURE_JS)) as PageMeasure;
     // ⑯ THE MAP BOX ACTUALLY SHOWS A MAP: after the walk (the frame had its chance to load) the box's pixels are measured
     // — a near-uniform box is the white pin card or a grey error page, not a map.
@@ -1060,6 +1083,7 @@ export async function auditMockFile(
     await page.evaluate("window.scrollTo(0, 0)");
     phase("scroll");
     await page.waitForTimeout(300);
+    await settled(page);
     const walkedTop = (await page.evaluate(MEASURE_JS)) as PageMeasure;
     const walked: PageMeasure = { ...walkedTop, lowContrast: [...(walkedTop.lowContrast ?? []), ...(midway.lowContrast ?? [])] };
     measure = {
@@ -1088,6 +1112,7 @@ export async function auditMockFile(
     phase("deskSetup");
     await desk.goto(`file://${mockAbs}`, { waitUntil: "networkidle", timeout: 60000 });
     await desk.waitForTimeout(1200);
+    await settled(desk);
     measure = { ...measure, desktopBrokenWords: ((await desk.evaluate(MEASURE_JS)) as PageMeasure).brokenWords.slice(0, 5) };
     heroLines = mergeHeroLines(heroLines, await heroLinesContrast(desk, `${DESKTOP_VIEWPORT.width}×${DESKTOP_VIEWPORT.height}`));
   } finally {

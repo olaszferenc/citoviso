@@ -1370,3 +1370,11 @@ html .cit-away { visibility: hidden !important; opacity: 0 !important; pointer-e
 .cit-gpager button:disabled { opacity: 0.35; cursor: default; }
 .cit-gpager svg { width: 18px; height: 18px; }
 [data-cit-gexpandable][data-on]:not([data-open]) [data-cit-gextra] { display: none; }
+
+/* Measuring tools (render gate, hero shot — data-cit-no-motion): no widget eases between two states. Under load the render
+ * gate read a booked calendar day mid-transition (0.12 s) — 4.42:1 where the skin gives 5.95 (coordinator Terv-kép 12-07,
+ * deploy gate 1d on 75221d44, Linetta Vendégház). Every widget of the runtime, not one class: whatever the contrast rule
+ * measures stands in its final colours. Guests never carry the attribute. */
+[data-cit-no-motion] [class*="cit-"],
+[data-cit-no-motion] [class*="cit-"]::before,
+[data-cit-no-motion] [class*="cit-"]::after { transition: none !important; }
