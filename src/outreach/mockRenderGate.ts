@@ -93,7 +93,9 @@ import { cleanEmailAddress, validEmailSyntax } from "../scraper/contactEvidence.
 // 29 (12-07, coordinator Terv-kép — deploy gate 1d, Linetta Vendégház: a booked calendar day 4.42:1 under load): every
 //    measurement waits for the runtime widgets to hydrate and for every finite transition to end (SETTLED_JS); the
 //    runtime's widgets never ease under data-cit-no-motion (cit-modules.css). A contrast fail read mid-transition re-judges.
-export const RENDER_GATE_VERSION = 29;
+// 30 (12-07, coordinator Terv-kép — 127 rows exhausted on „ismétlődő szöveg”): list cards (rooms, units, POI) name things and
+//    stay out of the repeat rule; a word of the shorter line counts once (textOverlap).
+export const RENDER_GATE_VERSION = 30;
 /**
  * The tallest ink-free vertical run a phone page may have (CSS px at 390). Above it a whole band rendered empty
  * (a background that never painted, a section whose content is missing — the §B no-JS empty-band case). The
@@ -1130,9 +1132,13 @@ export async function auditMockFile(
     const proper = [...(opts.proper ?? []), measure.title ?? ""].filter(Boolean);
     const seen: { text: string; mod: string }[] = [];
     let reported = 0;
+    // A CARD OF A LIST NAMES A THING, it states nothing about the lodging (12-07, 127 rows exhausted on „ismétlődő szöveg”:
+    // 11 on a POI card „Családi nap” / „Obiteljski dan” — a nearby event's name — against the H1 or the intro; „Spavaća
+    // soba” — a room card — against the gallery's caption). Room, unit and POI cards stay out of the rule on both sides.
+    const card = (mod: string): boolean => /^(?:rooms|poi|units)$/.test(mod);
     for (const l of lines) {
-      // Cards of one list (room cards, POI cards) name siblings, not repeats.
-      const dup = seen.find((k) => !(k.mod === l.mod && /^(?:rooms|poi|units)$/.test(l.mod)) && repeatsText(k.text, l.text, proper));
+      if (card(l.mod)) continue;
+      const dup = seen.find((k) => repeatsText(k.text, l.text, proper));
       if (dup && reported < 3) {
         findings.push({ code: "repeat", detail: `ismétlődő szöveg: „${dup.text.slice(0, 50)}” ↔ „${l.text.slice(0, 50)}” (${dup.mod}, ${l.mod})` });
         reported++;

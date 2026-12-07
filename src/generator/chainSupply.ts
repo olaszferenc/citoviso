@@ -80,8 +80,9 @@ export function boxHasRoom(): boolean {
 const WAITING_SQL = sql<boolean>`(d.status in ('queued', 'held') and (d.status = 'queued' or d.note in (${sql.join([...CHAIN_WAIT_NOTES])})
   or d.note like ${`${QA_HOLD_PREFIX}%`} or d.note like ${`${GATE_HOLD_PREFIX}%`}))`;
 
-/** The generator's repeat-aware heading pass (render.withUniqueSectionHeadings, ADR-0546 ⑤): a plan marked with it was rendered with it. */
-export const HEADING_RULE_STAMP = "2026-12-02-heading-repeat";
+/** The generator's repeat-aware heading pass (render.withUniqueSectionHeadings, ADR-0546 ⑤): a plan marked with it was rendered with it.
+ * 12-07: the generator's repeat pass reads the gate's own proper names (no street address) — a new mark, one more render each. */
+export const HEADING_RULE_STAMP = "2026-12-07-repeat-proper";
 
 interface GateRetry {
   readonly n: number;
@@ -572,6 +573,18 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
   const stale = !cached && opts.exhausted && stored?.verdict === "fail" && Array.isArray(stored.findings) ? stored : null;
   const gate = cached ?? stale;
   if (!gate || gate.verdict !== "fail") return "nincs friss bukás";
+  // ADR-0546 ⑤ (12-02): a „repeat” finding on a plan rendered before the generator's CURRENT repeat pass is re-rendered ONCE
+  // with it (same words, same photos) before any other way — measured on prod: 20 of 40 held repeat rows lose the repeat this
+  // way. The mark keeps it to one render per plan.
+  // …also on an EXHAUSTED row's stale verdict (12-07, coordinator Terv-kép: 127 rows held for good „kimerült: ismétlődő
+  // szöveg”, 95 of them judged at gate v18–22 and never rendered with the heading pass — the stale branch below returned
+  // „nincs új út” first). The re-render puts the row back in the line; the gate judges the new page.
+  if (gate.findings.some((f) => f.code === "repeat") && (plan.inputs as { headingRule?: string } | null)?.headingRule !== HEADING_RULE_STAMP) {
+    const inputs = { ...structuredClone((plan.inputs ?? {}) as Record<string, unknown>), headingRule: HEADING_RULE_STAMP };
+    await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup") });
+    await db.updateTable("outreach_dispatch").set({ status: "held", note: QA_WAIT_NOTE }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
+    return "újrarenderelve az ismétlés-tudatos címlépéssel";
+  }
   const plans = await db.selectFrom("mock_artifact").select(["id", "inputs"]).where("lead_id", "=", d.lead_id).execute();
   const leadTries = plans.reduce((s, p) => s + (gateRetryOf(p.inputs)?.n ?? 0), 0);
   const own = gateRetryOf(plan.inputs);
@@ -637,15 +650,6 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
     veilTried: sdNow?.heroVeil === true,
   });
   const codes = [...new Set(gate.findings.map((f) => f.code))];
-  // ADR-0546 ⑤ (12-02): a „repeat” finding on a plan rendered before the generator's repeat-aware heading pass is
-  // re-rendered ONCE with it (same words, same photos) before any other way — measured on prod: 20 of 40 held repeat rows
-  // lose the repeat this way. The mark keeps it to one render per plan.
-  if (codes.includes("repeat") && (plan.inputs as { headingRule?: string } | null)?.headingRule !== HEADING_RULE_STAMP) {
-    const inputs = { ...structuredClone((plan.inputs ?? {}) as Record<string, unknown>), headingRule: HEADING_RULE_STAMP };
-    await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup") });
-    await db.updateTable("outreach_dispatch").set({ status: "held", note: QA_WAIT_NOTE }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
-    return "újrarenderelve az ismétlés-tudatos címlépéssel";
-  }
   let step = plan5;
   if (step.step === "photos") {
     // A lead with its own photos must keep the country's minimum on the page, else the photo rule holds it forever.

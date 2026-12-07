@@ -1230,10 +1230,13 @@ section + .cit-wholeband, .h-rail + .cit-wholeband { width: min(1120px, calc(100
   border-radius: calc(var(--cit-radius) * 0.6);
 }
 .cit-modsec__roomcta:hover { filter: brightness(1.07); }
-/* ADR-0257: a presentation room's button opens its details — secondary, not a booking. */
+/* ADR-0257: a presentation room's button opens its details — secondary, not a booking.
+   Its label stands on the page, not on the accent: it takes the accent tone measured readable on the page
+   (palette.ts --cit-accent-text; 12-07 blind sample: a light accent gave „Részletek” 2.94:1, the gate held the page). */
 .cit-modsec__roomcta--more {
   border: 0; cursor: pointer; font-family: inherit;
-  background: transparent; color: var(--cit-accent); box-shadow: inset 0 0 0 2px var(--cit-accent);
+  background: transparent; color: var(--cit-accent-text, var(--cit-accent));
+  box-shadow: inset 0 0 0 2px var(--cit-accent-text, var(--cit-accent));
 }
 .cit-modsec__sub {
   margin: 28px 0 12px; font-family: var(--cit-font-display, inherit); font-size: 1.25rem; font-weight: 600;

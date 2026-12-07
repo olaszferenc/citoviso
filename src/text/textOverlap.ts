@@ -76,7 +76,10 @@ export function textOverlap(a: string, b: string, proper: readonly string[] = []
   const B = [...new Set(contentStems(sb))];
   const min = Math.min(A.length, B.length);
   if (min < 2) return 0;
-  const shared = A.filter((x) => B.some((y) => sameStem(x, y))).length;
+  // counted on the SHORTER line's words: one of its words matched by two of the other's („nap” ~ „nap”, „naptár”) is one
+  // shared word, not two (12-07, 127 exhausted rows: „Néhány nap, amikor nem a naptár diktál.” ↔ the POI „Családi nap” 1.0)
+  const [S, L] = A.length <= B.length ? [A, B] : [B, A];
+  const shared = S.filter((x) => L.some((y) => sameStem(x, y))).length;
   // One shared word is a shared topic, not a repeat (Lugas: „Siófokon” in the H1 and in the intro).
   if (shared < 2) return 0;
   return shared / min;

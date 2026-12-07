@@ -873,7 +873,11 @@ function withStockFill(data: SiteData): SiteData {
  * first sentence is never dropped (it is the intro); it only counts as an earlier line.
  */
 function withoutRepeatedLines(recipe: Recipe, data: SiteData): { recipe: Recipe; data: SiteData } {
-  const proper = [data.name, data.place?.city ?? "", data.contact?.address ?? ""].filter(Boolean);
+  // the render gate's own proper names (mockRenderGate: the name and the town) — never the street address: „Pihenés
+  // Budapesten, a Promontor utcában” ↔ the tagline „Ha Budapestre érkezik, nálunk a Promontor utcában szállhat meg.” IS the
+  // same statement twice (owner 11-26, Monos: „a Fő téren szállhat meg” three times); with the address stripped here the
+  // tagline stayed and the gate failed the page (12-07: 46 of 127 rows exhausted on „ismétlődő szöveg”)
+  const proper = [data.name, data.place?.city ?? ""].filter(Boolean);
   const heroLead = copyOf(recipe, "hero").lead ?? "";
   const h1 = heroLead || data.tagline || data.name;
   const kept: string[] = [h1];
@@ -932,6 +936,26 @@ export function withUniqueSectionHeadings(html: string, proper: readonly string[
       return eyebrowBlock ?? "";
     },
   );
+}
+
+/**
+ * THE TAGLINE NEVER ECHOES A HEADING OF THE PAGE (12-07 blind sample, coordinator Terv-kép: „Cserépfaluban, az Arany János
+ * úton talál meg minket.” under the band ↔ the template's own contact heading „Így talál meg minket” — the gate's repeat
+ * rule held the page). The headings are fixed or already deduplicated; the tagline is the free line, so on the final page,
+ * every template, a <p> carrying the tagline whose text repeats an h2/h3 (textOverlap.repeatsText, the gate's own rule)
+ * leaves the page. The H1 is never touched.
+ */
+export function withTaglineNotEchoingHeadings(html: string, proper: readonly string[] = []): string {
+  // a heading that IS the tagline (the templates set it as an h2 too) is not another heading
+  const heads = [...html.matchAll(/<h[23]\b([^>]*)>([\s\S]*?)<\/h[23]>/g)]
+    .filter((m) => !/data-cit-copy="tagline"/.test(m[1]!))
+    .map((m) => headingKey(m[2]!))
+    .filter(Boolean);
+  if (!heads.length) return html;
+  return html.replace(/<p\b[^>]*data-cit-copy="tagline"[^>]*>([\s\S]*?)<\/p>/g, (m, inner: string) => {
+    const key = headingKey(inner);
+    return key && heads.some((h) => repeatsText(h, key, proper)) ? "" : m;
+  });
 }
 
 /** The lodging's own photos on the page (not stock, not the town's hero). */
@@ -1210,7 +1234,7 @@ export function renderSite(
     // sample pictures and the town photo the mock showed stay on the trial / live page too, with
     // the same sample note and licence credit, until the owner's own photos replace them.
     // ADR-0500 ⑨: two sections never carry one heading (every template, on the final page)
-    const noted = withUniqueSectionHeadings(withLongWordBreak(localizedGeneratedAlts(phase === "mock" ? withMockNotes(stripTenantLegalLinks(out), data) : withMockNotes(out, data), data)), [data.name, data.place?.city ?? ""].filter(Boolean));
+    const noted = withTaglineNotEchoingHeadings(withUniqueSectionHeadings(withLongWordBreak(localizedGeneratedAlts(phase === "mock" ? withMockNotes(stripTenantLegalLinks(out), data) : withMockNotes(out, data), data)), [data.name, data.place?.city ?? ""].filter(Boolean)), [data.name, data.place?.city ?? ""].filter(Boolean));
     // ORSZÁG-RÉTEG 3/6: a Cyrillic/Greek page gets fonts that carry its script (fontScripts.ts);
     // a Latin-script page — the Hungarian mock — is returned untouched.
     return localizeFonts(noted, data.lang);
