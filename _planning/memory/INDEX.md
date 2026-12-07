@@ -7,6 +7,7 @@
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
 - [2026-12-07_kikuldesi-napok-leveltipusonkent-zaras.md](2026-12-07_kikuldesi-napok-leveltipusonkent-zaras.md) — 2026-12-07 — Kiküldési napok levéltípusonként az ország-adminban (cit856e3697, zárás)
+- [2026-12-07_kiado-egyseg-sajat-honlap.md](2026-12-07_kiado-egyseg-sajat-honlap.md) — 2026-12-07 — Kiadó egység: a saját honlap szövege is dönt (ADR-XXXX)
 - [2026-12-06_tarkep-viz-szabaly.md](2026-12-06_tarkep-viz-szabaly.md) — 2026-12-06 — Tárkép víz-szabálya: part / tó / sziget (SUB part-közelség)
 - [2026-12-06_portalos-level-garancia-helyezes-zaras.md](2026-12-06_portalos-level-garancia-helyezes-zaras.md) — 2026-12-06 — Portálos levél mindenkinek, garancia 6/3, heti Google-helyezés, keresősor (koordinátor citbc5ac2c7, zárás)
 - [2026-12-06_lead-link-kitalalhatatlan-kod.md](2026-12-06_lead-link-kitalalhatatlan-kod.md) — 2026-12-06 — Lead-link kitalálhatatlan kóddal (cit03809783, SUB → citf3c80cf2)

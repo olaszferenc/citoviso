@@ -102,12 +102,36 @@ export function leadIsOneNumberedUnit(lines: readonly string[], leadName: string
   return lines.some((l) => [...fold(l).matchAll(re)].some((x) => x[1] !== m[2]));
 }
 
-/** The unit text — empty when the page is a catalogue of other lodgings (CATALOGUE_MIN_NAMES) or the lead is one numbered
- *  unit of the site (leadIsOneNumberedUnit): it then states nothing of this lead's units. */
+/** Kinds of lodging a line may list; three different kinds in one line is an agency's / a portal's offer. */
+const KIND_GROUPS: readonly RegExp[] = [
+  /(?<![a-z])(?:vil[ae]|ville|villas?|villak?)(?![a-z])/,
+  /(?<![a-z])(?:kuc[ae]\s+za\s+odmor|houses?|holiday\s+homes?|ferienhaus|ferienhauser|nyaralo(?:k|haz|hazak)?|hazak|vendeghazak)(?![a-z])/,
+  /(?<![a-z])(?:apartman[a-z]*|apartments?|appartements?|ferienwohnungen|lakasok)(?![a-z])/,
+  /(?<![a-z])(?:sob[ae]|rooms?|zimmer|szobak?|camere)(?![a-z])/,
+  /(?<![a-z])(?:hostel[a-z]*|hotel[a-z]*|kamp[a-z]*|camping|kemping)(?![a-z])/,
+];
+
+/**
+ * AN AGENCY'S OR ANOTHER LODGING'S TEXT (blind run 12-07: maranta.hr „Vile, kuće za odmor, apartmani i sobe za najam u
+ * Hrvatskoj”, balatonpartihazak.hu „Nyaralók, Apartmanok és Apartmanházak”; belvarosiapartmanmiskolc.hu carrying „4 Seasons
+ * Apartman …” — another house's booking copy): a line listing three different kinds of lodging, or a page naming another
+ * named unit („<Name> Apartman”) while no word of the lead's own name appears. Pure.
+ */
+export function agencyOrOtherLodging(lines: readonly string[], leadName: string): boolean {
+  if (lines.some((l) => KIND_GROUPS.filter((g) => g.test(fold(l))).length >= 3)) return true;
+  const own = fold(leadName).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !UNIT_STEM.test(w));
+  const all = lines.map(fold).join(" ");
+  if (own.length === 0 || own.some((w) => all.includes(w))) return false;
+  return lines.some((l) => /(?:^|[\s(„"])(?:\p{Lu}[\p{L}\d]*\s+){1,3}(?:Apartman|Apartment|Appartement|Villa|Vila|Vendégház|Guesthouse|House|Haus)(?![\p{L}])/u.test(l));
+}
+
+/** The unit text — empty when the page is a catalogue of other lodgings (CATALOGUE_MIN_NAMES), the lead is one numbered
+ *  unit of the site (leadIsOneNumberedUnit), or it is an agency's / another lodging's text (agencyOrOtherLodging): it then
+ *  states nothing of this lead's units. */
 export function ownUnitTextOf(html: string, leadName: string): string {
   const text = leadNameNumbersGlued(unitTextOf(html), leadName);
   const lines = text.split("\n");
-  return otherLodgingNames(lines, leadName).length >= CATALOGUE_MIN_NAMES || leadIsOneNumberedUnit(lines, leadName) ? "" : text;
+  return otherLodgingNames(lines, leadName).length >= CATALOGUE_MIN_NAMES || leadIsOneNumberedUnit(lines, leadName) || agencyOrOtherLodging(lines, leadName) ? "" : text;
 }
 
 /**

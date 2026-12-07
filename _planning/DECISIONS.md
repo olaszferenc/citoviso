@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-kiado-egyseg-sajat-honlap-szovege.md) — Kiadó egység: a saját honlap szövege is dönt (ADR-0584 kiegészítése) (2026-12-07)
 - [ADR-0591](decisions/0591-a-cimben-a-kotojeles-szo-egyben-marad-a-tort.md) — A címben a kötőjeles szó egyben marad; a tört szavas tartott sor egyszer újrarenderelődik
 - [ADR-0590](decisions/0590-a-fooldali-elonezet-keres-egy-lead-bemenet.md) — A főoldali előnézet-kérés egy lead-bemenet: ugyanaz a lánc, mint minden megkeresésnél
 - [ADR-0589](decisions/0589-a-kuldesi-pont-szemelyesit-minden-lead-es-vevo.md) — A küldési pont személyesít: minden lead- és vevő-levél az ország személynevével és postafiókjából

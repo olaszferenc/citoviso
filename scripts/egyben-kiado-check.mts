@@ -228,6 +228,15 @@ console.log("⑨ a saját oldal szövege is számít (Terv-kép 12-07 — Bakari
   check("unitTextsOf: a profil egység-szövege + a lánc által olvasott saját oldal, megjelölve", JSON.stringify(unitTextsOf(lead)) === JSON.stringify([`${OWN_PAGE_MARK}menu: Apartmani`, `${OWN_PAGE_MARK}Dva apartmana`]), unitTextsOf(lead));
   check("a megjelölt saját oldali „Két apartman” / „Jelenleg két apartmant” → apartments", kind("Hajós Ház", [`${OWN_PAGE_MARK}Két apartman a Tisza partján.`]) === "apartments" && kind("Szemes Apartman", [`${OWN_PAGE_MARK}Jelenleg két apartmant tudunk vendégeink részére biztosítani.`]) === "apartments");
   check("⛔ menü „Apartmanok” + „Privát vendégház akár 10 fő részére” → nem több lakás", kind("Kakukk Vendégház", [`${OWN_PAGE_MARK}menu: Apartmanok\nPrivát vendégház akár 10 fő részére, tágas közösségi terekkel.`]) === null);
+  check("az egész ház egyben foglalása erősebb a megszámolt többesnél („teljes háza kizárólagosan foglalható, 7 apartmannal”) → whole", kind("Vitorlás Vendégház", [own("A Vitorlás Vendégház teljes háza kizárólagosan foglalható, 7 apartmannal, akár 22 fő részére.")]) === "whole");
+  {
+    const { agencyOrOtherLodging, ownUnitTextOf } = await import("../src/scraper/unitText.js");
+    check("ügynökség: három szállásfajta egy sorban → nincs egység-szöveg; két fajta („Rooms and Apartments”) → marad",
+      agencyOrOtherLodging(["Vile, kuće za odmor, apartmani i sobe za najam u Hrvatskoj"], "Villa Maranta") && !agencyOrOtherLodging(["Rooms and Apartments for your holidays"], "Villa Andreja"));
+    check("más szállás szövege (a lead neve sehol, „4 Seasons Apartman …”) → nincs egység-szöveg; a saját név mellett marad",
+      ownUnitTextOf("<body><p>4 Seasons Apartman provides accommodation with patio. Each unit is fitted with air conditioning.</p></body>", "Belvárosi Vendégház") === "" &&
+      ownUnitTextOf("<body><p>A Villa Leda nudi apartmane Limone Apartman i Oliva Apartman, svaki s terasom.</p></body>", "Villa Leda") !== "");
+  }
   check("⛔ a saját oldal szövege a magyar portál-heurisztikát nem táplálja („three hotel rooms” ≠ hotel)", kind("Villa Mare", [`${OWN_PAGE_MARK}Groups who would rather not split across three hotel rooms.`]) === null);
   check("ownSiteUnitUrl: a saját-oldal profil url-je; ha már olvasva → nincs; portál-honlap → nincs",
     ownSiteUnitUrl({ portalProfiles: [{ portal: "own_site", url: "https://apartmani-bakaric.info/" }] } as never) === "https://apartmani-bakaric.info/" &&
