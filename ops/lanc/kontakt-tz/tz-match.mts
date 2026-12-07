@@ -144,6 +144,17 @@ const areaLive = (region: string | undefined) => !SUPPLY_AREAS.length || SUPPLY_
 const MINTA = path.join(OUT, "minta.jsonl");
 const reserve = (id: string) => DRY ? undefined : appendFileSync(FOGLALAS, JSON.stringify({ lead_id: id, session: SESSION, ts: new Date().toISOString() }) + "\n");
 
+/** The lead's street word (≥ 4 letters) and its house number both on the page, „Stoja 18-A” = „Stoja 18a” (the board's
+ *  „A Fažanska cesta 52” line, which the gate's postal parser does not take as an address). */
+function streetOnPage(text: string, address: string | null | undefined): boolean {
+  const a = fold(address ?? "");
+  const num = a.match(/\b(\d{1,4})/)?.[1];
+  const word = a.replace(/\b(ul|ulica|cesta|put|obala|trg|setaliste)\b\.?/g, " ").split(/[^a-z]+/).find((w) => w.length >= 4);
+  if (!num || !word) return false;
+  const t = fold(text);
+  return new RegExp(`\\b${word}[a-z]*\\b[^0-9]{0,30}\\b${num}(?!\\d)`).test(t);
+}
+
 // ---- the gate ----------------------------------------------------------------------------------------------------
 const fetcher = httpFetcher(15000);
 // anySource: SUPPLY (a new address) counts the gate's verdict from ANY evidence it finds for the address (12-06: the gate
@@ -345,7 +356,11 @@ if (PASS !== "proof") {
     if (!row || normEmail(row.raw.email as string) !== h.replace) continue; // changed since the select
     const ok: string[] = [];
     const kinds: string[] = [];
-    for (const e of h.emails) { const ev = await gate(row, e, h.page.url, true); if (ev) { ok.push(e); kinds.push(`${ev.kind}${ev.url && ev.url !== h.page.url ? ":" + ev.url : ""}`); } }
+    // A "portal" verdict is a name tie on a third party's page: on the board's page it needs the lead's phone or street
+    // there too (minta 12-07, Pula: „Apartman Maja” ← „Apartman Margareta / Apartman Maja”, Borik 11 vs the lead's
+    // Tršćanska 13, no phone — a given name alone named another house). The other kinds tie the address itself.
+    const tiedHere = showsLeadPhone(bodyOf(h.page), row.raw.phone as string) || streetOnPage(bodyOf(h.page), row.raw.address as string);
+    for (const e of h.emails) { const ev = await gate(row, e, h.page.url, true); if (ev && (ev.kind !== "portal" || tiedHere)) { ok.push(e); kinds.push(`${ev.kind}${ev.url && ev.url !== h.page.url ? ":" + ev.url : ""}`); } }
     if (ok.length !== 1) {
       if (ok.length > 1) tally.supplyAmbiguous++;
       // why the gate refused (dry only): the third-party name tie needs the lead's street or phone on the page (ADDRESS_RULE 6)
