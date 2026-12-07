@@ -10,7 +10,7 @@
 //
 // Usage: node tz-hosts.mjs [--towns N] [--min-leads M] [--refresh]
 //   reads the HR towns from prod (read-only, lead counts), writes out/hosts.json { town: [hosts…] } (cached per town;
-//   --refresh re-probes the towns already known).
+//   --refresh re-probes the towns already known, --retry-empty only those cached without a host).
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -26,6 +26,8 @@ const opt = (k, d) => (argv.includes(k) ? Number(argv[argv.indexOf(k) + 1]) : d)
 const TOWNS = opt("--towns", 400);
 const MIN_LEADS = opt("--min-leads", 10);
 const REFRESH = argv.includes("--refresh");
+// --retry-empty: re-probe only the towns cached with no host (after the host patterns grew)
+const RETRY_EMPTY = argv.includes("--retry-empty");
 // --prune: re-apply the keep rule to the cached hosts.json without probing (an entry kept by an older rule)
 const PRUNE = argv.includes("--prune");
 export const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
@@ -56,6 +58,9 @@ export function candidates(town) {
     `tz-${k}.hr`, `tz${j}.hr`, `tzg-${k}.hr`, `tzo-${k}.hr`, `tzg${j}.hr`, `tzo${j}.hr`, `tzgrada${j}.hr`, `tz${j}.com`,
     `visit${j}.hr`, `visit${j}.com`, `visit-${k}.hr`, `visit-${k}.com`, `${k}.hr`, `${j}.hr`, `${j}.com`,
     `${k}-info.hr`, `${k}-info.com`, `${j}info.hr`, `${j}-tourism.com`, `${j}tourism.com`,
+    // Kvarner / Istria / Lika boards (12-07): info<town>.hr, <town>-visit.com, <town>riviera.info, <town>.info …
+    `info${j}.hr`, `info${j}.com`, `${j}info.com`, `${k}-visit.com`, `${j}visit.com`, `${j}.info`, `${k}.info`,
+    `${j}riviera.info`, `${j}riviera.com`, `${j}-riviera.com`, `riviera${j}.com`, `my${j}.com`, `tz${j}.info`,
   ])];
 }
 
@@ -94,7 +99,7 @@ async function main() {
   }
   const rows = prodQuery(`select raw->>'city', count(*) from lead where upper(raw->>'country')='HR' and coalesce(raw->>'city','')<>''
     group by 1 having count(*) >= ${MIN_LEADS} order by 2 desc limit ${TOWNS};`).map((l) => l.split("|"));
-  const todo = rows.map(([c]) => c).filter((c) => REFRESH || !(c in known));
+  const todo = rows.map(([c]) => c).filter((c) => REFRESH || !(c in known) || (RETRY_EMPTY && !known[c].length));
   console.log(`${rows.length} város (≥${MIN_LEADS} lead), ebből most próbálandó ${todo.length}`);
   const POOL = 4;
   let i = 0;

@@ -136,6 +136,12 @@ const DRY = argv.includes("--dry");
 // --exclude f: lead ids / 8-char prefixes already looked at by a person (a blind measure judges only unseen leads, §2c)
 const EXCL = argv.includes("--exclude") ? readFileSync(opt("--exclude", ""), "utf8").match(/[0-9a-f]{8}/g) ?? [] : [];
 const excluded = (id: string) => EXCL.includes(id.slice(0, 8));
+// SUPPLY_AREAS (comma list of lead region ids, tz-run.sh): a new address goes live only for a lead of an area whose
+// blind sample passed (coordinator 12-07: per county ≥20 unseen, 0 bad). A gate-passed hit of any other area is only
+// collected — out/minta.jsonl + a MINTA report line, no reservation, no write — as the next blind sample. Unset = all.
+const SUPPLY_AREAS = (process.env.SUPPLY_AREAS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+const areaLive = (region: string | undefined) => !SUPPLY_AREAS.length || SUPPLY_AREAS.includes(region ?? "");
+const MINTA = path.join(OUT, "minta.jsonl");
 const reserve = (id: string) => DRY ? undefined : appendFileSync(FOGLALAS, JSON.stringify({ lead_id: id, session: SESSION, ts: new Date().toISOString() }) + "\n");
 
 // ---- the gate ----------------------------------------------------------------------------------------------------
@@ -170,7 +176,7 @@ const RUN = path.join(OUT, `run-${TS}`);
 mkdirSync(RUN, { recursive: true });
 const WRITES = path.join(RUN, "writes.jsonl");
 writeFileSync(WRITES, "");
-const tally = { proofCand: 0, proofOk: 0, supplyCand: 0, supplyOk: 0, supplyAmbiguous: 0, reserved: 0 };
+const tally = { proofCand: 0, proofOk: 0, supplyCand: 0, supplyOk: 0, supplyAmbiguous: 0, reserved: 0, minta: 0 };
 const report: string[] = [];
 
 // ---- PROOF -------------------------------------------------------------------------------------------------------
@@ -351,6 +357,13 @@ if (PASS !== "proof") {
       continue;
     }
     const raw = row.raw as Record<string, string>;
+    if (!areaLive(raw.region)) {
+      const seen = existsSync(MINTA) && readFileSync(MINTA, "utf8").includes(`"lead":"${h.id}"`);
+      if (!seen && !DRY) appendFileSync(MINTA, JSON.stringify({ lead: h.id, region: raw.region ?? "", name: row.name, city: raw.city ?? "", email: ok[0], url: h.page.url, kapu: kinds[0], ts: new Date().toISOString() }) + "\n");
+      report.push(`MINTA ${raw.region ?? "-"} ${h.id.slice(0, 8)} ${row.name} · ${raw.city} · ${ok[0]} ← ${h.page.url} [kapu: ${kinds[0]}]`);
+      tally.minta++;
+      continue;
+    }
     reserve(h.id);
     appendFileSync(WRITES, JSON.stringify({
       lead: h.id, op: "data", method: "POST", path: `/lead/${h.id}/data`, contentType: "application/x-www-form-urlencoded",

@@ -318,7 +318,7 @@ export const RUNS: readonly RunDef[] = [
     chain: "tz-run.sh → tz-prio.py → tz-crawl.mjs (háttér, nice 10; hostok: tz-hosts.mjs) → tz-match.mts (a landolt kapu ítél; PROOF: op source, SUPPLY: op data tz:<url>) → kontakt/apply.mjs (adat: kontakt-tz/out, a repón kívül)", inRepo: true,
     writes: "éles lead kontakt-mezők", guards: "flock (szeletenként); LOADMAX 48, MEMMIN 3072 MB; crawl --par 8 --pages 1500",
     stop: `${UJ}/kontakt-tz/out/STOP`, threads: "1 (+ crawl 8 kérés)", owner: "cita974f8ee", log: `${UJ}/kontakt-tz/out/run.log`, maxSilentH: 2, status: "fut",
-    note: "SLICE=B (md5-partíció); SUPPLY 12-06 17:15 óta újra BE (vak 35/0/0), 11:40–17:15 KI volt (2 rossz élesen)",
+    note: "SLICE=B (md5-partíció); SUPPLY 12-06 17:15 óta újra BE (vak 35/0/0); 12-07 óta új cím élesen csak a SUPPLY_AREAS területein, a többi minta",
   },
   {
     id: "kontakt-tz-a", station: "2", where: "dev-cron", schedule: "*/30 * * * *", entry: "ops/lanc/kontakt-tz/tz-run.sh",
@@ -413,8 +413,8 @@ export const SOURCES: readonly SourceDef[] = [
   },
   {
     id: "tz-jegyzek", station: "2", label: "HR turisztikai egyesületek (TZ) szállásjegyzékei", measure: { kind: "forras", key: "tz" }, maxAgeH: 24 * 7,
-    countries: { HR: { areas: ["terulet-hr-17", "terulet-hr-19"], live: false, note: "28 jegyzék, csak Split-Dalmácia és Dubrovnik; kézi futás (kontakt-tz)" } },
-    runBy: ["kontakt-tz"],
+    countries: { HR: { areas: ["terulet-hr-08", "terulet-hr-09", "terulet-hr-13", "terulet-hr-15", "terulet-hr-17", "terulet-hr-18", "terulet-hr-19"], live: true, note: "12-07: a tengerparti megyék jegyzékei (hostok: tz-hosts.mjs); új cím élesen csak a vak mintán átment területen (tz-run.sh SUPPLY_AREAS: 17, 19), a többi out/minta.jsonl-be gyűl (≥20 vak, 0 rossz); 08/09/18 HR-B, 13/15 HR-A" } },
+    runBy: ["kontakt-tz", "kontakt-tz-a"],
   },
   {
     id: "portal-jelenlet", station: "2", label: "Portál-jelenlét (Google, közös keresősor)", measure: { kind: "timer", unit: "citoviso-portal-search" }, maxAgeH: 2,

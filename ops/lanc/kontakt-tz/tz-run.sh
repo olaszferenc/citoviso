@@ -16,6 +16,10 @@ mkdir -p "$OUT"
 [[ -f $OUT/STOP ]] && { echo "$(date -Is) STOP"; exit 0; }
 SLICE=${SLICE:-B}
 PASS=${PASS:-both}   # supply ON again 12-06 17:15: blind 35 unseen (B 14 + A 21, dry) = 35 good / 0 weak / 0 bad, after: name in the title as a whole word, prefix only with the street, the gate's verdict from any evidence
+# the areas whose blind sample passed: a new address goes live only for their leads, any other area's hit is only
+# collected into out/minta.jsonl for its blind sample (coordinator 12-07: per county ≥20 unseen, 0 bad). Keep in step
+# with the TZ source's areas in src/pipeline/registry.ts (one commit, futószalag-doktrína).
+export SUPPLY_AREAS=${SUPPLY_AREAS:-terulet-hr-17,terulet-hr-19}
 SESSION=${SESSION:-cita974f8ee}   # the foglalas.jsonl reservations are made in this name (HR-A: citd679e207)
 exec 9>"$OUT/.run-$SLICE.lock"
 flock -n 9 || { echo "$(date -Is) fut már egy $SLICE-példány"; exit 0; }
