@@ -37,6 +37,8 @@ async function cpuBusyPct(): Promise<number> {
 const OWN_SITE_BUDGET_MS = 90_000;
 /** What the own site lets, read once for the letting-unit decision (src/scraper/ownSiteUnitStep.ts): one page a lead. */
 const OWN_SITE_UNIT_BUDGET_MS = 60_000;
+/** Plans made before the lead's own photos, made again with them (regenerateGainedPhotoPlans): a few leads. */
+const GAINED_PHOTO_BUDGET_MS = 6 * 60_000;
 /** …and the site the own-site gate found, identity-checked and assessed (foundSiteStep). */
 const FOUND_SITE_BUDGET_MS = 90_000;
 /** A portal's template / slider / banner pictures off the stored leads (src/scraper/templatePhotoStep.ts): a few leads. */
@@ -78,6 +80,10 @@ async function main(): Promise<void> {
       // re-qualified (outdated → a main-plan candidate, its photos read by the step below on the next firing)
       const fs = await foundSiteStep(FOUND_SITE_BUDGET_MS);
       if (fs.read) console.log(`talált honlap: ${JSON.stringify(fs)}`);
+      // ⑱ plans made before the lead's own photos are made again with them (coordinator 12-07, Leander)
+      const { regenerateGainedPhotoPlans } = await import("../src/generator/chainSupply.js");
+      const gp = await regenerateGainedPhotoPlans(GAINED_PHOTO_BUDGET_MS);
+      if (gp.done || gp.failed) console.log(`saját képpel újra: ${JSON.stringify(gp)}`);
       // the old „has its own site” cancels (until 12-04) back to the chain once the site was read (coordinator 12-05)
       const { releaseOwnSiteCancels, rejudgeFoundSites } = await import("../src/scraper/ownSitePhotoStep.js");
       // stored found-site proofs of an older rule, judged again with today's hard identity (coordinator 12-05)

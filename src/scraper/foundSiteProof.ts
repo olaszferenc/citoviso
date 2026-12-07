@@ -14,8 +14,9 @@ import { textOf } from "./sources/portals/extract.js";
 
 type PhoneRules = Parameters<typeof phoneKey>[1];
 
-/** Bumped when the rule changes: stored proofs of an older rule are judged again (rejudgeFoundSites). */
-export const FOUND_SITE_RULE = 3;
+/** Bumped when the rule changes: stored proofs of an older rule are judged again (rejudgeFoundSites).
+ *  4 (12-07): a one-word full name proves the site only with the lead's town on the page (Leander → a Pákozd namesake). */
+export const FOUND_SITE_RULE = 4;
 
 const fold = (s: string): string =>
   s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[đ]/g, "d").replace(/[^a-z0-9]+/g, " ").trim();
@@ -110,7 +111,12 @@ export function judgeFoundSite(html: string, lead: FoundSiteLead & { readonly ci
   const words = fold(head).split(" ").filter((w) => w && !TYPE_WORDS.has(w) && !cityWords.has(w));
   const phrase = words.join(" ");
   const tt = ` ${all.split(" ").filter((w) => !TYPE_WORDS.has(w)).join(" ")} `;
-  if (words.length && (words.length >= 2 || words[0]!.length >= 6) && tt.includes(` ${phrase} `)) return { verdict: "VAN", why: "teljes név" };
+  // ONE WORD IS A NAME MANY HOUSES SHARE (coordinator 12-07, Leander Vendégház, Keszthely: leandervendeghaz.hu is the
+  // LeAnder Vendégház of Pákozd — „leander” alone matched it): a one-word name proves the site only with the lead's town on
+  // the page; two or more words stand as before.
+  const town0 = fold(lead.city ?? "");
+  const townOnPage = town0 !== "" && ` ${all} `.includes(` ${town0} `);
+  if (words.length && (words.length >= 2 || (words[0]!.length >= 6 && townOnPage)) && tt.includes(` ${phrase} `)) return { verdict: "VAN", why: "teljes név" };
   let label = "";
   try {
     const host = new URL(url).hostname.replace(/^www\d?\./, "");

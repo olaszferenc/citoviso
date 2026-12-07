@@ -31,7 +31,7 @@ import { buildMaterial } from "./enrichMaterial.js";
 import { qualificationOf } from "./persist.js";
 import { classifyWebsite } from "./qualify.js";
 import { getRegion, loadRegions } from "./regions.js";
-import type { QualifiedLead } from "./types.js";
+import type { QualifiedLead, Region } from "./types.js";
 import { assessWebsite } from "./website.js";
 import { EVIDENCE_OWN_URL_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL } from "../outreach/mockPhotoGate.js";
 import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, QA_WAIT_NOTE } from "../outreach/mockQaReview.js";
@@ -176,6 +176,9 @@ export async function ownSitePhotoStep(
 // check — a provider's or another business's domain does not prove itself). The rows on the owner's page and in the queue
 // are read first: those wait for it (mockPhotoGate.OWN_SITE_PENDING_SQL), queued ones included.
 
+/** The old mark of a found site refused only because the lead's area id was unknown — such leads are read again. */
+export const FOUND_REGION_RETRY_NOTE = "ismeretlen régió:";
+
 export interface FoundSiteStepResult {
   readonly read: number;
   readonly proven: number;
@@ -201,7 +204,8 @@ export async function foundSiteCandidates(limit: number): Promise<{ id: string; 
        and l.contact_block_at is null
        and l.lifecycle_status not in ('disqualified', 'terminated')
        and l.name !~* ${CLOSED_NAME_SQL_PATTERN}
-       and l.raw->'foundSiteRead' is null
+       -- unread, or read before the region fallback and refused only for the area id (FOUND_REGION_RETRY_NOTE)
+       and (l.raw->'foundSiteRead' is null or l.raw->'foundSiteRead'->>'note' like ${`${FOUND_REGION_RETRY_NOTE}%`})
        and (coalesce(d.status, '-') in ('-', 'held', 'queued') or (d.status = 'cancelled' and d.note like ${`%${OWN_SITE_CANCEL_MARK}%`}))
        and not exists (select 1 from prospect p where p.lead_id = l.id
                         and (p.sent_at is not null or p.email_sent_at is not null or p.sms_sent_at is not null or p.mms_sent_at is not null))
@@ -263,12 +267,15 @@ export async function foundSiteStep(budgetMs: number, limit = OWN_SITE_READS_PER
       await markFound(c.id, { at, url: c.url, proven: false, note: "portál vagy fájl-link, nem saját honlap" });
       continue;
     }
-    let region;
+    // The area only supplies the country fallback of the page's language (leadCountryConfig). A lead whose area id is no
+    // registered area — a homepage request's lead carries its town there (12-07: Leander Vendégház, „Keszthely”) — is
+    // read in its own country all the same; before this, such a lead was marked „ismeretlen régió” and never read again,
+    // so its „no site” label and the found site contradicted each other for good.
+    let region: Region;
     try {
       region = getRegion(raw.region);
     } catch {
-      await markFound(c.id, { at, url: c.url, proven: false, note: `ismeretlen régió: ${raw.region}` });
-      continue;
+      region = { id: String(raw.region ?? "lead"), label: String(raw.city ?? raw.region ?? ""), country: raw.country ?? undefined, bbox: [0, 0, 0, 0] };
     }
     // the identity check WITHOUT the found URL as the stored site (else it would vouch for itself)
     // found: only a hard identity proves it (foundSiteProof — lodging signal AND phone / street + number / full name)

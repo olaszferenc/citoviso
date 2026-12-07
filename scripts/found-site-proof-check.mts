@@ -23,6 +23,11 @@ assert.equal(foundSiteUnproven(page("Szállás: 1137 Budapest, Pannónia u. 44."
 // lodging + full name → proven; a single name word is not
 assert.equal(foundSiteUnproven(page("Pannonia Vintage Apartment — rooms and booking"), lead, hu), null, "lodging + full name");
 assert.ok(foundSiteUnproven(page("Pannonia — rooms and booking"), lead, hu), "one name word is not enough");
+// a one-word name (after the type words) is a name many houses share: only with the lead's town on the page (12-07:
+// Leander Vendégház, Keszthely ≠ the LeAnder Vendégház of Pákozd)
+const leander = { name: "Leander Vendégház", city: "Keszthely", phone: "(06 83) 319 720", address: "Nyárfa u. 21" };
+assert.equal(judgeFoundSite(page("<h1>LeAnder Vendégház Pákozd</h1> szállás, szobák, foglalás"), leander, hu, "https://leandervendeghaz.hu/").verdict, "BIZONYTALAN", "a namesake in another town is not the lead's site");
+assert.equal(judgeFoundSite(page("<h1>Leander Vendégház Keszthely</h1> szállás, szobák, foglalás"), leander, hu).verdict, "VAN", "one name word + the lead's town");
 // three states (the honlapcheck's rule): not a lodging page → NINCS; a lodging page without identity → BIZONYTALAN; an
 // empty / script-only shell → no verdict
 assert.equal(judgeFoundSite(page("Nyugdíjpénztár ügyfélszolgálat"), lead, hu).verdict, "NINCS");

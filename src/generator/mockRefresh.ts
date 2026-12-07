@@ -1259,7 +1259,14 @@ export const OFFER_PROGRESS_SQL = sql<number>`(select least(count(*), 2) from mo
  * half-done — whatever rule version judged it), among those a pass of the current version (HALF_DONE_SQL), then the
  * oldest. Aliases `d` = outreach_dispatch, `l` = its lead.
  */
-export const FAIR_ORDER = sql`row_number() over (partition by ${LEAD_COUNTRY_SQL} order by ${OFFER_PROGRESS_SQL} desc, ${sql`(select ${HALF_DONE_SQL})`} desc, d.queued_at), d.queued_at`;
+/**
+ * A HOMEPAGE REQUEST'S LEAD GOES FIRST (owner 2026-12-07 via the coordinator: „soron kívül … külön”): the lead whose address
+ * the visitor typed (contactEvidence kind `requested`, mockRequest.attachRequestContact) leads every chain queue — the
+ * regeneration, the gate, the owner's page and the morning send — whatever its site class. Alias `l` = the lead.
+ */
+export const REQUESTED_FIRST_SQL = sql<boolean>`(coalesce(l.raw->'contactEvidence'->>'kind', '') = 'requested')`;
+
+export const FAIR_ORDER = sql`${REQUESTED_FIRST_SQL} desc, row_number() over (partition by ${LEAD_COUNTRY_SQL} order by ${OFFER_PROGRESS_SQL} desc, ${sql`(select ${HALF_DONE_SQL})`} desc, d.queued_at), d.queued_at`;
 
 /**
  * THE PAGE FIRST, THEN THE COUNTRIES' TURNS (coordinator 11-29, 17:4x: „elöl a lap sorai és a lapra váró párok …, ezen belül
@@ -1270,7 +1277,7 @@ export const FAIR_ORDER = sql`row_number() over (partition by ${LEAD_COUNTRY_SQL
  * countries take turns, a pass of the current rule version first, then the oldest. Aliases `d` = outreach_dispatch, `l` = its lead.
  */
 export const PAGE_FIRST_ORDER = (tier: RawBuilder<unknown>) =>
-  sql`${tier} desc, row_number() over (partition by ${LEAD_COUNTRY_SQL}, ${tier} order by ${sql`(select ${HALF_DONE_SQL})`} desc, d.queued_at), d.queued_at`;
+  sql`${REQUESTED_FIRST_SQL} desc, ${tier} desc, row_number() over (partition by ${LEAD_COUNTRY_SQL}, ${tier} order by ${sql`(select ${HALF_DONE_SQL})`} desc, d.queued_at), d.queued_at`;
 
 /**
  * OFFERS THAT WERE ON THE OWNER'S PAGE AND WAIT FOR THEIR NEW VERDICT (coordinator 11-27, 16:10): waiting rows whose two

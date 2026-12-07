@@ -81,7 +81,9 @@ const SITE_RANK_SQL = sql<number | null>`(
  * join: the FOR UPDATE SKIP LOCKED claim keeps locking the dispatch row alone.
  */
 export const DISPATCH_PRIORITY = sql<number>`(
-  select coalesce(${SITE_RANK_SQL}, 99) * 2 + (case
+  -- a homepage request's lead first, whatever its site class (owner 2026-12-07 — mockRefresh.REQUESTED_FIRST_SQL)
+  select (case when coalesce(l.raw->'contactEvidence'->>'kind', '') = 'requested' then -1000 else 0 end)
+    + coalesce(${SITE_RANK_SQL}, 99) * 2 + (case
     when btrim(coalesce(l.raw->>'email', '')) <> '' then 0
     when jsonb_typeof(l.raw->'otherEmails') = 'array' and exists (
       select 1 from jsonb_array_elements_text(l.raw->'otherEmails') e where btrim(e) <> ''

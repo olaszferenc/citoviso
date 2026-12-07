@@ -79,6 +79,22 @@ const proc = intake.slice(intake.indexOf("export async function processMockReque
 say(proc.indexOf("matchExistingLead(") > 0 && proc.indexOf("matchExistingLead(") < proc.indexOf("req.lead_id"),
   "⑤ a meglévő lead elsőbb a régi ág által gyártott új leadnél (tárolt lead_id)");
 
+// ⑥ the request's lead reaches the owner's page: its found site is read whatever its area id, and its photoless plans are
+//    made again once its own photos arrive (coordinator 12-07, Leander — general rules, every lead)
+const os = src("src/scraper/ownSitePhotoStep.ts");
+const fstep = os.slice(os.indexOf("export async function foundSiteStep"));
+say(!/markFound\(c\.id, \{ at, url: c\.url, proven: false, note: `ismeretlen régió/.test(fstep) && /FOUND_REGION_RETRY_NOTE/.test(os),
+  "⑥ a talált honlapot ismeretlen terület-azonosítójú lead is olvassa (a régi „ismeretlen régió” jelűek újra)");
+const csup = src("src/generator/chainSupply.ts");
+say(/export async function regenerateGainedPhotoPlans/.test(csup) && /ownerApprovalLiveOf\("oa"\)/.test(csup.slice(csup.indexOf("export async function regenerateGainedPhotoPlans"))),
+  "⑥ a saját kép nélkül készült terv a beérkezett saját képekkel újra készül (tulaj által jóváhagyott soha)");
+say(/regenerateGainedPhotoPlans\(/.test(src("scripts/chain-supply.mts")), "⑥ a lánc-utánpótlás köre futtatja");
+// ⑦ the requester's lead first in every queue (owner 2026-12-07: „soron kívül”)
+const mrf = src("src/generator/mockRefresh.ts");
+say(/export const FAIR_ORDER = sql`\$\{REQUESTED_FIRST_SQL\} desc/.test(mrf) && /sql`\$\{REQUESTED_FIRST_SQL\} desc, \$\{tier\} desc/.test(mrf), "⑦ a lánc sorai (újragenerálás, kapu) a kérő leadjével kezdenek");
+say(/'requested' then -1000/.test(ad), "⑦ a reggeli kiküldés a kérő leadjével kezd");
+say(/order by \(coalesce\(l\.raw->'contactEvidence'->>'kind', ''\) = 'requested'\) desc/.test(src("src/console/approvalQueue.ts")), "⑦ a tulaj lapján a kérő leadje elöl");
+
 await db.destroy();
 if (failed) {
   console.error(`\n❌ mock-request-chain-check: ${failed} hiba — a főoldali kérés nem a rendes láncon megy (tulaj 2026-12-07)`);

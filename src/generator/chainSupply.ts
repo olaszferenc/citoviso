@@ -36,6 +36,7 @@ import { curateArtifact } from "../console/data.js";
 import { OWNER_ALLOWED_TEMPLATES } from "../engine/templates.js";
 import { sizelessPhotoKey } from "../engine/samePicture.js";
 import { enqueueDispatch } from "../outreach/autoDispatch.js";
+import { ownerApprovalLiveOf } from "../outreach/mockPhotoGate.js";
 import { DEFAULT_MIN_OWN_PHOTOS, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT, recordUsablePhotos, TOWN_HERO_FALLBACK } from "../outreach/mockPhotoGate.js";
 import { CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, QA_HOLD_PREFIX, QA_WAIT_NOTE, ownerKeepsLive } from "../outreach/mockQaReview.js";
 import { TOWN_PICK_VERSION } from "../media/townPick.js";
@@ -421,6 +422,64 @@ export async function regenerateOldQueue(
   await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, rows.length || 1)) }, () => worker()));
   const left = await base.select(db.fn.countAll().as("n")).executeTakeFirst();
   return { done, failed, left: Number(left?.n ?? 0), released };
+}
+
+/**
+ * ⑱ PLANS MADE BEFORE THE LEAD'S OWN PHOTOS (coordinator 2026-12-07, Leander Vendégház: its two plans were made at 09:08
+ * with no own photo — a town picture opened them —, the gallery read 13 own photos at 19:59, and nothing made the plans
+ * again: the main-plan step skips a lead with live plans). A lead none of whose live plans carries an own photo, that now
+ * has at least its country's minimum of own photos, gets both plans again from the main plan's words
+ * (regenerateLeadPlans — the same step as a photo-set change). Never an offer the owner approved (ownerApprovalLiveOf),
+ * never a queued or sent one. A homepage request's lead first, then the newest; once per own-photo count
+ * (inputs.ownPhotoRegen on the main plan), so a lead whose regeneration cannot run is not tried every tick.
+ */
+export const GAINED_PHOTO_REGEN_PER_TICK = 4;
+
+export async function regenerateGainedPhotoPlans(budgetMs: number, limit = GAINED_PHOTO_REGEN_PER_TICK): Promise<{ done: number; failed: number }> {
+  const started = Date.now();
+  const planPhotos = (t: string) =>
+    sql<number>`coalesce(jsonb_array_length(case when jsonb_typeof(${sql.raw(t)}.inputs->'siteData'->'photos') = 'array' then ${sql.raw(t)}.inputs->'siteData'->'photos' end), 0)`;
+  const rows = await db
+    .selectFrom("lead as l")
+    .select(["l.id as id", sql<number>`${LEAD_OWN_PHOTOS_SQL}`.as("own")])
+    .where("l.qualification", "in", ["no_site", "outdated"])
+    .where("l.lifecycle_status", "<>", "disqualified")
+    .where("l.contact_block_at", "is", null)
+    .where(sql<boolean>`exists (select 1 from mock_artifact a where a.lead_id = l.id and a.status <> 'rejected')`)
+    .where(sql<boolean>`not exists (select 1 from mock_artifact a where a.lead_id = l.id and a.status <> 'rejected' and ${planPhotos("a")} > 0)`)
+    .where(sql<boolean>`${LEAD_OWN_PHOTOS_SQL} >= ${LEAD_MIN_OWN_PHOTOS_SQL}`)
+    .where(sql<boolean>`not exists (select 1 from mock_artifact a where a.lead_id = l.id and a.status <> 'rejected'
+      and coalesce((a.inputs->>'ownPhotoRegen')::int, -1) = ${LEAD_OWN_PHOTOS_SQL})`)
+    .where(sql<boolean>`not exists (select 1 from mock_artifact oa where oa.lead_id = l.id and oa.status <> 'rejected' and ${ownerApprovalLiveOf("oa")})`)
+    .where(sql<boolean>`coalesce((select d.status from outreach_dispatch d where d.lead_id = l.id), '-') in ('-', 'held')`)
+    .where(sql<boolean>`not exists (select 1 from prospect p where p.lead_id = l.id
+      and (p.sent_at is not null or p.email_sent_at is not null or p.sms_sent_at is not null or p.mms_sent_at is not null))`)
+    .orderBy(sql`exists (select 1 from mock_request r where r.lead_id = l.id and r.status = 'generating' and r.flags ? 'lead_chain')`, "desc")
+    .orderBy("l.created_at", "desc")
+    .limit(limit)
+    .execute();
+  let done = 0;
+  let failed = 0;
+  for (const r of rows) {
+    if (Date.now() - started > budgetMs || !memoryHasRoom()) break;
+    // stamped first: a regeneration that throws is not tried again until the own-photo count changes
+    await db
+      .updateTable("mock_artifact")
+      .set({ inputs: sql`jsonb_set(coalesce(inputs, '{}'::jsonb), '{ownPhotoRegen}', to_jsonb(${Number(r.own)}::int))` as never })
+      .where("lead_id", "=", r.id)
+      .where("status", "<>", "rejected")
+      .execute();
+    try {
+      const o = await regenerateLeadPlans(r.id);
+      if (o.ok) done++;
+      else failed++;
+      console.log(`  ${o.ok ? "↻" : "⚠️"} saját képpel újra ${r.id.slice(0, 8)} (${r.own} kép): ${o.note}`); // i18n-exempt: operator log
+    } catch (e) {
+      failed++;
+      console.warn(`  ⚠️ saját képpel újra ${r.id.slice(0, 8)}: ${(e as Error).message.slice(0, 200)}`); // i18n-exempt: operator log
+    }
+  }
+  return { done, failed };
 }
 
 /** ③ Ready mocks without a dispatch row → a held row with the chain-wait note (enqueueDispatch's refusals stand). */
