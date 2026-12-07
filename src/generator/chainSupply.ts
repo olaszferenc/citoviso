@@ -819,6 +819,9 @@ async function hold(dispatchId: string, reason: string): Promise<string> {
  *  re-renders when a source changes and keeps the owner's Mehet, matched only the first two). */
 export const NO_OPENING_PICTURE_RE = /nincs nyitókép(-fotó|:)|szürke sáv/;
 
+/** retryFailedPlan's answers that change nothing: they never take one of a firing's places (owner 12-07: productivity). */
+const RETRY_NOOPS: ReadonlySet<string> = new Set(["tulaj jóváhagyta — nem tervezzük újra", "nincs friss bukás", "nincs"]);
+
 /** Places of retryFailedQueue's limit kept for the exhausted rows each firing (the waiting rows take the rest). */
 export const EXHAUSTED_SHARE = 5;
 
@@ -894,7 +897,9 @@ export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ 
         const why = (g?.renderGate?.findings ?? []).slice(0, 3).map((f) => f.detail).join(" · ") || "a küldés-kapu megfogta";
         await db.updateTable("outreach_dispatch").set({ note: `${GATE_HOLD_PREFIX} ${why}`.slice(0, 1000) }).where("id", "=", w.dispatchId).where("status", "=", "held").where("note", "like", `${SEND_GATE_FAIL_PREFIX}%`).execute();
       }
-      if (what === "tartva: nincs új út") {
+      // a no-op (the owner's approved plan, no fresh fail, row gone) is no retry either: measured live 12-07, the same ~12
+      // approved rows took 12 of the 20 places in EVERY firing, so the gate's 762 failed plans waited a day for a re-plan
+      if (what === "tartva: nincs új út" || RETRY_NOOPS.has(what)) {
         // an exhausted row with no new way: untouched, not counted against the limit, not logged — its look is stamped so the
         // next firing starts with the rows not looked at yet
         await db.updateTable("mock_artifact").set({ inputs: sql`jsonb_set(coalesce(inputs, '{}'::jsonb), '{retryLookedAt}', to_jsonb(${new Date().toISOString()}::text))` as never }).where("id", "=", w.planId).execute();
