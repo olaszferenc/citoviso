@@ -6366,6 +6366,7 @@
  "Minden kézzel átírt mező visszaáll az eredeti AI-szövegre. Folytatja?": "Alle manuell bearbeiteten Felder werden auf den ursprünglichen KI-Text zurückgesetzt. Fortfahren?",
  "minden kiállított számla rendezve": "alle ausgestellten Rechnungen beglichen",
  "minden kötelező mező helyes": "alle Pflichtfelder korrekt",
+ "Minden lead- és vevőlevél feladója; aláírásként csak a személyes levélben áll. Üresen is menthető, de név nélkül egyetlen lead- vagy vevőlevél sem megy ki (megkeresés, belépés, számla, rendelés).": "Absender aller Lead- und Kunden-E-Mails; als Unterschrift steht er nur in der persönlichen E-Mail. Leer lässt es sich speichern, aber ohne Namen geht keine einzige Lead- oder Kunden-E-Mail hinaus (Ansprache, Anmeldung, Rechnung, Bestellung).",
  "minden levél a Jóváhagyás lapon vár a „Mehet”-re": "jede E-Mail wartet im Reiter Freigabe auf „Freigeben“",
  "Minden megkeresés MMS + SMS-ben megy, amíg fel nem oldod.": "Alle Akquise-Nachrichten gehen per MMS + SMS, bis du die Bremse löst.",
  "Minden megnyitás számít — egy napon belül is (így a telefonos és a gépes megnyitás már kettő).": "Jede Öffnung zählt — auch innerhalb eines Tages (so sind die Öffnung per Telefon und per Computer bereits zwei).",

@@ -6366,6 +6366,7 @@
  "Minden kézzel átírt mező visszaáll az eredeti AI-szövegre. Folytatja?": "Tutti i campi riscritti a mano torneranno al testo AI originale. Continuare?",
  "minden kiállított számla rendezve": "tutte le fatture emesse sono saldate",
  "minden kötelező mező helyes": "tutti i campi obbligatori sono corretti",
+ "Minden lead- és vevőlevél feladója; aláírásként csak a személyes levélben áll. Üresen is menthető, de név nélkül egyetlen lead- vagy vevőlevél sem megy ki (megkeresés, belépés, számla, rendelés).": "Il mittente di tutte le e-mail ai lead e ai clienti; come firma compare solo nell'e-mail personale. Si può salvare anche vuoto, ma senza nome non parte nessuna e-mail ai lead o ai clienti (proposta, accesso, fattura, ordine).",
  "minden levél a Jóváhagyás lapon vár a „Mehet”-re": "ogni e-mail attende nella scheda Approvazione il tuo «Approva»",
  "Minden megkeresés MMS + SMS-ben megy, amíg fel nem oldod.": "Tutte le proposte vanno via MMS + SMS finché non sblocchi il freno.",
  "Minden megnyitás számít — egy napon belül is (így a telefonos és a gépes megnyitás már kettő).": "Conta ogni apertura — anche nello stesso giorno (così l'apertura da telefono e quella da computer contano come due).",

@@ -6366,6 +6366,7 @@
  "Minden kézzel átírt mező visszaáll az eredeti AI-szövegre. Folytatja?": "Všetky ručne upravené polia sa vrátia na pôvodný text od AI. Pokračovať?",
  "minden kiállított számla rendezve": "všetky vystavené faktúry uhradené",
  "minden kötelező mező helyes": "všetky povinné polia sú správne",
+ "Minden lead- és vevőlevél feladója; aláírásként csak a személyes levélben áll. Üresen is menthető, de név nélkül egyetlen lead- vagy vevőlevél sem megy ki (megkeresés, belépés, számla, rendelés).": "Odosielateľ všetkých e-mailov leadom a zákazníkom; ako podpis je len v osobnom e-maile. Dá sa uložiť aj prázdne, ale bez mena neodíde ani jeden e-mail leadu či zákazníkovi (oslovenie, prihlásenie, faktúra, objednávka).",
  "minden levél a Jóváhagyás lapon vár a „Mehet”-re": "každý e-mail čaká na karte Schválenie na „Schváliť“",
  "Minden megkeresés MMS + SMS-ben megy, amíg fel nem oldod.": "Všetky oslovenia idú ako MMS + SMS, kým neuvoľníš brzdu.",
  "Minden megnyitás számít — egy napon belül is (így a telefonos és a gépes megnyitás már kettő).": "Počíta sa každé otvorenie — aj v rámci jedného dňa (takže otvorenie z telefónu a z počítača sú už dve).",

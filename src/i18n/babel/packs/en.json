@@ -6327,6 +6327,7 @@
  "Minden kézzel átírt mező visszaáll az eredeti AI-szövegre. Folytatja?": "All manually edited fields will revert to the original AI text. Continue?",
  "minden kiállított számla rendezve": "all issued invoices settled",
  "minden kötelező mező helyes": "all required fields are correct",
+ "Minden lead- és vevőlevél feladója; aláírásként csak a személyes levélben áll. Üresen is menthető, de név nélkül egyetlen lead- vagy vevőlevél sem megy ki (megkeresés, belépés, számla, rendelés).": "The sender of every lead and customer email; it appears as a signature only in the personal email. It can be saved empty, but without a name not a single lead or customer email goes out (enquiry, login, invoice, order).",
  "minden levél a Jóváhagyás lapon vár a „Mehet”-re": "every email waits on the Approval tab for “Approve”",
  "Minden megkeresés MMS + SMS-ben megy, amíg fel nem oldod.": "All outreach goes by MMS + SMS until you release the brake.",
  "Minden megnyitás számít — egy napon belül is (így a telefonos és a gépes megnyitás már kettő).": "Every open counts — even within a single day (so a phone open and a computer open already make two).",
