@@ -67,6 +67,13 @@ export interface EmailMessage {
    * without its mailbox REFUSES the send (never the shared box, never the owner's).
    */
   readonly country?: string | null;
+  /**
+   * Owner 2026-12-07 („jézusom ez micsoda” — a self-service preview letter left as „Citoviso <info@…>”): a mail
+   * to US (house alerts, digests, operator notices, test samples to the owner) says so. Every other platform
+   * mail whose recipient is a lead or a customer leaves as the recipient's COUNTRY's person from the country's
+   * mailbox (personalizeMessage) — set nothing and a new letter type is covered too.
+   */
+  readonly party?: "house";
   readonly subject: string;
   /** Plain-text body (always present — the honest fallback). */
   readonly text: string;
@@ -323,6 +330,69 @@ export function coldDisplayName(msg: Pick<EmailMessage, "lane" | "country" | "fr
   if (name) return name;
   if (laneOn) throw new Error(`[email] hideg levél NEM ment ki: ${senderMissingReason(cc)}`); // i18n-exempt: operátori hiba
   return msg.fromName;
+}
+
+// ── THE send-point rule for lead and customer mail (owner 2026-12-06/07, ADR-0580 + its extension) ──────────────
+
+/** Finds the country of a recipient address that belongs to a lead or a customer; null = nobody of ours. */
+export type RecipientCountryResolver = (address: string) => Promise<string | null>;
+
+const dbRecipientCountry: RecipientCountryResolver = async (address) => {
+  // A list („a@x, b@y” — the invoice copy) is the first recipient's.
+  const key = bareAddress(address.split(",")[0] ?? "").toLowerCase();
+  if (!key) return null;
+  const { db } = await import("../db/client.js");
+  const { sql } = await import("kysely");
+  const { countryOfLead } = await import("../country.js");
+  const r = await sql<{ lead_id: string }>`
+    select lead_id from (
+      select p.lead_id, 1 as o from prospect p where lower(p.contact_email) = ${key}
+      union all select f.lead_id, 2 from free_trial f where lower(f.contact_email) = ${key}
+      union all select t.lead_id, 3 from tenant_user u join tenant t on t.id = u.tenant_id where lower(u.contact_email) = ${key}
+      union all select m.lead_id, 4 from mock_request m where lower(m.contact) = ${key} and m.lead_id is not null
+    ) x order by o limit 1`.execute(db);
+  const leadId = r.rows[0]?.lead_id;
+  if (!leadId) return null;
+  return (await countryOfLead(leadId)) ?? SENDER_HOME_COUNTRY;
+};
+
+let recipientCountry: RecipientCountryResolver = dbRecipientCountry;
+
+/** Swap the recipient lookup (null = the DB one) — the guard runs without a DB. */
+export function setRecipientCountryResolver(r: RecipientCountryResolver | null): void {
+  recipientCountry = r ?? dbRecipientCountry;
+}
+
+/**
+ * Every platform mail to a lead or a customer → the country's person from the country's mailbox: the message
+ * goes on the cold lane with the recipient's country (coldDisplayName + resolveSendFrom then give the name and
+ * the box, and REFUSE without either). The builder's own country wins; else the recipient address is looked up
+ * (prospect / trial / tenant user / preview request). Untouched: guest mail (a tenant's guests), mail to us
+ * (`party: "house"`), and an address that belongs to no lead or customer. A failed lookup leaves the mail as it
+ * is (a house alert must not die on a DB hiccup) and says so in the log.
+ */
+export async function personalizeMessage(msg: EmailMessage): Promise<EmailMessage> {
+  if (msg.audience !== "platform" || msg.party === "house") return msg;
+  if (msg.lane === "cold" && msg.country) return msg;
+  let cc = msg.country ?? null;
+  if (!cc) {
+    try {
+      cc = await recipientCountry(msg.to);
+    } catch (err) {
+      console.error(`[email] a címzett országa nem olvasható (${(err as Error).message}) — a levél a beállított feladóval megy`); // i18n-exempt: operátori napló
+      return msg;
+    }
+  }
+  if (!cc) return msg;
+  return { ...msg, lane: "cold", country: cc };
+}
+
+/** The send point: personalizes, then hands over (wraps every adapter — getEmailSender). */
+export class PersonalSender implements EmailSender {
+  constructor(private readonly inner: EmailSender) {}
+  async send(msg: EmailMessage): Promise<SendResult> {
+    return this.inner.send(await personalizeMessage(msg));
+  }
 }
 
 /** Local adapter: writes an .eml-style file to outbox/ and logs it. */
@@ -599,10 +669,12 @@ export function getEmailSender(): EmailSender {
   if (cached) return cached;
   // The own-view copy sits INSIDE the reserved-recipient guard: a diverted lead
   // message never reaches it, so no copy announces a mail that did not leave.
+  // PersonalSender before the copy and the provider: they see the mail as it will leave (owner 2026-12-07). The
+  // reserved-recipient guard stays outermost — it reads only the recipient, which personalizing never changes.
   const base: EmailSender =
     config.emailProvider === "smtp"
-      ? new ReservedRecipientGuard(new PilotOwnViewCopy(new SmtpEmailSender()))
-      : new PilotOwnViewCopy(new MockEmailSender());
+      ? new ReservedRecipientGuard(new PersonalSender(new PilotOwnViewCopy(new SmtpEmailSender())))
+      : new PersonalSender(new PilotOwnViewCopy(new MockEmailSender()));
   // Outermost on purpose: the Elek rule wins over every provider, mock included.
   cached = process.env.ELEK_RUN === "1" ? new ElekRecipientGuard(base) : base;
   return cached;

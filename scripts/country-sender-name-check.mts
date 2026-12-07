@@ -207,6 +207,56 @@ if (selfTest) {
   say(/countrySenderName\(cfg\.iso2\)/.test(src("trial/escalation.ts")), "③ próbázói (7. napi) levél: a név countrySenderName-ből");
 }
 
+// ④ THE SEND POINT (owner 2026-12-07: the self-service preview letter left as „Citoviso <info@…>”): every
+// platform mail to a lead or a customer becomes the recipient's country's person from the country's mailbox —
+// measured on the send function itself (personalizeMessage, wrapped around every adapter), so a NEW letter type
+// with no country of its own is covered too. Mail to us (party: "house") and guest mail stay as they are.
+{
+  const snd = await import("../src/email/sender.js");
+  process.env.OUTREACH_FOLLOWUP_SENDER_NAME_HR = "Ana Kovačić";
+  process.env.OUTREACH_FOLLOWUP_SENDER_NAME_HU = "Teszt Hazai";
+  snd.setRecipientCountryResolver(async (a) => (a === "lead-hr@x.test" ? "HR" : a === "tenant-hu@x.test" ? "HU" : null));
+  const plain = { audience: "platform" as const, subject: "s", text: "t", fromName: "Citoviso" };
+  const hr = await snd.personalizeMessage({ ...plain, to: "lead-hr@x.test" });
+  say(hr.lane === "cold" && hr.country === "HR" && snd.coldDisplayName(hr, true) === "Ana Kovačić", "④ új levéltípus ország nélkül, HR lead címzettel → az ország személyneve, a hideg sáv (a postafiók)", hr);
+  const hu = await snd.personalizeMessage({ ...plain, to: "tenant-hu@x.test" });
+  const { countrySenderName: csn } = await import("../src/outreach/countrySender.js");
+  say(hu.country === "HU" && !!csn("HU") && snd.coldDisplayName(hu, true) === csn("HU"), "④ vevő (tenant) címzett → ugyanígy, az ország neve", hu);
+  const own = await snd.personalizeMessage({ ...plain, to: "x@y.test", country: "HR" });
+  say(own.lane === "cold" && own.country === "HR", "④ az építő által adott ország a címzett nélkül is érvényes", own);
+  const house = await snd.personalizeMessage({ ...plain, to: "lead-hr@x.test", party: "house" });
+  say(house.lane === undefined && house.country === undefined, "④ házon belüli levél (party: house) érintetlen", house);
+  const guest = await snd.personalizeMessage({ audience: "guest", subject: "s", text: "t", to: "lead-hr@x.test" });
+  say(guest.lane === undefined, "④ vendég-levél (a tenant vendégeinek) érintetlen", guest);
+  const nobody = await snd.personalizeMessage({ ...plain, to: "nobody@x.test" });
+  say(nobody.lane === undefined, "④ nem lead / nem vevő címzett érintetlen", nobody);
+  delete process.env.OUTREACH_FOLLOWUP_SENDER_NAME_HU;
+  delete process.env.OUTREACH_FOLLOWUP_SENDER_NAME_HR;
+  let threw = "";
+  const prevHuRow = allCountriesSync().find((c) => c.iso2 === "HU") as unknown as { senderName: string | null } | undefined;
+  const keep = prevHuRow?.senderName ?? null;
+  if (prevHuRow) prevHuRow.senderName = null;
+  try { snd.coldDisplayName(await snd.personalizeMessage({ ...plain, to: "tenant-hu@x.test" }), true); } catch (e) { threw = (e as Error).message; }
+  if (prevHuRow) prevHuRow.senderName = keep;
+  say(/feladóneve/.test(threw), "④ az ország neve nélkül a lead-/vevő-levél NEM megy ki (a márka nem helyettesíti)", threw);
+  snd.setRecipientCountryResolver(null);
+  // Wiring: every adapter is wrapped; no other transport exists.
+  const { readdirSync, readFileSync, statSync } = await import("node:fs");
+  const path = await import("node:path");
+  const root = path.resolve(import.meta.dirname, "..", "src");
+  const senderSrc = readFileSync(path.join(root, "email", "sender.ts"), "utf8");
+  const get = senderSrc.slice(senderSrc.indexOf("export function getEmailSender"));
+  say((get.match(/new PersonalSender\(/g) ?? []).length >= 2, "④ a getEmailSender minden ágon a PersonalSender-rel kezd (smtp és mock)");
+  const files: string[] = [];
+  const walk = (d: string): void => { for (const f of readdirSync(d)) { const p = path.join(d, f); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith(".ts")) files.push(p); } };
+  walk(root);
+  const bypass = files.filter((f) => !f.endsWith(path.join("email", "sender.ts"))).filter((f) => {
+    const t = readFileSync(f, "utf8");
+    return /from "nodemailer"|implements EmailSender|new (Smtp|Mock)EmailSender\(/.test(t);
+  }).map((f) => path.relative(root, f));
+  say(!bypass.length, "④ nincs a küldési ponton kívüli levélküldő (nodemailer / saját EmailSender)", bypass);
+}
+
 if (failed) {
   console.error(`\n❌ country-sender-name-check: ${failed} hiba — levélben a tulaj neve / nem az ország személyneve (tulaj 2026-11-30, 12-06)`);
   process.exit(1);

@@ -5,65 +5,65 @@
 // resolved by the caller via langForLead + prepareMailLang. A preview page in
 // Polish announced by a Hungarian mail is the same broken promise the doctrine
 // exists to prevent.
+//
+// Owner 2026-12-07 („jézusom ez micsoda” — the letter left as „Citoviso <info@…>”, signed „A Citoviso csapata”,
+// a bare highlighted link, the old look): like every lead letter it now goes in the approved letter frame
+// (platformMail: logo + footer), signed by the lead's COUNTRY's person (countrySenderName), from the country's
+// mailbox (the message carries the country — email/sender.ts gives the name and the box, and refuses without
+// either), and the link is the coded <label>.citoviso.com/<code> preview link the caller builds (previewLink).
+// The wording is the letter's own (unchanged).
 
 import { T } from "../i18n/mail.js";
 import { config } from "../config.js";
+import { coldSenderEmail } from "../outreach/coldLane.js";
+import { mailButton, mailGreeting, mailNote, mailPara, platformMail, esc } from "./platformLayout.js";
 import type { EmailMessage } from "./sender.js";
-import { signatureBlock, teamSignature } from "./signature.js";
+import { helperSignature, signatureBlock } from "./signature.js";
 
 export function buildMockReadyEmail(input: {
   businessName: string;
   to: string;
+  /** The coded preview link (previewLink: <label>.citoviso.com/<code>, else the /p/ link that carries the code). */
   previewUrl: string;
   /** Reader's language (ADR-0067). Absent → Hungarian. */
   lang?: string;
+  /** The lead's country: its person signs, its mailbox sends (ADR-0580). */
+  country: string;
+  /** The country's person (countrySenderName) — the caller holds the letter when there is none. */
+  senderName: string;
 }): EmailMessage {
-  const { businessName, to, previewUrl, lang } = input;
+  const { businessName, to, previewUrl, lang, country, senderName } = input;
+
+  const greeting = mailGreeting(lang, businessName, true);
+  const intro = T(
+    lang,
+    "Elkészítettük az ingyenes, személyre szabott előnézetet a vállalkozásáról — íme, hogyan nézhetne ki az online megjelenése:",
+  );
+  const button = T(lang, "Megnézem az előnézetem");
+  const demo = T(
+    lang,
+    "Ez egy bemutató előnézet, kötelezettség nélkül. Ha tetszik, néhány lépésben élesíthető — csak akkor fizet, ha valóban szeretné.",
+  );
+  const reply = T(lang, "Ha kérdése van vagy szeretné élesben, egyszerűen válaszoljon erre a levélre.");
+  const bye = T(lang, "Üdvözlettel,");
+  const replyBox = coldSenderEmail(country) || config.supportEmail;
+  const sig = signatureBlock(helperSignature(senderName, lang, replyBox, bye));
 
   const text =
-    T(lang, "Kedves {name}!", { name: businessName }) +
-    `\n\n` +
-    T(
-      lang,
-      "Elkészítettük az ingyenes, személyre szabott előnézetet a vállalkozásáról — íme, hogyan nézhetne ki az online megjelenése:",
-    ) +
-    `\n\n${previewUrl}\n\n` +
-    T(
-      lang,
-      "Ez egy bemutató előnézet, kötelezettség nélkül. Ha tetszik, néhány lépésben élesíthető — csak akkor fizet, ha valóban szeretné.",
-    ) +
-    `\n\n` +
-    T(lang, "Ha kérdése van vagy szeretné élesben, egyszerűen válaszoljon erre a levélre.") +
-    `\n\n` +
-    T(lang, "Üdvözlettel,") +
-    `\n` +
-    T(lang, "a Citoviso csapata") +
-    `\n`;
-
-  // ADR-0444: the approved variant-A signature block (src/email/signature.ts).
-  const sig = signatureBlock(teamSignature(lang, config.supportEmail, T(lang, "Üdvözlettel,")));
-  const html =
-    `<!DOCTYPE html><html lang="${lang || "hu"}"><body style="margin:0;background:#eef7fa;` +
-    `font-family:Arial,Helvetica,sans-serif;color:#10243a;line-height:1.6">` +
-    `<div style="max-width:560px;margin:0 auto;padding:32px 24px">` +
-    `<h1 style="font-size:22px;color:#0e2a47;margin:0 0 8px">${T(lang, "Kész az ingyenes előnézete")}</h1>` +
-    `<p style="margin:0 0 16px">${T(lang, "Kedves {name}!", { name: `<strong>${businessName}</strong>` })}</p>` +
-    `<p style="margin:0 0 20px">${T(lang, "Elkészítettük a személyre szabott előnézetet a vállalkozásáról — nézze meg, hogyan nézhetne ki az online megjelenése:")}</p>` +
-    `<p style="margin:0 0 24px"><a href="${previewUrl}" ` +
-    `style="display:inline-block;background:#1fb6d6;color:#0e2a47;font-weight:bold;` +
-    `text-decoration:none;padding:14px 22px;border-radius:12px">${T(lang, "Megnézem az előnézetem")}</a></p>` +
-    `<p style="margin:0 0 16px;color:#60748b;font-size:14px">${T(lang, "Ez egy bemutató előnézet, kötelezettség nélkül. Ha tetszik, néhány lépésben élesíthető — csak akkor fizet, ha valóban szeretné.")}</p>` +
-    `<p style="margin:0 0 16px;color:#60748b;font-size:14px">${T(lang, "Kérdése van? Egyszerűen válaszoljon erre a levélre.")}</p>` +
-    `<div style="margin:24px 0 0">${sig.html}</div>` +
-    `</div></body></html>`;
+    `${greeting}\n\n${intro}\n\n${button}: ${previewUrl}\n\n${demo}\n\n${reply}\n\n` +
+    `${bye}\n${senderName}\n${T(lang, "Citoviso ügyfélsegítő")}\n`;
 
   // Someone asked US for a preview of their own business → pilot BCC applies.
-  return {
+  const mail = platformMail({
     to,
-    audience: "platform",
     subject: T(lang, "Kész az ingyenes előnézete – {name}", { name: businessName }),
     text,
-    html,
-    ...(sig.attachments.length ? { attachments: sig.attachments } : {}),
-  };
+    lang,
+    heading: T(lang, "Kész az ingyenes előnézete"),
+    greeting,
+    ownerLogin: false,
+    blocks: [mailPara(esc(intro)), mailButton(previewUrl, button), mailNote(esc(demo)), mailPara(esc(reply)), sig.html],
+    attachments: sig.attachments,
+  });
+  return { ...mail, fromName: senderName, lane: "cold", country };
 }

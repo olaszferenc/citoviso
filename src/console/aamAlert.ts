@@ -113,7 +113,7 @@ export async function checkAamAlert(now: Date): Promise<AamAlertResult> {
     }
     if (rcpt.email && !(await stamped(year, tier, "email"))) {
       const { subject, text } = emailParts(tier, pct, netHuf, limitHuf);
-      await getEmailSender().send({ to: rcpt.email, audience: "platform", subject, text });
+      await getEmailSender().send({ to: rcpt.email, audience: "platform", party: "house", subject, text });
       await stamp(year, tier, "email");
       sent.push(`${tier}/email`);
     }

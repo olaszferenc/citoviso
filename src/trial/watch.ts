@@ -507,7 +507,7 @@ export async function runTrialWatch(
       if (rcpt.email) {
         try {
           const { subject, text } = emailFor(kind, list, publicBaseUrl);
-          await deps.sendEmail({ to: rcpt.email, audience: "platform", subject, text });
+          await deps.sendEmail({ to: rcpt.email, audience: "platform", party: "house", subject, text });
           sentVia.push("e-mail");
         } catch (e) {
           errors.push(`e-mail: ${(e as Error).message}`);

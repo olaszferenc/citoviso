@@ -326,7 +326,7 @@ export async function alertHouse(input: HouseAlert): Promise<boolean> {
       );
     } else {
       mailTried = true;
-      await deps.send({ to, audience: "platform", subject, text: input.text });
+      await deps.send({ to, audience: "platform", party: "house", subject, text: input.text });
       mailed = true;
       console.log(`[house-alert:${input.tag}] riasztás elküldve → ${to}: ${subject}`);
     }

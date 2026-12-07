@@ -76,6 +76,7 @@ export function digestMessage(copyTo: string, lines: readonly OwnCopyLine[]): Em
   return {
     to: copyTo,
     audience: "platform",
+    party: "house",
     subject: `[Másolat-összesítő] ${lines.length} hideg levél, ${hhmm(first.at)}–${hhmm(last.at)}`,
     text: `A hideg sávon kiment levelek (a linkek saját nézésként jelöltek, a lead mérését nem érintik):\n\n${body}\n`,
     headers: { [OWN_COPY_DIGEST_HEADER]: "1" },

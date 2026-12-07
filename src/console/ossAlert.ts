@@ -60,7 +60,7 @@ export async function checkOssAlert(now: Date): Promise<OssAlertResult> {
       sent.push(`${tier}/sms`);
     }
     if (rcpt.email && !(await getSetting(key("email")))) {
-      await getEmailSender().send({ to: rcpt.email, audience: "platform", subject: t.subject, text: t.text });
+      await getEmailSender().send({ to: rcpt.email, audience: "platform", party: "house", subject: t.subject, text: t.text });
       await setSetting(key("email"), new Date().toISOString());
       sent.push(`${tier}/email`);
     }

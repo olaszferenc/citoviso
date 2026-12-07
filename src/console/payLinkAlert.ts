@@ -95,7 +95,7 @@ export async function alertStuckOrder(a: StuckOrderAlert): Promise<void> {
     }
     if (rcpt.email) {
       const { subject, text } = emailParts(a);
-      await getEmailSender().send({ to: rcpt.email, audience: "platform", subject, text });
+      await getEmailSender().send({ to: rcpt.email, audience: "platform", party: "house", subject, text });
     }
     if (rcpt.phone) await sendOperatorSms({ tag: "pay-link", to: rcpt.phone, text: smsText(a) });
     console.log(
@@ -139,6 +139,7 @@ export async function alertUndeliveredUpsell(
       await getEmailSender().send({
         to: rcpt.email,
         audience: "platform",
+        party: "house",
         subject: `Citoviso: kifizetett bővítés KÉZBESÍTETLEN — ${orderIntentId}`,
         text:
           `Egy modul-bővítés ki van fizetve, de a modulok nem kapcsoltak be, és az ` +

@@ -116,9 +116,12 @@ try {
   const prefix = `[TESZT viselkedés-üzenet ${n}/3 — feladó eltér · ${TRIGGER_LABEL[asLead.trigger]}] `; // i18n-exempt: operátori tesztlevél-tárgy
   const samples = recipients.map((to) => {
     const m = build(to, INERT_UNSUBSCRIBE).message;
-    const { lane: _lane, headers: _headers, ...rest } = m;
+    const { lane: _lane, headers: _headers, country: _country, ...rest } = m;
+    // A test copy to US (the owner, Elek): the platform mailbox, never the cold lane (Zoho refuses it) — `party:
+    // "house"` keeps the send point from turning it into a lead letter. The From name stays the country's person.
     const msg: EmailMessage = {
       ...rest,
+      party: "house",
       subject: prefix + m.subject,
       text: markOwnViewLinks(m.text),
       ...(m.html ? { html: markOwnViewLinks(m.html) } : {}),

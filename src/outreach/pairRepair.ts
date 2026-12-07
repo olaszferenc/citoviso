@@ -133,6 +133,7 @@ async function alertOperator(p: BrokenPair, lastError: string): Promise<boolean>
     await getEmailSender().send({
       to: rcpt.email,
       audience: "platform",
+      party: "house",
       subject: `Citoviso: törött mobil-pár — ${p.leadName} (kézi beavatkozás kell)`,
       text:
         `${huArticle(p.leadName)} "${p.leadName}" leadnél az MMS kiment (${p.mmsSentAt.toISOString()}), a kísérő SMS viszont ` +

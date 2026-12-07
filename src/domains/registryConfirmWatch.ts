@@ -324,6 +324,7 @@ async function alertOwner(link: string, mailAt: string): Promise<boolean> {
   await getEmailSender().send({
     to: rcpt.email,
     audience: "platform",
+    party: "house",
     subject: "Citoviso: .hu megerősítő link érkezett — Neo intézi",
     text:
       `A .hu Nyilvántartó megerősítő levele megérkezett (a levél ideje: ${mailAt}).\n\n` +

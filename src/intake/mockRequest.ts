@@ -10,7 +10,9 @@ import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { config } from "../config.js";
 import { HOME_MARKET } from "../markets.js";
-import { resolveCountryCode } from "../country.js";
+import { countryOfLead, resolveCountryCode } from "../country.js";
+import { countrySenderName, senderMissingReason, SENDER_HOME_COUNTRY } from "../outreach/countrySender.js";
+import { ensurePreviewLabel, previewLink } from "../outreach/previewLabel.js";
 import { reverseGeocode, type GeoFacets } from "../scraper/enrichGeo.js";
 import { db } from "../db/client.js";
 import { checkDemoFraming } from "../generator/provenanceCheck.js";
@@ -233,13 +235,56 @@ export async function deliverInboundMock(artifactId: string): Promise<string> {
 
   // /m/<token> serves whatever artifact_id points to — set it before the mail goes out.
   await db.updateTable("mock_request").set({ artifact_id: artifactId }).where("id", "=", req.id).execute();
-  const base = config.publicSiteUrl || "http://100.97.188.105:4800";
-  const previewUrl = `${base.replace(/\/$/, "")}/m/${req.token}`;
+  // Owner 2026-12-07 („jézusom ez micsoda”): like every lead letter — the lead's country's person from the country's
+  // mailbox (ADR-0580), the approved frame, and the CODED preview link (<label>.citoviso.com/<code>, previewLink).
+  // No person of the country → the letter is held (the operator sees why), never the brand / the shared box.
+  const country = (await countryOfLead(art.lead_id)) ?? SENDER_HOME_COUNTRY;
+  const senderName = countrySenderName(country);
+  if (!senderName) {
+    const flags = [...new Set([...flagsOf(), "sender_missing"])];
+    await db.updateTable("mock_request").set({ flags: JSON.stringify(flags) }).where("id", "=", req.id).execute();
+    console.warn(`[intake] ${req.business_name}: TARTVA — ${senderMissingReason(country)}`); // i18n-exempt: operator log
+    return "sender_missing";
+  }
+  // The coded link needs a tracked identity: one prospect per lead+mock (idempotent), WITHOUT a contact address —
+  // the cold batch only picks prospects with one, so this lead never gets a cold letter on top of its own request.
+  // (Inline, not console/data's createProspect: that module carries the console's Hungarian texts into the mail path.)
+  const findProspect = () =>
+    db
+      .selectFrom("prospect")
+      .select(["id", "token"])
+      .where("lead_id", "=", art.lead_id)
+      .where("mock_artifact_id", "=", artifactId)
+      .orderBy("created_at", "asc")
+      .executeTakeFirst();
+  let prospect = await findProspect();
+  if (!prospect) {
+    await db
+      .insertInto("prospect")
+      .values({ lead_id: art.lead_id, mock_artifact_id: artifactId, token: randomBytes(18).toString("base64url"), segment: "0_labnyom", contact_email: null })
+      .execute();
+    prospect = await findProspect();
+  }
+  const base = (config.publicBaseUrl || config.publicSiteUrl || "").replace(/\/+$/, "");
+  if (!prospect || !base) {
+    const flags = [...new Set([...flagsOf(), "link_missing"])];
+    await db.updateTable("mock_request").set({ flags: JSON.stringify(flags) }).where("id", "=", req.id).execute();
+    return "link_missing";
+  }
+  const label = await ensurePreviewLabel(art.lead_id);
+  const previewUrl = previewLink(label, prospect.token, base) ?? `${base}/p/${prospect.token}`;
   // ADR-0067: announce the preview in the SAME language the preview was generated in.
   const mailLang = await prepareMailLang(await langForLead(art.lead_id));
   await getEmailSender().send(
-    buildMockReadyEmail({ businessName: req.business_name, to: req.contact, previewUrl, lang: mailLang }),
+    buildMockReadyEmail({ businessName: req.business_name, to: req.contact, previewUrl, lang: mailLang, country, senderName }),
   );
+  // The link went out: the funnel's first touch (the prospect's own stamps, as any sent link).
+  await db
+    .updateTable("prospect")
+    .set({ sent_at: new Date(), email_sent_at: new Date(), status: "sent" })
+    .where("id", "=", prospect.id)
+    .where("sent_at", "is", null)
+    .execute();
   await db
     .updateTable("mock_request")
     .set({ status: "sent", sent_at: new Date() })
