@@ -33,9 +33,17 @@ const sent: { to: string; subject: string; text: string; html: string }[] = [];
     return orig(m);
   };
 }
+// The decision letter, not the „request recorded” acknowledgement: both leave in the background within milliseconds,
+// so „the guest's last letter” was a race (flaky on load, 12-07) — match the decision by what it is.
+const DECISION = /^(?!Foglalási kérését rögzítettük)/;
 async function letterTo(who: string, subject: RegExp): Promise<{ subject: string; text: string; html: string } | null> {
-  await new Promise((r) => setTimeout(r, 900));
-  return [...sent].reverse().find((m) => m.to.includes(who) && subject.test(m.subject)) ?? null;
+  // Wait for the letter itself (up to 20 s), not a fixed pause — under load 900 ms was not always enough.
+  for (let t = 0; t < 40; t++) {
+    await new Promise((r) => setTimeout(r, 500));
+    const hit = [...sent].reverse().find((m) => m.to.includes(who) && subject.test(m.subject));
+    if (hit) return hit;
+  }
+  return null;
 }
 
 const ids: Record<string, string> = {};
@@ -77,7 +85,7 @@ try {
     const who = `dec-note-${stamp}@example.com`;
     const row = await ask(who, 30);
     await decideRequest(row.action_token, "declined", null, "Sajnos 4 főnél többet nem tudunk fogadni.");
-    const m = await letterTo(who, /./);
+    const m = await letterTo(who, DECISION);
     check("a levél megjött", Boolean(m));
     check("⭐ a tárgy nem állít foglaltságot", Boolean(m) && !/nem szabad/.test(m!.subject) && /nem tudja fogadni/.test(m!.subject), m?.subject);
     check("⭐ a szöveg nem állítja, hogy az időpont nem szabad", Boolean(m) && !/nem szabad/.test(m!.text), m?.text);
@@ -89,7 +97,7 @@ try {
     const who = `dec-plain-${stamp}@example.com`;
     const row = await ask(who, 40);
     await decideRequest(row.action_token, "declined", null, null);
-    const m = await letterTo(who, /./);
+    const m = await letterTo(who, DECISION);
     check("indok nélkül marad: „A kért időpont sajnos nem szabad”", Boolean(m) && /A kért időpont sajnos nem szabad/.test(m!.subject), m?.subject);
   }
   console.log("\nF-7 · a visszaigazoló levél szövegében a szállás címe");

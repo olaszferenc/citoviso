@@ -64,6 +64,11 @@ check("„all” kapcsoló → portál nélkül is portálos levél", portalLett
 console.log("② a levél pontos szövege");
 await loadPricing();
 await refreshCountries();
+// The HU row's own name wins over the env (ADR-0521): the expected signature is whatever the country resolves to —
+// a fixed fixture name cut the letter at „Tisztelt Roz” once the dev HU row got its name (12-07).
+const { countrySenderName } = await import("../src/outreach/countrySender.js");
+const SENDER = countrySenderName("HU");
+if (!SENDER) throw new Error("a HU feladónév üres — a kapu nem tud mérni");
 const lang = await prepareMailLang("hu");
 const input = {
   leadName: "Rozé Fogadó",
@@ -96,11 +101,12 @@ const OWNER = (link: string, guarantee: boolean) =>
     `Ha tetszik: havi ${price} Ft-tól, saját honlapcímmel.`,
     "Ha nem Ön a gazda, írjon vissza egy „nem”-et, és nem keresem többet.",
     "Üdvözlettel,",
-    "Teszt Feladó",
+    SENDER,
   ].join("\n");
 const letterPart = (body: string): string => {
-  const end = body.indexOf("\nTeszt Feladó\n");
-  return body.slice(0, end + "\nTeszt Feladó".length).replace(/\n{2,}/g, "\n");
+  const end = body.indexOf(`\n${SENDER}\n`);
+  if (end < 0) return body;
+  return body.slice(0, end + SENDER.length + 1).replace(/\n{2,}/g, "\n");
 };
 if (today && c && c0) {
   check("pontos szöveg (garancia 6/3)", letterPart(c.draft.body) === OWNER(draft.link, true), { got: letterPart(c.draft.body), want: OWNER(draft.link, true) });
