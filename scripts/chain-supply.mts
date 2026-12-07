@@ -35,6 +35,8 @@ async function cpuBusyPct(): Promise<number> {
 }
 /** The lead's own website read into its photo set (src/scraper/ownSitePhotoStep.ts): a dozen sites at most. */
 const OWN_SITE_BUDGET_MS = 90_000;
+/** What the own site lets, read once for the letting-unit decision (src/scraper/ownSiteUnitStep.ts): one page a lead. */
+const OWN_SITE_UNIT_BUDGET_MS = 60_000;
 /** …and the site the own-site gate found, identity-checked and assessed (foundSiteStep). */
 const FOUND_SITE_BUDGET_MS = 90_000;
 /** A portal's template / slider / banner pictures off the stored leads (src/scraper/templatePhotoStep.ts): a few leads. */
@@ -85,6 +87,11 @@ async function main(): Promise<void> {
       if (oc) console.log(`régi „saját honlapja van” törlés vissza a láncba: ${oc}`);
       const os = await ownSitePhotoStep(OWN_SITE_BUDGET_MS, (id) => regenerateRowOrHold(id));
       if (os.read) console.log(`saját honlap képei: ${JSON.stringify(os)}`);
+      // what the own site LETS (Terv-kép 12-07: „Dva apartmana” / „Két apartman” on the own site, „csak egyben kiadó” on the
+      // plan): its home page read once for the letting-unit decision; the render gate's page-text rule meets the stored plan
+      const { ownSiteUnitStep } = await import("../src/scraper/ownSiteUnitStep.js");
+      const ou = await ownSiteUnitStep(OWN_SITE_UNIT_BUDGET_MS);
+      if (ou.read) console.log(`saját honlap egységei: ${JSON.stringify(ou)}`);
       // a portal's offer slider / banner / header frame, or a picture repeated over several lodgings' pages, is not the
       // lodging's (quality colleague 11-30): off the stored leads, and the plans that showed one are made again
       const { templatePhotoStep } = await import("../src/scraper/templatePhotoStep.js");

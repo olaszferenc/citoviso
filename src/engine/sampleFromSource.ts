@@ -203,10 +203,12 @@ export function roomCountInsideApartments(
  * bookable „1.–4. szoba” cards from the four bedrooms. A whole-only house has ONE bookable
  * unit, so the caller drops the numbered/named sample cards (one „Az egész szállás” card).
  * „Egyben is kiadó” (rooms AND whole) and „nem csak egyben” keep the rooms.
+ * Every language (blind run 12-07, Villa Dalmatian Dream: „Cijela kuća samo za Vas … tri smještajne jedinice … nisu
+ * dijeljeni s drugim gostima” — three units, let only as one house): HR / DE / EN statements of the same.
  */
 export function wholeLetOnly(descriptions: readonly string[]): boolean {
   const WHOLE_ONLY =
-    /(?<![a-z])(?:csak|kizarolag)\s+(?:egyben|egeszben)(?![a-z])|(?<![a-z])(?:egyben|egeszben)\s+(?:adjuk|adom|adjak|kiado|berelheto|foglalhato)(?![a-z])/;
+    /(?<![a-z])(?:csak|kizarolag)\s+(?:egyben|egeszben)(?![a-z])|(?<![a-z])(?:egyben|egeszben)\s+(?:adjuk|adom|adjak|kiado|berelheto|foglalhato)(?![a-z])|(?<![a-z])(?:cijela|cijeli|cela|celi)\s+(?:kuca|vila|smjestaj|objekt|apartman)\s+(?:je\s+)?samo\s+za\s+(?:vas|vase)(?![a-z])|(?<![a-z])samo\s+za\s+vase\s+drustvo(?![a-z])|(?<![a-z])nisu\s+dijeljen[aei]?\s+s\s+drugim\s+gostima(?![a-z])|(?<![a-z])(?:iznajmljuje\s+se\s+)?samo\s+u\s+cijelosti(?![a-z])|(?<![a-z])nur\s+(?:komplett|als\s+ganzes|im\s+ganzen)(?![a-z])|(?<![a-z])das\s+ganze\s+haus\s+(?:nur\s+|ganz\s+)?fur\s+sie(?![a-z])|(?<![a-z])(?:the\s+)?(?:whole|entire)\s+(?:house|villa|property|place)\s+(?:is\s+)?(?:just|only|all)\s+for\s+you(?![a-z])|(?<![a-z])not\s+shared\s+with\s+other\s+guests(?![a-z])|(?<![a-z])(?:only\s+rented|rented\s+only)\s+as\s+a\s+whole(?![a-z])|(?<![a-z])kizarolag\s+az?\s+onok(?:e|\s+tarsasaga)(?![a-z])/;
   const NOT_ONLY = /(?<![a-z])nem\s+(?:csak|kizarolag)\s+(?:egyben|egeszben)(?![a-z])/g;
   return descriptions.some((d) => WHOLE_ONLY.test(fold(d).replace(NOT_ONLY, " ")));
 }
@@ -239,11 +241,26 @@ export function wholeLetStated(descriptions: readonly string[]): boolean {
  * description of one house's rooms and changes nothing. Null = no kind stated (the caller then
  * asks wholeLetStated before the card may say „Az egész szállás”).
  */
+/**
+ * THE OWN PAGE'S TEXT IS MARKED (writerSources.unitTextsOf): it feeds the language-general plural rules (multiFlatsOf /
+ * multiRoomsOf) only — never the Hungarian ROOM heuristics below (a „hotel” / „panzió” word anywhere, „szobák … kiadó”) —
+ * the Hungarian flat words and counts („két apartman”) read it as any source —, which on an own site's marketing English read „rather than split across three hotel rooms” as a hotel (blind run
+ * 12-07, Villa Mare).
+ */
+export const OWN_PAGE_MARK = "\u2063own\u2063 ";
+/** A source text without the own page's menu labels (a bare label decides nothing — multiFlatsOf). */
+// its lines are separate statements: joined with a sentence end, so no count runs from one line's number into the next
+// line's unit word („… 2” ⏎ „Apartman …” — blind run 12-07, Castle Apartman, Apartman Donat)
+const ownProse = (d: string): string =>
+  d.startsWith(OWN_PAGE_MARK) ? d.split("\n").filter((l) => !/^(?:\u2063own\u2063 )?menu:/.test(l)).join(" . ") : d;
+
 export function unitKindOf(
   descriptions: readonly string[],
   leadName: string,
 ): "rooms" | "apartments" | "both" | "units" | null {
-  const hay = descriptions.map(fold).join(" ");
+  // the own page's PROSE lines feed the flat words and counts; its menu labels decide nothing (ownProse)
+  const hayAll = descriptions.map(ownProse).map(fold).join(" ");
+  const hay = descriptions.filter((d) => !d.startsWith(OWN_PAGE_MARK)).map(fold).join(" ");
   const name = fold(leadName);
   // A camping / camp names no rooms and no apartments: its pitches, mobile homes and cabins are several units of their own
   // kind (QA 12-06: Badacsony Camping stood „csak egyben kiadó”). The NAME only — „a közeli kemping” in prose is the area.
@@ -263,7 +280,7 @@ export function unitKindOf(
   // Apartmanház”, „Belvárosi Apartmanház”) — the owner's own word for several units.
   const APTS_NAME = /(?<![a-z])apartman(?:ok|haz)(?![a-z])/;
   const rooms = ROOM_TYPES.test(name) || ROOM_TYPES.test(hay) || ROOMS_LET.test(hay) || roomsElsewhere;
-  const apts = APTS.test(hay) || APTS_COUNTED.test(hay) || APTS_NAME.test(name) || aptsElsewhere;
+  const apts = APTS.test(hayAll) || APTS_COUNTED.test(hayAll) || APTS_NAME.test(name) || aptsElsewhere;
   return rooms && apts ? "both" : rooms ? "rooms" : apts ? "apartments" : sitesByName ? "units" : null;
 }
 
@@ -299,16 +316,71 @@ const ROOMS_COUNTED = new RegExp(
   `(?<![a-z\\d.,])${NUM}\\s+(?:(?:dvokrevetne|trokrevetne|jednokrevetne|double|twin|single|guest|modern|separate)\\s+)?(?:sobe|soba|rooms|zimmer|camere)(?![a-z])`,
 );
 
+/*
+ * THE OWN SITE'S WORDS (Terv-kép 12-07 — Apartment Bakarić „Dva apartmana … Oba apartmana”, Hajós Ház „Két apartman”, Villa
+ * Dolores „unsere schönen Appartements”): the unit text of the own site (scraper/unitText.ts — the sentences naming a unit,
+ * and „menu: <label>” lines) joins the descriptions, marked (OWN_PAGE_MARK). Measured blind (12-07, 13 runs, 3 000+ leads):
+ * the own page decides FLATS from its prose only — a bare menu label and any room reading from it were wrong too often (a
+ * villa's „Apartments” section, its bedrooms), they decide nothing. Both / each of them („oba apartmana”, „mindkét apartman”, „beide Ferienwohnungen”) and a numbered
+ * second flat („Apartman 1 … Apartman 2”) count several (a numbered ROOM — „Soba 1, Soba 2” — may be the bedrooms of one flat: not counted). „2 hálószoba”, „dvije spavaće sobe”, „2 Zimmer” INSIDE a flat
+ * („ima / with / mit / hat 2 rooms”, „Apartman 1: dvije sobe”) are the flat's rooms, never two units (FLAT_HAS_ROOMS).
+ */
+/** Both / each of the flats, and the German / French plural in prose. */
+const FLATS_BOTH =
+  /(?<![a-z])(?:oba|obadva|obje|mindket|mindharom|beide|both)\s+(?:a\s+)?(?:apartmana|apartmani|apartmanban|apartman|studija|apartments|appartements|ferienwohnungen|wohnungen|lakas|lakasban)(?![a-z])|(?<![a-z])(?:unsere|alle|die|nos|les|tous\s+les)\s+(?:[a-z]+\s+)?appartements(?![a-z])/;
+/** A numbered SECOND unit next to the first („Apartman 1 … Apartman 2”) — never a capacity („Apartman 2+2”, „2 osobe”), and
+ *  only as a heading: the number ends the phrase („Apartman 2:”, „Apartman 2 (4 fő)”, „Apartman 1 €73”), never a sentence
+ *  going on („Az apartman 2 teljes értékű szobával” — blind run 12-07, Castle Apartman). */
+const NUMBERED_UNIT = (n: number): RegExp =>
+  new RegExp(`(?<![a-z])(?:apartman|apartment|appartement|studio|ferienwohnung|wohnung|lakas)\\s+(?:no\\.?\\s*|nr\\.?\\s*|br\\.?\\s*|#)?${n}(?![\\d+.,/x])(?!\\s*(?:\\+|osob|oseb|person|pax|fo|fos|agy|bed|km|m2|m\\b|sz))(?=\\s*(?:$|[.:;(\\-–—|,€$]|\\s\\.\\s))`);
+const numberedUnits = (hay: string): boolean => NUMBERED_UNIT(1).test(hay) && NUMBERED_UNIT(2).test(hay);
+/** The rooms OF a flat / house („ima 2 sobe”, „with 2 rooms”, „mit 2 Zimmer”): the counted-rooms match is no unit count. */
+const FLAT_HAS_ROOMS =
+  /(?<![a-z])(?:ima|imaju|sa|s|with|has|have|having|mit|hat|haben|con|ha|hanno|z|ma)\s+(?:[a-z]+\s+){0,2}$|(?<![a-z])(?:apartman|apartment|appartement|wohnung|studio|lakas|kuca|haus|house|villa)(?![a-z])[^.;!?]{0,25}$/;
+
 /** Does the name or the source state several flats (any language, lexicon above)? */
 export function multiFlatsOf(descriptions: readonly string[], leadName: string): boolean {
-  const hay = descriptions.map(fold).join(" ");
-  return FLATS_NAME.test(fold(leadName)) || FLATS_PROSE.test(hay) || FLATS_COUNTED.test(hay);
+  const hay = descriptions.map(ownProse).map(fold).join(" ");
+  // a bare menu label of the own page decides nothing (ownProse — blind runs 12-07: 5 of its readings were a one-villa site's
+  // „Apartments” section, a real-estate site's or a directory's menu)
+  return FLATS_NAME.test(fold(leadName)) || FLATS_PROSE.test(hay) || FLATS_COUNTED.test(hay) || FLATS_BOTH.test(hay) || numberedUnits(hay);
+}
+
+/** Counted rooms that are let as rooms — not the rooms a flat has (FLAT_HAS_ROOMS). */
+function roomsCounted(hay: string): boolean {
+  const re = new RegExp(ROOMS_COUNTED.source, "g");
+  for (const m of hay.matchAll(re)) if (!FLAT_HAS_ROOMS.test(hay.slice(Math.max(0, (m.index ?? 0) - 40), m.index ?? 0))) return true;
+  return false;
 }
 
 /** Does the name or the source state several rooms let as rooms, or a room-letting lodging type (szálló, hostel …)? */
+/**
+ * ONE HOUSE (blind runs 12-07 — Authentic Stone Villa „kuća za odmor … šest soba”; Villa Emmaus „Cijelo privatno imanje …
+ * svaka soba vile”; Villa Altra „a family vacation home” under a menu „Apartments”; Kakukk „Privát vendégház akár 10 fő
+ * részére” under „Apartmanok”): the source names the lodging one (holiday / private / whole) house — its rooms, counted or
+ * in prose, are the house's, and a bare menu label alone does not make it several flats. A room-type NAME and the flats'
+ * own prose / counts still count; „a teljes ház IS bérelhető” (also as a whole) is no such statement.
+ */
+const HOLIDAY_HOUSE =
+  /(?<![a-z])(?:kuca\s+za\s+odmor|holiday\s+(?:house|home|villa)|(?:family\s+)?vacation\s+(?:house|home|rental)|ferienhaus|ferienvilla|casa\s+vacanze|nyaralohaz|nyaralo\s+kiado|hisa\s+za\s+pocitnice|(?:privat|teljes|egesz|onallo)\s+(?:vendeghaz|haz|villa|nyaralo)(?!\s+is)(?![a-z])|private\s+(?:villa|house|retreat)|(?:whole|entire)\s+(?:house|villa|property)|cijel[aoi]\s+(?:privatn[aoi]\s+)?(?:kuca|vila|imanje|objekt)|privatn[aoi]\s+(?:vila|kuca|imanje|utociste)|svaka\s+soba\s+(?:vile|kuce)|each\s+room\s+of\s+the\s+(?:villa|house))(?![a-z])/;
+
+const BEDROOMS_COUNTED = new RegExp(
+  `(?<![a-z\\d.,])${NUM}\\s+(?:[a-z]+\\s+)?(?:spavac[aeih]+\\s+sob[aeu]?|halo(?:szoba|szobas|szobaval|szobaja)?|bedrooms?|schlafzimmer|camer[ae]\\s+da\\s+letto|spaln[iac]+)(?![a-z])|(?<![a-z])(?:spavace\\s+sobe|bedrooms|schlafzimmer|halo\\s*szobak?)\\s*:\\s*\\d`,
+);
+
+const SINGLE_FLAT = /(?<![a-z])(?:apartmanunk|az\s+apartman(?:ban|t)?|a\s+lakas|our\s+apartment|the\s+apartment|this\s+apartment|nas\s+apartman|apartman\s+(?:ima|se\s+nalazi)|unser(?:e)?\s+(?:apartment|ferienwohnung|wohnung)|die\s+(?:ferien)?wohnung)(?![a-z])/;
+
 export function multiRoomsOf(descriptions: readonly string[], leadName: string): boolean {
-  const hay = descriptions.map(fold).join(" ");
-  return ROOM_TYPE_NAME.test(fold(leadName)) || ROOMS_PROSE.test(hay) || ROOMS_COUNTED.test(hay);
+  // the own page's text never decides ROOMS (blind runs 12-07: 7 of its room readings were a house's or a flat's bedrooms —
+  // „7 rooms, 9 bathrooms” on a villa, „each room” of a villa, „2 szoba” of one flat, a booking widget's „1 cameră”)
+  const hay = descriptions.filter((d) => !d.startsWith(OWN_PAGE_MARK)).map(fold).join(" ");
+  // a house's bedrooms counted („4 spavaće sobe”, „3 hálószoba”, „Schlafzimmer: 2” — blind run 12-07, White villa: „Svaka soba
+  // ima kupaonicu … Četiri potpuno opremljene sobe za 10 osoba”): the house's rooms, the room prose and counts are its own
+  if (ROOM_TYPE_NAME.test(fold(leadName))) return true;
+  if (HOLIDAY_HOUSE.test(hay) || BEDROOMS_COUNTED.test(hay)) return false;
+  // one flat described in the singular („Apartmanunk … az apartman 51 nm” over a line „2 szoba” — blind run 12-07, Velence
+  // Sunset): a bare count of rooms is the flat's; „our rooms” prose and a room-type name still count
+  return ROOMS_PROSE.test(hay) || (roomsCounted(hay) && !SINGLE_FLAT.test(hay));
 }
 
 /**

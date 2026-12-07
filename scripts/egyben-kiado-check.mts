@@ -187,13 +187,57 @@ const ge = readFileSync(new URL("../src/generator/generateEngine.ts", import.met
 const gate = readFileSync(new URL("../src/outreach/mockRenderGate.ts", import.meta.url), "utf8");
 const cs = readFileSync(new URL("../src/generator/chainSupply.ts", import.meta.url), "utf8");
 const mr = readFileSync(new URL("../src/generator/mockRefresh.ts", import.meta.url), "utf8");
-check("generátor: sampleUnitKindOf dönt", /const sampleUnitKind = sampleUnitKindOf\(sources\.descriptions, lead\.name\)/.test(ge));
+check("generátor: sampleUnitKindOf dönt (a leírások + a saját oldal egység-szövege)", /const sampleUnitKind = sampleUnitKindOf\(unitHay, lead\.name\)/.test(ge) && /const unitHay = \[\.\.\.sources\.descriptions, \.\.\.unitTextsOf\(/.test(ge));
 check("kapu: a két szabály az oldal-szöveg leletek közt, PAGE_TEXT_RULE ≥ 4",
   /const feature = featureBookingWhy\(html\)/.test(gate) && /wholeOnlySeveralWhy\(html, await leadUnitKind\(leadId\)/.test(gate) && /PAGE_TEXT_RULE = (?:[4-9]|\d\d);/.test(gate));
 check("lánc: egységszabály-bukásnál a minta-jelek a forrásból újraszámolva, unitsSwap", /resampledSiteData\(plan\.lead_id/.test(cs) && /inputs\.unitsSwap = true/.test(cs));
-check("generátor: sampleUnitNounOf dönt, és az újraszámolás is cseréli", /const sampleUnitNoun = sampleUnitNounOf\(sources\.descriptions, lead\.name\)/.test(ge) && /sampleUnitNoun: _u/.test(ge));
+check("generátor: sampleUnitNounOf dönt, és az újraszámolás is cseréli", /const sampleUnitNoun = sampleUnitNounOf\(unitHay, lead\.name\)/.test(ge) && /sampleUnitNoun: _u/.test(ge));
 check("kapu: a főnév-szabály az oldal-szöveg leletek közt, PAGE_TEXT_RULE ≥ 5", /unitsNounWhy\(html, await leadUnitNoun\(leadId\)/.test(gate) && /PAGE_TEXT_RULE = (?:[5-9]|\d\d);/.test(gate));
 check("frissítés: a Mehet az új fájlra száll (unitsSwap)", /inputs\.unitsSwap === true \? "kiadó egységek javítása/.test(mr) && /unitsSwap: undefined/.test(mr));
+
+console.log("⑨ a saját oldal szövege is számít (Terv-kép 12-07 — Bakarić, Hajós Ház, Villa Simpatia, Villa Dolores)");
+{
+  const { unitTextOf } = await import("../src/scraper/unitText.js");
+  const { OWN_PAGE_MARK: M } = await import("../src/engine/sampleFromSource.js");
+  const own = (t: string): string => `${M}${t}`;
+  const { unitTextsOf } = await import("../src/generator/writerSources.js");
+  const { ownSiteUnitUrl } = await import("../src/scraper/ownSiteUnitStep.js");
+  // the five measured shapes (rule extraction only — never in a blind sample)
+  const bakaric = unitTextOf(`<nav><a href="/">Početna</a><a href="#ap">Apartmani</a></nav><h1>Apartman Bakarić</h1><p>Dva apartmana u tihoj ulici iznad rive, pedeset koraka od mora.</p><p>Oba apartmana imaju 40 m², dvije spavaće sobe i vlastitu terasu.</p><h3>Apartman 1</h3><p>2 spavaće sobe &middot; kupaonica</p><h3>Apartman 2</h3>`);
+  check("unitTextOf: menü + a mondatok egységszóval, entitás nélkül", /^menu: Apartmani$/m.test(bakaric) && /Dva apartmana u tihoj/.test(bakaric) && !/&middot;/.test(bakaric), bakaric);
+  check("Apartment Bakarić (egyes számú név) + saját oldal „Dva apartmana … Oba apartmana” → apartments", kind("Apartment Bakarić", [own(bakaric)]) === "apartments");
+  const hajos = unitTextOf(`<ul class="menu"><li><a href="/apartmanok">Apartmanok</a></li><li><a href="/galeria">Galéria</a></li></ul><p>Két apartman a Tisza partján álló, 220 éves klasszicista hajósházban.</p><div>2 APARTMAN</div>`);
+  check("Hajós Ház (semleges név) + saját oldal „Két apartman” → apartments", kind("Hajós Ház", [own(hajos)]) === "apartments");
+  check("⛔ menü magában („APARTMENTS”, Villa Simpatia) → nem dönt (vak mérés 12-07: egy villa „Apartments” szakasza, ingatlan- és gyűjtőoldal menüje)", kind("Villa Simpatia", [own(unitTextOf(`<body><nav><a>HOUSE &amp; BEACH</a><a href="/apartments">APARTMENTS</a></nav></body>`))]) === null);
+  check("⛔ a saját oldal szoba-olvasata nem dönt („7 rooms, 9 bathrooms” egy villán; „each room” egy villán)", kind("Miolin Beach House", [own("Luxury seaside villa - 14 beds, 7 rooms, 9 bathrooms, 450 sqm")]) === null && kind("Villa Diego", [own("King size bed in each room of the villa, AC in each room")]) === null);
+  check("Villa Dolores + „unsere schönen Appartements” → apartments", kind("Villa Dolores", [own("Aber am Besten, Sie sehen sich ersteinmal hier ein wenig um, und entdecken unsere schönen Appartements.")]) === "apartments");
+  check("„mindkét apartmanban” / „beide Ferienwohnungen” / „both apartments” → apartments",
+    kind("Nyaraló", ["A kert mindkét apartmanban elérhető."]) === "apartments" && kind("Haus Sonne", ["Beide Ferienwohnungen haben einen Balkon."]) === "apartments" && kind("Casa Mare", ["Both apartments have sea view."]) === "apartments");
+  check("„Apartman 1” + „Apartman 2” → apartments; csak „Apartman 1” → nem", kind("Kuća Ana", ["Apartman 1: dvije sobe", "Apartman 2: jedna soba"]) === "apartments" && kind("Kuća Ana", ["Apartman 1: dvije sobe"]) === null);
+  // ⛔ the false plural: the rooms OF one flat are no units
+  check("⛔ „2 hálószobás apartman” / „a ház 2 hálószobás” → nincs egység-többes", kind("Napfény Apartman", ["Az apartman 2 hálószobás, nappalival."]) === null && kind("Vendégház", ["A ház 2 hálószoba, nappali, konyha."]) === null);
+  check("⛔ „Apartman ima 2 sobe” / „apartment with 2 rooms” / „Wohnung mit 2 Zimmer” → nem több egység",
+    kind("Apartman Mia", ["Apartman ima 2 sobe i kupaonicu."]) === null && kind("Apartment Mia", ["A cosy apartment with 2 rooms and a terrace."]) === null && kind("Ferienwohnung Mia", ["Die Wohnung mit 2 Zimmer und Balkon."]) === null);
+  check("⛔ „Apartman 2+2” (befogadás) / „Soba 1, Soba 2” (egy lakás hálói) → nem több egység",
+    kind("Apartman Lea", ["Apartman 1 je za 2+2 osobe.", "Apartman 2+2"]) === null && kind("Apartman Lea", ["Soba 1: bračni krevet. Soba 2: dva kreveta."]) === null);
+  check("de: „3 sobe” önmagában (kiadó szobák) → rooms", kind("Kuća Ivo", ["Nudimo 3 sobe s kupaonicom."]) === "rooms");
+  check("a forrás „csak egyben” szava a saját oldalon is erősebb", kind("Apartmani Sunce", ["Csak egyben kiadó."]) === "whole");
+  // the source of the texts
+  const lead = { name: "Apartment Bakarić", ownSiteUnits: { text: "Dva apartmana" }, portalProfiles: [{ portal: "own_site", matchBand: "high", unitText: "menu: Apartmani", photos: [], rooms: [], amenities: [], prices: [], reviews: [] }] } as never;
+  const { OWN_PAGE_MARK } = await import("../src/engine/sampleFromSource.js");
+  check("unitTextsOf: a profil egység-szövege + a lánc által olvasott saját oldal, megjelölve", JSON.stringify(unitTextsOf(lead)) === JSON.stringify([`${OWN_PAGE_MARK}menu: Apartmani`, `${OWN_PAGE_MARK}Dva apartmana`]), unitTextsOf(lead));
+  check("a megjelölt saját oldali „Két apartman” / „Jelenleg két apartmant” → apartments", kind("Hajós Ház", [`${OWN_PAGE_MARK}Két apartman a Tisza partján.`]) === "apartments" && kind("Szemes Apartman", [`${OWN_PAGE_MARK}Jelenleg két apartmant tudunk vendégeink részére biztosítani.`]) === "apartments");
+  check("⛔ menü „Apartmanok” + „Privát vendégház akár 10 fő részére” → nem több lakás", kind("Kakukk Vendégház", [`${OWN_PAGE_MARK}menu: Apartmanok\nPrivát vendégház akár 10 fő részére, tágas közösségi terekkel.`]) === null);
+  check("⛔ a saját oldal szövege a magyar portál-heurisztikát nem táplálja („three hotel rooms” ≠ hotel)", kind("Villa Mare", [`${OWN_PAGE_MARK}Groups who would rather not split across three hotel rooms.`]) === null);
+  check("ownSiteUnitUrl: a saját-oldal profil url-je; ha már olvasva → nincs; portál-honlap → nincs",
+    ownSiteUnitUrl({ portalProfiles: [{ portal: "own_site", url: "https://apartmani-bakaric.info/" }] } as never) === "https://apartmani-bakaric.info/" &&
+    ownSiteUnitUrl({ website: "http://www.hajoshaz.eu/", ownSiteUnits: { at: "x", url: "y" } } as never) === null &&
+    ownSiteUnitUrl({ portalProfiles: [{ portal: "own_site", url: "https://a.hr/", unitText: "" }] } as never) === null &&
+    ownSiteUnitUrl({ website: "http://www.hajoshaz.eu/" } as never) === "http://www.hajoshaz.eu/");
+  const cs2 = readFileSync(new URL("./chain-supply.mts", import.meta.url), "utf8");
+  check("bekötés: az időzítő olvassa a saját oldal egységeit, a kapu a profil + saját oldal szövegét is nézi, PAGE_TEXT_RULE ≥ 6",
+    /await ownSiteUnitStep\(OWN_SITE_UNIT_BUDGET_MS\)/.test(cs2) && (gate.match(/unitTextsOf\(lead as unknown as WriterSourceLead\)/g) ?? []).length >= 2 && /PAGE_TEXT_RULE = (?:[6-9]|\d\d);/.test(gate));
+}
 
 console.log(failed ? `\n❌ ${failed} hiba` : "\n✅ minden rendben");
 process.exit(failed ? 1 : 0);

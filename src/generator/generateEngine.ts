@@ -43,7 +43,7 @@ import { guestValueHighlights } from "./highlightValue.js";
 import { checkDesign } from "./designCheck.js";
 import { verifyFactuality, type FactCheckVerdict } from "./factCheck.js";
 import { MIN_GUEST_STARS } from "./guestVoice.js";
-import { collectWriterSources, quoteCorpusOf, type WriterSourceLead } from "./writerSources.js";
+import { collectWriterSources, quoteCorpusOf, unitTextsOf, type WriterSourceLead } from "./writerSources.js";
 import { quotedFactsOf } from "./copySources.js";
 import { descriptionFactIsOwn, groupAmenities, hostVenueOf, sampleFacilityItems, subordinateToCriticInputs, verifyMarketRelevance, withHostWellness, type MarketVerdict, type SalesSurface } from "./marketCheck.js";
 import { getRegionContext, resolveGatedPhotos, resolveRegion, slugify } from "./generate.js";
@@ -202,14 +202,17 @@ export function sampleHintsOf(
   // A house let only as a whole has one bookable unit: its bedrooms are no sample cards
   // (Szömörce: „Csak egyben adjuk ki” → not „1.–4. szoba”). The count stays a true fact for
   // the copy (units), only the sample cards drop it.
-  const wholeOnly = wholeLetOnly(sources.descriptions);
+  // The letting-unit decision reads the own site's unit text and the listings' whole prose too (Terv-kép 12-07: „Dva
+  // apartmana” / „Két apartman” stood on the own site only — writerSources.unitTextsOf); the copy never does.
+  const unitHay = [...sources.descriptions, ...unitTextsOf(lead as unknown as WriterSourceLead)];
+  const wholeOnly = wholeLetOnly(unitHay);
   const sampleRoomNames = wholeOnly ? [] : unitNamesFromProse(sources.descriptions, lead.name);
   // Several units, but no count and no names → the one card names their kind (Barackvirág).
   // The whole place only where the source says so; nothing stated → no hint, a neutral card.
   // (12-06: every language, and the lodging types never let as one — sampleFromSource.sampleUnitKindOf)
-  const sampleUnitKind = sampleUnitKindOf(sources.descriptions, lead.name);
+  const sampleUnitKind = sampleUnitKindOf(unitHay, lead.name);
   // The units section's noun (Parcellák, Mobilházak, Apartmanok …) — with a real room list too: it names their kind.
-  const sampleUnitNoun = sampleUnitNounOf(sources.descriptions, lead.name);
+  const sampleUnitNoun = sampleUnitNounOf(unitHay, lead.name);
   const sampleAmenityDeny = deniedSampleTypes(sources.listedAmenities, sources.descriptions);
   // „Amit kínálunk” asks what the HOUSE offers: a prose fact about the town or the area
   // („a város strandjain”, „közel a homokos strand”) is true, but not this house's offer.

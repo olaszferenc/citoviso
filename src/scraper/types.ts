@@ -119,6 +119,9 @@ export interface LeadMaterial {
 /** A deduped, qualified lead — the scraper's output unit. */
 export interface QualifiedLead {
   readonly name: string;
+  /** The own site's unit text, read once by the chain (scraper/ownSiteUnitStep.ts): what the site says it lets
+   *  („Két apartman”, an „Apartments” menu) — for the letting-unit decision only. `text` empty = the site names no unit. */
+  readonly ownSiteUnits?: { readonly at: string; readonly url: string; readonly text?: string; readonly skipped?: string };
   readonly industry: Industry;
   readonly region: string;
   readonly lat?: number;
@@ -406,6 +409,9 @@ export interface PortalProfile {
   readonly url: string;
   readonly title?: string;
   readonly description?: string;
+  /** The own site's unit-bearing text (scraper/unitText.unitTextOf: menu labels + sentences naming a unit) — read only by
+   *  the letting-unit decision (engine/sampleFromSource.sampleUnitKindOf), never a fact for the copy. */
+  readonly unitText?: string;
   readonly rooms: readonly PortalRoom[];
   readonly roomCount?: SourcedValue<number>;
   /** Total guests the listing says the place sleeps. */

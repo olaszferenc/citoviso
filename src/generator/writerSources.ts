@@ -14,6 +14,7 @@ import type { PortalProfile } from "../scraper/types.js";
 import { selectGuestVoice, type VoiceSelection } from "./guestVoice.js";
 import { decisionWeightDesc, descriptionSellingPoints } from "./marketCheck.js";
 import { withoutRatingCards } from "../scraper/sources/portals/extract.js";
+import { OWN_PAGE_MARK } from "../engine/sampleFromSource.js";
 
 /** Words that identify no property on their own — never a self-anchor for prose. */
 const GENERIC_LEAD_WORD = new Set([
@@ -39,6 +40,27 @@ export interface WriterSourceLead {
   readonly name: string;
   readonly portalProfiles?: readonly PortalProfile[];
   readonly ownerIntro?: string;
+  /** The own site's unit text (scraper/ownSiteUnitStep.ts) — the letting-unit decision only (unitTextsOf). */
+  readonly ownSiteUnits?: { readonly text?: string };
+}
+
+/**
+ * THE TEXTS THE LETTING-UNIT DECISION READS beyond the writer's descriptions (Terv-kép 12-07, Apartment Bakarić / Hajós Ház:
+ * „Dva apartmana”, „Két apartman” stood on the own site only): the WHOLE prose of every entity-matched listing (the writer
+ * sees it cut to MAX_DESCRIPTION), the own site's unit text stored on its profile (unitText) and the one the chain read
+ * from the lead's website (ownSiteUnits). Never a fact for the copy — engine/sampleFromSource.sampleUnitKindOf /
+ * sampleUnitNounOf / wholeLetOnly only. Pure.
+ */
+export function unitTextsOf(lead: WriterSourceLead): string[] {
+  const out: string[] = [];
+  for (const p of lead.portalProfiles ?? []) {
+    if (p.matchBand !== "high") continue;
+    if (p.description && p.description.length > MAX_DESCRIPTION) out.push(withoutRatingCards(p.description).slice(MAX_DESCRIPTION - 200));
+    if (p.unitText?.trim()) out.push(`${OWN_PAGE_MARK}${p.unitText}`);
+  }
+  const own = lead.ownSiteUnits?.text?.trim();
+  if (own) out.push(`${OWN_PAGE_MARK}${own}`);
+  return out;
 }
 
 export interface WriterSources {

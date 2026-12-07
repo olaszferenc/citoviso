@@ -24,6 +24,8 @@
 // NO OVERWRITE: profiles merge by URL into l.portalProfiles (a fresh read wins over
 // a stale one, the rest stay); curator edits on `raw` are carried across verbatim.
 
+import { ownUnitTextOf } from "./unitText.js";
+import { ownSiteTouristPortal, ownSiteUnitIdentity } from "./ownSiteUnitStep.js";
 import { leadCountryConfig } from "../country.js";
 import { lexList } from "../countryLexicon.js";
 import type { PortalLocale } from "./sources/portals/politeness.js";
@@ -456,6 +458,8 @@ export async function readOwnSitePhotos(
   }
 
   const extracted = extractListing(page.html, page.finalUrl, lead.name, loc);
+  // a tourist portal's page names the town's lodgings: no unit text (ownSiteUnitStep's rule)
+  const unitText = (loc && ownSiteTouristPortal(loc.iso2, url, page.finalUrl)) || !ownSiteUnitIdentity(lead, page.finalUrl) ? "" : ownUnitTextOf(page.html, lead.name);
   const profile: PortalProfile = {
     portal: "own_site",
     portalHost: hostOf(page.finalUrl) ?? host,
@@ -463,6 +467,8 @@ export async function readOwnSitePhotos(
     ...(extracted.title ? { title: extracted.title } : {}),
     // Photos only: the own site's prose, prices and rooms are not read into facts
     // here (an outdated site's prices are the very thing we must not quote).
+    // …but WHAT IT LETS is read (Terv-kép 12-07): the unit text feeds the letting-unit decision only, never the copy.
+    ...(unitText ? { unitText } : {}),
     rooms: [],
     amenities: [],
     prices: [],

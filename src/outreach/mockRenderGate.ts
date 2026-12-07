@@ -62,7 +62,7 @@ import { sampleUnitKindOf, sampleUnitNounOf, type SampleUnitNoun } from "../engi
 import { T, unitsNounLabel } from "../engine/templateKit.js";
 import { loadPack } from "../i18n/packs.js";
 import { loadLead } from "../generator/persist.js";
-import { collectWriterSources, type WriterSourceLead } from "../generator/writerSources.js";
+import { collectWriterSources, unitTextsOf, type WriterSourceLead } from "../generator/writerSources.js";
 import { outreachPrefill } from "../email/leadEmails.js";
 import { cleanEmailAddress, validEmailSyntax } from "../scraper/contactEvidence.js";
 
@@ -356,7 +356,9 @@ export type RenderFindingCode = "repeat" | "subject" | "stock" | "overflow" | "b
 // 4 (12-06, QA rooms.bookable): „csak egyben kiadó” on a lodging of several units, a booking button on a feature card
 //   (wholeOnlySeveralWhy, featureBookingWhy) — the text step re-renders with the sample hints recomputed from the source.
 // 5 (12-07, Terv-kép): the units section named „Szobák” on a camping / apartment house / hostel (unitsNounWhy).
-export const PAGE_TEXT_RULE = 5;
+// 6 (12-07, Terv-kép — Apartment Bakarić, Hajós Ház): the unit decision reads the own site's unit text and the listings'
+//   whole prose (writerSources.unitTextsOf) — a plan already re-rendered for rule 4/5 with the name-only hints gets one more.
+export const PAGE_TEXT_RULE = 6;
 /** The detail prefix of the letting-unit findings — the text step (chainSupply.retryFailedPlan) recomputes the sample
  *  hints from the source for them, and the owner's Mehet is carried to the fixed file (refreshMock, inputs.unitsSwap). */
 export const UNIT_RULE_PREFIX = "kiadó egység:";
@@ -418,14 +420,16 @@ function unitsLinkSaysRooms(html: string): boolean {
 async function leadUnitNoun(leadId: string): Promise<SampleUnitNoun | null> {
   const { lead } = await loadLead(leadId);
   const sources = collectWriterSources(lead as unknown as WriterSourceLead, []);
-  return sampleUnitNounOf(sources.descriptions, lead.name);
+  // the generator's own texts: the descriptions + the own site's unit text and the listings' whole prose (12-07)
+  return sampleUnitNounOf([...sources.descriptions, ...unitTextsOf(lead as unknown as WriterSourceLead)], lead.name);
 }
 
 /** The generator's unit-kind decision for a lead, from its stored source (no network, no AI). */
 async function leadUnitKind(leadId: string): Promise<string | null> {
   const { lead } = await loadLead(leadId);
   const sources = collectWriterSources(lead as unknown as WriterSourceLead, []);
-  return sampleUnitKindOf(sources.descriptions, lead.name);
+  // the generator's own texts: the descriptions + the own site's unit text and the listings' whole prose (12-07)
+  return sampleUnitKindOf([...sources.descriptions, ...unitTextsOf(lead as unknown as WriterSourceLead)], lead.name);
 }
 
 const unescHtml = (v: string): string =>
