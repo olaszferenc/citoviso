@@ -101,7 +101,10 @@ const PARALLAX_CSS = `
     .t-hero{padding-top:16px;padding-bottom:40px}
     .t-hero h1{font-size:clamp(26px,8vh,36px);max-width:24ch}
   }
-  .t-hero h1 em{font-style:normal;color:color-mix(in srgb, var(--cit-accent) 60%, #fff)}
+  /* the accent line over the photo: a tint of the accent on white (12-07, prod: since gate v28 measured every hero line, 100 of
+     103 parallax contrast fails asked for the light tone — the 60 % mix read 1.3–2.9:1 where the white title read 4.6:1; at 20 %
+     the hue stays and it reads ≥ 3.2:1 wherever white reads 4.5:1, so the first render passes instead of a ladder round) */
+  .t-hero h1 em{font-style:normal;color:color-mix(in srgb, var(--cit-accent) 20%, #fff)}
   /* the render gate measured the accent line too faint on THIS photo (siteData.heroAccentTone): dark on a light ground
      (with a light halo), white on a dark one */
   .t-hero h1.t-em-dark em{color:#16181a;text-shadow:0 1px 14px rgba(255,255,255,.7),0 0 2px rgba(255,255,255,.6)}
