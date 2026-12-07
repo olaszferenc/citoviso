@@ -115,7 +115,21 @@ const src = (f: string): string => readFileSync(path.join(ROOT, f), "utf8");
     check("minden kép a tulaj elutasítása: oka „ban”", baseHeroStamp({ ...split, baseHeroBan: all, baseHeroRefused: all } as SiteData).baseHeroWaitWhy === "ban");
     check("minden kép a plafon: oka „cap”", baseHeroStamp({ ...split, baseHeroBan: all } as SiteData).baseHeroWaitWhy === "cap");
   }
-  check("a nyitó terv bélyegén nincs várakozás", (() => { const st = baseHeroStamp(L(P.eger, "Eger", "HU")); return st.baseHeroWaitWhy === undefined; })());
+  {
+    // 12-07 (quality coordinator): a lead whose unit has no picture by any rule (here: a point far from every library place)
+    // waits with the reason „none” — the gatherer's first target; before, it carried no stamp and the supply count missed it
+    const far = L([60.17, 24.94], "Helsinki", "FI");
+    if (!baseHeroPool(far, undefined, { ignoreBan: true, ignoreShore: true }).length) {
+      const st = baseHeroStamp(far);
+      check("kép nélküli tájegység: vár, oka „none”", st.baseHeroWaitWhy === "none" && !!st.baseHeroWait, JSON.stringify(st));
+    }
+    // …and a page on an own photo below the opening bar with no town picture counts the same (the 153 „nincs nyitókép: a saját
+    // képek a mérce alatt” rows)
+    const dim = { ...far, photos: [{ url: "https://example.org/a.jpg", alt: "", provenance: "portal" }], ownHeroBelowBar: true } as unknown as SiteData;
+    if (!baseHeroPool(dim, undefined, { ignoreBan: true, ignoreShore: true }).length) check("mérce alatti saját kép, se település-, se tájkép: vár, oka „none”", baseHeroStamp(dim).baseHeroWaitWhy === "none", JSON.stringify(baseHeroStamp(dim)));
+  }
+  // a library picture opens (Siófok: the Balaton unit) → its file, no wait
+  check("a nyitó terv bélyegén nincs várakozás", (() => { const st = baseHeroStamp(L([46.904, 18.058], "Siófok", "HU")); return !!st.baseHeroFile && st.baseHeroWaitWhy === undefined; })());
   const cap = src("src/generator/baseHeroCap.ts");
   check("a kínálat-bontás tájegység × ok × sziget (libraryHeroWaitBreakdown), az óránkénti napló is írja", /export async function libraryHeroWaitBreakdown/.test(cap) && /detail = await libraryHeroWaitBreakdown\(\)/.test(cap) && /libraryHeroWaitBreakdown\(\)/.test(src("scripts/library-hero-cap.mts")));
   check("a render a tulaj-elutasítást külön adja (baseHeroRefused), a tárolt adat nem viszi", /baseHeroRefused: banRefused/.test(cap) && /baseHeroRefused: _r/.test(cap));

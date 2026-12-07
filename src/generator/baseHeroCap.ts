@@ -193,7 +193,7 @@ export async function withBaseHeroCap(sd: SiteData, leadId: string): Promise<Sit
 }
 
 /** Why a plan waits for a library picture (the supply count — coordinator 12-06: „okkal együtt, tájegységenként és szigetenként”). */
-export type BaseHeroWaitWhy = "ban" | "cap" | "shore" | "island";
+export type BaseHeroWaitWhy = "ban" | "cap" | "shore" | "island" | "none";
 
 /**
  * The stored plan's stamp: the library landscape it opened on today, or every key cleared (JSON drops undefined) — and, when the
@@ -201,7 +201,7 @@ export type BaseHeroWaitWhy = "ban" | "cap" | "shore" | "island";
  * `baseHeroWait` (the lead's landscape unit), `baseHeroWaitWhy` — „ban” (every picture in reach is one the owner refused),
  * „cap” (the live-plan ceiling took the rest), „shore” (the unit's pictures show water the lead is not by: a sea picture inland, a
  * lake picture off the shore — engine/stock.shoreRefusal), „island” (the unit's pictures are another island's or the mainland's,
- * or an island's on the mainland) — and `baseHeroWaitIsland` (the lead's island on the shore map). The supply count per unit,
+ * or an island's on the mainland), „none” (the unit has no picture by any rule — the gatherer's first target) — and `baseHeroWaitIsland` (the lead's island on the shore map). The supply count per unit,
  * reason and island (libraryHeroWaitBreakdown → scripts/library-hero-cap.mts supply) tells the gatherer what to bring.
  */
 export function baseHeroStamp(
@@ -211,7 +211,11 @@ export function baseHeroStamp(
   const clear = { baseHeroWait: undefined, baseHeroWaitWhy: undefined, baseHeroWaitIsland: undefined };
   const f = libraryLandscapeOf(renderedHeroUrl(sd));
   if (f) return { baseHeroFile: f, baseHeroDay: budapestIsoDay(now), ...clear };
-  const why = !renderedHeroUrl(sd) && baseHeroPool(sd).length === 0 ? baseHeroWaitWhyOf(sd) : null;
+  // no opening picture: none rendered, or only an own photo below the opening bar with no town picture (12-07, quality
+  // coordinator: 153 rows held „nincs nyitókép: a saját képek a mérce alatt” were never in the count — the page rendered the
+  // dim own photo, and a unit with no picture at all had no reason) → „none” when the unit has no picture by any rule
+  const noOpening = !renderedHeroUrl(sd) || ((sd as { ownHeroBelowBar?: boolean }).ownHeroBelowBar === true && !sd.townPhoto);
+  const why = noOpening && baseHeroPool(sd).length === 0 ? (baseHeroWaitWhyOf(sd) ?? "none") : null;
   if (!why) return { baseHeroFile: undefined, baseHeroDay: undefined, ...clear };
   const island = leadIsland(sd);
   return {

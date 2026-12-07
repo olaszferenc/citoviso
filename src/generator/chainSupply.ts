@@ -51,6 +51,7 @@ import { townHeroRefusal } from "../media/townCurated.js";
 import { townKey, townName } from "../media/townPhotoSet.js";
 import { renderedHeroUrl } from "../engine/render.js";
 import { baseHeroPool, leadUnit, stockLibrary } from "../engine/stock.js";
+import { baseHeroStamp } from "./baseHeroCap.js";
 import { countryConfigSync, countryOfLead } from "../country.js";
 
 /** Who the regenerated plans are signed by (curatorCopy.by → the copy's provenance). */
@@ -630,7 +631,7 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
   // picture is chosen at render time from baseHeroPool, so a re-render takes the unit's next usable one or none), also
   // when its own photos all fell below the opening bar (ownHeroBelowBar: the hero is the library's, not theirs)
   const libraryOpens = nowPhotos.length === 0 || (sdNow as { ownHeroBelowBar?: boolean } | undefined)?.ownHeroBelowBar === true;
-  const noPicture = libraryOpens && !sdNow?.townPhoto && !town && (libraryHero || gate.findings.some((f) => /nincs nyitókép-fotó|szürke sáv/.test(f.detail)));
+  const noPicture = libraryOpens && !sdNow?.townPhoto && !town && (libraryHero || gate.findings.some((f) => NO_OPENING_PICTURE_RE.test(f.detail)));
   if (noPicture) {
     const sig = await heroSourcesSig(plan.lead_id);
     const unitPictures = sdNow ? baseHeroPool(sdNow as never).length : 0;
@@ -639,6 +640,13 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
       await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup") });
       await db.updateTable("outreach_dispatch").set({ status: "held", note: QA_WAIT_NOTE }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
       return `alap-nyitókép a tájegységből (${unitPictures} kép)`;
+    }
+    // the supply count reads the plan's stamp (baseHeroCap.libraryHeroWaitBreakdown): a plan rendered before its unit's reason
+    // existed carries none — stamped here, so the gatherer sees the lead under its unit (12-07, quality coordinator)
+    const stamp = sdNow ? baseHeroStamp(sdNow as never) : {};
+    if (stamp.baseHeroWait) {
+      const add = { baseHeroWait: stamp.baseHeroWait, baseHeroWaitWhy: stamp.baseHeroWaitWhy, ...(stamp.baseHeroWaitIsland ? { baseHeroWaitIsland: stamp.baseHeroWaitIsland } : {}) };
+      await db.updateTable("mock_artifact").set({ inputs: sql`coalesce(inputs, '{}'::jsonb) || ${JSON.stringify(add)}::jsonb` as never }).where("id", "=", plan.id).execute();
     }
     // the generator mark too: releaseFailedRegenerations steps a waiting note without it back every firing (a loop that
     // re-judged the same file and took the retry step's places — 12-04); releaseHeroWaits frees it when a source changes
@@ -793,6 +801,11 @@ async function hold(dispatchId: string, reason: string): Promise<string> {
   await db.updateTable("outreach_dispatch").set({ status: "held", note: `${GATE_EXHAUSTED_PREFIX} ${reason}`.slice(0, 1000) }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
   return `tartva: ${reason.slice(0, 120)}`;
 }
+
+/** The gate's words for a page with no opening picture: „nincs nyitókép-fotó …”, the grey band, and since 12-03 „nincs nyitókép:
+ *  a saját képek a mérce alatt …” (12-07, quality coordinator: 153 rows with that text stayed exhausted — the wait path, which
+ *  re-renders when a source changes and keeps the owner's Mehet, matched only the first two). */
+export const NO_OPENING_PICTURE_RE = /nincs nyitókép(-fotó|:)|szürke sáv/;
 
 /** Places of retryFailedQueue's limit kept for the exhausted rows each firing (the waiting rows take the rest). */
 export const EXHAUSTED_SHARE = 5;

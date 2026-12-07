@@ -247,6 +247,13 @@ function LIBRARY_RE_OK(cs: string): boolean {
   check("kapu-kapacitás: a mock-frissítés a kapu SAJÁT során fékez (gateBacklogOver, nem a frissítést is számoló gateWorkBacklog), > 30 tervnél csak a lap és a félkész sorai",
     /gateQueue = await gateBacklogOver\(Math\.max\(REFRESH_MAX_GATE_BACKLOG, GATE_BEHIND\)\);\s*const pageOnly = gateQueue > REFRESH_MAX_GATE_BACKLOG;\s*const r = await refreshStaleQueue\(budget, undefined, \{ pageOnly \}\);/.test(od) &&
       /export const REFRESH_MAX_GATE_BACKLOG = 30;/.test(mr) && /\$if\(page, \(q\) => q\.where\(sql<boolean>`\(\$\{TOWN_PICK_STALE_SQL\} or \$\{OFFER_PROGRESS_SQL\} >= 1( or \$\{ROOMS_HELD_SQL\})?\)`\)\)/.test(mr));
+  {
+    const csrc = read("../src/generator/chainSupply.ts");
+    const { NO_OPENING_PICTURE_RE: re } = await import("../src/generator/chainSupply.js");
+    check("nyitókép nélküli lap (12-07): a várakozó út a kapu mindhárom szövegére indul (nincs nyitókép-fotó · szürke sáv · nincs nyitókép: a saját képek a mérce alatt), a terv bélyeget kap a kínálat-számlálónak",
+      re.test("nincs nyitókép: a saját képek a mérce alatt, se település-, se tájegység-kép (képre vár)") && re.test("nincs nyitókép-fotó mozgó nyitóképes sablonon") && re.test("szürke sáv") && !re.test("nyitókép a mérce alatt") &&
+        /NO_OPENING_PICTURE_RE\.test\(f\.detail\)/.test(csrc) && /const stamp = sdNow \? baseHeroStamp\(sdNow as never\) : \{\};/.test(csrc));
+  }
   check("kapu-kapacitás: hosszú kapu-sornál (> 60 ítéletre vár) a söprések 15 s-ot kapnak, a frissítés csak egy lap-kört, a kapu a maradékot",
     /const GATE_BEHIND = 60;/.test(od) && /const gateBehind = gateQueue > GATE_BEHIND;/.test(od) &&
       /behind \|\| gateBehind \? SWEEP_BEHIND_MS : ms/.test(od) && /if \(firstLeft !== 0 && \(behind \|\| !gateBehind\)\) await refreshOnce\(/.test(od));
