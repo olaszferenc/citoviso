@@ -148,6 +148,24 @@ export function discoverOwnSite(website: string | null | undefined, directorySit
   return directorySites.has(siteOf(hostOf(own))) ? null : own;
 }
 
+/** The addresses the curator took off this lead (ledger rows with revokedAt). */
+export function revokedEmails(lead: Pick<EvidenceLead, "contacts" | "email" | "otherEmails" | "emailCuratedAt">): Set<string> {
+  const now = new Set([normEmail(lead.email), ...(lead.otherEmails ?? []).map((e) => normEmail(e))]);
+  const decided = lead.emailCuratedAt ? Date.parse(lead.emailCuratedAt) : NaN;
+  return new Set(
+    (lead.contacts ?? [])
+      .filter(
+        (c) =>
+          c.kind === "email" &&
+          (!!c.revokedAt ||
+            // …or one seen BEFORE the curator's last e-mail decision that the decision left off the lead (the clearings
+            // made before revokedAt existed — coordinator 12-06: no data migration)
+            (!now.has(normEmail(c.value)) && !!c.firstSeen && Number.isFinite(decided) && Date.parse(c.firstSeen) <= decided)),
+      )
+      .map((c) => normEmail(c.value)),
+  );
+}
+
 /** The candidate addresses of a lead's own sources, in source order, de-duplicated. */
 export async function gatherCandidates(
   lead: EvidenceLead,
@@ -164,7 +182,9 @@ export async function gatherCandidates(
     have.add(e);
     out.push({ email: e, seenIn, ...(url ? { url } : {}) });
   };
-  for (const c of lead.contacts ?? []) if (c.kind === "email") add(c.value, `contacts:${c.source}`, c.sourceUrl);
+  // An address the curator took off the lead (revokedAt) is no ledger candidate: it comes back only off a page read now.
+  const revoked = revokedEmails(lead);
+  for (const c of lead.contacts ?? []) if (c.kind === "email" && !revoked.has(normEmail(c.value))) add(c.value, `contacts:${c.source}`, c.sourceUrl);
   const own = discoverOwnSite(lead.website, directorySites, lead.name);
   if (own) {
     let base: URL | null = null;
@@ -239,6 +259,8 @@ export async function discoverContact(
     // A ledger sighting must be re-proven (accepted: false in the ledger is not evidence either way).
     const contacts = (gateLead.contacts ?? []).filter((x) => !(x.kind === "email" && normEmail(x.value) === c.email && !x.accepted));
     const ev = await findContactEvidence({ ...gateLead, contacts, email: c.email }, fetchOnce, null, now);
+    // A revoked address needs a stronger proof than its name (named_mailbox) to come back.
+    if (ev && revokedEmails(lead).has(c.email) && ev.kind === "named_mailbox") continue;
     if (ev && !thirdPartyMailbox(c.email, ev, gateLead, ownSite)) proven.push({ email: c.email, evidence: ev, seen: c });
   }
   proven.sort((a, b) => {

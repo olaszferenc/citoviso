@@ -283,6 +283,11 @@ export interface ContactCandidate {
   readonly rejectedReason?: string;
   /** ISO date of the first sighting; a later run does not overwrite it. */
   readonly firstSeen?: string;
+  /**
+   * When the curator took this address OFF the lead (a clearing or a replacing save): it never comes back from the
+   * ledger — only a fresh page proof stronger than a name match (contactDiscover, coordinator 12-06: Apartman Škor).
+   */
+  readonly revokedAt?: string;
 }
 
 /** One portal/catalogue page found for a lead (see QualifiedLead.listings). */

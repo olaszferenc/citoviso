@@ -77,6 +77,38 @@ import { classifyWebsite, isBotWallUrl, ownSiteSightingIsForeign } from "../src/
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
 {
+  // coordinator 12-06: the town gallery's mailbox off its own site never proves a lodging (Vaszary Secret Nest)
+  const m = await import("../src/scraper/contactEvidence.js");
+  if (m.institutionMailbox("vaszarygaleria@furedkult.hu", { name: "Vaszary Secret Nest" }) === null) fails.push("a galéria / kulturális intézmény postafiókja nem ismerszik fel");
+  if (m.institutionMailbox("info@galeriapanzio.hu", { name: "Galéria Panzió" }) !== null) fails.push("a nevében galériát viselő szállás címe intézménynek számít");
+  const v = { name: "Vaszary Secret Nest", city: "Balatonfüred", country: "HU", address: "Vaszary Gábor u. 18", email: "vaszarygaleria@example.hu", website: "https://vaszarygaleria.hu/",
+    contacts: [{ kind: "email", value: "vaszarygaleria@example.hu", source: "curator", sourceUrl: "https://vaszarygaleria.hu/", accepted: true }] };
+  if (m.storedEvidence(v as never, new Date())) fails.push("a saját oldali naplósor oldal-olvasás nélkül igazol");
+}
+{
+  // coordinator 12-06: a name-bearing mailbox off a trade section's page (a café, a winery) proves only with the lead's
+  // phone or street and a lodging word there (Caffe bar Škor ✗, OPG „Rubin” ✓); a curator-revoked address never
+  // comes back from the ledger
+  const m = await import("../src/scraper/contactEvidence.js");
+  const d = await import("../src/scraper/contactDiscover.js");
+  if (!m.tradeSectionPage("https://www.tz-komiza.hr/gdje-jesti/caffe-bar-skor") || !m.tradeSectionPage("https://visitjelsa.hr/hr/Gastronomija-Vino/opg-rubin/")) fails.push("a vendéglátó-/termelőlap nem ismerszik fel");
+  if (m.tradeSectionPage("https://www.tz-komiza.hr/smjestaj/apartman-skor") || m.tradeSectionPage("https://barbara-apartmani.hr/") || m.tradeSectionPage("https://www.solin-info.com/smjestaj-i-gastronomija/smjestaj/apartman-julie")) fails.push("szállás- vagy saját oldal vendéglátólapnak számít");
+  const cafe = "Caffe bar Škor Adresa: Škor ulica 9, Komiža Mobitel: 00 385(0)95 901 3507 Email: skorkomiza@gmail.com";
+  const skor = { name: "Apartman Škor", city: "Komiža", country: "HR", phone: "+385998648513", address: "Ul. Petrićova Stroda 1", email: "skorkomiza@gmail.com",
+    contacts: [{ kind: "email", value: "skorkomiza@gmail.com", source: "curator", sourceUrl: "https://www.tz-komiza.hr/gdje-jesti/caffe-bar-skor", accepted: true }] };
+  if (await m.findContactEvidence(skor as never, async (u: string) => (u.includes("caffe-bar-skor") ? cafe : null), null, new Date(), {})) fails.push("a kávézó lapjáról jött névre szóló postafiók igazol (Škor)");
+  const opg = "OPG Rubin, Jelsa. Obitelj se bavi i turizmom, točnije pružanjem usluga smještaja. Tel: +385 91 588 1007 rubin@st.t-com.hr";
+  const rubin = { name: "Rubin Jelsa", city: "Jelsa", country: "HR", phone: "+385915881007", email: "rubin@st.t-com.hr", portalProfiles: [{ url: "https://visitjelsa.hr/hr/Gastronomija-Vino/opg-rubin/", city: "Jelsa", title: "OPG Rubin" }],
+    contacts: [{ kind: "email", value: "rubin@st.t-com.hr", source: "curator", sourceUrl: "https://visitjelsa.hr/hr/Gastronomija-Vino/opg-rubin/", accepted: true }] };
+  const ev = await m.findContactEvidence(rubin as never, async (u: string) => (u.includes("opg-rubin") ? opg : null), null, new Date(), {});
+  if (ev && ev.tradeRule !== m.TRADE_RULE) fails.push("a bizonyíték nem viseli a vendéglátólap-szabály számát");
+  if (!d.revokedEmails({ contacts: [{ kind: "email", value: "skorkomiza@gmail.com", source: "curator", accepted: false, revokedAt: "2026-12-06" }] } as never).has("skorkomiza@gmail.com")) fails.push("a kurátor által levett cím nem ismerszik fel");
+  if (!d.revokedEmails({ email: "", emailCuratedAt: "2026-12-06T20:05:05Z", contacts: [{ kind: "email", value: "x@gmail.com", source: "curator", accepted: true, firstSeen: "2026-12-05T10:00:00Z" }] } as never).has("x@gmail.com")) fails.push("a kurátori döntés előtt látott, a leadről levett cím nem számít visszavontnak");
+  if (d.revokedEmails({ email: "x@gmail.com", emailCuratedAt: "2026-12-06T20:05:05Z", contacts: [{ kind: "email", value: "x@gmail.com", source: "curator", accepted: true, firstSeen: "2026-12-05T10:00:00Z" }] } as never).size) fails.push("a lead mai címe visszavontnak számít");
+  const data = (await import("node:fs")).readFileSync(new URL("../src/console/data.ts", import.meta.url), "utf8");
+  if (!/revokedAt: now\.toISOString\(\)/.test(data)) fails.push("a kurátori mentés nem jelöli a levett címet a naplóban");
+}
+{
   // coordinator 12-06: a person-named Maps point (no review, no website, a hotel-like or no category) proves only off a
   // page showing a lodging — „Kívés András” (Parád, a craft workshop's mailbox)
   const m = await import("../src/scraper/contactEvidence.js");
@@ -410,10 +442,12 @@ if (storedEvidence({ ...base, email: "klara@gmail.com", website: "https://www.kl
 if (storedEvidence({ ...base, email: "info@booking.com", website: "https://www.booking.com/hotel/hu/klara.html" }, now)) fails.push("portál-domain saját honlapnak számított");
 const ledger = (accepted: boolean, source: string): EvidenceLead => ({
   ...base,
+  website: kh,
   email: "klara.somlo@gmail.com",
   contacts: [{ kind: "email", value: "klara.somlo@gmail.com", source, accepted }],
 });
 if (storedEvidence(ledger(true, "own_site"), now)?.kind !== "own_site") fails.push("a kontakt-napló saját-honlapos találata nem igazolt");
+if (storedEvidence({ ...ledger(true, "own_site"), website: undefined }, now)) fails.push("honlap nélküli saját-honlapos napló-sor igazolt (nincs szállást megnevező oldal)");
 if (storedEvidence(ledger(true, "places"), now)?.kind !== "maps") fails.push("a Maps-kártya címe nem igazolt");
 if (storedEvidence(ledger(false, "own_site"), now)) fails.push("elutasított napló-bejegyzés igazolt");
 if (storedEvidence({ name: "Molnár panzió", email: "chevrolet@molnar.hu", city: "Kemence", country: "HU", website: "https://molnar.hu/", contacts: [{ kind: "email", value: "chevrolet@molnar.hu", source: "own_site", accepted: true }] }, now)) {

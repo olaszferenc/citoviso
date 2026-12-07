@@ -26,7 +26,7 @@
 // The verdict is stored on the lead: raw.contactEvidence = { email, kind, url, at } — valid only for
 // THAT address (a changed e-mail needs new evidence); raw.contactEvidenceTried = { email, at } —
 // when the runner last looked without success (it retries after RETRY_HOURS).
-import { foldWord, lexList, lexString, allCountryLexicons } from "../countryLexicon.js";
+import { foldWord, lexList, lexListAll, lexString, allCountryLexicons } from "../countryLexicon.js";
 import { TYPO_DOMAINS } from "../email/typoDomain.js";
 import { FREEMAIL, freemailRe } from "./contactLedger.js";
 import { isPlaceholderMailbox } from "./enrichWebSearch.js";
@@ -64,6 +64,8 @@ export interface ContactEvidence {
   readonly hidden?: string;
   /** The person-named-point rule it was judged by (PERSON_RULE). */
   readonly personRule?: number;
+  /** The trade-section-page rule it was judged by (TRADE_RULE). */
+  readonly tradeRule?: number;
 }
 
 /**
@@ -285,6 +287,9 @@ export interface PortalProfileLike {
 export interface EvidenceLead {
   readonly name: string;
   readonly email: string | null | undefined;
+  /** The lead's further addresses (raw.otherEmails) and the curator's last e-mail decision (raw.emailCuratedAt). */
+  readonly otherEmails?: readonly string[];
+  readonly emailCuratedAt?: string | null;
   readonly city?: string | null;
   /** The lodging's street address (raw.address: „Petőfi u. 7-9”) — the address rule (addressConflict). */
   readonly address?: string | null;
@@ -336,6 +341,22 @@ export function contactUnproven(lead: { email?: string | null; evidenceEmail?: s
  * the page and the send take only an evidence of today's rules; an older one is held until the runner judged it again):
  * a name evidence before NAMED_MAILBOX_RULE, a page evidence before ADDRESS_RULE, an own-site one before OWN_SITE_TIE_RULE.
  */
+/**
+ * A museum's, gallery's, library's or cultural centre's mailbox or domain (lexicon contactInstitutionMailboxWords:
+ * vaszarygaleria@furedkult.hu): never a lodging's address — unless the lodging's own name carries the word
+ * („Galéria Panzió”). Returns the word, or null.
+ */
+export function institutionMailbox(email: string | null | undefined, lead: { readonly name: string }): string | null {
+  const e = normEmail(email);
+  const at = e.lastIndexOf("@");
+  if (at <= 0) return null;
+  const domain = e.slice(at + 1);
+  const hay = foldWord(`${e.slice(0, at)} ${domain.split(".").slice(0, -1).join(" ")}`);
+  const name = foldWord(lead.name);
+  for (const w of lexListAll("contactInstitutionMailboxWords").map((x) => foldWord(x))) if (hay.includes(w) && !name.includes(w)) return w;
+  return null;
+}
+
 /** A portal's or listing service's own mailbox (support@booked.net, …@booking.com): never the lodging's address. */
 export function portalMailbox(email: string | null | undefined): boolean {
   const e = normEmail(email);
@@ -629,7 +650,7 @@ export interface PostalAddress {
  */
 export const ADDRESS_RULE = 6;
 /** OWN_SITE_TIE_RULE (ownSiteIsLodgings): own_site / own_domain evidence stamped below it is judged again. */
-export const OWN_SITE_TIE_RULE = 6;
+export const OWN_SITE_TIE_RULE = 7;
 
 let streetReCache: { hu: RegExp; other: RegExp } | null = null;
 function streetRes(): { hu: RegExp; other: RegExp } {
@@ -1138,7 +1159,12 @@ export function storedEvidence(lead: EvidenceLead, now: Date): ContactEvidence |
     // …never one off a page that listed three or more other domains' addresses (foreignAddressList: a guide's page).
     const listedOn = (u: string | undefined): boolean =>
       !!u && !onPageSite(e, u) && new Set((lead.contacts ?? []).filter((x) => x.kind === "email" && x.sourceUrl === u).map((x) => normEmail(x.value).split("@")[1]).filter((d) => !!d && siteOf(d) !== siteOf(hostOf(u)))).size >= 3;
-    if ((c.source === "own_site" || (ownSite && c.sourceUrl && siteOf(hostOf(c.sourceUrl)) === ownSite)) && mailboxNamesLodging(e, lead) && !listedOn(c.sourceUrl)) {
+    // …and only on a site whose own domain names the lodging AS a lodging (kiskocsagvendeghaz.hu, hoteleden.hu), whatever
+    // the sighting's origin: any other site is read under OWN_SITE_TIE_RULE (coordinator 12-06: vaszarygaleria@furedkult.hu,
+    // a curator row on the town gallery's site, for „Vaszary Secret Nest”).
+    const siteLabel = (siteOf(hostOf(c.sourceUrl ?? own ?? "")) || "").split(".")[0] ?? "";
+    const lodgingSite = !!siteLabel && hasLodgingWord(siteLabel) && namesTheLodging(siteLabel, lead.name, lead.city);
+    if (lodgingSite && (c.source === "own_site" || (ownSite && c.sourceUrl && siteOf(hostOf(c.sourceUrl)) === ownSite)) && mailboxNamesLodging(e, lead) && !listedOn(c.sourceUrl)) {
       return { email: e, kind: "own_site", ...(c.sourceUrl ? { url: c.sourceUrl } : {}), at };
     }
   }
@@ -2001,6 +2027,57 @@ async function evidencePageIsLodging(ev: ContactEvidence, fetchPage: Fetcher): P
   return hasLodgingWord(text) || BOOKING_SIGNAL_WORDS.some((w) => t.includes(w));
 }
 
+/** TRADE_RULE: an evidence whose only source is a trade section's page judged before the rule is judged again. */
+export const TRADE_RULE = 1;
+
+/**
+ * Is this page in a TOURISM OFFICE'S / SITE'S TRADE SECTION — eating, drinking, wine, a farm's produce, trips, events
+ * (lexicon contactTradeSectionPathWords, a whole path segment or a dash-separated part of it: /gdje-jesti/caffe-bar-skor,
+ * /Gastronomija-Vino/opg-rubin/)? A name-bearing mailbox on such a page is the café's, the winery's (coordinator 12-06:
+ * skorkomiza@ off tz-komiza.hr/gdje-jesti/caffe-bar-skor for „Apartman Škor”).
+ */
+export function tradeSectionPage(url: string | null | undefined): boolean {
+  if (!url) return false;
+  let path: string;
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    return false;
+  }
+  const words = new Set(lexListAll("contactTradeSectionPathWords").map((w) => foldWord(w)));
+  const segs = foldWord(decodeURIComponent(path));
+  // a path naming a lodging is a lodging's page (/smjestaj-i-gastronomija/smjestaj/apartman-julie — prod 12-06)
+  if (hasLodgingWord(segs.replace(/[/_.-]+/g, " "))) return false;
+  return segs
+    .split("/")
+    .filter(Boolean)
+    .some((seg) => words.has(seg) || seg.split(/[-_.]+/).some((p) => words.has(p)));
+}
+
+/**
+ * The trade-section page an evidence rests on: its own URL, or — for a proof that reads no page (named_mailbox, maps)
+ * — the address's only source pages in the ledger, all of them in a trade section. Null: the rule does not apply.
+ */
+function tradeSourceOf(ev: ContactEvidence, lead: EvidenceLead): string | null {
+  // (the lead's own site's „programs” / „wine” page is its own: not a third party's trade section)
+  if (ev.kind === "own_site" || ev.kind === "own_domain") return null;
+  if (ev.url) return tradeSectionPage(ev.url) ? ev.url : null;
+  const e = normEmail(ev.email);
+  const urls = (lead.contacts ?? []).filter((c) => c.kind === "email" && normEmail(c.value) === e && c.sourceUrl).map((c) => c.sourceUrl!);
+  return urls.length && urls.every((u) => tradeSectionPage(u)) ? urls[0]! : null;
+}
+
+/**
+ * A trade-section page vouches for a lodging's address only when it shows the lead's phone or street AND a lodging
+ * word (OPG „Rubin”'s page: the owner's phone and „pružanjem usluga smještaja” — kept; Caffe bar Škor's: neither).
+ */
+async function tradePageTiesLodging(url: string, lead: EvidenceLead, fetchPage: Fetcher): Promise<boolean> {
+  const html = await fetchPage(url).catch(() => null);
+  if (!html) return false;
+  const text = pageText(html);
+  return (showsLeadPhone(text, lead.phone) || showsLeadAddress(text, lead)) && hasLodgingWord(text);
+}
+
 /** HIDDEN_RULE: a revoked portal evidence is looked at once more for a portal that hid the contact (portalHidesContact). */
 export const HIDDEN_RULE = 1;
 
@@ -2042,6 +2119,8 @@ export async function findContactEvidence(
   if (placeholderMailbox(lead.email)) return null;
   // …nor a portal's / listing service's own mailbox (portalMailbox: support@booked.net on a booked.hu listing).
   if (portalMailbox(lead.email)) return null;
+  // …nor a museum's / gallery's / cultural centre's (institutionMailbox).
+  if (institutionMailbox(lead.email, lead)) return null;
   const found =
     (await findEvidence(lead, fetchPage, search, now, opts)) ??
     // …nor is a defective address or one from a namesake elsewhere kept for a hidden contact
@@ -2055,7 +2134,11 @@ export async function findContactEvidence(
   // Every evidence carries the address rule it was judged by (ADDRESS_RULE).
   // A person-named point's address proves only off a page that shows a lodging (personNamedPoint, PERSON_RULE).
   if (ev && personNamedPoint(lead) && !(await evidencePageIsLodging(ev, fetchPage))) return null;
-  const stamped = ev ? { ...ev, addrRule: ADDRESS_RULE, personRule: PERSON_RULE } : null;
+  // An address resting on a trade section's page (a café, a winery, an event) proves only with the lead's phone or
+  // street and a lodging word on that page (tradeSourceOf, TRADE_RULE).
+  { const trade = ev ? tradeSourceOf(ev, lead) : null;
+    if (trade && !(await tradePageTiesLodging(trade, lead, fetchPage))) return null; }
+  const stamped = ev ? { ...ev, addrRule: ADDRESS_RULE, personRule: PERSON_RULE, tradeRule: TRADE_RULE } : null;
   return stamped && (contradictingMailbox(stamped.email, lead) || publicDomainOf(stamped.email) || namedDomainOf(stamped.email, lead)) ? { ...stamped, contraRule: CONTRA_RULE } : stamped;
 }
 
@@ -2534,6 +2617,8 @@ export function evidenceLeadFromRaw(name: string, lat: number | null, lng: numbe
         ? (((raw.scrapedContact as Record<string, unknown>).website as string | null) ?? null)
         : null,
     phone: typeof raw.phone === "string" ? raw.phone : null,
+    otherEmails: Array.isArray(raw.otherEmails) ? (raw.otherEmails as unknown[]).filter((x): x is string => typeof x === "string") : [],
+    emailCuratedAt: typeof raw.emailCuratedAt === "string" ? raw.emailCuratedAt : null,
     revokedPortal:
       raw.contactEvidenceRevoked && typeof raw.contactEvidenceRevoked === "object" && (raw.contactEvidenceRevoked as ContactEvidence).kind === "portal"
         ? (raw.contactEvidenceRevoked as ContactEvidence)

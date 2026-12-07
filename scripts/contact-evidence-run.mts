@@ -52,6 +52,8 @@ import {
   HIDDEN_RULE,
   PERSON_RULE,
   personNamedPoint,
+  TRADE_RULE,
+  tradeSectionPage,
   type MapsPoint,
   cleanEmailAddress,
   validEmailSyntax,
@@ -361,23 +363,30 @@ async function main(): Promise<void> {
   // Pass 1: never looked at for the current address, or a name-bearing mailbox judged by an older rule.
   // own_domain evidence on the lead's own website, judged before ADDRESS_RULE 2: stamped with it, no page read.
   const restamp: string[] = [];
-  // A current evidence judged before PERSON_RULE: a person-named point's comes back (its page must show a lodging),
-  // any other is stamped with the rule, no page read.
+  // A current evidence judged before PERSON_RULE / TRADE_RULE: a person-named point's comes back (its page must show a
+  // lodging), so does one resting on a trade section's page (a café's, a winery's — Apartman Škor 12-06); any other is
+  // stamped with the rules, no page read.
   const personRejudge = new Set<string>();
   {
     const stalePerson = (
       await sql<Row>`select * from (${waiting}) w
         where coalesce(w.raw->'contactEvidence'->>'email', '') = lower(btrim(w.raw->>'email'))
-          and coalesce((w.raw->'contactEvidence'->>'personRule')::int, 0) < ${PERSON_RULE}`.execute(db)
+          and (coalesce((w.raw->'contactEvidence'->>'personRule')::int, 0) < ${PERSON_RULE}
+               or coalesce((w.raw->'contactEvidence'->>'tradeRule')::int, 0) < ${TRADE_RULE})`.execute(db)
     ).rows;
     const stampOnly: string[] = [];
     for (const r of stalePerson) {
       const who = { name: (r.raw.name as string) || r.name, city: r.raw.city as string, country: r.raw.country as string, mapsPoint: await mapsPointOf(r.id) };
-      (personNamedPoint(who) ? personRejudge.add(r.id) : stampOnly.push(r.id));
+      const ev = r.raw.contactEvidence as { email?: string; url?: string; kind?: string } | undefined;
+      const e = normEmail(ev?.email);
+      const srcs = (Array.isArray(r.raw.contacts) ? (r.raw.contacts as { kind?: string; value?: string; sourceUrl?: string }[]) : [])
+        .filter((c) => c.kind === "email" && normEmail(c.value) === e && c.sourceUrl).map((c) => c.sourceUrl!);
+      const trade = ev?.kind === "own_site" || ev?.kind === "own_domain" ? false : ev?.url ? tradeSectionPage(ev.url) : srcs.length > 0 && srcs.every((u) => tradeSectionPage(u));
+      (personNamedPoint(who) || trade ? personRejudge.add(r.id) : stampOnly.push(r.id));
     }
-    if (stalePerson.length) console.log(`[contact-evidence] személynév-szabály ${PERSON_RULE}: ${personRejudge.size} személynevű pont bizonyítéka újranézve, ${stampOnly.length} olvasás nélkül átbélyegezve`);
+    if (stalePerson.length) console.log(`[contact-evidence] személynév-/vendéglátólap-szabály ${PERSON_RULE}/${TRADE_RULE}: ${personRejudge.size} bizonyíték újranézve, ${stampOnly.length} olvasás nélkül átbélyegezve`);
     if (stampOnly.length && !dry)
-      await sql`update lead set raw = jsonb_set(raw, '{contactEvidence,personRule}', ${String(PERSON_RULE)}::jsonb) where id in (${sql.join(stampOnly)})`.execute(db);
+      await sql`update lead set raw = jsonb_set(jsonb_set(raw, '{contactEvidence,personRule}', ${String(PERSON_RULE)}::jsonb), '{contactEvidence,tradeRule}', ${String(TRADE_RULE)}::jsonb) where id in (${sql.join(stampOnly)})`.execute(db);
   }
   // the waiting rows whose portal evidence was taken back and are not yet judged by the hidden-contact rule
   const hiddenCandidates = new Set((await sql<{ id: string }>`select w.id from (${waiting}) w where ${staleHidden('w')}`.execute(db)).rows.map((x) => x.id));

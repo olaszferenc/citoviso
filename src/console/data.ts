@@ -1055,6 +1055,20 @@ export async function saveLeadEdits(
     // never undoes it, not even a clearing on a lead the scrape never found an address for
     // (curatorEmail.ts). An untouched field is no decision: the gap stays fillable.
     if (JSON.stringify(verdict.emails) !== JSON.stringify(leadEmails(raw))) raw.emailCuratedAt = now.toISOString();
+    // An address the save takes OFF the lead is revoked in the contact ledger (accepted: false + revokedAt): no
+    // ledger reader (contact-discover-run) may put it back (coordinator 12-06: Apartman Škor's skorkomiza@ came back
+    // two minutes after the clearing, „seenIn: contacts:curator”).
+    {
+      const kept = new Set(verdict.emails.map((e) => e.trim().toLowerCase()));
+      const gone = new Set(leadEmails(raw).map((e) => e.trim().toLowerCase()).filter((e) => e && !kept.has(e)));
+      if (gone.size && Array.isArray(raw.contacts)) {
+        raw.contacts = (raw.contacts as Record<string, unknown>[]).map((c) =>
+          c.kind === "email" && gone.has(String(c.value ?? "").trim().toLowerCase())
+            ? { ...c, accepted: false, rejectedReason: "a kurátor levette a leadről", revokedAt: now.toISOString() }
+            : c,
+        );
+      }
+    }
     const [primary, ...rest] = verdict.emails;
     if (primary) raw.email = primary;
     else delete raw.email;
