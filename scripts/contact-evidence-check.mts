@@ -21,7 +21,7 @@
 //      its timer is a prod timer and runs the runner.
 //
 // Mutation-verified (2026-12-02), each RED, restored → GREEN:
-//   · the evidence filter removed from approvalQueue.ts → wiring red;
+//   · (owner 2026-12-07: the page no longer filters on the evidence — only the send does)
 //   · profileIsSameLodging without the place test → the far namesake's profile red;
 //   · the own-site "names the lodging or its town" test dropped → the namesake's site red;
 //   · namesTheTown → true in the web step → Klára red;
@@ -302,13 +302,13 @@ const fails: string[] = [];
   if (!m.staleEvidenceWhy("i@x.hu", { email: "i@x.hu", kind: "own_site" })) fails.push("a saját-oldal kötés előtti bizonyíték aktuálisnak számít");
   if (m.staleEvidenceWhy("i@x.hu", { email: "i@x.hu", kind: "maps" })) fails.push("a Maps-bizonyíték réginek számít");
   const aq = readFileSync(new URL("../src/console/approvalQueue.ts", import.meta.url), "utf8");
-  if (!/hasContactEvidence\(\{ email: r\.email, evidenceEmail: r\.evidence_email \}\) &&\s+!staleEvidenceWhy\(/.test(aq)) fails.push("a tulaj lapja bizonyíték nélküli vagy régi szabályú címet is felkínál");
+  // Owner 2026-12-07 („Szarok a kontakt igazolásra”): the owner's page does NOT filter on the evidence; the send does.
+  if (/hasContactEvidence\(|staleEvidenceWhy\(|contradictionHold\(/.test(aq)) fails.push("a tulaj lapja megint a kontakt-bizonyítékra szűr (tulaj 12-07: csak a küldés nézi)");
   const ch = readFileSync(new URL("../src/outreach/contactHold.ts", import.meta.url), "utf8");
   if (!/return staleEvidenceWhy\(email, r\.evidence, "send"\);/.test(ch)) fails.push("a kiküldés régi szabályú bizonyítékkal is küld");
   const rs = readFileSync(new URL("./contact-evidence-run.mts", import.meta.url), "utf8");
   if (!/n\?\.kind === "named_mailbox" && normEmail\(n\.email\) === normEmail\(r\.raw\.email as string\) && Number\(n\.rule \?\? 1\) < NAMED_MAILBOX_RULE\) return true;/.test(rs)) fails.push("a futtató a régi név-bizonyítékot nem ítéli újra minden esetben");
   // CROSS_TOWN_RULE wiring: the page and the send read crossRule; the runner's pre-pass and every judgement look the other leads up.
-  if (!/crossRule: r\.evidence_cross/.test(aq)) fails.push("a tulaj lapja nem nézi a más-település bélyeget");
   const ad = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
   if (!/crossRule: l\.ev_cross/.test(ad)) fails.push("a kiküldés nem nézi a más-település bélyeget");
   if (!/crossTown: await crossTownOf\(r\.id, withPortal\)/.test(rs) || !/crossTownWhy\(\{ \.\.\.lead, crossTown: await crossTownOf\(r\.id, lead\) \}\)/.test(rs) || !/crossRejudge\.has\(r\.id\)\) return true/.test(rs)) fails.push("a futtató nem veti össze a név-alapú bizonyítékot a más településű leadekkel");
@@ -320,7 +320,7 @@ const fails: string[] = [];
   if (!/return staleEvidenceWhy\(email, r\.evidence, "send"\);/.test(ch) || !/siteRule: l\.ev_site \}, "send"\)/.test(ad)) fails.push("a küldés nem a küldési szigorral nézi a bélyeget");
   if (!m.staleEvidenceWhy("h@t-online.hu", { email: "h@t-online.hu", kind: "named_site" }, "send")) fails.push("a saját-oldal-más-cím szabály előtti named_site bizonyíték aktuálisnak számít");
   if (m.staleEvidenceWhy("h@t-online.hu", { email: "h@t-online.hu", kind: "named_site", siteRule: m.NAMED_SITE_RULE })) fails.push("a mai named_site bizonyíték réginek számít");
-  if (!/siteRule: r\.evidence_site/.test(aq) || !/siteRule: l\.ev_site/.test(ad) || !/or \$\{staleSite\('w'\)\}/.test(rs)) fails.push("a named_site bélyeget a lap / a kiküldés / a futtató nem nézi");
+  if (!/siteRule: l\.ev_site/.test(ad) || !/or \$\{staleSite\('w'\)\}/.test(rs)) fails.push("a named_site bélyeget a kiküldés / a futtató nem nézi");
   // catalogue sites: the runner builds them from the whole table and passes them into every judgement.
   if (!/catalogueMail: onCatalogueSite\(withPortal\.email, withPortal\.website, await catalogueSet\(\)\)/.test(rs)) fails.push("a futtató nem adja át a katalógus-oldalakat az ítéletnek");
 }
@@ -1154,19 +1154,13 @@ const mig = src("migrations/0174_classifieds_portal_domains.sql");
 for (const d of ["njuskalo.hr", "index.hr", "jofogas.hu", "ingatlan.com"]) if (!mig.includes(`"${d}"`)) fails.push(`az apróhirdetési portál (${d}) nincs a portál-listában`);
 const queue = src("src/console/approvalQueue.ts");
 const qBody = queue.slice(queue.indexOf("export async function listPendingApprovals"), queue.indexOf("// ── The waiting list, cached"));
-if (
-  !/hasContactEvidence\(\{ email: r\.email, evidenceEmail: r\.evidence_email \}\)/.test(qBody) ||
-  !/raw->'contactEvidence'->>'email' as evidence_email/.test(qBody) ||
-  !/raw->'contactEvidenceTried'->>'email' as tried_email/.test(qBody)
-) {
-  fails.push("a jóváhagyó lap (listPendingApprovals) nem kéri a kontakt-bizonyítékot");
-}
+// Owner 2026-12-07: the page offers a finished plan without contact evidence (the send still holds it).
+if (/hasContactEvidence\(/.test(qBody)) fails.push("a jóváhagyó lap (listPendingApprovals) megint kontakt-bizonyítékot kér (tulaj 12-07)");
 const runner = src("scripts/contact-evidence-run.mts");
 if (!/jsonb_set\(raw, '\{contactEvidence\}'/.test(runner) || !/findContactEvidence\(/.test(runner)) fails.push("a futtató nem írja a bizonyítékot");
 // Hand-back (futószalag rule 2): after HANDBACK_AFTER looks the lead goes to the supply with the address it
 // is about, and the retry pass skips it; a new address (pass 1) or a rule change brings it back.
 for (const [file, re] of [
-  ["src/console/approvalQueue.ts", /!contradictionHold\(r\.email,/],
   ["src/outreach/autoDispatch.ts", /if \(contradictionHold\(l\.email,/],
   ["src/outreach/sharedContactGate.ts", /const contra = self \? contradictionHold\(value, self,/],
   ["scripts/contact-evidence-run.mts", /const foreignName = contradictingMailbox\(email, lead\)/],
@@ -1175,7 +1169,6 @@ for (const [file, re] of [
   ["scripts/contact-evidence-run.mts", /const d = contactHoldDecision\(/],
   ["scripts/contact-evidence-run.mts", /\.filter\(\(r\) => publicDomainOf\(r\.email\) \|\| placeholderMailbox\(r\.email\)\)/],
   ["scripts/contact-evidence-run.mts", /or \$\{isStalePublic\('w'\)\}/],
-  ["src/console/approvalQueue.ts", /contraRule: r\.evidence_contra/],
   ["src/outreach/autoDispatch.ts", /contraRule: l\.ev_contra/],
   ["src/outreach/sharedContactGate.ts", /contraRule: self\.evidence_contra/],
   // Hand-back only after the address had its web search; a handed-back, never-searched lead still gets it, first.

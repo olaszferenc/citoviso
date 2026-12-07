@@ -40,7 +40,6 @@ import { emailHoldsFor, phoneHoldsFor } from "../outreach/sharedContactGate.js";
 import { fixNotMeasuredWhy } from "../outreach/fixMark.js";
 import { freshQaVerdict, qaGateApplies, qaGateSince } from "../outreach/qaVerdict.js";
 import { isTestLeadName } from "../outreach/ownerTestPhone.js";
-import { contradictionHold, hasContactEvidence, staleEvidenceWhy } from "../scraper/contactEvidence.js";
 import { isReservedTestMailbox } from "../scraper/foreignMailbox.js";
 import { lodgingMatchHold } from "../scraper/lodgingMatch.js";
 import type { FixMarkCategory, FixMarkView } from "../outreach/fixMark.js";
@@ -202,20 +201,10 @@ export async function listPendingApprovals(opts: { readonly qa?: "gate" | "ignor
     ...rows.rows.filter(
       (r) =>
         isTestLeadName(r.name) ||
-        // ADR-0539 (coordinator 2026-12-02, the owner's direction): POSITIVE evidence that the address is
-        // THIS lodging's, at THIS place (contactEvidence.ts) — no evidence = „kontakt nem igazolt”, not
-        // offered; scripts/contact-evidence-run.mts keeps looking and a found source releases the lead.
-        // Never looked at = not offered either (12-06): the runner reaches a new address within its next run.
-        // The house's own fixtures on reserved test domains (RFC 2606/6761, undeliverable by definition) need none.
-        // A free mailbox carrying ANOTHER lodging's name needs source-tied evidence, looked at or not (contradictionHold).
-        // (coordinator 2026-12-06, QA-1/2/3: a curator's address never looked at — Apartmani Cindric — and a rule-4 name
-        // evidence — Frank — were offered: the page takes only an evidence of TODAY's rules, staleEvidenceWhy; the runner
-        // looks at a new address within its next run and judges an older evidence again, those on the page first)
-        (((hasContactEvidence({ email: r.email, evidenceEmail: r.evidence_email }) &&
-          !staleEvidenceWhy(r.email, { email: r.evidence_email, kind: r.evidence_kind, rule: r.evidence_rule, addrRule: r.evidence_addr, tieRule: r.evidence_tie, crossRule: r.evidence_cross, siteRule: r.evidence_site })) ||
-          isReservedTestMailbox(r.email)) &&
-          !contradictionHold(r.email, { name: r.name, city: r.city, country: countryOf({ country: r.country }, r.area_country) }, { email: r.evidence_email, kind: r.evidence_kind, contraRule: r.evidence_contra, addrRule: r.evidence_addr }) &&
-          !lodgingMatchHold({
+        // Owner 2026-12-07 („Szarok a kontakt igazolásra”): the contact evidence (ADR-0539: hasContactEvidence,
+        // staleEvidenceWhy, contradictionHold) no longer keeps a plan off the owner's page — it is checked at the
+        // send only (autoDispatch.ts), so a wrong address still gets no mail, but a finished plan is shown at once.
+        (!lodgingMatchHold({
           name: r.name,
           city: r.city,
           country: countryOf({ country: r.country }, r.area_country),
