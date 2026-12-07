@@ -1068,12 +1068,12 @@ export async function releaseAttachHolds(): Promise<{ released: number; kept: nu
   let released = 0;
   let kept = 0;
   const leads = rows.length
-    ? await sql<{ id: string; name: string; city: string | null; lat: number | null; lng: number | null; email: string | null; website: string | null; country: string | null; area_country: string | null; ev: string | null; ev_kind: string | null; ev_contra: string | null; ev_addr: string | null; ev_rule: string | null; ev_tie: string | null; tried: string | null; blocked: boolean }>`
+    ? await sql<{ id: string; name: string; city: string | null; lat: number | null; lng: number | null; email: string | null; website: string | null; country: string | null; area_country: string | null; ev: string | null; ev_kind: string | null; ev_contra: string | null; ev_addr: string | null; ev_rule: string | null; ev_tie: string | null; ev_cross: string | null; tried: string | null; blocked: boolean }>`
         select l.id, l.name, l.raw->>'city' as city, l.lat, l.lng, l.raw->>'email' as email, l.raw->>'website' as website,
                l.raw->>'country' as country,
                (select sd.country from scrape_run sr join scraper_definition sd on sd.id = sr.scraper_definition_id where sr.id = l.scrape_run_id) as area_country,
                l.raw->'contactEvidence'->>'email' as ev, l.raw->'contactEvidence'->>'kind' as ev_kind, l.raw->'contactEvidence'->>'contraRule' as ev_contra, l.raw->'contactEvidence'->>'addrRule' as ev_addr,
-               l.raw->'contactEvidence'->>'rule' as ev_rule, l.raw->'contactEvidence'->>'tieRule' as ev_tie,
+               l.raw->'contactEvidence'->>'rule' as ev_rule, l.raw->'contactEvidence'->>'tieRule' as ev_tie, l.raw->'contactEvidence'->>'crossRule' as ev_cross,
                l.raw->'contactEvidenceTried'->>'email' as tried,
                (l.contact_block_at is not null) as blocked
           from lead l where l.id in (${sql.join(rows.map((r) => r.lead_id))})`.execute(db)
@@ -1088,7 +1088,7 @@ export async function releaseAttachHolds(): Promise<{ released: number; kept: nu
     if (!l || l.blocked || !l.email || mailHolds.has(leadId)) return false;
     if (await isEmailSuppressed(l.email)) return false;
     // proven by today's rules (staleEvidenceWhy), never-looked-at included (coordinator 2026-12-06)
-    if ((!hasContactEvidence({ email: l.email, evidenceEmail: l.ev }) || staleEvidenceWhy(l.email, { email: l.ev, kind: l.ev_kind, rule: l.ev_rule, addrRule: l.ev_addr, tieRule: l.ev_tie })) && !isReservedTestMailbox(l.email)) return false;
+    if ((!hasContactEvidence({ email: l.email, evidenceEmail: l.ev }) || staleEvidenceWhy(l.email, { email: l.ev, kind: l.ev_kind, rule: l.ev_rule, addrRule: l.ev_addr, tieRule: l.ev_tie, crossRule: l.ev_cross })) && !isReservedTestMailbox(l.email)) return false;
     if (contradictionHold(l.email, { name: l.name, city: l.city, country: ccOf(l) }, { email: l.ev, kind: l.ev_kind, contraRule: l.ev_contra, addrRule: l.ev_addr })) return false;
     return !lodgingMatchHold({ name: l.name, city: l.city, country: ccOf(l), lat: l.lat, lng: l.lng });
   };

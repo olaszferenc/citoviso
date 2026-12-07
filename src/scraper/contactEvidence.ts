@@ -71,6 +71,8 @@ export interface ContactEvidence {
   readonly personRule?: number;
   /** The trade-section-page rule it was judged by (TRADE_RULE). */
   readonly tradeRule?: number;
+  /** named_mailbox only: the cross-town rule it was judged by (CROSS_TOWN_RULE). */
+  readonly crossRule?: number;
 }
 
 /**
@@ -320,6 +322,12 @@ export interface EvidenceLead {
   readonly revokedPortal?: { readonly email: string; readonly url?: string | null; readonly at: string } | null;
   /** The Maps point it was found as (scout_place: category, rating, website) — the person-named rule reads it. */
   readonly mapsPoint?: MapsPoint | null;
+  /**
+   * The other leads the address may belong to (CROSS_TOWN_RULE), looked up by the runner: those in another settlement
+   * whose raw.email or evidence is this very address, and — for an address carrying a house number — the namesakes in
+   * another settlement (every name word the address carries is in their name). Absent = not looked up.
+   */
+  readonly crossTown?: CrossTown | null;
 }
 
 /** Source objects that ARE the lodging at its place: an address they carry is the lodging's own (① maps). */
@@ -416,7 +424,7 @@ export function portalMailbox(email: string | null | undefined): boolean {
 
 export function staleEvidenceWhy(
   email: string | null | undefined,
-  ev: { readonly email?: string | null; readonly kind?: string | null; readonly rule?: number | string | null; readonly addrRule?: number | string | null; readonly tieRule?: number | string | null } | null | undefined,
+  ev: { readonly email?: string | null; readonly kind?: string | null; readonly rule?: number | string | null; readonly addrRule?: number | string | null; readonly tieRule?: number | string | null; readonly crossRule?: number | string | null } | null | undefined,
 ): string | null {
   const e = normEmail(email);
   if (!e || !ev || normEmail(ev.email) !== e) return null;
@@ -424,6 +432,7 @@ export function staleEvidenceWhy(
   if (portalMailbox(e)) return `a(z) ${e} egy foglalóportál / listing-szolgáltató saját címe, nem a szállásé — másik címet keresünk`;
   const k = ev.kind ?? "";
   if (k === "named_mailbox" && Number(ev.rule ?? 1) < NAMED_MAILBOX_RULE) return `a(z) ${e} név-alapú bizonyítéka régebbi névszabállyal készült — a futtató a mai szabállyal újraítéli`;
+  if (k === "named_mailbox" && Number(ev.crossRule ?? 0) < CROSS_TOWN_RULE) return `a(z) ${e} név-alapú bizonyítékát a futtató még nem vetette össze a más településű leadekkel — addig nem megy ki`;
   if (["portal", "named_web", "own_domain"].includes(k) && Number(ev.addrRule ?? 0) < ADDRESS_RULE) return `a(z) ${e} bizonyítéka régebbi címszabállyal készült — a futtató a mai szabállyal újraítéli`;
   if (["own_site", "own_domain"].includes(k) && Number(ev.tieRule ?? 0) < OWN_SITE_TIE_RULE) return `a(z) ${e} saját oldali bizonyítéka a saját-oldal kötés előtt készült — a futtató a mai szabállyal újraítéli`;
   return null;
@@ -1759,6 +1768,79 @@ export function foreignTypeWithStranger(email: string, lead: { readonly name: st
   return leftover.length ? foreign : null;
 }
 
+// ── CROSS_TOWN_RULE (coordinator 12-07, a wrong recipient mailed: leanderhaz21@gmail.com — the Keszthely „Leander
+//    Vendégház”'s, Nyárfa u. 21 — went to the Sárvár „Leander Apartman”, Markusovszky u. 15, on its name alone). ──────
+
+/** The cross-town rule's version: a named_mailbox evidence stamped below it (crossRule) is not mailed until judged. */
+export const CROSS_TOWN_RULE = 1;
+
+export interface CrossTownLead {
+  readonly name: string;
+  readonly city: string | null;
+  readonly address?: string | null;
+  readonly lat?: number | null;
+  readonly lng?: number | null;
+}
+/**
+ * Below this distance another settlement's lead is a neighbour's name for the same place (prod 12-07, blind sample:
+ * Vila Doni Žaborić / Šibenik, Villa Leonore Omiš / Duće, Sasfészek Velem / Kőszegszerdahely — one lodging each).
+ */
+const CROSS_TOWN_MIN_KM = 15;
+export interface CrossTown {
+  /** Leads in another settlement whose raw.email or evidence is this address. */
+  readonly sameEmail: readonly CrossTownLead[];
+  /** Namesakes in another settlement (crossTownNameWords all in their name), looked up only for a house-numbered address. */
+  readonly namesakes: readonly CrossTownLead[];
+}
+
+/** House numbers of a street address („Nyárfa u. 21”, „Petőfi u. 7-9”): standalone 1–3-digit groups (no postcode). */
+function houseNumbers(address: string | null | undefined): Set<string> {
+  return new Set((address ?? "").match(/(?<!\d)\d{1,3}(?!\d)/g)?.map((n) => String(Number(n))) ?? []);
+}
+
+/** The 2–3-digit number an address's mailbox ends a word with („leanderhaz21”, „villa.rosa.12@”), or null. */
+export function mailboxHouseNumber(email: string | null | undefined): string | null {
+  const e = normEmail(email);
+  const local = e.slice(0, Math.max(0, e.indexOf("@")));
+  const m = /[a-z]([1-9]\d{1,2})(?=$|[._-])/.exec(local);
+  return m ? m[1]! : null;
+}
+
+/** The lead's distinctive name words the address carries („leander” in leanderhaz21@) — what a namesake must share. */
+export function crossTownNameWords(email: string | null | undefined, lead: { readonly name: string; readonly city?: string | null }): string[] {
+  const e = normEmail(email);
+  const lk = placeKey(e.slice(0, Math.max(0, e.indexOf("@"))));
+  return distinctiveNameWords(lead.name, lead.city).filter((w) => w.length >= 3 && lk.includes(w));
+}
+
+/**
+ * CROSS_TOWN_RULE: a name-only proof (named_mailbox: no page, no phone, no street) does not hold when the address is
+ * (a) another settlement's lead's address or evidence — the name is all that ties it here, and it ties it there too; or
+ * (b) house-numbered with a namesake's number in another settlement, not the lead's own (leanderhaz21@: Keszthely,
+ * Nyárfa u. 21 — not Sárvár, Markusovszky u. 15). A plain number (a birth year, a unit: kati65@, apartman2@) proves
+ * nothing either way and stays (prod 12-07: 75 name proofs carry one, mostly the lead's own). A settlement within
+ * CROSS_TOWN_MIN_KM is no other place (the same lodging under its neighbour's name). Returns the reason, or null.
+ */
+export function crossTownWhy(lead: Pick<EvidenceLead, "name" | "city" | "address" | "email" | "crossTown" | "lat" | "lng">): string | null {
+  const ct = lead.crossTown;
+  const e = normEmail(lead.email);
+  if (!ct || !e) return null;
+  const here = placeKey(lead.city ?? "");
+  const near = (o: CrossTownLead): boolean =>
+    lead.lat != null && lead.lng != null && o.lat != null && o.lng != null && haversineKm([lead.lat, lead.lng], [o.lat, o.lng]) < CROSS_TOWN_MIN_KM;
+  const elsewhere = (o: CrossTownLead): boolean => !!o.city && placeKey(o.city) !== here && !near(o);
+  const same = ct.sameEmail.find(elsewhere);
+  if (same) return `a(z) ${e} a(z) ${same.city} településű „${same.name}” címe is — a név egyedül nem köti ide`;
+  const num = mailboxHouseNumber(e);
+  const own = houseNumbers(lead.address);
+  if (!num || !own.size || own.has(num)) return null;
+  const words = crossTownNameWords(e, lead);
+  if (!words.length) return null;
+  const nameWords = (n: string): Set<string> => new Set(foldWord(n).split(/[^a-z0-9]+/).map(placeKey).filter(Boolean));
+  const twin = ct.namesakes.find((o) => elsewhere(o) && words.every((w) => nameWords(o.name).has(w)) && houseNumbers(o.address).has(num));
+  return twin ? `a(z) ${e} házszáma (${num}) a(z) ${twin.city} településű „${twin.name}” címéé (${twin.address}), nem ezé — más szállás címe` : null;
+}
+
 /**
  * ④ The address itself carries the lodging's name, on a mailbox nobody else owns that name on — a free
  * provider's (gmail, freemail, citromail, t-online, net.hr …) or a domain that itself names the lodging
@@ -1805,7 +1887,10 @@ export function namedMailboxEvidence(lead: EvidenceLead, at: string): ContactEvi
   // (a) another language's lodging-type word beside a stranger's word: another lodging's mailbox.
   if (foreignTypeWithStranger(e, lead)) return null;
   if (foreignMailboxReason(e, { name: lead.name, city: lead.city ?? null, country: lead.country ?? null, lat: lead.lat ?? null, lng: lead.lng ?? null, website: lead.website ?? null })) return null;
-  return { email: e, kind: "named_mailbox", at, rule: NAMED_MAILBOX_RULE };
+  // (d) the same name (and house number) belongs to a lead in another settlement (CROSS_TOWN_RULE); stamped only when
+  // the caller looked the other leads up — else the runner's pre-pass judges it before it is mailed.
+  if (crossTownWhy(lead)) return null;
+  return { email: e, kind: "named_mailbox", at, rule: NAMED_MAILBOX_RULE, ...(lead.crossTown ? { crossRule: CROSS_TOWN_RULE } : {}) };
 }
 
 /**

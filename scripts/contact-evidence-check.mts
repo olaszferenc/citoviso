@@ -275,7 +275,28 @@ const fails: string[] = [];
   // coordinator 12-06 (QA-1/2/3): the page and the send take only an evidence of today's rules; the never-looked-at is held
   const m = await import("../src/scraper/contactEvidence.js");
   if (!m.staleEvidenceWhy("f@gmail.com", { email: "f@gmail.com", kind: "named_mailbox", rule: 4 })) fails.push("a régi névszabályú bizonyíték aktuálisnak számít");
-  if (m.staleEvidenceWhy("f@gmail.com", { email: "f@gmail.com", kind: "named_mailbox", rule: m.NAMED_MAILBOX_RULE })) fails.push("a mai névszabályú bizonyíték réginek számít");
+  if (m.staleEvidenceWhy("f@gmail.com", { email: "f@gmail.com", kind: "named_mailbox", rule: m.NAMED_MAILBOX_RULE, crossRule: m.CROSS_TOWN_RULE })) fails.push("a mai névszabályú bizonyíték réginek számít");
+  // CROSS_TOWN_RULE (coordinator 12-07, Leander): a name evidence not set against the other settlements is held.
+  if (!m.staleEvidenceWhy("f@gmail.com", { email: "f@gmail.com", kind: "named_mailbox", rule: m.NAMED_MAILBOX_RULE })) fails.push("a más településű leadekkel össze nem vetett név-alapú bizonyíték kimehet");
+  {
+    const sarvar = { name: "Leander Apartman", city: "Sárvár", address: "Markusovszky u. 15", email: "leanderhaz21@gmail.com", country: "HU" };
+    const keszthely = { name: "Leander Vendégház", city: "Keszthely", address: "Nyárfa u. 21" };
+    const at = new Date().toISOString();
+    if (!m.crossTownWhy({ ...sarvar, crossTown: { sameEmail: [], namesakes: [keszthely] } })) fails.push("a névrokon keszthelyi házszámát viselő cím (leanderhaz21@) a sárvári leadet igazolja");
+    if (m.namedMailboxEvidence({ ...sarvar, crossTown: { sameEmail: [], namesakes: [keszthely] } } as never, at)) fails.push("a névrokon házszámát viselő cím név-alapú bizonyítékot kap");
+    if (m.crossTownWhy({ ...sarvar, address: "Nyárfa u. 21", city: "Keszthely", name: "Leander Vendégház", crossTown: { sameEmail: [], namesakes: [{ ...sarvar }] } })) fails.push("a saját házszámát viselő cím más településű ütközésnek számít");
+    if (m.crossTownWhy({ ...sarvar, email: "leanderhaz@gmail.com", crossTown: { sameEmail: [], namesakes: [keszthely] } })) fails.push("házszám nélküli névegyezés más településű ütközésnek számít (névrokon egyedül nem elég)");
+    if (m.crossTownWhy({ ...sarvar, email: "leanderhaz77@gmail.com", crossTown: { sameEmail: [], namesakes: [keszthely] } })) fails.push("a senki házszámával nem egyező szám (évszám, egység) ütközésnek számít");
+    if (m.crossTownWhy({ ...sarvar, address: null, crossTown: { sameEmail: [], namesakes: [keszthely] } })) fails.push("házszám nélküli lead ütközést kap a címbeli számra");
+    if (!m.crossTownWhy({ ...sarvar, email: "malometterembaja@gmail.com", name: "Malom Loft Apartman", city: "Veszprém", crossTown: { sameEmail: [{ name: "Malom Panzió", city: "Baja" }], namesakes: [] } })) fails.push("egy más településű lead címe a név alapján itt igazol");
+    if (m.crossTownWhy({ ...sarvar, crossTown: { sameEmail: [{ name: "Leander Apartman", city: "Sárvár" }], namesakes: [] } })) fails.push("az ugyanazon településű másik sor (ismétlés) ütközésnek számít");
+    // the same lodging under its neighbour's name (Villa Leonore: Omiš / Duće, ~5 km) is no other place
+    if (m.crossTownWhy({ ...sarvar, name: "Villa Leonore", city: "Omiš", email: "villa.leonore@gmail.com", lat: 43.444, lng: 16.689, crossTown: { sameEmail: [{ name: "Villa Leonore", city: "Duće", lat: 43.432, lng: 16.638 }], namesakes: [] } })) fails.push("a szomszéd településnéven álló ugyanazon szállás ütközésnek számít");
+    if (!m.crossTownWhy({ ...sarvar, lat: 47.253, lng: 16.935, crossTown: { sameEmail: [], namesakes: [{ ...keszthely, lat: 46.768, lng: 17.243 }] } })) fails.push("a 60 km-re lévő névrokon házszáma koordinátákkal nem számít ütközésnek");
+    const ok = m.namedMailboxEvidence({ ...sarvar, email: "leanderapartman.sarvar@gmail.com", crossTown: { sameEmail: [], namesakes: [keszthely] } } as never, at);
+    if (!ok || ok.crossRule !== m.CROSS_TOWN_RULE) fails.push("az ütközés nélküli név-alapú bizonyíték nem kapja meg a más-település bélyeget");
+    if (m.namedMailboxEvidence({ ...sarvar, email: "leanderapartman.sarvar@gmail.com" } as never, at)?.crossRule) fails.push("össze nem vetett név-alapú bizonyíték más-település bélyeget kap");
+  }
   if (!m.staleEvidenceWhy("i@x.hu", { email: "i@x.hu", kind: "own_site" })) fails.push("a saját-oldal kötés előtti bizonyíték aktuálisnak számít");
   if (m.staleEvidenceWhy("i@x.hu", { email: "i@x.hu", kind: "maps" })) fails.push("a Maps-bizonyíték réginek számít");
   const aq = readFileSync(new URL("../src/console/approvalQueue.ts", import.meta.url), "utf8");
@@ -284,6 +305,11 @@ const fails: string[] = [];
   if (!/return staleEvidenceWhy\(email, r\.evidence\);/.test(ch)) fails.push("a kiküldés régi szabályú bizonyítékkal is küld");
   const rs = readFileSync(new URL("./contact-evidence-run.mts", import.meta.url), "utf8");
   if (!/n\?\.kind === "named_mailbox" && normEmail\(n\.email\) === normEmail\(r\.raw\.email as string\) && Number\(n\.rule \?\? 1\) < NAMED_MAILBOX_RULE\) return true;/.test(rs)) fails.push("a futtató a régi név-bizonyítékot nem ítéli újra minden esetben");
+  // CROSS_TOWN_RULE wiring: the page and the send read crossRule; the runner's pre-pass and every judgement look the other leads up.
+  if (!/crossRule: r\.evidence_cross/.test(aq)) fails.push("a tulaj lapja nem nézi a más-település bélyeget");
+  const ad = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
+  if (!/crossRule: l\.ev_cross/.test(ad)) fails.push("a kiküldés nem nézi a más-település bélyeget");
+  if (!/crossTown: await crossTownOf\(r\.id, withPortal\)/.test(rs) || !/crossTownWhy\(\{ \.\.\.lead, crossTown: await crossTownOf\(r\.id, lead\) \}\)/.test(rs) || !/crossRejudge\.has\(r\.id\)\) return true/.test(rs)) fails.push("a futtató nem veti össze a név-alapú bizonyítékot a más településű leadekkel");
 }
 {
   // the 403 / 429 relay: asked only after a refusal, its text judged unchanged; a relay giving nothing = refused
@@ -727,7 +753,7 @@ if (ownSiteSightingIsForeign({ source: "osm", sourceUrl: fc })) fails.push("nem 
   const unproven = contactHoldDecision({ ...base, status: "queued", note: "tulaj jóváhagyta", email: "kovacsne1960@gmail.com", evidence: null, triedEmail: "kovacsne1960@gmail.com" });
   if (unproven?.to !== "held") fails.push("a sorban álló, nem igazolt kontaktú sor nincs tartva");
   if (contactHoldDecision({ ...base, status: "queued", note: "tulaj jóváhagyta", email: "kovacsne1960@gmail.com", evidence: null, triedEmail: null })) fails.push("a még meg nem nézett sorban álló sort is tartja (előbb a futtató nézze meg)");
-  const back = contactHoldDecision({ ...base, status: "held", note: contra?.note ?? "", email: "margitkafahaz@gmail.com", evidence: { email: "margitkafahaz@gmail.com", kind: "named_mailbox", rule: NAMED_MAILBOX_RULE }, triedEmail: null });
+  const back = contactHoldDecision({ ...base, status: "held", note: contra?.note ?? "", email: "margitkafahaz@gmail.com", evidence: { email: "margitkafahaz@gmail.com", kind: "named_mailbox", rule: NAMED_MAILBOX_RULE, crossRule: 1 }, triedEmail: null });
   if (back?.to !== "queued" || back.note !== resend) fails.push("az igazolt új címmel a tartott sor nem áll vissza a régi megjegyzésével");
   if (contactHoldDecision({ ...base, status: "held", note: contra?.note ?? "", email: "margitkafahaz@gmail.com", evidence: null, triedEmail: null })) fails.push("a még meg nem nézett új címmel a tartott sor visszaáll");
   if (contactHoldDecision({ ...base, status: "held", note: "JÓVÁHAGYÁSRA VÁR (egylépéses átnéző: MEHET)", email: "margitkafahaz@gmail.com", evidence: { email: "margitkafahaz@gmail.com", kind: "named_mailbox" }, triedEmail: null })) fails.push("nem kontakt-tartott sort is a sorba enged");

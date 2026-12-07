@@ -55,6 +55,11 @@ import {
   TRADE_RULE,
   tradeSectionPage,
   type MapsPoint,
+  CROSS_TOWN_RULE,
+  crossTownWhy,
+  crossTownNameWords,
+  mailboxHouseNumber,
+  type CrossTown,
   cleanEmailAddress,
   validEmailSyntax,
   mailboxDefect,
@@ -225,6 +230,39 @@ async function mapsPointOf(leadId: string): Promise<MapsPoint | null> {
   ).rows[0];
   return r ? { category: r.category, rating: r.rating, ratingCount: r.rating_count, website: r.website } : null;
 }
+/**
+ * The other leads the address may belong to (CROSS_TOWN_RULE): those whose raw.email or evidence is this address, and —
+ * for a house-numbered address (leanderhaz21@) — the leads whose name carries every name word the address does. The
+ * settlement comparison is crossTownWhy's.
+ */
+let byEmail: Promise<Map<string, { id: string; name: string; city: string | null; address: string | null; lat: number | null; lng: number | null }[]>> | null = null;
+/** Every lead by its address and its evidence's address — read once per run (a per-lead scan of the table is slow). */
+function leadsByEmail(): Promise<Map<string, { id: string; name: string; city: string | null; address: string | null; lat: number | null; lng: number | null }[]>> {
+  byEmail ??= (async () => {
+    const m = new Map<string, { id: string; name: string; city: string | null; address: string | null; lat: number | null; lng: number | null }[]>();
+    const rows = (
+      await sql<{ id: string; name: string; city: string | null; address: string | null; lat: number | null; lng: number | null; email: string | null; ev: string | null }>`select id, name, lat, lng,
+          raw->>'city' as city, raw->>'address' as address, lower(btrim(raw->>'email')) as email, raw->'contactEvidence'->>'email' as ev
+        from lead where coalesce(raw->>'email', '') <> '' or coalesce(raw->'contactEvidence'->>'email', '') <> ''`.execute(db)
+    ).rows;
+    for (const r of rows) for (const k of new Set([r.email, normEmail(r.ev)].filter(Boolean) as string[])) m.set(k, [...(m.get(k) ?? []), r]);
+    return m;
+  })();
+  return byEmail;
+}
+async function crossTownOf(leadId: string, lead: { readonly name: string; readonly city?: string | null; readonly email?: string | null }): Promise<CrossTown> {
+  const e = normEmail(lead.email);
+  if (!e) return { sameEmail: [], namesakes: [] };
+  const sameEmail = ((await leadsByEmail()).get(e) ?? []).filter((x) => x.id !== leadId);
+  const words = mailboxHouseNumber(e) ? crossTownNameWords(e, { name: lead.name, city: lead.city ?? null }) : [];
+  const namesakes = words.length
+    ? (
+        await sql<{ name: string; city: string | null; address: string | null; lat: number | null; lng: number | null }>`select name, raw->>'city' as city, raw->>'address' as address, lat, lng from lead
+          where id <> ${leadId} and ${sql.join(words.map((w) => sql`translate(lower(name), 'áàâäãéèêëíìîïóòôöõőúùûüűýčćšžđ', 'aaaaaeeeeiiiiooooooouuuuuyccszd') like ${`%${w}%`}`), sql` and `)}`.execute(db)
+      ).rows
+    : [];
+  return { sameEmail, namesakes };
+}
 /** The row waits only for its contact on the way to the owner's page (the reviewer said MEHET): judged first. */
 const ownerReady = (a: string) =>
   sql`exists (select 1 from outreach_dispatch d2 where d2.lead_id = ${sql.ref(`${a}.id`)} and d2.status = 'held' and d2.note = ${APPROVAL_PENDING_NOTE})`;
@@ -388,6 +426,29 @@ async function main(): Promise<void> {
     if (stampOnly.length && !dry)
       await sql`update lead set raw = jsonb_set(jsonb_set(raw, '{contactEvidence,personRule}', ${String(PERSON_RULE)}::jsonb), '{contactEvidence,tradeRule}', ${String(TRADE_RULE)}::jsonb) where id in (${sql.join(stampOnly)})`.execute(db);
   }
+  // CROSS_TOWN_RULE pre-pass: a name evidence not yet set against the other settlements' leads is judged from the DB
+  // alone — no page read; only a hit is judged again in full (and handed back), the rest is stamped (coordinator 12-07).
+  const crossRejudge = new Set<string>();
+  {
+    const staleCross = (
+      await sql<Row>`select * from (${waiting}) w
+        where w.raw->'contactEvidence'->>'kind' = 'named_mailbox'
+          and coalesce(w.raw->'contactEvidence'->>'email', '') = lower(btrim(w.raw->>'email'))
+          and coalesce((w.raw->'contactEvidence'->>'crossRule')::int, 0) < ${CROSS_TOWN_RULE}`.execute(db)
+    ).rows;
+    const stampOnly: string[] = [];
+    for (const r of staleCross) {
+      const lead = evidenceLeadFromRaw(r.name, r.lat, r.lng, r.raw);
+      const why = crossTownWhy({ ...lead, crossTown: await crossTownOf(r.id, lead) });
+      if (why) {
+        crossRejudge.add(r.id);
+        console.log(`[contact-evidence] más településű ütközés ${r.id.slice(0, 8)} ${lead.name} (${lead.city ?? "-"}): ${why}`);
+      } else stampOnly.push(r.id);
+    }
+    if (staleCross.length) console.log(`[contact-evidence] más-település szabály ${CROSS_TOWN_RULE}: ${crossRejudge.size} név-alapú bizonyíték újranézve, ${stampOnly.length} olvasás nélkül átbélyegezve`);
+    if (stampOnly.length && !dry)
+      await sql`update lead set raw = jsonb_set(raw, '{contactEvidence,crossRule}', ${String(CROSS_TOWN_RULE)}::jsonb) where id in (${sql.join(stampOnly)})`.execute(db);
+  }
   // the waiting rows whose portal evidence was taken back and are not yet judged by the hidden-contact rule
   const hiddenCandidates = new Set((await sql<{ id: string }>`select w.id from (${waiting}) w where ${staleHidden('w')}`.execute(db)).rows.map((x) => x.id));
   if (hiddenCandidates.size) console.log(`[contact-evidence] elrejtett portál-kontakt szabály: ${hiddenCandidates.size} visszavont portál-bizonyíték újranézve`);
@@ -401,6 +462,7 @@ async function main(): Promise<void> {
          or ${staleTie('w')}
          or ${staleHidden('w')}
          or ${personRejudge.size ? sql`w.id in (${sql.join([...personRejudge])})` : sql`false`}
+         or ${crossRejudge.size ? sql`w.id in (${sql.join([...crossRejudge])})` : sql`false`}
          or (coalesce(w.raw->'contactEvidence'->>'kind', 'maps') <> 'maps' and w.raw->>'website' ~* ${AGENCY_SQL_RE})
          or ${staleNamed('w')}
          or ${staleContra('w')}
@@ -415,6 +477,8 @@ async function main(): Promise<void> {
   ).rows.filter((r) => !isTestLeadName(r.name)).filter((r) => {
     // A person-named point's evidence judged before PERSON_RULE comes back.
     if (personRejudge.has(r.id)) return true;
+    // …and a name evidence another settlement's lead claims (CROSS_TOWN_RULE).
+    if (crossRejudge.has(r.id)) return true;
     // Only the contradicting addresses' stale portal evidence comes back (staleContra); any other stays.
     const ev = r.raw.contactEvidence as { email?: string; kind?: string; contraRule?: number } | undefined;
     const onlyContra =
@@ -514,7 +578,8 @@ async function main(): Promise<void> {
     // A portal evidence taken back before contactEvidenceRevoked was kept: its page and read date from the ledger.
     const withPortal = base.revokedPortal ? base : { ...base, revokedPortal: await revokedPortalFromLedger(r.id, normEmail(base.email)) };
     // …and the Maps point it was found as, for the person-named rule (personNamedPoint).
-    const lead = { ...withPortal, mapsPoint: await mapsPointOf(r.id) };
+    // …and the other settlements' leads the address may belong to (CROSS_TOWN_RULE).
+    const lead = { ...withPortal, mapsPoint: await mapsPointOf(r.id), crossTown: await crossTownOf(r.id, withPortal) };
     const email = normEmail(lead.email);
     const tried = r.raw.contactEvidenceTried as
       | { email?: string; searched?: boolean; looks?: number; handback?: { at: string; reason: string; email: string } }
@@ -595,6 +660,8 @@ async function main(): Promise<void> {
       // The address itself is defective (mailboxDefect) — not well-formed, a misspelt provider, a collective domain.
       const defect = mailboxDefect(lead.email);
       const away = elsewhere as { url: string; town: string } | null;
+      // An address another settlement's lead claims goes back at once too (CROSS_TOWN_RULE).
+      const crossTown = crossTownWhy(lead);
       const ownAddr = ownOther as { url: string; email: string } | null;
       const handback =
         keptHandback ??
@@ -604,6 +671,8 @@ async function main(): Promise<void> {
             ? { at: nowIso, email, reason: `a szállás saját honlapja (${ownAddr.url}) más címet ad: ${ownAddr.email}` }
           : away
             ? { at: nowIso, email, reason: `a cím domainjének saját oldala (${away.url}) ma egy másik helyé (${away.town}), nem ${lead.city ?? "a lead"} településé` }
+          : crossTown
+            ? { at: nowIso, email, reason: crossTown }
           : foreignName
           ? { at: nowIso, email, reason: `a cím egy másik szállás nevét viseli („${foreignName}”), és semmilyen forrás nem köti ehhez a leadhez` }
           : placeholder
