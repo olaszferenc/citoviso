@@ -70,6 +70,12 @@ if (sample) {
 
 // ⑤
 say(/handOverPendingRequests/.test(src("scripts/chain-supply.mts")), "⑤ a lánc-utánpótlás átadja a régi ágon várakozó kéréseket");
+const hand = intake.slice(intake.indexOf("export async function handOverPendingRequests"));
+say(/flags \? \$\{CURATOR_QUEUE_FLAG\} and not flags \? \$\{LEAD_CHAIN_FLAG\}/.test(hand) && !/sent_at/.test(hand.slice(0, hand.indexOf("for (const r"))),
+  "⑤ a régi ág MÁR KIKÜLDÖTT kérése is átkerül (egyszer: a lead_chain jel után nem)");
+const proc = intake.slice(intake.indexOf("export async function processMockRequest"));
+say(proc.indexOf("matchExistingLead(") > 0 && proc.indexOf("matchExistingLead(") < proc.indexOf("req.lead_id"),
+  "⑤ a meglévő lead elsőbb a régi ág által gyártott új leadnél (tárolt lead_id)");
 
 await db.destroy();
 if (failed) {

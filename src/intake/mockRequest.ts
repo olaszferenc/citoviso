@@ -212,7 +212,10 @@ export async function processMockRequest(id: string): Promise<void> {
 
   try {
     await setStatus(id, "resolving");
-    let leadId = req.lead_id ?? (await matchExistingLead({ name: req.business_name, town: req.town, lat: req.lat, lon: req.lon }));
+    // The lead we already hold wins over a stored lead_id: the retired branch made a NEW lead for a request whose
+    // place we held (12-07: Leander Vendégház → a second Keszthely lead), and its hand-over must reach the old one.
+    let leadId =
+      (await matchExistingLead({ name: req.business_name, town: req.town, lat: req.lat, lon: req.lon })) ?? req.lead_id ?? null;
     const flags: string[] = [LEAD_CHAIN_FLAG];
     let confidence: number | null = req.match_confidence ?? null;
     if (!leadId) {
@@ -270,18 +273,18 @@ export async function processMockRequest(id: string): Promise<void> {
 }
 
 /**
- * The requests still waiting on the retired curated branch (status needs_review + curator_queue, nothing sent) and
- * the ones an intake error left at 'received' — handed to the ordinary chain like a new request. Run by the
- * chain-supply tick (idempotent; at most `limit` a run).
+ * Every request of the retired curated branch (curator_queue, not yet lead_chain — waiting OR already sent its
+ * „ready” mail: its lead still gets the ordinary chain and the ordinary letter) and the ones an intake error left
+ * at 'received' — handed to the ordinary chain like a new request. Run by the chain-supply tick (idempotent: the
+ * hand-over replaces the flags with lead_chain; at most `limit` a run).
  */
 export async function handOverPendingRequests(limit = 20): Promise<number> {
   const rows = await db
     .selectFrom("mock_request")
     .select("id")
-    .where("sent_at", "is", null)
     .where((eb) =>
       eb.or([
-        eb.and([eb("status", "=", "needs_review"), sql<boolean>`flags ? ${CURATOR_QUEUE_FLAG}`]),
+        sql<boolean>`flags ? ${CURATOR_QUEUE_FLAG} and not flags ? ${LEAD_CHAIN_FLAG}`,
         eb.and([eb("status", "=", "received"), sql<boolean>`created_at < now() - interval '10 minutes'`]),
       ]),
     )
