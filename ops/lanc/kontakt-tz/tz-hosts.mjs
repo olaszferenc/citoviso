@@ -10,7 +10,8 @@
 //
 // Two more host sources (HR-A 12-07, counties 13/15: every uncovered town with leads was "probed, no host"):
 //  - OpenStreetMap (tz-osm.mjs → out/osm-tz.json): the websites OSM tags on the town's tourist board / municipality.
-//    They are attested hosts, so they count like a pattern host (kept with a board mark or with lodging words).
+//    They are attested hosts, so they count like a pattern host (kept with a board mark or with lodging words), but
+//    only when the page names the town (a board tags its signposts in the surrounding villages with its own site).
 //  - Slug variants of a multi-word town (connectives and "na moru" dropped, Sveti → sv, first word alone): Sveti
 //    Filip i Jakov → filipjakov, Biograd na Moru → biograd. Such a host is the town's only when its home names a
 //    tourist board AND the town itself (a first word alone is often another place's name).
@@ -132,7 +133,11 @@ export async function probeTown(town) {
   const own = [...new Set([...candidates(town), ...osmHosts(town)])];
   await Promise.all(own.map(async (h) => {
     const r = await look(h);
-    if (r && (r.tb || (own.includes(r.fin) && SM_RE.test(r.t)))) found.set(r.fin, { host: r.fin, tb: r.tb, start: r.start });
+    if (!r) return;
+    // An OSM-only host must name this town on its page: OSM boards tag their signposts in the surrounding villages
+    // with the board's site, so a namesake village elsewhere would inherit it (12-07: coastal Soline → visitogulin.hr).
+    if (!candidates(town).includes(h) && !namedOn(r.t, town)) return;
+    if (r.tb || (own.includes(r.fin) && SM_RE.test(r.t))) found.set(r.fin, { host: r.fin, tb: r.tb, start: r.start });
   }));
   // Variant hosts: a tourist board that names this very town.
   for (const v of variants(town)) {
