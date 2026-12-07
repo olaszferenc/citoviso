@@ -1,4 +1,4 @@
-## ADR-XXXX — A hős-cím minden sora a mögötte álló képrészhez mérve, mobilon és asztalin, görgetve is; bukáskor a gép lép
+## ADR-0587 — A hős-cím minden sora a mögötte álló képrészhez mérve, mobilon és asztalin, görgetve is; bukáskor a gép lép
 
 **Dátum:** 2026-12-06 · **Döntő:** koordinátor (QA-3, ismétlődő hiba: Réti Panzió, Békéscsaba dc0453d1 „KISÁLLATTAL IS” barnás-bézs a világos égen; Orgona Vendégház, Golop d8bc3e8d „SZAUNÁS PIHENÉS” halvány kékesszürke)
 
