@@ -315,7 +315,7 @@ export const RUNS: readonly RunDef[] = [
   },
   {
     id: "kontakt-tz", station: "2", where: "dev-cron", schedule: "*/30 * * * *", entry: "ops/lanc/kontakt-tz/tz-run.sh",
-    chain: "tz-run.sh → tz-prio.py → tz-crawl.mjs (háttér, nice 10; hostok: tz-hosts.mjs) → tz-match.mts (a landolt kapu ítél; PROOF: op source, SUPPLY: op data tz:<url>) → kontakt/apply.mjs (adat: kontakt-tz/out, a repón kívül)", inRepo: true,
+    chain: "tz-run.sh → tz-prio.py → tz-crawl.mjs (háttér, nice 10; hostok: tz-hosts.mjs — minták, a többszavas név változatai, és a tz-osm.mjs OSM-ből vett TZ/önkormányzati webcímei) → tz-match.mts (a landolt kapu ítél; PROOF: op source, SUPPLY: op data tz:<url>) → kontakt/apply.mjs (adat: kontakt-tz/out, a repón kívül)", inRepo: true,
     writes: "éles lead kontakt-mezők", guards: "flock (szeletenként); LOADMAX 48, MEMMIN 3072 MB; crawl --par 8 --pages 1500",
     stop: `${UJ}/kontakt-tz/out/STOP`, threads: "1 (+ crawl 8 kérés)", owner: "cita974f8ee", log: `${UJ}/kontakt-tz/out/run.log`, maxSilentH: 2, status: "fut",
     note: "SLICE=B (md5-partíció); SUPPLY 12-06 17:15 óta újra BE (vak 35/0/0); 12-07 óta új cím élesen csak a SUPPLY_AREAS területein, a többi minta",
