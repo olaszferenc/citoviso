@@ -1,4 +1,4 @@
-# 2026-12-07 — Kiadó egység: a saját honlap szövege is dönt (ADR-XXXX)
+# 2026-12-07 — Kiadó egység: a saját honlap szövege is dönt (ADR-0592)
 
 - **Feladat:** a Terv-és-kép koordinátor (cite6addd91-17) kérése: Bakarić / Hajós Ház „csak egyben” sávja, pedig a saját
   oldaluk több lakást ír. Előtte: render-kapu kalibráció (thin) — a thin-javítást a cita715e15a-73 landolja.

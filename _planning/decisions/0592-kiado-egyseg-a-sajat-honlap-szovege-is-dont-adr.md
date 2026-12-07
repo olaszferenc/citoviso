@@ -1,4 +1,4 @@
-## ADR-XXXX — Kiadó egység: a saját honlap szövege is dönt (ADR-0584 kiegészítése) (2026-12-07)
+## ADR-0592 — Kiadó egység: a saját honlap szövege is dönt (ADR-0584 kiegészítése) (2026-12-07)
 
 **Dátum:** 2026-12-07 · **Státusz:** elfogadva (megvalósítva; élesítés a Terv-és-kép koordinátoré, tulaj-engedéllyel) ·
 **Döntött:** a Terv-és-kép koordinátor (cite6addd91-17), a minőség-koordinátor (citbc687ce9) tudtával · **Kiegészíti:**
