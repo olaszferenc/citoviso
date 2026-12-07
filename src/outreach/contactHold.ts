@@ -47,7 +47,7 @@ export function contactHoldReason(r: Omit<ContactHoldRow, "status" | "note">): s
   // An evidence of an older rule set (staleEvidenceWhy: name, address, own-site tie): not mailed until the runner judged
   // it by today's (coordinator 2026-12-05/06: the send judges by the rules of the moment — the Borostyán's portal page
   // was rule 1's, the Frank's name evidence rule 4's).
-  return staleEvidenceWhy(email, r.evidence);
+  return staleEvidenceWhy(email, r.evidence, "send");
 }
 
 /**

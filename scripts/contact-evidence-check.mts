@@ -277,7 +277,9 @@ const fails: string[] = [];
   if (!m.staleEvidenceWhy("f@gmail.com", { email: "f@gmail.com", kind: "named_mailbox", rule: 4 })) fails.push("a régi névszabályú bizonyíték aktuálisnak számít");
   if (m.staleEvidenceWhy("f@gmail.com", { email: "f@gmail.com", kind: "named_mailbox", rule: m.NAMED_MAILBOX_RULE, crossRule: m.CROSS_TOWN_RULE })) fails.push("a mai névszabályú bizonyíték réginek számít");
   // CROSS_TOWN_RULE (coordinator 12-07, Leander): a name evidence not set against the other settlements is held.
-  if (!m.staleEvidenceWhy("f@gmail.com", { email: "f@gmail.com", kind: "named_mailbox", rule: m.NAMED_MAILBOX_RULE })) fails.push("a más településű leadekkel össze nem vetett név-alapú bizonyíték kimehet");
+  if (!m.staleEvidenceWhy("f@gmail.com", { email: "f@gmail.com", kind: "named_mailbox", rule: m.NAMED_MAILBOX_RULE }, "send")) fails.push("a más településű leadekkel össze nem vetett név-alapú bizonyíték kimehet");
+  // …held at the send only: the owner's page keeps it (12-07: every unstamped row would have left the page at once).
+  if (m.staleEvidenceWhy("f@gmail.com", { email: "f@gmail.com", kind: "named_mailbox", rule: m.NAMED_MAILBOX_RULE })) fails.push("a más-település bélyeg hiánya a tulaj lapjáról is leveszi a sort");
   {
     const sarvar = { name: "Leander Apartman", city: "Sárvár", address: "Markusovszky u. 15", email: "leanderhaz21@gmail.com", country: "HU" };
     const keszthely = { name: "Leander Vendégház", city: "Keszthely", address: "Nyárfa u. 21" };
@@ -302,7 +304,7 @@ const fails: string[] = [];
   const aq = readFileSync(new URL("../src/console/approvalQueue.ts", import.meta.url), "utf8");
   if (!/hasContactEvidence\(\{ email: r\.email, evidenceEmail: r\.evidence_email \}\) &&\s+!staleEvidenceWhy\(/.test(aq)) fails.push("a tulaj lapja bizonyíték nélküli vagy régi szabályú címet is felkínál");
   const ch = readFileSync(new URL("../src/outreach/contactHold.ts", import.meta.url), "utf8");
-  if (!/return staleEvidenceWhy\(email, r\.evidence\);/.test(ch)) fails.push("a kiküldés régi szabályú bizonyítékkal is küld");
+  if (!/return staleEvidenceWhy\(email, r\.evidence, "send"\);/.test(ch)) fails.push("a kiküldés régi szabályú bizonyítékkal is küld");
   const rs = readFileSync(new URL("./contact-evidence-run.mts", import.meta.url), "utf8");
   if (!/n\?\.kind === "named_mailbox" && normEmail\(n\.email\) === normEmail\(r\.raw\.email as string\) && Number\(n\.rule \?\? 1\) < NAMED_MAILBOX_RULE\) return true;/.test(rs)) fails.push("a futtató a régi név-bizonyítékot nem ítéli újra minden esetben");
   // CROSS_TOWN_RULE wiring: the page and the send read crossRule; the runner's pre-pass and every judgement look the other leads up.
@@ -313,7 +315,10 @@ const fails: string[] = [];
   // …and the rows the gates hold for it REACH the runner (12-07: held, never selected — they would stick for good).
   if (!/or \$\{staleCross\('l'\)\} or \$\{staleSite\('l'\)\} or \$\{onCatalogue\('l'\)\}/.test(rs)) fails.push("a kapu által tartott (más-település / saját-oldal / katalógus) sor nem jut el a futtatóig");
   // NAMED_SITE_RULE: held until judged, judged again by the runner; the page and the send read siteRule.
-  if (!m.staleEvidenceWhy("h@t-online.hu", { email: "h@t-online.hu", kind: "named_site" })) fails.push("a saját-oldal-más-cím szabály előtti named_site bizonyíték aktuálisnak számít");
+  if (m.staleEvidenceWhy("h@t-online.hu", { email: "h@t-online.hu", kind: "named_site" })) fails.push("a named_site bélyeg hiánya a tulaj lapjáról is leveszi a sort");
+  if (m.staleEvidenceWhy("p@gmail.com", { email: "p@gmail.com", kind: "portal", addrRule: 6 })) fails.push("a 7. címszabály bélyegének hiánya tartja a sort");
+  if (!/return staleEvidenceWhy\(email, r\.evidence, "send"\);/.test(ch) || !/siteRule: l\.ev_site \}, "send"\)/.test(ad)) fails.push("a küldés nem a küldési szigorral nézi a bélyeget");
+  if (!m.staleEvidenceWhy("h@t-online.hu", { email: "h@t-online.hu", kind: "named_site" }, "send")) fails.push("a saját-oldal-más-cím szabály előtti named_site bizonyíték aktuálisnak számít");
   if (m.staleEvidenceWhy("h@t-online.hu", { email: "h@t-online.hu", kind: "named_site", siteRule: m.NAMED_SITE_RULE })) fails.push("a mai named_site bizonyíték réginek számít");
   if (!/siteRule: r\.evidence_site/.test(aq) || !/siteRule: l\.ev_site/.test(ad) || !/or \$\{staleSite\('w'\)\}/.test(rs)) fails.push("a named_site bélyeget a lap / a kiküldés / a futtató nem nézi");
   // catalogue sites: the runner builds them from the whole table and passes them into every judgement.

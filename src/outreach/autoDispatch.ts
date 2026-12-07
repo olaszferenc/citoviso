@@ -1088,7 +1088,7 @@ export async function releaseAttachHolds(): Promise<{ released: number; kept: nu
     if (!l || l.blocked || !l.email || mailHolds.has(leadId)) return false;
     if (await isEmailSuppressed(l.email)) return false;
     // proven by today's rules (staleEvidenceWhy), never-looked-at included (coordinator 2026-12-06)
-    if ((!hasContactEvidence({ email: l.email, evidenceEmail: l.ev }) || staleEvidenceWhy(l.email, { email: l.ev, kind: l.ev_kind, rule: l.ev_rule, addrRule: l.ev_addr, tieRule: l.ev_tie, crossRule: l.ev_cross, siteRule: l.ev_site })) && !isReservedTestMailbox(l.email)) return false;
+    if ((!hasContactEvidence({ email: l.email, evidenceEmail: l.ev }) || staleEvidenceWhy(l.email, { email: l.ev, kind: l.ev_kind, rule: l.ev_rule, addrRule: l.ev_addr, tieRule: l.ev_tie, crossRule: l.ev_cross, siteRule: l.ev_site }, "send")) && !isReservedTestMailbox(l.email)) return false;
     if (contradictionHold(l.email, { name: l.name, city: l.city, country: ccOf(l) }, { email: l.ev, kind: l.ev_kind, contraRule: l.ev_contra, addrRule: l.ev_addr })) return false;
     return !lodgingMatchHold({ name: l.name, city: l.city, country: ccOf(l), lat: l.lat, lng: l.lng });
   };

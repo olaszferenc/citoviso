@@ -486,6 +486,9 @@ export function portalMailbox(email: string | null | undefined): boolean {
 export function staleEvidenceWhy(
   email: string | null | undefined,
   ev: { readonly email?: string | null; readonly kind?: string | null; readonly rule?: number | string | null; readonly addrRule?: number | string | null; readonly tieRule?: number | string | null; readonly crossRule?: number | string | null; readonly siteRule?: number | string | null } | null | undefined,
+  /** The send's look (contactHold / autoDispatch): a NEW rule's missing stamp holds here only, never on the owner's page
+   *  (coordinator 12-07: holding every unstamped row on the page emptied it until the runner got there). */
+  at: "page" | "send" = "page",
 ): string | null {
   const e = normEmail(email);
   if (!e || !ev || normEmail(ev.email) !== e) return null;
@@ -493,9 +496,9 @@ export function staleEvidenceWhy(
   if (portalMailbox(e)) return `a(z) ${e} egy foglalóportál / listing-szolgáltató saját címe, nem a szállásé — másik címet keresünk`;
   const k = ev.kind ?? "";
   if (k === "named_mailbox" && Number(ev.rule ?? 1) < NAMED_MAILBOX_RULE) return `a(z) ${e} név-alapú bizonyítéka régebbi névszabállyal készült — a futtató a mai szabállyal újraítéli`;
-  if (k === "named_site" && Number(ev.siteRule ?? 0) < NAMED_SITE_RULE) return `a(z) ${e} saját oldali név-bizonyítéka még nem nézte, mutat-e a szállás oldala más címet — a futtató a mai szabállyal újraítéli`;
-  if (k === "named_mailbox" && Number(ev.crossRule ?? 0) < CROSS_TOWN_RULE) return `a(z) ${e} név-alapú bizonyítékát a futtató még nem vetette össze a más településű leadekkel — addig nem megy ki`;
-  if (["portal", "named_web", "own_domain"].includes(k) && Number(ev.addrRule ?? 0) < ADDRESS_RULE) return `a(z) ${e} bizonyítéka régebbi címszabállyal készült — a futtató a mai szabállyal újraítéli`;
+  if (at === "send" && k === "named_site" && Number(ev.siteRule ?? 0) < NAMED_SITE_RULE) return `a(z) ${e} saját oldali név-bizonyítéka még nem nézte, mutat-e a szállás oldala más címet — a futtató a mai szabállyal újraítéli`;
+  if (at === "send" && k === "named_mailbox" && Number(ev.crossRule ?? 0) < CROSS_TOWN_RULE) return `a(z) ${e} név-alapú bizonyítékát a futtató még nem vetette össze a más településű leadekkel — addig nem megy ki`;
+  if (["portal", "named_web", "own_domain"].includes(k) && Number(ev.addrRule ?? 0) < ADDRESS_HOLD_RULE) return `a(z) ${e} bizonyítéka régebbi címszabállyal készült — a futtató a mai szabállyal újraítéli`;
   if (["own_site", "own_domain"].includes(k) && Number(ev.tieRule ?? 0) < OWN_SITE_TIE_RULE) return `a(z) ${e} saját oldali bizonyítéka a saját-oldal kötés előtt készült — a futtató a mai szabállyal újraítéli`;
   return null;
 }
@@ -773,6 +776,12 @@ export interface PostalAddress {
  * other is stamped unread.
  */
 export const ADDRESS_RULE = 7;
+/**
+ * The address rule the gates hold below (staleEvidenceWhy, contradictionHold): rule 7 touches only a bare-form address's
+ * lead, whose evidence the runner reads again (2 of 271 fell on prod 12-07, none queued) — every other row is stamped,
+ * so the gates do not hold ~1800 rows until then.
+ */
+export const ADDRESS_HOLD_RULE = 6;
 /**
  * NAMED_SITE_RULE (QA-3 2026-12-07, Hajós Ház): a named_site evidence stamped below it is judged again — the own site
  * showing ANOTHER address is the lodging's word against a name match.
@@ -1683,7 +1692,7 @@ export function contradictionHold(
   // (d) a domain evidence for a name whose only mark is one everyday word, judged before ADDRESS_RULE 2: the domain may be
   // a namesake's („Central”: recepcio@centralvendeghaz.hu is the Central Lodge's, not the Central Studio Apartment's —
   // coordinator 2026-12-05); held until the runner reads the page again (the lead's own street, no other in the town).
-  if (evidence && normEmail(evidence.email) === normEmail(email) && evidence.kind === "own_domain" && Number(evidence.addrRule ?? 0) < ADDRESS_RULE && singleEverydayName(lead.name, lead.city)) {
+  if (evidence && normEmail(evidence.email) === normEmail(email) && evidence.kind === "own_domain" && Number(evidence.addrRule ?? 0) < ADDRESS_HOLD_RULE && singleEverydayName(lead.name, lead.city)) {
     return `a(z) ${normEmail(email)} domainje csak egy hétköznapi szóval egyezik („${lead.name}”), az oldalt a szállás címével újra kell olvasni — addig nem megy ki`;
   }
   const foreign = contradictingMailbox(email, lead);
