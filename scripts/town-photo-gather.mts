@@ -36,7 +36,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { langForCountry } from "../src/i18n/lang.js";
-import { pickTownPhotos, settlementAtPoint, settlementNamed, TOWN_PICK_RULES, TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION } from "../src/media/townPick.js";
+import { pickTownPhotos, settlementAtPoint, settlementNamed, TOWN_PICK_RULES, TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION, type TownPick } from "../src/media/townPick.js";
 import { townKey, townName, townSetUpsertSql, townSetValues } from "../src/media/townPhotoSet.js";
 import { CLOSED_NAME_SQL_PATTERN } from "../src/scraper/closedPlace.js";
 import { DEFAULT_MIN_OWN_PHOTOS } from "../src/outreach/mockPhotoGate.js";
@@ -312,7 +312,21 @@ const per = new Map<string, { good: number; none: number }>();
 let upgraded = 0;
 const upgradeOne = async (u: UpgradeRow): Promise<void> => {
   try {
-    const r = await pickTownPhotos({ city: u.city, country: u.country, lat: u.lat, lon: u.lon, lang: langForCountry(u.country) ?? "en", heroesWant: Math.ceil(Number(u.leads ?? u.plans) / 3) });
+    let r = await pickTownPhotos({ city: u.city, country: u.country, lat: u.lat, lon: u.lon, lang: langForCountry(u.country) ?? "en", heroesWant: Math.ceil(Number(u.leads ?? u.plans) / 3) });
+    // rules 10 (12-07, blind run: Eger, Kecskemét, Mezőkövesd, Brela, Makarska held 1 hero each and came out EMPTY on the
+    // re-pick — the judge's verdict on the same pictures is not stable): a set already judged under the crop rules (rules ≥ 7)
+    // keeps its heroes the new pick does not repeat — they passed the same bar — unless the island rule now refuses them; the
+    // re-pick only ADDS heroes for the ceiling (⌈leads / 3⌉), it never empties a town
+    if (Number(u.rules ?? 0) >= 7 && !r.stats.judgeError) {
+      const oldHeroes = JSON.parse(psql(`select coalesce(heroes, '[]'::jsonb) from town_photo_set where country = ${dq(u.country)} and city_key = ${dq(u.k)};`).trim() || "[]") as TownPick[];
+      const island = shoreMapLoaded() ? islandAt(Number(u.lat), Number(u.lon)) : null;
+      const have = new Set(r.heroes.map((h) => h.pageUrl));
+      const keep = oldHeroes.filter((h) => !have.has(h.pageUrl) && !(shoreMapLoaded() && typeof h.lat === "number" && typeof h.lon === "number" && islandAt(h.lat, h.lon) !== island));
+      if (keep.length) {
+        r = { ...r, heroes: [...r.heroes, ...keep], ...(r.heroes.length ? {} : { tier: keep[0]!.tier }) };
+        console.log(`  ↳ ${u.city}: ${keep.length} korábbi (vágat-szabállyal már elfogadott) hős megmarad`); // i18n-exempt: operator log
+      }
+    }
     if (r.stats.judgeError || (!r.heroes.length && r.stats.sourceError)) {
       // no verdict (the subscription's limit, a broken answer): the old set stays — a later run tries again
       console.log(`✗ ↻ ${u.city} (${u.country}): ${r.stats.judgeError ?? r.stats.sourceError} — a régi készlet marad`); // i18n-exempt: operator log
