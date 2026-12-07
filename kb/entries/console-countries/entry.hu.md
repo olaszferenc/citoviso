@@ -225,7 +225,7 @@ Az ország **„Ország”** fülén az **„Adatok szerkesztése”** link nyit
   külföldi számra csak helyi mobil-szolgáltatóval menne: amíg nincs, a csak mobilszámos lead
   TARTVA — a lap ezt sárgán jelzi, nem kérdez rá. Ha az ország saját postafiókja még nincs meg, az ország
   nem küld; a gép az első levélnél létrehozza a postafiókot. Közös postafiókról levél nem megy. A **„Feladó neve”** mező ennek az országnak a helyi
-  személyneve: ez áll a levél feladójában, aláírásában és szövegében. Minden országnál kötelező, Magyarországnál is; a gép az
+  személyneve: ez áll a levél feladójában, aláírásában és szövegében. Külföldi országnál kötelező, a lap enélkül nem ment. Magyarországnál üresen is menthető, hogy a hazai rendelés ne álljon le, de név nélkül Magyarországról sem megy ki levél (a sor sárga). A gép az
   ország nyelvén javasol egyet, amit átírhatsz. Mentéskor a gép erről a névről saját postafiókot nyit az
   országnak; ha átírod a nevet, új postafiók készül, a régire érkező válaszokat a gép továbbra is olvassa. Név nélkül az ország nem küld.
 

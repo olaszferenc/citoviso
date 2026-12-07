@@ -1631,7 +1631,7 @@
 "a számlázási adatoknál":"konzol",
 "A számoló a te számaiddal dolgozik, nem ígéret: hogy hány vendég foglal közvetlenül, az nem rajtunk múlik.":"admin",
 "A személyes levél feladója, aláírása és a szövegben szereplő név. Az ország adatainál írod át (Megkeresés › Feladó neve).":"konzol",
-"A személyes levél feladója, aláírása és a szövegben szereplő név. Üresen a beállított alapnév írja alá.":"konzol",
+"A személyes levél feladója, aláírása és a szövegben szereplő név. Üresen is menthető, de név nélkül hideg levél nem megy ki.":"konzol",
 "A szereplő neve a gyűjtésből; a névre koppintva nyílik a lead-lap.":"konzol",
 "a szerkesztő felülete — most is ebben van":"admin",
 "A szerkesztő felülete és minden feltöltött adata {purge}-ig megmarad. Ha addig megrendeli, a honlap a fizetés után azonnal visszakapcsol.":"level",
