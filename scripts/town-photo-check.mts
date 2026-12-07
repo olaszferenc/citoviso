@@ -208,8 +208,12 @@ check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/me
   // passes when the judge refused all, the town core of the coordinate search competes as the town, the upgrade lane re-picks
   // only an empty set with pictures left unscored
   check("8-as szabály: a bíró után újabb városkép-körök, a magban készült kép a település jelöltje, a frissítő az üres készletet választja újra",
-    /TOWN_PICK_RULES = 10;/.test(pick) && /calls < TOWN_JUDGE_CALLS_MAX \+ Math\.ceil\(want \/ 2\) && g\.length < want/.test(pick) && /if \(!unjudgedLeft\(tier\)\)/.test(pick) && /good = await exhaust\("land"\)/.test(pick) && /good = await exhaust\("region"\)/.test(pick) && /<= TOWN_CORE_KM \? \{ \.\.\.c, tier: "town" \}/.test(pick)
+    /TOWN_PICK_RULES = 11;/.test(pick) && /calls < TOWN_JUDGE_CALLS_MAX \+ Math\.ceil\(want \/ 2\) && g\.length < want/.test(pick) && /if \(!unjudgedLeft\(tier\)\)/.test(pick) && /good = await exhaust\("land"\)/.test(pick) && /good = await exhaust\("region"\)/.test(pick) && /<= TOWN_CORE_KM \? \{ \.\.\.c, tier: "town" \}/.test(pick)
       && /await ownTown\(before\)/.test(pick) && /\(rules < 9 && heroes === 0\)/.test(g));
+  // rules 11 (12-07, coordinator: more excellent town heroes for the ceiling — the searches' next pages and targeted searches)
+  check("11-es szabály: kevés kiváló városképnél a keresések további oldalai és célzott (látkép, légifotó, minősített) keresések, ugyanazzal a mércével",
+    /gsroffset: String\(offset\)/.test(pick) && /const moreTown = async/.test(pick) && /tier === "town" && \(await moreTown\(\)\)/.test(pick) && /Valued_images/.test(pick)
+      && /if \(upright && ii\.width < HERO_MIN_W\) return fail\("nem fekvő"\)/.test(pick) && /a\.c\.upright === true\) && heroView/.test(pick) && /!a\.c\.upright && a\.c\.tier !== "region"/.test(pick));
   // rules 10 (12-06, coordinator: the town picture's ceiling — ⌈live leads / 3⌉ excellent heroes; the island rule on the file's GPS)
   check("10-es szabály: a bíró a K-adik kiválóig megy (K = ⌈élő lead / 3⌉), a frissítő a kevés hősű és a szigeti készletet választja újra; szigeti szabály",
     /const want = Math\.max\(1, Math\.floor\(t\.heroesWant \?\? 1\)\)/.test(pick) && /heroes\.length >= Math\.max\(HEROES_MAX, want\)/.test(pick)

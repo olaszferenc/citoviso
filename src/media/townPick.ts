@@ -54,7 +54,7 @@ export const TOWN_PICK_VERSION = 6;
 // population is not stored yet) — a bump would re-judge every set at once.
 // 8 (12-05): a town with fewer than HEROES_WANT hero candidates after the first 60 town pictures has the rest judged too (TOWN_EXTRA_PASSES) — the upgrade
 // lane re-picks only the sets that came out empty with pictures left unscored (scripts/town-photo-gather.mts)
-export const TOWN_PICK_RULES = 10;
+export const TOWN_PICK_RULES = 11;
 /** Rules 8: more passes of 60 town pictures while the town has given no hero. */
 export const TOWN_EXTRA_PASSES = 3;
 /** Rules 9: the most judge calls one tier of one town takes before it gives up (a runaway bound — the candidates run out first). */
@@ -608,6 +608,8 @@ interface Cand {
   readonly lat?: number;
   readonly lon?: number;
   readonly quality: boolean;
+  /** rules 11: an upright file wide enough for the hero (≥ HERO_MIN_W) — a hero candidate through its crops, never a gallery picture */
+  readonly upright?: boolean;
   /** The file's (visible) category names, joined — the „does it name the town?” test. */
   readonly cats: string;
 }
@@ -636,7 +638,12 @@ function toCand(net: Net, p: any, tier: TownTier, origin: string): Cand | null {
   if (!FREE_LICENSE.test(license)) return fail("nem szabad licenc");
   if (BAD_FILE_NAME.test(p.title)) return fail("fájlnév: tiltott téma");
   if (ii.width < GALLERY_MIN_W) return fail("kicsi");
-  if (ii.width < ii.height * GALLERY_MIN_RATIO) return fail("nem fekvő");
+  // rules 11 (coordinator 12-07: 17–23 % of Eger / Kecskemét / Mezőkövesd fell here — the castle, the minaret, the main square
+  // shot upright): an upright picture whose OWN width already reaches the hero's (≥ HERO_MIN_W) is kept as a hero candidate —
+  // the page shows it cropped at its focus point, and the judge rules on exactly those crops (heroCrop.heroCrops), as for any
+  // other picture; a narrower upright one still leaves
+  const upright = ii.width < ii.height * GALLERY_MIN_RATIO;
+  if (upright && ii.width < HERO_MIN_W) return fail("nem fekvő");
   if (!ii.thumburl || !/^https:\/\/(?:upload|thumb)\.wikimedia\.org\//.test(ii.thumburl)) return fail("nincs bélyegkép");
   const co = p.coordinates?.[0];
   const lat = co ? Number(co.lat) : Number(plain(md.GPSLatitude?.value));
@@ -656,6 +663,7 @@ function toCand(net: Net, p: any, tier: TownTier, origin: string): Cand | null {
     author: author.length > 80 ? `${author.slice(0, 77)}…` : author,
     ...(Number.isFinite(lat) && Number.isFinite(lon) && (lat !== 0 || lon !== 0) ? { lat, lon } : {}),
     quality: (p.categories ?? []).some((c: { title: string }) => QUALITY_CATS.test(c.title)),
+    ...(upright ? { upright: true } : {}),
     cats: (p.categories ?? []).map((c: { title: string }) => c.title.replace(/^Category:/, "")).join(" | "),
   };
 }
@@ -686,8 +694,8 @@ async function byTitles(net: Net, titles: string[], tier: TownTier, origin: stri
   const r = await net.commons({ action: "query", titles: titles.map((x) => `File:${x}`).join("|"), ...INFO });
   return (r?.query?.pages ?? []).map((p: any) => toCand(net, p, tier, origin)).filter(Boolean);
 }
-async function bySearch(net: Net, q: string, tier: TownTier, origin: string, limit = 50): Promise<Cand[]> {
-  const r = await net.commons({ action: "query", generator: "search", gsrnamespace: "6", gsrlimit: String(limit), gsrsearch: q, ...INFO });
+async function bySearch(net: Net, q: string, tier: TownTier, origin: string, limit = 50, offset = 0): Promise<Cand[]> {
+  const r = await net.commons({ action: "query", generator: "search", gsrnamespace: "6", gsrlimit: String(limit), gsrsearch: q, ...(offset ? { gsroffset: String(offset) } : {}), ...INFO });
   return (r?.query?.pages ?? []).map((p: any) => toCand(net, p, tier, origin)).filter(Boolean);
 }
 async function byGeo(net: Net, lat: number, lon: number, tier: TownTier, origin: string): Promise<Cand[]> {
@@ -1152,7 +1160,7 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     }
   };
   rebuild();
-  const heroSized = (a: (typeof accepted)[number]): boolean => a.c.w >= HERO_MIN_W && a.c.w >= a.c.h * HERO_MIN_RATIO && heroView(a.s, a.c.tier);
+  const heroSized = (a: (typeof accepted)[number]): boolean => a.c.w >= HERO_MIN_W && (a.c.w >= a.c.h * HERO_MIN_RATIO || a.c.upright === true) && heroView(a.s, a.c.tier);
 
   // v6 THE FINAL JUDGE (media/townJudge.ts, coordinator 2026-11-25): CLIP pre-filters, a subscription `claude -p`
   // image verdict decides — tier by tier (the town, then the landscape around, then the region), the CLIP top 6 of
@@ -1170,6 +1178,15 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     // Only a picture that shows the town itself may open its page (townCurated.townHeroRefusal, coordinator 11-29).
     if (flat === undefined) flat = await townIsFlat(t.lat, t.lon);
     let pool = distinct.filter((a) => a.c.tier === tier && heroSized(a) && !townHillRefusal(a.s, flat ?? null) && !townHeroRefusal({ url: a.c.pageUrl, title: a.c.title.replace(/^File:/, ""), tier: a.c.tier, ...(a.km !== undefined ? { km: a.km } : {}) }, t.city));
+    // diagnostics only (TOWN_JUDGE_LOG): the hero funnel of the tier — how many candidates each hero bar keeps
+    if (process.env.TOWN_JUDGE_LOG) {
+      const tierAll = distinct.filter((a) => a.c.tier === tier);
+      const wide = tierAll.filter((a) => a.c.w >= HERO_MIN_W && a.c.w >= a.c.h * HERO_MIN_RATIO);
+      const aerial = wide.filter((a) => (a.s.x.aerial ?? 1) >= 0.3);
+      const quality = aerial.filter((a) => heroQuality(a.s, a.c.tier));
+      const { appendFileSync } = await import("node:fs");
+      appendFileSync(process.env.TOWN_JUDGE_LOG, `${JSON.stringify({ town: t.city, funnel: tier, all: tierAll.length, wide: wide.length, aerial: aerial.length, quality: quality.length, pool: pool.length, notWideTitles: tierAll.filter((a) => !wide.includes(a)).slice(0, 8).map((a) => `${a.c.title.slice(5, 60)} ${a.c.w}x${a.c.h}`), lowAerial: wide.filter((a) => !aerial.includes(a)).slice(0, 10).map((a) => `${a.c.title.slice(5, 60)} a=${(a.s.x.aerial ?? 0).toFixed(2)} v=${(a.s.x.view ?? 0).toFixed(2)}`) })}\n`);
+    }
     if (tier !== "town") {
       // v7: a landscape taken high above the town (hilltopRefusal) — one height call for the town and the cameras
       const cams = pool.slice(0, 12).filter((a) => a.c.lat !== undefined && a.c.lon !== undefined);
@@ -1267,11 +1284,37 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
   };
   // rules 10: the judge goes on until the town has heroesWant excellent heroes in the tier (or the candidates run out)
   const want = Math.max(1, Math.floor(t.heroesWant ?? 1));
+  // rules 11 (coordinator 12-07: the ceiling dropped owner-page plans in Budapest, Kecskemét, Eger — Budapest's whole pool was
+  // 214 pictures, every search read its first 50 hits only): when the town's candidates run out short of `want`, the NEXT
+  // pages of its searches and targeted searches (views, panoramas, aerials, the Commons' rated pictures) bring more town
+  // candidates — scored, the town rule, the judge exactly as the first ones (the bar unchanged), one search at a time.
+  const townCat = claim(wd?.it, "P373")[0] as string | undefined;
+  const viewWords = "(panorama OR panoráma OR látkép OR skyline OR aerial OR légifotó OR view OR kilátás OR pogled OR veduta OR Ansicht)";
+  const townExtras: [string, number][] = [
+    ...(townCat ? ([[`deepcat:"${townCat}" ${viewWords} filew:>1599 filetype:bitmap`, 0], [`deepcat:"${townCat}" filew:>1599 filetype:bitmap`, 50], [`deepcat:"${townCat}" filew:>1599 filetype:bitmap`, 100], [`deepcat:"${townCat}" ${viewWords} filew:>1599 filetype:bitmap`, 50]] as [string, number][]) : []),
+    [`"${t.city}" ${viewWords} filew:>1599 filetype:bitmap`, 0],
+    [`"${t.city}" (incategory:"Valued_images" OR incategory:"Featured_pictures" OR incategory:"Quality_images") filew:>1599`, 0],
+    [`intitle:"${t.city}" filew:>1599 filetype:bitmap`, 50],
+    [`intitle:"${t.city}" filew:>1599 filetype:bitmap`, 100],
+  ];
+  const moreTown = async (): Promise<boolean> => {
+    while (townExtras.length) {
+      const [q, off] = townExtras.shift()!;
+      const fresh = (await bySearch(net, q, "town", "további városkép", 50, off)).filter((c) => !seen.has(c.title));
+      if (!fresh.length) continue;
+      for (const c of fresh) seen.add(c.title);
+      net.stats.candidates += fresh.length;
+      deferred.push(...fresh);
+      return true;
+    }
+    return false;
+  };
   const exhaust = async (tier: TownTier): Promise<(typeof accepted)[number][]> => {
     let g = await goodOf(tier);
     for (let calls = 1; calls < TOWN_JUDGE_CALLS_MAX + Math.ceil(want / 2) && g.length < want; calls++) {
       if (!unjudgedLeft(tier)) {
         const from = accepted.length;
+        if (!deferred.some((c) => c.tier === tier) && !(tier === "town" && (await moreTown()))) break;
         if (!(await judgeDeferred(tier, 60))) break;
         if (tier !== "town") await ownCountryFrom(from);
         if (tier !== "region") await ownTown(from);
@@ -1364,7 +1407,7 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
   // A picture the judge called „rossz” (it would pass for the lodging, a sign, a station…) stays off the gallery too.
   // v7: the gallery obeys the town rule too (townHeroRefusal: the next village's picture is not this town's).
   const rest = await withoutPeople(
-    distinct.filter((a) => !heroes.includes(a) && a.c.tier !== "region" && a.verdict?.verdict !== "rossz" && !townHeroRefusal({ url: a.c.pageUrl, title: a.c.title.replace(/^File:/, ""), tier: a.c.tier, ...(a.km !== undefined ? { km: a.km } : {}) }, t.city)),
+    distinct.filter((a) => !heroes.includes(a) && !a.c.upright && a.c.tier !== "region" && a.verdict?.verdict !== "rossz" && !townHeroRefusal({ url: a.c.pageUrl, title: a.c.title.replace(/^File:/, ""), tier: a.c.tier, ...(a.km !== undefined ? { km: a.km } : {}) }, t.city)),
   );
   const order: GalleryBucket[] = ["strand", "square", "sight", "landscape"];
   const byBucket = new Map(order.map((b) => [b, rest.filter((a) => a.s.bucket === b)]));

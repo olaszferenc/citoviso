@@ -220,5 +220,11 @@ export async function judgeTownCandidates(
     const why = out.stdout.includes("usage_limit_reached") ? "az előfizetés kerete elfogyott" : `a bíró nem adott ítéletet (kód ${out.code})`;
     return { items: [], costUsd, seconds, error: why };
   }
+  // diagnostics only (TOWN_JUDGE_LOG=<file>): one JSON line per verdict, with the candidate's title
+  if (process.env.TOWN_JUDGE_LOG) {
+    const { appendFileSync } = await import("node:fs");
+    const title = new Map(candidates.map((c) => [c.id, c.title]));
+    for (const i of items) appendFileSync(process.env.TOWN_JUDGE_LOG, `${JSON.stringify({ town, tierNote: tierNote.slice(0, 30), title: title.get(i.id), verdict: i.verdict, reason: i.reason })}\n`);
+  }
   return { items, costUsd, seconds };
 }
