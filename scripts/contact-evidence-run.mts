@@ -30,6 +30,7 @@ import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES } from "../src/outreach/mockQaR
 import { isTestLeadName } from "../src/outreach/ownerTestPhone.js";
 import { CONTACT_HOLD_PREFIX, contactHoldDecision, type ContactHoldRow } from "../src/outreach/contactHold.js";
 import { FREEMAIL } from "../src/scraper/contactLedger.js";
+import { isPortalHost } from "../src/scraper/qualify.js";
 import {
   CONTRA_RULE,
   contradictingMailbox,
@@ -57,6 +58,11 @@ import {
   type MapsPoint,
   CROSS_TOWN_RULE,
   crossTownWhy,
+  leadPostalAddress,
+  postalAddresses,
+  NAMED_SITE_RULE,
+  catalogueSites,
+  onCatalogueSite,
   crossTownNameWords,
   mailboxHouseNumber,
   type CrossTown,
@@ -137,12 +143,27 @@ function addrStale(ev: { email?: string; kind?: string; url?: string; addrRule?:
     // Rule 1 not yet applied: the page is read again; rule 3: only for a domain naming the lodging.
     // Rule 4: every third party's page is read again (townNearAddress, siteContactPage, the labelled address).
     // Rule 6: every third party's page is read again (the third-party name rule, townPageTies).
+    // Rule 7: only a lead whose own address is in a bare form (leadPostalAddress, not postalAddresses) — the rest is stamped.
+    if (rule >= 6) return !postalAddresses((raw.address as string) ?? "").length && !!leadPostalAddress(raw.address as string, (raw.city as string) ?? null);
     return rule < 6 || (!FREEMAIL.test(`@${domain}`) && !publicDomainOf(email) && domainNamesLodging(domain, who as Parameters<typeof domainNamesLodging>[1], false, true));
   }
-  if (ev.kind !== "own_domain") return false;
+  // (own_domain: rule 7 changed nothing there — stamped)
+  if (ev.kind !== "own_domain" || rule >= 6) return false;
   const site = ownWebsite(raw.website as string | null, who.name) ? siteOf(hostOf(raw.website as string)) : "";
   return !!ev.url && siteOf(hostOf(ev.url)) !== site;
 }
+
+// CROSS_TOWN_RULE: a named_mailbox evidence not yet set against the other settlements' leads (the gates hold it, so it
+// must reach the runner's pre-pass — 12-07: it was held but never selected).
+const staleCross = (a: string) =>
+  sql`(coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind', '') = 'named_mailbox'
+        and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'crossRule')::int, 0) < ${CROSS_TOWN_RULE}
+        and ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email')))`;
+// NAMED_SITE_RULE (QA-3 12-07, Hajós Ház): a named_site evidence judged before the own site's other address was looked at.
+const staleSite = (a: string) =>
+  sql`(coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind', '') = 'named_site'
+        and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'siteRule')::int, 0) < ${NAMED_SITE_RULE}
+        and ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email')))`;
 
 // CONTRA_RULE 5: a domain-named address's evidence of these kinds is judged again by the town rule (not portal / maps / named_web).
 const NAMED_DOMAIN_REJUDGE_KINDS: ReadonlySet<string> = new Set(["own_site", "own_domain", "named_mailbox", "named_site"]);
@@ -249,6 +270,23 @@ function leadsByEmail(): Promise<Map<string, { id: string; name: string; city: s
     return m;
   })();
   return byEmail;
+}
+let catalogue: Promise<Set<string>> | null = null;
+/** The catalogue sites (catalogueSites) of the whole lead table: every evidence page and every ledger row's source — read once per run. */
+function catalogueSet(): Promise<Set<string>> {
+  catalogue ??= (async () => {
+    const rows = (
+      await sql<{ id: string; name: string; city: string | null; url: string | null }>`select id, name, raw->>'city' as city, raw->'contactEvidence'->>'url' as url from lead
+          where coalesce(raw->'contactEvidence'->>'url', '') <> ''
+        union all
+        select l.id, l.name, l.raw->>'city', c->>'sourceUrl' from lead l, jsonb_array_elements(case when jsonb_typeof(l.raw->'contacts') = 'array' then l.raw->'contacts' else '[]'::jsonb end) c
+          where coalesce(c->>'sourceUrl', '') <> ''`.execute(db)
+    ).rows;
+    const sites = catalogueSites(rows.filter((r) => r.url && !isPortalHost(r.url)).map((r) => ({ leadId: r.id, name: r.name, city: r.city, url: r.url! })));
+    console.log(`[contact-evidence] katalógus-oldal (≥5 lead, ≥3 település, egyik nevét sem viseli): ${sites.size}`);
+    return sites;
+  })();
+  return catalogue;
 }
 async function crossTownOf(leadId: string, lead: { readonly name: string; readonly city?: string | null; readonly email?: string | null }): Promise<CrossTown> {
   const e = normEmail(lead.email);
@@ -380,6 +418,17 @@ async function main(): Promise<void> {
   }
   const isStalePublic = (a: string) =>
     stalePublic.length ? sql`${sql.ref(`${a}.id`)} in (${sql.join(stalePublic)})` : sql`false`;
+  // The rows on the owner's page / in the queue whose proven address is on a catalogue site's domain (catalogueSites).
+  const catalogueIds = await (async () => {
+    const cat = await catalogueSet();
+    if (!cat.size) return [] as string[];
+    return (
+      await sql<{ id: string; email: string; website: string | null }>`select distinct l.id, lower(btrim(l.raw->>'email')) as email, l.raw->>'website' as website
+          from outreach_dispatch d join lead l on l.id = d.lead_id
+         where d.status in ('held', 'queued') and l.raw->'contactEvidence'->>'email' = lower(btrim(l.raw->>'email'))`.execute(db)
+    ).rows.filter((r) => onCatalogueSite(r.email, r.website, cat)).map((r) => r.id);
+  })();
+  const onCatalogue = (a: string) => (catalogueIds.length ? sql`${sql.ref(`${a}.id`)} in (${sql.join(catalogueIds)})` : sql`false`);
   const waiting = sql`
         select distinct on (l.id) l.id, l.name, l.lat, l.lng, l.raw
           from outreach_dispatch d
@@ -396,6 +445,7 @@ async function main(): Promise<void> {
                 -- every rule's stale evidence must REACH pass 1 (prod 12-06: the own-site tie's, the list rule's and the
                 -- agency's were selected in pass 1 but never here — 41 queued own-site evidences stayed unjudged)
                 or ${staleTie('l')} or ${staleList('l')} or ${staleHidden('l')}
+                or ${staleCross('l')} or ${staleSite('l')} or ${onCatalogue('l')}
                 or (coalesce(l.raw->'contactEvidence'->>'kind', 'maps') <> 'maps' and l.raw->>'website' ~* ${AGENCY_SQL_RE}))
          order by l.id`;
   // Pass 1: never looked at for the current address, or a name-bearing mailbox judged by an older rule.
@@ -449,6 +499,12 @@ async function main(): Promise<void> {
     if (stampOnly.length && !dry)
       await sql`update lead set raw = jsonb_set(raw, '{contactEvidence,crossRule}', ${String(CROSS_TOWN_RULE)}::jsonb) where id in (${sql.join(stampOnly)})`.execute(db);
   }
+  // Catalogue pre-pass: an evidence for an address on a catalogue site's domain is judged again (and handed back) —
+  // from the DB alone, no page read for the others (coordinator 12-07).
+  for (const id of catalogueIds) {
+    crossRejudge.add(id);
+    console.log(`[contact-evidence] katalógus-oldal saját címe ${id.slice(0, 8)}: a futtató újraítéli`);
+  }
   // the waiting rows whose portal evidence was taken back and are not yet judged by the hidden-contact rule
   const hiddenCandidates = new Set((await sql<{ id: string }>`select w.id from (${waiting}) w where ${staleHidden('w')}`.execute(db)).rows.map((x) => x.id));
   if (hiddenCandidates.size) console.log(`[contact-evidence] elrejtett portál-kontakt szabály: ${hiddenCandidates.size} visszavont portál-bizonyíték újranézve`);
@@ -463,6 +519,7 @@ async function main(): Promise<void> {
          or ${staleHidden('w')}
          or ${personRejudge.size ? sql`w.id in (${sql.join([...personRejudge])})` : sql`false`}
          or ${crossRejudge.size ? sql`w.id in (${sql.join([...crossRejudge])})` : sql`false`}
+         or ${staleSite('w')}
          or (coalesce(w.raw->'contactEvidence'->>'kind', 'maps') <> 'maps' and w.raw->>'website' ~* ${AGENCY_SQL_RE})
          or ${staleNamed('w')}
          or ${staleContra('w')}
@@ -479,6 +536,9 @@ async function main(): Promise<void> {
     if (personRejudge.has(r.id)) return true;
     // …and a name evidence another settlement's lead claims (CROSS_TOWN_RULE).
     if (crossRejudge.has(r.id)) return true;
+    // …and a named_site evidence judged before the own site's other address was looked at (NAMED_SITE_RULE).
+    { const t = r.raw.contactEvidence as { kind?: string; email?: string; siteRule?: number } | undefined;
+      if (t?.kind === "named_site" && normEmail(t.email) === normEmail(r.raw.email as string) && Number(t.siteRule ?? 0) < NAMED_SITE_RULE) return true; }
     // Only the contradicting addresses' stale portal evidence comes back (staleContra); any other stays.
     const ev = r.raw.contactEvidence as { email?: string; kind?: string; contraRule?: number } | undefined;
     const onlyContra =
@@ -579,7 +639,7 @@ async function main(): Promise<void> {
     const withPortal = base.revokedPortal ? base : { ...base, revokedPortal: await revokedPortalFromLedger(r.id, normEmail(base.email)) };
     // …and the Maps point it was found as, for the person-named rule (personNamedPoint).
     // …and the other settlements' leads the address may belong to (CROSS_TOWN_RULE).
-    const lead = { ...withPortal, mapsPoint: await mapsPointOf(r.id), crossTown: await crossTownOf(r.id, withPortal) };
+    const lead = { ...withPortal, mapsPoint: await mapsPointOf(r.id), crossTown: await crossTownOf(r.id, withPortal), catalogueMail: onCatalogueSite(withPortal.email, withPortal.website, await catalogueSet()) };
     const email = normEmail(lead.email);
     const tried = r.raw.contactEvidenceTried as
       | { email?: string; searched?: boolean; looks?: number; handback?: { at: string; reason: string; email: string } }
@@ -662,6 +722,8 @@ async function main(): Promise<void> {
       const away = elsewhere as { url: string; town: string } | null;
       // An address another settlement's lead claims goes back at once too (CROSS_TOWN_RULE).
       const crossTown = crossTownWhy(lead);
+      // A catalogue site's own mailbox goes back at once (catalogueSites).
+      const catalogueMail = !!lead.catalogueMail;
       const ownAddr = ownOther as { url: string; email: string } | null;
       const handback =
         keptHandback ??
@@ -673,6 +735,8 @@ async function main(): Promise<void> {
             ? { at: nowIso, email, reason: `a cím domainjének saját oldala (${away.url}) ma egy másik helyé (${away.town}), nem ${lead.city ?? "a lead"} településé` }
           : crossTown
             ? { at: nowIso, email, reason: crossTown }
+          : catalogueMail
+            ? { at: nowIso, email, reason: "a cím egy szálláskatalógus saját postafiókja (az oldala sok, különböző településű szállás forrása), nem a szállásé" }
           : foreignName
           ? { at: nowIso, email, reason: `a cím egy másik szállás nevét viseli („${foreignName}”), és semmilyen forrás nem köti ehhez a leadhez` }
           : placeholder

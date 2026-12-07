@@ -131,6 +131,7 @@ export async function listPendingApprovals(opts: { readonly qa?: "gate" | "ignor
     evidence_rule: string | null;
     evidence_tie: string | null;
     evidence_cross: string | null;
+    evidence_site: string | null;
     portal_raw: Record<string, unknown> | null;
   }>`
     select d.lead_id, l.name, l.raw->>'city' as city, l.qualification, l.lat, l.lng,
@@ -142,6 +143,7 @@ export async function listPendingApprovals(opts: { readonly qa?: "gate" | "ignor
            l.raw->'contactEvidence'->>'rule' as evidence_rule,
            l.raw->'contactEvidence'->>'tieRule' as evidence_tie,
            l.raw->'contactEvidence'->>'crossRule' as evidence_cross,
+           l.raw->'contactEvidence'->>'siteRule' as evidence_site,
            -- only the keys bigPortalPresence reads (portalMark.ts), not the whole raw
            jsonb_build_object('website', l.raw->'website', 'websiteStatus', l.raw->'websiteStatus',
              'portalProfiles', l.raw->'portalProfiles', 'listings', l.raw->'listings',
@@ -210,7 +212,7 @@ export async function listPendingApprovals(opts: { readonly qa?: "gate" | "ignor
         // evidence — Frank — were offered: the page takes only an evidence of TODAY's rules, staleEvidenceWhy; the runner
         // looks at a new address within its next run and judges an older evidence again, those on the page first)
         (((hasContactEvidence({ email: r.email, evidenceEmail: r.evidence_email }) &&
-          !staleEvidenceWhy(r.email, { email: r.evidence_email, kind: r.evidence_kind, rule: r.evidence_rule, addrRule: r.evidence_addr, tieRule: r.evidence_tie, crossRule: r.evidence_cross })) ||
+          !staleEvidenceWhy(r.email, { email: r.evidence_email, kind: r.evidence_kind, rule: r.evidence_rule, addrRule: r.evidence_addr, tieRule: r.evidence_tie, crossRule: r.evidence_cross, siteRule: r.evidence_site })) ||
           isReservedTestMailbox(r.email)) &&
           !contradictionHold(r.email, { name: r.name, city: r.city, country: countryOf({ country: r.country }, r.area_country) }, { email: r.evidence_email, kind: r.evidence_kind, contraRule: r.evidence_contra, addrRule: r.evidence_addr }) &&
           !lodgingMatchHold({

@@ -29,6 +29,7 @@ export interface ContactHoldRow {
     readonly rule?: number | string | null;
     readonly tieRule?: number | string | null;
     readonly crossRule?: number | string | null;
+    readonly siteRule?: number | string | null;
   } | null;
   readonly triedEmail: string | null;
 }

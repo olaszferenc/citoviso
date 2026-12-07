@@ -73,6 +73,8 @@ export interface ContactEvidence {
   readonly tradeRule?: number;
   /** named_mailbox only: the cross-town rule it was judged by (CROSS_TOWN_RULE). */
   readonly crossRule?: number;
+  /** NAMED_SITE_RULE the named_site evidence was judged by (the own site showing another address holds it). */
+  readonly siteRule?: number;
 }
 
 /**
@@ -236,7 +238,64 @@ export function collectiveLodgingDomain(email: string | null | undefined): strin
  * — the sender refuses them anyway) are left to isReservedTestMailbox.
  */
 export function placeholderMailbox(email: string | null | undefined): boolean {
-  return isPlaceholderMailbox(normEmail(email)) && !isReservedTestMailbox(email);
+  return (isPlaceholderMailbox(normEmail(email)) || templateMailDomain(email)) && !isReservedTestMailbox(email);
+}
+
+// A template's stand-in domain (coordinator 2026-12-07: info@contact.com on littleseahouse.com, verified as own_site):
+// the bare generic word as the whole domain — never a real provider's subdomain (email.t-com.hr, email.cz are mailboxes;
+// email.com / mail.com are a free provider and stay out).
+const TEMPLATE_MAIL_DOMAIN_RE =
+  /^(?:contact|domain|domainname|yourdomain|mydomain|yoursite|mysite|yourwebsite|website|sitename|yourmail|company|yourcompany|sajatdomain|sample)\.[a-z]{2,6}$/;
+
+function templateMailDomain(email: string | null | undefined): boolean {
+  const e = normEmail(email);
+  const at = e.lastIndexOf("@");
+  return at > 0 && TEMPLATE_MAIL_DOMAIN_RE.test(e.slice(at + 1));
+}
+
+/**
+ * CATALOGUE SITES (coordinator 2026-12-07: care@easemytrip.com, info@chorvatske.cz verified as „portal” — neither on
+ * the portal list): a site whose pages are the source of ≥5 DIFFERENT leads in ≥3 settlements, and whose domain names
+ * none of them, is a catalogue; its own mailbox is no lodging's. A one-town operator of several units (a spa's
+ * campsite, an apartment park) stays out by the settlements; a provider's or a free mailbox's domain never counts
+ * (a homepage service on t-online.hu must not take every @t-online.hu address).
+ */
+export const CATALOGUE_MIN_LEADS = 5;
+export const CATALOGUE_MIN_TOWNS = 3;
+export interface CatalogueSource {
+  readonly leadId: string;
+  readonly name: string;
+  readonly city?: string | null;
+  readonly url: string;
+}
+export function catalogueSites(sources: readonly CatalogueSource[]): Set<string> {
+  const by = new Map<string, { leads: Map<string, CatalogueSource>; towns: Set<string> }>();
+  for (const x of sources) {
+    if (!/^https?:/i.test(x.url)) continue;
+    const h = hostOf(x.url).replace(/^www\./, "");
+    const site = h ? siteOf(h) : "";
+    if (!site || FREEMAIL.test(`@${site}`)) continue;
+    let g = by.get(site);
+    if (!g) by.set(site, (g = { leads: new Map(), towns: new Set() }));
+    g.leads.set(x.leadId, x);
+    if (x.city) g.towns.add(placeKey(x.city));
+  }
+  const out = new Set<string>();
+  for (const [site, g] of by) {
+    if (g.leads.size < CATALOGUE_MIN_LEADS || g.towns.size < CATALOGUE_MIN_TOWNS) continue;
+    if ([...g.leads.values()].some((x) => domainNamesLodging(site, { name: x.name, city: x.city ?? null }))) continue;
+    out.add(site);
+  }
+  return out;
+}
+/** Is this address on a catalogue site's domain — and not on the lead's own website's (an operator's own mailbox)? */
+export function onCatalogueSite(email: string | null | undefined, website: string | null | undefined, sites: ReadonlySet<string>): boolean {
+  const e = normEmail(email);
+  const at = e.lastIndexOf("@");
+  if (at <= 0) return false;
+  const site = siteOf(e.slice(at + 1));
+  if (!sites.has(site) || FREEMAIL.test(`@${site}`)) return false;
+  return !(website && /^https?:/i.test(website) && siteOf(hostOf(website).replace(/^www\./, "")) === site);
 }
 
 /** Is this page on a public body's own site (a town's, an office's, a state's)? */
@@ -328,6 +387,8 @@ export interface EvidenceLead {
    * another settlement (every name word the address carries is in their name). Absent = not looked up.
    */
   readonly crossTown?: CrossTown | null;
+  /** The address is on a catalogue site's domain (catalogueSites — the runner sets it from the whole lead table). */
+  readonly catalogueMail?: boolean;
 }
 
 /** Source objects that ARE the lodging at its place: an address they carry is the lodging's own (① maps). */
@@ -424,7 +485,7 @@ export function portalMailbox(email: string | null | undefined): boolean {
 
 export function staleEvidenceWhy(
   email: string | null | undefined,
-  ev: { readonly email?: string | null; readonly kind?: string | null; readonly rule?: number | string | null; readonly addrRule?: number | string | null; readonly tieRule?: number | string | null; readonly crossRule?: number | string | null } | null | undefined,
+  ev: { readonly email?: string | null; readonly kind?: string | null; readonly rule?: number | string | null; readonly addrRule?: number | string | null; readonly tieRule?: number | string | null; readonly crossRule?: number | string | null; readonly siteRule?: number | string | null } | null | undefined,
 ): string | null {
   const e = normEmail(email);
   if (!e || !ev || normEmail(ev.email) !== e) return null;
@@ -432,6 +493,7 @@ export function staleEvidenceWhy(
   if (portalMailbox(e)) return `a(z) ${e} egy foglalóportál / listing-szolgáltató saját címe, nem a szállásé — másik címet keresünk`;
   const k = ev.kind ?? "";
   if (k === "named_mailbox" && Number(ev.rule ?? 1) < NAMED_MAILBOX_RULE) return `a(z) ${e} név-alapú bizonyítéka régebbi névszabállyal készült — a futtató a mai szabállyal újraítéli`;
+  if (k === "named_site" && Number(ev.siteRule ?? 0) < NAMED_SITE_RULE) return `a(z) ${e} saját oldali név-bizonyítéka még nem nézte, mutat-e a szállás oldala más címet — a futtató a mai szabállyal újraítéli`;
   if (k === "named_mailbox" && Number(ev.crossRule ?? 0) < CROSS_TOWN_RULE) return `a(z) ${e} név-alapú bizonyítékát a futtató még nem vetette össze a más településű leadekkel — addig nem megy ki`;
   if (["portal", "named_web", "own_domain"].includes(k) && Number(ev.addrRule ?? 0) < ADDRESS_RULE) return `a(z) ${e} bizonyítéka régebbi címszabállyal készült — a futtató a mai szabállyal újraítéli`;
   if (["own_site", "own_domain"].includes(k) && Number(ev.tieRule ?? 0) < OWN_SITE_TIE_RULE) return `a(z) ${e} saját oldali bizonyítéka a saját-oldal kötés előtt készült — a futtató a mai szabállyal újraítéli`;
@@ -706,8 +768,16 @@ export interface PostalAddress {
  * another settlement and a given-name-only name are no tie — every portal / named_web evidence is read again.
  * Rule 6 (QA-3 2026-12-06, dlhv.hr/contact-us for „Room Dioklecijan”): on a third party's page a lead with a street or a
  * phone is tied by its name only together with one of them — every portal / named_web evidence is read again.
+ * Rule 7 (HR-B 2026-12-07, Apartman Maja, Pula — „Tršćanska ul. 13”): the lead's own address in a bare form (leadPostalAddress:
+ * a street suffix, no street word) is a street too — such a lead's portal / named_web evidence is read again; any
+ * other is stamped unread.
  */
-export const ADDRESS_RULE = 6;
+export const ADDRESS_RULE = 7;
+/**
+ * NAMED_SITE_RULE (QA-3 2026-12-07, Hajós Ház): a named_site evidence stamped below it is judged again — the own site
+ * showing ANOTHER address is the lodging's word against a name match.
+ */
+export const NAMED_SITE_RULE = 1;
 /** OWN_SITE_TIE_RULE (ownSiteIsLodgings; 8: webmakerAddress): own_site / own_domain evidence stamped below it is judged again. */
 export const OWN_SITE_TIE_RULE = 8;
 
@@ -804,10 +874,48 @@ export function ownSiteIsLodgings(text: string, lead: { readonly name: string; r
   return (hasLodgingWord(text) || typed) && (showsLeadAddress(text, lead) || showsLeadPhone(text, lead.phone) || whole);
 }
 
+/**
+ * The lead's own street address. Its address field IS one, so the forms a page's text would not be read as an address
+ * by count too (HR-B 12-07: „Tršćanska ul. 13”, „Vukovarska 1a”, „Drače 20” — most Croatian addresses carry no street
+ * word before the name; without this such a lead counted as street-less, and a third party's page naming „Maja” tied
+ * „Apartman Maja”, Pula, Tršćanska ul. 13, to another house's address). The first comma part that is a name and a
+ * number (the town and the postcode parts are skipped).
+ */
+export function leadPostalAddress(address: string | null | undefined, city?: string | null): PostalAddress | null {
+  const p = postalAddresses(address ?? "")[0];
+  if (p) return p;
+  const c = city ? placeKey(city) : "";
+  for (const part of foldWord(address ?? "").split(",")) {
+    const m = /^\s*((?:[a-z]+\.?\s+){0,3}?[a-z]{3,})\.?\s+(?:(?:ul|ulica|cesta|put|trg|obala)\.?\s+)?(\d{1,4})\s*[a-z]?\s*$/.exec(part.trim());
+    if (!m) continue;
+    const words = m[1]!.split(/\s+/).map((w) => placeKey(w.replace(/\./g, ""))).filter((w) => w.length >= 2 && !["ul", "ulica", "cesta", "put", "trg", "obala"].includes(w));
+    const street = words[words.length - 1] ?? "";
+    if (street.length < 3) continue;
+    return { street, words, numbers: [Number(m[2])], at: 0 };
+  }
+  return null;
+}
+
 /** Does a page show the lead's own street (and, when both give one, its house number)? */
-export function showsLeadAddress(text: string, lead: { readonly address?: string | null; readonly city?: string | null }): boolean {
-  const mine = postalAddresses(lead.address ?? "")[0];
-  return !!mine && postalAddresses(text).some((a) => sameAddress(a, mine, lead.city));
+export function showsLeadAddress(text: string, lead: { readonly address?: string | null; readonly city?: string | null; readonly name?: string }): boolean {
+  const mine = leadPostalAddress(lead.address, lead.city);
+  if (!mine) return false;
+  if (postalAddresses(text).some((a) => sameAddress(a, mine, lead.city))) return true;
+  // the same bare form on the page: the lead's street word, (ul.,) the house number (Tršćanska ul. 13, Vukovarska 1a)
+  const t = foldWord(text ?? "");
+  const re = new RegExp(`(?:^|[^a-z])${mine.street}\\.?\\s+(?:(?:ul|ulica)\\.?\\s+)?(\\d{1,4})(?![0-9])`, "g");
+  for (const m of t.matchAll(re)) if (mine.numbers.includes(Number(m[1]))) return true;
+  // (a bare-form address only — a Hungarian „Petőfi u. 7” lead is never tied by „Petőfi” beside „Petőfi u. 30”)
+  // the street shown with no house number, as a portal's card gives it („Olaf Wendlandt - Apartmani - Karbuni”, the
+  // lead at Karbuni 80) — as sameAddress takes a number-less side; not a short word, the town's name or a word of the
+  // lodging's own name („Apartmani Tustica”, Tustica 57: the name is no address)
+  const c = lead.city ? placeKey(lead.city) : "";
+  const nameWords = new Set(foldWord(lead.name ?? "").split(/[^a-z0-9]+/).map(placeKey));
+  if (!postalAddresses(lead.address ?? "").length && mine.street.length >= 5 && mine.street !== c && !nameWords.has(mine.street)) {
+    const bare = new RegExp(`(?:^|[^a-z])${mine.street}(?![a-z])(?!\\.?\\s*(?:(?:ul|ulica)\\.?\\s+)?\\d)`);
+    if (bare.test(t)) return true;
+  }
+  return false;
 }
 
 function sameAddress(a: PostalAddress, b: PostalAddress, city?: string | null): boolean {
@@ -870,7 +978,7 @@ export function townPageTies(raw: string, lead: EvidenceLead): boolean {
   // name match — the street names are cut before the name is looked for; and a lead with neither a street nor a phone is
   // tied only by its WHOLE name as one phrase.
   const text = withoutStreetNames(raw);
-  const hasStreet = postalAddresses(lead.address ?? "").length > 0;
+  const hasStreet = !!leadPostalAddress(lead.address, lead.city);
   const hasPhone = (lead.phone ?? "").replace(/\D/g, "").length >= 8;
   if (!hasStreet && !hasPhone && !wholePhraseOn(text, lead.name) && !wholeNameInMailbox(lead.email, lead.name)) return false;
   // THIRD-PARTY NAME RULE (QA-3 2026-12-06: dlhv.hr/contact-us, a hotel group's page naming its „Hotel Dioklecijan”, for
@@ -2256,6 +2364,8 @@ export async function findContactEvidence(
   if (placeholderMailbox(lead.email)) return null;
   // …nor a portal's / listing service's own mailbox (portalMailbox: support@booked.net on a booked.hu listing).
   if (portalMailbox(lead.email)) return null;
+  // …nor a catalogue site's own mailbox, a portal not on the list (catalogueSites: info@chorvatske.cz).
+  if (lead.catalogueMail) return null;
   // …nor a museum's / gallery's / cultural centre's (institutionMailbox).
   if (institutionMailbox(lead.email, lead)) return null;
   const found =
@@ -2520,6 +2630,21 @@ async function findEvidence(
         return { email: e, kind: "own_domain", url: base.href, at };
       }
       let anyTie = homeTie;
+      // Another address the own site shows (any provider): the lodging's own word against a name match (③, below).
+      const shownOther = (html: string, url: string): string | null =>
+        emailsOnPage(html).find(
+          (x) =>
+            x !== e &&
+            !placeholderMailbox(x) &&
+            !portalMailbox(x) &&
+            // a host's role address (domain@gweb.hu on lover.hu) or a defective one (czanekne@gmail.hu) is nobody's word
+            !/^(?:domain|webmaster|hostmaster|postmaster|admin|abuse|no-?reply)@/.test(x) &&
+            !mailboxDefect(x) &&
+            !webmakerAddress(html, x, lead) &&
+            !listed(html, url) &&
+            !publicDomainOf(x),
+        ) ?? null;
+      let siteOther: { url: string; email: string } | null = shownOther(home, base.href) ? { url: base.href, email: shownOther(home, base.href)! } : null;
       for (const link of contactLinks(home, base)) {
         const page = await fetchPage(link);
         const away = page ? ownSiteElsewhere(pageText(page), lead) : null;
@@ -2531,12 +2656,22 @@ async function findEvidence(
         anyTie ||= tie;
         if (page && tie && !(pub && onPublicSite(link)) && emailsOnPage(page).includes(e) && !listed(page, link) && !webmakerAddress(page, e, lead) && !webmakerAddress(home, e, lead)) return { email: e, kind: "own_site", url: link, at };
         if (page && !ownSiteMail && onOwnDomain(page)[0]) ownSiteMail = { url: link, email: onOwnDomain(page)[0]! };
+        if (page && tie && !siteOther && shownOther(page, link)) siteOther = { url: link, email: shownOther(page, link)! };
       }
       // the address on the site's own domain, the contact page showing THIS lodging (its address on „Elérhetőségek”)
       if (anyTie && !homeTie && !pub && !FREEMAIL.test(`@${domain}`) && siteOf(domain) === siteKey) return { email: e, kind: "own_domain", url: base.href, at };
       // ③ on the own site: the address carries the lodging's name and the site names the lodging AND
       //    its town (the address itself is shown as an image or behind a form there).
-      if (!contra && !trade && !pub && !namedDom && lodgingNamed && townNamed && mailboxNamesLodging(e, lead)) return { email: e, kind: "named_site", url: base.href, at };
+      //    Not when the site SHOWS another address (QA-3 12-07: hajos.iroda@t-online.hu, typed in by a curator, for the
+      //    Szeged „Hajós Ház” whose hajoshaz.eu gives magdolna.pakaski@gmail.com): the lodging's own word wins — that
+      //    address is the candidate, the runner hands the lead back.
+      if (!contra && !trade && !pub && !namedDom && lodgingNamed && townNamed && mailboxNamesLodging(e, lead)) {
+        if (siteOther) {
+          opts.onOwnSiteOther?.(siteOther.url, siteOther.email);
+          return null;
+        }
+        return { email: e, kind: "named_site", url: base.href, at, siteRule: NAMED_SITE_RULE };
+      }
     }
     // ① SAME DOMAIN (coordinator 2026-12-02 night: „a domain gyökér-egyezése is legyen bizonyíték”):
     //    the address is on the own website's domain. A page with real text vouches when it speaks of

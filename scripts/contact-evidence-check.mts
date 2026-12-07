@@ -310,6 +310,54 @@ const fails: string[] = [];
   const ad = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
   if (!/crossRule: l\.ev_cross/.test(ad)) fails.push("a kiküldés nem nézi a más-település bélyeget");
   if (!/crossTown: await crossTownOf\(r\.id, withPortal\)/.test(rs) || !/crossTownWhy\(\{ \.\.\.lead, crossTown: await crossTownOf\(r\.id, lead\) \}\)/.test(rs) || !/crossRejudge\.has\(r\.id\)\) return true/.test(rs)) fails.push("a futtató nem veti össze a név-alapú bizonyítékot a más településű leadekkel");
+  // …and the rows the gates hold for it REACH the runner (12-07: held, never selected — they would stick for good).
+  if (!/or \$\{staleCross\('l'\)\} or \$\{staleSite\('l'\)\} or \$\{onCatalogue\('l'\)\}/.test(rs)) fails.push("a kapu által tartott (más-település / saját-oldal / katalógus) sor nem jut el a futtatóig");
+  // NAMED_SITE_RULE: held until judged, judged again by the runner; the page and the send read siteRule.
+  if (!m.staleEvidenceWhy("h@t-online.hu", { email: "h@t-online.hu", kind: "named_site" })) fails.push("a saját-oldal-más-cím szabály előtti named_site bizonyíték aktuálisnak számít");
+  if (m.staleEvidenceWhy("h@t-online.hu", { email: "h@t-online.hu", kind: "named_site", siteRule: m.NAMED_SITE_RULE })) fails.push("a mai named_site bizonyíték réginek számít");
+  if (!/siteRule: r\.evidence_site/.test(aq) || !/siteRule: l\.ev_site/.test(ad) || !/or \$\{staleSite\('w'\)\}/.test(rs)) fails.push("a named_site bélyeget a lap / a kiküldés / a futtató nem nézi");
+  // catalogue sites: the runner builds them from the whole table and passes them into every judgement.
+  if (!/catalogueMail: onCatalogueSite\(withPortal\.email, withPortal\.website, await catalogueSet\(\)\)/.test(rs)) fails.push("a futtató nem adja át a katalógus-oldalakat az ítéletnek");
+}
+{
+  const m = await import("../src/scraper/contactEvidence.js");
+  // HR street forms (HR-B 12-07, Apartman Maja, Pula): a bare „Tršćanska ul. 13” is a street; a third party's page
+  // naming another house ties no longer by the name alone.
+  const pa = m.leadPostalAddress("Tršćanska ul. 13", "Pula");
+  if (!pa || pa.street !== "trscanska" || pa.numbers[0] !== 13) fails.push("a horvát utótagos cím nem utca");
+  if (!m.leadPostalAddress("Drače 20", "Dubrovnik")) fails.push("a horvát utcaszó nélküli cím nem utca");
+  if (m.leadPostalAddress(" 21480", "Vela Luka") || m.leadPostalAddress("Glavica II 2C", "Rab")) fails.push("irányítószám / római számos név utcának számít");
+  const maja = { name: "Apartman Maja", city: "Pula", address: "Tršćanska ul. 13", email: "sn.kolic@gmail.com", country: "HR" };
+  if (m.townPageTies("Apartman Margareta 2+1 / Apartman Maja 4+2 · A Borik 11 · Pula · smještaj · sn.kolic@gmail.com", maja as never)) fails.push("a másik ház lapja név alapján köti az utcás horvát leadet");
+  if (!m.showsLeadAddress("Adresa: Tršćanska 13, 52100 Pula", maja)) fails.push("a saját horvát utca+házszám nem köt");
+  if (m.showsLeadAddress("Tršćanska 31, Pula", maja)) fails.push("más házszám köt");
+  if (!m.showsLeadAddress("Olaf Wendlandt - Apartmani - Karbuni - SMJEŠTAJ", { name: "Wendlandt Apartments", city: "Blato", address: "Karbuni 80" })) fails.push("a házszám nélkül mutatott saját utca nem köt");
+  if (m.showsLeadAddress("Apartmani Tustica · Tustica 15, 23206 Sukošan", { name: "Apartmani Tustica", city: "Sukošan", address: "Tustica 57" })) fails.push("a szállás névszava utcaként köt");
+  if (m.showsLeadAddress("Vendégház, Petőfi u. 30, Siófok", { name: "Rózsa Vendégház", city: "Siófok", address: "Petőfi u. 7" })) fails.push("magyar cím házszám nélkül köt");
+}
+{
+  const m = await import("../src/scraper/contactEvidence.js");
+  // Template domain (coordinator 12-07: info@contact.com) — never a provider's subdomain.
+  if (!m.placeholderMailbox("info@contact.com") || !m.placeholderMailbox("a@yoursite.com")) fails.push("a sablon-domainű cím nem sablon");
+  if (m.placeholderMailbox("x@email.t-com.hr") || m.placeholderMailbox("x@email.cz") || m.placeholderMailbox("info@contactapartman.hr")) fails.push("valódi szolgáltató / szállás címe sablonnak számít");
+  // Catalogue sites (coordinator 12-07): ≥5 leads, ≥3 settlements, no lead's name; a one-town operator and a provider stay out.
+  const src = (u: string, towns: string[]) => towns.map((c, i) => ({ leadId: `${u}${i}`, name: `Villa ${["Rosa", "Mia", "Ana", "Lea", "Iva"][i]}`, city: c, url: `https://www.${u}/x/${i}` }));
+  const cat = m.catalogueSites([...src("katalog-pelda.cz", ["Vela Luka", "Split", "Pula", "Rab", "Hvar"]), ...src("furdo-pelda.hu", ["Cegléd", "Cegléd", "Cegléd", "Cegléd", "Cegléd"]), ...src("t-online.hu", ["A", "B", "C", "D", "E"]), ...src("negy-pelda.hr", ["A", "B", "C", "D"])]);
+  if (!cat.has("katalog-pelda.cz") || cat.size !== 1) fails.push(`a katalógus-oldal szabály rosszul válogat (${[...cat].join(", ")})`);
+  if (!m.onCatalogueSite("info@katalog-pelda.cz", null, cat) || m.onCatalogueSite("info@katalog-pelda.cz", "https://katalog-pelda.cz/", cat)) fails.push("a katalógus saját címe igazol, vagy az üzemeltető saját honlapú címe kiesik");
+  const at = new Date();
+  const ev = await m.findContactEvidence({ name: "Villa Rosa", city: "Vela Luka", country: "HR", email: "info@katalog-pelda.cz", catalogueMail: true } as never, async () => "<p>Villa Rosa Vela Luka info@katalog-pelda.cz</p>", null, at, {});
+  if (ev) fails.push("a katalógus-oldal saját postafiókja igazolt");
+  // The own site showing ANOTHER address (QA-3 12-07, Hajós Ház): the name match does not prove, the site's address is the candidate.
+  const w = "http://www.hajos-pelda.eu/";
+  const hj = { name: "Hajós Ház", city: "Szeged", country: "HU", address: "Kis-Tisza u. 9", phone: "+36205401098", website: w, email: "hajos.iroda@t-online.hu" };
+  let other = "";
+  const e1 = await m.findContactEvidence(hj as never, (async (u: string) => (u === w ? `<h1>Hajós Ház</h1> vendégház Szeged, Kis-Tisza u. 9 · szállás · <a href="mailto:magdolna.pakaski@gmail.com">írjon</a>` : null)) as never, null, at, { onOwnSiteOther: (_u: string, x: string) => (other = x) });
+  if (e1 || other !== "magdolna.pakaski@gmail.com") fails.push("a saját oldal más címe mellett a név szerinti cím igazolt");
+  const e2 = await m.findContactEvidence(hj as never, (async (u: string) => (u === w ? `<h1>Hajós Ház</h1> vendégház Szeged, Kis-Tisza u. 9 · szállás` : null)) as never, null, at, {});
+  if (e2?.kind !== "named_site" || e2.siteRule !== m.NAMED_SITE_RULE) fails.push("más cím nélkül a named_site nem igazol, vagy nincs bélyege");
+  const e3 = await m.findContactEvidence(hj as never, (async (u: string) => (u === w ? `<h1>Hajós Ház</h1> vendégház Szeged, Kis-Tisza u. 9 · szállás · domain@gweb-pelda.hu czanekne@gmail.hu` : null)) as never, null, at, {});
+  if (e3?.kind !== "named_site") fails.push("tárhely-szerep / hibás cím a saját oldalon elveszi a named_site bizonyítékot");
 }
 {
   // the 403 / 429 relay: asked only after a refusal, its text judged unchanged; a relay giving nothing = refused

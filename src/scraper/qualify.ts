@@ -76,6 +76,11 @@ const GLOBAL_PORTAL_DOMAINS = [
   "visty.site",
   // Company registries: a firm-data page is not a website either.
   "197.eu",
+  // Cross-border listing sites whose own mailbox the contact gate verified as the lodging's (coordinator 2026-12-07:
+  // care@easemytrip.com on /hotels/art-deco-pape-999061/, info@chorvatske.cz on /ubytovani/villa-rosa-korcula-…);
+  // the unlisted ones are caught from the lead table by catalogueSites (contactEvidence.ts).
+  "easemytrip.com",
+  "chorvatske.cz",
 ];
 
 /**
