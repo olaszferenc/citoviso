@@ -1691,6 +1691,7 @@
  "A számoló a te számaiddal dolgozik, nem ígéret: hogy hány vendég foglal közvetlenül, az nem rajtunk múlik.": "The calculator works with your numbers and is not a promise: how many guests book directly isn’t up to us.",
  "A személyes levél feladója, aláírása és a szövegben szereplő név. Az ország adatainál írod át (Megkeresés › Feladó neve).": "The sender, signature and the name used in the text of the personal email. You change it in the country details (Enquiry › Sender name).",
  "A személyes levél feladója, aláírása és a szövegben szereplő név. Üresen a beállított alapnév írja alá.": "The sender, signature and the name used in the text of the personal email. If empty, the configured default name signs it.",
+ "A személyes levél feladója, aláírása és a szövegben szereplő név. Üresen is menthető, de név nélkül hideg levél nem megy ki.": "The sender, signature and the name used in the text of the personal email. It can be saved empty, but without a name no cold email goes out.",
  "A szereplő neve a gyűjtésből; a névre koppintva nyílik a lead-lap.": "The contact's name from the collection; tap the name to open the lead page.",
  "a szerkesztő felülete — most is ebben van": "the editor interface — you're in it right now",
  "A szerkesztő felülete és minden feltöltött adata {purge}-ig megmarad. Ha addig megrendeli, a honlap a fizetés után azonnal visszakapcsol.": "The editor and all your uploaded data are kept until {purge}. If you order by then, the website is reactivated immediately after payment.",

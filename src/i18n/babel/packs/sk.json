@@ -1706,6 +1706,7 @@
  "A számoló a te számaiddal dolgozik, nem ígéret: hogy hány vendég foglal közvetlenül, az nem rajtunk múlik.": "Kalkulačka počíta s vašimi číslami a nie je sľubom: koľko hostí si rezervuje priamo, nezávisí od nás.",
  "A személyes levél feladója, aláírása és a szövegben szereplő név. Az ország adatainál írod át (Megkeresés › Feladó neve).": "Odosielateľ, podpis a meno uvedené v texte osobného e-mailu. Meníš ho v údajoch krajiny (Oslovenie › Meno odosielateľa).",
  "A személyes levél feladója, aláírása és a szövegben szereplő név. Üresen a beállított alapnév írja alá.": "Odosielateľ, podpis a meno uvedené v texte osobného e-mailu. Ak je prázdne, podpisuje nastavené predvolené meno.",
+ "A személyes levél feladója, aláírása és a szövegben szereplő név. Üresen is menthető, de név nélkül hideg levél nem megy ki.": "Odosielateľ, podpis a meno uvedené v texte osobného e-mailu. Dá sa uložiť aj prázdne, ale bez mena studený e-mail neodíde.",
  "A szereplő neve a gyűjtésből; a névre koppintva nyílik a lead-lap.": "Názov subjektu zo zberu; klepnutím na názov sa otvorí karta leadu.",
  "a szerkesztő felülete — most is ebben van": "jeho rozhranie na úpravy — práve ste v ňom",
  "A szerkesztő felülete és minden feltöltött adata {purge}-ig megmarad. Ha addig megrendeli, a honlap a fizetés után azonnal visszakapcsol.": "Editor a všetky nahrané údaje zostanú zachované do {purge}. Ak si dovtedy objednáte, web sa po zaplatení hneď znova zapne.",

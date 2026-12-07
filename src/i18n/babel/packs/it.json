@@ -1706,6 +1706,7 @@
  "A számoló a te számaiddal dolgozik, nem ígéret: hogy hány vendég foglal közvetlenül, az nem rajtunk múlik.": "Il calcolatore usa i suoi numeri e non è una promessa: quanti ospiti prenotano direttamente non dipende da noi.",
  "A személyes levél feladója, aláírása és a szövegben szereplő név. Az ország adatainál írod át (Megkeresés › Feladó neve).": "Il mittente, la firma e il nome citato nel testo dell'e-mail personale. Lo modifichi nei dati del Paese (Proposta › Nome del mittente).",
  "A személyes levél feladója, aláírása és a szövegben szereplő név. Üresen a beállított alapnév írja alá.": "Il mittente, la firma e il nome citato nel testo dell'e-mail personale. Se vuoto, firma il nome predefinito impostato.",
+ "A személyes levél feladója, aláírása és a szövegben szereplő név. Üresen is menthető, de név nélkül hideg levél nem megy ki.": "Il mittente, la firma e il nome citato nel testo dell'e-mail personale. Si può salvare anche vuoto, ma senza nome nessuna e-mail a freddo parte.",
  "A szereplő neve a gyűjtésből; a névre koppintva nyílik a lead-lap.": "Il nome dell'operatore dalla raccolta; toccando il nome si apre la scheda del lead.",
  "a szerkesztő felülete — most is ebben van": "l'area di modifica — ci si trova anche adesso",
  "A szerkesztő felülete és minden feltöltött adata {purge}-ig megmarad. Ha addig megrendeli, a honlap a fizetés után azonnal visszakapcsol.": "L'editor e tutti i dati caricati restano conservati fino al {purge}. Se ordina entro quella data, dopo il pagamento il sito si riattiva subito.",

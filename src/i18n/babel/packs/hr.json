@@ -1706,6 +1706,7 @@
  "A számoló a te számaiddal dolgozik, nem ígéret: hogy hány vendég foglal közvetlenül, az nem rajtunk múlik.": "Kalkulator radi s vašim brojkama i nije obećanje: koliko će gostiju rezervirati izravno, ne ovisi o nama.",
  "A személyes levél feladója, aláírása és a szövegben szereplő név. Az ország adatainál írod át (Megkeresés › Feladó neve).": "Pošiljatelj, potpis i ime koje se spominje u tekstu osobne e-poruke. Mijenjaš ga u podacima o državi (Kontaktiranje › Ime pošiljatelja).",
  "A személyes levél feladója, aláírása és a szövegben szereplő név. Üresen a beállított alapnév írja alá.": "Pošiljatelj, potpis i ime koje se spominje u tekstu osobne e-poruke. Ako je prazno, potpisuje postavljeno zadano ime.",
+ "A személyes levél feladója, aláírása és a szövegben szereplő név. Üresen is menthető, de név nélkül hideg levél nem megy ki.": "Pošiljatelj, potpis i ime koje se spominje u tekstu osobne e-poruke. Može se spremiti i prazno, ali bez imena hladna poruka ne odlazi.",
  "A szereplő neve a gyűjtésből; a névre koppintva nyílik a lead-lap.": "Naziv subjekta iz prikupljanja; dodirom na naziv otvara se stranica leada.",
  "a szerkesztő felülete — most is ebben van": "njegovo sučelje za uređivanje — upravo ste u njemu",
  "A szerkesztő felülete és minden feltöltött adata {purge}-ig megmarad. Ha addig megrendeli, a honlap a fizetés után azonnal visszakapcsol.": "Uređivač i svi učitani podaci čuvaju se do {purge}. Ako do tada naručite, web-stranica se nakon plaćanja odmah ponovno uključuje.",
