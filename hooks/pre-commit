@@ -3394,6 +3394,13 @@ if [ -f scripts/own-hero-restore-check.mts ] && \
   echo "[pre-commit] own-hero-restore-check (kiváló saját kép a tárkép előtt)…"
   npx tsx scripts/own-hero-restore-check.mts >"$GATE_LOG" || gate_failed
 fi
+# send-gate-retry-check (minőség-koordinátor 2026-12-07): a küldés-kapun bukott sor („e-mail nem ment: a renderelt mock
+# elbukott…”) visszamegy az újrapróbára — a tulaj Mehet-je a szöveg-javításon átmegy, véglegesen nem marad így.
+if [ -f scripts/send-gate-retry-check.mts ] && \
+   changed_files | grep -qE '^src/generator/(chainSupply|mockRefresh)\.ts$|^src/outreach/(mockRenderGate|autoDispatch)\.ts$|^scripts/send-gate-retry-check\.mts$'; then
+  echo "[pre-commit] send-gate-retry-check (küldés-kapun bukott sor vissza)…"
+  npx tsx scripts/send-gate-retry-check.mts >"$GATE_LOG" || gate_failed
+fi
 # foreign-sign-check (minőség-koordinátor 2026-12-07): idegen üzlet felirata (étterem, bolt, bank, más szállás neve) nem
 # nyithat oldalt — saját képen és tárképen sem; a tárolt terveken is (söprés, a tulaj Mehet-je marad).
 if [ -f scripts/foreign-sign-check.mts ] && \

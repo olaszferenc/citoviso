@@ -39,7 +39,7 @@ import { enqueueDispatch } from "../outreach/autoDispatch.js";
 import { DEFAULT_MIN_OWN_PHOTOS, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT, recordUsablePhotos, TOWN_HERO_FALLBACK } from "../outreach/mockPhotoGate.js";
 import { CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, QA_HOLD_PREFIX, QA_WAIT_NOTE, ownerKeepsLive } from "../outreach/mockQaReview.js";
 import { TOWN_PICK_VERSION } from "../media/townPick.js";
-import { cachedRenderGate, PAGE_TEXT_RULE, pageRecipientOf, RENDER_GATE_VERSION, UNIT_RULE_PREFIX, type RenderGateResult, type RenderFindingCode } from "../outreach/mockRenderGate.js";
+import { RENDER_GATE_REASON_HEAD, cachedRenderGate, PAGE_TEXT_RULE, pageRecipientOf, RENDER_GATE_VERSION, UNIT_RULE_PREFIX, type RenderGateResult, type RenderFindingCode } from "../outreach/mockRenderGate.js";
 import { copyHashOf, recordReview, reviewOf, reviewStateOf } from "../outreach/mockVerdictGate.js";
 import { secondPlanOf } from "../outreach/secondPlan.js";
 import { generateEngineMock, resampledSiteData } from "./generateEngine.js";
@@ -77,6 +77,15 @@ export function boxHasRoom(): boolean {
 
 /** The waiting rows of the chain (aliases `d` = outreach_dispatch). */
 // (the gate's set-aside rows too: GATE_HOLD_PREFIX — a failed plan waits there for exactly the retry below)
+/**
+ * A row the SEND gate held (autoDispatch: the mailer's render-gate check failed → „e-mail nem ment: a renderelt mock elbukott a
+ * minőségkapun: …”). Quality coordinator 12-07: 5 rows with the owner's Mehet sat on it for good — the note was in no waiting
+ * set and its stored verdict was of the older gate version, so the retry never took them. They come back to the retry ladder
+ * like a waiting row (retryFailedQueue, first in its order), their stale fail counting; an approved plan's page-text fix
+ * carries the Mehet (refreshMock, inputs.unitsSwap).
+ */
+export const SEND_GATE_FAIL_PREFIX = `e-mail nem ment: ${RENDER_GATE_REASON_HEAD}`;
+
 const WAITING_SQL = sql<boolean>`(d.status in ('queued', 'held') and (d.status = 'queued' or d.note in (${sql.join([...CHAIN_WAIT_NOTES])})
   or d.note like ${`${QA_HOLD_PREFIX}%`} or d.note like ${`${GATE_HOLD_PREFIX}%`}))`;
 
@@ -798,7 +807,7 @@ export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ 
     .innerJoin("mock_artifact as a", "a.id", "d.artifact_id")
     .innerJoin("lead as l", "l.id", "d.lead_id")
     .select(["d.id as dispatchId", "d.lead_id as leadId", "d.artifact_id as mainId", "a.inputs as inputs", "d.note as note"])
-    .where(sql<boolean>`(${WAITING_SQL} or (d.status = 'held' and d.note like ${`${GATE_EXHAUSTED_PREFIX}%`}))`)
+    .where(sql<boolean>`(${WAITING_SQL} or (d.status = 'held' and (d.note like ${`${GATE_EXHAUSTED_PREFIX}%`} or d.note like ${`${SEND_GATE_FAIL_PREFIX}%`})))`)
     .where(LEAD_HAS_EMAIL_SQL)
     .where(MOCK_CURRENT_GENERATOR_SQL)
     .orderBy(FAIR_ORDER)
@@ -808,7 +817,7 @@ export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ 
     const g = (inputs as { renderGate?: RenderGateResult } | null)?.renderGate;
     return (exhausted || g?.version === RENDER_GATE_VERSION) && g?.verdict === "fail" && Array.isArray(g.findings) && !g.findings.some((f) => f.code === "render");
   };
-  const work: { dispatchId: string; planId: string; half: boolean; exhausted: boolean; looked: string; text: boolean }[] = [];
+  const work: { dispatchId: string; planId: string; half: boolean; exhausted: boolean; sendFail: boolean; looked: string; text: boolean }[] = [];
   // a page-text fail not yet re-rendered for the current rule (retryFailedPlan's text step, PAGE_TEXT_RULE)
   const textDue = (inputs: unknown): boolean => {
     const i = inputs as { renderGate?: RenderGateResult; pageTextRule?: number } | null;
@@ -817,21 +826,25 @@ export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ 
   const lookedOf = (inputs: unknown): string => String((inputs as { retryLookedAt?: string } | null)?.retryLookedAt ?? "");
   for (const r of rows) {
     const exhausted = (r.note ?? "").startsWith(GATE_EXHAUSTED_PREFIX);
+    // the send gate's hold: its stale fail counts as an exhausted row's does, the ladder treats it as a waiting row
+    const sendFail = (r.note ?? "").startsWith(SEND_GATE_FAIL_PREFIX);
     const alt = await secondPlanOf(r.leadId, r.mainId).catch(() => null);
     const altIn = alt ? (await db.selectFrom("mock_artifact").select("inputs").where("id", "=", alt.id).executeTakeFirst())?.inputs : null;
-    const mainFail = failedNow(r.inputs, exhausted);
-    const altFail = alt ? failedNow(altIn, exhausted) : false;
+    const mainFail = failedNow(r.inputs, exhausted || sendFail);
+    const altFail = alt ? failedNow(altIn, exhausted || sendFail) : false;
     const pass = (i: unknown) => (i as { renderGate?: RenderGateResult } | null)?.renderGate?.verdict === "pass";
-    if (mainFail) work.push({ dispatchId: r.dispatchId, planId: r.mainId, half: pass(altIn), exhausted, looked: lookedOf(r.inputs), text: textDue(r.inputs) });
-    else if (alt && altFail) work.push({ dispatchId: r.dispatchId, planId: alt.id, half: pass(r.inputs), exhausted, looked: lookedOf(altIn), text: textDue(altIn) });
+    if (mainFail) work.push({ dispatchId: r.dispatchId, planId: r.mainId, half: pass(altIn), exhausted, sendFail, looked: lookedOf(r.inputs), text: textDue(r.inputs) });
+    else if (alt && altFail) work.push({ dispatchId: r.dispatchId, planId: alt.id, half: pass(r.inputs), exhausted, sendFail, looked: lookedOf(altIn), text: textDue(altIn) });
   }
   // the waiting rows first, the exhausted ones after them; a half-done offer first within each; the exhausted ones looked at
   // longest ago first (12-04: 1297 exhausted rows, the same first 20 with no new way took every firing's places — the 147
   // no-picture rows the 08:33 way was made for were never reached)
   // A PAGE-TEXT FAIL NOT YET RE-RENDERED FOR THE CURRENT RULE GOES FIRST (coordinator 12-05: the bookable sample unit sends 83
   // queued rows and 141 on the owner's page back for a re-render — one render each, and the page must not stay empty)
+  // …and a row the send gate held (the owner's Mehet waits on it) before everything
   work.sort(
     (a, b) =>
+      Number(b.sendFail) - Number(a.sendFail) ||
       Number(b.text) - Number(a.text) ||
       Number(a.exhausted) - Number(b.exhausted) ||
       (a.exhausted ? a.looked.localeCompare(b.looked) : 0) ||
@@ -849,6 +862,13 @@ export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ 
     if (!w.exhausted && actedWaiting >= waitingCap) continue;
     try {
       const what = await retryFailedPlan(w.dispatchId, w.planId, { exhausted: w.exhausted });
+      // a send-gate hold the ladder had no step for (an approved plan's non-text fail) leaves the mail note: it waits as a
+      // machine-gate hold with its reason, never for good as „e-mail nem ment”
+      if (w.sendFail && (what === "tulaj jóváhagyta — nem tervezzük újra" || what === "tartva: nincs új út")) {
+        const g = (await db.selectFrom("mock_artifact").select("inputs").where("id", "=", w.planId).executeTakeFirst())?.inputs as { renderGate?: RenderGateResult } | undefined;
+        const why = (g?.renderGate?.findings ?? []).slice(0, 3).map((f) => f.detail).join(" · ") || "a küldés-kapu megfogta";
+        await db.updateTable("outreach_dispatch").set({ note: `${GATE_HOLD_PREFIX} ${why}`.slice(0, 1000) }).where("id", "=", w.dispatchId).where("status", "=", "held").where("note", "like", `${SEND_GATE_FAIL_PREFIX}%`).execute();
+      }
       if (what === "tartva: nincs új út") {
         // an exhausted row with no new way: untouched, not counted against the limit, not logged — its look is stamped so the
         // next firing starts with the rows not looked at yet

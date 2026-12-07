@@ -1851,9 +1851,12 @@ export function planTemplateOf(inputs: unknown): string | null {
   return typeof t === "string" ? t : null;
 }
 
+/** The head of renderGateReason: the send gate's mail note reads „e-mail nem ment: <head> …” (chainSupply.SEND_GATE_FAIL_PREFIX). */
+export const RENDER_GATE_REASON_HEAD = "a renderelt mock elbukott a minőségkapun:";
+
 /** One-line Hungarian reason for the send log / dispatch note. */
 export function renderGateReason(r: RenderGateResult): string {
   const head = r.findings.slice(0, 4).map((f) => f.detail).join(" · ");
   const more = r.findings.length > 4 ? ` (+${r.findings.length - 4})` : "";
-  return `a renderelt mock elbukott a minőségkapun: ${head}${more} — újragenerálandó, így nem mehet ki`;
+  return `${RENDER_GATE_REASON_HEAD} ${head}${more} — újragenerálandó, így nem mehet ki`;
 }
