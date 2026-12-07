@@ -108,7 +108,7 @@ export const STATIONS: readonly StationDef[] = [
     sendBack: ["igazolás bukott (szabály N) → a kontakt-utánpótlás sorába (handback)", "új kurátor-/Facebook-forrás → vissza a keresésbe (staleSource)"],
   },
   {
-    no: "3", name: "Képek", input: "igazolt e-mailes lead, a tulaj lapjának sorai elöl",
+    no: "3", name: "Képek", input: "a lánc lapra közeli sorai elöl (a tulaj lapja → gépi kapura vár → új fő tervre vár, a legrégebbi elöl; 12-07), utána az igazolt e-mailes lead",
     output: "a szállás saját fotói (Maps-galéria, 3 fiók)",
     owners: ["cit09f1d8f0"], metric: "ma galériázott · kép-hiányos félretett · elakadt",
     sendBack: ["kevés saját kép → településképes nyitó (cit617c72bb) vagy félretéve okkal"],
