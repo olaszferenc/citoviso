@@ -1,4 +1,4 @@
-## ADR-XXXX — A küldési pont személyesít: minden lead- és vevő-levél az ország személynevével és postafiókjából
+## ADR-0589 — A küldési pont személyesít: minden lead- és vevő-levél az ország személynevével és postafiókjából
 
 **Dátum:** 2026-12-07 · **Döntött:** tulaj (riadó 10:19, „jézusom ez micsoda”; a kiküldés-koordinátor közvetítésével) ·
 **Kiterjeszti:** ADR-0580 (minden ország saját személynévvel és postafiókról)
