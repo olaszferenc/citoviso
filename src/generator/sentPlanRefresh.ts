@@ -514,7 +514,10 @@ async function linkPlans(prospectId: string): Promise<{ id: string; inputs: unkn
   const alts = await db.selectFrom("prospect_variant").select("mock_artifact_id").where("prospect_id", "=", prospectId).orderBy("mock_artifact_id").execute();
   const ids = [String(p.mock_artifact_id), ...alts.map((a) => String(a.mock_artifact_id))].filter((v, i, a) => a.indexOf(v) === i);
   const arts = await db.selectFrom("mock_artifact").select(["id", "inputs"]).where("id", "in", ids).execute();
-  return ids.map((id) => arts.find((a) => String(a.id) === id)).filter((a): a is { id: string; inputs: unknown } => !!a).map((a) => ({ id: String(a.id), inputs: a.inputs }));
+  return ids.flatMap((id) => {
+    const a = arts.find((x) => String(x.id) === id);
+    return a ? [{ id: String(a.id), inputs: a.inputs as unknown }] : [];
+  });
 }
 
 /**
