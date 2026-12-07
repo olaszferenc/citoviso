@@ -1,6 +1,6 @@
 # 2026-12-06 — „Csak egyben kiadó” csak egyetlen egységen; nem-egység kártyán nincs Foglalás (SUB cit500afcff)
 
-Koordinátor: citbc687ce9 (Minőség), másolat: cite6addd91. Döntés: ADR-XXXX (`_planning/decisions/XXXX-kiado-egyseg-tobbes-szam-nem-csak-egyben.md`).
+Koordinátor: citbc687ce9 (Minőség), másolat: cite6addd91. Döntés: ADR-0584 (`_planning/decisions/XXXX-kiado-egyseg-tobbes-szam-nem-csak-egyben.md`).
 
 ## Elvégezve
 - `src/engine/sampleFromSource.ts`: nyelvenkénti lexikon (név, forrás-többes szám, számolt egységek, szobát kiadó típus, kemping);

@@ -1,4 +1,4 @@
-## ADR-XXXX — „Csak egyben kiadó” csak egyetlen kiadó egységen; nem-egység kártyán nincs Foglalás (2026-12-06)
+## ADR-0584 — „Csak egyben kiadó” csak egyetlen kiadó egységen; nem-egység kártyán nincs Foglalás (2026-12-06)
 
 **Dátum:** 2026-12-06 · **Státusz:** elfogadva (megvalósítva, élesítés a koordinátoré) · **Döntött:** a minőség-koordinátor
 (citbc687ce9) briefje a QA vak benchmark alapján; a terület eredeti gazdája a cit36a0a5b8 · **Kiegészíti:** ADR-0553
