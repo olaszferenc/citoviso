@@ -130,8 +130,8 @@ Alatta nyolc szakasz:
    **„Eszkalációs ajánlat e-mailben”** levelet is.
 7. **„Feladó neve”**: ezen a néven megy ki a személyes levél (feladó, aláírás és a szövegben szereplő név).
    Itt csak látod; átírni az ország adatainál tudod (**„Megkeresés”** › **„Feladó neve”**), az **„Ország adatai ›”**
-   link odavisz. Ha egy külföldi országnak nincs saját feladóneve, piros jelzés áll itt: ebben az országban a
-   kiküldés nem kapcsolható be, és levél sem megy ki. A magyar név külföldi levélbe soha nem kerül.
+   link odavisz. Ha egy országnak (Magyarországnak is) nincs saját feladóneve, ebben az országban a
+   kiküldés nem kapcsolható be, és levél sem megy ki. Egy ország neve másik ország levelébe soha nem kerül.
 8. **„Vendég-garancia”**: két szám. Az első: **hány hónap alatt** kell legalább egy vendég-megkeresésnek
    jönnie az előfizető honlapjáról. A második: **hány hónap jár ingyen**, ha addig egy sem jött. A **0 / 0** azt
    jelenti, hogy ebben az országban nincs garancia; ha az egyik szám nagyobb 0-nál, a másiknak is annak kell lennie.
@@ -223,13 +223,11 @@ Az ország **„Ország”** fülén az **„Adatok szerkesztése”** link nyit
   **„Kiküldés”** fülének **„5. Kiküldési napok”** (napok és órák) és **„3. Napi keret”** szakasza mutat és állít: ha az egyik
   helyen átírod, a másik helyen is az új érték látszik. Az e-mail csatorna kötelező. Az SMS/MMS a magyar SIM-es modemen megy, ezért
   külföldi számra csak helyi mobil-szolgáltatóval menne: amíg nincs, a csak mobilszámos lead
-  TARTVA — a lap ezt sárgán jelzi, nem kérdez rá. Ha az ország saját postafiókja még nincs meg (a címe a
-  sorban látszik), a sor szintén sárga, de nem zár: a levél addig a közös hideg postafiókról megy, és a ház
-  riasztást kap róla. Neked nincs teendőd. A **„Feladó neve”** mező ennek az országnak a helyi
-  személyneve: ez áll a levél feladójában, aláírásában és szövegében. Külföldi országnál kötelező; a gép az
+  TARTVA — a lap ezt sárgán jelzi, nem kérdez rá. Ha az ország saját postafiókja még nincs meg, az ország
+  nem küld; a gép az első levélnél létrehozza a postafiókot. Közös postafiókról levél nem megy. A **„Feladó neve”** mező ennek az országnak a helyi
+  személyneve: ez áll a levél feladójában, aláírásában és szövegében. Minden országnál kötelező, Magyarországnál is; a gép az
   ország nyelvén javasol egyet, amit átírhatsz. Mentéskor a gép erről a névről saját postafiókot nyit az
-  országnak; ha átírod a nevet, új postafiók készül, a régire érkező válaszokat a gép továbbra is olvassa. Magyarországnál üresen hagyható, ilyenkor a beállított
-  alapnév írja alá.
+  országnak; ha átírod a nevet, új postafiók készül, a régire érkező válaszokat a gép továbbra is olvassa. Név nélkül az ország nem küld.
 
 ## Ünnepnapok
 
