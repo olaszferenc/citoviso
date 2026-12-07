@@ -68,6 +68,11 @@ const REFRESH_BUDGET_MS = 75_000;
 const REFRESH_BEHIND = 20;
 const REFRESH_BEHIND_BUDGET_MS = 180_000;
 const SWEEP_BEHIND_MS = 15_000;
+/** THE GATE FIRST WHEN ITS QUEUE IS LONG (coordinator 12-07 13:2x: 545 waiting plans with no verdict after a gate-version bump
+ *  and the new landscapes, ~40 verdicts a firing because the sweeps and the page-only refresh took ~4½ of the 9 minutes). With
+ *  more than GATE_BEHIND plans waiting for a verdict, the sweeps get SWEEP_BEHIND_MS, the refresh only its first page-only pass,
+ *  and the re-judging the rest of the firing (the plans the sweeps would mark go back through this same gate anyway). */
+const GATE_BEHIND = 60;
 /** The dead-photo look per firing (mockRefresh.markDeadPhotoPlans): one request per photo, three at a time. */
 const ALIVE_BUDGET_MS = 60_000;
 /** The opening-bar look per firing (mockRefresh.markWeakHeroPlans): the local classifier, cached per photo URL. */
@@ -194,11 +199,12 @@ async function main(): Promise<void> {
         if (p.replanned || p.setAside || p.measured || p.released) console.log(`újratervezés: ${JSON.stringify(p)}`);
       }
       // REFRESH FIRST WHEN BEHIND (12-07): the plans already marked for the re-render go before the sweeps mark more.
+      let gateQueue = 0;
       const refreshOnce = async (want: number): Promise<number> => {
         const budget = Math.min(want, UNIT_BUDGET_MS - (Date.now() - tickStarted));
         if (budget <= 0) return -1;
         // THE REFRESH BRAKE (coordinator 11-29): the gate's own queue over the bar → only the page's offers are refreshed.
-        const gateQueue = await gateBacklogOver(REFRESH_MAX_GATE_BACKLOG);
+        gateQueue = await gateBacklogOver(Math.max(REFRESH_MAX_GATE_BACKLOG, GATE_BEHIND));
         const pageOnly = gateQueue > REFRESH_MAX_GATE_BACKLOG;
         const r = await refreshStaleQueue(budget, undefined, { pageOnly });
         if (pageOnly) console.log(`mock-frissítés: szünetel — a kapu sora > ${REFRESH_MAX_GATE_BACKLOG}, csak a lap és a félkész ajánlatok sorai: ${JSON.stringify(r)}`);
@@ -207,8 +213,10 @@ async function main(): Promise<void> {
       };
       const firstLeft = await refreshOnce(REFRESH_BUDGET_MS);
       const behind = firstLeft > REFRESH_BEHIND;
-      const sweepMs = (ms: number) => Math.min(behind ? SWEEP_BEHIND_MS : ms, UNIT_BUDGET_MS - (Date.now() - tickStarted));
+      const gateBehind = gateQueue > GATE_BEHIND;
+      const sweepMs = (ms: number) => Math.min(behind || gateBehind ? SWEEP_BEHIND_MS : ms, UNIT_BUDGET_MS - (Date.now() - tickStarted));
       if (behind) console.log(`mock-frissítés lemaradásban (${firstLeft} vár): a söprések ${SWEEP_BEHIND_MS / 1000} s-ot kapnak, a frissítés többet`);
+      else if (gateBehind) console.log(`kapu lemaradásban (> ${GATE_BEHIND} ítéletre vár): a söprések ${SWEEP_BEHIND_MS / 1000} s-ot kapnak, a kapu a maradékot`);
       // A waiting plan whose photo the portal took down (404 / an HTML page) is no longer current: the refresh below
       // re-renders it without the dead photo (11-29, Bodzavirág — photoAlive.ts). Up to a minute per firing.
       {
@@ -280,7 +288,7 @@ async function main(): Promise<void> {
         if (noted || o.rendered || o.failed) console.log(`lead saját adataival újrarenderelt terv: ${JSON.stringify({ noted, ...o })}`);
       }
       // the second pass: what the sweeps just marked, and — when behind — the larger share of the firing
-      if (firstLeft !== 0) await refreshOnce(behind ? REFRESH_BEHIND_BUDGET_MS - REFRESH_BUDGET_MS : REFRESH_BUDGET_MS);
+      if (firstLeft !== 0 && (behind || !gateBehind)) await refreshOnce(behind ? REFRESH_BEHIND_BUDGET_MS - REFRESH_BUDGET_MS : REFRESH_BUDGET_MS);
       // …and re-judges the waiting plans whose render-gate verdict is from an older rule version (11-26).
       const left = UNIT_BUDGET_MS - (Date.now() - tickStarted);
       const gateBudget = Math.min(left, Math.max(REGATE_BUDGET_MS, left - REGATE_TAIL_MS));

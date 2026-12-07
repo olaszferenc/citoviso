@@ -245,8 +245,11 @@ function LIBRARY_RE_OK(cs: string): boolean {
   const mr = read("../src/generator/mockRefresh.ts");
   const od = read("./outreach-dispatch.mts");
   check("kapu-kapacitás: a mock-frissítés a kapu SAJÁT során fékez (gateBacklogOver, nem a frissítést is számoló gateWorkBacklog), > 30 tervnél csak a lap és a félkész sorai",
-    /const gateQueue = await gateBacklogOver\(REFRESH_MAX_GATE_BACKLOG\);\s*const pageOnly = gateQueue > REFRESH_MAX_GATE_BACKLOG;\s*const r = await refreshStaleQueue\(budget, undefined, \{ pageOnly \}\);/.test(od) &&
+    /gateQueue = await gateBacklogOver\(Math\.max\(REFRESH_MAX_GATE_BACKLOG, GATE_BEHIND\)\);\s*const pageOnly = gateQueue > REFRESH_MAX_GATE_BACKLOG;\s*const r = await refreshStaleQueue\(budget, undefined, \{ pageOnly \}\);/.test(od) &&
       /export const REFRESH_MAX_GATE_BACKLOG = 30;/.test(mr) && /\$if\(page, \(q\) => q\.where\(sql<boolean>`\(\$\{TOWN_PICK_STALE_SQL\} or \$\{OFFER_PROGRESS_SQL\} >= 1( or \$\{ROOMS_HELD_SQL\})?\)`\)\)/.test(mr));
+  check("kapu-kapacitás: hosszú kapu-sornál (> 60 ítéletre vár) a söprések 15 s-ot kapnak, a frissítés csak egy lap-kört, a kapu a maradékot",
+    /const GATE_BEHIND = 60;/.test(od) && /const gateBehind = gateQueue > GATE_BEHIND;/.test(od) &&
+      /behind \|\| gateBehind \? SWEEP_BEHIND_MS : ms/.test(od) && /if \(firstLeft !== 0 && \(behind \|\| !gateBehind\)\) await refreshOnce\(/.test(od));
   check("kapu-kapacitás: a kapu és a frissítés sorrendje: előbb a szint (lapon volt → félkész → többi), azon belül az országok felváltva",
     /export const PAGE_FIRST_ORDER = \(tier: RawBuilder<unknown>\) =>\s*sql`\$\{tier\} desc, row_number\(\) over \(partition by \$\{LEAD_COUNTRY_SQL\}, \$\{tier\}/.test(mr) && /\.orderBy\(PAGE_FIRST_ORDER\(OFFER_PROGRESS_SQL\)\)\s*\.execute\(\);\s*\}/.test(mr));
   check("kapu-kapacitás: az új audit indításának helye a futás MÉRT átlag-auditja (60–150 s), nem fix 60 s; a lépés kiírja (auditS)",
