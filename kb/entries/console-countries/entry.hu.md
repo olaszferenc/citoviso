@@ -128,7 +128,9 @@ Alatta nyolc szakasz:
 6. **„Utánkövetés”**: a **„Nem-nyitó levél”** be-ki kapcsolója, hány nap után megy, és a napi kerete.
    Ha be van kapcsolva, de a kerete 0, a lap figyelmeztet, mert így egy sem megy ki. Itt kapcsolod az
    **„Eszkalációs ajánlat e-mailben”** levelet is.
-7. **„Feladó neve”**: ezen a néven megy ki a személyes levél (feladó, aláírás és a szövegben szereplő név).
+7. **„Feladó neve”**: ezen a néven, az ország saját postafiókjáról megy ki minden levél, amit a leadek és a vevők kapnak
+   (megkeresés, belépés, számla, rendelés). Aláírásként és a szövegben csak a személyes levélben szerepel; a
+   rendszerlevelek aláírása „A Citoviso csapata” marad.
    Itt csak látod; átírni az ország adatainál tudod (**„Megkeresés”** › **„Feladó neve”**), az **„Ország adatai ›”**
    link odavisz. Ha egy országnak (Magyarországnak is) nincs saját feladóneve, ebben az országban a
    kiküldés nem kapcsolható be, és levél sem megy ki. Egy ország neve másik ország levelébe soha nem kerül.
@@ -225,7 +227,7 @@ Az ország **„Ország”** fülén az **„Adatok szerkesztése”** link nyit
   külföldi számra csak helyi mobil-szolgáltatóval menne: amíg nincs, a csak mobilszámos lead
   TARTVA — a lap ezt sárgán jelzi, nem kérdez rá. Ha az ország saját postafiókja még nincs meg, az ország
   nem küld; a gép az első levélnél létrehozza a postafiókot. Közös postafiókról levél nem megy. A **„Feladó neve”** mező ennek az országnak a helyi
-  személyneve: ez áll a levél feladójában, aláírásában és szövegében. Külföldi országnál kötelező, a lap enélkül nem ment. Magyarországnál üresen is menthető, hogy a hazai rendelés ne álljon le, de név nélkül Magyarországról sem megy ki levél (a sor sárga). A gép az
+  személyneve: ez áll a levél feladójában, aláírásában és szövegében. Külföldi országnál kötelező, a lap enélkül nem ment. Magyarországnál üresen is menthető, de név nélkül Magyarországról egyetlen lead- vagy vevőlevél sem megy ki: se megkeresés, se belépés, se számla, se rendelés-visszaigazolás. A sor ilyenkor sárga. A vendégeknek szóló foglalási levelek ettől függetlenül mennek. A gép az
   ország nyelvén javasol egyet, amit átírhatsz. Mentéskor a gép erről a névről saját postafiókot nyit az
   országnak; ha átírod a nevet, új postafiók készül, a régire érkező válaszokat a gép továbbra is olvassa. Név nélkül az ország nem küld.
 

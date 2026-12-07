@@ -1,38 +1,41 @@
-// Self-serve mock intake (ADR-0022). Turns a homepage request into a resolved lead and
-// puts it on the colleagues' ZERO-API curated chain (2026-11-08: the old auto path called
-// the paid writer model, and since the chain runs without an API key every request failed
-// on the AI cap while the visitor read "Megkaptuk…"). The chain: Neo picks the lead up
-// (adag.py on mock_request.status='needs_review' + flag curator_queue), Poe writes the
-// curated copy (/lead/:id/generate-curated, no model call), Vera reviews — and Vera's PASS
-// (console /artifact/:id/review) calls deliverInboundMock, which emails the requester.
+// Self-serve mock intake (ADR-0022). A homepage request is ONE MORE LEAD INPUT — nothing else (owner 2026-12-07:
+// „ugyanolyan lead keresést kéne két tervvel küldeni ilyen esetben, mintha egy normál megkeresés lenne… minden úgy megy
+// mintha lead megkeresés lenne! ugyanaz a folyamat mindenben”). The request is matched to the lead we already hold
+// (same name, same town — the 12-07 Leander request made a second lead next to the 10-26 one), or resolved into a new
+// one; the typed e-mail becomes the lead's verified contact (the lodging gave it itself: contactEvidence kind
+// `requested`). From there the ordinary chain runs, step for step: photos, two plans, the gates, the owner's page, the
+// owner's Mehet, the ordinary outreach letter (price, trial, coded link, the country's person). No priority, no
+// „asked for it” mark, no separate branch: the old direct „ready” mail (deliverInboundMock) and the curator_queue
+// pick-up are gone.
 
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { config } from "../config.js";
 import { HOME_MARKET } from "../markets.js";
-import { countryOfLead, resolveCountryCode } from "../country.js";
-import { countrySenderName, senderMissingReason, SENDER_HOME_COUNTRY } from "../outreach/countrySender.js";
-import { ensurePreviewLabel, previewLink } from "../outreach/previewLabel.js";
+import { resolveCountryCode } from "../country.js";
 import { reverseGeocode, type GeoFacets } from "../scraper/enrichGeo.js";
 import { db } from "../db/client.js";
-import { checkDemoFraming } from "../generator/provenanceCheck.js";
-import { readServableMock } from "../generator/modelHtml.js";
-import { frameDemoMock } from "../generator/demoFrame.js";
+import { sql } from "kysely";
+import { normalizeName } from "../scraper/dedupe.js";
+import { haversineKm } from "../scraper/settlementGazetteer.js";
+import { townKey } from "../media/townPhotoSet.js";
 import { resolveBusiness } from "../scraper/resolveOne.js";
 import {
   ensureScraperDefinition,
+  qualificationOf,
   startScrapeRun,
 } from "../scraper/persist.js";
 import type { QualifiedLead, Region } from "../scraper/types.js";
-import { getEmailSender } from "../email/sender.js";
-import { buildMockReadyEmail } from "../email/mockRequestEmail.js";
-import { langForLead, prepareMailLang } from "../i18n/mail.js";
 
-/** Below this A4 confidence Neo is told to double-check the identification (A2). */
+/** Below this A4 confidence the request carries a low_confidence flag (the lead's own gates judge the match). */
 const AUTO_MIN_CONFIDENCE = 0.7;
 
-/** Flag on a mock_request waiting for the curated chain (the colleagues' pick-up key). */
+/** The OLD pick-up flag of the retired curated branch — only read, to hand the waiting requests over (handOverPendingRequests). */
 export const CURATOR_QUEUE_FLAG = "curator_queue";
+/** Flag on a request handed to the ordinary chain as a lead input. */
+export const LEAD_CHAIN_FLAG = "lead_chain";
+/** A request's lead within this distance of an existing same-name lead is that lead (no town given). */
+const SAME_LEAD_KM = 2;
 
 /** Synthetic region for inbound leads (bbox = rough Hungary; unused for the box). */
 // The inbound area is the home market's box (the homepage form serves it); its country is
@@ -87,7 +90,7 @@ export async function createMockRequest(
 
 async function setStatus(
   id: string,
-  status: "resolving" | "generating" | "sent" | "needs_review" | "failed",
+  status: "received" | "resolving" | "generating" | "sent" | "needs_review" | "failed",
   extra: Record<string, unknown> = {},
 ): Promise<void> {
   await db.updateTable("mock_request").set({ status, ...extra }).where("id", "=", id).execute();
@@ -108,7 +111,7 @@ async function persistInboundLead(lead: QualifiedLead): Promise<string> {
       lng: lead.lon ?? null,
       address: lead.address ?? null,
       category: lead.industry,
-      qualification: "no_site",
+      qualification: qualificationOf(lead),
       weight: null,
       match_confidence: lead.matchConfidence ?? null,
       raw: JSON.stringify(lead),
@@ -123,7 +126,82 @@ async function persistInboundLead(lead: QualifiedLead): Promise<string> {
   return row.id;
 }
 
-/** The pipeline: resolve → generate → gates → gated-auto send. */
+const EMAIL_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/;
+
+/**
+ * The lead we already hold for this request: the same name (normalized: case, accents, punctuation), and the same
+ * town (the request's town, or the resolved one's) or a point within SAME_LEAD_KM. The oldest such lead wins (the one
+ * the chain has been working on). null = a new lead.
+ */
+export async function matchExistingLead(input: {
+  name: string;
+  town?: string | null;
+  lat?: number | null;
+  lon?: number | null;
+}): Promise<string | null> {
+  const key = normalizeName(input.name);
+  if (!key) return null;
+  // Prefilter on the name's longest word (accent-insensitive enough: the word is matched case-blind, the exact
+  // comparison happens on the normalized key below).
+  const word = key.split(" ").sort((a, b) => b.length - a.length)[0] ?? "";
+  if (word.length < 3) return null;
+  const rows = await db
+    .selectFrom("lead")
+    .select(["id", "name", "lat", "lng", sql<string | null>`raw->>'city'`.as("city"), "created_at"])
+    .where(sql<boolean>`translate(lower(name), 'áéíóöőúüűčćšžđ', 'aeiooouuuccszd') like ${"%" + word + "%"}`)
+    .orderBy("created_at", "asc")
+    .limit(200)
+    .execute();
+  const town = input.town ? townKey(input.town) : "";
+  for (const r of rows) {
+    if (normalizeName(r.name) !== key) continue;
+    if (town && r.city && townKey(r.city) === town) return r.id;
+    if (input.lat != null && input.lon != null && r.lat != null && r.lng != null) {
+      if (haversineKm([input.lat, input.lon], [r.lat, r.lng]) <= SAME_LEAD_KM) return r.id;
+    }
+  }
+  return null;
+}
+
+/**
+ * The typed address becomes the lead's verified contact: raw.email (a different earlier address moves to
+ * otherEmails — the lead's data, never a recipient) + raw.contactEvidence kind `requested` + a provenance row. A phone
+ * number only joins the lead's data. Idempotent.
+ */
+export async function attachRequestContact(leadId: string, requestId: string, contact: string): Promise<"email" | "phone" | "none"> {
+  const c = contact.trim();
+  if (EMAIL_RE.test(c)) {
+    const email = c.toLowerCase();
+    const lead = await db.selectFrom("lead").select("raw").where("id", "=", leadId).executeTakeFirst();
+    if (!lead) return "none";
+    const raw = (lead.raw ?? {}) as Record<string, unknown>;
+    const old = typeof raw.email === "string" ? raw.email.trim().toLowerCase() : "";
+    const others = new Set((Array.isArray(raw.otherEmails) ? raw.otherEmails : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean));
+    if (old && old !== email) others.add(old);
+    others.delete(email);
+    const evidence = { email, kind: "requested", url: `mock_request:${requestId}`, at: new Date().toISOString() };
+    const next = { ...raw, email, otherEmails: [...others], contactEvidence: evidence };
+    delete (next as Record<string, unknown>).contactEvidenceTried;
+    await db.updateTable("lead").set({ raw: JSON.stringify(next) }).where("id", "=", leadId).execute();
+    await db
+      .insertInto("lead_provenance")
+      .values({ lead_id: leadId, field: "contact_evidence", value: email, source: "mock_request", matched_entity: JSON.stringify({ url: evidence.url, kind: "requested" }), confidence: 1 })
+      .execute();
+    return "email";
+  }
+  const digits = c.replace(/[^\d+]/g, "");
+  if (digits.replace(/\D/g, "").length >= 8) {
+    await db
+      .updateTable("lead")
+      .set({ raw: sql`case when coalesce(raw->>'phone','') = '' then jsonb_set(raw, '{phone}', to_jsonb(${c}::text)) else raw end` as never })
+      .where("id", "=", leadId)
+      .execute();
+    return "phone";
+  }
+  return "none";
+}
+
+/** The intake: match or resolve → the lead's verified contact → the ordinary chain (nothing is generated or sent here). */
 export async function processMockRequest(id: string): Promise<void> {
   const req = await db
     .selectFrom("mock_request")
@@ -134,53 +212,57 @@ export async function processMockRequest(id: string): Promise<void> {
 
   try {
     await setStatus(id, "resolving");
-    // ADR-0450 (ADR-0040 order): the request's country is its PIN's — a Czech guesthouse
-    // dropped on the map is searched in Czech, in Czechia. Without a pin (name + town only)
-    // the inbound area's country (the home market the form serves) is the fallback.
-    const pinCountry =
-      req.lat != null && req.lon != null
-        ? resolveCountryCode((await reverseGeocode(req.lat, req.lon).catch(() => ({}) as GeoFacets)).country ?? null)
-        : null;
-    const resolved = await resolveBusiness({
-      name: req.business_name,
-      town: req.town || undefined,
-      lat: req.lat,
-      lon: req.lon,
-      mapsLink: req.maps_link,
-      country: pinCountry ?? INBOUND_REGION.country,
-    });
-    if (!resolved) {
-      // Not found automatically — still the colleagues' job (Neo identifies it from the
-      // name + pin by hand); the visitor was promised a mock, so the request must not die here.
-      await setStatus(id, "needs_review", {
-        flags: JSON.stringify([CURATOR_QUEUE_FLAG, "unresolved"]),
-        error: "Nem sikerült automatikusan beazonosítani a vállalkozást (nincs találat).",
-        processed_at: new Date(),
+    let leadId = req.lead_id ?? (await matchExistingLead({ name: req.business_name, town: req.town, lat: req.lat, lon: req.lon }));
+    const flags: string[] = [LEAD_CHAIN_FLAG];
+    let confidence: number | null = req.match_confidence ?? null;
+    if (!leadId) {
+      // ADR-0450 (ADR-0040 order): the request's country is its PIN's — a Czech guesthouse dropped on the map is
+      // searched in Czech, in Czechia. Without a pin (name + town only) the inbound area's country is the fallback.
+      const pinCountry =
+        req.lat != null && req.lon != null
+          ? resolveCountryCode((await reverseGeocode(req.lat, req.lon).catch(() => ({}) as GeoFacets)).country ?? null)
+          : null;
+      const resolved = await resolveBusiness({
+        name: req.business_name,
+        town: req.town || undefined,
+        lat: req.lat,
+        lon: req.lon,
+        mapsLink: req.maps_link,
+        country: pinCountry ?? INBOUND_REGION.country,
       });
-      return;
+      if (!resolved) {
+        // Not found: like a discovery miss, the request does not become a lead (the visitor's row keeps why).
+        await setStatus(id, "failed", {
+          flags: JSON.stringify([LEAD_CHAIN_FLAG, "unresolved"]),
+          error: "Nem sikerült automatikusan beazonosítani a vállalkozást (nincs találat).",
+          processed_at: new Date(),
+        });
+        return;
+      }
+      // The resolved place may still be a lead we hold under the same name (the request had no town / pin).
+      leadId =
+        (await matchExistingLead({ name: resolved.lead.name, town: resolved.lead.city, lat: resolved.lead.lat, lon: resolved.lead.lon })) ??
+        (await persistInboundLead(resolved.lead));
+      confidence = resolved.confidence;
+      if (resolved.confidence < AUTO_MIN_CONFIDENCE) flags.push(`low_confidence(${resolved.confidence.toFixed(2)})`);
+      if (!resolved.onMap) flags.push("not_on_maps");
+    } else {
+      flags.push("existing_lead");
     }
-
-    const leadId = await persistInboundLead(resolved.lead);
+    const contact = await attachRequestContact(leadId, id, req.contact);
+    if (contact === "none") flags.push("contact_unusable");
     await db
       .updateTable("mock_request")
-      .set({ lead_id: leadId, match_confidence: resolved.confidence })
+      .set({ lead_id: leadId, match_confidence: confidence })
       .where("id", "=", id)
       .execute();
-
-    // No generation here: the curated chain makes the mock (zero model calls). The flags
-    // tell Neo what to double-check when he picks the lead up.
-    const flags: string[] = [CURATOR_QUEUE_FLAG];
-    if (resolved.confidence < AUTO_MIN_CONFIDENCE) {
-      flags.push(`low_confidence(${resolved.confidence.toFixed(2)})`);
-    }
-    if (!resolved.onMap) flags.push("not_on_maps");
-    await setStatus(id, "needs_review", { flags: JSON.stringify(flags), processed_at: new Date() });
-    console.log(`[intake] ${req.business_name}: a kurátori láncra vár · ${flags.join(", ")}`); // i18n-exempt: operator log
+    await setStatus(id, "generating", { flags: JSON.stringify(flags), processed_at: new Date() });
+    console.log(`[intake] ${req.business_name}: lead-bemenet a rendes láncra (${leadId}) · ${flags.join(", ")}`); // i18n-exempt: operator log
   } catch (err) {
-    // An intake error (e.g. the Places lookup is down) must not lose a visitor's request:
-    // it waits for the colleagues with the error attached.
-    await setStatus(id, "needs_review", {
-      flags: JSON.stringify([CURATOR_QUEUE_FLAG, "intake_error"]),
+    // An intake error (e.g. the Places lookup is down) must not lose a visitor's request: handOverPendingRequests
+    // takes it again on the next chain-supply tick.
+    await setStatus(id, "received", {
+      flags: JSON.stringify([LEAD_CHAIN_FLAG, "intake_error"]),
       error: String((err as Error).message ?? err).slice(0, 500),
       processed_at: new Date(),
     });
@@ -188,108 +270,32 @@ export async function processMockRequest(id: string): Promise<void> {
 }
 
 /**
- * Vera's PASS on a mock → if that mock's lead came from the homepage form and the
- * requester has not got a link yet, email it to them (the "Megkaptuk… elküldjük" promise).
- * The framed HTML is checked for demo framing (§A) first; a failing check leaves the
- * request waiting with a flag instead of sending. Returns what happened, for the log.
+ * The requests still waiting on the retired curated branch (status needs_review + curator_queue, nothing sent) and
+ * the ones an intake error left at 'received' — handed to the ordinary chain like a new request. Run by the
+ * chain-supply tick (idempotent; at most `limit` a run).
  */
-export async function deliverInboundMock(artifactId: string): Promise<string> {
-  const art = await db
-    .selectFrom("mock_artifact")
-    .select(["lead_id", "path", "status", "inputs"])
-    .where("id", "=", artifactId)
-    .executeTakeFirst();
-  if (!art) return "no_artifact";
-  const req = await db
+export async function handOverPendingRequests(limit = 20): Promise<number> {
+  const rows = await db
     .selectFrom("mock_request")
-    .selectAll()
-    .where("lead_id", "=", art.lead_id)
-    .where("status", "=", "needs_review")
+    .select("id")
     .where("sent_at", "is", null)
-    .orderBy("created_at", "desc")
-    .executeTakeFirst();
-  if (!req) return "not_inbound";
-  if (art.status === "rejected") return "artifact_rejected";
-
-  const flagsOf = (): string[] => {
-    const f = req.flags as unknown;
-    if (Array.isArray(f)) return f.map(String);
-    try { return JSON.parse(String(f ?? "[]")) as string[]; } catch { return []; }
-  };
-  try {
-    if (!art.path) throw new Error("no_path");
-    // Read it exactly as /m/<token> will serve it (servePreview): resolved, servable, framed.
-    const html = await frameDemoMock(await readServableMock(path.resolve(process.cwd(), art.path), art.inputs));
-    if (checkDemoFraming(html).verdict !== "pass") {
-      const flags = [...new Set([...flagsOf(), "provenance_flag"])];
-      await db.updateTable("mock_request").set({ flags: JSON.stringify(flags), artifact_id: artifactId })
-        .where("id", "=", req.id).execute();
-      return "provenance_flag";
-    }
-  } catch {
-    const flags = [...new Set([...flagsOf(), "html_unreadable"])];
-    await db.updateTable("mock_request").set({ flags: JSON.stringify(flags), artifact_id: artifactId })
-      .where("id", "=", req.id).execute();
-    return "html_unreadable";
-  }
-
-  // /m/<token> serves whatever artifact_id points to — set it before the mail goes out.
-  await db.updateTable("mock_request").set({ artifact_id: artifactId }).where("id", "=", req.id).execute();
-  // Owner 2026-12-07 („jézusom ez micsoda”): like every lead letter — the lead's country's person from the country's
-  // mailbox (ADR-0580), the approved frame, and the CODED preview link (<label>.citoviso.com/<code>, previewLink).
-  // No person of the country → the letter is held (the operator sees why), never the brand / the shared box.
-  const country = (await countryOfLead(art.lead_id)) ?? SENDER_HOME_COUNTRY;
-  const senderName = countrySenderName(country);
-  if (!senderName) {
-    const flags = [...new Set([...flagsOf(), "sender_missing"])];
-    await db.updateTable("mock_request").set({ flags: JSON.stringify(flags) }).where("id", "=", req.id).execute();
-    console.warn(`[intake] ${req.business_name}: TARTVA — ${senderMissingReason(country)}`); // i18n-exempt: operator log
-    return "sender_missing";
-  }
-  // The coded link needs a tracked identity: one prospect per lead+mock (idempotent), WITHOUT a contact address —
-  // the cold batch only picks prospects with one, so this lead never gets a cold letter on top of its own request.
-  // (Inline, not console/data's createProspect: that module carries the console's Hungarian texts into the mail path.)
-  const findProspect = () =>
-    db
-      .selectFrom("prospect")
-      .select(["id", "token"])
-      .where("lead_id", "=", art.lead_id)
-      .where("mock_artifact_id", "=", artifactId)
-      .orderBy("created_at", "asc")
-      .executeTakeFirst();
-  let prospect = await findProspect();
-  if (!prospect) {
-    await db
-      .insertInto("prospect")
-      .values({ lead_id: art.lead_id, mock_artifact_id: artifactId, token: randomBytes(18).toString("base64url"), segment: "0_labnyom", contact_email: null })
-      .execute();
-    prospect = await findProspect();
-  }
-  const base = (config.publicBaseUrl || config.publicSiteUrl || "").replace(/\/+$/, "");
-  if (!prospect || !base) {
-    const flags = [...new Set([...flagsOf(), "link_missing"])];
-    await db.updateTable("mock_request").set({ flags: JSON.stringify(flags) }).where("id", "=", req.id).execute();
-    return "link_missing";
-  }
-  const label = await ensurePreviewLabel(art.lead_id);
-  const previewUrl = previewLink(label, prospect.token, base) ?? `${base}/p/${prospect.token}`;
-  // ADR-0067: announce the preview in the SAME language the preview was generated in.
-  const mailLang = await prepareMailLang(await langForLead(art.lead_id));
-  await getEmailSender().send(
-    buildMockReadyEmail({ businessName: req.business_name, to: req.contact, previewUrl, lang: mailLang, country, senderName }),
-  );
-  // The link went out: the funnel's first touch (the prospect's own stamps, as any sent link).
-  await db
-    .updateTable("prospect")
-    .set({ sent_at: new Date(), email_sent_at: new Date(), status: "sent" })
-    .where("id", "=", prospect.id)
-    .where("sent_at", "is", null)
+    .where((eb) =>
+      eb.or([
+        eb.and([eb("status", "=", "needs_review"), sql<boolean>`flags ? ${CURATOR_QUEUE_FLAG}`]),
+        eb.and([eb("status", "=", "received"), sql<boolean>`created_at < now() - interval '10 minutes'`]),
+      ]),
+    )
+    .orderBy("created_at", "asc")
+    .limit(limit)
     .execute();
-  await db
-    .updateTable("mock_request")
-    .set({ status: "sent", sent_at: new Date() })
-    .where("id", "=", req.id)
-    .execute();
-  console.log(`[intake] ${req.business_name}: SENT → ${req.contact} (${previewUrl})`); // i18n-exempt: operator log
-  return "sent";
+  for (const r of rows) await processMockRequest(r.id);
+  return rows.length;
+}
+
+/**
+ * RETIRED (owner 2026-12-07): a request's lead gets the ordinary outreach letter after the owner's Mehet, never a
+ * direct „ready” mail. Kept as a no-op so an older caller (the one-step reviewer's fill-live) sends nothing.
+ */
+export async function deliverInboundMock(_artifactId: string): Promise<string> {
+  return "lead_chain";
 }

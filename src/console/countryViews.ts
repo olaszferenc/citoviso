@@ -458,7 +458,7 @@ function outreachBody(ed: CountryEditor, e: CountryErrors): string {
       e.sendWindow, live["help-sendWindow"])}
     ${field("senderName", T(lang, "Feladó neve"), inp("senderName", r.senderName, 'maxlength="80" autocomplete="off"'), e.senderName,
       esc(ed.home
-        ? T(lang, "A személyes levél feladója, aláírása és a szövegben szereplő név. Üresen is menthető, de név nélkül hideg levél nem megy ki.")
+        ? T(lang, "Minden lead- és vevőlevél feladója; aláírásként csak a személyes levélben áll. Üresen is menthető, de név nélkül egyetlen lead- vagy vevőlevél sem megy ki (megkeresés, belépés, számla, rendelés).")
         : T(lang, "Kötelező. Az ország helyi személyneve: ez áll a levél feladójában, aláírásában és szövegében. A gép az ország nyelvén javasol egyet — átírhatod. A magyar név külföldi levélbe soha nem kerül.")))}
     ${field("dailyQuota", T(lang, "Napi kvóta"), inp("dailyQuota", r.dailyQuota, 'inputmode="numeric" class="cty-mono"'), e.dailyQuota,
       esc(ed.home

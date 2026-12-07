@@ -211,6 +211,16 @@ export async function emailHoldsFor(
     asked.set(l.leadId, k);
   }
   if (!asked.size) return out;
+  // The lodging gave this address itself on our request form (contactEvidence kind `requested`, owner 2026-12-07): it
+  // is THIS lead's, whoever else carries it — an earlier name-match on another lead (Leander, 12-07: the Keszthely
+  // guesthouse's own address mailed as the Sárvár „Leander Apartman”) does not hold the lodging's own outreach.
+  const requested = await sql<{ id: string }>`
+    select l.id::text as id from lead l
+     where l.id::text in (${sql.join([...asked.keys()])})
+       and l.raw->'contactEvidence'->>'kind' = 'requested'
+       and lower(btrim(l.raw->'contactEvidence'->>'email')) = lower(btrim(l.raw->>'email'))`.execute(db);
+  for (const r of requested.rows) asked.delete(r.id);
+  if (!asked.size) return out;
   const keys = [...new Set(asked.values())];
   const holders = await sql<{ key: string; id: string }>`
     select distinct lower(btrim(e.v)) as key, l.id::text as id
@@ -553,6 +563,10 @@ export async function twinAlreadyContacted(
   /** The contacted leads, loaded once by a caller that measures many leads (contactedLeads()); default: read here. */
   preloaded?: ContactedLead[],
 ): Promise<string | null> {
+  // The lodging's own address from our request form (kind `requested`): an earlier outreach to another lead on it was a
+  // wrong match, not this lodging's outreach (owner 2026-12-07; „nem az enyém” ≠ rejection: the right lodging gets its own).
+  const ev = (raw as { contactEvidence?: { kind?: unknown; email?: unknown } }).contactEvidence;
+  if (ev?.kind === "requested" && typeof ev.email === "string" && ev.email.trim().toLowerCase() === String(raw.email ?? "").trim().toLowerCase()) return null;
   const mine = new Set([...[...contactKeysOf(raw, "email")].map((k) => `e:${k}`), ...[...contactKeysOf(raw, "phone")].map((k) => `p:${k}`)]);
   if (!mine.size) return null;
   const sent = (preloaded ?? (await contactedLeads(q))).filter((s) => s.id !== leadId);

@@ -95,7 +95,7 @@ const UJ = "~/rc-briefs/uj-lanc";
 
 export const STATIONS: readonly StationDef[] = [
   {
-    no: "1", name: "Felderítés", input: "a nyitott piacok (country.launched_at, nem szüneteltetett) területei a szótárból",
+    no: "1", name: "Felderítés", input: "a nyitott piacok (country.launched_at, nem szüneteltetett) területei a szótárból + a főoldali előnézet-kérés (név, település, e-mail: a meglévő leadhez kötve, a beírt cím igazolt kontakt — utána ugyanez a lánc)",
     output: "új szállás-lead (kártya, pont, név, város) élesen, Maps-azonosítóval",
     owners: ["cit09f1d8f0", "citac9073ad"], metric: "területenként: utolsó futás, lead összesen, lead 24 h (lefedettség)",
     sendBack: ["—: az első állomás; a captcha / Overpass-hiba a saját sorában ismétlődik"],

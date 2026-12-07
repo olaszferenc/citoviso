@@ -41,7 +41,12 @@ export const SAME_PLACE_KM = 1;
 /** The runner looks again for an unproven lead after this many hours. */
 export const RETRY_HOURS = 24;
 
-export type EvidenceKind = "own_site" | "own_domain" | "named_site" | "maps" | "portal" | "named_web" | "named_mailbox";
+/**
+ * `requested` (owner 2026-12-07, „minden úgy megy mintha lead megkeresés lenne”): the business typed the address into OUR
+ * own request form for its own lodging (src/intake/mockRequest.ts) — the lodging itself gave it, the strongest tie there
+ * is; only the address's own defects (placeholder, malformed, typo'd provider) still hold it.
+ */
+export type EvidenceKind = "own_site" | "own_domain" | "named_site" | "maps" | "portal" | "named_web" | "named_mailbox" | "requested";
 
 export interface ContactEvidence {
   readonly email: string;
@@ -1528,6 +1533,8 @@ export function contradictionHold(
   // (coordinator 2026-12-05): never proven, never mailed — the chain looks for the right one.
   const bad = mailboxDefect(email);
   if (bad) return `a(z) ${(email ?? "").trim()} ${bad} — másik címet keresünk`;
+  // The lodging gave this address itself on our request form (kind `requested`): no third party's page to doubt.
+  if (evidence && evidence.kind === "requested" && normEmail(evidence.email) === normEmail(email)) return null;
   const pub = publicDomainOf(email);
   if (pub) {
     // Every kind judged by the current rule (CONTRA_RULE): an older named_web / own_domain / town-page evidence is not believed.

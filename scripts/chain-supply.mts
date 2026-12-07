@@ -58,6 +58,10 @@ async function main(): Promise<void> {
       const { autoRouteFixMarks } = await import("../src/outreach/fixMark.js");
       const fm = await autoRouteFixMarks();
       if (fm.requeued || fm.joined || fm.closed) console.log(`hibás-jelölések álló szabállyal: ${JSON.stringify(fm)}`);
+      // homepage requests still waiting on the retired curated branch → lead inputs of the ordinary chain (owner 12-07)
+      const { handOverPendingRequests } = await import("../src/intake/mockRequest.js");
+      const ho = await handOverPendingRequests();
+      if (ho) console.log(`főoldali kérés a rendes láncra: ${ho}`);
       const q = await enqueueReadyWithoutRow();
       if (q.queued || q.refused) console.log(`sor nélküli kész mock: ${JSON.stringify(q)}`);
       // ⑰ a pair without a Parallax gets one first (a handful of leads; then the retry and the regeneration)

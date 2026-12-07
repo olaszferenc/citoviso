@@ -70,6 +70,7 @@ export interface DiscoverResult {
 
 /** Evidence strength: the own site's own domain first, a name-bearing free mailbox last. */
 const KIND_RANK: Record<EvidenceKind, number> = {
+  requested: -1, // the lodging gave it on our form (never found by discovery; ranked first for completeness)
   own_domain: 0,
   own_site: 1,
   named_site: 2,

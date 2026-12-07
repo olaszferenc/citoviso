@@ -4238,13 +4238,21 @@ fi
 #     őrszem-névvel). DB-olvasás, írás nincs. ~15 mp.
 #     ⚠️ ÖN-TRIGGER: a minta az ŐR SAJÁT fájlját is tartalmazza (guard-wiring-check ②).
 if [ -f scripts/country-sender-name-check.mts ] && \
-   changed_files | grep -qE '^src/outreach/(countrySender|senderName|senderNameBank|experimentCopy|experiment|draft|sendBatch|nonOpenerFollowup|trialCampaign|escalationFollowup)\.ts$|^src/email/(signature|nonOpenerEmail|trialCampaignEmail|outreachEmail)\.ts$|^src/(country|countryDispatch|countryRules|countryReadiness)\.ts$|^src/console/(countryViews|countryHub)\.ts$|^src/config\.ts$|^migrations/0166_country_sender_name\.sql$|^scripts/country-sender-name-check\.mts$'; then
+   changed_files | grep -qE '^src/outreach/(countrySender|senderName|senderNameBank|experimentCopy|experiment|draft|sendBatch|nonOpenerFollowup|trialCampaign|escalationFollowup)\.ts$|^src/email/(signature|nonOpenerEmail|trialCampaignEmail|outreachEmail|sender|loginEmail|platformLayout)\.ts$|^src/(country|countryDispatch|countryRules|countryReadiness)\.ts$|^src/console/(countryViews|countryHub)\.ts$|^src/config\.ts$|^migrations/0166_country_sender_name\.sql$|^scripts/country-sender-name-check\.mts$'; then
   if changed_files | grep -qE '^scripts/country-sender-name-check\.mts$'; then
     echo "[pre-commit] country-sender-name-check --self-test (a feladónév-őr pirosra tud-e menni)…"
     EMAIL_PROVIDER=mock SMS_PROVIDER=mock npx tsx scripts/country-sender-name-check.mts --self-test >"$GATE_LOG" || gate_failed
   fi
   echo "[pre-commit] country-sender-name-check (külföldi levélben nincs magyar feladónév: From, aláírás, törzs)…"
   EMAIL_PROVIDER=mock SMS_PROVIDER=mock npx tsx scripts/country-sender-name-check.mts >"$GATE_LOG" || gate_failed
+fi
+# mock-request-chain-check (tulaj 2026-12-07 „minden úgy megy mintha lead megkeresés lenne”): a főoldali előnézet-kérés
+#     egy lead-bemenet — nincs külön „kész” levél, a kiküldési sor felveszi, a beírt cím igazolt kontakt (kind requested),
+#     a kérés a meglévő leadhez kötődik (név + település), a régi ágon várakozókat a lánc-utánpótlás átadja.
+if [ -f scripts/mock-request-chain-check.mts ] && \
+   changed_files | grep -qE '^src/intake/mockRequest\.ts$|^src/email/mockRequestEmail\.ts$|^src/outreach/(autoDispatch|sharedContactGate)\.ts$|^src/scraper/(contactEvidence|dedupe)\.ts$|^src/console/server\.ts$|^scripts/(chain-supply|mock-request-chain-check)\.mts$'; then
+  echo "[pre-commit] mock-request-chain-check (a főoldali kérés a rendes láncon megy)…"
+  EMAIL_PROVIDER=mock SMS_PROVIDER=mock npx tsx scripts/mock-request-chain-check.mts >"$GATE_LOG" || gate_failed
 fi
 # country-mailbox-check (ADR: _planning/decisions/*-orszagonkenti-postafiok-*, tulaj 2026-11-30 — az ADR-0521 folytatása): az ország-réteg MINDEN
 #     sorára méri a várt postafiókot (átírás), a hideg levél és a viselkedés-levél From-ját (resolveSendFrom = ország
