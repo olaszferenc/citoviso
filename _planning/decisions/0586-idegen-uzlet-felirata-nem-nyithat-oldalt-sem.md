@@ -1,4 +1,4 @@
-## ADR-XXXX — Idegen üzlet felirata nem nyithat oldalt, sem saját képen, sem tárképen (2026-12-07)
+## ADR-0586 — Idegen üzlet felirata nem nyithat oldalt, sem saját képen, sem tárképen (2026-12-07)
 
 **Kérés:** minőség-koordinátor, 2026-12-07. Előzmény: az ADR-0585 vak mintájában egy belvárosi apartman nyitóképe a földszinti „CENTRAL ÉTTEREM” homlokzata lett volna.
 
