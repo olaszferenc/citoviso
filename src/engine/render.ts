@@ -939,6 +939,25 @@ export function withUniqueSectionHeadings(html: string, proper: readonly string[
 }
 
 /**
+ * A HEADING NEVER BREAKS A WORD AT ITS HYPHEN (12-07, coordinator Terv-kép: 110 parallax rows held „két sorba tört szó a
+ * címben” — „Istállós-kői-barlang”, „János-templomig”, „süthet-főzhet.”, „Híd-házban.”: the browser takes the hyphen as a
+ * line-break opportunity, so the compound stood on two lines and the gate failed the page). In every h1–h3 and band quote a
+ * WORD JOINER (U+2060) follows a hyphen between two letters: the compound moves to the next line as one word, and when it
+ * cannot fit there either the heading fit (FIT_WORDS_JS) shrinks the font down to its floor. Text only, never a tag or
+ * an attribute; every template, both phases.
+ */
+const WORD_JOINER = "\u2060";
+export function withJoinedCompounds(html: string): string {
+  const join = (text: string): string => text.replace(/(\p{L})-(?=\p{L})/gu, `$1-${WORD_JOINER}`);
+  const inner = (body: string): string => body.replace(/(^|>)([^<]+)/g, (_m, gt: string, t: string) => gt + join(t));
+  return html.replace(
+    /(<(h[1-3])\b[^>]*>)([\s\S]*?)(<\/\2>)|(<(p|blockquote)\b[^>]*class="[^"]*\bt-quote\b[^"]*"[^>]*>)([\s\S]*?)(<\/\6>)/g,
+    (m, hOpen?: string, _h?: string, hBody?: string, hClose?: string, qOpen?: string, _q?: string, qBody?: string, qClose?: string) =>
+      hOpen ? hOpen + inner(hBody!) + hClose! : qOpen ? qOpen + inner(qBody!) + qClose! : m,
+  );
+}
+
+/**
  * THE TAGLINE NEVER ECHOES A HEADING OF THE PAGE (12-07 blind sample, coordinator Terv-kép: „Cserépfaluban, az Arany János
  * úton talál meg minket.” under the band ↔ the template's own contact heading „Így talál meg minket” — the gate's repeat
  * rule held the page). The headings are fixed or already deduplicated; the tagline is the free line, so on the final page,
@@ -1234,7 +1253,7 @@ export function renderSite(
     // sample pictures and the town photo the mock showed stay on the trial / live page too, with
     // the same sample note and licence credit, until the owner's own photos replace them.
     // ADR-0500 ⑨: two sections never carry one heading (every template, on the final page)
-    const noted = withTaglineNotEchoingHeadings(withUniqueSectionHeadings(withLongWordBreak(localizedGeneratedAlts(phase === "mock" ? withMockNotes(stripTenantLegalLinks(out), data) : withMockNotes(out, data), data)), [data.name, data.place?.city ?? ""].filter(Boolean)), [data.name, data.place?.city ?? ""].filter(Boolean));
+    const noted = withJoinedCompounds(withTaglineNotEchoingHeadings(withUniqueSectionHeadings(withLongWordBreak(localizedGeneratedAlts(phase === "mock" ? withMockNotes(stripTenantLegalLinks(out), data) : withMockNotes(out, data), data)), [data.name, data.place?.city ?? ""].filter(Boolean)), [data.name, data.place?.city ?? ""].filter(Boolean)));
     // ORSZÁG-RÉTEG 3/6: a Cyrillic/Greek page gets fonts that carry its script (fontScripts.ts);
     // a Latin-script page — the Hungarian mock — is returned untouched.
     return localizeFonts(noted, data.lang);

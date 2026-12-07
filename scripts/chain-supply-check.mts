@@ -12,7 +12,7 @@ import os from "node:os";
 import { memoryHasRoom, regateConcurrency, REGATE_CONCURRENCY_DEFAULT, REGATE_MIN_FREE_MB } from "../src/generator/mockRefresh.js";
 import type { RenderFinding } from "../src/outreach/mockRenderGate.js";
 import { renderSkinVars, SKINS } from "../src/engine/skins.js";
-import { headingKey, withTaglineNotEchoingHeadings, withUniqueSectionHeadings } from "../src/engine/render.js";
+import { headingKey, withJoinedCompounds, withTaglineNotEchoingHeadings, withUniqueSectionHeadings } from "../src/engine/render.js";
 import { bandCaption } from "../src/engine/templates/parallax.js";
 import { isRoomHero, withBestHeroFirst } from "../src/media/photoKind.js";
 import { cssRgb, groundContrast, heroLineFix, mergeHeroLines, heroScreenStats, HERO_SCREEN_DARK, HERO_SCREEN_DIM } from "../src/outreach/mockRenderGate.js";
@@ -141,12 +141,20 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
     check("más szavakkal ugyanaz a cím (a kapu repeatsText-je: „Što nudi apartman” ↔ „Što nudimo”) → a későbbi a felcímét kapja; a különböző címek maradnak", /<h2>Usluge<\/h2>/.test(hr) && !/Što nudimo/.test(hr) && /<h2>Lokacija<\/h2>/.test(hr));
   }
   check("normalizált egyezés (kis/nagybetű, írásjel, szóköz)", headingKey("Ami  nálunk VÁR!") === headingKey("Ami nálunk vár"));
-  check("a generátor a közös befejező lépésben futtatja (minden sablon)", /const noted = withTaglineNotEchoingHeadings\(withUniqueSectionHeadings\(withLongWordBreak\(/.test(read("../src/engine/render.ts")));
+  check("a generátor a közös befejező lépésben futtatja (minden sablon)", /withTaglineNotEchoingHeadings\(withUniqueSectionHeadings\(withLongWordBreak\(/.test(read("../src/engine/render.ts")));
   {
     // ADR-0588 (12-07): the tagline is the free line — when it repeats a heading of the final page it leaves; the H1 stays
     const page = `<h1 data-cit-copy="tagline">Így talál meg minket</h1><p class="t-quote" data-cit-copy="tagline">Cserépfaluban, az Arany János úton talál meg minket.</p><h2>Így talál meg minket</h2><h2 data-cit-copy="tagline">Csend a domb tetején.</h2><p data-cit-copy="tagline">Csend a domb tetején.</p>`;
     const out = withTaglineNotEchoingHeadings(page, ["Kövirózsa Vendégház", "Cserépfalu"]);
     check("a címsort visszhangozó tagline lekerül, a nem ismétlő marad, a H1-hez nem nyúl", !/Arany János úton/.test(out) && /Csend a domb tetején/.test(out) && /<h1 [^>]*>Így talál meg minket<\/h1>/.test(out));
+  }
+  {
+    // ADR-XXXX (12-07): a compound's hyphen in a heading is no line break (word joiner); text only, body copy untouched
+    const out = withJoinedCompounds(`<h2 class="a-b">Az Istállós-kői-barlang <em>Híd-házban.</em></h2><p class="t-quote">Mohos-tavat</p><p>süthet-főzhet</p><h3>2-3 fő</h3>`);
+    check("címsorban a kötőjeles szó egyben marad (U+2060), attribútum, törzsszöveg és szám-kötőjel érintetlen", out.includes("Istállós-\u2060kői-\u2060barlang") && out.includes("Híd-\u2060házban") && out.includes("Mohos-\u2060tavat") && out.includes('class="a-b"') && out.includes("<p>süthet-főzhet</p>") && out.includes("2-3 fő"));
+    check("a generátor a közös befejező lépésben futtatja", /const noted = withJoinedCompounds\(withTaglineNotEchoingHeadings\(/.test(read("../src/engine/render.ts")));
+    const src = read("../src/generator/chainSupply.ts");
+    check("a tört szavas bukott (kimerült is) terv egyszer újrarenderelődik a szabállyal, a Mehet előtte kilép", /brokenWordFinding\) && \(plan\.inputs as \{ wordRule\?: string \} \| null\)\?\.wordRule !== WORD_RULE_STAMP/.test(src) && src.indexOf("ownerKeepsLive(plan.inputs") < src.indexOf("wordRule: WORD_RULE_STAMP") && src.indexOf("wordRule: WORD_RULE_STAMP") < src.indexOf('if (opts.exhausted) return "tartva: nincs új út"'));
   }
   check("a kapu két azonos h2-t ismétlésnek vesz, modultól függetlenül", /két szakasz ugyanazzal a címmel/.test(read("../src/outreach/mockRenderGate.ts")) && /tag: el\.classList\.contains\("t-quote"\) \? "caption" : el\.tagName\.toLowerCase\(\)/.test(read("../src/outreach/mockRenderGate.ts")));
 }

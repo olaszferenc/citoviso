@@ -93,6 +93,10 @@ const WAITING_SQL = sql<boolean>`(d.status in ('queued', 'held') and (d.status =
 /** The generator's repeat-aware heading pass (render.withUniqueSectionHeadings, ADR-0546 ⑤): a plan marked with it was rendered with it.
  * 12-07: the generator's repeat pass reads the gate's own proper names (no street address) — a new mark, one more render each. */
 export const HEADING_RULE_STAMP = "2026-12-07-repeat-proper";
+/** The generator's word-joiner pass (render.ts withJoinedCompounds, 12-07): a plan failed „két sorba tört szó a címben”
+ *  before it is re-rendered ONCE with it — also an exhausted row's stale verdict — and goes back in the line. */
+export const WORD_RULE_STAMP = "2026-12-07-word-joiner";
+const brokenWordFinding = (f: { code: string; detail: string }): boolean => f.code === "overflow" && /tört szó a címben/.test(f.detail);
 
 interface GateRetry {
   readonly n: number;
@@ -594,6 +598,14 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
     await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup") });
     await db.updateTable("outreach_dispatch").set({ status: "held", note: QA_WAIT_NOTE }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
     return "újrarenderelve az ismétlés-tudatos címlépéssel";
+  }
+  // the same for a word broken across two lines in a heading (coordinator Terv-kép 12-07: 110 parallax rows held for good on
+  // it, the hyphen of a compound was a line break) — once per plan, the Mehet of an approved plan stays (ownerKeepsLive above)
+  if (gate.findings.some(brokenWordFinding) && (plan.inputs as { wordRule?: string } | null)?.wordRule !== WORD_RULE_STAMP) {
+    const inputs = { ...structuredClone((plan.inputs ?? {}) as Record<string, unknown>), wordRule: WORD_RULE_STAMP };
+    await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup") });
+    await db.updateTable("outreach_dispatch").set({ status: "held", note: QA_WAIT_NOTE }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
+    return "újrarenderelve: a címben a kötőjeles szó egyben marad";
   }
   const plans = await db.selectFrom("mock_artifact").select(["id", "inputs"]).where("lead_id", "=", d.lead_id).execute();
   const leadTries = plans.reduce((s, p) => s + (gateRetryOf(p.inputs)?.n ?? 0), 0);
