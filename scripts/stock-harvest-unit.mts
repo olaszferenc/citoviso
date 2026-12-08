@@ -128,10 +128,37 @@ for (const s of spots) {
 // no GPS of its own is placed at its settlement only if the settlement's name stands in its title or categories (checked
 // in ②), so the unit rule below still decides; a file with its own GPS keeps it
 const byName = new Map<string, string>();
+// the Commons-rated pictures of a settlement (Quality / Featured / Valued — reviewed by people for technique) are looked at
+// first: 12-08, of the first 185 plain-search files 1 passed the CLIP gates to the judge
+const rated = new Set<string>();
 const namesFile = arg("--names");
 if (namesFile) {
   const all = JSON.parse(readFileSync(namesFile, "utf8")) as Record<string, Record<string, [number, number]>>;
   for (const [name, [lat, lon]] of Object.entries(all[unit] ?? {})) {
+    const rq = encodeURIComponent(`"${name}" filew:>1599 incategory:Quality_images|Featured_pictures_on_Wikimedia_Commons|Valued_images_sorted_by_promotion_date`);
+    const rj = (await getJson(`${API}?action=query&format=json&list=search&srnamespace=6&srlimit=100&srsearch=${rq}`).catch(() => ({}))) as { query?: { search?: { title: string }[] } };
+    for (const h of rj.query?.search ?? []) {
+      rated.add(h.title);
+      if (found.has(h.title)) continue;
+      found.set(h.title, { lat, lon });
+      byName.set(h.title, name);
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+    // 12-08: the plain name search gives the town's streets and signs (Alsó-Tisza: 82 „not a landscape”, 49 signs of 200) —
+    // the landscape words go first (marked like the rated ones, looked at before the plain hits)
+    const lq = encodeURIComponent(`"${name}" filew:>1599 filetype:bitmap (panorama OR landscape OR sunset OR sunrise OR view OR beach OR coast OR bay OR lake OR river OR hill OR vineyard OR látkép OR panoráma OR táj OR naplemente OR part OR strand OR pogled OR uvala OR plaža OR obala OR zalazak)`);
+    for (const offset of [0, 100]) {
+      const lj = (await getJson(`${API}?action=query&format=json&list=search&srnamespace=6&srlimit=100&sroffset=${offset}&srsearch=${lq}`).catch(() => ({}))) as { query?: { search?: { title: string }[] } };
+      const lh = lj.query?.search ?? [];
+      for (const h of lh) {
+        rated.add(h.title);
+        if (found.has(h.title)) continue;
+        found.set(h.title, { lat, lon });
+        byName.set(h.title, name);
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+      if (lh.length < 100) break;
+    }
     for (const offset of [0, 100]) {
       const q = encodeURIComponent(`"${name}" filew:>1599 filetype:bitmap`);
       const j = (await getJson(`${API}?action=query&format=json&list=search&srnamespace=6&srlimit=100&sroffset=${offset}&srsearch=${q}`).catch(() => ({}))) as { query?: { search?: { title: string }[] } };
@@ -146,7 +173,7 @@ if (namesFile) {
     }
   }
 }
-console.log(`${unit}: ${spots.length} pont, ${found.size} fájl a közelben (${byName.size} településnévvel)`); // i18n-exempt: operator log
+console.log(`${unit}: ${spots.length} pont, ${found.size} fájl a közelben (${byName.size} településnévvel, ${rated.size} minősített)`); // i18n-exempt: operator log
 
 interface Cand {
   title: string;
@@ -222,7 +249,7 @@ for (const batch of batches) {
 // order changes; every picture is still judged by the same rules.
 const LAND_WORD = /l[aá]tk[eé]p|panor[aá]m|t[aá]j|mez[oő]|r[eé]t\b|erd[oő]|foly[oó]|\bt[oó]\b|t[oó]part|holt[aá]g|[aá]rt[eé]r|naplemente|napfelkelte|sz[oő]l[oő]|domb|hegy|kil[aá]t[aá]s|landscape|panorama|view|field|meadow|forest|river|lake|sunset|sunrise|vineyard|hill|valley|landschaft|pogled|uvala|pla[zž]a|otok|polje|[sš]uma|rijeka|jezero|zalazak|more\b|bay|coast|beach/i;
 const TOWN_WORD = /utca|\bt[eé]r\b|street|square|station|[aá]llom[aá]s|building|[eé]p[uü]let|h[aá]z\b|house|hotel|bus|tram|car\b|aut[oó]|road|\b[uú]t\b|bridge|h[ií]d|stadion|stadium|interior|museum|m[uú]zeum|plaque|t[aá]bla|monument|szobor|statue/i;
-const lookRank = (c: Cand): number => (LAND_WORD.test(c.title) ? 0 : 1) + (TOWN_WORD.test(c.title) ? 2 : 0);
+const lookRank = (c: Cand): number => (rated.has(`File:${c.title}`) ? -4 : 0) + (LAND_WORD.test(c.title) ? 0 : 1) + (TOWN_WORD.test(c.title) ? 2 : 0);
 const open = cands.filter((c) => !c.why).sort((a, b) => lookRank(a) - lookRank(b));
 console.log(`${unit}: ${open.length} jelölt a licenc-, név- és helyszűrő után`); // i18n-exempt: operator log
 if (!(await photoKindAvailable())) {
