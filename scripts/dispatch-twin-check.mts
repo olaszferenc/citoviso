@@ -9,7 +9,9 @@
 //   ⑤ wiring: enqueue refuses, and the tick holds (held, not skipped) a twin;
 //   ⑥ a mailed address a curator LATER took off the other lead (wrong recipient) → no hold, on
 //      both gates; ⑦ a curator stamp older than the prospect does not release it;
-//   ⑧ wiring: a phone shared with another lodging holds the whole dispatch, e-mail included.
+//   ⑧ wiring: a phone shared with another lodging holds the whole dispatch, e-mail included;
+//   ⑨ a trial / customer lead counts without a send, with its sign-up phone (free_trial); ⑩ a customer's name in the
+//      same town holds a twin without a shared contact, another town does not.
 //
 // The dev DB is SHARED: ONE transaction, rolled back — the leads' contact edits and the prospect
 // rows are never visible to anyone else.
@@ -80,6 +82,33 @@ try {
     await trx.updateTable("prospect").set({ sent_at: null }).where("lead_id", "=", napsugar.id).execute();
     const r3 = await twinAlreadyContacted(lakeside.id, await rawOf(lakeside.id), trx);
     check("③ a másik prospect csak létrehozva (semmi nem ment ki) → nincs tartás", r3 === null, r3);
+
+    // ⑨ TRIAL / CUSTOMER (Production coordinator 2026-12-08): a lead in a customer state counts without any cold send of
+    // ours, and so does the phone it gave at sign-up (free_trial) when the lead itself carries none.
+    await trx.updateTable("lead").set({ lifecycle_status: "conversion" }).where("id", "=", napsugar.id).execute();
+    const r9 = await twinAlreadyContacted(lakeside.id, await rawOf(lakeside.id), trx);
+    check("⑨ a közös telefon gazdája próbázó / vevő (kiküldés nélkül) → TARTVA iker", r9?.startsWith("TARTVA iker:") === true && r9.includes(napsugar.name), r9);
+    await setContact(napsugar.id, null, null);
+    await trx.insertInto("free_trial").values({
+      lead_id: napsugar.id, contact_name: "Ikerpróba", contact_email: `trial-${tag}@example.com`, contact_phone: "06305550123",
+      terms_accepted_at: new Date(), terms_text: "teszt", photo_rights_declared_at: new Date(), photo_rights_text: "teszt",
+      trial_until: new Date(Date.now() + 14 * 86_400_000),
+    }).execute();
+    await trx.updateTable("lead").set({ lifecycle_status: "qualified" }).where("id", "=", napsugar.id).execute();
+    const r9b = await twinAlreadyContacted(lakeside.id, await rawOf(lakeside.id), trx);
+    check("⑨b a próba regisztrációján megadott telefon (free_trial) is számít → TARTVA iker", r9b?.startsWith("TARTVA iker:") === true, r9b);
+    await trx.deleteFrom("free_trial").where("lead_id", "=", napsugar.id).execute();
+
+    // ⑩ the same lodging without a shared contact: a customer's name in the same town → held; another town → not.
+    await trx.updateTable("lead").set({ lifecycle_status: "conversion", name: `Ikerpróba ${tag} Vendégház`, raw: sql`raw || ${JSON.stringify({ city: "Tihany" })}::jsonb` }).where("id", "=", napsugar.id).execute();
+    await setContact(lakeside.id, null, `other-${tag}@example.com`);
+    await trx.updateTable("lead").set({ name: `Ikerpróba ${tag} Vendégház - Deluxe Room`, raw: sql`raw || ${JSON.stringify({ city: "Tihany" })}::jsonb` }).where("id", "=", lakeside.id).execute();
+    const r10 = await twinAlreadyContacted(lakeside.id, await rawOf(lakeside.id), trx);
+    check("⑩ vevő nevével azonos szállás ugyanabban a településben (közös kontakt nélkül) → TARTVA iker", r10 === `TARTVA iker: ugyanez a szállás már próbázó / előfizető (Ikerpróba ${tag} Vendégház)`, r10);
+    await trx.updateTable("lead").set({ raw: sql`raw || ${JSON.stringify({ city: "Siófok" })}::jsonb` }).where("id", "=", lakeside.id).execute();
+    const r10b = await twinAlreadyContacted(lakeside.id, await rawOf(lakeside.id), trx);
+    check("⑩b azonos név, MÁS település → nincs tartás", r10b === null, r10b);
+    await trx.updateTable("lead").set({ lifecycle_status: "qualified" }).where("id", "=", napsugar.id).execute();
 
     // ⑥ wrong recipient, ruled (owner 2026-11-09, Benó ↔ BeNo): the mailed address was taken off
     // the other lead by a curator AFTER the prospect was made → that mail went to the wrong

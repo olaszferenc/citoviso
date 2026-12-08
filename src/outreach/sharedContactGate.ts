@@ -574,6 +574,8 @@ export async function twinAlreadyContacted(
   // the next one (the same exemption as ownerTestPhone.ts). A REAL lead on the same contact still holds it.
   const self = await q.selectFrom("lead").select("name").where("id", "=", leadId).executeTakeFirst();
   const selfIsTest = isTestLeadName(self?.name);
+  const selfName = selfIsTest ? "" : twinName(self?.name);
+  const selfTown = foldTown(raw.city);
   for (const s of sent) {
     if (selfIsTest && isTestLeadName(s.name)) continue;
     const other = (typeof s.raw === "string" ? JSON.parse(s.raw) : s.raw) as QualifiedLead & { emailCuratedAt?: string | null };
@@ -584,16 +586,58 @@ export async function twinAlreadyContacted(
       ...(sentTo && !curatedAwayFrom(other, sentTo, s.createdAt) ? [`e:${sentTo}`] : []),
     ];
     if (theirs.some((k) => mine.has(k))) return `TARTVA iker: a közös kontaktra már ment megkeresés (${s.name})`;
+    // A trial / customer lead's twin without a shared contact (another portal's copy of the same lodging): the same
+    // name in the same town. The owner's test clones carry a real lead's name, so they never count here.
+    if (s.customer && !isTestLeadName(s.name) && selfName && selfName === twinName(s.name) && selfTown && selfTown === foldTown(other.city))
+      return `TARTVA iker: ugyanez a szállás már próbázó / előfizető (${s.name})`;
   }
   return null;
 }
 
+/** A lodging name for the customer-twin test: folded, the room/offer suffix („ - Deluxe Room”, „(…)”) dropped. */
+function twinName(name: string | null | undefined): string {
+  return foldTown(String(name ?? "").replace(/\s+[-–(].*$/, ""));
+}
+function foldTown(v: string | null | undefined): string {
+  return String(v ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
 /** A lead that already got an outreach, with only its contact fields (twinAlreadyContacted). */
-export type ContactedLead = { id: string; name: string; raw: unknown; email: string | null; createdAt: unknown };
+export type ContactedLead = { id: string; name: string; raw: unknown; email: string | null; createdAt: unknown; customer?: boolean };
 
 /** Every lead that already got an outreach (a prospect with any send stamp) — one read for many twin measures. */
 export async function contactedLeads(q: Pick<typeof db, "selectFrom"> = db): Promise<ContactedLead[]> {
-  return (await q
+  // TRIALS AND CUSTOMERS count too, with the contact they gave at sign-up (free_trial), even without a cold send of
+  // ours (a lodging that came by itself) — their twin must not get a cold mock (Production coordinator 2026-12-08).
+  const customers = (await q
+    .selectFrom("lead")
+    .leftJoin("free_trial", "free_trial.lead_id", "lead.id")
+    .select([
+      "lead.id as id",
+      "lead.name as name",
+      sql<QualifiedLead>`jsonb_build_object('email', lead.raw->'email', 'otherEmails', lead.raw->'otherEmails', 'phone', lead.raw->'phone', 'contacts', lead.raw->'contacts', 'city', lead.raw->'city')`.as("raw"),
+      "free_trial.contact_email as trialEmail",
+      "free_trial.contact_phone as trialPhone",
+      "lead.created_at as createdAt",
+    ])
+    .where((eb) =>
+      eb.or([
+        eb("lead.lifecycle_status", "in", CUSTOMER_STATUSES),
+        eb("free_trial.id", "is not", null),
+        eb.exists(eb.selectFrom("tenant").select("tenant.id").whereRef("tenant.lead_id", "=", "lead.id")),
+      ]),
+    )
+    .execute()) as { id: string; name: string; raw: unknown; trialEmail: string | null; trialPhone: string | null; createdAt: unknown }[];
+  const customerRows: ContactedLead[] = customers.map((c) => {
+    const raw = (typeof c.raw === "string" ? JSON.parse(c.raw) : c.raw) as QualifiedLead;
+    const given = [
+      ...(c.trialEmail ? [{ kind: "email" as const, value: c.trialEmail, source: "free_trial", accepted: true }] : []),
+      ...(c.trialPhone ? [{ kind: "phone" as const, value: c.trialPhone, source: "free_trial", accepted: true }] : []),
+    ];
+    return { id: c.id, name: c.name, raw: { ...raw, contacts: [...(raw.contacts ?? []), ...given] }, email: null, createdAt: c.createdAt, customer: true };
+  });
+  // a sent outreach first: it is the reason the hold names when both apply
+  return [...((await q
     .selectFrom("prospect")
     .innerJoin("lead", "lead.id", "prospect.lead_id")
     // Only the contact fields of raw: the whole raw (portal profiles, photos) of every contacted
@@ -613,5 +657,8 @@ export async function contactedLeads(q: Pick<typeof db, "selectFrom"> = db): Pro
         eb("prospect.sms_sent_at", "is not", null),
       ]),
     )
-    .execute()) as ContactedLead[];
+    .execute()) as ContactedLead[]), ...customerRows];
 }
+
+/** A lead in one of these lifecycle states is a trial / customer (lead_lifecycle_status_check). */
+const CUSTOMER_STATUSES = ["conversion", "subscription", "activation", "modification"] as const;
