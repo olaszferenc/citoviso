@@ -1,4 +1,4 @@
-## ADR-XXXX — Land: soros sor, landonként egy kapukör (a zár előtti előkör kivezetve) (2026-12-08)
+## ADR-0595 — Land: soros sor, landonként egy kapukör (a zár előtti előkör kivezetve) (2026-12-08)
 
 - **Státusz:** elfogadva (tulaj, 2026-12-08: „ok nézzük”)
 - **Érinti:** `scripts/land.sh`, `scripts/land-lock.sh` (a `land_pregate_valid` kikerült), `scripts/land-lock-check.mts` (③ új alak, ⑥ új visszarontások, ⑩ kikerült); felülírja: ADR-0494 (optimista előkör)

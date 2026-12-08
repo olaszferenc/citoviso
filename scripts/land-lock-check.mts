@@ -16,7 +16,7 @@
 //      → B ≤ 5 s alatt továbbmegy. (Egy örökölt fd-s zár az árva gyerek életéig zárva tartana.)
 //   ③ STRUKTÚRA: a `land.sh` a zárat feltétel/kapcsoló nélkül veszi fel, a zár alatt ÚJRA fetchel a push
 //      előtt, a kapukat (`land_gates`) CSAK a zár alatt, a zár alatti fetch után és a push előtt futtatja
-//      (ADR-XXXX: soros sor, landonként egy kapukör — zár előtti előkör nincs), és a visszaellenőrzés
+//      (ADR-0595: soros sor, landonként egy kapukör — zár előtti előkör nincs), és a visszaellenőrzés
 //      („IGAZOLTAN FENT”) UTÁN engedi el.
 //   ── visszarontások (mindnek PIROSNAK kell lennie, különben a zöld nem bizonyít semmit) ──
 //   ④ a zár kivéve a könyvtárból (flock nélkül) → az ① átfedést lát.
@@ -204,7 +204,7 @@ function structure(text: string): string[] {
   if (acq < 0) bad.push("③ nincs feltétel nélküli `land_lock_acquire \"$ROOT\" || fail …` sor a land.sh felső szintjén");
   if (acq >= 0 && (fetch < 0 || push < 0 || !(acq < fetch && fetch < push)))
     bad.push("③ a zár alatt nincs friss `git fetch origin` a push ELŐTT (a push nem a zár alatt látott mainre épül)");
-  // ADR-XXXX: the gates run exactly once per attempt, UNDER the lock, after the in-lock fetch, before the push —
+  // ADR-0595: the gates run exactly once per attempt, UNDER the lock, after the in-lock fetch, before the push —
   // unconditionally (no pre-pass outside the lock, no predicate or switch that skips them).
   if (gateDef < 0) bad.push("③ nincs `land_gates() {` függvény a land.sh-ban");
   if (gateCalls.length !== 1) bad.push(`③ a land_gates hívások száma ${gateCalls.length}, nem pontosan 1 (a zár alatti kapukör; zár előtti előkör nincs)`);
