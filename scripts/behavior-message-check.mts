@@ -20,7 +20,7 @@
 //      nothing; a twin lead on the same address gets nothing; a failed send releases the claim;
 //      not yet due (still reading) → no send;
 //   ⑥ the master switch: off by default / broken value = off; turning it on stamps `since`; with it
-//      off the tick sends nothing. The stored value is restored in `finally`.
+//      off the tick sends nothing. The stored value is restored in `finally` (and the HU row's sender_name, cleared for ⑤).
 //
 // The dev DB is SHARED: every row is this run's own (stamped names, example.invalid addresses,
 // random mobiles) and deleted in `finally`; nothing is sent — the senders are injected recorders,
@@ -240,9 +240,18 @@ class RecordingMailer implements EmailSender {
   }
 }
 
+// The HU row's own sender (0166) outranks the env override ⑤ sets — the dev DB row carries one since 12-07 (the HU sender):
+// cleared for the run, restored in `finally`.
+let savedHuSender: string | null | undefined;
+const setHuSender = async (v: string | null): Promise<void> => {
+  await db.updateTable("country").set({ sender_name: v } as never).where("iso2", "=", "HU").execute();
+  await (await import("../src/country.js")).refreshCountries();
+};
 if (!SELF_TEST) {
   try {
     savedSetting = await getSetting(BEHAVIOR_SETTING_KEY);
+    savedHuSender = ((await db.selectFrom("country").select("sender_name" as never).where("iso2", "=", "HU").executeTakeFirst()) as { sender_name?: string | null } | undefined)?.sender_name ?? null;
+    await setHuSender(null);
     const def = await db
       .insertInto("scraper_definition")
       .values({ label: `_behaviorcheck_${stamp}`, country: "HU", region: "_test", industry: "accommodation", sources: JSON.stringify(["osm"]) })
@@ -393,6 +402,7 @@ if (!SELF_TEST) {
     check("⑥ újabb „BE” nem tolja el a `since`-t", on2.since?.getTime() === WED10.getTime());
   } finally {
     await setSetting(BEHAVIOR_SETTING_KEY, savedSetting ?? "");
+    if (savedHuSender !== undefined) await setHuSender(savedHuSender);
     for (const l of leads) {
       await db.deleteFrom("free_trial").where("lead_id", "=", l).execute();
       await db.deleteFrom("outreach_reply").where("lead_id", "=", l).execute();

@@ -20,6 +20,9 @@
 //   ⑤ measured apart from the first outreach (owner 2026-11-13): the first round is cut at the
 //      letter; the follow-up round („Újrakeresés”) holds only the letter's leads, timed by the
 //      letter, with only what came after it; the dashboard tile counts the same.
+//   ⑥ the plan and the address (owner 2026-12-08): only a plan the OWNER approved (his yes on this file), never a
+//      retired template, a FLAG still holds; an address our cold letter reached is not held for a missing proof (a
+//      bounced one is); leads held by a cheap gate do not spend the tick's bounded walk.
 //
 // The dev DB is SHARED: every row is this run's own (stamped names, example.invalid addresses)
 // and deleted in `finally`; nothing leaves the machine — the mailer is an injected recorder, and
@@ -30,7 +33,10 @@
 //
 // Run: EMAIL_PROVIDER=mock npx tsx scripts/nonopener-followup-check.mts
 
+import { rmSync, statSync, writeFileSync } from "node:fs";
+import { sql } from "kysely";
 import { config } from "../src/config.js";
+import { LEAD_COUNTRY_SQL } from "../src/db/leadCountrySql.js";
 import { db } from "../src/db/client.js";
 import { foldFollowupCell } from "../src/console/openChannels.js";
 import { attributeOpen, loadProspectFacts, reportPeriod } from "../src/console/reportData.js";
@@ -44,6 +50,7 @@ import {
   type NonOpenerCandidate,
 } from "../src/outreach/nonOpenerFollowup.js";
 import { openViaFromTag, tagLink } from "../src/outreach/openVia.js";
+import { contradictionHold } from "../src/scraper/contactEvidence.js";
 import { checkOutreachDraft } from "../src/outreach/outreachCheck.js";
 
 const SELF_TEST = process.argv.includes("--self-test");
@@ -147,6 +154,7 @@ if (!SELF_TEST) {
 const stamp = Date.now().toString(36);
 const leads: string[] = [];
 const prospects: string[] = [];
+const files: string[] = [];
 let defId: string | null = null;
 let runId: string | null = null;
 const HERO = "assets/design-refs/console/outreach-mail/hero.png";
@@ -154,16 +162,22 @@ const WEEKDAY = new Date("2026-11-18T10:00:00+01:00"); // Wednesday 10:00 Budape
 const SATURDAY = new Date("2026-11-21T10:00:00+01:00");
 const daysAgo = (n: number): Date => new Date(WEEKDAY.getTime() - n * 86_400_000);
 
-async function fixture(tag: string, o: { email?: string | null; sentAt?: Date; unsubscribed?: boolean } = {}): Promise<{ leadId: string; prospectId: string }> {
+async function fixture(tag: string, o: { email?: string | null; sentAt?: Date; unsubscribed?: boolean; inputs?: Record<string, unknown>; name?: string; city?: string; owner?: boolean } = {}): Promise<{ leadId: string; prospectId: string; artifactId: string }> {
   const lead = await db
     .insertInto("lead")
-    .values({ scrape_run_id: runId!, name: `_nonopenercheck_${stamp} ${tag}`, raw: JSON.stringify({}), preview_label: `noc-${stamp}-${tag}` })
+    .values({ scrape_run_id: runId!, name: o.name ?? `_nonopenercheck_${stamp} ${tag}`, raw: JSON.stringify(o.city ? { city: o.city } : {}), preview_label: `noc-${stamp}-${tag}` })
     .returning("id")
     .executeTakeFirstOrThrow();
   leads.push(lead.id);
+  // Owner 2026-12-08: the letter links only a plan the OWNER approved — his yes is stamped on the file's mtime.
+  const file = `sites/_nonopenercheck_${stamp}_${tag}.html`;
+  writeFileSync(file, "<!DOCTYPE html><title>őr</title>");
+  files.push(file);
+  const mtime = Math.floor(statSync(file).mtimeMs / 1000);
+  const inputs = { ...(o.inputs ?? { engine: "composition", recipe: { template: "parallax" }, siteData: {} }), ...(o.owner === false ? {} : { ownerApproval: { by: "őr", at: new Date().toISOString(), mtime } }) };
   const art = await db
     .insertInto("mock_artifact")
-    .values({ lead_id: lead.id, path: `sites/_nonopenercheck_${stamp}.html`, status: "approved", inputs: JSON.stringify({ engine: "composition", recipe: { template: "parallax" }, siteData: {} }) })
+    .values({ lead_id: lead.id, path: file, status: "approved", inputs: JSON.stringify(inputs) })
     .returning("id")
     .executeTakeFirstOrThrow();
   const sentAt = o.sentAt ?? daysAgo(20);
@@ -184,7 +198,7 @@ async function fixture(tag: string, o: { email?: string | null; sentAt?: Date; u
     .returning("id")
     .executeTakeFirstOrThrow();
   prospects.push(p.id);
-  return { leadId: lead.id, prospectId: p.id };
+  return { leadId: lead.id, prospectId: p.id, artifactId: art.id };
 }
 
 class Recorder implements EmailSender {
@@ -307,6 +321,64 @@ if (!SELF_TEST) {
       check("⑤ újrakeresés: levél nélküli lead nincs a körben", others.length === 0, String(others.length));
     }
 
+    // ⑥ the letter goes to the address our cold letter REACHED, on the link it delivered (production coordinator 2026-12-08).
+    console.log("⑥ a már kézbesített link újraküldése");
+    // A review recorded on OTHER words (the 11-12 cleanup rewrote sent plans after their PASS): the copy hash differs.
+    const staleReview = (verdict: "pass" | "flag") => ({
+      engine: "composition",
+      recipe: { template: "parallax", sections: [] },
+      siteData: {},
+      reviewVerdict: verdict,
+      review: { verdict, by: "Egylépéses átnéző", at: "2026-11-07T12:00:00Z", ref: "x", note: "x", copyHash: "0000stale0000" },
+      ...(verdict === "flag" ? { reviewReason: "x (x)" } : {}),
+    });
+    const relink = await fixture("relink", { inputs: staleReview("pass") });
+    const noOwner = await fixture("noowner", { owner: false });
+    const retired = await fixture("retired", { inputs: { engine: "composition", recipe: { template: "chapters" }, siteData: {} } });
+    // A FLAG on the CURRENT words (no copy hash to go stale): the owner's yes does not lift a standing finding.
+    const relinkFlag = await fixture("relinkflag", { inputs: { ...staleReview("flag"), review: { ...staleReview("flag").review, copyHash: null } } });
+    const named = await fixture("named", { name: `Ecceri${stamp} Apartman`, city: "Keszthely", email: `info@ecceri${stamp}apartman.hu` });
+    const namedBounced = await fixture("namedbounce", { name: `Bocceri${stamp} Apartman`, city: "Keszthely", email: `info@bocceri${stamp}apartman.hu` });
+    await db.insertInto("outreach_dispatch").values({ lead_id: namedBounced.leadId, artifact_id: namedBounced.artifactId, prospect_id: namedBounced.prospectId, status: "sent", queued_by: "őr", note: "VISSZAPATTANT (őr) 550 5.1.1" } as never).execute();
+    const six = await listNonOpenerCandidates({ onlyLeads: [relink.leadId, noOwner.leadId, retired.leadId, relinkFlag.leadId, named.leadId, namedBounced.leadId], now: WEEKDAY });
+    const c6 = (id: string): NonOpenerCandidate => six.find((c) => c.leadId === id)!;
+    const dry = { ...base, dryRun: true, now: WEEKDAY };
+    const r1 = await sendNonOpenerFollowup(c6(relink.leadId), dry);
+    check("⑥ a tulaj jóváhagyta ezt a fájlt → mehet, a PASS után átírt szöveg Vera-állapota nem tartja", r1.kind === "dry-run", JSON.stringify(r1));
+    const r2 = await sendNonOpenerFollowup(c6(noOwner.leadId), dry);
+    check("⑥ tulaj-jóváhagyás nélküli terv → nem megy (Vera vagy gépi pass nem helyettesíti), olcsó kihagyás", r2.kind === "skipped" && r2.reason.includes("tulaj") && r2.early === true, JSON.stringify(r2));
+    const r2b = await sendNonOpenerFollowup(c6(retired.leadId), dry);
+    check("⑥ kivezetett sablonú terv → soha (tulaj-jóváhagyással sem)", r2b.kind === "skipped" && r2b.reason.includes("kivezetett"), JSON.stringify(r2b));
+    const r3 = await sendNonOpenerFollowup(c6(relinkFlag.leadId), dry);
+    check("⑥ a mostani szövegre adott FLAG tulaj-jóváhagyással is → tartva", r3.kind === "skipped" && r3.reason.includes("Vera"), JSON.stringify(r3));
+    const r4 = await sendNonOpenerFollowup(c6(named.leadId), dry);
+    check("⑥ a szállás nevéből képzett domain, kézbesült hideg levél → a levél mehet", r4.kind === "dry-run", JSON.stringify(r4));
+    const r5 = await sendNonOpenerFollowup(c6(namedBounced.leadId), dry);
+    check("⑥ ugyanez visszapattant hideg levéllel → kontakt-kapu tartja", r5.kind === "skipped" && r5.reason.includes("a szállás nevéből van képezve"), JSON.stringify(r5));
+    const pajta = { name: "Pajta Vendégház", city: "Szigliget" };
+    check("⑥ más szállás nevét viselő cím kézbesült levél után is tartva", !!contradictionHold("valyogvendeghaz@gmail.com", pajta, null, { deliveredBefore: true }));
+    check("⑥ névből képzett domain: első levélnél tartva, kézbesült után nem", !!contradictionHold("info@eccerapartman.hu", { name: "Eccer Apartman", city: "Keszthely" }, null) && contradictionHold("info@eccerapartman.hu", { name: "Eccer Apartman", city: "Keszthely" }, null, { deliveredBefore: true }) === null);
+
+    // The bounded walk counts only the leads that got as far as a built letter: five held by a cheap gate for good, ahead
+    // of a good one, used to spend the whole room × 4 (cap 1 → room 1 → 4 tries) and the good one never went.
+    const walk: string[] = [];
+    for (let i = 0; i < 5; i++) walk.push((await fixture(`walkhold${i}`, { sentAt: daysAgo(40 + i), owner: false })).leadId);
+    const walkGood = await fixture("walkgood", { sentAt: daysAgo(20) });
+    walk.push(walkGood.leadId);
+    // The cap counts the letters sent since the tick's Budapest day began (the ③ letter above among them, sent on the real
+    // clock): room 1 = exactly one more than what HU already used.
+    const huUsed = Number(
+      (
+        await sql<{ n: string }>`select count(*) as n from nonopener_followup f join lead l on l.id = f.lead_id
+          where f.status = 'sent' and ${LEAD_COUNTRY_SQL} = 'HU'
+            and f.sent_at >= date_trunc('day', ${WEEKDAY}::timestamptz at time zone 'Europe/Budapest') at time zone 'Europe/Budapest'`.execute(db)
+      ).rows[0]?.n ?? 0,
+    );
+    await setHuNonOpener({ nonopener_on: true, nonopener_days: 14, nonopener_daily_cap: huUsed + 1 });
+    const walkRec = new Recorder();
+    const walked = await runNonOpenerFollowups(WEEKDAY, { ...base, mailer: walkRec, onlyLeads: walk });
+    check("⑥ a sor elején álló 5 végleg tartott lead nem fogyasztja el a kört — a jó lead kimegy", walked.sent === 1 && walkRec.sent.length === 1 && walkRec.sent[0]!.to.includes("walkgood"), JSON.stringify({ walked, cc: (await listNonOpenerCandidates({ onlyLeads: walk, now: WEEKDAY })).map((c) => `${c.country}:${c.excluded}`) }));
+
     await setHuNonOpener({ nonopener_on: true, nonopener_days: 14, nonopener_daily_cap: 0 });
     const capped = await runNonOpenerFollowups(WEEKDAY, base);
     // 0155: the cap is the lead's country row's — a HU cap of 0 sends no HU letter (other countries may still have room).
@@ -315,6 +387,7 @@ if (!SELF_TEST) {
     check("③ hétvégén a tick semmit nem kérdez le", closed.sent === 0 && !!closed.deferred);
   } finally {
     if (savedHu) await setHuNonOpener(savedHu);
+    for (const f of files) rmSync(f, { force: true });
     for (const p of prospects) {
       await db.deleteFrom("mock_view").where("prospect_id", "=", p).execute();
       await db.deleteFrom("mms_outbox").where("prospect_id", "=", p).execute();

@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-nem-nyito-level-csak-tulaj-jovahagyta-terv.md) — Nem-nyitó levél: csak tulaj által jóváhagyott, mai sablonú terv; a kör nem akad el a sor elején (2026-12-08)
 - [ADR-0595](decisions/0595-land-soros-sor-landonkent-egy-kapukor-a-zar.md) — Land: soros sor, landonként egy kapukör (a zár előtti előkör kivezetve) (2026-12-08)
 - [ADR-0594](decisions/0594-a-sugo-semmit-nem-allit-meg-commit-land-es.md) — A súgó semmit nem állít meg: commit-, land- és deploy-kapu helyett heti gépi egyeztetés (2026-12-06)
 - [ADR-0593](decisions/0593-proba-felhasznalonevvel-es-ideiglenes-jelszoval.md) — Próba felhasználónévvel és ideiglenes jelszóval a hideg levélben; az első belépéskor indul, 2 hónap, országonként (2026-12-08)

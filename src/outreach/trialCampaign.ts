@@ -588,7 +588,14 @@ export async function buildTrialCampaignLetterFor(
 
 /** The curator sign-off and the stored guard verdicts of the mock the letter links to; null =
  *  sendable. The SMS branch gets both from mobileOutreachGates. */
-export async function artifactBlocks(artifactId: string | null): Promise<string | null> {
+/**
+ * `ownerApproved` (the non-opener follow-up, owner 2026-12-08 via the production coordinator: „nem lehet benne régi mock
+ * típus. sem olyan amit nem hagytam jóvá”): the caller has checked the owner's LIVE yes on this very file
+ * (mockQaReview.ownerApprovalBlock). His yes stands in for the review: a review that reads "pending" (the words changed
+ * after a recorded verdict, or none was recorded) does not hold it. A FLAG, a guard finding, an un-approved plan or a
+ * retired template still does.
+ */
+export async function artifactBlocks(artifactId: string | null, opts: { readonly ownerApproved?: boolean } = {}): Promise<string | null> {
   if (!artifactId) return "nincs mock-artifact — nincs mit kurátornak jóváhagynia"; // i18n-exempt: operátori CLI-kimenet
   const art = await db.selectFrom("mock_artifact").select(["status", "inputs"]).where("id", "=", artifactId).executeTakeFirst();
   if (art?.status !== "approved") {
@@ -597,7 +604,7 @@ export async function artifactBlocks(artifactId: string | null): Promise<string 
   // ADR-0423: a mock on a retired template is never pushed again (templateGate.ts).
   const retired = retiredTemplateReason(art.inputs);
   if (retired) return retired;
-  const blocking = blockingVerdicts(art.inputs);
+  const blocking = blockingVerdicts(art.inputs).filter((b) => !(opts.ownerApproved === true && b.key === "reviewVerdict" && b.value === "pending"));
   if (blocking.length && !ackCoversVerdicts(verdictAckOf(art.inputs), blocking)) {
     return `${blocking.map(verdictReasonLine).join(" · ")} — a kampány leletet nem vállal át: Vera-ítélet vagy új mock után mehet`; // i18n-exempt: operátori CLI-kimenet
   }

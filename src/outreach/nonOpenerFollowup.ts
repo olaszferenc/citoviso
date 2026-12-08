@@ -58,9 +58,13 @@ import { tagLink } from "./openVia.js";
 import { checkOutreachDraft } from "./outreachCheck.js";
 import { isTestLeadName } from "./ownerTestPhone.js";
 import { isEmailSuppressed } from "./sendBatch.js";
+import { bouncedAddressesOf } from "./coldMailLog.js";
+import { emailBouncedSql } from "./delivered.js";
 import { isPhoneSuppressed } from "./sendOutreachSms.js";
 import { INACTIVE, sharedContactBlocks } from "./sharedContactGate.js";
 import { artifactBlocks } from "./trialCampaign.js";
+import { ownerApprovalBlock } from "./mockQaReview.js";
+import { retiredTemplateReason } from "./templateGate.js";
 
 /**
  * „Országok / Árazás” 4. fázis (0155, tulaj 2026-11-26 D14): the follow-up's switch, its delay (days after
@@ -127,6 +131,8 @@ export interface NonOpenerCandidate {
   readonly leadId: string;
   readonly leadName: string;
   readonly prospectId: string | null;
+  /** The prospect the cold MAIL went out on (its link is the one the lead holds). */
+  readonly mailedProspectId?: string | null;
   readonly artifactId: string | null;
   readonly address: string | null;
   readonly addressKey: string | null;
@@ -247,6 +253,7 @@ export async function listNonOpenerCandidates(
       leadId: lead.id,
       leadName: lead.name,
       prospectId: live?.id ?? null,
+      mailedProspectId: mailedRow?.id ?? null,
       artifactId: live?.mock_artifact_id ?? null,
       address: mailedEmail,
       addressKey: mailedEmail ? recipientKey(mailedEmail) || null : null,
@@ -310,7 +317,7 @@ export async function listNonOpenerCandidates(
 export type NonOpenerOutcome =
   | { readonly kind: "sent"; readonly detail: string }
   | { readonly kind: "dry-run"; readonly detail: string }
-  | { readonly kind: "skipped"; readonly reason: string };
+  | { readonly kind: "skipped"; readonly reason: string; readonly early?: true };
 
 export interface NonOpenerDeps {
   /** Test seam: the guard injects a recording sender — product code passes nothing. */
@@ -397,20 +404,68 @@ export function nonOpenerDailyCapOf(country: string | null): number {
   return n?.on ? Math.max(0, n.dailyCap) : 0;
 }
 
-/** Send (or dry-run) the follow-up to one candidate, through every gate. */
+/**
+ * Did our cold letter REACH this address on the link the follow-up sends again? The live prospect is the one the mail went
+ * out on (same link), and nothing says it failed: no DSN on the lead's letter log for the address, no „VISSZAPATTANT” note
+ * on its dispatch row (delivered.ts — a bounce since 11-30 takes email_sent_at back, so such a lead is no candidate at all).
+ */
+export async function coldLetterReached(c: NonOpenerCandidate): Promise<boolean> {
+  if (!c.prospectId || !c.addressKey || c.mailedProspectId !== c.prospectId) return false;
+  if ((await bouncedAddressesOf(c.leadId)).has(c.addressKey)) return false;
+  const bounced = await db
+    .selectFrom("prospect as p")
+    .select("p.id")
+    .where("p.id", "=", c.prospectId)
+    .where(emailBouncedSql("p"))
+    .executeTakeFirst();
+  return !bounced;
+}
+
+/** Send (or dry-run) the follow-up to one candidate, through every gate. A skip by a cheap gate (before the letter is
+ *  built) is marked `early`: the tick's bounded walk does not spend its budget on it. */
 export async function sendNonOpenerFollowup(c: NonOpenerCandidate, deps: NonOpenerDeps = {}): Promise<NonOpenerOutcome> {
-  if (c.excluded) return { kind: "skipped", reason: NONOPENER_EXCLUSION_LABEL[c.excluded] };
-  if (!c.address || !c.addressKey) return { kind: "skipped", reason: NONOPENER_EXCLUSION_LABEL.no_address };
+  const early = await earlyNonOpenerSkip(c, deps);
+  if (early) return { kind: "skipped", reason: early, early: true };
+  return sendBuiltNonOpener(c, deps);
+}
+
+/** The cheap gates — every one a DB read, no letter built, no page fetched. */
+async function earlyNonOpenerSkip(c: NonOpenerCandidate, deps: NonOpenerDeps): Promise<string | null> {
+  if (c.excluded) return NONOPENER_EXCLUSION_LABEL[c.excluded];
+  if (!c.address || !c.addressKey) return NONOPENER_EXCLUSION_LABEL.no_address;
   const senderName = (deps.senderName ?? personalSenderName(c.country)).trim();
   // ADR-0521 (owner 2026-11-30): the COUNTRY's sender — a foreign letter never borrows the Hungarian name.
-  if (!senderName) return { kind: "skipped", reason: `${senderMissingReason(c.country)} — a levél csak személynévvel mehet ki (tulaj 2026-11-12)` }; // i18n-exempt: operátori kimenet
-  if (await isEmailSuppressed(c.address)) return { kind: "skipped", reason: NONOPENER_EXCLUSION_LABEL.unsubscribed };
-  const shared = await sharedContactBlocks(c.leadId, "email", c.address);
-  if (shared) return { kind: "skipped", reason: shared };
-  // The letter opens the same mock again: an un-approved or FLAGged one must not be re-sent.
-  const verdict = await artifactBlocks(c.artifactId);
-  if (verdict) return { kind: "skipped", reason: verdict };
+  if (!senderName) return `${senderMissingReason(c.country)} — a levél csak személynévvel mehet ki (tulaj 2026-11-12)`; // i18n-exempt: operátori kimenet
+  if (await isEmailSuppressed(c.address)) return NONOPENER_EXCLUSION_LABEL.unsubscribed;
+  // The letter goes to the address our cold letter REACHED (coordinator 2026-12-08): the rules written since for a missing
+  // proof of the address do not hold it — what speaks against the address still does (contradictionHold).
+  const reached = await coldLetterReached(c);
+  const shared = await sharedContactBlocks(c.leadId, "email", c.address, false, { deliveredBefore: reached });
+  if (shared) return shared;
+  return nonOpenerPlanBlocks(c.artifactId);
+}
 
+/**
+ * THE PLAN THE LETTER MAY LINK (owner 2026-12-08, via the production coordinator: „nem lehet benne régi mock típus. sem
+ * olyan amit nem hagytam jóvá. Ha van kell jóváhagyom”): never a retired template (ADR-0423), and only a plan the OWNER
+ * himself approved — his yes on THIS file (a re-render after it needs a new one). A Vera verdict or any machine pass does
+ * not stand in for it; his yes stands in for Vera. A plan without it waits for the re-plan step (nonOpenerReplan.ts) and the
+ * owner's page; the letter goes after his Mehet. Hungarian reason, or null.
+ */
+export async function nonOpenerPlanBlocks(artifactId: string | null): Promise<string | null> {
+  if (!artifactId) return "nincs mock-artifact — nincs mit a tulajnak jóváhagynia"; // i18n-exempt: operátori kimenet
+  const art = await db.selectFrom("mock_artifact").select("inputs").where("id", "=", artifactId).executeTakeFirst();
+  const retired = retiredTemplateReason(art?.inputs);
+  if (retired) return `${retired} — a nem-nyitó levél régi típusú tervet nem linkel: újratervezés, utána a tulaj jóváhagyó lapja`; // i18n-exempt: operátori kimenet
+  const owner = await ownerApprovalBlock(artifactId);
+  if (owner) return `${owner} — a nem-nyitó levél csak a tulaj által jóváhagyott tervet linkeli`; // i18n-exempt: operátori kimenet
+  // The FLAGs and guard findings of the plan itself (an un-approved artifact status too).
+  return artifactBlocks(artifactId, { ownerApproved: true });
+}
+
+async function sendBuiltNonOpener(c: NonOpenerCandidate, deps: NonOpenerDeps): Promise<NonOpenerOutcome> {
+  if (!c.address || !c.addressKey) return { kind: "skipped", reason: NONOPENER_EXCLUSION_LABEL.no_address };
+  const senderName = (deps.senderName ?? personalSenderName(c.country)).trim();
   const built = await buildNonOpenerLetterFor(c, { dryRun: deps.dryRun, senderName });
   if ("error" in built) return { kind: "skipped", reason: built.error };
   if (built.lang !== DEFAULT_LANG) {
@@ -511,11 +566,15 @@ export async function runNonOpenerFollowups(now: Date = new Date(), deps: NonOpe
   let sent = 0;
   let skipped = 0;
   const reasons: string[] = [];
-  // Bounded walk: a lead skipped for a page problem must not stall the tick, nor make it crawl the whole list.
-  for (const c of list.slice(0, room * 4)) {
-    if (sent >= room) break;
+  // Bounded walk: a lead skipped for a page problem must not stall the tick, nor make it crawl the whole list. Only the
+  // leads that got as far as a built letter count (production 2026-12-08: the same ~35 leads, held by a cheap gate for
+  // good, stood at the head of the list and spent the whole room × 4 every tick — the next lead never got its turn).
+  let tried = 0;
+  for (const c of list) {
+    if (sent >= room || tried >= room * 4) break;
     if ((share.get(c.country ?? "") ?? 0) <= 0 || roomOf(c.country) <= 0) continue;
     const r = await sendNonOpenerFollowup(c, { ...deps, now });
+    if (!(r.kind === "skipped" && r.early)) tried++;
     if (r.kind === "sent") {
       sent++;
       share.set(c.country ?? "", (share.get(c.country ?? "") ?? 0) - 1);

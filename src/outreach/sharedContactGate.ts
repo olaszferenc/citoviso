@@ -338,6 +338,8 @@ export async function sharedContactBlocks(
   kind: ContactKind,
   value: string,
   exempt = false,
+  /** A later letter to an address our earlier letter reached (contactEvidence.contradictionHold `deliveredBefore`). */
+  opts: { readonly deliveredBefore?: boolean } = {},
 ): Promise<string | null> {
   if (exempt) return null;
   if (kind === "email" && normalizeEmail(value) === normalizeEmail(ELEK_EMAIL)) return null;
@@ -364,7 +366,7 @@ export async function sharedContactBlocks(
     if (foreign) return `${foreign}. Add meg a lead saját elérhetőségét a Begyűjtött adatok panelen.`;
     // A free mailbox carrying ANOTHER lodging's name, with no source tying it to this lead (ADR-0539,
     // contradictionHold): not sent — also a row the evidence runner never judged (an owner-approved queue row).
-    const contra = self ? contradictionHold(value, self, { email: self.evidence_email, kind: self.evidence_kind, contraRule: self.evidence_contra, addrRule: self.evidence_addr }) : null;
+    const contra = self ? contradictionHold(value, self, { email: self.evidence_email, kind: self.evidence_kind, contraRule: self.evidence_contra, addrRule: self.evidence_addr }, { deliveredBefore: opts.deliveredBefore }) : null;
     if (contra) return `${contra}.`;
   }
 

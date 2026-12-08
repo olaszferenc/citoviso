@@ -1665,6 +1665,13 @@ const TRADE_TIED_KINDS: ReadonlySet<string> = new Set(["own_site", "own_domain",
  * Independent of whether the evidence runner looked yet: an owner-approved row the runner never judged
  * (prod 2026-12-03: three queued, never looked at — lulavendeghaz@ for „Luna Apartmanház”, melbavendeghaz@
  * for „KisPagony Apartman”, meggyesipanzio@ for „Margitka Faház”) must not go out either. Hungarian reason, or null.
+ *
+ * `deliveredBefore` (a LATER letter to an address our earlier letter already reached — no bounce, nothing taken back;
+ * the non-opener follow-up, production coordinator 2026-12-08): the rules that hold for a MISSING proof — a weak
+ * name match ((a), (c), (d)) and a domain made of the lodging's name with no page tying it to the town — were written
+ * after many first letters went out, and the address took that letter: they no longer hold it. What speaks AGAINST
+ * the address still does: a placeholder, a defective address, an office's / settlement's domain, another trade's
+ * address, another lodging's name.
  */
 export function contradictionHold(
   email: string | null | undefined,
@@ -1673,6 +1680,7 @@ export function contradictionHold(
     | { readonly email?: string | null; readonly kind?: string | null; readonly contraRule?: number | string | null; readonly addrRule?: number | string | null }
     | null
     | undefined,
+  opts: { readonly deliveredBefore?: boolean } = {},
 ): string | null {
   if (placeholderMailbox(email)) {
     return `a(z) ${normEmail(email)} egy sablon-helyőrző cím (a honlap mintájában maradt), nem a szállás kontaktja — másik címet keresünk`;
@@ -1699,14 +1707,15 @@ export function contradictionHold(
   if (trade && !(evidence && normEmail(evidence.email) === normEmail(email) && TRADE_TIED_KINDS.has(evidence.kind ?? ""))) {
     return `a(z) ${normEmail(email)} egy más tevékenységű cím („${trade}”): csak a szállás saját oldala vagy térképes adatlapja igazolhatja — másik címet keresünk`;
   }
+  const proofRules = !opts.deliveredBefore;
   // (a) a name-match evidence whose match was only a street's / the town's word (placeNameWords): no longer believed —
   // the runner judges it again (NAMED_MAILBOX_RULE 5, 6: the lexicons' trade words grew); until then the gate holds it.
-  if (evidence && normEmail(evidence.email) === normEmail(email) && evidence.kind === "named_mailbox" && placeNameWords(lead.name, lead.city).size && !mailboxNamesLodging(normEmail(email), lead)) {
+  if (proofRules && evidence && normEmail(evidence.email) === normEmail(email) && evidence.kind === "named_mailbox" && placeNameWords(lead.name, lead.city).size && !mailboxNamesLodging(normEmail(email), lead)) {
     return `a(z) ${normEmail(email)} csak egy utca vagy a település nevével egyezik („${lead.name}”), ez nem a szállás neve — másik címet keresünk`;
   }
   // (c) a name-match evidence for a name whose only mark is one everyday word („Otthon”), or an open-web / own-site
   // name match whose address no longer carries the name: the name proves nothing (coordinator 2026-12-05).
-  if (evidence && normEmail(evidence.email) === normEmail(email) && ["named_mailbox", "named_web", "named_site"].includes(evidence.kind ?? "")) {
+  if (proofRules && evidence && normEmail(evidence.email) === normEmail(email) && ["named_mailbox", "named_web", "named_site"].includes(evidence.kind ?? "")) {
     if (singleEverydayName(lead.name, lead.city) || (evidence.kind !== "named_mailbox" && !mailboxNamesLodging(normEmail(email), lead))) {
       return `a(z) ${normEmail(email)} csak egy hétköznapi szóval egyezik („${lead.name}”), ez nem köti a szálláshoz — másik címet keresünk`;
     }
@@ -1714,13 +1723,13 @@ export function contradictionHold(
   // (d) a domain evidence for a name whose only mark is one everyday word, judged before ADDRESS_RULE 2: the domain may be
   // a namesake's („Central”: recepcio@centralvendeghaz.hu is the Central Lodge's, not the Central Studio Apartment's —
   // coordinator 2026-12-05); held until the runner reads the page again (the lead's own street, no other in the town).
-  if (evidence && normEmail(evidence.email) === normEmail(email) && evidence.kind === "own_domain" && Number(evidence.addrRule ?? 0) < ADDRESS_HOLD_RULE && singleEverydayName(lead.name, lead.city)) {
+  if (proofRules && evidence && normEmail(evidence.email) === normEmail(email) && evidence.kind === "own_domain" && Number(evidence.addrRule ?? 0) < ADDRESS_HOLD_RULE && singleEverydayName(lead.name, lead.city)) {
     return `a(z) ${normEmail(email)} domainje csak egy hétköznapi szóval egyezik („${lead.name}”), az oldalt a szállás címével újra kell olvasni — addig nem megy ki`;
   }
   const foreign = contradictingMailbox(email, lead);
   if (!foreign) {
     const named = namedDomainOf(email, lead);
-    if (!named) return null;
+    if (!named || !proofRules) return null;
     // A domain named after the lodging (CONTRA_RULE 4): the name is no evidence (named_mailbox, named_site); a page
     // must tie the address to the lead — its own site or portal page showing it, its Maps card, the open web's page
     // naming the town (named_web), or the domain's own site naming the town (own_domain). An own_site / own_domain
