@@ -61,6 +61,13 @@ export const CHAIN_SUPPLY_BY = "Lánc-utánpótlás (a terv saját szövege)";
 export const GATE_RETRY_PHOTO_MAX = 2;
 /** All automatic re-tries of one lead (photo + template), at most — then the row is held with the reason. */
 export const GATE_RETRY_LEAD_MAX = 4;
+/**
+ * AN EXCLUSION THAT DID NOT TAKE (12-08, Leander Vendégház): a Google photo's size tail made the gate's „=w480-rw” another key
+ * than the plan's „=w1200” (engine/samePicture), so two photo tries removed nothing and the row was held as exhausted with the
+ * same picture still on the page. When every picture the gate names is one this plan's photo step already excluded, those
+ * tries were spent on nothing: the photo step runs again — once a plan (this stamp), so a key that still misses cannot loop.
+ */
+export const EXCLUSION_REDO_STAMP = "2026-12-08-google-size";
 /** The note prefix of a row whose automatic re-tries are used up — lives with the other row notes (mockQaReview.ts). */
 export { GATE_EXHAUSTED_PREFIX };
 /** ⑰ The second plan's templates (the Parallax is always the other plan). */
@@ -730,10 +737,14 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
   }
   // a stale verdict opens no other way but the town hero for a failed opening picture (the photo and template steps answer
   // today's findings only)
+  const ownExcluded = new Set((own?.excluded ?? []).map((u) => sizelessPhotoKey(u)));
+  const namedPics = gate.findings.map((f) => f.url).filter((u): u is string => typeof u === "string" && /^https?:/i.test(u));
+  const exclusionMissed = !stale && own?.step === "photos" && namedPics.length > 0 && namedPics.every((u) => ownExcluded.has(sizelessPhotoKey(u)))
+    && (plan.inputs as { exclusionRedo?: string } | null)?.exclusionRedo !== EXCLUSION_REDO_STAMP;
   if (stale && !(town && heroFailed)) return "tartva: nincs új út";
   const plan5 = stale ? ({ step: "town" } as const) : retryPlanFor(gate, {
-    planPhoto: own?.step === "photos" ? own.n : 0,
-    lead: leadTries,
+    planPhoto: exclusionMissed ? 0 : own?.step === "photos" ? own.n : 0,
+    lead: exclusionMissed ? leadTries - (own?.n ?? 0) : leadTries,
     templateLeft: freeTemplate != null,
     parallax: isParallax,
     townLeft: town != null,
@@ -802,7 +813,8 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
     // fewer than the minimum own photos left on a town-picture page: that is the lead's usable count from now on
     if (sd && nowPhotos.length >= DEFAULT_MIN_OWN_PHOTOS && (sd.photos ?? []).length < DEFAULT_MIN_OWN_PHOTOS) await recordUsablePhotos(plan.lead_id, (sd.photos ?? []).length);
     const excluded = [...new Set([...(own?.excluded ?? []), ...plan5.exclude])];
-    inputs.gateRetry = { n: (own?.step === "photos" ? own.n : 0) + 1, step: "photos", at: new Date().toISOString(), codes, excluded } satisfies GateRetry;
+    inputs.gateRetry = { n: (exclusionMissed ? 0 : own?.step === "photos" ? own.n : 0) + 1, step: "photos", at: new Date().toISOString(), codes, excluded } satisfies GateRetry;
+    if (exclusionMissed) inputs.exclusionRedo = EXCLUSION_REDO_STAMP;
     await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup") });
     await db.updateTable("outreach_dispatch").set({ status: "held", note: QA_WAIT_NOTE }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
     const what = [plan5.exclude.length ? `képek újraosztva (${plan5.exclude.length} kép ki)` : "", plan5.accent ? `kiemelt sor ${plan5.accent === "hero-accent-dark" ? "sötétre" : "fehérre"} váltva` : "", plan5.veil ? "erősebb fedőréteg a cím alatt" : ""];

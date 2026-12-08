@@ -245,7 +245,7 @@ console.log("⑨ a saját oldal szövege is számít (Terv-kép 12-07 — Bakari
     ownSiteUnitUrl({ website: "http://www.hajoshaz.eu/" } as never) === "http://www.hajoshaz.eu/");
   const cs2 = readFileSync(new URL("./chain-supply.mts", import.meta.url), "utf8");
   check("bekötés: az időzítő olvassa a saját oldal egységeit, a kapu a profil + saját oldal szövegét is nézi, PAGE_TEXT_RULE ≥ 6",
-    /await ownSiteUnitStep\(OWN_SITE_UNIT_BUDGET_MS\)/.test(cs2) && (gate.match(/unitTextsOf\(lead as unknown as WriterSourceLead\)/g) ?? []).length >= 2 && /PAGE_TEXT_RULE = (?:[6-9]|\d\d);/.test(gate));
+    /await ownSiteUnitStep\(left\(OWN_SITE_UNIT_BUDGET_MS\)\)/.test(cs2) && (gate.match(/unitTextsOf\(lead as unknown as WriterSourceLead\)/g) ?? []).length >= 2 && /PAGE_TEXT_RULE = (?:[6-9]|\d\d);/.test(gate));
 }
 
 console.log(failed ? `\n❌ ${failed} hiba` : "\n✅ minden rendben");

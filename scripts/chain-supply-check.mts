@@ -237,6 +237,13 @@ function LIBRARY_RE_OK(cs: string): boolean {
     k(g + "=w1200") === k(g + "=w480-rw") && k(g + "=s1600-w800-h600-k-no") === k(g) && k("https://lh3.googleusercontent.com/p/A1=w1200") !== k("https://lh3.googleusercontent.com/p/A2=w1200")
       && k("https://example.com/a=w100") !== k("https://example.com/a"));
 }
+{
+  const ch = read("../src/generator/chainSupply.ts");
+  check("hatástalan kizárás (12-08, Leander): ha a kapu csak a terv által már kizárt képeket nevezi meg, a képlépés tervenként egyszer újra fut (bélyeg), a lead-keretbe sem számít",
+    /export const EXCLUSION_REDO_STAMP = /.test(ch) && /const exclusionMissed = !stale && own\?\.step === "photos" && namedPics\.length > 0 && namedPics\.every\(\(u\) => ownExcluded\.has\(sizelessPhotoKey\(u\)\)\)/.test(ch)
+      && /planPhoto: exclusionMissed \? 0 :/.test(ch) && /lead: exclusionMissed \? leadTries - \(own\?\.n \?\? 0\) : leadTries/.test(ch)
+      && /if \(exclusionMissed\) inputs\.exclusionRedo = EXCLUSION_REDO_STAMP;/.test(ch));
+}
 // QUANTITY (coordinator 11-27 evening): the gate's CPU first
 {
   const cs = read("./chain-supply.mts");
