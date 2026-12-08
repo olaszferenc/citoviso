@@ -5678,7 +5678,7 @@
 "még {n} óra a válaszra":"admin+honlap",
 "Még {n} program":"honlap",
 "Még egy döntés hiányzik: mi az eddigi szobája? Válasszon, és nyomja meg újra a „Hozzáadás”-t.":"admin",
-"Még egy lépés, és a(z) {name} honlapja {days} napig ingyen az Öné: adja meg az oldal címét és a saját jelszavát.":"admin",
+"Még egy lépés, és {art} {name} honlapja {days} napig ingyen az Öné: adja meg az oldal címét és a saját jelszavát.":"admin",
 "Még egyetlen ára sem látszik a honlapján — adja meg lent az alapárakat.":"admin",
 "még egyik csatornán sem ment ki":"konzol",
 "Még egyik változat sem előzte meg a mai levelet (vagy kevés hozzá az érett levél).":"konzol",

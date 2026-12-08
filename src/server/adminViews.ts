@@ -1040,7 +1040,7 @@ export function firstLoginPage(v: FirstLoginView, lang = "hu", errors: FirstLogi
       `<div style="text-align:center;margin-bottom:24px">${LOGO}</div>` +
       `<div class="citui-card">` +
       `<h1 style="font-size:1.4rem">${T(lang, "Üdvözöljük!")}</h1>` +
-      `<p class="citui-hint">${T(lang, "Még egy lépés, és a(z) {name} honlapja {days} napig ingyen az Öné: adja meg az oldal címét és a saját jelszavát.", { name: esc(v.siteName), days: v.days })}</p>` +
+      `<p class="citui-hint">${T(lang, "Még egy lépés, és {art} {name} honlapja {days} napig ingyen az Öné: adja meg az oldal címét és a saját jelszavát.", { art: huArticleLower(v.siteName), name: esc(v.siteName), days: v.days })}</p>` +
       err("start") +
       `<form method="POST" action="/login/elso/${esc(v.ticket)}" data-first-login>` +
       `<div class="citui-field"><label class="citui-label" for="fl-sub">${T(lang, "A honlap címe")}</label>` +
