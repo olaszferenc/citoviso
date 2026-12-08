@@ -38,10 +38,19 @@ function registrableHost(host: string): string {
   const keep = parts.length >= 3 && /^(?:co|com|org|net|gov|ac)$/.test(parts[parts.length - 2]!) && parts[parts.length - 1]!.length === 2 ? 3 : 2;
   return parts.slice(-keep).join(".");
 }
+// 2026-12-08 (Leander Vendégház): a Google photo carries its size INSIDE the last segment — …/ANWiy9…=w1200 on the page,
+// …/ANWiy9…=w480-rw in the render gate's finding — so the retry ladder's excluded picture never matched the plan's photo
+// and stayed in the gallery. On Google's image hosts the „=w…/=s…/=h…” option tail is dropped.
+const GOOGLE_IMAGE_HOST = /(?:^|\.)(?:googleusercontent\.com|ggpht\.com)$/i;
+const GOOGLE_SIZE_TAIL = /=[a-z]\d[\w-]*$/i;
 export function sizelessPhotoKey(url: string): string {
   try {
     const u = new URL(url);
-    const segs = u.pathname.split("/").filter((x) => x && !SIZE_SEGMENT.test(x));
+    const google = GOOGLE_IMAGE_HOST.test(u.host);
+    const segs = u.pathname
+      .split("/")
+      .map((x) => (google ? x.replace(GOOGLE_SIZE_TAIL, "") : x))
+      .filter((x) => x && !SIZE_SEGMENT.test(x));
     return `${registrableHost(u.host)}/${segs.join("/").toLowerCase()}`;
   } catch {
     return url.toLowerCase();

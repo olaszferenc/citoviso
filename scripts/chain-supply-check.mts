@@ -229,6 +229,14 @@ function LIBRARY_RE_OK(cs: string): boolean {
   check("㉒ feliratos kép: forgatott OCR (0°, ±28°) címke-mintára, minden képen (11-29: nem csak a nyitóképen), a kapu jelez (URL-lel)", /export async function readOverlayLabels/.test(pt2) && /for \(const deg of \[0, 28, -28\]\)/.test(pt2) && /withLetters\(v, dd\.photos\[i\]!\.url\)/.test(read("../src/generator/photoCurate.ts")) && /export async function withLetters[\s\S]{0,400}photoOverlayLabels\(url, bytes, deep\)/.test(read("../src/media/photoKind.ts")) && /feliratos nyitókép/.test(read("../src/outreach/mockRenderGate.ts")));
   check("㉑ a semleges „Galéria” cím a saját képek számán dől el (< 3), nem a lefordított szövegen", /const GALLERY_OWN_MIN = 3;/.test(read("../src/engine/render.ts")) && /if \(ownPhotoCount\(data\) >= GALLERY_OWN_MIN\) return recipe;/.test(read("../src/engine/render.ts")));
 }
+// 12-08 (Leander): a Google photo's size tail is part of its last path segment — the excluded „=w480-rw” is the page's „=w1200”
+{
+  const { sizelessPhotoKey: k } = await import("../src/engine/samePicture.js");
+  const g = "https://lh3.googleusercontent.com/gps-cs-s/ANWiy9TRh-HJ0OYo";
+  check("a kizárt Google-fotó a terv képe akkor is, ha más méret-utótaggal áll (=w1200 / =w480-rw / =s1600-k-no): a létra kizárása nem hagyja a galériában",
+    k(g + "=w1200") === k(g + "=w480-rw") && k(g + "=s1600-w800-h600-k-no") === k(g) && k("https://lh3.googleusercontent.com/p/A1=w1200") !== k("https://lh3.googleusercontent.com/p/A2=w1200")
+      && k("https://example.com/a=w100") !== k("https://example.com/a"));
+}
 // QUANTITY (coordinator 11-27 evening): the gate's CPU first
 {
   const cs = read("./chain-supply.mts");
