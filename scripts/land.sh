@@ -56,7 +56,7 @@ lap() { LAND_TIMES="$LAND_TIMES · $1 $(( $(date +%s) - $2 )) s"; }
 GATE_TIMES_FILE="$(mktemp -t cit-land-times-XXXXXX)"
 
 # land_gates <label> — rebase onto the fetched origin/main, then tsc + the full pre-commit suite on the
-# result. The SAME function runs in the optimistic pre-pass and under the lock: one gate sequence, never two.
+# result. Runs ONLY under the lock (ADR-XXXX): exactly once per land, on exactly the tree that is pushed.
 land_gates() {
   local T
   echo "── land $1: rebase origin/main-re…"
@@ -94,27 +94,23 @@ land_gates() {
   lap "$1 kapuk" "$T"
 }
 
-# ⏱️ OPTIMISTIC PRE-PASS (ADR: `_planning/decisions/*-land-optimista-elokor-*`, measured 2026-11-26): rebase + tsc + gates ran UNDER the lock, 400–900 s
-# per land, and every other land queued behind it. Now they run BEFORE the lock, on the then-current
-# origin/main. Under the lock the land fetches again: if origin/main is still the very commit the pre-pass
-# rebased onto and HEAD is unchanged (land_pregate_valid), the gates already ran on exactly the tree being
-# pushed, and the lock is held only for push + verification. Otherwise rebase + tsc + gates run again UNDER
-# the lock, exactly as before — no gate is ever skipped for a tree it did not see.
+# ⏱️ SERIAL QUEUE, GATED ONCE (ADR-XXXX, 2026-12-08 — replaces the optimistic pre-pass of ADR-0494). Measured
+# 12-01..12-08 (cit-land-times.log, 341 lands): the pre-pass ran 71 gate-hours outside the lock and was stale
+# for half the lands (main moved), which re-ran the gates under the lock for another 38.5 h; up to 15 lands
+# ran tsc + gates at once and slowed each other. Replayed on the same arrival times, gating once under the
+# lock needs ~44 gate-hours (−60%) with a median wait of ~8 min (today 14). Each land is gated exactly once,
+# under the lock, on the tree it pushes — no gate is ever skipped for a tree it did not see.
 git fetch origin || fail "git fetch origin sikertelen"
 if [ -z "$(git log origin/main..HEAD --oneline)" ]; then
   echo "✅ LAND: nincs landolnivaló — az origin/main már tartalmazza a HEAD-et."
   exit 0
 fi
-land_gates "előkör (zár nélkül)"
-PRE_BASE="$(git rev-parse origin/main)"
-PRE_HEAD="$(git rev-parse HEAD)"
 
 land_lock_acquire "$ROOT" || fail "a gépszintű land-zár nem szerezhető meg"
 LOCK_T0=$(date +%s)
 git fetch origin || fail "git fetch origin sikertelen"
 
 ATTEMPT=0
-PREGATE_USED=0
 while :; do
   ATTEMPT=$((ATTEMPT + 1))
   [ "$ATTEMPT" -gt 3 ] && fail "3 kísérlet alatt is mozgott alólunk a main — futtasd újra"
@@ -124,13 +120,7 @@ while :; do
     exit 0
   fi
 
-  if [ "$ATTEMPT" -eq 1 ] && land_pregate_valid "$PRE_BASE" "$PRE_HEAD"; then
-    PREGATE_USED=1
-    echo "── a main az előkör óta nem mozdult ($(git rev-parse --short origin/main)) — az előkör kapui PONTOSAN erre a fára futottak, a zár alatt csak push + visszaellenőrzés"
-  else
-    [ "$ATTEMPT" -eq 1 ] && echo "── a main az előkör óta mozdult — rebase + kapuk újra, a zár alatt"
-    land_gates "#$ATTEMPT"
-  fi
+  land_gates "#$ATTEMPT"
 
   echo "── push origin HEAD:main…"
   if [ "${LAND_FAKE_PUSH:-}" = "1" ]; then
@@ -152,10 +142,10 @@ while :; do
   echo
   echo "✅ LAND: IGAZOLTAN FENT — origin/main=$(git rev-parse --short origin/main) tartalmazza a HEAD-et ($(git rev-parse --short HEAD))."
   LOCK_S=$(( $(date +%s) - LOCK_T0 ))
-  echo "⏱  land: összesen $(( $(date +%s) - LAND_T0 )) s · a zár alatt $LOCK_S s · előkör $([ "$PREGATE_USED" = 1 ] && echo ÉRVÉNYES || echo újrafutott)${LAND_TIMES}"
+  echo "⏱  land: összesen $(( $(date +%s) - LAND_T0 )) s · a zár alatt $LOCK_S s · kapukör $ATTEMPT${LAND_TIMES}"
   # Persistent ledger (one line per land, shared by all worktrees) so the queue cost is measurable later.
   printf '%s\t%s\ttotal=%s\tlocked=%s\tpregate=%s\t%s\n' "$(date '+%F %T')" "$(basename "$ROOT")" \
-    "$(( $(date +%s) - LAND_T0 ))" "$LOCK_S" "$PREGATE_USED" "${LAND_TIMES# · }" \
+    "$(( $(date +%s) - LAND_T0 ))" "$LOCK_S" "serial$ATTEMPT" "${LAND_TIMES# · }" \
     >>"$(git rev-parse --path-format=absolute --git-common-dir)/cit-land-times.log" 2>/dev/null || true
   if [ -s "$GATE_TIMES_FILE" ]; then
     echo "   a 10 leglassabb kapu (s):"
