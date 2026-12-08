@@ -237,7 +237,11 @@ function LIBRARY_RE_OK(cs: string): boolean {
       && ch.indexOf("!renderedHeroUrl(") < ch.indexOf("newAlt = await generatePlan(")
       && /export async function releaseHeroWaits[\s\S]{0,900}includes\(heroMark\(sig\)\)\) continue;[\s\S]{0,300}set\(\{ note: QA_WAIT_NOTE \}\)/.test(ch)
       && /\+ \(await releaseHeroWaits\(\)\);/.test(ch)
-      && /town_photo_set[\s\S]{0,200}picked_at/.test(ch) && /md5\(raw::text\)/.test(ch); })());
+      && /town_photo_set[\s\S]{0,200}picked_at/.test(ch) && /md5\(raw::text\)/.test(ch)
+      // 12-08 (Leander): the curated town library is a picture source too — a deploy that adds a town's curated picture
+      // changes the fingerprint, so the waiting row steps back without a town_photo_set write
+      && /const cur = lead\.city && country \? curatedTown\(country, townKey\(lead\.city\)\) : null;/.test(ch)
+      && /lead\.lon \?\? "-", curated\]\.join\("\|"\)/.test(ch); })());
   check("mennyiség (12-04 „felesleges várakozás nincs”): a fék / forró gép / valódi lap-várás alatt 1 sor; üres kapunál és hűvös gépnél a kapu sorát a fék alatt tartó mennyiség, párhuzamosan",
     /const backlog = await gateWorkBacklog\(\);/.test(cs) && /const pageYield = pending > 0 && backlog > 0;/.test(cs)
       && /const slow = backlog > REGEN_MAX_GATE_BACKLOG \|\| busy >= REGEN_CPU_MAX \|\| pageYield;/.test(cs)

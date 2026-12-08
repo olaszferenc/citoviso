@@ -48,7 +48,7 @@ import type { SiteData } from "../engine/recipe.js";
 import { FAIR_ORDER, memoryHasRoom, refreshMock } from "./mockRefresh.js";
 import { loadLead } from "./persist.js";
 import { townPhotosForMock, type TownPhotosForMock } from "./townHero.js";
-import { townHeroRefusal } from "../media/townCurated.js";
+import { curatedTown, townHeroRefusal } from "../media/townCurated.js";
 import { townKey, townName } from "../media/townPhotoSet.js";
 import { renderedHeroUrl } from "../engine/render.js";
 import { baseHeroPool, leadUnit, stockLibrary } from "../engine/stock.js";
@@ -299,8 +299,12 @@ export async function heroSourcesSig(leadId: string): Promise<string> {
   const town = lead.city && country
     ? await db.selectFrom("town_photo_set").select(sql<string>`picked_at::text`.as("at")).where("country", "=", country).where("city_key", "=", townKey(lead.city)).executeTakeFirst()
     : undefined;
+  // the town's CURATED pictures too (12-08, Leander Vendégház: a Keszthely picture added to townCurated.json reaches prod with
+  // a deploy, never as a town_photo_set write — without it a row waiting for a picture never stepped back by itself)
+  const cur = lead.city && country ? curatedTown(country, townKey(lead.city)) : null;
+  const curated = cur ? [...cur.heroes, ...cur.gallery].map((p) => p.url).join(",") : "-";
   const lib = stockLibrary().filter((e) => e.category.startsWith("landscape-")).map((e) => e.file).sort().join(",");
-  return createHash("sha1").update([raw?.h ?? "-", town?.at ?? "-", createHash("sha1").update(lib).digest("hex"), lead.lat ?? "-", lead.lon ?? "-"].join("|")).digest("hex").slice(0, 12);
+  return createHash("sha1").update([raw?.h ?? "-", town?.at ?? "-", createHash("sha1").update(lib).digest("hex"), lead.lat ?? "-", lead.lon ?? "-", curated].join("|")).digest("hex").slice(0, 12);
 }
 
 /**
