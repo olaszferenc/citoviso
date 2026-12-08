@@ -25,7 +25,7 @@ import { midnightIn, todayIn, yearIn } from "../text/zoneTime.js";
 import { config } from "../config.js";
 import { injectConsent, markAudience } from "./consent.js";
 import { isPlatformHosting, normalizeCustomDomain, PLATFORM_DOMAIN, tenantSiteUrl } from "../domains.js";
-import { PREVIEW_CODE_RE, prospectTokenForLabelCode } from "../outreach/previewLabel.js";
+import { legacyProspectTokenForLabel, PREVIEW_CODE_RE, prospectTokenForLabelCode } from "../outreach/previewLabel.js";
 import { esc, privacyPage } from "../console/views.js";
 import {
   renderSuspendedPage,
@@ -2816,7 +2816,12 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   // configurator's /configure/<id>/…, /assets, /api …) keep working on the friendly host.
   if (!tenantSite && isUnclaimedTenantHost(req)) {
     res.setHeader("x-robots-tag", "noindex, nofollow");
-    if (pathname === "/" || pathname === "") return sendPreviewUnavailable(req, res);
+    if (pathname === "/" || pathname === "") {
+      // Owner 2026-12-08: a letter sent before the coded link (LEGACY_BARE_LINK_UNTIL) keeps opening its plan.
+      const legacy = req.method === "GET" || req.method === "HEAD" ? await legacyProspectTokenForLabel(hostLabel(req)) : null;
+      if (legacy) return proxyPreviewPage(req, res, legacy, url.search);
+      return sendPreviewUnavailable(req, res);
+    }
     // ADR-0366 (Elek 10-11 B1): in production nginx never lets a console prefix reach this
     // process. Without nginx (dev, test harnesses) it does — forward it the way nginx would;
     // in production this branch is unreachable, so behaviour is identical.

@@ -214,6 +214,32 @@ export async function prospectTokenForLabelCode(label: string, code: string): Pr
 }
 
 /**
+ * When every lead link started carrying the code (ADR-0578, b96b7f5c7 live 2026-12-07 08:57 UTC). Messages sent before it
+ * linked the bare https://<label>.citoviso.com/ host.
+ */
+export const LEGACY_BARE_LINK_UNTIL = new Date("2026-12-07T09:00:00Z");
+
+/**
+ * THE OLD LETTERS KEEP OPENING (owner 2026-12-08: „jellemző, hogy vissza akarnak jönni régről… akkor azok elvesznek???”).
+ * The bare `<label>.<platform>/` host opens the plan of the lead holding `label` ONLY when that lead was sent a message
+ * before LEGACY_BARE_LINK_UNTIL — the link in that message never had a code. It opens the newest such prospect. A label
+ * first used after the switch still opens nothing bare (ADR-0578 stands for every new lead).
+ */
+export async function legacyProspectTokenForLabel(label: string): Promise<string | null> {
+  if (!label) return null;
+  const row = await db
+    .selectFrom("prospect")
+    .innerJoin("lead", "lead.id", "prospect.lead_id")
+    .select("prospect.token as token")
+    .where(sql<boolean>`lower(lead.preview_label) = ${label.toLowerCase()}`)
+    .where(sql<boolean>`least(prospect.email_sent_at, prospect.sms_sent_at, prospect.mms_sent_at, prospect.sent_at) < ${LEGACY_BARE_LINK_UNTIL}`)
+    .orderBy(sql`coalesce(prospect.email_sent_at, prospect.sent_at, prospect.mms_sent_at, prospect.sms_sent_at)`, "desc")
+    .limit(1)
+    .executeTakeFirst();
+  return row && PREVIEW_CODE_RE.test(row.token) ? row.token : null;
+}
+
+/**
  * Purchase (owner's ruling): the address the buyer keeps stays, any other is released.
  * Called after provisioning with the site's final platform slug — when that IS the
  * label, the tenant's live site takes the host over; otherwise the label is freed.
