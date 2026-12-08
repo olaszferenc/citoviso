@@ -80,7 +80,7 @@ export interface CountryConfig {
   // src/guarantee.ts reads them; the „Kiküldés” tab edits them (countryDispatch.ts).
   readonly guaranteeMonths: number;
   readonly guaranteeFreeMonths: number;
-  // Próba (0186, ADR-XXXX, owner 2026-12-08: „két hónap csak kéne rá”): the free trial's length in days in this
+  // Próba (0186, ADR-0593, owner 2026-12-08: „két hónap csak kéne rá”): the free trial's length in days in this
   // country; null = a DB before 0186 → the global /pricing value (trial/config.ts trialDaysForCountry).
   readonly trialDays: number | null;
 }

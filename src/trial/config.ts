@@ -99,7 +99,7 @@ export async function trialDaysOnOffer(leadId: string | null | undefined, engine
 }
 
 /**
- * ADR-XXXX (owner 2026-12-08, „két hónap csak kéne rá”): the trial length of the lead's COUNTRY
+ * ADR-0593 (owner 2026-12-08, „két hónap csak kéne rá”): the trial length of the lead's COUNTRY
  * (country.trial_days, 0186; default 60) — the global /pricing number is only the fallback of a
  * lead whose country has no row (or a DB before 0186). Every place that promises or sets a
  * trial length reads it through trialDaysOnOffer / this, so the letter, the plan page and the

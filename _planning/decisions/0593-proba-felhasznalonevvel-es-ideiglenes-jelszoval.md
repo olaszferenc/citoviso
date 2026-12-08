@@ -1,4 +1,4 @@
-## ADR-XXXX — Próba felhasználónévvel és ideiglenes jelszóval a hideg levélben; az első belépéskor indul, 2 hónap, országonként (2026-12-08)
+## ADR-0593 — Próba felhasználónévvel és ideiglenes jelszóval a hideg levélben; az első belépéskor indul, 2 hónap, országonként (2026-12-08)
 
 **Dátum:** 2026-12-08 · **Státusz:** elfogadva (megvalósítva) · **Döntött:** a tulaj (2026-12-08, ebben a sessionben) ·
 **Felülírja:** ADR-0303 („jelszó e-mailben nem megy”) a hideg levélre; az ADR-0592-t megelőző, jelszó nélküli „Szerkesztem”

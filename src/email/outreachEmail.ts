@@ -238,7 +238,7 @@ function buildMail(
 }
 
 /**
- * ADR-XXXX (owner 2026-12-08) — the trial login of the owner's letter: its first line (the owner's sentence) as a
+ * ADR-0593 (owner 2026-12-08) — the trial login of the owner's letter: its first line (the owner's sentence) as a
  * paragraph, the username / password / login lines in a framed box, the address a real link. Renders exactly the
  * text of `parts.login` (§I: the gated plain text carries the same lines).
  */

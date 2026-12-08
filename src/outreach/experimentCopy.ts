@@ -228,7 +228,7 @@ export function portalParagraphs(lang: string, pl: PortalLetter): string[] {
 }
 
 /**
- * ADR-XXXX — the trial login paragraph of the owner's letter (owner 2026-12-08, his sentence: „amennyiben az Ön
+ * ADR-0593 — the trial login paragraph of the owner's letter (owner 2026-12-08, his sentence: „amennyiben az Ön
  * szállása, úgy ezzel a felhasználónévvel és jelszóval belépve tudja módosítani az adatait ingyenesen X napig
  * próbaként”), then the three lines. "" when there is no login, or the language lacks a line (never a Hungarian
  * fallback inside a foreign letter, never a held letter). Pure.
@@ -298,7 +298,7 @@ export function ownerLetter(
   const { pp, layout, subject, priceLine } = value;
   // Outside the fallback measure on purpose: an untranslated proof sentence is left out, it never holds the letter.
   const proofText = portal ? "" : partnerProofSentences(lang, proof);
-  // ADR-XXXX (owner 2026-12-08): the trial login, in the owner's words — likewise left out (never holding the letter)
+  // ADR-0593 (owner 2026-12-08): the trial login, in the owner's words — likewise left out (never holding the letter)
   // where the sentence is not translated yet; the plan page then offers the trial as before.
   const login = trialLoginParagraph(lang, d.trialDays ?? null, d.trialLogin ?? null);
   const p2 = proofText && value.p2 ? `${value.p2} ${proofText}` : value.p2;

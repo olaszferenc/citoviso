@@ -461,7 +461,7 @@ export function buildTrialMmsSmsText(input: { setPasswordUrl: string; lang?: str
 }
 
 /**
- * ADR-XXXX (owner 2026-12-08) — the trial login, sent again on „Elfelejtett jelszó?” to a lead whose letter
+ * ADR-0593 (owner 2026-12-08) — the trial login, sent again on „Elfelejtett jelszó?” to a lead whose letter
  * had it (or an older letter that had none): the owner's sentence, the username and the temporary password,
  * the login button. Only to the address our cold letter went to (never a typed one).
  */

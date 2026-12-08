@@ -1,4 +1,4 @@
-// ADR-XXXX — the trial login in the cold letter (owner 2026-12-08, overriding ADR-0303's „no
+// ADR-0593 — the trial login in the cold letter (owner 2026-12-08, overriding ADR-0303's „no
 // password in an e-mail” and the password-less coded-link entry): the letter carries a
 // USERNAME + a TEMPORARY PASSWORD; the first login with them shows ONE screen (the tick, the
 // owner's own password, the subdomain name) and only THEN does the trial start and the site
@@ -190,7 +190,7 @@ export async function suggestedSubdomain(leadId: string, name: string, address: 
 }
 
 /**
- * „Elfelejtett jelszó?” for a lead that has no account yet (ADR-XXXX): the identifier is the letter's
+ * „Elfelejtett jelszó?” for a lead that has no account yet (ADR-0593): the identifier is the letter's
  * username or the address our letter went to; while the trial is on offer, the trial login is mailed
  * again — ONLY to that cold-letter address. Returns the number of letters (for the log only: the page
  * answers the same either way).

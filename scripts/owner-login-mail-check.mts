@@ -92,7 +92,7 @@ ok((en.html ?? "").includes(`${LOGIN}?lang=en`), "1. nem magyar olvasó: a link 
 // ADR-0425: loginEmail.ts +1 — the trial helper letter (buildTrialHelperEmail) is a login letter: username + login address in its own block.
 // ADR-0439: behaviorMessageCopy.ts +1 — the behaviour message goes to a LEAD (no account, nothing to log in to).
 // src/replies/answer.ts: the answer to a lead's reply (owner 12-08, framed) — a lead has no login yet.
-// ADR-XXXX: loginEmail.ts 5 — the trial-login letter (buildTrialLoginEmail) carries the login itself, like the other login letters.
+// ADR-0593: loginEmail.ts 5 — the trial-login letter (buildTrialLoginEmail) carries the login itself, like the other login letters.
 const ALLOW_OFF: Record<string, number> = { "src/email/activationEmail.ts": 1, "src/email/loginEmail.ts": 5, "src/email/orderEmail.ts": 2, "src/outreach/behaviorMessageCopy.ts": 1, "src/replies/answer.ts": 1 };
 const offFound: Record<string, number> = {};
 function walk(dir: string): string[] {

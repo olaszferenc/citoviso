@@ -70,14 +70,14 @@ export interface TrialInput {
    *  Must be one of THIS prospect's plans (listProspectPlans) — anything else is refused as
    *  not_found. Absent = plan 1, the prospect's own mock (the bare /p/<token>/trial). */
   readonly planArtifactId?: string | null;
-  /** ADR-XXXX (first login, owner 2026-12-08): the subdomain the owner chose on the first-login screen
+  /** ADR-0593 (first login, owner 2026-12-08): the subdomain the owner chose on the first-login screen
    *  (already checked with checkSubdomainAvailable) — the site is provisioned on it. Absent = the
    *  usual pick (preview label, then the name). */
   readonly preferredSlug?: string | null;
-  /** ADR-XXXX: the owner's OWN password from the first-login screen — the owner login is created with
+  /** ADR-0593: the owner's OWN password from the first-login screen — the owner login is created with
    *  it (password set now, logged in by the caller), and no password-link letter / SMS is sent. */
   readonly ownerPassword?: string | null;
-  /** ADR-XXXX: the owner's „the lodging is mine, I answer for its content” sentence, stamped after the
+  /** ADR-0593: the owner's „the lodging is mine, I answer for its content” sentence, stamped after the
    *  click-wrap in terms_text (the localized UI sentence the tick showed). */
   readonly ownerResponsibility?: string | null;
 }
@@ -405,7 +405,7 @@ export async function startTrial(prospectToken: string, input: TrialInput, now =
       .where("tenant_id", "=", tenantId)
       .executeTakeFirst();
     if (!hasLogin && input.ownerPassword) {
-      // ADR-XXXX: the first login set the owner's own password — the login is created with it, so the
+      // ADR-0593: the first login set the owner's own password — the login is created with it, so the
       // temporary password of the letter is dead from here (the lead has a trial) and no letter /
       // SMS with a password-set link is needed. The username is the site's address.
       const site = await db.selectFrom("site").select("slug").where("tenant_id", "=", tenantId).executeTakeFirst();

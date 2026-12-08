@@ -1,4 +1,4 @@
-# 2026-12-08 — Próba felhasználónévvel és ideiglenes jelszóval a levélben (ADR-XXXX)
+# 2026-12-08 — Próba felhasználónévvel és ideiglenes jelszóval a levélben (ADR-0593)
 
 **Tulaj-döntés (ebben a sessionben):** a jelszó nélküli „Szerkesztem” kódos link helyett a hideg levél felhasználónevet +
 ideiglenes jelszót visz, az első belépéskor egy képernyőn: aldomain (javaslat név-település + Google-infó), saját jelszó, pipa →

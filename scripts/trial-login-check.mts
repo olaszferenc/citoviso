@@ -1,4 +1,4 @@
-// ADR-XXXX — the trial login in the cold letter (owner 2026-12-08): username + TEMPORARY password in the
+// ADR-0593 — the trial login in the cold letter (owner 2026-12-08): username + TEMPORARY password in the
 // letter; the first login shows ONE screen (subdomain with the Google suggestion, own password, tick) and
 // only then does the trial start — 2 months (country.trial_days), on the chosen address.
 //

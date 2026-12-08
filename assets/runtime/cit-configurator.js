@@ -2137,7 +2137,7 @@
   var TRIAL =
     CFG.trial && CFG.trial.enabled && CFG.trial.url && Number(CFG.trial.days) >= 1 ? CFG.trial : null;
   var TRIAL_DAYS = TRIAL ? Math.round(Number(TRIAL.days)) : 0;
-  // ADR-XXXX: the lead's letter carried the trial login → every trial entry opens the login page.
+  // ADR-0593: the lead's letter carried the trial login → every trial entry opens the login page.
   var TRIAL_LOGIN = TRIAL && typeof TRIAL.loginUrl === "string" && /^https?:\/\//.test(TRIAL.loginUrl) ? TRIAL.loginUrl : "";
   // ADR-0440 (kerdes-inditas): the price card + questions block's facts (cold lead page only),
   // and the visitor's package pick (set up with the block below; null until then).
@@ -6439,7 +6439,7 @@
     );
     var txt = strip.querySelector("span");
     if (TRIAL_LOGIN) {
-      // ADR-XXXX (owner 2026-12-08): the letter carries a username + temporary password — the
+      // ADR-0593 (owner 2026-12-08): the letter carries a username + temporary password — the
       // trial starts at the first login, so the line says exactly that and opens the login.
       txt.appendChild(document.createTextNode(tr("Ez az Ön szállásának terve, mintaadatokkal.") + " "));
       var bl = document.createElement("b");

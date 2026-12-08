@@ -898,7 +898,7 @@ export function loginPage(
   lang = "hu",
   /** Where to land after login — already vetted by safeAdminNext(); null = the admin. */
   next: string | null = null,
-  /** ADR-XXXX: the username pre-filled (the plan page's „Belépés” carries the letter's username). */
+  /** ADR-0593: the username pre-filled (the plan page's „Belépés” carries the letter's username). */
   username = "",
 ): string {
   const note = msg
@@ -1005,7 +1005,7 @@ export function setPasswordPage(
   );
 }
 
-/** The first-login screen's input and its refusals (ADR-XXXX). */
+/** The first-login screen's input and its refusals (ADR-0593). */
 export interface FirstLoginView {
   readonly ticket: string;
   readonly siteName: string;
@@ -1027,7 +1027,7 @@ export function firstLoginResponsibility(lang: string): string {
 }
 
 /**
- * ADR-XXXX (owner 2026-12-08) — the FIRST LOGIN with the letter's temporary password: ONE screen with
+ * ADR-0593 (owner 2026-12-08) — the FIRST LOGIN with the letter's temporary password: ONE screen with
  * the subdomain (suggested: name + town, with the Google note), the owner's own password and the tick;
  * „Indítsa el” starts the trial, the site goes live on the chosen address and the owner is in.
  */

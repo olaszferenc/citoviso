@@ -95,7 +95,7 @@ export interface OutreachParts {
    */
   readonly trial?: string;
   /**
-   * ADR-XXXX (owner 2026-12-08): the trial login — the owner's sentence + username + temporary password +
+   * ADR-0593 (owner 2026-12-08): the trial login — the owner's sentence + username + temporary password +
    * where to log in. Only in the owner's letter (experimentCopy.ts ownerLetter), only while the trial is
    * on offer, and only in a language that has the sentence (a missing translation leaves it out).
    */
@@ -274,7 +274,7 @@ export interface DraftInput {
    */
   readonly trialDays?: number | null;
   /**
-   * ADR-XXXX: the trial login the owner's letter prints (username = preview label, the temporary password
+   * ADR-0593: the trial login the owner's letter prints (username = preview label, the temporary password
    * derived from this prospect's token). Set by buildDraftForProspect while the trial is on offer.
    */
   readonly trialLogin?: TrialLoginCard | null;
@@ -642,7 +642,7 @@ export function composeBody(
     "",
     // Owner's order, 2026-11-13: start + no commission first, the price closes the offer.
     ...(t.trial ? [t.trial, ""] : []),
-    // ADR-XXXX: the trial login right after the price (owner's letter only).
+    // ADR-0593: the trial login right after the price (owner's letter only).
     ...(t.login ? [t.login, ""] : []),
     t.p4,
     "",
@@ -922,7 +922,7 @@ export async function buildDraftForProspect(
     // Owner 2026-10-27: the trial sentence — the SAME rule as the /p page's trial entry.
     trialDays: await trialDaysOnOffer(r.leadId, isEngineArtifact(r.artifactInputs)),
   };
-  // ADR-XXXX (owner 2026-12-08): the letter carries the trial login while the trial is on offer.
+  // ADR-0593 (owner 2026-12-08): the letter carries the trial login while the trial is on offer.
   if (input.trialDays) input = { ...input, trialLogin: trialLoginCard(input.previewLabel, r.token) };
   // ADR-0111 §C country gate: resolved HERE, from the lead's country (ADR-0437 ②), so every
   // send path gets the same verdict. The gate itself stays synchronous (it is a pure

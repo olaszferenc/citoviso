@@ -29,7 +29,7 @@ export interface DispatchDraft extends CountryDispatch {
   /** 0176 (ADR-0560): the direct-guest guarantee the offer makes in this country (0 = none). */
   readonly guaranteeMonths: number;
   readonly guaranteeFreeMonths: number;
-  /** 0186 (ADR-XXXX): the free trial's length in days in this country. */
+  /** 0186 (ADR-0593): the free trial's length in days in this country. */
   readonly trialDays: number;
 }
 

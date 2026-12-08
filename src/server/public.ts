@@ -2848,7 +2848,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     }
     const uid = await authenticate(form.get("username") ?? "", form.get("password") ?? "");
     if (!uid) {
-      // ADR-XXXX (owner 2026-12-08): the cold letter's username + TEMPORARY password — the first
+      // ADR-0593 (owner 2026-12-08): the cold letter's username + TEMPORARY password — the first
       // login opens the one screen (subdomain, own password, tick) that starts the trial.
       const { matchTrialLogin, mintFirstLoginTicket } = await import("../trial/trialLogin.js");
       const trial = await matchTrialLogin(form.get("username") ?? "", form.get("password") ?? "");
@@ -2872,7 +2872,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     // carries `elso=1`: the first time, the setup walk opens (ADR-0429).
     return redirect(res, next ?? "/admin?elso=1");
   }
-  // ADR-XXXX: the first-login screen's submit — the trial starts, the owner is logged in.
+  // ADR-0593: the first-login screen's submit — the trial starts, the owner is logged in.
   const firstLoginPostM = req.method === "POST" ? /^\/login\/elso\/([A-Za-z0-9_.-]{20,200})$/.exec(pathname) : null;
   if (firstLoginPostM) {
     if (loginLocked("tenant", req)) return redirect(res, "/login");
@@ -2899,7 +2899,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     recordLoginFailure("pwreset", req);
     try {
       const n = await sendPasswordResetLinks(ident);
-      // ADR-XXXX: no account yet — a lead whose trial is on offer gets its trial login again (cold-letter address only).
+      // ADR-0593: no account yet — a lead whose trial is on offer gets its trial login again (cold-letter address only).
       const m = n ? 0 : await (await import("../trial/trialLogin.js")).sendTrialLoginAgain(ident);
       console.log(`[auth] jelszó-link kérés · ${n} levél ment ki${m ? ` · ${m} próba-belépő újra` : ""}`);
     } catch (e) {
@@ -4919,7 +4919,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     }
     // Elek T-3: the one-time password link. ⛔ The GET only LOOKS (mail scanners
     // open links): a valid link shows the form; only its POST spends the token.
-    // ADR-XXXX: the first-login screen (the ticket the temporary-password login minted).
+    // ADR-0593: the first-login screen (the ticket the temporary-password login minted).
     const firstLoginGetM = /^\/login\/elso\/([A-Za-z0-9_.-]{20,200})$/.exec(pathname);
     if (firstLoginGetM) {
       const { firstLoginGet } = await import("../trial/firstLogin.js");

@@ -1,4 +1,4 @@
--- 0186 PRÓBA HOSSZA ORSZÁGONKÉNT (tulaj 2026-12-08, ADR-XXXX):
+-- 0186 PRÓBA HOSSZA ORSZÁGONKÉNT (tulaj 2026-12-08, ADR-0593):
 --   „lehet, hogy nem érné meg két hónapot adni … elvileg beküldjük a Google-nek indexálásra ezt az aldomaint.
 --    Akkor azért két hónap csak kéne rá, nemhogy látható eredmények legyenek, meg kattintások” → 2 hónap,
 --   országonként állítható (a „Kiküldés” fülön, a garancia mellett).

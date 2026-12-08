@@ -57,7 +57,7 @@ export async function authenticate(usernameRaw: string, pw: string): Promise<str
     .executeTakeFirst();
   if (!user || !verifyPassword(pw, user.password_hash)) {
     user = undefined;
-    // ADR-XXXX (owner 2026-12-08): the first login may rename the subdomain, so the owner is told to
+    // ADR-0593 (owner 2026-12-08): the first login may rename the subdomain, so the owner is told to
     // log in with the e-mail address — an address with several owners opens the one whose password it is.
     if (username.includes("@")) {
       const byMail = await db

@@ -1088,7 +1088,7 @@ export interface CountryTable {
    *  (0 = no guarantee in the country), else this many months are not billed. */
   guarantee_months: Generated<number>;
   guarantee_free_months: Generated<number>;
-  /** 0186 (ADR-XXXX, owner 2026-12-08): the free trial's length in days in this country (1–90, default 60 = 2 months). */
+  /** 0186 (ADR-0593, owner 2026-12-08): the free trial's length in days in this country (1–90, default 60 = 2 months). */
   trial_days: Generated<number>;
   updated_at: Generated<Date>;
 }

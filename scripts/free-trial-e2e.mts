@@ -153,7 +153,7 @@ try {
   overrideFreeTrialConfigInProcess({ enabled: true, days: TRIAL_DAYS, couponPercent: 25 });
   await db.insertInto("market").values({ country: "HU", legal_status: "approved" } as never)
     .onConflict((oc) => oc.column("country").doUpdateSet({ legal_status: "approved" } as never)).execute();
-  // ADR-XXXX: the trial length is the COUNTRY's (country.trial_days, default 60) — this run measures a 14-day trial.
+  // ADR-0593: the trial length is the COUNTRY's (country.trial_days, default 60) — this run measures a 14-day trial.
   await db.updateTable("country").set({ trial_days: TRIAL_DAYS } as never).where("iso2", "=", "HU").execute();
   await (await import("../src/country.js")).refreshCountries();
   const def = await db.insertInto("scraper_definition")

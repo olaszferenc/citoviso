@@ -1,4 +1,4 @@
-// ADR-XXXX (owner 2026-12-08) — the first login with the letter's temporary password: the
+// ADR-0593 (owner 2026-12-08) — the first login with the letter's temporary password: the
 // one screen (subdomain + own password + tick) and its submit, which starts the trial on the
 // chosen address with the owner's own password. The routes live in src/server/public.ts
 // (/login → matchTrialLogin → /login/elso/<ticket>); this module holds the logic, so the
