@@ -232,6 +232,11 @@ function LIBRARY_RE_OK(cs: string): boolean {
 // QUANTITY (coordinator 11-27 evening): the gate's CPU first
 {
   const cs = read("./chain-supply.mts");
+  check("a kör saját határideje (12-08, Leander): a lépések a 600 s-os egység-korlát alatti maradékot kapják, a várakozó sorok visszaléptetése a kör elején fut — 02:01 és 10:41 között minden kört a systemd ölt meg az utolsó lépés előtt",
+    /const TICK_DEADLINE_MS = 540_000;/.test(cs) && /const left = \(ms: number\): number => Math\.max\(0, Math\.min\(ms, TICK_DEADLINE_MS - \(Date\.now\(\) - started\)\)\);/.test(cs)
+      && cs.indexOf("await releaseFailedRegenerations();") > 0 && cs.indexOf("await releaseFailedRegenerations();") < cs.indexOf("await retryFailedQueue(")
+      && /regenerateGainedPhotoPlans\(left\(GAINED_PHOTO_BUDGET_MS\)\)/.test(cs) && /const GAINED_PHOTO_BUDGET_MS = 2 \* 60_000;/.test(cs)
+      && /fixLetterStep\(left\(FIX_BUDGET_MS\)\)/.test(cs) && /templatePhotoStep\(left\(TEMPLATE_SWEEP_BUDGET_MS\)/.test(cs));
   check("előszűrő (12-04): a régi terv újragenerálása a fő terv után a lap nyitóképét a render saját függvényével méri — nincs nyitókép → a második terv nem készül, a sor a képforrások ujjlenyomatával vár, és forrás-változáskor magától visszalép",
     (() => { const ch = read("../src/generator/chainSupply.ts"); return /if \(sd && !renderedHeroUrl\(\{ \.\.\.sd, photos: sd\.photos \?\? \[\] \}\)\) \{[\s\S]{0,400}return \{ leadId, ok: false, note: `\$\{REGEN_NO_HERO\} \$\{heroMark\(await heroSourcesSig\(leadId\)\)\}` \};/.test(ch)
       && ch.indexOf("!renderedHeroUrl(") < ch.indexOf("newAlt = await generatePlan(")
@@ -333,7 +338,7 @@ function LIBRARY_RE_OK(cs: string): boolean {
   // the lead's own website into its photo set (11-29): the tick reads it, through the operator-link reader, once per lead
   const os = read("../src/scraper/ownSitePhotoStep.ts");
   check("saját honlap képei: az időzítő olvassa (ownSitePhotoStep), a meglévő olvasón át (attachPhotoLinks), leadenként egyszer, a tartott ajánlatot újragenerálja",
-    /ownSitePhotoStep\(OWN_SITE_BUDGET_MS, \(id\) => regenerateRowOrHold\(id\)\)/.test(tick) && /await attachPhotoLinks\(c\.id, c\.website\)/.test(os)
+    /ownSitePhotoStep\(left\(OWN_SITE_BUDGET_MS\), \(id\) => regenerateRowOrHold\(id\)\)/.test(tick) && /await attachPhotoLinks\(c\.id, c\.website\)/.test(os)
       && /l\.raw->'ownSiteRead' is null/.test(os) && /'\{ownSiteRead\}'/.test(os) && /c\.dispatchStatus === "held" \|\| c\.dispatchStatus === "queued"/.test(os) && /coalesce\(d\.status, '-'\) in \('-', 'held', 'queued'\)/.test(os));
   // coordinator 12-05 (QA-2: own-site leads with a 100 % stock plan on the page): the page and the send wait for the read
   const pg = read("../src/console/approvalQueue.ts");
@@ -357,7 +362,7 @@ function LIBRARY_RE_OK(cs: string): boolean {
   const os2 = read("../src/scraper/ownSitePhotoStep.ts");
   check("talált honlap: csak igazolt azonosság után lesz a lead honlapja (a talált URL nem igazolhatja önmagát), utána értékelés és átminősítés",
     /readOwnSitePhotos\(c\.url, \{ \.\.\.raw, website: undefined, websiteStatus: "none" \}/.test(os2) && /assessWebsite\(c\.url\)/.test(os2) && /qualification: q \}/.test(os2) && /l\.raw->'foundSiteRead' is null/.test(os2)
-      && /foundSiteStep\(FOUND_SITE_BUDGET_MS\)/.test(read("./chain-supply.mts")));
+      && /foundSiteStep\(left\(FOUND_SITE_BUDGET_MS\)\)/.test(read("./chain-supply.mts")));
 }
 
 {

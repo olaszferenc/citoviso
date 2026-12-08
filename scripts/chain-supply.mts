@@ -10,7 +10,7 @@
 import { cpus } from "node:os";
 import { sql } from "kysely";
 import { db } from "../src/db/client.js";
-import { chainSupplyEnabled, enqueueReadyWithoutRow, regenerateLeadPlans, regenerateOldQueue, regenerateRow, regenerateRowOrHold, restoreParallaxQueue, retryFailedPlan, retryFailedQueue } from "../src/generator/chainSupply.js";
+import { chainSupplyEnabled, enqueueReadyWithoutRow, regenerateLeadPlans, regenerateOldQueue, releaseFailedRegenerations, regenerateRow, regenerateRowOrHold, restoreParallaxQueue, retryFailedPlan, retryFailedQueue } from "../src/generator/chainSupply.js";
 import { MOCK_MIN_GENERATED_AT } from "../src/outreach/mockPhotoGate.js";
 import { pageRejudgePending, syncNoEmailHolds, gateWorkBacklog, REGEN_MAX_GATE_BACKLOG } from "../src/generator/mockRefresh.js";
 
@@ -38,13 +38,19 @@ const OWN_SITE_BUDGET_MS = 90_000;
 /** What the own site lets, read once for the letting-unit decision (src/scraper/ownSiteUnitStep.ts): one page a lead. */
 const OWN_SITE_UNIT_BUDGET_MS = 60_000;
 /** Plans made before the lead's own photos, made again with them (regenerateGainedPhotoPlans): a few leads. */
-const GAINED_PHOTO_BUDGET_MS = 6 * 60_000;
+const GAINED_PHOTO_BUDGET_MS = 2 * 60_000;
 /** …and the site the own-site gate found, identity-checked and assessed (foundSiteStep). */
 const FOUND_SITE_BUDGET_MS = 90_000;
 /** A portal's template / slider / banner pictures off the stored leads (src/scraper/templatePhotoStep.ts): a few leads. */
 const TEMPLATE_SWEEP_BUDGET_MS = 120_000;
 /** The correction letters' plans (src/outreach/fixLetter.ts) — a handful of leads, before the old stock. */
 const FIX_BUDGET_MS = 120_000;
+/**
+ * THE FIRING'S OWN DEADLINE (12-08, Leander): the steps' budgets add up to well over the unit's TimeoutStartSec=600, and every
+ * firing from 02:01 to 10:41 was killed by systemd before its last step (the old stock's regeneration, which also lets the
+ * rows waiting for a picture step back). Each step after the first ones gets min(its budget, what is left of this deadline).
+ */
+const TICK_DEADLINE_MS = 540_000;
 
 async function main(): Promise<void> {
   const [cmd, a, b] = process.argv.slice(2);
@@ -55,6 +61,7 @@ async function main(): Promise<void> {
         return;
       }
       const started = Date.now();
+      const left = (ms: number): number => Math.max(0, Math.min(ms, TICK_DEADLINE_MS - (Date.now() - started)));
       // ⑭ no e-mail → out of the chain first (the regeneration must not spend the box on such a row)
       const ne = await syncNoEmailHolds();
       if (ne.held || ne.released) console.log(`e-mail nélküli sorok: ${JSON.stringify(ne)}`);
@@ -71,37 +78,41 @@ async function main(): Promise<void> {
       // ⑰ a pair without a Parallax gets one first (a handful of leads; then the retry and the regeneration)
       const px = await restoreParallaxQueue(60_000);
       if (px.restored || px.failed) console.log(`Parallax-pótlás: ${JSON.stringify(px)}`);
-      const r = await retryFailedQueue(RETRY_BUDGET_MS);
+      // rows waiting for a picture whose lead got one (a source's fingerprint changed) and failed regenerations of an older
+      // generator step back to the waiting note FIRST — cheap, and the retry below takes them in the same firing
+      const rl = await releaseFailedRegenerations();
+      if (rl) console.log(`visszalépett várakozó sor: ${rl}`);
+      const r = await retryFailedQueue(left(RETRY_BUDGET_MS));
       if (r.tried || r.held) console.log(`render-kapu újrapróba: ${JSON.stringify(r)}`);
       // the lead's OWN website into its photo set (11-29, owner: „HORVÁT leaden nem találunk képet?”) — one read per lead,
       // never blocking the main plan; a held offer that gained photos is regenerated with them
       const { foundSiteStep, ownSitePhotoStep } = await import("../src/scraper/ownSitePhotoStep.js");
       // the site the own-site gate found (VAN_HONLAP): the lead's website only when its identity is proven, then
       // re-qualified (outdated → a main-plan candidate, its photos read by the step below on the next firing)
-      const fs = await foundSiteStep(FOUND_SITE_BUDGET_MS);
+      const fs = await foundSiteStep(left(FOUND_SITE_BUDGET_MS));
       if (fs.read) console.log(`talált honlap: ${JSON.stringify(fs)}`);
       // ⑱ plans made before the lead's own photos are made again with them (coordinator 12-07, Leander)
       const { regenerateGainedPhotoPlans } = await import("../src/generator/chainSupply.js");
-      const gp = await regenerateGainedPhotoPlans(GAINED_PHOTO_BUDGET_MS);
+      const gp = await regenerateGainedPhotoPlans(left(GAINED_PHOTO_BUDGET_MS));
       if (gp.done || gp.failed) console.log(`saját képpel újra: ${JSON.stringify(gp)}`);
       // the old „has its own site” cancels (until 12-04) back to the chain once the site was read (coordinator 12-05)
       const { releaseOwnSiteCancels, rejudgeFoundSites } = await import("../src/scraper/ownSitePhotoStep.js");
       // stored found-site proofs of an older rule, judged again with today's hard identity (coordinator 12-05)
-      const rj = await rejudgeFoundSites(FOUND_SITE_BUDGET_MS, (id) => regenerateRowOrHold(id));
+      const rj = await rejudgeFoundSites(left(FOUND_SITE_BUDGET_MS), (id) => regenerateRowOrHold(id));
       if (rj.read) console.log(`talált honlap újraítélve: ${JSON.stringify(rj)}`);
       const oc = await releaseOwnSiteCancels();
       if (oc) console.log(`régi „saját honlapja van” törlés vissza a láncba: ${oc}`);
-      const os = await ownSitePhotoStep(OWN_SITE_BUDGET_MS, (id) => regenerateRowOrHold(id));
+      const os = await ownSitePhotoStep(left(OWN_SITE_BUDGET_MS), (id) => regenerateRowOrHold(id));
       if (os.read) console.log(`saját honlap képei: ${JSON.stringify(os)}`);
       // what the own site LETS (Terv-kép 12-07: „Dva apartmana” / „Két apartman” on the own site, „csak egyben kiadó” on the
       // plan): its home page read once for the letting-unit decision; the render gate's page-text rule meets the stored plan
       const { ownSiteUnitStep } = await import("../src/scraper/ownSiteUnitStep.js");
-      const ou = await ownSiteUnitStep(OWN_SITE_UNIT_BUDGET_MS);
+      const ou = await ownSiteUnitStep(left(OWN_SITE_UNIT_BUDGET_MS));
       if (ou.read) console.log(`saját honlap egységei: ${JSON.stringify(ou)}`);
       // a portal's offer slider / banner / header frame, or a picture repeated over several lodgings' pages, is not the
       // lodging's (quality colleague 11-30): off the stored leads, and the plans that showed one are made again
       const { templatePhotoStep } = await import("../src/scraper/templatePhotoStep.js");
-      const tp = await templatePhotoStep(TEMPLATE_SWEEP_BUDGET_MS, (id) => regenerateRow(id), (id) => regenerateLeadPlans(id));
+      const tp = await templatePhotoStep(left(TEMPLATE_SWEEP_BUDGET_MS), (id) => regenerateRow(id), (id) => regenerateLeadPlans(id));
       if (tp.looked) console.log(`sablonképek: ${JSON.stringify(tp)}`);
       // the correction letter (ADR-0508): select by the rule, make both plans, retry a held one, send the approved —
       // before the gate-backlog pause below (a handful of leads; the owner's „Mehet” must not wait for the old stock)
@@ -113,7 +124,7 @@ async function main(): Promise<void> {
       const { releaseVerdictHolds } = await import("../src/outreach/autoDispatch.js");
       const vh = await releaseVerdictHolds();
       if (lf.checked || vh) console.log(`nyelvi kapu újramérése a fájlon: ${JSON.stringify({ ...lf, requeued: vh })}`);
-      const fx = await fixLetterStep(FIX_BUDGET_MS);
+      const fx = await fixLetterStep(left(FIX_BUDGET_MS));
       if (fx.selected || fx.prepared || fx.failed) console.log(`javító levél: ${JSON.stringify(fx)}`);
       // The offers that were on the owner's page come back first (coordinator 11-27): while some of them wait for their
       // new verdict, the old stock gets one lead a firing at most — the gate (outreach-dispatch tick) gets the box.
@@ -134,7 +145,7 @@ async function main(): Promise<void> {
       const limit = slow ? 1 : Math.max(1, Math.floor((REGEN_MAX_GATE_BACKLOG - backlog) / 2));
       const parallel = !slow && backlog === 0 ? REGEN_PARALLEL : 1;
       const g = await regenerateOldQueue(
-        slow ? Math.min(REGEN_YIELD_BUDGET_MS, Math.max(0, REGEN_BUDGET_MS - (Date.now() - started))) : Math.max(0, REGEN_BUDGET_MS - (Date.now() - started)),
+        slow ? left(Math.min(REGEN_YIELD_BUDGET_MS, Math.max(0, REGEN_BUDGET_MS - (Date.now() - started)))) : left(Math.max(0, REGEN_BUDGET_MS - (Date.now() - started))),
         limit,
         parallel,
       );
