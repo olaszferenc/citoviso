@@ -2805,9 +2805,11 @@ await shootConsole(
   const { outreachTab } = await import("../src/console/countryHub.js");
   const huCfg = { iso2: "HU", name: "Magyarország", timeZone: "Europe/Budapest", outreachChannels: ["email", "sms", "mms", "viber", "whatsapp"], publicHolidays: [], dispatch: { ...DISPATCH_DEFAULTS, photoMode: "own_town" } };
   const huOut = {
-    iso: "HU", cfg: huCfg, draft: { ...DISPATCH_DEFAULTS, photoMode: "own_town", dailyQuota: 100, sendWindowFrom: 8, sendWindowTo: 17, guaranteeMonths: 6, guaranteeFreeMonths: 6 },
+    iso: "HU", cfg: huCfg, draft: { ...DISPATCH_DEFAULTS, photoMode: "own_town", dailyQuota: 100, sendWindowFrom: 8, sendWindowTo: 17, guaranteeMonths: 6, guaranteeFreeMonths: 6, trialDays: 60 },
     count: { own: 7792, town: 4096, total: 11888 }, dispatchOn: true, autoApproveOn: false, dailyCap: 100, ramp: { capToday: 100 }, sentToday: 3,
     windowOpenNow: true, firstDay: "2026-11-26",
+    // 0185: each later letter's first send day (the per-letter rows); HU signs with its own name.
+    letterNext: { nonOpener: "2026-11-26", trial: "2026-11-26", behavior: "2026-11-26", escalation: "2026-11-26" }, effectiveSender: "Nagy Judit",
   };
   // The whole tab (element capture of the form) and the „Mentés…” summary, rendered by the SAME function the
   // live check returns (outSummaryBody) — sample: the daily cap 100 → 120, the modern class moved up.
