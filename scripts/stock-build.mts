@@ -30,7 +30,7 @@ import { dHashFromBuffer } from "../src/generator/photoHash.js";
 import { libraryLicence, RETIRED_KINDS } from "../src/engine/stock.js";
 import { photoSmearWhy } from "../src/media/depthSmear.js";
 import { markWater } from "./stock-water.mjs";
-import { closeUpWhy, historicWorkWhy, libraryFlawWhy, markBarrenLandscapes, markDuplicateViews, markForeignSigns, markNotExcellent, nearestSettlement, notLandscapeWhy, titledPlaceWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
+import { closeUpWhy, historicWorkWhy, libraryFlawWhy, markBarrenLandscapes, markDuplicateViews, markForeignSigns, markJudged, markNotExcellent, nearestSettlement, notLandscapeWhy, titledPlaceWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
 
 const ROOT = path.resolve(process.cwd(), "public/assets/stock");
 const MANIFEST = path.join(ROOT, "manifest.json");
@@ -605,6 +605,8 @@ entries.splice(0, entries.length, ...((await markNotExcellent(entries as never, 
 entries.splice(0, entries.length, ...((await markForeignSigns(entries as never, (s) => console.log(s))).entries as unknown as typeof entries));
 // one opener per view (12-06, stock-hero-regions.markDuplicateViews): the lower-appeal twin of a same-view pair is marked
 entries.splice(0, entries.length, ...((await markDuplicateViews(entries as never, (s) => console.log(s))).entries as unknown as typeof entries));
+// the hero judge (rules 12, 12-08, stock-hero-regions.markJudged): only a landscape the judge calls „jó” opens a page
+entries.splice(0, entries.length, ...((await markJudged(entries as never, previous as never, {}, (s) => console.log(s))).entries as unknown as typeof entries));
 // the water share (12-06, scripts/stock-water.mts): with the picture's own coordinate it makes a sea / lake picture — the water rule
 // (engine/stock.shoreRefusal: a sea picture only by the sea, a lake picture only on its lake's shore, an island's only on that island)
 entries.splice(0, entries.length, ...((await markWater(entries as never, (s) => console.log(s))).entries as unknown as typeof entries));

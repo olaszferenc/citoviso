@@ -393,11 +393,82 @@ export async function markForeignSigns(entries: Entry[], log: (s: string) => voi
   return { entries: out, marked };
 }
 
+/**
+ * THE JUDGE ON THE LIBRARY (rules 12, 12-08): a library landscape may open a page only if the hero judge (media/townJudge.ts,
+ * the criteria of JUDGE_VERSION — a crane / scaffolding / sign / cable / industry / grey light is „rossz”) calls its hero crops
+ * „jó”. Measured 12-08: of 41 new harvested pictures the CLIP gates let through, a full-size look found 9 good, 13 weak, 19 bad
+ * (transmitter masts, open-pit mines, a military helicopter, a tower crane, a campsite of cars). The verdict is stored on the
+ * entry (judge / judgeV) and reused while the file (md5) and the criteria version stay; a judge that does not answer leaves the
+ * picture unjudged — it is NOT admitted (heroBarren) until a later build judges it. `prior` gives the last manifest's entries
+ * (their stored verdict); entries already in it without any verdict (the library before rules 12) are judged only with `all`.
+ */
+export async function markJudged(entries: Entry[], prior: readonly Entry[], opts: { all?: boolean } = {}, log: (s: string) => void = () => undefined): Promise<{ entries: Entry[]; judged: number; refused: number }> {
+  const { JUDGE_VERSION, defectScan, judgeTownCandidates } = await import("../src/media/townJudge.js");
+  const { heroCrops, heroFocus } = await import("../src/media/heroCrop.js");
+  const byMd5 = new Map(prior.map((e) => [String(e.md5 ?? ""), e]));
+  const out = [...entries];
+  let judged = 0;
+  let refused = 0;
+  for (let i = 0; i < out.length; i++) {
+    const e = out[i]!;
+    if (!e.category.startsWith("landscape-") || (e.heroBarren && !String(e.heroBarren).startsWith("bíró:"))) continue;
+    const was = byMd5.get(String(e.md5 ?? ""));
+    if (was && Number(was.judgeV ?? 0) >= JUDGE_VERSION && was.judge) {
+      const j = was.judge as { verdict: string; reason: string };
+      out[i] = { ...e, judge: j, judgeV: was.judgeV, ...(j.verdict === "jó" ? {} : { heroBarren: `bíró: ${j.verdict} — ${j.reason}`.slice(0, 220) }) };
+      if (j.verdict !== "jó") refused++;
+      continue;
+    }
+    if (was && !was.judgeV && !opts.all) continue;
+    const buf = readFileSync(path.join(ROOT, e.file));
+    const f = await heroFocus(buf, "region").catch(() => null);
+    const crops = f ? await heroCrops(buf, f.fx, f.fy).catch(() => null) : null;
+    const unit = typeof e.lat === "number" && typeof e.lon === "number" ? landscapeUnitAt(e.lat, e.lon, String(e.country ?? e.region ?? "").slice(0, 2)) : null;
+    const where = String(e.town ?? unit?.name ?? e.region ?? "a régió");
+    const style = e.category === "landscape-coast" ? "mediterranean" : e.category === "landscape-mountain" ? "alpine" : "rural";
+    const r = await judgeTownCandidates(where, String(e.region ?? "").slice(0, 2), `A régió: ${String(unit?.name ?? e.region ?? "")}.`, [{ id: "k1", buf, title: e.file, ...(crops ? { crops } : {}) }], style as never, { landscape: true });
+    const v = r.items[0];
+    judged++;
+    if (!v) {
+      out[i] = { ...e, heroBarren: e.heroBarren ?? `bíró: nincs ítélet (${r.error ?? "?"}) — a következő build újra ítéli` };
+      refused++;
+      log(`⚖ ${e.file} — nincs ítélet: ${r.error ?? "?"}`); // i18n-exempt: operator log
+      continue;
+    }
+    let judge = { verdict: v.verdict as string, reason: v.reason.slice(0, 200) };
+    // the defect scan on full-detail tiles (townJudge.defectScan): a „jó” with a crane / mast / cable / stamp / sign is „rossz”
+    if (v.verdict === "jó") {
+      const d = await defectScan(buf);
+      if (d.error) {
+        out[i] = { ...e, heroBarren: e.heroBarren ?? `bíró: hibakereső nem válaszolt (${d.error}) — a következő build újra ítéli` };
+        refused++;
+        log(`⚖ ${e.file} — hibakereső: ${d.error}`); // i18n-exempt: operator log
+        continue;
+      }
+      if (d.flaw) judge = { verdict: "rossz", reason: `hibakereső: ${d.what}`.slice(0, 200) };
+    }
+    const { heroBarren: _hb, ...rest } = e;
+    out[i] = { ...rest, judge, judgeV: JUDGE_VERSION, ...(judge.verdict === "jó" ? {} : { heroBarren: `bíró: ${judge.verdict} — ${judge.reason}`.slice(0, 220) }) };
+    if (judge.verdict !== "jó") refused++;
+    log(`⚖ ${e.file} — ${judge.verdict}: ${judge.reason.slice(0, 120)}`); // i18n-exempt: operator log
+  }
+  return { entries: out, judged, refused };
+}
+
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
 if (isMain) {
   if (!photoKindAvailable()) {
     console.error("a képfelismerő modell hiányzik — nincs mérés"); // i18n-exempt: operator log
     process.exit(2);
+  }
+  if (process.argv.includes("--judge")) {
+    // rules 12: the judge over the current manifest (--all: the library before rules 12 too)
+    const m = JSON.parse(readFileSync(MANIFEST, "utf8")) as { images: Entry[] } & Record<string, unknown>;
+    const prior = process.argv.includes("--prior") ? (JSON.parse(readFileSync(process.argv[process.argv.indexOf("--prior") + 1]!, "utf8")) as { images: Entry[] }).images : m.images;
+    const r = await markJudged(m.images, prior, { all: process.argv.includes("--all") }, (s) => console.log(s));
+    writeFileSync(MANIFEST, JSON.stringify({ ...m, images: r.entries }, null, 2) + "\n");
+    console.log(`⚖ ${r.judged} ítélet · ${r.refused} nem nyithat`); // i18n-exempt: operator log
+    process.exit(0);
   }
   const check = process.argv.includes("--check");
   const m = JSON.parse(readFileSync(MANIFEST, "utf8")) as { images: Entry[] } & Record<string, unknown>;

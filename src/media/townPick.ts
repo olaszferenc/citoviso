@@ -28,7 +28,7 @@ import { reverseGeocode } from "../scraper/enrichGeo.js";
 import { namesTown } from "../generator/townPhoto.js";
 import { classifyPhotoBuffer, clipImageEmbedding, peopleMass, PEOPLE_OFF_PAGE, photoKindAvailable } from "./photoKind.js";
 import LABELS from "./townPickLabels.json" with { type: "json" };
-import { judgeTownCandidates, type JudgeItem, type JudgeVerdict } from "./townJudge.js";
+import { defectScan, JUDGE_VERSION, judgeTownCandidates, type JudgeItem, type JudgeVerdict } from "./townJudge.js";
 import { personNamedTitle, townHeroRefusal } from "./townCurated.js";
 import { cropBlamed, framedPicture, heroCrops, heroFocus, heroFocusAlternative } from "./heroCrop.js";
 import { barrenHeroWhy } from "./heroRegions.js";
@@ -54,7 +54,9 @@ export const TOWN_PICK_VERSION = 6;
 // population is not stored yet) — a bump would re-judge every set at once.
 // 8 (12-05): a town with fewer than HEROES_WANT hero candidates after the first 60 town pictures has the rest judged too (TOWN_EXTRA_PASSES) — the upgrade
 // lane re-picks only the sets that came out empty with pictures left unscored (scripts/town-photo-gather.mts)
-export const TOWN_PICK_RULES = 11;
+// 12 (12-08): the judge refuses a crane / scaffolding / big sign anywhere in a crop and sees bigger crops (townJudge v8,
+// JUDGE_VERSION); a set's hero judged under older criteria is judged again (prior) — the lane re-picks only such sets
+export const TOWN_PICK_RULES = 12;
 /** Rules 8: more passes of 60 town pictures while the town has given no hero. */
 export const TOWN_EXTRA_PASSES = 3;
 /** Rules 9: the most judge calls one tier of one town takes before it gives up (a runaway bound — the candidates run out first). */
@@ -92,6 +94,8 @@ const BAD_MAX = 0.25;
 const UA = "CitovisoMockBot/1.0 (https://citoviso.com)";
 const TIMEOUT_MS = 20000;
 const HERO_MIN_W = 1600;
+/** rules 12: the judge's crops are cut from this wide a file (960 px hid a distant crane — 12-08). */
+const JUDGE_SRC_PX = 1280;
 const HERO_MIN_RATIO = 1.3;
 const GALLERY_MIN_W = 1200;
 const GALLERY_MIN_RATIO = 1.2;
@@ -135,6 +139,8 @@ export interface TownPick {
   readonly heroOk: boolean;
   /** v6: the final judge's verdict on this picture (media/townJudge.ts), when it was judged. */
   readonly judge?: { readonly verdict: JudgeVerdict; readonly reason: string };
+  /** rules 12: the judge criteria version (townJudge.JUDGE_VERSION) of `judge` — an older one is judged again. */
+  readonly judgeV?: number;
   /** Crop rules: the hero crop's focus point (CSS object-position x / y, 0–100; heroCrop.heroFocus) — the crop the judge saw. */
   readonly focusX?: number;
   readonly focusY?: number;
@@ -160,6 +166,8 @@ export interface TownPickInput {
    * until this many (or the candidates run out). Absent = 1 (one excellent hero is enough).
    */
   readonly heroesWant?: number;
+  /** rules 12: heroes of the town's set judged under an older criteria version — they go back to the judge first. */
+  readonly prior?: readonly { readonly title: string; readonly tier: TownTier }[];
 }
 
 export interface TownPickStats {
@@ -689,6 +697,7 @@ async function wikidataTown(net: Net, t: TownPickInput): Promise<{ id: string; i
   return best ? { id: best.id, it: best.it } : null;
 }
 
+const PRIOR_ORIGIN = "korábbi hős (újra a bíró elé)";
 async function byTitles(net: Net, titles: string[], tier: TownTier, origin: string): Promise<Cand[]> {
   if (!titles.length) return [];
   const r = await net.commons({ action: "query", titles: titles.map((x) => `File:${x}`).join("|"), ...INFO });
@@ -920,7 +929,8 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
 
   // the candidates past a pass's cap wait here (rules 8): a town whose first pass gave no hero has them judged too
   const deferred: Cand[] = [];
-  const byQuality = (a: Cand, b: Cand): number => Number(b.origin === "wikidata P18") - Number(a.origin === "wikidata P18") || Number(b.quality) - Number(a.quality);
+  const byQuality = (a: Cand, b: Cand): number =>
+    Number(b.origin === PRIOR_ORIGIN) - Number(a.origin === PRIOR_ORIGIN) || Number(b.origin === "wikidata P18") - Number(a.origin === "wikidata P18") || Number(b.quality) - Number(a.quality);
   const judge = async (cands: Cand[], max: number): Promise<void> => {
     const fresh = cands.filter((c) => !seen.has(c.title));
     for (const c of fresh) seen.add(c.title);
@@ -984,6 +994,10 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
       c1.push(...r);
     }
   }
+  // rules 12: the set's earlier heroes (an older judge) are judged again first, under today's criteria
+  const priorOf = (tier: TownTier): string[] => (t.prior ?? []).filter((p) => p.tier === tier).map((p) => p.title.replace(/^File:/, ""));
+  c1.push(...(await byTitles(net, priorOf("town"), "town", PRIOR_ORIGIN)));
+  deferred.push(...(await byTitles(net, priorOf("land"), "land", PRIOR_ORIGIN)), ...(await byTitles(net, priorOf("region"), "region", PRIOR_ORIGIN)));
   c1.push(...(await bySearch(net, `intitle:"${t.city}" filew:>1199 filetype:bitmap`, "town", "címkeresés")));
   c1.push(...(await bySearch(net, `"${t.city}" filew:>1199 filetype:bitmap`, "town", "szövegkeresés")));
   c1.push(...(await bySearch(net, `"${t.city}" incategory:"Quality_images"`, "town", "minőségi kép (QI)")));
@@ -1214,7 +1228,7 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     const barren = new Map<number, string>();
     for (let i = 0; i < pool.length; i++) {
       const a = pool[i]!;
-      const big = await net.buf(a.c.thumb330.replace(/\/330px-/, "/960px-"));
+      const big = await net.buf(a.c.thumb330.replace(/\/330px-/, `/${JUDGE_SRC_PX}px-`));
       // a crop variant (rules 9) is judged at its own focus point
       const f = a.altFocus ?? (big ? await heroFocus(big, a.c.tier).catch(() => null) : null);
       if (big && f) {
@@ -1245,13 +1259,24 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
       if (v) a.verdict = v;
       net.reject(`bíró: ${v?.verdict ?? "nincs ítélet"}`);
     });
+    // rules 12: THE DEFECT SCAN — a „jó” is scanned on full-detail tiles (townJudge.defectScan); a crane / mast / cable / sign /
+    // stamp anywhere makes it „rossz”; a scan that does not answer keeps the picture out of this pass (no unchecked hero)
+    for (const a of pool) {
+      if (a.verdict?.verdict !== "jó") continue;
+      const big = await net.buf(a.c.thumb330.replace(/\/330px-/, `/${JUDGE_SRC_PX}px-`));
+      const d = big ? await defectScan(big) : { flaw: false, what: "", error: "letöltés sikertelen" };
+      if (d.error || d.flaw) {
+        a.verdict = { ...a.verdict, verdict: d.error ? "gyenge" : "rossz", reason: d.error ? `hibakereső nem válaszolt: ${d.error}` : `hibakereső: ${d.what}` };
+        net.reject(d.error ? "hibakereső: nincs válasz" : "hibakereső: tiltott tárgy");
+      }
+    }
     // RULES 9 — THE CROP AS A VARIANT (coordinator 12-06): a picture the judge called „gyenge” for its CROP (the band or the
     // phone frame, the foreground — cropBlamed) is judged once more at another focus point (heroFocusAlternative) before
     // it is given up; the judge's bar is the same. Once per picture.
     for (const a of pool) {
       if (a.altTried || a.verdict?.verdict !== "gyenge" || !a.focus || !cropBlamed(a.verdict.reason)) continue;
       a.altTried = true;
-      const big = await net.buf(a.c.thumb330.replace(/\/330px-/, "/960px-"));
+      const big = await net.buf(a.c.thumb330.replace(/\/330px-/, `/${JUDGE_SRC_PX}px-`));
       const alt = big ? await heroFocusAlternative(big, a.c.tier, a.focus).catch(() => null) : null;
       if (!alt) continue;
       a.altFocus = { fx: alt.fx, fy: alt.fy };
@@ -1351,7 +1376,7 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     bucket: a.s.bucket,
     ...(a.dhash ? { dhash: a.dhash } : {}),
     heroOk: hero && a.verdict?.verdict === "jó",
-    ...(a.verdict ? { judge: { verdict: a.verdict.verdict, reason: a.verdict.reason.slice(0, 200) } } : {}),
+    ...(a.verdict ? { judge: { verdict: a.verdict.verdict, reason: a.verdict.reason.slice(0, 200) }, judgeV: JUDGE_VERSION } : {}),
     ...(a.focus ? { focusX: a.focus.fx, focusY: a.focus.fy } : {}),
   });
 

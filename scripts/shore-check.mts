@@ -107,9 +107,10 @@ const src = (f: string): string => readFileSync(path.join(ROOT, f), "utf8");
   }
   const hm = L(P.hegymagas, "Hegymagas", "HU");
   if (baseHeroPool(hm, undefined, { ignoreShore: true }).length) check("nem tóparti lead (Hegymagas): vár, oka „shore”", baseHeroStamp(hm).baseHeroWaitWhy === "shore");
-  const split = L([46.776, 17.655], "Balatonboglár", "HU");
+  // 12-08 (rules 12: the hero judge + the defect scan left no Balaton landscape): a coast lead on the Dubrovnik riviera
+  const split = L([42.6451, 18.0922], "Dubrovnik");
   const pool = baseHeroPool(split);
-  check("a tóparti lead (Balatonboglár) medencéje nem üres (a ban/cap próba alapja)", pool.length > 0);
+  check("a parti lead (Dubrovnik) medencéje nem üres (a ban/cap próba alapja)", pool.length > 0);
   if (pool.length) {
     const all = pool.map((e) => e.file);
     check("minden kép a tulaj elutasítása: oka „ban”", baseHeroStamp({ ...split, baseHeroBan: all, baseHeroRefused: all } as SiteData).baseHeroWaitWhy === "ban");

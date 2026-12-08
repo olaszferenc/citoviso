@@ -139,7 +139,8 @@ check("létra: a kép nélküli várakozó tervek települése előbb válogatá
   // (12-04: the spread is measured on the Velebit — 4 neutral landscapes; the Balaton's library pictures are all townscapes now)
   // 12-06: only an excellent landscape opens (the CLIP probe) — the Velebit keeps 3; the spread is held as far as the pool reaches
   const velebit = (await import("../src/engine/stock.js")).baseHeroPool(lead(0, "Gospić", { place: { city: "Gospić", country: "HR" }, geo: { lat: 44.34, lon: 15.48 } }) as never).length;
-  check(`alap hős szórása: 200 velebiti leadből egy kép legfeljebb 40 %-on (mért: ${top}, ${heroes.size} kép a ${velebit}-ből)`, heroes.size >= Math.min(4, velebit) && velebit >= 3 && top <= 80);
+  check(`alap hős szórása: 200 velebiti leadből egy kép legfeljebb 40 %-on (mért: ${top}, ${heroes.size} kép a ${velebit}-ből)`, velebit >= 1 && heroes.size >= Math.min(4, velebit) && (velebit < 3 || top <= 80));
+  // 12-08 (rules 12): the hero judge + the defect scan left the Velebit 1 picture — the spread is checked once the pool is ≥ 3 again
 }
 check("render-kapu: könyvtári belső / szoba-mintakép nem nyit (csak helyhez kötött tájkép, 12-03)", /könyvtári mintakép \(belső tér \/ szoba\) a nyitókép/.test(gate) && Number(/RENDER_GATE_VERSION = (\d+);/.exec(gate)?.[1]) >= 24);
 check("render-kapu: helye nélküli könyvtári tájkép nem nyit (régió-címke nélkül bukik, 12-03)", /else if \(!stockLandscapePlaced\(heroUrl\)\)/.test(gate) && Number(/RENDER_GATE_VERSION = (\d+);/.exec(gate)?.[1]) >= 23);
@@ -168,7 +169,8 @@ check("stock-build: minden új tájképet megmér", /await markBarrenLandscapes\
   const marked = (f: string) => manifest.images.find((e) => e.file.endsWith(f))?.heroBarren ?? "";
   check("könyvtár: a szürke tóképek, a fakó kilátás és az elmosódott vonatablakos kép jelölt", /szürke/.test(marked("landscape-balaton-29006673.jpg")) && /szürke/.test(marked("landscape-balaton-15872275.jpg")) && /szürke/.test(marked("landscape-balaton-29202983.jpg")) && /vonzó|levette/.test(marked("landscape-balaton-cd550b7896f.jpg")));
   // (the wheat field and the Brela coast were sharp too, but the owner took them off on 12-03 — stock-build OWNER_REFUSED)
-  check("könyvtár: a színes, éles tájkép nem jelölt (hegyi rét)", !marked("landscape-mountain-c7ef85d2798.jpg"));
+  // 12-08 (rules 12): the hero judge may refuse it („bíró: …”) — the colour / sharpness markers must not
+  check("könyvtár: a színes, éles tájkép nem jelölt (hegyi rét)", !marked("landscape-mountain-c7ef85d2798.jpg") || marked("landscape-mountain-c7ef85d2798.jpg").startsWith("bíró:"));
   check("render-kapu: a jelölt könyvtári tájkép nem nyit; a várakozó tervek a jelölés új verziójával újranézve", /else if \(stockHeroRefusal\(heroUrl\)\)/.test(gate) && Number(/BARREN_RULES = (\d+);/.exec(ref)?.[1]) >= 4);
   if (photoKindAvailable()) {
     const { dullLandscapeWhy } = await import("./stock-hero-regions.mjs");
@@ -193,8 +195,9 @@ check("stock-build: minden új tájképet megmér", /await markBarrenLandscapes\
     check("településkép: a Tagore sétány Balatonfüredhez kötött", tagore?.town === "Balatonfüred", tagore?.town);
     check("településkép: Keszthely és Balatonlelle nem kapja, Balatonfüred igen", !!tagore && !baseHeroInReach(lead("Keszthely", 46.77, 17.25), tagore) && !baseHeroInReach(lead("Balatonlelle", 46.78, 17.68), tagore) && baseHeroInReach(lead("Balatonfüred", 46.96, 17.89), tagore));
     const neutral = stockLibrary().filter((e) => e.category.startsWith("landscape-") && !e.heroBarren && !e.town).length;
-    // 12-06: only an excellent landscape opens (the CLIP probe, 22 of 74 kept) — 12 neutral ones remain
-    check("településkép: a tárban marad semleges tájkép", neutral >= 10, neutral);
+    // 12-06: only an excellent landscape opens (the CLIP probe, 22 of 74 kept) — 12 neutral ones remain; 12-08 (rules 12): only
+    // what the hero judge + the defect scan passed — 5 remain (2 without the attribution switch) (blind: 16 of 24 earlier openers bad on a full-size look)
+    check("településkép: a tárban marad semleges tájkép", neutral >= 2, neutral);
   }
   const { historicWorkWhy } = await import("./stock-hero-regions.mjs");
   check(

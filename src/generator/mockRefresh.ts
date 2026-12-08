@@ -500,7 +500,10 @@ export const BARREN_BATCH = 40;
 // Balaton picture on Hegymagas off the shore): a base hero that breaks the water rule — a sea picture farther than 2 km from the
 // sea, a lake picture farther than 2 km from its own lake's shore, another island's / the mainland's picture on an island lead
 // (engine/stock.shoreRefusal, inside stockHeroOutOfReach) — the owner's approved offers stay (ADR-0549)
-export const BARREN_RULES = 8;
+// 9 (rules 12, 12-08): a base hero the library's hero judge refused (scripts/stock-hero-regions.markJudged — the landscape
+// judge + the tile defect scan: crane, mast, cable, watermark / date stamp, sign, cars, quarry; measured 12-08 blind on 24
+// library landscapes: 16 bad on a full-size look) — the owner's approved offers stay (ADR-0549)
+export const BARREN_RULES = 9;
 
 /** A town picture's bytes at a CLIP-sized width (Commons: the 960 px thumbnail of the page's 1280 / 1920 px file). */
 async function heroBytesOf(url: string): Promise<Buffer | null> {

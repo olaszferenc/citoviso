@@ -1,6 +1,6 @@
 {
   "note": "Mock-only illustration photos (clean; the mock prints one sample note under the gallery). A hero ONLY as the base hero's landscape (ADR-0519: „MINTA”-marked, moving, no own photo and no town picture). NEVER on a live/tenant site (src/engine/stock.ts gates). `retired`: fingerprints of replaced files, still refused by the tenant uploader. Built by scripts/stock-build.mts.",
-  "builtAt": "2026-12-07",
+  "builtAt": "2026-12-08",
   "images": [
     {
       "file": "bedroom-rustic/bedroom-rustic-14465274.jpg",
@@ -1026,7 +1026,13 @@
       "lat": 46.7797,
       "lon": 17.6483,
       "waterShare": 0.41,
-      "region": "HU-balaton"
+      "region": "HU-balaton",
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Alkonyi kép, szinte csak víztükör és ég; a mobil vágatban csak víz, ég és egy távoli domb látszik, a vitorlás a mobil vágatból kimarad. A hangulat szép, de a fény alkonyi és a tájból kevés látszik, ez"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Alkonyi kép, szinte csak víztükör és ég; a mobil vágatban csak víz, ég és egy távoli domb látszik, a vitorlás a mobil vágatból kimarad. A hangulat szép, de a fény alkonyi és a tájból kevés látszik, ez"
     },
     {
       "file": "landscape-balaton/landscape-balaton-cf56ea1b4a6.jpg",
@@ -1044,7 +1050,13 @@
       "lat": 46.7797,
       "lon": 17.6483,
       "waterShare": 0.47,
-      "region": "HU-balaton"
+      "region": "HU-balaton",
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Alkonyi kép, szinte csak víztükör és ég. Az asztali képernyős vágatban ember ül a köveken az előtérben. A mobil vágatban csak víz és ég látszik, a part és a hegy csak keskeny csík. Ez nem elég hívogat"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Alkonyi kép, szinte csak víztükör és ég. Az asztali képernyős vágatban ember ül a köveken az előtérben. A mobil vágatban csak víz és ég látszik, a part és a hegy csak keskeny csík. Ez nem elég hívogat"
     },
     {
       "file": "landscape-balaton/landscape-balaton-c848732008d.jpg",
@@ -1195,7 +1207,13 @@
       "lon": 17.6868,
       "waterShare": 0.35,
       "region": "HU-balaton",
-      "town": "Balatonlelle"
+      "town": "Balatonlelle",
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Balatoni móló csónakokkal, napnyugtakor – hangulatos, de alkonyi fényű kép. A mobil vágatban a kép nagy része sötét víztükör és ég, a móló és a látvány csak keskeny sáv. Bizonytalan a jó és a gyenge k"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Balatoni móló csónakokkal, napnyugtakor – hangulatos, de alkonyi fényű kép. A mobil vágatban a kép nagy része sötét víztükör és ég, a móló és a látvány csak keskeny sáv. Bizonytalan a jó és a gyenge k"
     },
     {
       "file": "landscape-balaton/landscape-balaton-c622f51fe3d.jpg",
@@ -1293,9 +1311,9 @@
       "bytes": 192160,
       "lat": 46.8042,
       "lon": 17.4365,
+      "waterShare": 0.06,
       "region": "HU-balaton",
-      "heroBarren": "nem kiváló (kiválóság 0.15 < 0.3823)",
-      "waterShare": 0.06
+      "heroBarren": "nem kiváló (kiválóság 0.15 < 0.3823)"
     },
     {
       "file": "landscape-balaton/landscape-balaton-cb799767e91.jpg",
@@ -1313,8 +1331,8 @@
       "bytes": 208322,
       "lat": 46.8414,
       "lon": 17.45,
-      "heroBarren": "a fájl címe más helyet nevez (Balaton), mint a GPS-e (HU-balaton) — a hely megbízhatatlan",
-      "waterShare": 0.15
+      "waterShare": 0.15,
+      "heroBarren": "a fájl címe más helyet nevez (Balaton), mint a GPS-e (HU-balaton) — a hely megbízhatatlan"
     },
     {
       "file": "landscape-plain/landscape-plain-1095831.jpg",
@@ -1805,6 +1823,32 @@
       "heroBarren": "nem kiváló (kiválóság -1.38 < 0.3823)"
     },
     {
+      "file": "landscape-plain/landscape-plain-cfa32431c41.jpg",
+      "category": "landscape-plain",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/3/32/Mi-24V_HuAF_Szolnok_1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Mi-24V_HuAF_Szolnok_1.jpg",
+      "author": "User:VargaA",
+      "authorUrl": null,
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "attributionRequired": true,
+      "md5": "90cc3d5543c1d12d719f0cf2780a1b4b",
+      "dhash": "473a73b3e8f8c82c",
+      "sourceDhash": "473a73b3e8f8c82c",
+      "bytes": 193716,
+      "lat": 47.147,
+      "lon": 20.2,
+      "region": "HU-kozep-tisza",
+      "town": "Szolnok",
+      "waterShare": 0.1,
+      "judge": {
+        "verdict": "rossz",
+        "reason": "Egy katonai helikopter a fő téma (jármű), nem a vidék tája; a régió tájképénél a jármű a fő téma kizáró ok."
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: rossz — Egy katonai helikopter a fő téma (jármű), nem a vidék tája; a régió tájképénél a jármű a fő téma kizáró ok."
+    },
+    {
       "file": "landscape-village/landscape-village-20597613.jpg",
       "category": "landscape-village",
       "sourceUrl": "https://images.pexels.com/photos/20597613/pexels-photo-20597613.jpeg?auto=compress&cs=tinysrgb&w=2400",
@@ -2094,7 +2138,13 @@
       "lon": 13.638,
       "waterShare": 0.18,
       "region": "HR-istria",
-      "town": "Rovinj"
+      "town": "Rovinj",
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Rovinj jellegzetes partképe, de alkonyi, rózsaszínes-fakó fényben készült. Az előtérben nagy, kopár sziklák vannak, a víztükör és az ég dominál. A háttérben apró antennák is látszanak a tetőkön. Bizon"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Rovinj jellegzetes partképe, de alkonyi, rózsaszínes-fakó fényben készült. Az előtérben nagy, kopár sziklák vannak, a víztükör és az ég dominál. A háttérben apró antennák is látszanak a tetőkön. Bizon"
     },
     {
       "file": "landscape-coast/landscape-coast-c390c29070f.jpg",
@@ -2132,7 +2182,13 @@
       "lat": 45.081,
       "lon": 13.638,
       "waterShare": 0.25,
-      "region": "HR-istria"
+      "region": "HR-istria",
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Alkonyi/naplemente kép, szinte csak ég és víztükör egy hajó sziluettjével; a mobil vágatban csak ég és tenger látszik. Nem jellegzetes, hívogató tájkép."
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Alkonyi/naplemente kép, szinte csak ég és víztükör egy hajó sziluettjével; a mobil vágatban csak ég és tenger látszik. Nem jellegzetes, hívogató tájkép."
     },
     {
       "file": "landscape-coast/landscape-coast-c48d2c31f8f.jpg",
@@ -2382,7 +2438,13 @@
       "lon": 17.1368,
       "waterShare": 0.31,
       "region": "HR-south-islands",
-      "town": "Korčula"
+      "town": "Korčula",
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Korčula óvárosa a tenger felől, tornyokkal és várfallal, mindhárom vágatban felismerhető, és a vízpart is látszik. A kép viszont erősen kifehéredett, túlexponált, a ég fakó, ezért nem elég tiszta és s"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Korčula óvárosa a tenger felől, tornyokkal és várfallal, mindhárom vágatban felismerhető, és a vízpart is látszik. A kép viszont erősen kifehéredett, túlexponált, a ég fakó, ezért nem elég tiszta és s"
     },
     {
       "file": "landscape-coast/landscape-coast-c83bd3512b6.jpg",
@@ -2654,7 +2716,12 @@
       "lat": 42.6451,
       "lon": 18.0922,
       "waterShare": 0.35,
-      "region": "HR-south-dalmatia"
+      "region": "HR-south-dalmatia",
+      "judge": {
+        "verdict": "jó",
+        "reason": "Régió-tájkép: napos, éles, élénk színű adriai öböl türkiz vízzel, sziklás partszakasz és távoli félsziget. Mindhárom vágatban jól látszik a tenger és a part. Nincs benne daru, felirat vagy zavaró tárg"
+      },
+      "judgeV": 8
     },
     {
       "file": "landscape-coast/landscape-coast-c52c55ef507.jpg",
@@ -2807,7 +2874,13 @@
       "lat": 42.581,
       "lon": 18.218,
       "waterShare": 0.4,
-      "region": "HR-south-dalmatia"
+      "region": "HR-south-dalmatia",
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Régió-tájkép: adriai tengerpart fenyővel és sziklákkal, de a kép fakó, kissé párás, a fenyőág belelóg a vágatokba, a sziklás előtér és a víztükör dominál. Nem elég hívogató ahhoz, hogy „jó” legyen."
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Régió-tájkép: adriai tengerpart fenyővel és sziklákkal, de a kép fakó, kissé párás, a fenyőág belelóg a vágatokba, a sziklás előtér és a víztükör dominál. Nem elég hívogató ahhoz, hogy „jó” legyen."
     },
     {
       "file": "landscape-coast/landscape-coast-c0b52284a34.jpg",
@@ -3067,7 +3140,13 @@
       "lat": 42.9887,
       "lon": 17.0872,
       "waterShare": 0.21,
-      "region": "HR-south-islands"
+      "region": "HR-south-islands",
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Régiós tájkép, de a fakó, párás, ködös fény miatt nem elég tiszta és hívogató. A mobil vágatban a táj nagyrészt a kopár előtér és az út, a tenger csak egy keskeny csík. Az út is uralja a képet. Bizony"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Régiós tájkép, de a fakó, párás, ködös fény miatt nem elég tiszta és hívogató. A mobil vágatban a táj nagyrészt a kopár előtér és az út, a tenger csak egy keskeny csík. Az út is uralja a képet. Bizony"
     },
     {
       "file": "landscape-coast/landscape-coast-c7f277553a9.jpg",
@@ -3128,7 +3207,13 @@
       "lon": 16.9399,
       "waterShare": 0.39,
       "region": "HR-south-islands",
-      "town": "Čara"
+      "town": "Čara",
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Hívogató türkiz öböl fenyvessel, napos képen, de a vágatok nagy részét a víztükör és a jellegtelen erdő adja. Az asztali vágatokban a hajók feltűnőek, a mobil vágat pedig szinte csak víz és növényzet,"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Hívogató türkiz öböl fenyvessel, napos képen, de a vágatok nagy részét a víztükör és a jellegtelen erdő adja. Az asztali vágatokban a hajók feltűnőek, a mobil vágat pedig szinte csak víz és növényzet,"
     },
     {
       "file": "landscape-coast/landscape-coast-cffa5e8b3ef.jpg",
@@ -3146,9 +3231,15 @@
       "bytes": 168330,
       "lat": 43.2906,
       "lon": 17.0195,
+      "waterShare": 0.33,
       "region": "HR-central-dalmatia",
       "town": "Makarska",
-      "waterShare": 0.33
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Az asztali sávban és a teljes képernyőn jól látszik Makarska a móló, a part és a hegyek előtt. A mobil vágatban viszont a város csak egy apró csík a jobb szélen, és a kép nagy részét víztükör és ég ad"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Az asztali sávban és a teljes képernyőn jól látszik Makarska a móló, a part és a hegyek előtt. A mobil vágatban viszont a város csak egy apró csík a jobb szélen, és a kép nagy részét víztükör és ég ad"
     },
     {
       "file": "landscape-coast/landscape-coast-ce7f17bc516.jpg",
@@ -3166,9 +3257,9 @@
       "bytes": 199544,
       "lat": 43.2578,
       "lon": 17.0607,
+      "waterShare": 0.39,
       "region": "HR-central-dalmatia",
-      "heroBarren": "nem kiváló (kiválóság 0.03 < 0.3823)",
-      "waterShare": 0.39
+      "heroBarren": "nem kiváló (kiválóság 0.03 < 0.3823)"
     },
     {
       "file": "landscape-coast/landscape-coast-c95b79fcc1f.jpg",
@@ -3186,9 +3277,15 @@
       "bytes": 129596,
       "lat": 43.2386,
       "lon": 17.0766,
+      "waterShare": 0.27,
       "region": "HR-central-dalmatia",
       "town": "Podgora",
-      "waterShare": 0.27
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Alkonyi/éjszakai kép: sötét, a víztükör és az ég uralja, a mobil vágatban szinte csak sötét víz és ég látszik, a part csak keskeny sáv. Nem világos, nem napos, ezért nem jó."
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Alkonyi/éjszakai kép: sötét, a víztükör és az ég uralja, a mobil vágatban szinte csak sötét víz és ég látszik, a part csak keskeny sáv. Nem világos, nem napos, ezért nem jó."
     },
     {
       "file": "landscape-coast/landscape-coast-c0bb007a9f6.jpg",
@@ -3206,9 +3303,9 @@
       "bytes": 195339,
       "lat": 43.3467,
       "lon": 16.9555,
+      "waterShare": 0.03,
       "heroBarren": "tengerparti tájon nem látszik a tenger (asztali sáv: víz 1%, hegy+szikla 72%, ég 16%)",
-      "region": "HR-central-dalmatia",
-      "waterShare": 0.03
+      "region": "HR-central-dalmatia"
     },
     {
       "file": "landscape-coast/landscape-coast-cee592fc166.jpg",
@@ -3226,8 +3323,14 @@
       "bytes": 200935,
       "lat": 43.3531,
       "lon": 16.9501,
+      "waterShare": 0.35,
       "region": "HR-central-dalmatia",
-      "waterShare": 0.35
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "A tengerpart hívogató, de a fenyőág erősen belelóg a képbe az asztali vágatokban. Az asztali képernyőn az alján egy kis felirat is látszik (\"Branik pd\"), előtérben pedig napozóágyak és tárgyak vannak."
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — A tengerpart hívogató, de a fenyőág erősen belelóg a képbe az asztali vágatokban. Az asztali képernyőn az alján egy kis felirat is látszik (\"Branik pd\"), előtérben pedig napozóágyak és tárgyak vannak."
     },
     {
       "file": "landscape-coast/landscape-coast-c3aa461f5dd.jpg",
@@ -3245,9 +3348,9 @@
       "bytes": 180030,
       "lat": 43.891,
       "lon": 15.5237,
+      "waterShare": 0.25,
       "region": "HR-north-dalmatia",
-      "heroBarren": "nem kiváló (kiválóság 0.19 < 0.3823)",
-      "waterShare": 0.25
+      "heroBarren": "nem kiváló (kiválóság 0.19 < 0.3823)"
     },
     {
       "file": "landscape-coast/landscape-coast-c9b7ef18d9e.jpg",
@@ -3265,9 +3368,9 @@
       "bytes": 196833,
       "lat": 43.2488,
       "lon": 17.064,
+      "waterShare": 0.36,
       "heroBarren": "kopár szikla uralja (telefon: szikla 30%, település 7%)",
-      "region": "HR-central-dalmatia",
-      "waterShare": 0.36
+      "region": "HR-central-dalmatia"
     },
     {
       "file": "landscape-coast/landscape-coast-cc30c3011cd.jpg",
@@ -3285,8 +3388,14 @@
       "bytes": 190641,
       "lat": 43.2487,
       "lon": 17.064,
+      "waterShare": 0.38,
       "region": "HR-central-dalmatia",
-      "waterShare": 0.38
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Dalmát tengerpart tájképe fenyőkkel és sziklás öböllel, de a fény alkonyi, párás és fakó, a víztükör nagy részt foglal el, a képen nincs jellegzetes látványosság, ezért nem egyértelműen hívogató. Bizo"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Dalmát tengerpart tájképe fenyőkkel és sziklás öböllel, de a fény alkonyi, párás és fakó, a víztükör nagy részt foglal el, a képen nincs jellegzetes látványosság, ezért nem egyértelműen hívogató. Bizo"
     },
     {
       "file": "landscape-coast/landscape-coast-c9aa01447d3.jpg",
@@ -3304,10 +3413,10 @@
       "bytes": 189589,
       "lat": 45.0247,
       "lon": 14.5771,
+      "waterShare": 0.35,
       "region": "HR-kvarner-islands",
       "town": "Krk",
-      "heroBarren": "nem kiváló (kiválóság 0.34 < 0.3823)",
-      "waterShare": 0.35
+      "heroBarren": "nem kiváló (kiválóság 0.34 < 0.3823)"
     },
     {
       "file": "landscape-coast/landscape-coast-c6a8cf20fa7.jpg",
@@ -3325,8 +3434,14 @@
       "bytes": 198688,
       "lat": 43.4156,
       "lon": 16.7667,
+      "waterShare": 0.07,
       "region": "HR-central-dalmatia",
-      "waterShare": 0.07
+      "judge": {
+        "verdict": "rossz",
+        "reason": "Az asztali sávon és az asztali képernyőn is átfutó vezeték/kábel húzódik át a képen, a mobil vágatban pedig szintén látszik; emellett az előteret ág és növényzet takarja. A szabály szerint az átfutó v"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: rossz — Az asztali sávon és az asztali képernyőn is átfutó vezeték/kábel húzódik át a képen, a mobil vágatban pedig szintén látszik; emellett az előteret ág és növényzet takarja. A szabály szerint az átfutó v"
     },
     {
       "file": "landscape-coast/landscape-coast-cd6e9d8bb92.jpg",
@@ -3344,9 +3459,9 @@
       "bytes": 192472,
       "lat": 43.301,
       "lon": 17.0141,
+      "waterShare": 0.01,
       "heroBarren": "tengerparti tájon nem látszik a tenger (asztali sáv: víz 0%, hegy+szikla 93%, ég 2%)",
-      "region": "HR-central-dalmatia",
-      "waterShare": 0.01
+      "region": "HR-central-dalmatia"
     },
     {
       "file": "landscape-coast/landscape-coast-c7e31b50bdf.jpg",
@@ -3364,9 +3479,15 @@
       "bytes": 175826,
       "lat": 43.3004,
       "lon": 17.0118,
+      "waterShare": 0.23,
       "region": "HR-central-dalmatia",
       "town": "Makarska",
-      "waterShare": 0.23
+      "judge": {
+        "verdict": "rossz",
+        "reason": "Az asztali sávban és az asztali képernyőn is jól látható egy építési daru a jobb oldalon, a mólónál. A szabály szerint ez akkor is „rossz”, ha kicsi vagy a háttérben van. A kép ráadásul alkonyi, hangu"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: rossz — Az asztali sávban és az asztali képernyőn is jól látható egy építési daru a jobb oldalon, a mólónál. A szabály szerint ez akkor is „rossz”, ha kicsi vagy a háttérben van. A kép ráadásul alkonyi, hangu"
     },
     {
       "file": "landscape-coast/landscape-coast-cf92b817c7c.jpg",
@@ -3384,9 +3505,9 @@
       "bytes": 203318,
       "lat": 43.2974,
       "lon": 17.0113,
+      "waterShare": 0.33,
       "region": "HR-central-dalmatia",
-      "heroBarren": "nem kiváló (kiválóság 0.19 < 0.3823)",
-      "waterShare": 0.33
+      "heroBarren": "nem kiváló (kiválóság 0.19 < 0.3823)"
     },
     {
       "file": "landscape-coast/landscape-coast-c2a6a33effe.jpg",
@@ -3404,9 +3525,9 @@
       "bytes": 193725,
       "lat": 43.3169,
       "lon": 16.9929,
+      "waterShare": 0.38,
       "region": "HR-central-dalmatia",
-      "heroBarren": "ugyanaz a látvány, mint landscape-coast/landscape-coast-c23d5b93577.jpg (az nyit)",
-      "waterShare": 0.38
+      "heroBarren": "ugyanaz a látvány, mint landscape-coast/landscape-coast-c23d5b93577.jpg (az nyit)"
     },
     {
       "file": "landscape-coast/landscape-coast-c1a1cfbaab4.jpg",
@@ -3424,9 +3545,15 @@
       "bytes": 198277,
       "lat": 43.2906,
       "lon": 17.0138,
+      "waterShare": 0.2,
       "region": "HR-central-dalmatia",
       "town": "Makarska",
-      "waterShare": 0.2
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Az asztali sávban és a mobil vágatban a sziklás hegy uralja a képet, a település csak alsó sáv. Ráadásul a hajón látszik felirat, és a mobil vágatban a hajó nagy előtér."
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Az asztali sávban és a mobil vágatban a sziklás hegy uralja a képet, a település csak alsó sáv. Ráadásul a hajón látszik felirat, és a mobil vágatban a hajó nagy előtér."
     },
     {
       "file": "landscape-coast/landscape-coast-c19f99dcbaa.jpg",
@@ -3444,10 +3571,10 @@
       "bytes": 184210,
       "lat": 43.2969,
       "lon": 17.018,
+      "waterShare": 0.12,
       "region": "HR-central-dalmatia",
       "town": "Makarska",
-      "heroBarren": "nem kiváló (kiválóság 0.32 < 0.3823)",
-      "waterShare": 0.12
+      "heroBarren": "nem kiváló (kiválóság 0.32 < 0.3823)"
     },
     {
       "file": "landscape-coast/landscape-coast-cef20dbb60a.jpg",
@@ -3465,8 +3592,14 @@
       "bytes": 172134,
       "lat": 43.4379,
       "lon": 16.7082,
+      "waterShare": 0.01,
       "region": "HR-central-dalmatia",
-      "waterShare": 0.01
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Régió-tájkép, de a sziklás hegyoldal uralja a vágatokat, a kép párás, fakó fényű. A mobil vágatban a hegy és az előtér nagy részt foglal, a házak (szállásszerű villák) hangsúlyosak, a villanyvezeték-o"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Régió-tájkép, de a sziklás hegyoldal uralja a vágatokat, a kép párás, fakó fényű. A mobil vágatban a hegy és az előtér nagy részt foglal, a házak (szállásszerű villák) hangsúlyosak, a villanyvezeték-o"
     },
     {
       "file": "landscape-coast/landscape-coast-cd607ab19df.jpg",
@@ -3484,9 +3617,15 @@
       "bytes": 204466,
       "lat": 43.446,
       "lon": 16.6925,
+      "waterShare": 0.09,
       "region": "HR-central-dalmatia",
       "town": "Omiš",
-      "waterShare": 0.09
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Omiš kikötője színes házakkal és a vár a hegyoldalban szép, napos kép, de a mobil vágatot a hegyoldal és a növényzet uralja, a település csak kis részben látszik. Az asztali vágatokban a kép alján aut"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Omiš kikötője színes házakkal és a vár a hegyoldalban szép, napos kép, de a mobil vágatot a hegyoldal és a növényzet uralja, a település csak kis részben látszik. Az asztali vágatokban a kép alján aut"
     },
     {
       "file": "landscape-coast/landscape-coast-c8f0373c847.jpg",
@@ -3504,8 +3643,14 @@
       "bytes": 197502,
       "lat": 43.3478,
       "lon": 16.9504,
+      "waterShare": 0.41,
       "region": "HR-central-dalmatia",
-      "waterShare": 0.41
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Régió tájképe: tiszta, napos, tengerpart, de a vágatokban (főleg mobilon) a sziklás hegyoldal uralja a képet, a víztükör pedig nagy rész; a part keskeny csík. Bizonytalan, ezért gyenge."
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Régió tájképe: tiszta, napos, tengerpart, de a vágatokban (főleg mobilon) a sziklás hegyoldal uralja a képet, a víztükör pedig nagy rész; a part keskeny csík. Bizonytalan, ezért gyenge."
     },
     {
       "file": "landscape-coast/landscape-coast-cb1e0bcdceb.jpg",
@@ -3523,8 +3668,14 @@
       "bytes": 175742,
       "lat": 43.3467,
       "lon": 16.953,
+      "waterShare": 0.39,
       "region": "HR-central-dalmatia",
-      "waterShare": 0.39
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Régió-tájkép: szép, napos, tiszta tengerpart. A desktop képernyős vágat jobb alsó sarkában azonban olvasható felirat/vízjel van (\"Branik od...\"), ami a régió-szabály szerint kizáró. A mobil vágatot a "
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Régió-tájkép: szép, napos, tiszta tengerpart. A desktop képernyős vágat jobb alsó sarkában azonban olvasható felirat/vízjel van (\"Branik od...\"), ami a régió-szabály szerint kizáró. A mobil vágatot a "
     },
     {
       "file": "landscape-coast/landscape-coast-c9c9a8df0d3.jpg",
@@ -3542,9 +3693,15 @@
       "bytes": 183768,
       "lat": 43.8259,
       "lon": 15.5572,
+      "waterShare": 0.41,
       "region": "HR-north-dalmatia",
       "town": "Murter",
-      "waterShare": 0.41
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Ez a régió tájképe, a tenger és a part nem rossz, de a vízfelület uralja a vágatokat. A mobil vágatban a világítótorony már nem látszik, csak egy kopár sziklás csücsök és víz marad. Alkonyi, fakó fény"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Ez a régió tájképe, a tenger és a part nem rossz, de a vízfelület uralja a vágatokat. A mobil vágatban a világítótorony már nem látszik, csak egy kopár sziklás csücsök és víz marad. Alkonyi, fakó fény"
     },
     {
       "file": "landscape-coast/landscape-coast-ccdd7d4dfa0.jpg",
@@ -3562,9 +3719,9 @@
       "bytes": 195800,
       "lat": 43.2953,
       "lon": 17.0086,
+      "waterShare": 0.46,
       "region": "HR-central-dalmatia",
-      "heroBarren": "nem kiváló (kiválóság 0.25 < 0.3823)",
-      "waterShare": 0.46
+      "heroBarren": "nem kiváló (kiválóság 0.25 < 0.3823)"
     },
     {
       "file": "landscape-coast/landscape-coast-c2e97817529.jpg",
@@ -3582,9 +3739,9 @@
       "bytes": 203003,
       "lat": 43.2368,
       "lon": 17.0768,
+      "waterShare": 0.38,
       "region": "HR-central-dalmatia",
-      "heroBarren": "nem kiváló (kiválóság 0.02 < 0.3823)",
-      "waterShare": 0.38
+      "heroBarren": "nem kiváló (kiválóság 0.02 < 0.3823)"
     },
     {
       "file": "landscape-coast/landscape-coast-cf2d931fe67.jpg",
@@ -3602,10 +3759,10 @@
       "bytes": 191965,
       "lat": 43.2457,
       "lon": 17.0705,
+      "waterShare": 0.11,
       "region": "HR-central-dalmatia",
       "town": "Podgora",
-      "heroBarren": "nem kiváló (kiválóság 0.03 < 0.3823)",
-      "waterShare": 0.11
+      "heroBarren": "nem kiváló (kiválóság 0.03 < 0.3823)"
     },
     {
       "file": "landscape-coast/landscape-coast-cef40070472.jpg",
@@ -3623,9 +3780,9 @@
       "bytes": 192299,
       "lat": 43.2457,
       "lon": 17.0705,
+      "waterShare": 0.06,
       "region": "HR-central-dalmatia",
-      "heroBarren": "nem kiváló (kiválóság -0.08 < 0.3823)",
-      "waterShare": 0.06
+      "heroBarren": "nem kiváló (kiválóság -0.08 < 0.3823)"
     },
     {
       "file": "landscape-coast/landscape-coast-c1e83af2984.jpg",
@@ -3643,9 +3800,9 @@
       "bytes": 173785,
       "lat": 43.2466,
       "lon": 17.0627,
+      "waterShare": 0.15,
       "region": "HR-central-dalmatia",
-      "heroBarren": "nem kiváló (kiválóság -0.07 < 0.3823)",
-      "waterShare": 0.15
+      "heroBarren": "nem kiváló (kiválóság -0.07 < 0.3823)"
     },
     {
       "file": "landscape-coast/landscape-coast-cdd1b995f3d.jpg",
@@ -3663,9 +3820,9 @@
       "bytes": 168829,
       "lat": 43.2466,
       "lon": 17.0627,
+      "waterShare": 0.15,
       "region": "HR-central-dalmatia",
-      "heroBarren": "nem kiváló (kiválóság 0.05 < 0.3823)",
-      "waterShare": 0.15
+      "heroBarren": "nem kiváló (kiválóság 0.05 < 0.3823)"
     },
     {
       "file": "landscape-coast/landscape-coast-c7be48caadf.jpg",
@@ -3683,9 +3840,9 @@
       "bytes": 195565,
       "lat": 43.2422,
       "lon": 17.0677,
+      "waterShare": 0.17,
       "region": "HR-central-dalmatia",
-      "heroBarren": "nem kiváló (kiválóság 0.34 < 0.3823)",
-      "waterShare": 0.17
+      "heroBarren": "nem kiváló (kiválóság 0.34 < 0.3823)"
     },
     {
       "file": "landscape-coast/landscape-coast-c6fc5924086.jpg",
@@ -3703,9 +3860,9 @@
       "bytes": 205974,
       "lat": 43.2421,
       "lon": 17.0678,
+      "waterShare": 0.25,
       "region": "HR-central-dalmatia",
-      "heroBarren": "nem kiváló (kiválóság 0.08 < 0.3823)",
-      "waterShare": 0.25
+      "heroBarren": "nem kiváló (kiválóság 0.08 < 0.3823)"
     },
     {
       "file": "landscape-coast/landscape-coast-cffe7f5e5cd.jpg",
@@ -3723,9 +3880,9 @@
       "bytes": 202454,
       "lat": 43.2472,
       "lon": 17.0667,
+      "waterShare": 0.57,
       "region": "HR-central-dalmatia",
-      "heroBarren": "nem kiváló (kiválóság 0.04 < 0.3823)",
-      "waterShare": 0.57
+      "heroBarren": "nem kiváló (kiválóság 0.04 < 0.3823)"
     },
     {
       "file": "landscape-coast/landscape-coast-c28808e0e6a.jpg",
@@ -3743,9 +3900,9 @@
       "bytes": 192218,
       "lat": 43.8718,
       "lon": 15.5814,
+      "waterShare": 0.17,
       "region": "HR-north-dalmatia",
-      "heroBarren": "nem kiváló (kiválóság 0.23 < 0.3823)",
-      "waterShare": 0.17
+      "heroBarren": "nem kiváló (kiválóság 0.23 < 0.3823)"
     },
     {
       "file": "landscape-coast/landscape-coast-c5ccc451c72.jpg",
@@ -3763,10 +3920,10 @@
       "bytes": 149228,
       "lat": 44.7482,
       "lon": 14.7577,
+      "waterShare": 0.17,
       "heroBarren": "műtárgy vagy közmű uralja (víztorony, szobor, oszlop) (telefon: 41%)",
       "region": "HR-kvarner-islands",
-      "town": "Rab",
-      "waterShare": 0.17
+      "town": "Rab"
     },
     {
       "file": "landscape-coast/landscape-coast-c0a3b4f2e3e.jpg",
@@ -3784,9 +3941,15 @@
       "bytes": 195063,
       "lat": 44.7513,
       "lon": 14.7625,
+      "waterShare": 0.34,
       "region": "HR-kvarner-islands",
       "town": "Rab",
-      "waterShare": 0.34
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Az asztali vágatokban Rab óvárosa szépen látszik, de a mobil vágatban a város csak apró, távoli csík, a kép nagy részét víz és ég teszi ki, ezért nem ismerhető fel a hely. Mivel mindegyik vágatban lát"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Az asztali vágatokban Rab óvárosa szépen látszik, de a mobil vágatban a város csak apró, távoli csík, a kép nagy részét víz és ég teszi ki, ezért nem ismerhető fel a hely. Mivel mindegyik vágatban lát"
     },
     {
       "file": "landscape-coast/landscape-coast-c342680dacc.jpg",
@@ -3804,9 +3967,9 @@
       "bytes": 193233,
       "lat": 43.2895,
       "lon": 17.0051,
+      "waterShare": 0.34,
       "region": "HR-central-dalmatia",
-      "heroBarren": "nem kiváló (kiválóság -0.11 < 0.3823)",
-      "waterShare": 0.34
+      "heroBarren": "nem kiváló (kiválóság -0.11 < 0.3823)"
     },
     {
       "file": "landscape-coast/landscape-coast-c06724d2479.jpg",
@@ -3824,9 +3987,15 @@
       "bytes": 199028,
       "lat": 43.7234,
       "lon": 15.8953,
+      "waterShare": 0.3,
       "region": "HR-north-dalmatia",
       "town": "Šibenik",
-      "waterShare": 0.3
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Šibenik napsütésben, tengerről nézve, a kép tiszta és színes. A vágatokban viszont a víztükör foglalja el a kép felét vagy többet, a város csak keskeny sáv. A jobb oldalon nagy, ipari jellegű csarnok "
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Šibenik napsütésben, tengerről nézve, a kép tiszta és színes. A vágatokban viszont a víztükör foglalja el a kép felét vagy többet, a város csak keskeny sáv. A jobb oldalon nagy, ipari jellegű csarnok "
     },
     {
       "file": "landscape-coast/landscape-coast-cc8ff8b5690.jpg",
@@ -3844,9 +4013,9 @@
       "bytes": 196309,
       "lat": 43.3416,
       "lon": 17.0543,
+      "waterShare": 0.13,
       "heroBarren": "tengerparti tájon nem látszik a tenger (asztali sáv: víz 1%, hegy+szikla 60%, ég 2%)",
-      "region": "HR-central-dalmatia",
-      "waterShare": 0.13
+      "region": "HR-central-dalmatia"
     },
     {
       "file": "landscape-coast/landscape-coast-cbcaf035836.jpg",
@@ -3864,9 +4033,9 @@
       "bytes": 173923,
       "lat": 43.2617,
       "lon": 17.058,
+      "waterShare": 0.11,
       "heroBarren": "tengerparti tájon nem látszik a tenger (asztali sáv: víz 0%, hegy+szikla 83%, ég 2%)",
-      "region": "HR-central-dalmatia",
-      "waterShare": 0.11
+      "region": "HR-central-dalmatia"
     },
     {
       "file": "landscape-coast/landscape-coast-ce7e40fb284.jpg",
@@ -3884,9 +4053,9 @@
       "bytes": 154128,
       "lat": 43.2408,
       "lon": 17.0766,
+      "waterShare": 0.27,
       "region": "HR-central-dalmatia",
-      "heroBarren": "nem kiváló (kiválóság -0.03 < 0.3823)",
-      "waterShare": 0.27
+      "heroBarren": "nem kiváló (kiválóság -0.03 < 0.3823)"
     },
     {
       "file": "landscape-coast/landscape-coast-cc8390d11ad.jpg",
@@ -3904,9 +4073,9 @@
       "bytes": 203308,
       "lat": 43.2924,
       "lon": 17.0162,
+      "waterShare": 0.01,
       "heroBarren": "tengerparti tájon nem látszik a tenger (asztali sáv: víz 0%, hegy+szikla 80%, ég 15%)",
-      "region": "HR-central-dalmatia",
-      "waterShare": 0.01
+      "region": "HR-central-dalmatia"
     },
     {
       "file": "landscape-coast/landscape-coast-c6dcfc051fd.jpg",
@@ -3924,9 +4093,9 @@
       "bytes": 175128,
       "lat": 43.5844,
       "lon": 15.9201,
+      "waterShare": 0.26,
       "region": "HR-north-dalmatia",
-      "heroBarren": "nem kiváló (kiválóság 0.06 < 0.3823)",
-      "waterShare": 0.26
+      "heroBarren": "nem kiváló (kiválóság 0.06 < 0.3823)"
     },
     {
       "file": "landscape-coast/landscape-coast-c86af41f6f6.jpg",
@@ -3944,9 +4113,9 @@
       "bytes": 200751,
       "lat": 43.5722,
       "lon": 15.9272,
+      "waterShare": 0.3,
       "heroBarren": "tengerparti tájon nem látszik a tenger (telefon: víz 11%, hegy+szikla 49%, ég 28%)",
-      "region": "HR-north-dalmatia",
-      "waterShare": 0.3
+      "region": "HR-north-dalmatia"
     },
     {
       "file": "landscape-coast/landscape-coast-c23d5b93577.jpg",
@@ -3964,8 +4133,433 @@
       "bytes": 175624,
       "lat": 43.3207,
       "lon": 16.9871,
+      "waterShare": 0.24,
       "region": "HR-central-dalmatia",
+      "judge": {
+        "verdict": "jó",
+        "reason": "Regionális tájkép: tiszta, türkiz tenger, homokos part fenyőkkel, napos, éles, színes. Mindhárom vágatban jól látszik a part és az öböl. Nincs benne daru, felirat, ember közelről vagy épület. A sziklá"
+      },
+      "judgeV": 8
+    },
+    {
+      "file": "landscape-coast/landscape-coast-cd95c38807e.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/c/c9/Aerial_image_of_Tela%C5%A1%C4%87ica_Nature_Park_%28view_from_the_south%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Aerial_image_of_Tela%C5%A1%C4%87ica_Nature_Park_(view_from_the_south).jpg",
+      "author": "Carsten Steger",
+      "authorUrl": null,
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "attributionRequired": true,
+      "md5": "d7ab13cb974f3a8996b8461ea212e954",
+      "dhash": "bf9f1d4d47310c03",
+      "sourceDhash": "bf9f590d47310c03",
+      "bytes": 198901,
+      "lat": 43.8736,
+      "lon": 15.1658,
+      "heroBarren": "fátyolos, lapos kép (helyi kontraszt 24.6 < 25)",
+      "region": "HR-north-islands",
+      "waterShare": 0.62
+    },
+    {
+      "file": "landscape-coast/landscape-coast-c7985eb44eb.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/b/bb/Cesta_6215_kroz_Ku%C4%87i%C5%A1te_029.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Cesta_6215_kroz_Ku%C4%87i%C5%A1te_029.jpg",
+      "author": "Quahadi Añtó 05:45, 3 June 2013 (UTC)",
+      "authorUrl": null,
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "attributionRequired": true,
+      "md5": "0ecec07d36710305ec77b591647c6574",
+      "dhash": "7f1b89a818cc4360",
+      "sourceDhash": "7f1b89a818cc4360",
+      "bytes": 177990,
+      "lat": 42.9718,
+      "lon": 17.1123,
+      "region": "HR-south-islands",
+      "waterShare": 0.06,
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "A vágatokban a kép nagy részét jellegtelen erdő/bozót uralja, a település és a tenger csak keskeny sáv a tetején. Az alsó rész növényzet és sziklák, az úton és a villanyoszlopon kívül. A felvétel minő"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — A vágatokban a kép nagy részét jellegtelen erdő/bozót uralja, a település és a tenger csak keskeny sáv a tetején. Az alsó rész növényzet és sziklák, az úton és a villanyoszlopon kívül. A felvétel minő"
+    },
+    {
+      "file": "landscape-coast/landscape-coast-c5c6b62f722.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/f/fd/%C4%8Cigra%C4%91a_-_panoramio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:%C4%8Cigra%C4%91a_-_panoramio.jpg",
+      "author": "LucianoZ",
+      "authorUrl": null,
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "attributionRequired": true,
+      "md5": "1cc4cb539b90c61608561f0c62293be1",
+      "dhash": "0003030101f16225",
+      "sourceDhash": "0003030101f16225",
+      "bytes": 197590,
+      "lat": 43.8073,
+      "lon": 15.5902,
+      "region": "HR-north-dalmatia",
+      "town": "Murter",
+      "heroBarren": "nem kiváló (kiválóság -0.44 < 0.3823)",
+      "waterShare": 0.56
+    },
+    {
+      "file": "landscape-coast/landscape-coast-ccd8f8d2d47.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/3/34/Croatie_Mljet_Sobra_22082008_-_panoramio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Croatie_Mljet_Sobra_22082008_-_panoramio.jpg",
+      "author": "rene boulay",
+      "authorUrl": null,
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "attributionRequired": true,
+      "md5": "67ebfe581530746c7747a603e7737126",
+      "dhash": "00070f0e1a3a3a1d",
+      "sourceDhash": "00070f0e1a3a3a1d",
+      "bytes": 173139,
+      "lat": 42.7403,
+      "lon": 17.6144,
+      "region": "HR-south-islands",
+      "town": "Sobra",
+      "waterShare": 0.3,
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Régió-tájkép: az asztali vágatokon szép öböl vitorlással, de a mobil vágaton szinte csak víztükör és ég, a távoli part keskeny csík, a kép párás. Emiatt nem jó."
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Régió-tájkép: az asztali vágatokon szép öböl vitorlással, de a mobil vágaton szinte csak víztükör és ég, a távoli part keskeny csík, a kép párás. Emiatt nem jó."
+    },
+    {
+      "file": "landscape-coast/landscape-coast-c5b320513b2.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/b/bb/Dugi_otok_%28back%29%2C_Gornja_Aba%2C_Glamo%C4%8D_%28back%29_20240721_201.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Dugi_otok_(back),_Gornja_Aba,_Glamo%C4%8D_(back)_20240721_201.jpg",
+      "author": "Argo Navis",
+      "authorUrl": null,
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "attributionRequired": true,
+      "md5": "afb9c3406258960d3edfa8594afb73fd",
+      "dhash": "b0e0d271657a74f0",
+      "sourceDhash": "b0e0d2716d7a74f0",
+      "bytes": 205988,
+      "lat": 43.8801,
+      "lon": 15.2318,
+      "heroBarren": "fátyolos, lapos kép (helyi kontraszt 21.4 < 25)",
+      "region": "HR-north-islands",
+      "waterShare": 0.53
+    },
+    {
+      "file": "landscape-coast/landscape-coast-ce51771ec82.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/7/72/Dugi_otok_2008_-_panoramio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Dugi_otok_2008_-_panoramio.jpg",
+      "author": "J.Vítek",
+      "authorUrl": null,
+      "license": "CC BY 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+      "attributionRequired": true,
+      "md5": "62a2ca247e66633b9a9120c2e150c8f0",
+      "dhash": "4b232f1911431f0f",
+      "sourceDhash": "4b2b2f1911431f0f",
+      "bytes": 181729,
+      "lat": 43.9895,
+      "lon": 15.0961,
+      "region": "HR-north-islands",
+      "waterShare": 0.49,
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Szép dalmát part, tenger és szigetek, de a vitorlás a sávban a kép szélénél/belógó tárgyként jelenik meg, a mobil vágatban pedig a kopár sziklapart és víz uralja a képet, a vitorlás kimarad. Bizonytal"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Szép dalmát part, tenger és szigetek, de a vitorlás a sávban a kép szélénél/belógó tárgyként jelenik meg, a mobil vágatban pedig a kopár sziklapart és víz uralja a képet, a vitorlás kimarad. Bizonytal"
+    },
+    {
+      "file": "landscape-coast/landscape-coast-c0199abaaf6.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/9/97/Gledam_more.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Gledam_more.jpg",
+      "author": "Renaaa1",
+      "authorUrl": null,
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "attributionRequired": true,
+      "md5": "7c0c46cbe424e8daa01cd9f9736461b9",
+      "dhash": "0080c0e0a818595a",
+      "sourceDhash": "0040c0e0a818595a",
+      "bytes": 206798,
+      "lat": 43.905,
+      "lon": 15.133,
+      "region": "HR-north-islands",
+      "waterShare": 0.45,
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Régiós tájkép, de szinte csak víztükör és ég, az előtérben száraz ág és sziklák; alkonyi fény, nem igazán hívogató. A mobil vágatban is az ág és a szikla uralja az előteret."
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Régiós tájkép, de szinte csak víztükör és ég, az előtérben száraz ág és sziklák; alkonyi fény, nem igazán hívogató. A mobil vágatban is az ág és a szikla uralja az előteret."
+    },
+    {
+      "file": "landscape-coast/landscape-coast-c29d77597e8.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/3/39/Gremo_na_lignje_-_panoramio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Gremo_na_lignje_-_panoramio.jpg",
+      "author": "boris23",
+      "authorUrl": null,
+      "license": "CC BY 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+      "attributionRequired": true,
+      "md5": "9b26d34413f9fae1fce234c3493b2ce5",
+      "dhash": "0f0f0f0f0f0f0f0b",
+      "sourceDhash": "0f0f0f0f0f0f0f0b",
+      "bytes": 184713,
+      "lat": 44.0311,
+      "lon": 15.1488,
+      "region": "HR-north-islands",
+      "heroBarren": "nem kiváló (kiválóság 0.15 < 0.3823)",
+      "waterShare": 0.42
+    },
+    {
+      "file": "landscape-coast/landscape-coast-c74f32c7332.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/3/39/Isola_di_Pag_-_panoramio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Isola_di_Pag_-_panoramio.jpg",
+      "author": "Andrea Albini",
+      "authorUrl": null,
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "attributionRequired": true,
+      "md5": "18b5f38525e150d17a5eb283a42275c8",
+      "dhash": "3f9fdbd7e7ff7f9f",
+      "sourceDhash": "3f9fdbd7e7ff7f9f",
+      "bytes": 186001,
+      "lat": 44.5002,
+      "lon": 15.0233,
+      "region": "HR-north-islands",
+      "heroBarren": "nem kiváló (kiválóság -0.13 < 0.3823)",
+      "waterShare": 0.46
+    },
+    {
+      "file": "landscape-coast/landscape-coast-cc5c5498275.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/0/03/Levrnaka_from_the_hill.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Levrnaka_from_the_hill.jpg",
+      "author": "Finox",
+      "authorUrl": null,
+      "license": "CC BY 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+      "attributionRequired": true,
+      "md5": "15cb8b9ac5b2d3db336f118dddcb16de",
+      "dhash": "0101010f4b8b1c1d",
+      "sourceDhash": "0101010f4b8b1c1d",
+      "bytes": 192701,
+      "lat": 43.8238,
+      "lon": 15.2494,
+      "region": "HR-north-islands",
+      "waterShare": 0.21,
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "A Kornati-szigetek jellegzetes tája (öböl, szigetek), de a kép párás, fakó, szürkés-kékes fényű. A mobil vágatot a kopár hegyoldal uralja, a víz csak keskeny sáv, az alján pedig sziklás előtér van. Bi"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — A Kornati-szigetek jellegzetes tája (öböl, szigetek), de a kép párás, fakó, szürkés-kékes fényű. A mobil vágatot a kopár hegyoldal uralja, a víz csak keskeny sáv, az alján pedig sziklás előtér van. Bi"
+    },
+    {
+      "file": "landscape-coast/landscape-coast-cc51dd1603f.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/8/81/Levrnaka_Kornati_13_Luglio_2011_-_panoramio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Levrnaka_Kornati_13_Luglio_2011_-_panoramio.jpg",
+      "author": "Lamberto Zannotti",
+      "authorUrl": null,
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "attributionRequired": true,
+      "md5": "41cb46b4faf7060ec35f4983e9432042",
+      "dhash": "1f1fdf3b1b7ec767",
+      "sourceDhash": "1f1fdf3b1b7ec367",
+      "bytes": 172638,
+      "lat": 43.8215,
+      "lon": 15.2504,
+      "region": "HR-north-islands",
+      "heroBarren": "felismerhető helyszín (településkép 0.76), a település ismeretlen",
+      "waterShare": 0.22
+    },
+    {
+      "file": "landscape-coast/landscape-coast-cc5f76586ce.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/d/db/Lovi%C5%A1te_0069_D.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Lovi%C5%A1te_0069_D.jpg",
+      "author": "Quahadi",
+      "authorUrl": null,
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "attributionRequired": true,
+      "md5": "d06d96416df55276aade7c0a1c847f06",
+      "dhash": "c3ccc3d8fce0496f",
+      "sourceDhash": "c3ccc3d8fca0496f",
+      "bytes": 162298,
+      "lat": 43.0308,
+      "lon": 17.0224,
+      "heroBarren": "tengerparti tájon nem látszik a tenger (asztali sáv: víz 5%, hegy+szikla 41%, ég 39%)",
+      "region": "HR-south-islands",
+      "town": "Lovište",
+      "waterShare": 0.13
+    },
+    {
+      "file": "landscape-coast/landscape-coast-cbe3014b26b.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Lovi%C5%A1te_1454.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Lovi%C5%A1te_1454.jpg",
+      "author": "Quahadi Añtó 17:17, 25 April 2013 (UTC)",
+      "authorUrl": null,
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "attributionRequired": true,
+      "md5": "0926dbe96957e499ecbdf4217fd3f8ab",
+      "dhash": "fffffff796b2a45a",
+      "sourceDhash": "fffffff796b2a45a",
+      "bytes": 151959,
+      "lat": 43.0667,
+      "lon": 17.003,
+      "heroBarren": "fátyolos, lapos kép (helyi kontraszt 22.0 < 25)",
+      "region": "HR-south-islands",
       "waterShare": 0.24
+    },
+    {
+      "file": "landscape-coast/landscape-coast-c4108646bb1.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/6/6a/Murter_-_panoramio_-_Nikl_G%C3%A1bor.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Murter_-_panoramio_-_Nikl_G%C3%A1bor.jpg",
+      "author": "Nikl Gábor",
+      "authorUrl": null,
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "attributionRequired": true,
+      "md5": "7e6309a150652f83d54bf558f4080057",
+      "dhash": "071f274f2e17472f",
+      "sourceDhash": "071f274f2e17472f",
+      "bytes": 206179,
+      "lat": 43.7949,
+      "lon": 15.6229,
+      "heroBarren": "tengerparti tájon nem látszik a tenger (telefon: víz 5%, hegy+szikla 44%, ég 9%)",
+      "region": "HR-north-dalmatia",
+      "waterShare": 0.13
+    },
+    {
+      "file": "landscape-coast/landscape-coast-ce98b022440.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/9/90/NPMljet.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:NPMljet.jpg",
+      "author": "ZovkoM",
+      "authorUrl": null,
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "attributionRequired": true,
+      "md5": "1085e4aa7262ffd9ec154999c15f813b",
+      "dhash": "672f2f0d0d0d0d0d",
+      "sourceDhash": "672f2f0d0d0d0d0d",
+      "bytes": 182713,
+      "lat": 42.7794,
+      "lon": 17.4267,
+      "region": "HR-south-islands",
+      "heroBarren": "a mozgás miatt nagyon elmosódott (instabil képpont 6.8% ≥ 6%)",
+      "waterShare": 0.24
+    },
+    {
+      "file": "landscape-coast/landscape-coast-cae82b29aae.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/6/68/Panorama_Lovi%C5%A1ta_1479.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Panorama_Lovi%C5%A1ta_1479.jpg",
+      "author": "Quahadi Añtó 06:09, 26 April 2013 (UTC)",
+      "authorUrl": null,
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "attributionRequired": true,
+      "md5": "633bb5af2dc4f45d3b727b2d1fcefe09",
+      "dhash": "7ffffff79fcb649c",
+      "sourceDhash": "7ffffff79fcb249c",
+      "bytes": 196231,
+      "lat": 43.0667,
+      "lon": 17.003,
+      "heroBarren": "fátyolos, lapos kép (helyi kontraszt 22.8 < 25)",
+      "region": "HR-south-islands",
+      "waterShare": 0.1
+    },
+    {
+      "file": "landscape-coast/landscape-coast-c8265fd9f76.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/a/ae/TELA%C5%A0%C4%8CICAT_-_panoramio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:TELA%C5%A0%C4%8CICAT_-_panoramio.jpg",
+      "author": "sanja mm",
+      "authorUrl": null,
+      "license": "CC BY 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+      "attributionRequired": true,
+      "md5": "08baeed4baa068c37ab49c3871745c70",
+      "dhash": "27150e1c4e2d3b0e",
+      "sourceDhash": "27150e1e4e2d3b0e",
+      "bytes": 205917,
+      "lat": 43.8924,
+      "lon": 15.1567,
+      "region": "HR-north-islands",
+      "waterShare": 0.27,
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Szép adriai öböl, de a fák ágai és törzsei belelógnak, takarják a képet mindhárom vágatban. Mobilon főleg fatörzs és előtér látszik. A hajók kicsik, a hangulat fakó. Az ágak miatt nem tiszta, hívogató"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Szép adriai öböl, de a fák ágai és törzsei belelógnak, takarják a képet mindhárom vágatban. Mobilon főleg fatörzs és előtér látszik. A hajók kicsik, a hangulat fakó. Az ágak miatt nem tiszta, hívogató"
+    },
+    {
+      "file": "landscape-coast/landscape-coast-cb6886735a7.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/3/3f/Tisno_-_panoramio_-_pepanos_%284%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Tisno_-_panoramio_-_pepanos_(4).jpg",
+      "author": "pepanos",
+      "authorUrl": null,
+      "license": "CC BY 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+      "attributionRequired": true,
+      "md5": "724f7f7986f083fed199fbb3d5abd615",
+      "dhash": "c042c083e7820914",
+      "sourceDhash": "c042c083e7820914",
+      "bytes": 194360,
+      "lat": 43.7961,
+      "lon": 15.6212,
+      "heroBarren": "minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település 44% / 42% / 31%)",
+      "region": "HR-north-dalmatia",
+      "town": "Tisno",
+      "waterShare": 0.09
+    },
+    {
+      "file": "landscape-coast/landscape-coast-cb796c782e9.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/b/b4/Z%C3%81LIV_S_CAMPINGOM_KOSIRINA_-_GULF_WITH_THE_CAMP_KOSIRINA_-_panoramio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Z%C3%81LIV_S_CAMPINGOM_KOSIRINA_-_GULF_WITH_THE_CAMP_KOSIRINA_-_panoramio.jpg",
+      "author": "ANDREJ NEUHERZ",
+      "authorUrl": null,
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "attributionRequired": true,
+      "md5": "6e9fc81331a46f07517cc64351d03401",
+      "dhash": "3fd7fca70f89436f",
+      "sourceDhash": "5fe7fca30f89436f",
+      "bytes": 188189,
+      "lat": 43.7995,
+      "lon": 15.6116,
+      "region": "HR-north-dalmatia",
+      "town": "Tisno",
+      "waterShare": 0.32,
+      "judge": {
+        "verdict": "rossz",
+        "reason": "Régió-tájkép: szép öböl, de a parton kemping látszik (lakókocsik, sátrak, autók) – a régió-szabály szerint a kemping akkor is rossz, ha kicsi vagy távoli. A mobil vágatban is jól látszik a kempingterü"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: rossz — Régió-tájkép: szép öböl, de a parton kemping látszik (lakókocsik, sátrak, autók) – a régió-szabály szerint a kemping akkor is rossz, ha kicsi vagy távoli. A mobil vágatban is jól látszik a kempingterü"
     },
     {
       "file": "landscape-mountain/landscape-mountain-ce996990f5f.jpg",
@@ -4002,7 +4596,13 @@
       "lat": 44.3259,
       "lon": 15.4842,
       "waterShare": 0.03,
-      "region": "HR-lika-velebit"
+      "region": "HR-lika-velebit",
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Régió-tájkép: napos, tiszta, kék ég, jellegzetes velebiti hegyvidék, az asztali vágatokban jól mutat. A mobil vágat viszont szinte csak jellegtelen erdős hegyoldal, a csúcs és a táj jellege hiányzik, "
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Régió-tájkép: napos, tiszta, kék ég, jellegzetes velebiti hegyvidék, az asztali vágatokban jól mutat. A mobil vágat viszont szinte csak jellegtelen erdős hegyoldal, a csúcs és a táj jellege hiányzik, "
     },
     {
       "file": "landscape-mountain/landscape-mountain-c91314c8fdf.jpg",
@@ -4020,7 +4620,12 @@
       "lat": 44.3259,
       "lon": 15.4842,
       "waterShare": 0.05,
-      "region": "HR-lika-velebit"
+      "region": "HR-lika-velebit",
+      "judge": {
+        "verdict": "jó",
+        "reason": "Régió tájképe: a Velebit jellegzetes hegyvidéke, tiszta, éles, napos, színes kép. Mindhárom vágatban a hegycsúcs és a zöld-sziklás táj jól látszik, zavaró elem (oszlop, épület, felirat) nincs."
+      },
+      "judgeV": 8
     },
     {
       "file": "landscape-mountain/landscape-mountain-c7ef85d2798.jpg",
@@ -4038,7 +4643,13 @@
       "lat": 44.3687,
       "lon": 15.495,
       "waterShare": 0.07,
-      "region": "HR-lika-velebit"
+      "region": "HR-lika-velebit",
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Régió tájképe, napos hegyvidéki táj, de a mobil vágatban a hegy csak kis részlet, az előteret a jellegtelen törpefenyő és kopár lejtő uralja, az ég nagy részt kitölti. Nem elég hívogató és jellegzetes"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Régió tájképe, napos hegyvidéki táj, de a mobil vágatban a hegy csak kis részlet, az előteret a jellegtelen törpefenyő és kopár lejtő uralja, az ég nagy részt kitölti. Nem elég hívogató és jellegzetes"
     },
     {
       "file": "landscape-mountain/landscape-mountain-c19734296a2.jpg",
@@ -4056,7 +4667,13 @@
       "lat": 44.78,
       "lon": 15,
       "waterShare": 0.02,
-      "region": "HR-kvarner-islands"
+      "region": "HR-kvarner-islands",
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Régió-tájkép: napos, éles, de szárazföldi hegyvidéki erdő és szikla (nem a Kvarner-szigetekre jellemző tenger/part). A mobil vágatban csak erdő és hegyoldal, kevés a jellegzetesség; a sziklák előtere "
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Régió-tájkép: napos, éles, de szárazföldi hegyvidéki erdő és szikla (nem a Kvarner-szigetekre jellemző tenger/part). A mobil vágatban csak erdő és hegyoldal, kevés a jellegzetesség; a sziklák előtere "
     },
     {
       "file": "landscape-mountain/landscape-mountain-c4f7c7b5753.jpg",
@@ -4093,7 +4710,13 @@
       "lat": 45.5495,
       "lon": 14.7341,
       "waterShare": 0.01,
-      "region": "SI-x"
+      "region": "SI-x",
+      "judge": {
+        "verdict": "rossz",
+        "reason": "Régió-tájkép, szép völgy, de az asztali sávban és az asztali képernyőn is belelógó faágak keretezik a képet mindkét oldalon, a mobil vágatban is bal felül ág látszik. A szabály szerint a belelógó ág/t"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: rossz — Régió-tájkép, szép völgy, de az asztali sávban és az asztali képernyőn is belelógó faágak keretezik a képet mindkét oldalon, a mobil vágatban is bal felül ág látszik. A szabály szerint a belelógó ág/t"
     },
     {
       "file": "landscape-mountain/landscape-mountain-cbaef3984c9.jpg",
@@ -4130,7 +4753,13 @@
       "lat": 47.2709,
       "lon": 17.9808,
       "waterShare": 0.14,
-      "region": "HU-bakony"
+      "region": "HU-bakony",
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Régió tájképe, napos zöld bükkös, de jellegtelen erdőrészlet, a vágatokban a vidék jellegzetes tája nem ismerhető fel."
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Régió tájképe, napos zöld bükkös, de jellegtelen erdőrészlet, a vágatokban a vidék jellegzetes tája nem ismerhető fel."
     },
     {
       "file": "landscape-upland/landscape-upland-c7099259394.jpg",
@@ -4186,7 +4815,13 @@
       "lat": 47.2709,
       "lon": 17.9887,
       "waterShare": 0.04,
-      "region": "HU-bakony"
+      "region": "HU-bakony",
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Régió-tájkép: sima erdőbelső száraz patakmederrel, őszies lombbal. Nem kifejezetten jellegzetes vagy látványos táj, jellegtelen erdőrészlet, ezért nem jó, de nincs benne kizáró elem."
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Régió-tájkép: sima erdőbelső száraz patakmederrel, őszies lombbal. Nem kifejezetten jellegzetes vagy látványos táj, jellegtelen erdőrészlet, ezért nem jó, de nincs benne kizáró elem."
     },
     {
       "file": "landscape-upland/landscape-upland-c3f9a8ad14a.jpg",
@@ -4418,7 +5053,13 @@
       "lat": 46.5782,
       "lon": 16.8924,
       "waterShare": 0.01,
-      "region": "HU-zalai-dombsag"
+      "region": "HU-zalai-dombsag",
+      "judge": {
+        "verdict": "rossz",
+        "reason": "hibakereső: Villanyoszlopok és légvezetékek a jobb alsó csempén (az út mentén, több faoszlop vezetékekkel, pl. középen és jobb oldalon), valamint a bal alsó csempén az út mellett is látszik oszlop. Em"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: rossz — hibakereső: Villanyoszlopok és légvezetékek a jobb alsó csempén (az út mentén, több faoszlop vezetékekkel, pl. középen és jobb oldalon), valamint a bal alsó csempén az út mellett is látszik oszlop. Em"
     },
     {
       "file": "landscape-upland/landscape-upland-c86b594ef9d.jpg",
@@ -4479,7 +5120,13 @@
       "lat": 46.5896,
       "lon": 17.0019,
       "waterShare": 0.01,
-      "region": "HU-zalai-dombsag"
+      "region": "HU-zalai-dombsag",
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Régió-tájkép: dombvidéki táj templommal, de a templom távoli, kicsi, a kép fakó, kissé párás; a vágatokban a templom és a fenyősor uralja a képet, jellegtelen mezőkkel. Nem eléggé hívogató és élénk, í"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Régió-tájkép: dombvidéki táj templommal, de a templom távoli, kicsi, a kép fakó, kissé párás; a vágatokban a templom és a fenyősor uralja a képet, jellegtelen mezőkkel. Nem eléggé hívogató és élénk, í"
     },
     {
       "file": "landscape-upland/landscape-upland-c4f49cad8e1.jpg",
@@ -4518,7 +5165,13 @@
       "lat": 46.9,
       "lon": 16.9654,
       "waterShare": 0.01,
-      "region": "HU-zalai-dombsag"
+      "region": "HU-zalai-dombsag",
+      "judge": {
+        "verdict": "rossz",
+        "reason": "hibakereső: Villanyoszlopok (vékony oszlopok) a szántóföldön: bal felső csempén kb. (290,360), (473,370) és (777,380) körül; jobb felső csempén kb. (72,385), (336,380) és (669,383) körül."
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: rossz — hibakereső: Villanyoszlopok (vékony oszlopok) a szántóföldön: bal felső csempén kb. (290,360), (473,370) és (777,380) körül; jobb felső csempén kb. (72,385), (336,380) és (669,383) körül."
     },
     {
       "file": "landscape-upland/landscape-upland-c6b8dd881de.jpg",
@@ -4620,7 +5273,13 @@
       "lat": 46.9002,
       "lon": 16.9656,
       "waterShare": 0.01,
-      "region": "HU-zalai-dombsag"
+      "region": "HU-zalai-dombsag",
+      "judge": {
+        "verdict": "rossz",
+        "reason": "Az asztali vágatokon bal oldalon jól látszik egy piros-fehér adótorony/antenna, ami a régiós tájképnél kizáró ok. A kép emellett a mobil vágaton nagyrészt erdő, a belelógó lombok pedig zavarók."
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: rossz — Az asztali vágatokon bal oldalon jól látszik egy piros-fehér adótorony/antenna, ami a régiós tájképnél kizáró ok. A kép emellett a mobil vágaton nagyrészt erdő, a belelógó lombok pedig zavarók."
     },
     {
       "file": "landscape-upland/landscape-upland-c71296a04c9.jpg",
@@ -4680,7 +5339,13 @@
       "lat": 43.8142,
       "lon": 16.0128,
       "waterShare": 0.26,
-      "region": "HR-zagora"
+      "region": "HR-zagora",
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Szép kék tó madártávlatból, de a mobil vágatban az előtér sötét árnyékos növényzete és a hegyoldal uralja a képet, a tó csak részben látszik; az alsó része sötét átmenet. Az ősz színei nem teljesen na"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Szép kék tó madártávlatból, de a mobil vágatban az előtér sötét árnyékos növényzete és a hegyoldal uralja a képet, a tó csak részben látszik; az alsó része sötét átmenet. Az ősz színei nem teljesen na"
     },
     {
       "file": "landscape-upland/landscape-upland-c812820fa4c.jpg",
@@ -4739,9 +5404,9 @@
       "bytes": 207486,
       "lat": 48.1196,
       "lon": 21.3827,
+      "waterShare": 0.12,
       "region": "HU-zemplen",
-      "heroBarren": "a mozgás miatt nagyon elmosódott (instabil képpont 6.4% ≥ 6%)",
-      "waterShare": 0.12
+      "heroBarren": "a mozgás miatt nagyon elmosódott (instabil képpont 6.4% ≥ 6%)"
     },
     {
       "file": "landscape-upland/landscape-upland-cecbaabfdf5.jpg",
@@ -4759,8 +5424,490 @@
       "bytes": 185976,
       "lat": 48.1195,
       "lon": 21.3818,
+      "waterShare": 0.06,
       "region": "HU-zemplen",
+      "judge": {
+        "verdict": "jó",
+        "reason": "Regionális tájkép: napos, tiszta, színes panoráma a hegyről a síkságra, folyóval és mezőkkel. Mindhárom vágatban a vidék tája látszik, nincs benne tiltott elem."
+      },
+      "judgeV": 8
+    },
+    {
+      "file": "landscape-upland/landscape-upland-c7dc9bcb1d0.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/f/fb/D%C3%B6m%C3%B6s%2C_2027_Hungary_-_panoramio_%2830%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:D%C3%B6m%C3%B6s,_2027_Hungary_-_panoramio_(30).jpg",
+      "author": "Laci30",
+      "authorUrl": null,
+      "license": "CC BY 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+      "attributionRequired": true,
+      "md5": "137d5f07ee757468bbd9cde5a97d5a33",
+      "dhash": "91cf7fa780402086",
+      "sourceDhash": "d1cf7f2780402886",
+      "bytes": 186314,
+      "lat": 47.7231,
+      "lon": 18.8913,
+      "heroBarren": "a fájl címe más helyet nevez (Dömös), mint a GPS-e (HU-budai-hegyseg) — a hely megbízhatatlan",
+      "waterShare": 0.01
+    },
+    {
+      "file": "landscape-upland/landscape-upland-ce0315be689.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/9/99/Feln%C3%A9met_templom_-_panoramio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Feln%C3%A9met_templom_-_panoramio.jpg",
+      "author": "Mrcsifkin",
+      "authorUrl": null,
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "attributionRequired": true,
+      "md5": "17f2136884a54c53396bc97ce622fccc",
+      "dhash": "261b1aae3c1f4d7f",
+      "sourceDhash": "261b1bae3c1f4d7f",
+      "bytes": 191725,
+      "lat": 47.9351,
+      "lon": 20.3422,
+      "region": "HU-bukkalja",
+      "waterShare": 0,
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "A kép a települést dombokkal és szőlővel mutatja, de a fényviszonyok párásak, fakók. Az előtér füves domboldal sok helyet foglal el. Mobil vágatban a település keskeny sáv a hegyoldal és az előtér köz"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — A kép a települést dombokkal és szőlővel mutatja, de a fényviszonyok párásak, fakók. Az előtér füves domboldal sok helyet foglal el. Mobil vágatban a település keskeny sáv a hegyoldal és az előtér köz"
+    },
+    {
+      "file": "landscape-upland/landscape-upland-c805eb7994a.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/f/f2/Karoly_kilato_08.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Karoly_kilato_08.jpg",
+      "author": "Zátonyi Sándor (ifj.), Fizped",
+      "authorUrl": null,
+      "license": "CC BY 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+      "attributionRequired": true,
+      "md5": "56abfa145b2f84c2291630e15c2655dc",
+      "dhash": "0305001b061283a7",
+      "sourceDhash": "0202021b061283a7",
+      "bytes": 193050,
+      "lat": 47.6665,
+      "lon": 16.5692,
+      "region": "HU-sopron-koszeg",
+      "town": "Sopron",
+      "waterShare": 0.05,
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Sopron panorámája fentről, de kissé párás, fakó fény; a mobil vágatban az alsó részt az előtér fenyőlombja uralja, a település kis sáv. Bizonytalan, ezért gyenge."
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Sopron panorámája fentről, de kissé párás, fakó fény; a mobil vágatban az alsó részt az előtér fenyőlombja uralja, a település kis sáv. Bizonytalan, ezért gyenge."
+    },
+    {
+      "file": "landscape-upland/landscape-upland-c03c9ebc640.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/f/ff/Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_%2813%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_(13).jpg",
+      "author": "Elekes Andor",
+      "authorUrl": null,
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "attributionRequired": true,
+      "md5": "6b7de8104c10a795f3479dc764a97fed",
+      "dhash": "c0e09e3ae0c86c72",
+      "sourceDhash": "c0e09e3ae0c86c72",
+      "bytes": 190673,
+      "lat": 46.0999,
+      "lon": 18.2169,
+      "region": "HU-mecsek",
+      "town": "Pécs",
+      "waterShare": 0.05,
+      "judge": {
+        "verdict": "rossz",
+        "reason": "Régió-tájkép, de télies, hóval foltos, lombtalan barna erdő, és a hegytetőn adótorony/antenna látszik (mobil és asztali vágatban is). Ezek kizáró okok."
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: rossz — Régió-tájkép, de télies, hóval foltos, lombtalan barna erdő, és a hegytetőn adótorony/antenna látszik (mobil és asztali vágatban is). Ezek kizáró okok."
+    },
+    {
+      "file": "landscape-upland/landscape-upland-c46ab31fa6d.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/d/d9/Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_%2814%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_(14).jpg",
+      "author": "Elekes Andor",
+      "authorUrl": null,
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "attributionRequired": true,
+      "md5": "10110586c0efca4adab5ddc55a1398bc",
+      "dhash": "40c0187cc191d8ac",
+      "sourceDhash": "40c0187cc191d8ac",
+      "bytes": 209778,
+      "lat": 46.0999,
+      "lon": 18.2169,
+      "region": "HU-mecsek",
+      "town": "Pécs",
+      "heroBarren": "ugyanaz a látvány, mint landscape-upland/landscape-upland-c9becb16aca.jpg (az nyit)",
+      "waterShare": 0.05
+    },
+    {
+      "file": "landscape-upland/landscape-upland-c62f41350a3.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/0/05/Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_%2815%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_(15).jpg",
+      "author": "Elekes Andor",
+      "authorUrl": null,
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "attributionRequired": true,
+      "md5": "e71e2b41a7de6ddfc9407dddeccf0c82",
+      "dhash": "808030f08642a0d8",
+      "sourceDhash": "808030f08642a0d8",
+      "bytes": 198999,
+      "lat": 46.0999,
+      "lon": 18.2169,
+      "heroBarren": "fátyolos, lapos kép (helyi kontraszt 23.9 < 25)",
+      "region": "HU-mecsek",
+      "town": "Pécs",
+      "waterShare": 0.05
+    },
+    {
+      "file": "landscape-upland/landscape-upland-c5aaf5b9c11.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/f/f6/Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_%2820%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_(20).jpg",
+      "author": "Elekes Andor",
+      "authorUrl": null,
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "attributionRequired": true,
+      "md5": "376558ce2dc5e171a605d9659e403878",
+      "dhash": "f9fd7f0d8a8ca662",
+      "sourceDhash": "f9fb7f099a84a662",
+      "bytes": 178385,
+      "lat": 46.0999,
+      "lon": 18.2169,
+      "region": "HU-mecsek",
+      "town": "Pécs",
+      "heroBarren": "ugyanaz a látvány, mint landscape-upland/landscape-upland-c9becb16aca.jpg (az nyit)",
+      "waterShare": 0.05
+    },
+    {
+      "file": "landscape-upland/landscape-upland-c11f447735e.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/5/5b/Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_%2821%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_(21).jpg",
+      "author": "Elekes Andor",
+      "authorUrl": null,
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "attributionRequired": true,
+      "md5": "c17d877706fdfe29f4084634b727e2e7",
+      "dhash": "fdfdff13251c6caa",
+      "sourceDhash": "fdfd7f13251c4caa",
+      "bytes": 176765,
+      "lat": 46.0999,
+      "lon": 18.2169,
+      "region": "HU-mecsek",
+      "town": "Pécs",
+      "heroBarren": "ugyanaz a látvány, mint landscape-upland/landscape-upland-c9becb16aca.jpg (az nyit)",
+      "waterShare": 0.07
+    },
+    {
+      "file": "landscape-upland/landscape-upland-c2359f5c55d.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/9/9e/Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_%2822%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_(22).jpg",
+      "author": "Elekes Andor",
+      "authorUrl": null,
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "attributionRequired": true,
+      "md5": "84a18dc3ac065d49adb6c8ea8b7bc23d",
+      "dhash": "ffff7f6e433ad854",
+      "sourceDhash": "ffff7f6e433ad854",
+      "bytes": 192441,
+      "lat": 46.0999,
+      "lon": 18.2169,
+      "region": "HU-mecsek",
+      "town": "Pécs",
+      "heroBarren": "nem kiváló (kiválóság 0.21 < 0.3823)",
+      "waterShare": 0.04
+    },
+    {
+      "file": "landscape-upland/landscape-upland-c9becb16aca.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/3/39/Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_%2823%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_(23).jpg",
+      "author": "Elekes Andor",
+      "authorUrl": null,
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "attributionRequired": true,
+      "md5": "df7ded11e3f005823fb602a600c7d037",
+      "dhash": "fcffffbc047470a1",
+      "sourceDhash": "fcffffbc047470a1",
+      "bytes": 193923,
+      "lat": 46.0999,
+      "lon": 18.2169,
+      "region": "HU-mecsek",
+      "town": "Pécs",
+      "waterShare": 0.05,
+      "judge": {
+        "verdict": "rossz",
+        "reason": "Régió tájképe, de téli, hóval borított, barna lombtalan erdő dominál; a szabály szerint a téli, kopár, lombtalan erdő rossz."
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: rossz — Régió tájképe, de téli, hóval borított, barna lombtalan erdő dominál; a szabály szerint a téli, kopár, lombtalan erdő rossz."
+    },
+    {
+      "file": "landscape-upland/landscape-upland-c9d7f356d20.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/9/9c/Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_%2826%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_(26).jpg",
+      "author": "Elekes Andor",
+      "authorUrl": null,
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "attributionRequired": true,
+      "md5": "cf26df540b378ec3d86417734c610f07",
+      "dhash": "f8fcf1406565ec85",
+      "sourceDhash": "f8fcf1406565ec87",
+      "bytes": 207935,
+      "lat": 46.0999,
+      "lon": 18.2169,
+      "region": "HU-mecsek",
+      "town": "Pécs",
+      "heroBarren": "nem kiváló (kiválóság 0.28 < 0.3823)",
+      "waterShare": 0.05
+    },
+    {
+      "file": "landscape-upland/landscape-upland-c4787926d36.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/7/7a/Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_%2833%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_(33).jpg",
+      "author": "Elekes Andor",
+      "authorUrl": null,
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "attributionRequired": true,
+      "md5": "89fdcd49020d484edf627292dff11926",
+      "dhash": "fcfcfdf7e6cbf74f",
+      "sourceDhash": "fcfcfdf7e6cbf70f",
+      "bytes": 177720,
+      "lat": 46.0999,
+      "lon": 18.2169,
+      "heroBarren": "kevéssé vonzó mintakép (esztétika 4.88 < 5)",
+      "region": "HU-mecsek",
+      "town": "Pécs",
       "waterShare": 0.06
+    },
+    {
+      "file": "landscape-upland/landscape-upland-c26304ff1dc.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/0/00/Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_%284%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_(4).jpg",
+      "author": "Elekes Andor",
+      "authorUrl": null,
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "attributionRequired": true,
+      "md5": "56a32fd6ac52fff523288b2bfe9a59c1",
+      "dhash": "80e0000060f88647",
+      "sourceDhash": "80e0000060f88647",
+      "bytes": 192926,
+      "lat": 46.0999,
+      "lon": 18.2169,
+      "region": "HU-mecsek",
+      "town": "Pécs",
+      "waterShare": 0.08,
+      "judge": {
+        "verdict": "rossz",
+        "reason": "Régió-tájkép: téli, havas, lombtalan barna erdő uralja a képet, a bal szélen pedig külszíni bánya/kőbánya látszik. Ezek a régió-szabályok szerint kizáró okok."
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: rossz — Régió-tájkép: téli, havas, lombtalan barna erdő uralja a képet, a bal szélen pedig külszíni bánya/kőbánya látszik. Ezek a régió-szabályok szerint kizáró okok."
+    },
+    {
+      "file": "landscape-upland/landscape-upland-c8763b7977a.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/f/f8/Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_%286%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_(6).jpg",
+      "author": "Elekes Andor",
+      "authorUrl": null,
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "attributionRequired": true,
+      "md5": "845f3b03f306290de5bc753780e84315",
+      "dhash": "fffcfefff6cad00f",
+      "sourceDhash": "fffcfcfff6cad00f",
+      "bytes": 182009,
+      "lat": 46.0999,
+      "lon": 18.2169,
+      "region": "HU-mecsek",
+      "town": "Pécs",
+      "heroBarren": "nem kiváló (kiválóság 0.22 < 0.3823)",
+      "waterShare": 0.07
+    },
+    {
+      "file": "landscape-upland/landscape-upland-c2f3ea4e2f3.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/c/c5/Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_%287%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Kil%C3%A1t%C3%A1s_a_p%C3%A9csi_t%C3%A9v%C3%A9toronyb%C3%B3l_(7).jpg",
+      "author": "Elekes Andor",
+      "authorUrl": null,
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "attributionRequired": true,
+      "md5": "79d00d7e153484ce72a509a37d07666d",
+      "dhash": "f8f8f9ffe9b6a016",
+      "sourceDhash": "fef8f9ffe9b6a016",
+      "bytes": 197447,
+      "lat": 46.0999,
+      "lon": 18.2169,
+      "region": "HU-mecsek",
+      "town": "Pécs",
+      "heroBarren": "nem kiváló (kiválóság 0.21 < 0.3823)",
+      "waterShare": 0.06
+    },
+    {
+      "file": "landscape-upland/landscape-upland-c961335a3c2.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/9/98/Pilissz%C3%A1nt%C3%B3_l%C3%A1tk%C3%A9pe_a_Pilisr%C5%91l%2C_m%C3%B6g%C3%B6tte_a_H%C3%A1rmashat%C3%A1r-hegy_-_panoramio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Pilissz%C3%A1nt%C3%B3_l%C3%A1tk%C3%A9pe_a_Pilisr%C5%91l,_m%C3%B6g%C3%B6tte_a_H%C3%A1rmashat%C3%A1r-hegy_-_panoramio.jpg",
+      "author": "Verőczi Zoltán",
+      "authorUrl": null,
+      "license": "CC BY 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+      "attributionRequired": true,
+      "md5": "e5da1b52c5ed54a7e633c611d3edbef4",
+      "dhash": "0121131f07011c52",
+      "sourceDhash": "0121131f07015c52",
+      "bytes": 178678,
+      "lat": 47.6806,
+      "lon": 18.8783,
+      "heroBarren": "fátyolos, lapos kép (helyi kontraszt 22.6 < 25)",
+      "region": "HU-budai-hegyseg",
+      "waterShare": 0.02
+    },
+    {
+      "file": "landscape-upland/landscape-upland-c11259740eb.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/8/81/S%C3%BCdlicher_Ausl%C3%A4ufer_des_B%C3%BCkk-Gebirges_N_Cser%C3%A9pfalu_sl3.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:S%C3%BCdlicher_Ausl%C3%A4ufer_des_B%C3%BCkk-Gebirges_N_Cser%C3%A9pfalu_sl3.jpg",
+      "author": "Stefan.lefnaer",
+      "authorUrl": null,
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "attributionRequired": true,
+      "md5": "b87eb3d19637682c72f85b8ca9e68acc",
+      "dhash": "334fc6ce5c4d2560",
+      "sourceDhash": "b34fc6ce5c4d2560",
+      "bytes": 202517,
+      "lat": 47.9594,
+      "lon": 20.5304,
+      "region": "HU-bukkalja",
+      "waterShare": 0.02,
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Régió tájképe, napos és zöld, de a képet meredek füves előtér és egy részben kopár sziklás hegyoldal uralja, a mobil vágatban az előtér-fű a kép nagy részét kitölti. A tájra nem különösebben jellemző,"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Régió tájképe, napos és zöld, de a képet meredek füves előtér és egy részben kopár sziklás hegyoldal uralja, a mobil vágatban az előtér-fű a kép nagy részét kitölti. A tájra nem különösebben jellemző,"
+    },
+    {
+      "file": "landscape-upland/landscape-upland-c13c123985e.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/3/3f/Szarvask%C5%91_a_kil%C3%A1t%C3%B3b%C3%B3l_-_panoramio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Szarvask%C5%91_a_kil%C3%A1t%C3%B3b%C3%B3l_-_panoramio.jpg",
+      "author": "Mrcsifkin",
+      "authorUrl": null,
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "attributionRequired": true,
+      "md5": "2acd6a8139c6298c3ad2f50a20aebdeb",
+      "dhash": "c021064081052636",
+      "sourceDhash": "c021064081052636",
+      "bytes": 192008,
+      "lat": 47.9843,
+      "lon": 20.3348,
+      "region": "HU-bukkalja",
+      "waterShare": 0.01,
+      "judge": {
+        "verdict": "jó",
+        "reason": "Régió-tájkép: napos, éles, színes őszi kép egy dombok közé ékelődő völgyről, kis faluval. Mindhárom vágatban jól látszik a vidék jellegzetes tája. Nincs rajta felirat, daru, oszlop vagy bánya. A szikl"
+      },
+      "judgeV": 8
+    },
+    {
+      "file": "landscape-upland/landscape-upland-cd83dd1d5ef.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/0/03/Szarvask%C5%91_a_v%C3%A1rb%C3%B3l_-_panoramio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Szarvask%C5%91_a_v%C3%A1rb%C3%B3l_-_panoramio.jpg",
+      "author": "Mrcsifkin",
+      "authorUrl": null,
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "attributionRequired": true,
+      "md5": "dfdfe29b55c525ac71209762916f5d32",
+      "dhash": "1333e1c5671bac0e",
+      "sourceDhash": "1333e1c5671bac0e",
+      "bytes": 167955,
+      "lat": 47.9902,
+      "lon": 20.3291,
+      "region": "HU-bukkalja",
+      "town": "Szarvaskő",
+      "waterShare": 0.01,
+      "judge": {
+        "verdict": "rossz",
+        "reason": "Régiós tájkép, de a hegy csúcsán jól látható adótorony/antenna van mind az asztali képernyős, mind a mobil vágatban, ami a régiós szabály szerint kizáró ok. A kép egyébként párás, kissé fakó fényű."
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: rossz — Régiós tájkép, de a hegy csúcsán jól látható adótorony/antenna van mind az asztali képernyős, mind a mobil vágatban, ami a régiós szabály szerint kizáró ok. A kép egyébként párás, kissé fakó fényű."
+    },
+    {
+      "file": "landscape-upland/landscape-upland-c8460a197b6.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/8/82/Szarvask%C5%91_t%C3%A1vlat_-_panoramio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:Szarvask%C5%91_t%C3%A1vlat_-_panoramio.jpg",
+      "author": "Georgina Szabo",
+      "authorUrl": null,
+      "license": "CC BY 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+      "attributionRequired": true,
+      "md5": "cc9c3ec91ae1295b4f51ada14aad5644",
+      "dhash": "00adad9bbb79d871",
+      "sourceDhash": "00ad8d9bbb79d871",
+      "bytes": 198298,
+      "lat": 47.9919,
+      "lon": 20.331,
+      "region": "HU-bukkalja",
+      "waterShare": 0.06,
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "Régió-tájkép, de a kép nagy részét jellegtelen erdős hegyoldal uralja. Az előtér sziklája belelóg a vágatba. A felhő a láthatáron fakó, az égen pedig adótorony/kereszt látszik a gerincen. A kis telepü"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — Régió-tájkép, de a kép nagy részét jellegtelen erdős hegyoldal uralja. Az előtér sziklája belelóg a vágatba. A felhő a láthatáron fakó, az égen pedig adótorony/kereszt látszik a gerincen. A kis telepü"
+    },
+    {
+      "file": "landscape-upland/landscape-upland-cbc76d9505a.jpg",
+      "category": "landscape-upland",
+      "sourceUrl": "https://upload.wikimedia.org/wikipedia/commons/8/8f/View_from_Remete_Hill.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "pageUrl": "https://commons.wikimedia.org/wiki/File:View_from_Remete_Hill.jpg",
+      "author": "Antissimo",
+      "authorUrl": null,
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "attributionRequired": true,
+      "md5": "2f2ae04f99d7d4ca87628de2a1219a6c",
+      "dhash": "01010141a327339f",
+      "sourceDhash": "01010141a327339f",
+      "bytes": 192538,
+      "lat": 47.5612,
+      "lon": 18.9278,
+      "region": "HU-budai-hegyseg",
+      "heroBarren": "nem kiváló (kiválóság 0.35 < 0.3823)",
+      "waterShare": 0.04
     }
   ],
   "retired": [

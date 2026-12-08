@@ -41,6 +41,7 @@ import { townKey, townName, townSetUpsertSql, townSetValues } from "../src/media
 import { CLOSED_NAME_SQL_PATTERN } from "../src/scraper/closedPlace.js";
 import { DEFAULT_MIN_OWN_PHOTOS } from "../src/outreach/mockPhotoGate.js";
 import { islandAt, shoreMapLoaded } from "../src/engine/shore.js";
+import { JUDGE_VERSION } from "../src/media/townJudge.js";
 
 const DB = String(process.env.CIT_DB ?? "").trim().toLowerCase();
 if (DB !== "prod" && DB !== "dev") {
@@ -223,6 +224,8 @@ interface UpgradeRow {
   rules?: number;
   approved?: number;
   blocked?: number;
+  /** rules 12: heroes judged under an older criteria version (townJudge.JUDGE_VERSION). */
+  stale?: number;
 }
 let upgrades: UpgradeRow[] = [];
 if (upgradeMax > 0) {
@@ -231,6 +234,7 @@ if (upgradeMax > 0) {
       psql(`select coalesce(json_agg(x), '[]') from (
         select tps.country, tps.city_key as k, tps.city, tps.lat, tps.lon, count(distinct a.id) as plans,
                count(distinct a.lead_id) as leads, jsonb_array_length(tps.heroes) as heroes, coalesce((tps.stats->>'rules')::int, 0) as rules,
+               (select count(*) from jsonb_array_elements(coalesce(tps.heroes, '[]'::jsonb)) h where coalesce((h->>'judgeV')::int, 0) < ${JUDGE_VERSION}) as stale,
                count(distinct a.id) filter (where a.inputs ? 'ownerApproval') as approved,
                count(distinct a.id) filter (where a.inputs ? 'ownerApproval' and exists (select 1 from outreach_dispatch d2
                  where d2.lead_id = a.lead_id and d2.status = 'held' and d2.note like '%nyitóképre vár%')) as blocked
@@ -259,6 +263,8 @@ if (upgradeMax > 0) {
       const rules = Number(r.rules ?? 0);
       const heroes = Number(r.heroes ?? 0);
       if (rules < 7 || (rules < 9 && heroes === 0)) return true;
+      // rules 12 (12-08): a hero judged under older criteria (a crane / scaffolding / big sign was not refused) is judged again
+      if (rules < 12 && Number(r.stale ?? 0) > 0) return true;
       return heroes < Math.ceil(Number(r.leads ?? 0) / 3) || (shoreMapLoaded() && islandAt(Number(r.lat), Number(r.lon)) !== null);
     };
     rows.splice(0, rows.length, ...rows.filter(due));
@@ -312,13 +318,16 @@ const per = new Map<string, { good: number; none: number }>();
 let upgraded = 0;
 const upgradeOne = async (u: UpgradeRow): Promise<void> => {
   try {
-    let r = await pickTownPhotos({ city: u.city, country: u.country, lat: u.lat, lon: u.lon, lang: langForCountry(u.country) ?? "en", heroesWant: Math.ceil(Number(u.leads ?? u.plans) / 3) });
+    const before = JSON.parse(psql(`select coalesce(heroes, '[]'::jsonb) from town_photo_set where country = ${dq(u.country)} and city_key = ${dq(u.k)};`).trim() || "[]") as TownPick[];
+    // rules 12: the heroes judged under older criteria go back to the judge first (pickTownPhotos prior) — never kept unjudged
+    const prior = before.filter((h) => Number(h.judgeV ?? 0) < JUDGE_VERSION).map((h) => ({ title: h.title, tier: h.tier }));
+    let r = await pickTownPhotos({ city: u.city, country: u.country, lat: u.lat, lon: u.lon, lang: langForCountry(u.country) ?? "en", heroesWant: Math.ceil(Number(u.leads ?? u.plans) / 3), prior });
     // rules 10 (12-07, blind run: Eger, Kecskemét, Mezőkövesd, Brela, Makarska held 1 hero each and came out EMPTY on the
     // re-pick — the judge's verdict on the same pictures is not stable): a set already judged under the crop rules (rules ≥ 7)
     // keeps its heroes the new pick does not repeat — they passed the same bar — unless the island rule now refuses them; the
     // re-pick only ADDS heroes for the ceiling (⌈leads / 3⌉), it never empties a town
     if (Number(u.rules ?? 0) >= 7 && !r.stats.judgeError) {
-      const oldHeroes = JSON.parse(psql(`select coalesce(heroes, '[]'::jsonb) from town_photo_set where country = ${dq(u.country)} and city_key = ${dq(u.k)};`).trim() || "[]") as TownPick[];
+      const oldHeroes = before.filter((h) => Number(h.judgeV ?? 0) >= JUDGE_VERSION);
       const island = shoreMapLoaded() ? islandAt(Number(u.lat), Number(u.lon)) : null;
       const have = new Set(r.heroes.map((h) => h.pageUrl));
       const keep = oldHeroes.filter((h) => !have.has(h.pageUrl) && !(shoreMapLoaded() && typeof h.lat === "number" && typeof h.lon === "number" && islandAt(h.lat, h.lon) !== island));

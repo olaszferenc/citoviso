@@ -51,7 +51,7 @@ console.log("②a a megjelenítés (render.renderedHeroUrl — a mozgó nyitók�
   // since 12-03 the base hero is of the lead's own landscape unit (engine/landscapeUnit.ts) — a Mátra lead with its coordinate
   // (since 12-04 a townscape opens only its own settlement; since 12-06 only an EXCELLENT landscape (the CLIP probe) — the
   // Bakony's two CC0 forest views pass it, the Mátra's no longer do)
-  const below = renderedHeroUrl({ ...(base as object), city: "Zirc", place: { city: "Zirc", country: "HU" }, geo: { lat: 47.263, lon: 17.873 }, ownHeroBelowBar: true } as never);
+  const below = renderedHeroUrl({ ...(base as object), city: "Lovinac", place: { city: "Lovinac", country: "HR" }, geo: { lat: 44.363, lon: 15.531 }, ownHeroBelowBar: true } as never);
   check("mérce alatt, településkép nélkül → az alap hős (a tájegység stock tájképe) nyit", typeof below === "string" && below.startsWith("/assets/stock/landscape-"), below);
   const town = renderedHeroUrl({ ...(base as object), ownHeroBelowBar: true, townPhoto: { url: "https://upload.wikimedia.org/t.jpg" } } as never);
   check("mérce alatt, településképpel → a település képe nyit", town === "https://upload.wikimedia.org/t.jpg", town);

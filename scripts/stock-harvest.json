@@ -750,5 +750,341 @@
   "category": "landscape-coast",
   "unit": "HR-central-dalmatia",
   "licence": "CC BY 3.0"
+ },
+ "Aerial image of Telašćica Nature Park (view from the south).jpg": {
+  "country": "HR",
+  "lat": 43.8736,
+  "lon": 15.1658,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY-SA 4.0"
+ },
+ "Cesta 6215 kroz Kućište 029.jpg": {
+  "country": "HR",
+  "lat": 42.9718,
+  "lon": 17.1123,
+  "category": "landscape-coast",
+  "unit": "HR-south-islands",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Čigrađa - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.8073,
+  "lon": 15.5902,
+  "category": "landscape-coast",
+  "unit": "HR-north-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Croatie Mljet Sobra 22082008 - panoramio.jpg": {
+  "country": "HR",
+  "lat": 42.7403,
+  "lon": 17.6144,
+  "category": "landscape-coast",
+  "unit": "HR-south-islands",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Dömös, 2027 Hungary - panoramio (30).jpg": {
+  "country": "HU",
+  "lat": 47.7231,
+  "lon": 18.8913,
+  "category": "landscape-upland",
+  "unit": "HU-budai-hegyseg",
+  "licence": "CC BY 3.0"
+ },
+ "Dömös, 2027 Hungary - panoramio (7).jpg": {
+  "country": "HU",
+  "lat": 47.7231,
+  "lon": 18.9011,
+  "category": "landscape-upland",
+  "unit": "HU-budai-hegyseg",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Dugi otok (back), Gornja Aba, Glamoč (back) 20240721 201.jpg": {
+  "country": "HR",
+  "lat": 43.8801,
+  "lon": 15.2318,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY-SA 4.0"
+ },
+ "Dugi otok 2008 - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.9895,
+  "lon": 15.0961,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY 3.0"
+ },
+ "Felnémet templom - panoramio.jpg": {
+  "country": "HU",
+  "lat": 47.9351,
+  "lon": 20.3422,
+  "category": "landscape-upland",
+  "unit": "HU-bukkalja",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Gledam more.jpg": {
+  "country": "HR",
+  "lat": 43.905,
+  "lon": 15.133,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY-SA 4.0"
+ },
+ "Gremo na lignje - panoramio.jpg": {
+  "country": "HR",
+  "lat": 44.0311,
+  "lon": 15.1488,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY 3.0"
+ },
+ "Isola di Pag - panoramio.jpg": {
+  "country": "HR",
+  "lat": 44.5002,
+  "lon": 15.0233,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Karoly kilato 08.jpg": {
+  "country": "HU",
+  "lat": 47.6665,
+  "lon": 16.5692,
+  "category": "landscape-upland",
+  "unit": "HU-sopron-koszeg",
+  "licence": "CC BY 3.0"
+ },
+ "Kilátás a pécsi tévétoronyból (13).jpg": {
+  "country": "HU",
+  "lat": 46.0999,
+  "lon": 18.2169,
+  "category": "landscape-upland",
+  "unit": "HU-mecsek",
+  "licence": "CC BY 4.0"
+ },
+ "Kilátás a pécsi tévétoronyból (14).jpg": {
+  "country": "HU",
+  "lat": 46.0999,
+  "lon": 18.2169,
+  "category": "landscape-upland",
+  "unit": "HU-mecsek",
+  "licence": "CC BY 4.0"
+ },
+ "Kilátás a pécsi tévétoronyból (15).jpg": {
+  "country": "HU",
+  "lat": 46.0999,
+  "lon": 18.2169,
+  "category": "landscape-upland",
+  "unit": "HU-mecsek",
+  "licence": "CC BY 4.0"
+ },
+ "Kilátás a pécsi tévétoronyból (20).jpg": {
+  "country": "HU",
+  "lat": 46.0999,
+  "lon": 18.2169,
+  "category": "landscape-upland",
+  "unit": "HU-mecsek",
+  "licence": "CC BY 4.0"
+ },
+ "Kilátás a pécsi tévétoronyból (21).jpg": {
+  "country": "HU",
+  "lat": 46.0999,
+  "lon": 18.2169,
+  "category": "landscape-upland",
+  "unit": "HU-mecsek",
+  "licence": "CC BY 4.0"
+ },
+ "Kilátás a pécsi tévétoronyból (22).jpg": {
+  "country": "HU",
+  "lat": 46.0999,
+  "lon": 18.2169,
+  "category": "landscape-upland",
+  "unit": "HU-mecsek",
+  "licence": "CC BY 4.0"
+ },
+ "Kilátás a pécsi tévétoronyból (23).jpg": {
+  "country": "HU",
+  "lat": 46.0999,
+  "lon": 18.2169,
+  "category": "landscape-upland",
+  "unit": "HU-mecsek",
+  "licence": "CC BY 4.0"
+ },
+ "Kilátás a pécsi tévétoronyból (26).jpg": {
+  "country": "HU",
+  "lat": 46.0999,
+  "lon": 18.2169,
+  "category": "landscape-upland",
+  "unit": "HU-mecsek",
+  "licence": "CC BY 4.0"
+ },
+ "Kilátás a pécsi tévétoronyból (33).jpg": {
+  "country": "HU",
+  "lat": 46.0999,
+  "lon": 18.2169,
+  "category": "landscape-upland",
+  "unit": "HU-mecsek",
+  "licence": "CC BY 4.0"
+ },
+ "Kilátás a pécsi tévétoronyból (4).jpg": {
+  "country": "HU",
+  "lat": 46.0999,
+  "lon": 18.2169,
+  "category": "landscape-upland",
+  "unit": "HU-mecsek",
+  "licence": "CC BY 4.0"
+ },
+ "Kilátás a pécsi tévétoronyból (6).jpg": {
+  "country": "HU",
+  "lat": 46.0999,
+  "lon": 18.2169,
+  "category": "landscape-upland",
+  "unit": "HU-mecsek",
+  "licence": "CC BY 4.0"
+ },
+ "Kilátás a pécsi tévétoronyból (7).jpg": {
+  "country": "HU",
+  "lat": 46.0999,
+  "lon": 18.2169,
+  "category": "landscape-upland",
+  "unit": "HU-mecsek",
+  "licence": "CC BY 4.0"
+ },
+ "Levrnaka from the hill.jpg": {
+  "country": "HR",
+  "lat": 43.8238,
+  "lon": 15.2494,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY 3.0"
+ },
+ "Levrnaka Kornati 13 Luglio 2011 - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.8215,
+  "lon": 15.2504,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Lovište 0069 D.jpg": {
+  "country": "HR",
+  "lat": 43.0308,
+  "lon": 17.0224,
+  "category": "landscape-coast",
+  "unit": "HR-south-islands",
+  "licence": "CC BY-SA 4.0"
+ },
+ "Lovište 1454.jpg": {
+  "country": "HR",
+  "lat": 43.0667,
+  "lon": 17.003,
+  "category": "landscape-coast",
+  "unit": "HR-south-islands",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Mi-24V HuAF Szolnok 1.jpg": {
+  "country": "HU",
+  "lat": 47.147,
+  "lon": 20.2,
+  "category": "landscape-plain",
+  "unit": "HU-kozep-tisza",
+  "licence": "CC BY-SA 4.0"
+ },
+ "Murter - panoramio - Nikl Gábor.jpg": {
+  "country": "HR",
+  "lat": 43.7949,
+  "lon": 15.6229,
+  "category": "landscape-coast",
+  "unit": "HR-north-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "NPMljet.jpg": {
+  "country": "HR",
+  "lat": 42.7794,
+  "lon": 17.4267,
+  "category": "landscape-coast",
+  "unit": "HR-south-islands",
+  "licence": "CC BY-SA 4.0"
+ },
+ "Panorama Lovišta 1479.jpg": {
+  "country": "HR",
+  "lat": 43.0667,
+  "lon": 17.003,
+  "category": "landscape-coast",
+  "unit": "HR-south-islands",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Pilisszántó látképe a Pilisről, mögötte a Hármashatár-hegy - panoramio.jpg": {
+  "country": "HU",
+  "lat": 47.6806,
+  "lon": 18.8783,
+  "category": "landscape-upland",
+  "unit": "HU-budai-hegyseg",
+  "licence": "CC BY 3.0"
+ },
+ "Südlicher Ausläufer des Bükk-Gebirges N Cserépfalu sl3.jpg": {
+  "country": "HU",
+  "lat": 47.9594,
+  "lon": 20.5304,
+  "category": "landscape-upland",
+  "unit": "HU-bukkalja",
+  "licence": "CC BY-SA 4.0"
+ },
+ "Szarvaskő a kilátóból - panoramio.jpg": {
+  "country": "HU",
+  "lat": 47.9843,
+  "lon": 20.3348,
+  "category": "landscape-upland",
+  "unit": "HU-bukkalja",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Szarvaskő a várból - panoramio.jpg": {
+  "country": "HU",
+  "lat": 47.9902,
+  "lon": 20.3291,
+  "category": "landscape-upland",
+  "unit": "HU-bukkalja",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Szarvaskő távlat - panoramio.jpg": {
+  "country": "HU",
+  "lat": 47.9919,
+  "lon": 20.331,
+  "category": "landscape-upland",
+  "unit": "HU-bukkalja",
+  "licence": "CC BY 3.0"
+ },
+ "TELAŠČICAT - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.8924,
+  "lon": 15.1567,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY 3.0"
+ },
+ "Tisno - panoramio - pepanos (4).jpg": {
+  "country": "HR",
+  "lat": 43.7961,
+  "lon": 15.6212,
+  "category": "landscape-coast",
+  "unit": "HR-north-dalmatia",
+  "licence": "CC BY 3.0"
+ },
+ "View from Remete Hill.jpg": {
+  "country": "HU",
+  "lat": 47.5612,
+  "lon": 18.9278,
+  "category": "landscape-upland",
+  "unit": "HU-budai-hegyseg",
+  "licence": "CC BY-SA 3.0"
+ },
+ "ZÁLIV S CAMPINGOM KOSIRINA - GULF WITH THE CAMP KOSIRINA - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.7995,
+  "lon": 15.6116,
+  "category": "landscape-coast",
+  "unit": "HR-north-dalmatia",
+  "licence": "CC BY-SA 3.0"
  }
 }
