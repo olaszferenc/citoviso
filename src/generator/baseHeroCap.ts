@@ -46,8 +46,11 @@ export async function baseHeroDailyAvoid(country: string | null | undefined, lea
   return rows.rows.map((r) => r.f);
 }
 
-/** One library picture opens at most this many LIVE plans at a time (owner 12-06 via the coordinator: „legfeljebb 3”). */
-export const LIBRARY_HERO_LIVE_MAX = 3;
+/**
+ * One library picture opens at most this many LIVE plans at a time (owner 12-06 via the coordinator: „legfeljebb 3”;
+ * owner 12-08: raised to 6 — 215 finished plans waited for a hero and only 11 reached the page in a day).
+ */
+export const LIBRARY_HERO_LIVE_MAX = 6;
 /** A plan rendered within this many days counts as live even before the chain gave it a row (a fresh plan). */
 export const LIBRARY_HERO_FRESH_DAYS = 3;
 
@@ -392,7 +395,8 @@ export async function logLibraryHeroWaitHourly(file = LIBRARY_WAIT_LOG, now = ne
 }
 
 /** One town picture opens at most this many LIVE plans at a time (coordinator 12-06, QA-3: the library's ceiling, the same 3). */
-export const TOWN_HERO_LIVE_MAX = LIBRARY_HERO_LIVE_MAX;
+/** The town picture keeps the owner's 12-06 ceiling (the 12-08 raise was for the library picture only). */
+export const TOWN_HERO_LIVE_MAX = 3;
 
 /**
  * THE TOWN PICTURES THIS LEAD'S PAGE MAY NOT OPEN ON (townHeroKey): the ones TOWN_HERO_LIVE_MAX other leads' live plans open on.

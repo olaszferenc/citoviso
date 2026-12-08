@@ -45,20 +45,20 @@ console.log("① a plafon (libraryHeroOverCap)");
     u("e", "satoraljaujhely", 1, 5),
     u("f", "telkibanya", 1, 6),
   ];
-  const over = libraryHeroOverCap(uses);
-  check(`legfeljebb ${LIBRARY_HERO_LIVE_MAX} élő terv tartja a képet`, uses.length - over.size === LIBRARY_HERO_LIVE_MAX, [...over.keys()]);
+  const over = libraryHeroOverCap(uses, 3);
+  check("legfeljebb 3 élő terv tartja a képet (a fixture plafonja 3; az élő plafon 12-08 óta 6)", uses.length - over.size === 3, [...over.keys()]);
   check("egy településen soha kétszer (Boldogkőváralja 2., Sátoraljaújhely 2. kiesik)", over.has("c") && over.has("e"), [...over.keys()]);
   check("a plafon fölötti (Telkibánya, 4. település) is kiesik", over.has("f"));
   check("az első három, különböző településen, tartja", !over.has("a") && !over.has("b") && !over.has("d"));
   check("az ok kimondja a települést / a plafont", /ugyanezen a településen/.test(over.get("c")!.why) && /már 3 élő terv/.test(over.get("f")!.why), [over.get("c"), over.get("f")]);
   // the queue before the page, the page before a fresh plan
-  const ord = libraryHeroOverCap([u("x", "t1", 2, 1), u("y", "t2", 1, 9), u("z", "t3", 0, 9), u("w", "t4", 1, 10)]);
+  const ord = libraryHeroOverCap([u("x", "t1", 2, 1), u("y", "t2", 1, 9), u("z", "t3", 0, 9), u("w", "t4", 1, 10)], 3);
   check("sorrend: kiküldési sor → tulaj-lap → friss terv (a friss esik ki)", ord.has("x") && ord.size === 1, [...ord.keys()]);
   // the owner's live Mehet stands and counts
-  const kept = libraryHeroOverCap([u("k1", "t1", 1, 9, true), u("k2", "t1", 1, 9, true), u("n1", "t2", 0, 1), u("n2", "t3", 0, 2), u("n3", "t4", 0, 3)]);
+  const kept = libraryHeroOverCap([u("k1", "t1", 1, 9, true), u("k2", "t1", 1, 9, true), u("n1", "t2", 0, 1), u("n2", "t3", 0, 2), u("n3", "t4", 0, 3)], 3);
   check("a tulaj élő Mehet-je tartja a képét (akkor is, ha egy településen kettő), és beleszámít", !kept.has("k1") && !kept.has("k2") && kept.has("n2") && kept.has("n3") && !kept.has("n1"), [...kept.keys()]);
   // a lead's two plans count once
-  const pair = libraryHeroOverCap([u("a", "t1", 1, 1), { ...u("a", "t1", 1, 2), planId: "p-a2" }, u("b", "t2", 1, 3), u("c", "t3", 1, 4)]);
+  const pair = libraryHeroOverCap([u("a", "t1", 1, 1), { ...u("a", "t1", 1, 2), planId: "p-a2" }, u("b", "t2", 1, 3), u("c", "t3", 1, 4)], 3);
   check("egy lead két terve egynek számít", pair.size === 0, [...pair.keys()]);
 }
 
@@ -136,7 +136,7 @@ console.log("⑤ a településkép plafonja (koordinátor 12-06, QA-3: Komiža �
   const u = (leadId: string, file: string, tier: number, at: number, kept = false) => ({ planId: `p-${leadId}`, leadId, file, town: "komiza", tier, kept, at });
   const uses = [u("l1", A, 1, 1), u("l2", A, 1, 2), u("l3", A, 2, 3), u("l4", A, 2, 4), u("l5", A, 2, 5, true), u("l6", A, 2, 6)];
   const over = libraryHeroOverCap(uses, TOWN_HERO_LIVE_MAX, { oneLeadPerTown: false, label: "településkép-nyitókép" });
-  check("ugyanaz a plafon, mint a tárképnél (3)", TOWN_HERO_LIVE_MAX === LIBRARY_HERO_LIVE_MAX);
+  check("a településkép plafonja 3 (a tárképé 12-08 óta 6)", TOWN_HERO_LIVE_MAX === 3 && LIBRARY_HERO_LIVE_MAX === 6);
   check("egy településen belül nem érvényes az „egy lead településenként” szabály: az első 3 marad (+ a Mehet)", !over.has("l1") && !over.has("l2") && !over.has("l5") && over.has("l3") && over.has("l4") && over.has("l6"), [...over.keys()]);
   check("a tulaj élő Mehet-je marad és beszámít", !over.has("l5"));
   const ban = townHeroBan(uses.slice(0, 3), "l9");
