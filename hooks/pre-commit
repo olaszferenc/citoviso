@@ -4100,7 +4100,7 @@ if [ -f scripts/p-lap-check.mts ] && \
   EMAIL_PROVIDER=mock SMS_PROVIDER=mock MMS_PROVIDER=mock PAYMENT_GATEWAY=mock INVOICE_PROVIDER=mock REGISTRAR_PROVIDER=mock DNS_PROVIDER=mock \
     npx tsx scripts/p-lap-check.mts >"$GATE_LOG" || gate_failed
 fi
-# trial-login-check (ADR-XXXX, tulaj 2026-12-08): a hideg levél felhasználónév + ideiglenes jelszó blokkja (sima
+# trial-login-check (a próba-belépő ADR-je: proba-felhasznalonev-jelszo-a-levelben, tulaj 2026-12-08): a hideg levél felhasználónév + ideiglenes jelszó blokkja (sima
 #     szöveg + HTML), a /login második ajtaja → az első-belépés képernyő (javasolt név-település cím, pipa), elutasítások,
 #     indítás a választott címen a saját jelszóval (60 napos, ország-sor), utána az ideiglenes jelszó halott, e-mail +
 #     saját jelszó belép, hamis jegy → /login, Elfelejtett jelszó fiók nélkül → a belépő újra. Scratch DB, valódi
