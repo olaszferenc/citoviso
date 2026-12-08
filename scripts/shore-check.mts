@@ -130,7 +130,7 @@ const src = (f: string): string => readFileSync(path.join(ROOT, f), "utf8");
     if (!baseHeroPool(dim, undefined, { ignoreBan: true, ignoreShore: true }).length) check("mérce alatti saját kép, se település-, se tájkép: vár, oka „none”", baseHeroStamp(dim).baseHeroWaitWhy === "none", JSON.stringify(baseHeroStamp(dim)));
   }
   // a library picture opens (Siófok: the Balaton unit) → its file, no wait
-  check("a nyitó terv bélyegén nincs várakozás", (() => { const st = baseHeroStamp(L([46.904, 18.058], "Siófok", "HU")); return !!st.baseHeroFile && st.baseHeroWaitWhy === undefined; })());
+  check("a nyitó terv bélyegén nincs várakozás", (() => { const st = baseHeroStamp(L([44.363, 15.531], "Lovinac") /* rules 12: a judge-passed CC0 view; the Balaton has none now */); return !!st.baseHeroFile && st.baseHeroWaitWhy === undefined; })());
   const cap = src("src/generator/baseHeroCap.ts");
   check("a kínálat-bontás tájegység × ok × sziget (libraryHeroWaitBreakdown), az óránkénti napló is írja", /export async function libraryHeroWaitBreakdown/.test(cap) && /detail = await libraryHeroWaitBreakdown\(\)/.test(cap) && /libraryHeroWaitBreakdown\(\)/.test(src("scripts/library-hero-cap.mts")));
   check("a render a tulaj-elutasítást külön adja (baseHeroRefused), a tárolt adat nem viszi", /baseHeroRefused: banRefused/.test(cap) && /baseHeroRefused: _r/.test(cap));
