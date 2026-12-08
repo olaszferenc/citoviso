@@ -96,7 +96,8 @@ console.log("③b az IP-feketelista szabálya (koordinátor 11-30 16:48: egy CBL
   check("két domain egy órán belül, 30 levélből nem állít le", !judgeListing([h(1, "info@a.hu"), h(5, "x@b.hu")], 30, now).stop);
   check("3 különböző domain egy órán belül → leállít", judgeListing([h(1, "info@a.hu"), h(5, "x@b.hu"), h(50, "y@c.hu")], 100, now).stop);
   check("3 domain, de az egyik több mint egy órája → nem állít le", !judgeListing([h(1, "info@a.hu"), h(5, "x@b.hu"), h(61, "y@c.hu")], 100, now).stop);
-  check("a levelek ≥10%-a (2/20, egy domain) → leállít", judgeListing([h(1, "a@gmail.com"), h(3, "b@gmail.com")], 20, now).stop);
+  check("a levelek ≥10%-a (2/20, két domain) → leállít", judgeListing([h(1, "a@gmail.com"), h(3, "b@freemail.hu")], 20, now).stop);
+  check("12-08: 2/9 egy domainen (citromail saját listája) → nem állít le", !judgeListing([h(1, "a@citromail.hu"), h(3, "b@citromail.hu")], 9, now).stop);
   check("egy találat 1 levélből (100%) sem állít le egyedül", !judgeListing([h(1, "a@gmail.com")], 1, now).stop);
   check("9% (2/23) egy domainen → nem állít le", !judgeListing([h(1, "a@gmail.com"), h(3, "b@gmail.com")], 23, now).stop);
 }

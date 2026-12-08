@@ -80,11 +80,15 @@ export const SENDER_BLOCK_MATCH_MS = 6 * 3600_000;
  * IP, not a verdict on us). A listing stops the lane only when it is wide: within the last hour at least
  * LISTING_STOP_DOMAINS different recipient domains refused us this way, or at least LISTING_STOP_SHARE of
  * the hour's cold letters (and never on a single one — LISTING_STOP_MIN_HITS).
+ * The share rule also needs LISTING_STOP_SHARE_DOMAINS different domains (owner 12-08, „nem mennek ki az emailek”): at 11:15
+ * two citromail.hu refusals out of 9 paced letters (22%, „blocked using cbl.mailcore.net” — that provider's own list) switched
+ * the whole lane off for hours. One domain's own list is narrow by definition: its letters wait and retry daily (ADR-0555).
  */
 export const LISTING_WINDOW_MS = 3600_000;
 export const LISTING_STOP_DOMAINS = 3;
 export const LISTING_STOP_SHARE = 0.1;
 export const LISTING_STOP_MIN_HITS = 2;
+export const LISTING_STOP_SHARE_DOMAINS = 2;
 /** The listing hits of the last hour (+ when the house was last told without a stop), in app_setting. */
 export const LISTING_LOG_KEY = "cold_listing_bounces";
 
@@ -115,7 +119,9 @@ export function judgeListing(hits: readonly ListingHit[], sentLastHour: number, 
   const pct = `${Math.round(share * 100)}%`;
   const basis = `az utolsó órában ${addresses.size} cím, ${domains.size} címzett-domain (${[...domains].join(", ")}), a ${sentLastHour} hideg levél ${pct}-a`;
   if (domains.size >= LISTING_STOP_DOMAINS) return { stop: true, why: `${basis} — legalább ${LISTING_STOP_DOMAINS} különböző domain` };
-  if (addresses.size >= LISTING_STOP_MIN_HITS && share >= LISTING_STOP_SHARE) return { stop: true, why: `${basis} — legalább ${LISTING_STOP_SHARE * 100}%` };
+  if (addresses.size >= LISTING_STOP_MIN_HITS && domains.size >= LISTING_STOP_SHARE_DOMAINS && share >= LISTING_STOP_SHARE) {
+    return { stop: true, why: `${basis} — legalább ${LISTING_STOP_SHARE * 100}%, ${domains.size} domainen` };
+  }
   return { stop: false, why: basis };
 }
 
@@ -263,7 +269,7 @@ Eset: IP-FEKETELISTA, széles körben (${listingVerdict!.why}). A címzett szerv
 
 Eset: IP-FEKETELISTA, szűk körben (${listingVerdict!.why}). Egy-egy címzett szerver a szolgáltató kimenő IP-jét ` +
         `listán látja (pl. CBL); ez nem ítélet a levelünkre, a kiküldés NEM áll le. Az érintett lead „ÚJRAKÜLDÉS” jelöléssel visszakerült a sorba. ` +
-        `Leáll, ha egy órán belül ${LISTING_STOP_DOMAINS} különböző domain, vagy a levelek ${LISTING_STOP_SHARE * 100}%-a így bukik.`, // i18n-exempt: ház-riasztás
+        `Leáll, ha egy órán belül ${LISTING_STOP_DOMAINS} különböző domain, vagy legalább ${LISTING_STOP_SHARE_DOMAINS} domainen a levelek ${LISTING_STOP_SHARE * 100}%-a így bukik.`, // i18n-exempt: ház-riasztás
       sms: false,
     });
   }
