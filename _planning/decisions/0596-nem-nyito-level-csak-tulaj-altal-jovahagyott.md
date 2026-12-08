@@ -1,4 +1,4 @@
-## ADR-XXXX — Nem-nyitó levél: csak tulaj által jóváhagyott, mai sablonú terv; a kör nem akad el a sor elején (2026-12-08)
+## ADR-0596 — Nem-nyitó levél: csak tulaj által jóváhagyott, mai sablonú terv; a kör nem akad el a sor elején (2026-12-08)
 
 - **Státusz:** elfogadva (tulaj, 2026-12-08, a Production-koordinátoron át, szó szerint: „nem lehet benne régi mock típus. sem olyan amit nem hagytam jóvá. Ha van kell jóváhagyom”; a kör- és kontakt-rész: Production-koordinátor, `~/rc-briefs/nem-nyito-level-20261208.md`)
 - **Érinti:** `src/outreach/nonOpenerFollowup.ts` (`nonOpenerPlanBlocks`, `coldLetterReached`, olcsó kapuk, kör-keret), `src/outreach/trialCampaign.ts` (`artifactBlocks` `ownerApproved`), `src/scraper/contactEvidence.ts` (`contradictionHold` `deliveredBefore`), `src/outreach/sharedContactGate.ts`; őr: `scripts/nonopener-followup-check.mts` ⑥
