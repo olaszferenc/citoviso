@@ -50,7 +50,12 @@ const FIX_BUDGET_MS = 120_000;
  * firing from 02:01 to 10:41 was killed by systemd before its last step (the old stock's regeneration, which also lets the
  * rows waiting for a picture step back). Each step after the first ones gets min(its budget, what is left of this deadline).
  */
-const TICK_DEADLINE_MS = 540_000;
+const TICK_DEADLINE_MS = 570_000;
+/**
+ * …and a step's budget ends this long before it: a step checks its budget between items, and one item (a regeneration under
+ * load) took over 2 minutes (12-08 11:19: the own-site step started a lead at 448 s and systemd killed the firing at 600 s).
+ */
+const ITEM_RESERVE_MS = 180_000;
 
 async function main(): Promise<void> {
   const [cmd, a, b] = process.argv.slice(2);
@@ -61,7 +66,7 @@ async function main(): Promise<void> {
         return;
       }
       const started = Date.now();
-      const left = (ms: number): number => Math.max(0, Math.min(ms, TICK_DEADLINE_MS - (Date.now() - started)));
+      const left = (ms: number): number => Math.max(0, Math.min(ms, TICK_DEADLINE_MS - ITEM_RESERVE_MS - (Date.now() - started)));
       // ⑭ no e-mail → out of the chain first (the regeneration must not spend the box on such a row)
       const ne = await syncNoEmailHolds();
       if (ne.held || ne.released) console.log(`e-mail nélküli sorok: ${JSON.stringify(ne)}`);

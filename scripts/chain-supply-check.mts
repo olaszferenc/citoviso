@@ -233,7 +233,7 @@ function LIBRARY_RE_OK(cs: string): boolean {
 {
   const cs = read("./chain-supply.mts");
   check("a kör saját határideje (12-08, Leander): a lépések a 600 s-os egység-korlát alatti maradékot kapják, a várakozó sorok visszaléptetése a kör elején fut — 02:01 és 10:41 között minden kört a systemd ölt meg az utolsó lépés előtt",
-    /const TICK_DEADLINE_MS = 540_000;/.test(cs) && /const left = \(ms: number\): number => Math\.max\(0, Math\.min\(ms, TICK_DEADLINE_MS - \(Date\.now\(\) - started\)\)\);/.test(cs)
+    /const TICK_DEADLINE_MS = 570_000;/.test(cs) && /const ITEM_RESERVE_MS = 180_000;/.test(cs) && /const left = \(ms: number\): number => Math\.max\(0, Math\.min\(ms, TICK_DEADLINE_MS - ITEM_RESERVE_MS - \(Date\.now\(\) - started\)\)\);/.test(cs)
       && cs.indexOf("await releaseFailedRegenerations();") > 0 && cs.indexOf("await releaseFailedRegenerations();") < cs.indexOf("await retryFailedQueue(")
       && /regenerateGainedPhotoPlans\(left\(GAINED_PHOTO_BUDGET_MS\)\)/.test(cs) && /const GAINED_PHOTO_BUDGET_MS = 2 \* 60_000;/.test(cs)
       && /fixLetterStep\(left\(FIX_BUDGET_MS\)\)/.test(cs) && /templatePhotoStep\(left\(TEMPLATE_SWEEP_BUDGET_MS\)/.test(cs));
