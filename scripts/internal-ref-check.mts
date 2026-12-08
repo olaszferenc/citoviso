@@ -305,10 +305,19 @@ async function staticTwin(): Promise<void> {
     }
   }
   const kb = await kbFiles();
+  // ⛔ THE GUIDE IS NOT A GATE (ADR „a súgó nem kapu”, tulaj 2026-12-06/08): a finding in a KB article is printed,
+  // never fails the land — the weekly guide run (ops/sugo/heti.sh) and its fixing session handle it.
+  let kbHits = 0;
   for (const rel of kb) {
     const md = await readFile(path.join(ROOT, rel), "utf8");
-    md.split("\n").forEach((l, i) => report(findRefs(l, `${rel}:${i + 1}`)));
+    md.split("\n").forEach((l, i) => {
+      for (const h of findRefs(l, `${rel}:${i + 1}`)) {
+        kbHits++;
+        console.log(`  ⚠ súgó (nem kapu): ${h.where} — ${h.match}`);
+      }
+    });
   }
+  if (kbHits) console.log(`  ⚠ ${kbHits} súgó-lelet — nem buktat, a heti súgó-kör javítja`);
   // ⛔ ADAT-ÚT: a felületi szöveg egy része MIGRÁCIÓS SEEDBŐL jön, nem literálból — a
   // /settings piac-megjegyzése így viselt két ADR-számot (a 0057 INSERT-je írta be).
   // Ha ez csak a renderelt rétegen buknék el, a commit-kapu átengedné, és a leletet

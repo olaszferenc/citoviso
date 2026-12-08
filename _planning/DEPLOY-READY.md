@@ -24,8 +24,7 @@ A fő fából futtasd (`/home/citoviso/citoviso`), a cél-commit legyen `origin/
 | 2 | **GATE 4** — fut-e éles munka (deploy eleje) | tájékoztat | ADR-0497: a deploy NEM vár; a munka a külön dolgozóban fut (`citoviso-worker`), a `--ignore-scrape` kivezetve; ADR-0513: fajtánként kiírja a dolgozó élő jobjait (scrape, scout, generate, recopy) |
 | 3 | **GATE 2** — `git diff --stat <éles>..<cél>` | tájékoztat | a HEAD-egyezés + tiszta fa = checkout kimarad |
 | 4 | **GATE 1b** — `legal-check.mts` + az éles `.env` 5 `LEGAL_ENTITY_*` kulcsa | ⛔ igen | csak ezt az 5 kulcsot nézi — a domain-kulcsokat NEM (lásd §2) |
-| 5 | **GATE 1c/kép** — a cél-commit worktree-jében `kb-shot --check-committed`, pixel-összevetés (ADR-0220) | ⛔ igen | kihagyás CSAK `KB_SHOT_GATE_WAIVE="<≥20 kar. indoklás>"`, a `DEPLOYED`-naplóba íródik |
-| 6 | **GATE 1c** — KB-releváns diffnél `kb-check --coverage` a cél-commiton + `kb-gate.mjs check "<éles>..<cél>"` | ⛔ igen | kell egy FRISS tudasbazis-or PASS-token PONTOSAN erre a tartományra |
+| 5–6 | **súgó (KB)** — egy sor: hány súgó-releváns fájl változott | tájékoztat | ADR-XXXX (tulaj 2026-12-06): a súgó nem kapu; a képeket és a feliratokat a heti gépi kör egyezteti (`ops/sugo/heti.sh`) |
 | 7 | függő migrációk listája (éles `schema_migrations` vs a cél `migrations/`) | tájékoztat | ma: `0071…0080` |
 | 8 | **GATE 6** terv — az időzítők renderelése (`systemd-units.mts render-prod`), új/módosul/egyezik | ⛔ igen | élesen engedélyezett, de a cél-commitban nem prod-ként deklarált időzítő = bukás |
 | — | *száraz futás itt véget ér* | | |
@@ -76,13 +75,9 @@ Az éles állapot kérdése egy parancs: `$SSH 'git -C /opt/citoviso/app rev-par
       $SSH 'set -o pipefail; sudo -u citoviso pg_dump -d citoviso | gzip' > ~/citoviso-prod-backups/db-$(date +%Y%m%d-%H%M).sql.gz
       gunzip -t ~/citoviso-prod-backups/db-*.sql.gz && ls -la ~/citoviso-prod-backups | tail -n 2
       ```
-- [ ] **tudasbazis-or PASS-token a VÉGSŐ tartományra** — a GATE 1c a `<éles sha>..<cél sha>` tartományhoz
-      kötött tokent kér; ha a cél-commit a futtatás előtt mozdul (újabb land), új token kell.
-      `node scripts/kb-gate.mjs check "263ef8dd…..<cél>"` → exit 0; ha nem: az őr futtatása, majd
-      `node scripts/kb-gate.mjs pass "<éles>..<cél>" "<kivonat>"`.
 - [ ] **Száraz futás zöld** a fő fából: `bash scripts/deploy-prod.sh <cél sha>` — a kimenetben: GATE 1b ✓,
-      1c/kép „mind a N commitolt súgó-kép friss”, 1c ✓, a 10 migráció listája, a GATE 6 terve.
-      ⚠️ Egyszerre csak EGY fusson (`pgrep -fa deploy-prod`), a 1c/kép Chromiumot indít.
+      a 10 migráció listája, a GATE 6 terve.
+      ⚠️ Egyszerre csak EGY fusson (`pgrep -fa deploy-prod`), a GATE 1d Chromiumot indít.
 - [ ] **GATE 6 tudomásul:** két új időzítő indul élesen — `citoviso-events.timer` (naponta 05:30) és
       `citoviso-events-pending.timer` (boot után 3 perc, majd 5 percenként). A meglévő 4
       (`billing` 07:00, `booking-maintenance` óránként, `domain-resume` 2 percenként, `traffic-mail` 08:00)
@@ -114,13 +109,11 @@ Minden lépés élesi írás → **a tulaj engedélye, lépésenként.**
 ### 3.1 Mi bukna ma a `deploy-prod.sh 263ef8dd --go`-n, és a kiút
 
 A szkript fejléce szerint „Rollback = the same script with the previously deployed SHA” — de a régi commit
-MÉRVE három kapun bukna:
+MÉRVE egy kapun bukna (a két súgó-kapu ADR-XXXX óta nem kapu):
 
 | Kapu | Miért bukik | Kiút |
 |---|---|---|
-| **GATE 1c/kép** | a `263ef8dd` `kb-shot.mts`-e nem ismeri a `--check-committed`-et (ADR-0220 előtti) → „nem tud összevetni” | `KB_SHOT_GATE_WAIVE="visszagörgetés <új sha> → 263ef8dd: a régi kb-shot ADR-0220 előtti"` (a `DEPLOYED`-be íródik) |
 | **GATE 6** | élesen engedélyezve lesz a `citoviso-events.timer` és a `citoviso-events-pending.timer`, a `263ef8dd` `targets.json`-ja nem deklarálja → „nem-deklarált időzítő” | KÉZZEL letiltani (lent, 2. lépés) |
-| **GATE 1c** | a fordított tartományra (`<új>..263ef8dd`) nincs tudasbazis-or token | `node scripts/kb-gate.mjs pass "<új sha>..263ef8dd" "visszagörgetés — a súgó a régi verzióra áll vissza"` (az őr futtatása után) |
 
 A **GATE 5** a fordított tartományon is lefut (a katalógus változik), a régi katalógussal — idő és AI-költség.
 
@@ -176,12 +169,9 @@ $SSH "sudo -u postgres psql -d citoviso_rb -tAc 'select max(name) from schema_mi
 # 4) csere (a servicek állnak, nincs kapcsolat)
 $SSH "sudo -u postgres psql -c 'ALTER DATABASE citoviso RENAME TO citoviso_failed_$TS' -c 'ALTER DATABASE citoviso_rb RENAME TO citoviso'"
 
-# 5) a három kapu kiútja, majd a régi verzió (a fő fából)
-node scripts/kb-gate.mjs pass "$NEW..$OLD" "visszagörgetés — a súgó a régi verzióra áll vissza"   # a tudasbazis-or után
-KB_SHOT_GATE_WAIVE="visszagörgetés $NEW → $OLD: a régi kb-shot ADR-0220 előtti" \
-  bash scripts/deploy-prod.sh $OLD            # SZÁRAZON előbb: a migráció-lista legyen ÜRES, a GATE 6 zöld
-KB_SHOT_GATE_WAIVE="visszagörgetés $NEW → $OLD: a régi kb-shot ADR-0220 előtti" \
-  bash scripts/deploy-prod.sh $OLD --go       # checkout → npm install → GATE 5 → GATE 6 (a 4 régi időzítőt visszakapcsolja) → restart
+# 5) a GATE 6 kiútja (2. lépés), majd a régi verzió (a fő fából)
+bash scripts/deploy-prod.sh $OLD            # SZÁRAZON előbb: a migráció-lista legyen ÜRES, a GATE 6 zöld
+bash scripts/deploy-prod.sh $OLD --go       # checkout → npm install → GATE 5 → GATE 6 (a 4 régi időzítőt visszakapcsolja) → restart
 
 # 6) visszamérés
 $SSH 'git -C /opt/citoviso/app rev-parse HEAD; tail -n 1 /opt/citoviso/DEPLOYED; systemctl list-timers "citoviso-*" --no-pager'

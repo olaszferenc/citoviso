@@ -2,7 +2,7 @@
 # deploy-prod — ADR-0053: production runs a NAMED COMMIT, never a file collage.
 #
 #   bash scripts/deploy-prod.sh <commit-ish>        # dry-run: gates + diff plan only
-#   … --full-kb-shots                                # GATE 1c/kép: every guide image re-captured (no pass cache)
+#   bash scripts/deploy-prod.sh --kb-shot-gate <commit-ish> [--full-kb-shots]   # guide images alone (NOT a deploy gate, ADR-XXXX)
 #   bash scripts/deploy-prod.sh --mock-render-gate <commit-ish>   # GATE 1d alone: 18 mocks, 3 templates
 #   bash scripts/deploy-prod.sh <commit-ish> --go   # deploy (owner's scoped permission!)
 #
@@ -19,6 +19,8 @@
 #   GATE 6  systemd-időzítők: a cél-commit deploy/systemd/targets.json-jának MINDEN prod
 #           időzítője telepítve (éles alakra renderelve), engedélyezve ÉS futva — visszamérve;
 #           élesen futó, nem-deklarált időzítő is bukás. Nincs kapcsoló, ami átugorja.
+#   Súgó (KB): NEM kapu (ADR-XXXX, tulaj 2026-12-06) — a deploy legfeljebb egy sorban jelzi, hány
+#           súgó-releváns fájl változott; a képeket és a feliratokat a heti gépi kör egyezteti (ops/sugo/heti.sh).
 #   GATE 5  a fordítás-frissesség az ÉLES DB-n (ADR-0207) — visszaellenőrzött, de 2026-11-25 óta
 #           NEM blokkol (tulaj): hiánynál jegy Bábelnek + magyar fallback; CSAK ha a tartomány fordítás-releváns fájlt érint (különben hangosan kihagyva).
 # Rollback = the same script with the previously deployed SHA.
@@ -150,7 +152,11 @@ timers_install_and_verify() {
   echo "     ✓ $(grep -c '\.timer$' "$UNITS_TMP/names") prod időzítő telepítve, engedélyezve, fut"
 }
 
-# ── GATE 1c/kép — a súgó-képek frissessége KAPU, nem figyelmeztetés (ADR-0220) ──────
+# ── súgó-képek frissessége — 2026-12-06 óta NEM deploy-kapu (ADR-XXXX felülírja az ADR-0220
+# blokkoló részét; tulaj: „Állandóan ezen a Súgón bukik el mindig minden … hetente egyszer Súgó
+# reconciliation”). A függvény a különálló `--kb-shot-gate` módé maradt; a heti gépi kör
+# (ops/sugo/heti.sh) a kb-shot --check-committed-et közvetlenül futtatja. Az alábbi leírás a
+# mérés MÓDJÁRÓL szól, amely változatlan:
 # Eddig a képek elavulását csak egy WARN jelezte („view változott, screenshot nem"), és
 # 2026-09-23-án mérve 4 commitolt kép már nem azt mutatta, amit a kód renderel — köztük a
 # console-pricing egy MEGSZŰNT modul-nevet. Innentől a cél-commit SAJÁT worktree-jében a
@@ -326,7 +332,7 @@ for arg in "$@"; do
   case "$arg" in
     --go) GO="--go" ;;
     --ignore-scrape) fail "--ignore-scrape KIVEZETVE (ADR-0497): a deploy már nem vár futó munkára és nem öli meg — nincs mit átlépni" ;;
-    --full-kb-shots) FULL_KB_SHOTS=1 ;;
+    --full-kb-shots) fail "--full-kb-shots: a súgó-képek nem deploy-kapu (ADR-XXXX) — külön: deploy-prod.sh --kb-shot-gate <commit> --full-kb-shots" ;;
     *) fail "ismeretlen kapcsoló: $arg" ;;
   esac
 done
@@ -361,14 +367,14 @@ if [ "$SELF_SUM" != "$MAIN_SUM" ]; then
 fi
 
 # ── --go after a green dry-run of the SAME commit (2026-11-25) ───────────────────
-# The dry-run's two slow LOCAL renders (GATE 1c/kép, GATE 1d — ~20 min) measure the target commit's
+# The dry-run's slow LOCAL render (GATE 1d) measure the target commit's
 # own tree in a throwaway worktree: for the same SHA and the same deploy script they cannot measure
 # anything else. Measured 11-25: the --go repeated them right after the dry-run (20:12→20:33).
 # A stamp younger than DEPLOY_DRY_STAMP_HOURS (default 6) is taken over; everything else
 # (scrape, migrations, timers, restart, verification) runs as before. CIT_DEPLOY_FULL=1 ignores it.
 DRY_STAMP_DIR="$(git rev-parse --git-common-dir)/cit-deploy-dryrun"
 DRY_STAMP_OK=""
-if [ "$GO" = "--go" ] && [ "${CIT_DEPLOY_FULL:-}" != "1" ] && [ -z "${FULL_KB_SHOTS:-}" ] && [ -z "${KB_SHOT_GATE_WAIVE:-}" ] && [ -f "$DRY_STAMP_DIR/$SHA" ]; then
+if [ "$GO" = "--go" ] && [ "${CIT_DEPLOY_FULL:-}" != "1" ] && [ -f "$DRY_STAMP_DIR/$SHA" ]; then
   read -r st_sha st_at st_sum <"$DRY_STAMP_DIR/$SHA" || true
   st_age=$(( $(date +%s) - ${st_at:-0} ))
   if [ "${st_sha:-}" = "$SHA" ] && [ "${st_sum:-}" = "$SELF_SUM" ] && [ "$st_age" -ge 0 ] && [ "$st_age" -lt $(( ${DEPLOY_DRY_STAMP_HOURS:-6} * 3600 )) ]; then
@@ -501,59 +507,16 @@ for v in LEGAL_ENTITY_NAME LEGAL_ENTITY_ADDRESS LEGAL_ENTITY_REG_NUMBER LEGAL_EN
 done
 echo "     ✓ szerkezet ép + az éles impresszum-adatok kitöltöttek"
 
-# GATE 1c — tudásbázis-frissesség (ADR-0045/f, §J). ⏱️ BEFORE the slow local renders (2026-11-25):
-# a missing tudasbazis-or verdict used to surface only after ~20 minutes of GATE 1c/kép + 1d
-# (bc7a8b5c: a whole dry-run lost); it needs nothing they produce, so it is asked first.
-# The dev-time hooks guarantee the
-# DETERMINISTIC layer at every commit; deploy-time re-verifies it on the TARGET commit's
-# own tree (the working tree in hand may differ), and enforces the JUDGMENT layer as
-# evidence: a fresh, range-bound tudasbazis-or PASS token (kb-gate.mjs). The guard
-# detects and blocks — it never writes guide content at deploy time (a guide nobody
-# reviewed is the "hamis súgó" §J.24 forbids).
+# Súgó (KB) — NEM kapu (ADR-XXXX, tulaj 2026-12-06: „NEM ÉRDEKEL BAZDMEG A SÚGÓ!!!!! Állandóan
+# ezen a Súgón bukik el mindig minden … hetente egyszer Súgó reconciliation”). Felülírja az
+# ADR-0045/f deploy-kapuját (kb-check --coverage a cél-commiton + tudasbazis-or verdikt-token) és
+# az ADR-0220 kép-kapuját: a deploy semmit nem futtat és semmin nem áll meg, egy sorban kiírja,
+# hány súgó-releváns fájl változott. A feliratokat és a képeket a heti gépi kör egyezteti
+# (ops/sugo/heti.sh), az eltérést egy kolléga-session csomagban javítja.
 if [ -n "$PROD_SHA" ]; then
-  # The watched paths are COMPUTED from both ends of the range (kb_paths above) — a
-  # hand-kept list missed bookingViews/offerViews/contactViews until 2026-09-29.
   KB_PATHS="$( { kb_paths "$PROD_SHA"; kb_paths "$SHA"; } | sort -u | tr '\n' ' ')"
-  echo "── GATE 1c — a tudásbázis-kapu figyelt útvonalai (kódból számolva, $(echo $KB_PATHS | wc -w) db):"
-  echo "$KB_PATHS" | tr ' ' '\n' | sed '/^$/d; s/^/     · /'
-  KB_DIFF="$(git diff --name-only "$PROD_SHA" "$SHA" -- $KB_PATHS || true)"
-  if [ -z "$KB_DIFF" ]; then
-    echo "── GATE 1c — tudásbázis: nincs KB-releváns változás a tartományban ✓"
-  else
-    echo "── GATE 1c — tudásbázis-frissesség ($PROD_SHA → $SHA):"
-    echo "$KB_DIFF" | sed 's/^/     · /' | head -12
-    KBWT="$(mktemp -d /tmp/kbgate-XXXX)"
-    git worktree add -q --detach "$KBWT" "$SHA" || fail "kb-kapu: cél-worktree létrehozás sikertelen"
-    if npx tsx "$KBWT/scripts/kb-check.mts" --coverage >/dev/null 2>&1; then
-      echo "     ✓ determinisztikus réteg (kb-check --coverage a cél-commiton)"
-    else
-      git worktree remove -f "$KBWT" >/dev/null 2>&1 || true
-      fail "kb-check --coverage PIROS a cél-commiton — a súgó és a felület szétcsúszott"
-    fi
-    git worktree remove -f "$KBWT" >/dev/null 2>&1 || true
-    # (A régi „view változott, screenshot nem" WARN kivezetve: a képek frissességét a fenti
-    # GATE 1c/kép pixel-szinten MÉRI és blokkol — ADR-0220.)
-    node scripts/kb-gate.mjs check "$PROD_SHA..$SHA" \
-      || fail "tudasbazis-or verdikt hiányzik/elavult — futtasd az őrt a fenti diffre, majd: node scripts/kb-gate.mjs pass \"$PROD_SHA..$SHA\" \"<kivonat>\""
-  fi
-else
-  echo "── GATE 1c — tudásbázis: első sync (nincs PROD_SHA) — kapu kihagyva"
-fi
-
-echo "── GATE 1c/kép — súgó-képek frissessége (újragyártás a cél-commiton, pixel-összevetés)…"
-# ⚠️ KIMONDOTT, EGYSZERI KIHAGYÁS (tulaj-döntés, 2026-09-24): egy ADR-0220 ELŐTTI
-# élesre épülő hotfix kb-shot-ja nem tud összevetni, és a kapunak nem volt kiútja —
-# egyetlen JS-sor javítása csak a teljes main (80 commit + 5 migráció) árán mehetett
-# volna ki. A kihagyás INDOKLÁST KÖVETEL, hangosan kiíródik, és az éles DEPLOYED-
-# naplóba is bekerül. Nem alapértelmezés: minden deploynál újra ki kell mondani.
-if [ -n "${KB_SHOT_GATE_WAIVE:-}" ]; then
-  [ "${#KB_SHOT_GATE_WAIVE}" -ge 20 ] || fail "KB_SHOT_GATE_WAIVE: az indoklás túl rövid (min. 20 karakter) — mondd ki, MIÉRT nem változhat súgó-kép"
-  echo "     ⚠️⚠️ KIHAGYVA (KB_SHOT_GATE_WAIVE): $KB_SHOT_GATE_WAIVE" >&2
-  WAIVED_NOTE=" kb-shot-gate-WAIVED[$(printf %s "$KB_SHOT_GATE_WAIVE" | tr -cd '[:alnum:] .,:;+/()-')]"
-elif [ -n "$DRY_STAMP_OK" ]; then
-  echo "     ✓ a próbafuttatás mérte ugyanerre a commitra ($DRY_STAMP_OK) — nem fut újra"
-else
-  kb_shot_gate "$SHA"
+  KB_DIFF_N="$(git diff --name-only "$PROD_SHA" "$SHA" -- $KB_PATHS 2>/dev/null | sed '/^$/d' | wc -l)"
+  echo "── súgó: $KB_DIFF_N súgó-releváns fájl változott — nem kapu, a heti súgó-egyeztetés viszi (ADR-XXXX)"
 fi
 
 echo "── GATE 1d — a három kiküldési sablon lerenderelve (18 minta-mock, minőségkapu)…"
@@ -576,10 +539,8 @@ timers_plan
 
 if [ "$GO" != "--go" ]; then
   # The dry-run reached its end, every local gate green: the stamp lets the --go that follows skip
-  # the two slow LOCAL renders for this SAME commit (not a waived run, not a stale script).
-  if [ -z "${KB_SHOT_GATE_WAIVE:-}" ]; then
-    mkdir -p "$DRY_STAMP_DIR" && printf '%s %s %s\n' "$SHA" "$(date +%s)" "$SELF_SUM" >"$DRY_STAMP_DIR/$SHA"
-  fi
+  # the slow LOCAL render (GATE 1d) for this SAME commit (not a stale script).
+  mkdir -p "$DRY_STAMP_DIR" && printf '%s %s %s\n' "$SHA" "$(date +%s)" "$SELF_SUM" >"$DRY_STAMP_DIR/$SHA"
   echo
   echo "DRY-RUN vége. Élesítéshez (a tulaj scope-olt engedélyével): deploy-prod.sh $TARGET_REF --go"
   exit 0
@@ -718,7 +679,7 @@ $SSH "journalctl -u citoviso-console -u citoviso-public --since '-2 min' -p err 
 
 # Version ledger on the machine + audit tag on GitHub.
 TS="$(date +%Y%m%d-%H%M)"
-$SSH "echo \"$(date '+%F %T') deployed=$SHA prev=${PROD_SHA:-none} tag=prod/$TS${WAIVED_NOTE:-}${I18N_NOTE:-}\" >> /opt/citoviso/DEPLOYED" </dev/null
+$SSH "echo \"$(date '+%F %T') deployed=$SHA prev=${PROD_SHA:-none} tag=prod/$TS${I18N_NOTE:-}\" >> /opt/citoviso/DEPLOYED" </dev/null
 git tag -f "prod/$TS" "$SHA" && GIT_SSH_COMMAND="ssh" git push -q origin "prod/$TS" || echo "⚠️  tag-push nem ment — a DEPLOYED ledger attól még hiteles"
 
 echo

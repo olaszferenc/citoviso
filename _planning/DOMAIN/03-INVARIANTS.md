@@ -604,9 +604,11 @@
     KB-lefedettséggel jön (`data-kb-anchor` + `kb/entries/` bejegyzés: folyamatleírás + screenshot) —
     ez a §E.12 (önkiszolgáló admin, support≈0) előfeltétele. Mérce: az IT-kezdő tulaj TELEFONRÓL,
     segítség nélkül végigmegy a folyamaton. A súgó a TÉNYLEGES felületet írja le (valós gombfeliratok,
-    valós sorrend) — elavult súgó rosszabb, mint a hiányzó. Enforce (ÉLES): `scripts/kb-check.mts
-    --coverage` a pre-commitban ÉS PostToolUse-hookként (`kb-scan.mjs`) — anchor↔entry bijekció +
-    **„label”**-drift a view-forrás ellen; + `tudasbazis-or` az ítélet-igényű részre.
+    valós sorrend) — elavult súgó rosszabb, mint a hiányzó. **Hol kényszerítve (ADR-XXXX, tulaj
+    2026-12-06):** NEM kapu — a súgó semmit nem állít meg (se commitot, se landot, se élesítést).
+    Hetente egyszer gépi kör (`ops/sugo/heti.sh`, vasárnap 03:00): `kb-check --coverage` (anchor↔entry
+    bijekció + **„label”**-drift a view-forrás ellen) + `kb-shot --check-committed` (képek); eltérésnél
+    egy kolléga-session csomagban javít (+ `tudasbazis-or` az ítélet-igényű részre) és landol.
 25. **A KB nyelvi teljessége KIKÉNYSZERÍTETT, nem manuális fegyelem — de a fordítást Bábel végzi, nem gép (ADR-0412).**
     KB-entry változás → a `kb_translation` csak Bábel commitolt magjából töltődik
     (`src/i18n/babel/kb/<nyelv>/<cikk>.json`), és csak egyező `source_hash` + ép szerkezet mellett
@@ -618,7 +620,7 @@
     commit NEM kér fordítást, mert a közös dev-DB-ben a fák egymás fordítását írják felül, és
     a `main` vevőt nem szolgál ki.
 26. **Screenshot csak reprodukálható lehet.** A súgó-képek script-generáltak (Playwright, nyelv-
-    paraméteres) — UI-változásnál és új nyelvnél újragenerálódnak. Kézi kép csak átmeneti és
+    paraméteres) — a heti súgó-egyeztetésben és új nyelvnél újragenerálódnak (ADR-XXXX). Kézi kép csak átmeneti és
     nyelv-jelölt; külső (repón kívüli) képhivatkozás tilos. Ok: a kézi kép elavul és nyelv-hamis.
 
 <!-- distill:begin 8521e8a248a02ea2 20261019T060329Z -->

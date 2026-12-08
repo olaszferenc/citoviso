@@ -242,7 +242,7 @@ if [ -f scripts/gate-scope-check.mts ] && changed_files | grep -qE '^(src|script
   npx tsx scripts/gate-scope-check.mts >"$GATE_LOG" || gate_failed
 fi
 # A GÉPSZINTŰ LAND-SOR (scripts/land-lock.sh): eldobható repóban a valódi `land-lock.sh` — két land sorba áll,
-# a leölt zártartó elenged, a land.sh a push előtt a zár alatt fetchel, az előkört csak land_pregate_valid-dal fogadja el; 7 visszarontás piros. ~25 s.
+# a leölt zártartó elenged, a land.sh a push előtt a zár alatt fetchel, a kapukör pontosan egyszer, a zár alatt fut (ADR: land soros sor); 7 visszarontás piros. ~25 s.
 if [ -f scripts/land-lock-check.mts ] && \
    changed_files | grep -qE '^scripts/(land\.sh|land-lock\.sh|land-lock-check\.mts|land-merge\.sh)$|^hooks/pre-push$'; then
   echo "[pre-commit] land-lock-check (a landok gépszintű sora: sorosít-e, elenged-e a halott land)…"
@@ -902,13 +902,19 @@ if [ -f scripts/hu-machine-form-check.mts ]; then
   echo "[pre-commit] hu-machine-form-check --fast (nincs „a(z)” / „-a/-e” a felületen)…"
   npx tsx scripts/hu-machine-form-check.mts --fast >"$GATE_LOG" || gate_failed
 fi
-# ADR-0045 §J: KB gate — entry lint (frontmatter, anchors, non-placeholder body,
+# ADR-0045 §J: KB check — entry lint (frontmatter, anchors, non-placeholder body,
 # image refs, **„label”** drift against the view sources) AND coverage (every
 # data-kb-anchor in the admin views has an entry, every entry is reachable, the
-# five admin tabs are mandatory). Armed with the UI-anchor slice (ADR-0045 ②).
-if [ -f scripts/kb-check.mts ]; then
-  echo "[pre-commit] kb-check --coverage (ADR-0045: tudásbázis-kapu)…"
-  npx tsx scripts/kb-check.mts --coverage
+# five admin tabs are mandatory).
+# ⛔ ADR-XXXX (tulaj 2026-12-06: „Állandóan ezen a Súgón bukik el mindig minden … hetente egyszer
+# Súgó reconciliation”): a súgó SEMMIT nem állít meg — se commitot, se landot, se élesítést. A
+# feliratokat és a képeket a heti gépi kör egyezteti (ops/sugo/heti.sh), az eltérést egy
+# kolléga-session csomagban javítja. Itt csak akkor fut, ha MAGA AZ ELLENŐRZŐ változik, és akkor
+# is --advisory: a lelet kiíródik, a kilépési kód 0 (csak az összeomlás bukik).
+if [ -f scripts/kb-check.mts ] && \
+   changed_files | grep -qE '^scripts/kb-check\.mts$'; then
+  echo "[pre-commit] kb-check --coverage --advisory (az ellenőrző változott; a súgó nem kapu, ADR-XXXX)…"
+  npx tsx scripts/kb-check.mts --coverage --advisory >"$GATE_LOG" || gate_failed
 fi
 # The one that matters for modules: a SETTING must reach the rendered page. The lint
 # above only proves a settings screen exists — that was green for days while nothing
@@ -1712,12 +1718,14 @@ fi
 # forrás sortöréssel tördel, a fordítás egy sorba írja — a nyers összehasonlítás emiatt
 # HELYES fordításokat dobott el, és minden újrafuttatás ugyanoda futott. Az őr a
 # szigorúságot is méri (lefordított/kihagyott/odaköltött felirat továbbra is bukik).
+# ⛔ ADR-XXXX (tulaj 2026-12-06): a súgó nem kapu — a súgó-szöveg (kb/entries/, kbPacks.ts)
+# változása nem indítja; csak az ellenőrző saját változásakor fut, a hermetikus öntesztje.
 if [ -f scripts/kb-translation-integrity-check.mts ] && \
-   changed_files | grep -qE '^(src/i18n/kbPacks\.ts|kb/entries/|scripts/kb-translation-integrity-check\.mts)'; then
-  echo "[pre-commit] kb-translation-integrity-check (a felirat számít, a sortörés nem)…"
+   changed_files | grep -qE '^scripts/kb-translation-integrity-check\.mts$'; then
+  echo "[pre-commit] kb-translation-integrity-check --selftest (az ellenőrző változott; a súgó nem kapu)…"
   # A mai alak: a kimenet NEM a /dev/null-ra megy, hanem a kapu-naplóba — bukáskor az
   # operátor ELOLVASSA (gate-output-check ①). A `>/dev/null` a régi minta volt.
-  npx tsx scripts/kb-translation-integrity-check.mts >"$GATE_LOG" || gate_failed
+  npx tsx scripts/kb-translation-integrity-check.mts --selftest >"$GATE_LOG" || gate_failed
 fi
 # Az ÜRES mező mondja meg, mit lát a vendég MOST (tulaj kérése, 2026-09-14). A döntő
 # állítás nem az, hogy üresen látszik, hanem hogy KITÖLTVE ELTŰNIK — egy soha el nem
