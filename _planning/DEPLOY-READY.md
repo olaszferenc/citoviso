@@ -24,7 +24,7 @@ A fő fából futtasd (`/home/citoviso/citoviso`), a cél-commit legyen `origin/
 | 2 | **GATE 4** — fut-e éles munka (deploy eleje) | tájékoztat | ADR-0497: a deploy NEM vár; a munka a külön dolgozóban fut (`citoviso-worker`), a `--ignore-scrape` kivezetve; ADR-0513: fajtánként kiírja a dolgozó élő jobjait (scrape, scout, generate, recopy) |
 | 3 | **GATE 2** — `git diff --stat <éles>..<cél>` | tájékoztat | a HEAD-egyezés + tiszta fa = checkout kimarad |
 | 4 | **GATE 1b** — `legal-check.mts` + az éles `.env` 5 `LEGAL_ENTITY_*` kulcsa | ⛔ igen | csak ezt az 5 kulcsot nézi — a domain-kulcsokat NEM (lásd §2) |
-| 5–6 | **súgó (KB)** — egy sor: hány súgó-releváns fájl változott | tájékoztat | ADR-XXXX (tulaj 2026-12-06): a súgó nem kapu; a képeket és a feliratokat a heti gépi kör egyezteti (`ops/sugo/heti.sh`) |
+| 5–6 | **súgó (KB)** — egy sor: hány súgó-releváns fájl változott | tájékoztat | ADR-0594 (tulaj 2026-12-06): a súgó nem kapu; a képeket és a feliratokat a heti gépi kör egyezteti (`ops/sugo/heti.sh`) |
 | 7 | függő migrációk listája (éles `schema_migrations` vs a cél `migrations/`) | tájékoztat | ma: `0071…0080` |
 | 8 | **GATE 6** terv — az időzítők renderelése (`systemd-units.mts render-prod`), új/módosul/egyezik | ⛔ igen | élesen engedélyezett, de a cél-commitban nem prod-ként deklarált időzítő = bukás |
 | — | *száraz futás itt véget ér* | | |
@@ -109,7 +109,7 @@ Minden lépés élesi írás → **a tulaj engedélye, lépésenként.**
 ### 3.1 Mi bukna ma a `deploy-prod.sh 263ef8dd --go`-n, és a kiút
 
 A szkript fejléce szerint „Rollback = the same script with the previously deployed SHA” — de a régi commit
-MÉRVE egy kapun bukna (a két súgó-kapu ADR-XXXX óta nem kapu):
+MÉRVE egy kapun bukna (a két súgó-kapu ADR-0594 óta nem kapu):
 
 | Kapu | Miért bukik | Kiút |
 |---|---|---|

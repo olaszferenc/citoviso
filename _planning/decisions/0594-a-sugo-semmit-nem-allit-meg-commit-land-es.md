@@ -1,4 +1,4 @@
-## ADR-XXXX — A súgó semmit nem állít meg: commit-, land- és deploy-kapu helyett heti gépi egyeztetés (2026-12-06)
+## ADR-0594 — A súgó semmit nem állít meg: commit-, land- és deploy-kapu helyett heti gépi egyeztetés (2026-12-06)
 
 **Dátum:** 2026-12-06 · **Státusz:** elfogadva; a 12-06-i munka commitolatlanul maradt egy archivált munkafában, 2026-12-08-án landolva · **Felülírja:** ADR-0045 blokkoló
 részeit (a pre-commit `kb-check --coverage`, a PostToolUse `kb-scan.mjs`, a deploy GATE 1c `kb-check` + tudasbazis-or

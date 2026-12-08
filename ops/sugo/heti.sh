@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Heti súgó-egyeztetés (ADR-XXXX, tulaj 2026-12-06).
+# Heti súgó-egyeztetés (ADR-0594, tulaj 2026-12-06).
 #
 # The owner's words: „NEM ÉRDEKEL BAZDMEG A SÚGÓ!!!!! Állandóan ezen a Súgón bukik el mindig minden.
 # … Miért nem csináljuk azt, hogy hetente egyszer Súgó reconciliation?” — and „igen” to the proposal:
@@ -17,7 +17,7 @@
 #      While an earlier fixing session is still open (marker younger than 7 days) no second one starts.
 #
 # Schedule: the dev crontab, Sunday 03:00 (not a production-line run, so not in ops/lanc/crontab.txt):
-#   0 3 * * 0 /usr/bin/bash /home/citoviso/citoviso/ops/sugo/heti.sh >> /home/citoviso/.cache/sugo-heti/cron.log 2>&1  # sugo-heti (ADR-XXXX)
+#   0 3 * * 0 /usr/bin/bash /home/citoviso/citoviso/ops/sugo/heti.sh >> /home/citoviso/.cache/sugo-heti/cron.log 2>&1  # sugo-heti (ADR-0594)
 # STOP: touch ~/.cache/sugo-heti/STOP   ·   dry run (no session start): SUGO_HETI_DRY=1
 # Self-test of the decision logic (no worktree, no browser): ops/sugo/heti.sh --self-test
 set -u
@@ -96,7 +96,7 @@ BRIEF="$BRIEFS/sugo-heti-javitas-$DAY.md"
   cat <<EOF
 # Heti súgó-egyeztetés — javítás egy csomagban ($(date +%F))
 
-Önálló kolléga-session vagy (ADR-XXXX, tulaj 2026-12-06: a súgó semmit nem állít meg; hetente egyszer gépi kör, az eltérést egy kolléga egy csomagban javítja). A heti kör az \`origin/main\` $SHA állapotán eltérést talált. A tulajnak NEM jelzel semmit, és nem kérdezel tőle.
+Önálló kolléga-session vagy (ADR-0594, tulaj 2026-12-06: a súgó semmit nem állít meg; hetente egyszer gépi kör, az eltérést egy kolléga egy csomagban javítja). A heti kör az \`origin/main\` $SHA állapotán eltérést talált. A tulajnak NEM jelzel semmit, és nem kérdezel tőle.
 
 ## Feladat
 1. A saját munkafádban: \`git fetch && git rebase origin/main\`.

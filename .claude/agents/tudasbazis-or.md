@@ -2,7 +2,7 @@
 name: tudasbazis-or
 description: >-
   TUDÁSBÁZIS-őr: a felhasználó-vezetés (KB/súgó) doktrínájának verifiere. A heti
-  súgó-egyeztetés kolléga-sessionje hívja (ops/sugo/heti.sh, ADR-XXXX); NEM kapu:
+  súgó-egyeztetés kolléga-sessionje hívja (ops/sugo/heti.sh, ADR-0594); NEM kapu:
   commit, land és élesítés előtt nem kell, és semmit nem állít meg.
   Ellenőrzi: a változott/új felhasználói folyamathoz van-e KB-entry, ami TÉNYLEG
   végigvezeti az IT-kezdő tulajt (valós gombfeliratokkal, nem placeholder), a

@@ -2,7 +2,7 @@
 # deploy-prod — ADR-0053: production runs a NAMED COMMIT, never a file collage.
 #
 #   bash scripts/deploy-prod.sh <commit-ish>        # dry-run: gates + diff plan only
-#   bash scripts/deploy-prod.sh --kb-shot-gate <commit-ish> [--full-kb-shots]   # guide images alone (NOT a deploy gate, ADR-XXXX)
+#   bash scripts/deploy-prod.sh --kb-shot-gate <commit-ish> [--full-kb-shots]   # guide images alone (NOT a deploy gate, ADR-0594)
 #   bash scripts/deploy-prod.sh --mock-render-gate <commit-ish>   # GATE 1d alone: 18 mocks, 3 templates
 #   bash scripts/deploy-prod.sh <commit-ish> --go   # deploy (owner's scoped permission!)
 #
@@ -19,7 +19,7 @@
 #   GATE 6  systemd-időzítők: a cél-commit deploy/systemd/targets.json-jának MINDEN prod
 #           időzítője telepítve (éles alakra renderelve), engedélyezve ÉS futva — visszamérve;
 #           élesen futó, nem-deklarált időzítő is bukás. Nincs kapcsoló, ami átugorja.
-#   Súgó (KB): NEM kapu (ADR-XXXX, tulaj 2026-12-06) — a deploy legfeljebb egy sorban jelzi, hány
+#   Súgó (KB): NEM kapu (ADR-0594, tulaj 2026-12-06) — a deploy legfeljebb egy sorban jelzi, hány
 #           súgó-releváns fájl változott; a képeket és a feliratokat a heti gépi kör egyezteti (ops/sugo/heti.sh).
 #   GATE 5  a fordítás-frissesség az ÉLES DB-n (ADR-0207) — visszaellenőrzött, de 2026-11-25 óta
 #           NEM blokkol (tulaj): hiánynál jegy Bábelnek + magyar fallback; CSAK ha a tartomány fordítás-releváns fájlt érint (különben hangosan kihagyva).
@@ -152,7 +152,7 @@ timers_install_and_verify() {
   echo "     ✓ $(grep -c '\.timer$' "$UNITS_TMP/names") prod időzítő telepítve, engedélyezve, fut"
 }
 
-# ── súgó-képek frissessége — 2026-12-06 óta NEM deploy-kapu (ADR-XXXX felülírja az ADR-0220
+# ── súgó-képek frissessége — 2026-12-06 óta NEM deploy-kapu (ADR-0594 felülírja az ADR-0220
 # blokkoló részét; tulaj: „Állandóan ezen a Súgón bukik el mindig minden … hetente egyszer Súgó
 # reconciliation”). A függvény a különálló `--kb-shot-gate` módé maradt; a heti gépi kör
 # (ops/sugo/heti.sh) a kb-shot --check-committed-et közvetlenül futtatja. Az alábbi leírás a
@@ -332,7 +332,7 @@ for arg in "$@"; do
   case "$arg" in
     --go) GO="--go" ;;
     --ignore-scrape) fail "--ignore-scrape KIVEZETVE (ADR-0497): a deploy már nem vár futó munkára és nem öli meg — nincs mit átlépni" ;;
-    --full-kb-shots) fail "--full-kb-shots: a súgó-képek nem deploy-kapu (ADR-XXXX) — külön: deploy-prod.sh --kb-shot-gate <commit> --full-kb-shots" ;;
+    --full-kb-shots) fail "--full-kb-shots: a súgó-képek nem deploy-kapu (ADR-0594) — külön: deploy-prod.sh --kb-shot-gate <commit> --full-kb-shots" ;;
     *) fail "ismeretlen kapcsoló: $arg" ;;
   esac
 done
@@ -507,7 +507,7 @@ for v in LEGAL_ENTITY_NAME LEGAL_ENTITY_ADDRESS LEGAL_ENTITY_REG_NUMBER LEGAL_EN
 done
 echo "     ✓ szerkezet ép + az éles impresszum-adatok kitöltöttek"
 
-# Súgó (KB) — NEM kapu (ADR-XXXX, tulaj 2026-12-06: „NEM ÉRDEKEL BAZDMEG A SÚGÓ!!!!! Állandóan
+# Súgó (KB) — NEM kapu (ADR-0594, tulaj 2026-12-06: „NEM ÉRDEKEL BAZDMEG A SÚGÓ!!!!! Állandóan
 # ezen a Súgón bukik el mindig minden … hetente egyszer Súgó reconciliation”). Felülírja az
 # ADR-0045/f deploy-kapuját (kb-check --coverage a cél-commiton + tudasbazis-or verdikt-token) és
 # az ADR-0220 kép-kapuját: a deploy semmit nem futtat és semmin nem áll meg, egy sorban kiírja,
@@ -516,7 +516,7 @@ echo "     ✓ szerkezet ép + az éles impresszum-adatok kitöltöttek"
 if [ -n "$PROD_SHA" ]; then
   KB_PATHS="$( { kb_paths "$PROD_SHA"; kb_paths "$SHA"; } | sort -u | tr '\n' ' ')"
   KB_DIFF_N="$(git diff --name-only "$PROD_SHA" "$SHA" -- $KB_PATHS 2>/dev/null | sed '/^$/d' | wc -l)"
-  echo "── súgó: $KB_DIFF_N súgó-releváns fájl változott — nem kapu, a heti súgó-egyeztetés viszi (ADR-XXXX)"
+  echo "── súgó: $KB_DIFF_N súgó-releváns fájl változott — nem kapu, a heti súgó-egyeztetés viszi (ADR-0594)"
 fi
 
 echo "── GATE 1d — a három kiküldési sablon lerenderelve (18 minta-mock, minőségkapu)…"

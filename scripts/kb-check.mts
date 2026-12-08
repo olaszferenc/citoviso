@@ -183,7 +183,7 @@ const ANCHOR_RE = /^[a-z]+(?:\.[a-z0-9_]+)+$/;
 const MIN_BODY_CHARS = 400;
 
 const coverage = process.argv.includes("--coverage");
-// ADR-XXXX (owner 2026-12-06: „NEM ÉRDEKEL BAZDMEG A SÚGÓ!!!!! … hetente egyszer Súgó
+// ADR-0594 (owner 2026-12-06: „NEM ÉRDEKEL BAZDMEG A SÚGÓ!!!!! … hetente egyszer Súgó
 // reconciliation”): the guide never stops a commit, a land or a deploy. --advisory = the findings
 // are printed, the exit code stays 0; only the weekly run (ops/sugo/heti.sh) acts on them.
 const advisory = process.argv.includes("--advisory");
@@ -349,7 +349,7 @@ if (coverage) {
 if (failures) {
   console.error(`\nkb-check: 🔴 ${failures} hiba${coverage ? " (--coverage)" : ""}`);
   if (advisory) {
-    console.log(`kb-check: ${failures} súgó-eltérés — nem blokkol, a heti súgó-egyeztetés viszi (ADR-XXXX)`);
+    console.log(`kb-check: ${failures} súgó-eltérés — nem blokkol, a heti súgó-egyeztetés viszi (ADR-0594)`);
     process.exit(0);
   }
   process.exit(1);
