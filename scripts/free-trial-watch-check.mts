@@ -237,6 +237,10 @@ try {
   const stuck = await fixture({ tag: "stuck", startedMin: 5 * 24 * 60 });
   const stuckPay = await paidInitial(stuck, 60);
   const noLogin = await fixture({ tag: "nologin", startedMin: 60, credentials: false });
+  // 12-08 (Leander, cb2ce4cf): the login letter went out BEFORE the tenant existed (ADR-0593 trial login) — no tenant
+  // 'credentials' row, but the owner logged in and chose a password → no alarm.
+  const loggedIn = await fixture({ tag: "loggedin", startedMin: 60, credentials: false });
+  await db.updateTable("tenant_user").set({ last_login_at: ago(50), password_set_at: ago(55) } as never).where("tenant_id", "=", loggedIn.tenantId!).execute();
 
   if (SELF_TEST) {
     // sabotage ①: the healthy trial loses its login letter; the overdue one slides inside 26 h
@@ -259,6 +263,7 @@ try {
   check("kifizetett folytatás számla/előfizetés nélkül: continuation_stuck, ref = payment id",
     sl.length === 1 && sl[0]!.kind === "continuation_stuck" && sl[0]!.ref === stuckPay, JSON.stringify(sl));
   check("belépő-levél nélkül (60 perc): login_not_sent", (await ledger(noLogin.trialId)).some((l) => l.kind === "login_not_sent"));
+  check("belépett / saját jelszót állított próbázó (a belépő a tenant előtt ment ki): NINCS login_not_sent", !(await ledger(loggedIn.trialId)).some((l) => l.kind === "login_not_sent"));
   for (const [label, fx] of [
     ["egészséges próba", healthy],
     ["25 órája lejárt (a 26 órás ablakon belül)", near25h],

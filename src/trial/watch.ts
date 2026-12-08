@@ -18,7 +18,9 @@
 //                          after the trial started), and no issued invoice for that payment,
 //                          or no subscription for the trial tenant, or the trial not 'converted'
 //   ⑤ login_not_sent     — active trial, tenant set, started over 15 min ago, and no
-//                          tenant_message kind='credentials' (logged only AFTER a successful send)
+//                          tenant_message kind='credentials' (logged only AFTER a successful send),
+//                          and nobody of the tenant has logged in or chosen a password (12-08: a login
+//                          letter sent before the tenant existed is in no tenant mailbox)
 //
 // EXACTLY ONCE per incident: the free_trial_alert ledger (0100), unique on (trial, kind,
 // ref). The row is CLAIMED before the send (an overlapping run cannot double-alert); after
@@ -346,6 +348,20 @@ export async function detectTrialIncidents(
             .select("tenant_message.id")
             .whereRef("tenant_message.tenant_id", "=", "ft.tenant_id")
             .where("tenant_message.kind", "=", "credentials"),
+        ),
+      ),
+    )
+    // Production-coordinator 12-08 (Leander, trial cb2ce4cf — a false alarm at 21:00): the login letter may have gone out
+    // BEFORE the tenant existed (the ADR-0593 trial login, the „Elfelejtett jelszó?” resend to the lead's address) and is
+    // then in no tenant mailbox. A trial whose owner has chosen a password or has logged in demonstrably got in: no alarm.
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom("tenant_user")
+            .select("tenant_user.id")
+            .whereRef("tenant_user.tenant_id", "=", "ft.tenant_id")
+            .where((w) => w.or([w("tenant_user.last_login_at", "is not", null), w("tenant_user.password_set_at", "is not", null)])),
         ),
       ),
     )
