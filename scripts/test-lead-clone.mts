@@ -86,9 +86,17 @@ function cloneRaw(raw: Record<string, unknown>): Record<string, unknown> {
 /** The plan's inputs without the verdicts the clone must earn itself; the site's address is the owner's. */
 function cloneInputs(inputs: unknown): Record<string, unknown> {
   const { ownerApproval: _a, renderGate: _g, qaReview: _q, qaFindings: _f, ...rest } = (inputs ?? {}) as Record<string, unknown>;
-  const oldMail = typeof src!.raw === "object" && src!.raw ? String((src!.raw as Record<string, unknown>).email ?? "") : "";
-  const text = JSON.stringify(rest);
-  return JSON.parse(oldMail ? text.split(oldMail).join(email) : text) as Record<string, unknown>;
+  // Every address the source carries — its own, its other ones, and the one the plan's page shows (the site's contact can
+  // come from another source than raw.email: 12-08 Éden üdülőház, raw info@…, page edenpanzio…@gmail.com → the render gate
+  // refused the clone, „the page's address is not the one the letter goes to”).
+  const raw = (typeof src!.raw === "object" && src!.raw ? src!.raw : {}) as Record<string, unknown>;
+  const site = (rest.siteData as { contact?: { email?: unknown } } | undefined)?.contact?.email;
+  const oldMails = [raw.email, ...(Array.isArray(raw.otherEmails) ? raw.otherEmails : []), site]
+    .map((m) => String(m ?? "").trim())
+    .filter((m) => /@/.test(m) && m !== email);
+  let text = JSON.stringify(rest);
+  for (const m of new Set(oldMails)) text = text.split(m).join(email);
+  return JSON.parse(text) as Record<string, unknown>;
 }
 
 const newPath = (p: string, id: string): string => {
