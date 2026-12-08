@@ -262,6 +262,68 @@
   },
   {
    "country": "HU",
+   "cityKey": "keszthely",
+   "city": "Keszthely",
+   "style": "rural",
+   "heroes": [
+    {
+     "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/Keszthely%2C_Balaton%2C_5.jpg/1920px-Keszthely%2C_Balaton%2C_5.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+     "title": "Keszthely, Balaton, 5.jpg",
+     "pageUrl": "https://commons.wikimedia.org/wiki/File:Keszthely,_Balaton,_5.jpg",
+     "author": "Christo",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+     "tier": "town",
+     "score": 1,
+     "bucket": "landscape",
+     "dhash": "000000978b1b1f7a",
+     "heroOk": true,
+     "judge": {
+      "verdict": "jó",
+      "reason": "kézi válogatás a kurált tárba (tulaj 2026-11-27)"
+     }
+    }
+   ],
+   "gallery": [
+    {
+     "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/20/Keszthely%2C_Balaton%2C_14.jpg/1280px-Keszthely%2C_Balaton%2C_14.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+     "title": "Keszthely, Balaton, 14.jpg",
+     "pageUrl": "https://commons.wikimedia.org/wiki/File:Keszthely,_Balaton,_14.jpg",
+     "author": "Christo",
+     "license": "CC BY-SA 4.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+     "tier": "town",
+     "score": 1,
+     "bucket": "strand",
+     "dhash": "c0a0c1cb9c104101",
+     "heroOk": true,
+     "judge": {
+      "verdict": "jó",
+      "reason": "kézi válogatás a kurált tárba (tulaj 2026-11-27)"
+     }
+    },
+    {
+     "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Keszthely_Festetics_Schloss_Gartenseite.JPG/1280px-Keszthely_Festetics_Schloss_Gartenseite.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+     "title": "Keszthely Festetics Schloss Gartenseite.JPG",
+     "pageUrl": "https://commons.wikimedia.org/wiki/File:Keszthely_Festetics_Schloss_Gartenseite.JPG",
+     "author": "Wolfgang Glock",
+     "license": "CC BY 3.0",
+     "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+     "tier": "town",
+     "score": 1,
+     "bucket": "sight",
+     "dhash": "6b372dc667673661",
+     "heroOk": true,
+     "judge": {
+      "verdict": "jó",
+      "reason": "kézi válogatás a kurált tárba (tulaj 2026-11-27)"
+     }
+    }
+   ],
+   "note": "tulaj 2026-12-08: kézi válogatás a Leander Vendégház kérésénél (nincs saját fekvő nyitókép, a város készlete üres volt); a tulaj a D képet választotta"
+  },
+  {
+   "country": "HU",
    "cityKey": "mad",
    "city": "Mád",
    "style": "rural",
