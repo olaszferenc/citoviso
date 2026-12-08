@@ -17,4 +17,7 @@
 - Kapuk: `mock-request-chain-check` ⑥⑦, `chain-supply-check`, `found-site-proof-check` frissítve a commitokban.
 
 ## Eredmény
-(a land/élesítés után kitöltve — lásd a MEMORY.md Tények sorát)
+- Landolva `2a08a7a6e` + `dd1237de8` + `783dd9138`, élesítve 01:13 (`prod/20261208-0113`; KB-kapu: tudasbazis-or PASS, kb-shot kapu indokolt kihagyással — a countryHub `letterDays` hiba a tartománytól független, a mainen előbb is fennállt).
+- A párhuzamosan indított második „CIT ➕ Leander” session (`cit7876c094`, azonos brief) 00:00-kor már újragenerálta a tervpárt a 8 kurált galéria-képpel (parallax `2d802127` + wordmark-grow `407c75f7`), a kitöltőt kézzel futtatta (00:36), a sor „gépi kapura vár”. Felosztás (üzenetben egyeztetve): tulaj-döntés + sor/lap = `cit7876c094`, lánc-kód = `cit4d876f20`.
+- A kapu v30 tartja: nincs nyitókép. Mérés a 13 galéria-képen (letöltve, `file`): 5 fekvő 1200×900 (2 hálószoba, 1 szekrény/TV, 1 italos csendélet, 1 utcakép a sárga házzal — a kapu „nem biztosan szállás-kép (street)”), 7 álló 1200×1600, 1 négyzetes. Az álló külső (ház, erkély, muskátli) élőben szépen nyitja a parallaxot asztalin is, de a 31 %-os álló-sáv szabály dobja. Keszthely `town_photo_set`: 6 verzió, tier none, 0 hős; `townCurated.json`-ban nincs Keszthely; a Balaton alap-pool képei tiltottak.
+- Nyitott: a tulaj döntése (településkép-utánpótlás Keszthelyre vagy álló külső kép elmosott kitöltéssel) — utána a szabály ide jön. A lapra kerüléshez ADR-0573 QA-ítélet is kell; QA-session most nincs.
