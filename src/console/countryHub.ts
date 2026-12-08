@@ -19,7 +19,7 @@ import { catalogCountries, countryNameIn } from "../countryCatalog.js";
 import { alreadyAdded } from "../countryLifecycle.js";
 import { providerAccepts, walletGap } from "../payment/providers.js";
 import { jsonForScript } from "../text/jsonForScript.js";
-import { GUARANTEE_FREE_MONTHS_MAX, GUARANTEE_MONTHS_MAX, letterName } from "../countryDispatch.js";
+import { GUARANTEE_FREE_MONTHS_MAX, GUARANTEE_MONTHS_MAX, TRIAL_DAYS_MAX, TRIAL_DAYS_MIN, letterName } from "../countryDispatch.js";
 import type { LetterKind } from "../country.js";
 import { esc, helpLink, layout } from "./views.js";
 
@@ -510,6 +510,10 @@ export function outreachTab(row: CountryOverviewRow, o: OutreachInfo): string {
     <label class="hub-inl"><input type="number" name="guaranteeFreeMonths" min="0" max="${GUARANTEE_FREE_MONTHS_MAX}" value="${d.guaranteeFreeMonths}" class="hub-num-in"> ${esc(T(lang, "hónap ingyen, ha nem jött (nem számlázunk, utána a normál díj megy)"))}</label>${err("guarantee")}
     <p class="cty-small cty-mut">${esc(T(lang, "0 és 0 = ebben az országban nincs garancia. Az idő a fizetős előfizetés első napjától indul; a megkeresést a rendszer méri. Egy előfizető egyszer kaphatja, és a vásárláskor érvényes számok kötik."))} ${d.guaranteeMonths > 0 ? `<a href="${esc(iso === "HU" ? "/garancia" : `/garancia?c=${encodeURIComponent(iso)}`)}" target="_blank" rel="noopener">${esc(T(lang, "A garancia feltételei ›"))}</a>` : ""}</p>
     ${decides(lang, T(lang, "nem volt garancia; tulaj 2026-12-03: országonként állítható idő és ingyen hónap"), true)}</div>
+  <div class="cty-panel hub-card" id="out-9"><h3>${esc(T(lang, "9. Ingyenes próba"))}</h3>
+    <label class="hub-inl"><input type="number" name="trialDays" min="${TRIAL_DAYS_MIN}" max="${TRIAL_DAYS_MAX}" value="${d.trialDays}" class="hub-num-in"> ${esc(T(lang, "napig tart az ingyenes próba (az első belépéstől)"))}</label>${err("trialDays")}
+    <p class="cty-small cty-mut">${esc(T(lang, "A levél, a terv lapja és a próba vége ezt a számot használja. A már futó próbák vége nem változik."))}</p>
+    ${decides(lang, T(lang, "egy globális szám (14 nap) az Árazás oldalon; tulaj 2026-12-08: országonként, alapból 2 hónap"), true)}</div>
   </div>
   <div class="hub-savebar" id="out-bar" hidden><span id="out-dirty"></span>
     <a class="cty-btn cty-btn--sm ghost" href="${esc(`/countries?iso=${encodeURIComponent(iso)}&tab=out`)}">${esc(T(lang, "Visszaállítás"))}</a>

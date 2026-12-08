@@ -3417,6 +3417,23 @@
 .cit-cfg-editstrip--flow .cit-cfg-editstrip__in b {
   color: #3a2808;
 }
+/* ADR-XXXX: the trial-login line's „Belépés” — the line's own brown, as a small button. */
+.cit-cfg-editstrip__go {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #3a2808;
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.cit-cfg-editstrip__go:hover,
+.cit-cfg-editstrip__go:focus-visible {
+  background: #4a3410;
+  color: #fff;
+}
 .cit-cfg-editstrip--flow .cit-cfg-editstrip__x {
   margin-left: auto;
   color: #4a3410;

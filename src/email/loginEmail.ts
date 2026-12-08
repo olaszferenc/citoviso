@@ -459,3 +459,45 @@ export function buildTrialMmsSmsText(input: { setPasswordUrl: string; lang?: str
   const url = input.setPasswordUrl.replace(/^https?:\/\//, "");
   return toGsm7(T(input.lang, "Citoviso: a képen már az Ön élő honlapja. Szerkesztés egy kattintással: {url}", { url }));
 }
+
+/**
+ * ADR-XXXX (owner 2026-12-08) — the trial login, sent again on „Elfelejtett jelszó?” to a lead whose letter
+ * had it (or an older letter that had none): the owner's sentence, the username and the temporary password,
+ * the login button. Only to the address our cold letter went to (never a typed one).
+ */
+export function buildTrialLoginEmail(input: {
+  to: string;
+  siteName: string;
+  username: string;
+  password: string;
+  loginUrl: string;
+  days: number;
+  lang?: string;
+}): EmailMessage {
+  const { to, siteName, username, password, loginUrl, days, lang } = input;
+  const subject = T(lang, "Belépési adatok – {site}", { site: siteName });
+  const intro = T(lang, "Amennyiben az Ön szállása, ezzel a felhasználónévvel és jelszóval belépve {days} napig ingyenesen módosíthatja az adatait próbaként:", { days });
+  const button = T(lang, "Belépés");
+  const text =
+    `${intro}\n\n${T(lang, "Felhasználónév: {u}", { u: username })}\n${T(lang, "Jelszó: {p}", { p: password })}\n` +
+    `${loginTextLine(lang, loginUrl)}\n`;
+  return platformMail({
+    to,
+    subject,
+    text,
+    lang,
+    heading: T(lang, "Belépési adatok"),
+    greeting: "",
+    siteName,
+    blocks: [
+      mailPara(esc(intro)),
+      mailDetails([
+        { label: T(lang, "Felhasználónév"), value: username, mono: true },
+        { label: T(lang, "Jelszó"), value: password, mono: true },
+        loginDetailRow(lang, loginUrl),
+      ]),
+      mailButton(`${loginUrl}?u=${encodeURIComponent(username)}`, button),
+    ],
+    ownerLogin: false,
+  });
+}

@@ -6,6 +6,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [2026-12-08_proba-belepo-a-levelben.md](2026-12-08_proba-belepo-a-levelben.md) — 2026-12-08 — Próba felhasználónévvel és ideiglenes jelszóval a levélben (ADR-XXXX)
 - [2026-12-08_leander-tervek-sajat-keppel.md](2026-12-08_leander-tervek-sajat-keppel.md) — Leander Vendégház (Keszthely) — a kérő leadjének két terve a saját képeivel, az archivált javítások landolása
 - [2026-12-07_kikuldesi-napok-leveltipusonkent-zaras.md](2026-12-07_kikuldesi-napok-leveltipusonkent-zaras.md) — 2026-12-07 — Kiküldési napok levéltípusonként az ország-adminban (cit856e3697, zárás)
 - [2026-12-07_kiado-egyseg-sajat-honlap.md](2026-12-07_kiado-egyseg-sajat-honlap.md) — 2026-12-07 — Kiadó egység: a saját honlap szövege is dönt (ADR-0592)

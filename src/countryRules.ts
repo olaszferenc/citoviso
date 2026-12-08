@@ -369,6 +369,8 @@ export function draftAsConfig(r: CountryDraft): CountryConfig {
     // 0176 (ADR-0560): the guarantee is edited on the „Kiküldés” tab, not here — the stored row's (a new row: off).
     guaranteeMonths: countryConfigSync(r.iso2)?.guaranteeMonths ?? 0,
     guaranteeFreeMonths: countryConfigSync(r.iso2)?.guaranteeFreeMonths ?? 0,
+    // 0186 (ADR-XXXX): the trial length is edited on the „Kiküldés” tab — the stored row's (a new row: the column default).
+    trialDays: countryConfigSync(r.iso2)?.trialDays ?? null,
   };
 }
 

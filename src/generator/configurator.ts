@@ -357,6 +357,9 @@ export interface TrialEntry {
   /** ADR-0440 ⑦: the one sentence under „Indítsa el” that stands for both ticks (TRIAL_CLICKWRAP_V1,
    *  stamped onto free_trial verbatim) — filled in here, never by the caller. */
   readonly clickwrap?: string;
+  /** ADR-XXXX (owner 2026-12-08): the lead's letter carried the trial login (username + temporary password) —
+   *  the page's trial entries open this login page (username pre-filled) instead of the one-click sheet. */
+  readonly loginUrl?: string;
 }
 
 /**

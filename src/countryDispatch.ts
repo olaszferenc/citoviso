@@ -29,13 +29,20 @@ export interface DispatchDraft extends CountryDispatch {
   /** 0176 (ADR-0560): the direct-guest guarantee the offer makes in this country (0 = none). */
   readonly guaranteeMonths: number;
   readonly guaranteeFreeMonths: number;
+  /** 0186 (ADR-XXXX): the free trial's length in days in this country. */
+  readonly trialDays: number;
 }
 
 /** The admin's bounds of the guarantee (the 0176 CHECKs say the same). */
 export const GUARANTEE_MONTHS_MAX = 36;
 export const GUARANTEE_FREE_MONTHS_MAX = 24;
+/** The admin's bounds of the trial length (the 0186 CHECK says the same). */
+export const TRIAL_DAYS_MIN = 1;
+export const TRIAL_DAYS_MAX = 90;
+/** A country row from before 0186 (no column) shows this — the column's default, 2 months. */
+export const TRIAL_DAYS_DEFAULT = 60;
 
-export type DispatchErrors = Partial<Record<"minOwnPhotos" | "sites" | "channels" | "dailyQuota" | "window" | "weekdays" | `days_${LetterKind}` | "nonOpener" | "rules" | "senderName" | "guarantee", string>>;
+export type DispatchErrors = Partial<Record<"minOwnPhotos" | "sites" | "channels" | "dailyQuota" | "window" | "weekdays" | `days_${LetterKind}` | "nonOpener" | "rules" | "senderName" | "guarantee" | "trialDays", string>>;
 
 /** A day mask from the form's checked day bits (unknown values are dropped). */
 const maskOf = (vals: readonly string[]): number => vals.reduce((m, v) => (/^(1|2|4|8|16|32|64)$/.test(v) ? m | Number(v) : m), 0);
@@ -48,6 +55,7 @@ export function draftOfConfig(c: CountryConfig): DispatchDraft {
     sendWindowTo: c.sendWindowTo,
     guaranteeMonths: c.guaranteeMonths,
     guaranteeFreeMonths: c.guaranteeFreeMonths,
+    trialDays: c.trialDays ?? TRIAL_DAYS_DEFAULT,
   };
 }
 
@@ -86,6 +94,7 @@ export function draftFromDispatchForm(form: URLSearchParams, base: DispatchDraft
     sendWindowTo: int(form.get("windowTo"), base.sendWindowTo),
     guaranteeMonths: int(form.get("guaranteeMonths"), base.guaranteeMonths),
     guaranteeFreeMonths: int(form.get("guaranteeFreeMonths"), base.guaranteeFreeMonths),
+    trialDays: int(form.get("trialDays"), base.trialDays),
   };
 }
 
@@ -120,6 +129,9 @@ export function validateDispatch(d: DispatchDraft, cfg: CountryConfig, lang = "h
     !Number.isInteger(d.guaranteeFreeMonths) || d.guaranteeFreeMonths < 0 || d.guaranteeFreeMonths > GUARANTEE_FREE_MONTHS_MAX
   ) e.guarantee = T(lang, "Az idő 0 és {a}, az ingyen hónap 0 és {b} közötti egész szám.", { a: GUARANTEE_MONTHS_MAX, b: GUARANTEE_FREE_MONTHS_MAX });
   else if ((d.guaranteeMonths > 0) !== (d.guaranteeFreeMonths > 0)) e.guarantee = T(lang, "Mindkettő 0 (nincs garancia), vagy mindkettő legalább 1.");
+  if (!Number.isInteger(d.trialDays) || d.trialDays < TRIAL_DAYS_MIN || d.trialDays > TRIAL_DAYS_MAX) {
+    e.trialDays = T(lang, "A próba hossza {a} és {b} nap közötti egész szám.", { a: TRIAL_DAYS_MIN, b: TRIAL_DAYS_MAX });
+  }
   if (!d.rules.noMailNoSend) e.rules = T(lang, "Az „e-mail cím nélkül nem küldünk” szabály nem kapcsolható ki: a kiküldőben nincs mobil-ág (tulaj 2026-11-20).");
   return e;
 }
@@ -199,6 +211,7 @@ export function dispatchChanges(a: DispatchDraft, b: DispatchDraft, lang = "hu")
     [T(lang, "Eszkalációs levél"), onOff(a.escalationFollowup), onOff(b.escalationFollowup)],
     [T(lang, "Garancia: ennyi hónap alatt"), String(a.guaranteeMonths), String(b.guaranteeMonths)],
     [T(lang, "Garancia: ingyen hónap"), String(a.guaranteeFreeMonths), String(b.guaranteeFreeMonths)],
+    [T(lang, "Ingyenes próba (nap)"), String(a.trialDays), String(b.trialDays)],
   ];
   return rows.filter(([, x, y]) => x !== y).map(([label, from, to]) => ({ label, from, to }));
 }
@@ -230,6 +243,7 @@ export async function saveDispatch(iso: string, d: DispatchDraft): Promise<void>
       send_window_to: d.sendWindowTo,
       guarantee_months: d.guaranteeMonths,
       guarantee_free_months: d.guaranteeFreeMonths,
+      trial_days: d.trialDays,
       updated_at: new Date(),
     })
     .where("iso2", "=", iso)

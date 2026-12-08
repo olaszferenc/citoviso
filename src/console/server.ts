@@ -2,6 +2,7 @@
 // A tiny hand-rolled router over the console data/views + the generator service.
 // Long-running: it does NOT close the shared pool. Post/Redirect/Get for mutations.
 
+import { TENANT_LOGIN_URL } from "../server/ownerLogin.js";
 import { getLeadStock, outreachInPeriod, parseStockFilter } from "./leadStock.js";
 import { isStockPreset, type StockPreset } from "./leadStockViews.js";
 import { requireExplicitPick, resolveTemplatePicks } from "../generator/templatePicks.js";
@@ -5182,6 +5183,10 @@ async function handle(
       const trialDays = await trialDaysOnOffer(pf?.leadId, p.engine);
       // ADR-0364 (B1): the form names what the trial GIVES — the same list startTrial grants.
       const trialPkg = trialDays !== null ? await configuredTrialPackage() : null;
+      // ADR-XXXX: the username the letter printed (lead.preview_label) — the login page is pre-filled with it.
+      const trialLoginLabel = trialDays !== null && pf?.leadId
+        ? (await db.selectFrom("lead").select("preview_label").where("id", "=", pf.leadId).executeTakeFirst())?.preview_label ?? null
+        : null;
       const planRegion = await regionForArtifactOrNull(plan.artifactId);
       // p-lap-vegleges: a multi-plan page's preview cards (end block, launch sheet, order panel).
       const plansEntry = multi && planRegion
@@ -5228,6 +5233,8 @@ async function handle(
                 // The trial starts from the plan on screen (tervvaltas A); plan 1 keeps the bare address.
                 url: plan.n === 1 ? `/p/${pMatch[1]}/trial` : `/p/${pMatch[1]}/v/${plan.n}/trial`,
                 privacyUrl: "/privacy",
+                // ADR-XXXX: a lead with an e-mail got the trial login in its letter → the entries open the login.
+                ...(pf?.contactEmail && trialLoginLabel ? { loginUrl: `${TENANT_LOGIN_URL}?u=${encodeURIComponent(trialLoginLabel)}` } : {}),
                 ...(trialPkg && !trialPkg.everything
                   ? {
                       pkg: {

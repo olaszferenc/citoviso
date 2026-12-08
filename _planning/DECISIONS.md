@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-proba-felhasznalonev-jelszo-a-levelben-elso-belepeskor-indul.md) — Próba felhasználónévvel és ideiglenes jelszóval a hideg levélben; az első belépéskor indul, 2 hónap, országonként (2026-12-08)
 - [ADR-0592](decisions/0592-kiado-egyseg-a-sajat-honlap-szovege-is-dont-adr.md) — Kiadó egység: a saját honlap szövege is dönt (ADR-0584 kiegészítése) (2026-12-07)
 - [ADR-0591](decisions/0591-a-cimben-a-kotojeles-szo-egyben-marad-a-tort.md) — A címben a kötőjeles szó egyben marad; a tört szavas tartott sor egyszer újrarenderelődik
 - [ADR-0590](decisions/0590-a-fooldali-elonezet-keres-egy-lead-bemenet.md) — A főoldali előnézet-kérés egy lead-bemenet: ugyanaz a lánc, mint minden megkeresésnél

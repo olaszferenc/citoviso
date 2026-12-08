@@ -50,12 +50,25 @@ export function generateMemorablePassword(): string {
 export async function authenticate(usernameRaw: string, pw: string): Promise<string | null> {
   const username = usernameRaw.trim().toLowerCase();
   if (!username || !pw) return null;
-  const user = await db
+  let user = await db
     .selectFrom("tenant_user")
     .select(["id", "password_hash"])
     .where(sql<boolean>`lower(username) = ${username}`)
     .executeTakeFirst();
-  if (!user || !verifyPassword(pw, user.password_hash)) return null;
+  if (!user || !verifyPassword(pw, user.password_hash)) {
+    user = undefined;
+    // ADR-XXXX (owner 2026-12-08): the first login may rename the subdomain, so the owner is told to
+    // log in with the e-mail address — an address with several owners opens the one whose password it is.
+    if (username.includes("@")) {
+      const byMail = await db
+        .selectFrom("tenant_user")
+        .select(["id", "password_hash"])
+        .where(sql<boolean>`lower(contact_email) = ${username}`)
+        .execute();
+      user = byMail.find((u) => verifyPassword(pw, u.password_hash));
+    }
+    if (!user) return null;
+  }
   await db
     .updateTable("tenant_user")
     .set({ last_login_at: new Date() })

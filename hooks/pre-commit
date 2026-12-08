@@ -4100,6 +4100,18 @@ if [ -f scripts/p-lap-check.mts ] && \
   EMAIL_PROVIDER=mock SMS_PROVIDER=mock MMS_PROVIDER=mock PAYMENT_GATEWAY=mock INVOICE_PROVIDER=mock REGISTRAR_PROVIDER=mock DNS_PROVIDER=mock \
     npx tsx scripts/p-lap-check.mts >"$GATE_LOG" || gate_failed
 fi
+# trial-login-check (ADR-XXXX, tulaj 2026-12-08): a hideg levél felhasználónév + ideiglenes jelszó blokkja (sima
+#     szöveg + HTML), a /login második ajtaja → az első-belépés képernyő (javasolt név-település cím, pipa), elutasítások,
+#     indítás a választott címen a saját jelszóval (60 napos, ország-sor), utána az ideiglenes jelszó halott, e-mail +
+#     saját jelszó belép, hamis jegy → /login, Elfelejtett jelszó fiók nélkül → a belépő újra. Scratch DB, valódi
+#     konzol + public szerver. ~90 mp.
+#     ⚠️ ÖN-TRIGGER: a minta az ŐR SAJÁT fájlját is tartalmazza (guard-wiring-check ②).
+if [ -f scripts/trial-login-check.mts ] && \
+   changed_files | grep -qE '^src/trial/(trialLogin|firstLogin|start|config)\.ts$|^src/auth/tenantAuth\.ts$|^src/server/(public|adminViews)\.ts$|^src/outreach/(draft|experimentCopy)\.ts$|^src/email/(outreachEmail|loginEmail)\.ts$|^src/country(Dispatch)?\.ts$|^scripts/trial-login-check\.mts$'; then
+  echo "[pre-commit] trial-login-check (próba-belépő a levélben, első belépés, 2 hónap)…"
+  EMAIL_PROVIDER=mock SMS_PROVIDER=mock MMS_PROVIDER=mock PAYMENT_GATEWAY=mock INVOICE_PROVIDER=mock REGISTRAR_PROVIDER=mock DNS_PROVIDER=mock \
+    npx tsx scripts/trial-login-check.mts >"$GATE_LOG" || gate_failed
+fi
 # plan-switch-check (tervvaltas E, 2026-11-16, migráció 0138): a tenant-admin „Kinézet” lapja a site-ot a lead SAJÁT
 #     tervei között váltja — idegen/elutasított terv elutasítva (függvény, POST /admin/kinezet és az előnézet-útvonal),
 #     váltás után a site az új tervből renderel, az edited_site_data szerkesztései megmaradnak, a site_plan_switch sor

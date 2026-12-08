@@ -211,6 +211,7 @@ function buildMail(
         // The portal letter (owner 2026-12-04) carries several paragraphs in p2, one blank line apart — each its own <p>.
         `<tr><td style="padding:0 ${PAD}px">${t.p2.split(/\n{2,}/).map((x) => researchLinked(p(x), owner)).join("")}</td></tr>` +
         priceBox +
+        (t.login ? loginBox(t.login) : "") +
         `<tr><td style="padding:0 ${PAD}px">${p(t.p4)}</td></tr>` +
         signature +
         footer,
@@ -234,6 +235,34 @@ function buildMail(
     footer;
 
   return frame(body);
+}
+
+/**
+ * ADR-XXXX (owner 2026-12-08) — the trial login of the owner's letter: its first line (the owner's sentence) as a
+ * paragraph, the username / password / login lines in a framed box, the address a real link. Renders exactly the
+ * text of `parts.login` (§I: the gated plain text carries the same lines).
+ */
+function loginBox(login: string): string {
+  const [lead, ...lines] = login.split("\n");
+  const row = (line: string): string => {
+    const m = /^([^:]+:)\s*(.*)$/.exec(line);
+    if (!m) return `<div>${esc(line)}</div>`;
+    const value = /^https?:\/\//.test(m[2]!)
+      ? `<a href="${esc(m[2]!)}" style="color:${NAVY};font-weight:700">${esc(m[2]!)}</a>`
+      : `<b style="font-family:Consolas,Menlo,monospace;font-size:16px;color:${NAVY}">${esc(m[2]!)}</b>`;
+    return `<div style="margin:2px 0">${esc(m[1]!)} ${value}</div>`;
+  };
+  return (
+    `<tr><td style="padding:0 ${PAD}px">${p(lead ?? "")}</td></tr>` +
+    `<tr><td style="padding:0 ${PAD}px 16px">` +
+    tbl(
+      `width="100%"`,
+      `<tr><td style="border:1px solid ${LINE};border-radius:8px;padding:12px 16px;font-family:${FONT};font-size:15px;line-height:1.6;color:${NAVY}">` +
+        lines.map(row).join("") +
+        `</td></tr>`,
+    ) +
+    `</td></tr>`
+  );
 }
 
 /** The owner's letter's extras (buildMail). */

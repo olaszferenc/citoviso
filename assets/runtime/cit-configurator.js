@@ -2137,6 +2137,8 @@
   var TRIAL =
     CFG.trial && CFG.trial.enabled && CFG.trial.url && Number(CFG.trial.days) >= 1 ? CFG.trial : null;
   var TRIAL_DAYS = TRIAL ? Math.round(Number(TRIAL.days)) : 0;
+  // ADR-XXXX: the lead's letter carried the trial login → every trial entry opens the login page.
+  var TRIAL_LOGIN = TRIAL && typeof TRIAL.loginUrl === "string" && /^https?:\/\//.test(TRIAL.loginUrl) ? TRIAL.loginUrl : "";
   // ADR-0440 (kerdes-inditas): the price card + questions block's facts (cold lead page only),
   // and the visitor's package pick (set up with the block below; null until then).
   var ASK = CFG.ask && typeof CFG.ask === "object" ? CFG.ask : null;
@@ -4832,6 +4834,10 @@
   }
   if (trialPill) {
     trialPill.addEventListener("click", function () {
+      if (TRIAL_LOGIN) {
+        window.location.href = TRIAL_LOGIN;
+        return;
+      }
       openTrial("sticky");
     });
     document.addEventListener("keydown", function (e) {
@@ -6432,11 +6438,26 @@
         "</div></div>",
     );
     var txt = strip.querySelector("span");
-    txt.appendChild(document.createTextNode(tr("Ez egy terv mintaadatokkal.") + " "));
-    var b = document.createElement("b");
-    b.textContent = tr("Megrendelés után mindent Ön szerkeszt:");
-    txt.appendChild(b);
-    txt.appendChild(document.createTextNode(" " + tr("képeket, szobákat, szövegeket, árakat.")));
+    if (TRIAL_LOGIN) {
+      // ADR-XXXX (owner 2026-12-08): the letter carries a username + temporary password — the
+      // trial starts at the first login, so the line says exactly that and opens the login.
+      txt.appendChild(document.createTextNode(tr("Ez az Ön szállásának terve, mintaadatokkal.") + " "));
+      var bl = document.createElement("b");
+      bl.textContent = trialN(tr("A levélben kapott felhasználónévvel és jelszóval belépve {n} napig ingyenesen módosíthatja az adatait próbaként."));
+      txt.appendChild(bl);
+      txt.appendChild(document.createTextNode(" "));
+      var go = document.createElement("a");
+      go.className = "cit-cfg-editstrip__go";
+      go.href = TRIAL_LOGIN;
+      go.textContent = tr("Belépés");
+      txt.appendChild(go);
+    } else {
+      txt.appendChild(document.createTextNode(tr("Ez egy terv mintaadatokkal.") + " "));
+      var b = document.createElement("b");
+      b.textContent = tr("Megrendelés után mindent Ön szerkeszt:");
+      txt.appendChild(b);
+      txt.appendChild(document.createTextNode(" " + tr("képeket, szobákat, szövegeket, árakat.")));
+    }
     var x = strip.querySelector("button");
     x.setAttribute("aria-label", tr("Bezárás"));
     x.innerHTML = I.x;
@@ -6576,6 +6597,10 @@
     open(via === "trial" ? "trial" : via === "esc" ? "esc" : "pill");
   }
   function openLaunch(via) {
+    if (TRIAL_LOGIN) {
+      window.location.href = TRIAL_LOGIN;
+      return;
+    }
     if (TRIAL) openTrial(via);
     else openOrder(via);
   }
@@ -7710,7 +7735,7 @@
     mountEditStrip();
     mounted = true;
     // proba-C: the trial mail's "Kipróbálom … ingyen" button lands with the form open.
-    if (OPEN_TRIAL_ON_LOAD && TRIAL) {
+    if (OPEN_TRIAL_ON_LOAD && TRIAL && !TRIAL_LOGIN) {
       setTimeout(function () {
         openTrial("mail");
       }, 0);

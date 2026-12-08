@@ -8,6 +8,7 @@
 import { getSetting, setSetting } from "../console/appSettings.js";
 import { db } from "../db/client.js";
 import { isTier, type Tier } from "../packages.js";
+import { countryConfig, countryOfLead } from "../country.js";
 import { addIsoDays, budapestIsoDay, budapestMidnight, budapestMinutes } from "../text/budapestTime.js";
 
 const FREE_TRIAL_SETTING_KEY = "free_trial";
@@ -94,7 +95,20 @@ export async function trialDaysOnOffer(leadId: string | null | undefined, engine
     .where("lead_id", "=", leadId)
     .where((eb) => eb.or([eb("tenant_id", "is not", null), eb("status", "not in", ["active", "lapsed"])]))
     .executeTakeFirst();
-  return had ? null : cfg.days;
+  return had ? null : await trialDaysForLead(leadId);
+}
+
+/**
+ * ADR-XXXX (owner 2026-12-08, „két hónap csak kéne rá”): the trial length of the lead's COUNTRY
+ * (country.trial_days, 0186; default 60) — the global /pricing number is only the fallback of a
+ * lead whose country has no row (or a DB before 0186). Every place that promises or sets a
+ * trial length reads it through trialDaysOnOffer / this, so the letter, the plan page and the
+ * trial's end agree.
+ */
+export async function trialDaysForLead(leadId: string): Promise<number> {
+  const row = await countryConfig(await countryOfLead(leadId));
+  if (row?.trialDays) return row.trialDays;
+  return (await getFreeTrialConfig()).days;
 }
 
 /** Persist; throws on an invalid value (never stores one). For the /pricing editor. */

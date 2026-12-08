@@ -33,7 +33,8 @@ import { PHOTO_RIGHTS_DECLARATION_V1, TERMS_ACCEPTANCE_V1, TRIAL_CLICKWRAP_V1 } 
 import { isMarketApproved } from "../markets.js";
 import { countryLegalPack } from "../legalPackCountry.js";
 import { countryConfig, countryOfLead, type CountryConfig } from "../country.js";
-import { issueAndSendTenantLogin } from "../tenant/credentials.js";
+import { issueAndSendTenantLogin, issueTenantLogin } from "../tenant/credentials.js";
+import { hashPassword } from "../auth/tenantAuth.js";
 import { paidModuleIds } from "../tenant/paidEntitlements.js";
 import { rerenderTenantSnapshot } from "../tenant/editor.js";
 import { budapestIsoDay } from "../text/budapestTime.js";
@@ -41,7 +42,7 @@ import { normalizePhone } from "../text/phone.js";
 import { normalizePhoneIn } from "../text/phoneCountry.js";
 import { listProspectPlans } from "../outreach/planSet.js";
 import { isCurrentTemplateArtifact } from "../outreach/templateGate.js";
-import { getFreeTrialConfig, trialUntilFrom } from "./config.js";
+import { getFreeTrialConfig, trialDaysForLead, trialUntilFrom } from "./config.js";
 import { loadPricing } from "../pricing.js";
 import { tenantTrialPackage, trialModuleIds, trialModulesFromSelection, trialPackageView } from "./package.js";
 import { pinTrialOffer, trialDiscount } from "./offer.js";
@@ -69,6 +70,16 @@ export interface TrialInput {
    *  Must be one of THIS prospect's plans (listProspectPlans) — anything else is refused as
    *  not_found. Absent = plan 1, the prospect's own mock (the bare /p/<token>/trial). */
   readonly planArtifactId?: string | null;
+  /** ADR-XXXX (first login, owner 2026-12-08): the subdomain the owner chose on the first-login screen
+   *  (already checked with checkSubdomainAvailable) — the site is provisioned on it. Absent = the
+   *  usual pick (preview label, then the name). */
+  readonly preferredSlug?: string | null;
+  /** ADR-XXXX: the owner's OWN password from the first-login screen — the owner login is created with
+   *  it (password set now, logged in by the caller), and no password-link letter / SMS is sent. */
+  readonly ownerPassword?: string | null;
+  /** ADR-XXXX: the owner's „the lodging is mine, I answer for its content” sentence, stamped after the
+   *  click-wrap in terms_text (the localized UI sentence the tick showed). */
+  readonly ownerResponsibility?: string | null;
 }
 
 export type TrialError =
@@ -276,14 +287,13 @@ export async function startTrial(prospectToken: string, input: TrialInput, now =
   if (trial && unprovisioned) {
     // The trial starts when its page does: the visitor never had one, so the clock of the
     // crashed claim (possibly already run out) restarts now (IT C5.3).
-    const cfg = await getFreeTrialConfig();
     trial = await db
       .updateTable("free_trial")
       .set({
         status: "active",
         lapsed_at: null,
         started_at: now,
-        trial_until: trialUntilFrom(now, cfg.days),
+        trial_until: trialUntilFrom(now, await trialDaysForLead(p.lead_id)),
       })
       .where("id", "=", trial.id)
       .where("tenant_id", "is", null)
@@ -292,7 +302,6 @@ export async function startTrial(prospectToken: string, input: TrialInput, now =
     if (!trial) return { ok: false, error: "in_progress" };
   }
   if (!trial) {
-    const cfg = await getFreeTrialConfig();
     trial = await db
       .insertInto("free_trial")
       .values({
@@ -302,12 +311,12 @@ export async function startTrial(prospectToken: string, input: TrialInput, now =
         contact_email: v.email,
         contact_phone: v.phone,
         terms_accepted_at: now,
-        terms_text: legalPack.t(input.clickwrap ? TRIAL_CLICKWRAP_V1 : TERMS_ACCEPTANCE_V1),
+        terms_text: [legalPack.t(input.clickwrap ? TRIAL_CLICKWRAP_V1 : TERMS_ACCEPTANCE_V1), input.ownerResponsibility?.trim() || ""].filter(Boolean).join(" "),
         photo_rights_declared_at: now,
         photo_rights_text: legalPack.t(input.clickwrap ? TRIAL_CLICKWRAP_V1 : PHOTO_RIGHTS_DECLARATION_V1),
         legal_pack: legalPack.stamp,
         started_at: now,
-        trial_until: trialUntilFrom(now, cfg.days),
+        trial_until: trialUntilFrom(now, await trialDaysForLead(p.lead_id)),
       })
       .onConflict((oc) => oc.column("lead_id").doNothing())
       .returningAll()
@@ -338,7 +347,7 @@ export async function startTrial(prospectToken: string, input: TrialInput, now =
       if (!promo.promoted && promo.status !== "approved") {
         return fail(`a mock '${promo.status ?? "hiányzik"}' — próba nem indítható`); // i18n-exempt: operátori napló
       }
-      const conv = await convertLead(p.lead_id, artifactId, modules, null);
+      const conv = await convertLead(p.lead_id, artifactId, modules, input.preferredSlug?.trim() || null);
       if (conv.renderSource === "copy") return fail("legacy HTML-másolat mock — a §A fotó-policy nem alkalmazható"); // i18n-exempt: operátori napló
       // Trial-origin marking: everything granted here that money does not back. (A fresh
       // trial tenant has paid for nothing, so that is all of them.)
@@ -395,7 +404,18 @@ export async function startTrial(prospectToken: string, input: TrialInput, now =
       .select("id")
       .where("tenant_id", "=", tenantId)
       .executeTakeFirst();
-    if (!hasLogin) {
+    if (!hasLogin && input.ownerPassword) {
+      // ADR-XXXX: the first login set the owner's own password — the login is created with it, so the
+      // temporary password of the letter is dead from here (the lead has a trial) and no letter /
+      // SMS with a password-set link is needed. The username is the site's address.
+      const site = await db.selectFrom("site").select("slug").where("tenant_id", "=", tenantId).executeTakeFirst();
+      const issued = await issueTenantLogin(tenantId, site?.slug ?? "oldalam", trial.contact_email);
+      await db
+        .updateTable("tenant_user")
+        .set({ password_hash: hashPassword(input.ownerPassword), password_set_at: now, last_login_at: now })
+        .where("id", "=", issued.tenantUserId)
+        .execute();
+    } else if (!hasLogin) {
       try {
         const lead = await db.selectFrom("tenant").select("display_name").where("id", "=", tenantId).executeTakeFirst();
         // ADR-0344: the approved TRIAL login letter — its end and the discount it may promise

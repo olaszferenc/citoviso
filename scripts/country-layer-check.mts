@@ -141,6 +141,11 @@ if (hu) {
       check(`HU.${k} (életciklus)`, k === "launchedAt" ? v === null || v instanceof Date : v === null, JSON.stringify(v));
       continue;
     }
+    // 0186 (ADR-XXXX): null = a DB before the migration → the global /pricing trial length; a number = 1–90.
+    if (k === "trialDays") {
+      check(`HU.${k} (próba hossza: üres = a globális szám)`, v === null || (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 90), JSON.stringify(v));
+      continue;
+    }
     // 0155: the dispatch rules are one object of mixed values (numbers, booleans, lists) — read from the row.
     if (k === "dispatch") {
       const dsp = v as { minOwnPhotos?: unknown; sites?: unknown; channels?: unknown } | null;

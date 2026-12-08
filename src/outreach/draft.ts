@@ -35,6 +35,7 @@ import { marketGate, normalizeCountryCode } from "../markets.js";
 import { HU_PRICING_REGION, loadPricing } from "../pricing.js";
 import { cheapestOfferedMonthly, cheapestOfferedMonthlyFrom } from "../packageOffer.js";
 import { trialDaysOnOffer } from "../trial/config.js";
+import { trialLoginCard, type TrialLoginCard } from "../trial/trialLogin.js";
 import { isEngineArtifact } from "../conversion/provision.js";
 import { applyOffer, OUTREACH_OFFER_PERCENT, outreachPercentForProspect } from "../payment/offers.js";
 
@@ -93,6 +94,12 @@ export interface OutreachParts {
    * letter never promises a trial the page withholds (§I).
    */
   readonly trial?: string;
+  /**
+   * ADR-XXXX (owner 2026-12-08): the trial login — the owner's sentence + username + temporary password +
+   * where to log in. Only in the owner's letter (experimentCopy.ts ownerLetter), only while the trial is
+   * on offer, and only in a language that has the sentence (a missing translation leaves it out).
+   */
+  readonly login?: string;
   /** Go-live + no commission. */
   readonly p4: string;
   readonly priceList: string;
@@ -266,6 +273,11 @@ export interface DraftInput {
    * SMS name it; null / absent = the page offers no trial and neither says a word of one.
    */
   readonly trialDays?: number | null;
+  /**
+   * ADR-XXXX: the trial login the owner's letter prints (username = preview label, the temporary password
+   * derived from this prospect's token). Set by buildDraftForProspect while the trial is on offer.
+   */
+  readonly trialLogin?: TrialLoginCard | null;
   /**
    * How many plans the tracked link carries (1–3; plan-tabs contract). The copy is
    * DERIVED from it — subject, offer, try-it-out, go-live, the image line and both
@@ -630,6 +642,8 @@ export function composeBody(
     "",
     // Owner's order, 2026-11-13: start + no commission first, the price closes the offer.
     ...(t.trial ? [t.trial, ""] : []),
+    // ADR-XXXX: the trial login right after the price (owner's letter only).
+    ...(t.login ? [t.login, ""] : []),
     t.p4,
     "",
     // Experiment `price_line` (ADR-0462 + 0144) may empty p3 (no price) — then no blank line either.
@@ -885,7 +899,7 @@ export async function buildDraftForProspect(
       ? (await listProspectPlans(prospectId, { artifactId: r.artifactId, artifactPath: r.artifactPath })).length
       : 1;
   const money = await leadFromMonthly(r.leadId);
-  const input: DraftInput = {
+  let input: DraftInput = {
     planCount,
     leadName: r.leadName,
     region: r.region,
@@ -908,6 +922,8 @@ export async function buildDraftForProspect(
     // Owner 2026-10-27: the trial sentence — the SAME rule as the /p page's trial entry.
     trialDays: await trialDaysOnOffer(r.leadId, isEngineArtifact(r.artifactInputs)),
   };
+  // ADR-XXXX (owner 2026-12-08): the letter carries the trial login while the trial is on offer.
+  if (input.trialDays) input = { ...input, trialLogin: trialLoginCard(input.previewLabel, r.token) };
   // ADR-0111 §C country gate: resolved HERE, from the lead's country (ADR-0437 ②), so every
   // send path gets the same verdict. The gate itself stays synchronous (it is a pure
   // check) and fails closed when this field is absent. ADR-0437 ③: a country the layer

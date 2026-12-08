@@ -898,6 +898,8 @@ export function loginPage(
   lang = "hu",
   /** Where to land after login — already vetted by safeAdminNext(); null = the admin. */
   next: string | null = null,
+  /** ADR-XXXX: the username pre-filled (the plan page's „Belépés” carries the letter's username). */
+  username = "",
 ): string {
   const note = msg
     ? `<p class="citui-hint" style="text-align:center;color:${msg.kind === "bad" ? "var(--citui-bad)" : "var(--citui-ok)"}">${esc(msg.text)}</p>`
@@ -925,10 +927,10 @@ export function loginPage(
           `var i=document.querySelector('input[name="next"]');if(i&&i.value.indexOf("#")<0)i.value+=h})();</script>`
         : "") +
       `<div class="citui-field"><label class="citui-label" for="username">${T(lang, "Felhasználónév")}</label>` +
-      `<input class="citui-input" id="username" name="username" required autocapitalize="none" autocorrect="off" autofocus placeholder="${esc(T(lang, "pl. {p}", { p: "napfeny-panzio" }))}"></div>` +
+      `<input class="citui-input" id="username" name="username" required autocapitalize="none" autocorrect="off"${username ? ` value="${esc(username)}"` : " autofocus"} placeholder="${esc(T(lang, "pl. {p}", { p: "napfeny-panzio" }))}"></div>` +
       `<div class="citui-field"><label class="citui-label" for="password">${T(lang, "Jelszó")}</label>` +
       `<div style="display:flex;gap:8px;align-items:center">` +
-      `<input class="citui-input" id="password" name="password" type="password" required placeholder="${T(lang, "a jelszava")}" style="flex:1">` +
+      `<input class="citui-input" id="password" name="password" type="password" required${username ? " autofocus" : ""} placeholder="${T(lang, "a jelszava")}" style="flex:1">` +
       `<button type="button" class="citui-btn citui-btn--ghost citui-btn--sm" onclick="citPwT('password',this)">${T(lang, "mutat")}</button></div></div>` +
       `<button class="citui-btn citui-btn--primary" type="submit" style="width:100%">${T(lang, "Belépés")}</button>` +
       `</form>${note}` +
@@ -999,6 +1001,79 @@ export function setPasswordPage(
       `</div></div>` +
       `<script>(function(){var c=document.querySelector("[data-pwshow]");if(!c)return;c.addEventListener("change",function(){` +
       `["pw1","pw2"].forEach(function(id){var i=document.getElementById(id);if(i)i.type=c.checked?"text":"password"})})})();</script>`,
+    lang,
+  );
+}
+
+/** The first-login screen's input and its refusals (ADR-XXXX). */
+export interface FirstLoginView {
+  readonly ticket: string;
+  readonly siteName: string;
+  readonly days: number;
+  /** The subdomain field's value (the suggestion, or what was posted). */
+  readonly sub: string;
+  readonly name: string;
+  readonly phone: string;
+  readonly phoneRequired: boolean;
+  readonly email: string;
+  /** The country's click-wrap sentence (legal pack) the „Indítsa el” button accepts. */
+  readonly clickwrap: string;
+}
+export type FirstLoginErrors = Partial<Record<"sub" | "password" | "name" | "phone" | "terms" | "start", string>>;
+
+/** The owner's responsibility sentence on the first-login tick (owner 2026-12-08), stamped after the click-wrap. */
+export function firstLoginResponsibility(lang: string): string {
+  return T(lang, "Kijelentem, hogy a szállás az enyém, és a honlapon megjelenő tartalomért (adatok, árak, képek) és annak módosításáért én felelek.");
+}
+
+/**
+ * ADR-XXXX (owner 2026-12-08) — the FIRST LOGIN with the letter's temporary password: ONE screen with
+ * the subdomain (suggested: name + town, with the Google note), the owner's own password and the tick;
+ * „Indítsa el” starts the trial, the site goes live on the chosen address and the owner is in.
+ */
+export function firstLoginPage(v: FirstLoginView, lang = "hu", errors: FirstLoginErrors = {}): string {
+  const err = (k: keyof FirstLoginErrors): string =>
+    errors[k] ? `<p class="citui-hint" role="alert" style="color:var(--citui-bad);margin:4px 0 0">${esc(errors[k]!)}</p>` : "";
+  return shell(
+    T(lang, "Az ingyenes próba indítása"),
+    `<div class="citui-container" style="max-width:480px;padding:48px 0">` +
+      `<div style="text-align:center;margin-bottom:24px">${LOGO}</div>` +
+      `<div class="citui-card">` +
+      `<h1 style="font-size:1.4rem">${T(lang, "Üdvözöljük!")}</h1>` +
+      `<p class="citui-hint">${T(lang, "Még egy lépés, és a(z) {name} honlapja {days} napig ingyen az Öné: adja meg az oldal címét és a saját jelszavát.", { name: esc(v.siteName), days: v.days })}</p>` +
+      err("start") +
+      `<form method="POST" action="/login/elso/${esc(v.ticket)}" data-first-login>` +
+      `<div class="citui-field"><label class="citui-label" for="fl-sub">${T(lang, "A honlap címe")}</label>` +
+      `<div style="display:flex;align-items:center;gap:6px"><input class="citui-input" id="fl-sub" name="sub" required minlength="3" maxlength="40" ` +
+      `autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(v.sub)}" style="flex:1">` +
+      `<span class="citui-hint" style="margin:0;white-space:nowrap">.citoviso.com</span></div>` +
+      `<p class="citui-hint" style="margin:6px 0 0">${T(lang, "Javasoljuk, hogy a cím a szállás nevét és a települést tartalmazza: így a Google a „szállásnév + település” keresésre könnyebben az Ön oldalát mutatja.")}</p>` +
+      err("sub") +
+      `</div>` +
+      `<div class="citui-field"><label class="citui-label" for="fl-name">${T(lang, "Az Ön neve")}</label>` +
+      `<input class="citui-input" id="fl-name" name="name" required autocomplete="name" value="${esc(v.name)}">${err("name")}</div>` +
+      `<div class="citui-field"><label class="citui-label" for="fl-phone">${v.phoneRequired ? T(lang, "Telefonszám") : T(lang, "Telefonszám (nem kötelező)")}</label>` +
+      `<input class="citui-input" id="fl-phone" name="phone" type="tel" autocomplete="tel"${v.phoneRequired ? " required" : ""} value="${esc(v.phone)}">${err("phone")}</div>` +
+      `<div class="citui-field"><label class="citui-label" for="fl-pw1">${T(lang, "Saját jelszó")}</label>` +
+      `<input class="citui-input" id="fl-pw1" name="password" type="password" required minlength="8" autocomplete="new-password"></div>` +
+      `<div class="citui-field"><label class="citui-label" for="fl-pw2">${T(lang, "Saját jelszó még egyszer")}</label>` +
+      `<input class="citui-input" id="fl-pw2" name="password2" type="password" required minlength="8" autocomplete="new-password">` +
+      `<label class="citui-hint" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" data-pwshow> ${T(lang, "Jelszó megjelenítése")}</label>` +
+      `<p class="citui-hint" style="margin:4px 0 0">${T(lang, "Legalább 8 karakter. A levélben kapott jelszó ezután már nem érvényes, csak ez.")}</p>` +
+      err("password") +
+      `</div>` +
+      `<p class="citui-hint">${T(lang, "Belépés később: {url}, az e-mail címével ({email}) és ezzel a jelszóval.", { url: esc(loginAddressLabel(tenantLoginUrl(lang))), email: esc(v.email) })}</p>` +
+      `<p class="citui-hint" style="padding:10px 12px;border-radius:var(--citui-radius);background:var(--citui-surface-2)">${T(lang, "Az oldalon mintaadatok is lehetnek (árak, szobák, szövegek): belépés után nézze át és javítsa őket.")}</p>` +
+      `<label class="citui-hint" style="display:flex;gap:8px;align-items:flex-start;margin-top:12px"><input type="checkbox" name="terms" value="1" required style="margin-top:3px"> ` +
+      `<span>${esc(firstLoginResponsibility(lang))} ${esc(v.clickwrap)}</span></label>` +
+      err("terms") +
+      `<button class="citui-btn citui-btn--primary" type="submit" style="width:100%;margin-top:14px">${T(lang, "Indítsa el")}</button>` +
+      `</form>` +
+      `</div></div>` +
+      `<script>(function(){var c=document.querySelector("[data-pwshow]");if(c)c.addEventListener("change",function(){` +
+      `["fl-pw1","fl-pw2"].forEach(function(id){var i=document.getElementById(id);if(i)i.type=c.checked?"text":"password"})});` +
+      // The subdomain as the server will normalize it (domains.ts slugify): lower case, no accents, dashes.
+      `var s=document.getElementById("fl-sub");if(s)s.addEventListener("change",function(){s.value=s.value.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,40)})})();</script>`,
     lang,
   );
 }

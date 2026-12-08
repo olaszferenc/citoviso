@@ -2848,6 +2848,11 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     }
     const uid = await authenticate(form.get("username") ?? "", form.get("password") ?? "");
     if (!uid) {
+      // ADR-XXXX (owner 2026-12-08): the cold letter's username + TEMPORARY password — the first
+      // login opens the one screen (subdomain, own password, tick) that starts the trial.
+      const { matchTrialLogin, mintFirstLoginTicket } = await import("../trial/trialLogin.js");
+      const trial = await matchTrialLogin(form.get("username") ?? "", form.get("password") ?? "");
+      if (trial) return redirect(res, `/login/elso/${mintFirstLoginTicket(trial.prospectId)}`);
       recordLoginFailure("tenant", req);
       return send(
         res,
@@ -2867,6 +2872,20 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     // carries `elso=1`: the first time, the setup walk opens (ADR-0429).
     return redirect(res, next ?? "/admin?elso=1");
   }
+  // ADR-XXXX: the first-login screen's submit — the trial starts, the owner is logged in.
+  const firstLoginPostM = req.method === "POST" ? /^\/login\/elso\/([A-Za-z0-9_.-]{20,200})$/.exec(pathname) : null;
+  if (firstLoginPostM) {
+    if (loginLocked("tenant", req)) return redirect(res, "/login");
+    const form = await readFormBody(req);
+    const lang = await prepareMailLang(DEFAULT_LANG);
+    const { firstLoginPost } = await import("../trial/firstLogin.js");
+    const out = await firstLoginPost(firstLoginPostM[1]!, lang, form);
+    if (out.kind === "dead") return redirect(res, "/login");
+    if (out.kind === "page") return send(res, out.status, out.html);
+    setSession(res, out.tenantUserId);
+    recordTenantUserActivity(out.tenantUserId, "login", { via: "first_login" });
+    return redirect(res, "/admin?elso=1");
+  }
   // Elek T-3: "Elfelejtett jelszó?" — mail a fresh link. The SAME answer whether or
   // not the account exists; every request counts against the per-IP limit.
   if (req.method === "POST" && pathname === "/login/help") {
@@ -2880,7 +2899,9 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     recordLoginFailure("pwreset", req);
     try {
       const n = await sendPasswordResetLinks(ident);
-      console.log(`[auth] jelszó-link kérés · ${n} levél ment ki`);
+      // ADR-XXXX: no account yet — a lead whose trial is on offer gets its trial login again (cold-letter address only).
+      const m = n ? 0 : await (await import("../trial/trialLogin.js")).sendTrialLoginAgain(ident);
+      console.log(`[auth] jelszó-link kérés · ${n} levél ment ki${m ? ` · ${m} próba-belépő újra` : ""}`);
     } catch (e) {
       // Loud in the log, identical on the page — the answer must not reveal anything.
       console.error(`[auth] jelszó-link kiküldése SIKERTELEN: ${(e as Error).message}`);
@@ -4889,7 +4910,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
         res,
         200,
         // The installed citoviso.com app must stay in its window across the login (src/ui/pwa.ts).
-        withPwaHead(loginPage(undefined, consoleLoginUrl(req), loginLang, safeAdminNext(url.searchParams.get("next"))), "public"),
+        withPwaHead(loginPage(undefined, consoleLoginUrl(req), loginLang, safeAdminNext(url.searchParams.get("next")), (url.searchParams.get("u") ?? "").trim().slice(0, 60)), "public"),
       );
     }
     // Elek T-3: "Elfelejtett jelszó?" — the self-service request form.
@@ -4898,6 +4919,14 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     }
     // Elek T-3: the one-time password link. ⛔ The GET only LOOKS (mail scanners
     // open links): a valid link shows the form; only its POST spends the token.
+    // ADR-XXXX: the first-login screen (the ticket the temporary-password login minted).
+    const firstLoginGetM = /^\/login\/elso\/([A-Za-z0-9_.-]{20,200})$/.exec(pathname);
+    if (firstLoginGetM) {
+      const { firstLoginGet } = await import("../trial/firstLogin.js");
+      const out = await firstLoginGet(firstLoginGetM[1]!, loginLang);
+      if (out.kind === "page") return send(res, out.status, out.html);
+      return redirect(res, "/login");
+    }
     const pwLinkGet = /^\/login\/jelszo\/([A-Za-z0-9_-]{20,100})$/.exec(pathname);
     if (pwLinkGet) {
       const v = await peekPasswordToken(pwLinkGet[1]!);

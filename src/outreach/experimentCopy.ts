@@ -227,6 +227,25 @@ export function portalParagraphs(lang: string, pl: PortalLetter): string[] {
   ].filter(Boolean);
 }
 
+/**
+ * ADR-XXXX — the trial login paragraph of the owner's letter (owner 2026-12-08, his sentence: „amennyiben az Ön
+ * szállása, úgy ezzel a felhasználónévvel és jelszóval belépve tudja módosítani az adatait ingyenesen X napig
+ * próbaként”), then the three lines. "" when there is no login, or the language lacks a line (never a Hungarian
+ * fallback inside a foreign letter, never a held letter). Pure.
+ */
+export function trialLoginParagraph(lang: string, days: number | null, card: { username: string; password: string; url: string } | null): string {
+  if (!card || !days) return "";
+  const { value, fallbacks } = probeFallbacks(() =>
+    [
+      T(lang, "Amennyiben az Ön szállása, ezzel a felhasználónévvel és jelszóval belépve {days} napig ingyenesen módosíthatja az adatait próbaként:", { days }),
+      T(lang, "Felhasználónév: {u}", { u: card.username }),
+      T(lang, "Jelszó: {p}", { p: card.password }),
+      T(lang, "Belépés: {url}", { url: card.url }),
+    ].join("\n"),
+  );
+  return fallbacks.length ? "" : value;
+}
+
 /** The portal letter's price sentence („Ha tetszik: havi {ár}-tól, saját honlapcímmel.”). */
 export function portalPriceSentence(lang: string, offerPrice: string): string {
   return carriesCurrencySign(offerPrice)
@@ -279,6 +298,9 @@ export function ownerLetter(
   const { pp, layout, subject, priceLine } = value;
   // Outside the fallback measure on purpose: an untranslated proof sentence is left out, it never holds the letter.
   const proofText = portal ? "" : partnerProofSentences(lang, proof);
+  // ADR-XXXX (owner 2026-12-08): the trial login, in the owner's words — likewise left out (never holding the letter)
+  // where the sentence is not translated yet; the plan page then offers the trial as before.
+  const login = trialLoginParagraph(lang, d.trialDays ?? null, d.trialLogin ?? null);
   const p2 = proofText && value.p2 ? `${value.p2} ${proofText}` : value.p2;
   // greet · hook · [hero, link, button] · billboard paragraph (p2) · price sentence (trial: plain text
   // only — the HTML shows it in the box) · „not mine” (p4) · today's discount sentence (p3) + its footnote.
@@ -289,6 +311,7 @@ export function ownerLetter(
     p1: "",
     p2,
     trial: priceLine,
+    ...(login ? { login } : {}),
     p4: pp.p4,
     // The portal letter has no discount sentence (owner's text); the footer's footnote stays (owner: „a lábléc a mai marad”).
     ...(portal ? { p3: "" } : {}),
