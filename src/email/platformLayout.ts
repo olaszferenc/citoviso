@@ -351,7 +351,10 @@ export function platformMail(input: PlatformMailInput): EmailMessage {
     headerHtml(hasLogo) +
     `<tr><td class="m-pad" style="padding:28px 32px 8px;font-family:${FONT};font-size:15px;line-height:1.6;color:${INK}">` +
     (kicker ?? "") +
-    `<h1 class="m-h1" style="margin:0 0 14px;font-family:${FONT};font-size:22px;line-height:1.3;color:${NAVY}">${esc(heading)}</h1>` +
+    // an empty heading = no H1: a personal letter (the answer to a lead's reply, replies/answer.ts) reads as a letter
+    (heading.trim()
+      ? `<h1 class="m-h1" style="margin:0 0 14px;font-family:${FONT};font-size:22px;line-height:1.3;color:${NAVY}">${esc(heading)}</h1>`
+      : "") +
     (greeting ? `<p style="margin:0 0 12px">${esc(greeting)}</p>` : "") +
     blocks.join("") +
     `</td></tr>` +

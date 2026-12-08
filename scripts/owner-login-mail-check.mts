@@ -91,7 +91,8 @@ ok((en.html ?? "").includes(`${LOGIN}?lang=en`), "1. nem magyar olvasó: a link 
 // name the login address in their details box, so the closing login line would repeat it.
 // ADR-0425: loginEmail.ts +1 — the trial helper letter (buildTrialHelperEmail) is a login letter: username + login address in its own block.
 // ADR-0439: behaviorMessageCopy.ts +1 — the behaviour message goes to a LEAD (no account, nothing to log in to).
-const ALLOW_OFF: Record<string, number> = { "src/email/activationEmail.ts": 1, "src/email/loginEmail.ts": 4, "src/email/orderEmail.ts": 2, "src/outreach/behaviorMessageCopy.ts": 1 };
+// src/replies/answer.ts: the answer to a lead's reply (owner 12-08, framed) — a lead has no login yet.
+const ALLOW_OFF: Record<string, number> = { "src/email/activationEmail.ts": 1, "src/email/loginEmail.ts": 4, "src/email/orderEmail.ts": 2, "src/outreach/behaviorMessageCopy.ts": 1, "src/replies/answer.ts": 1 };
 const offFound: Record<string, number> = {};
 function walk(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>

@@ -34,7 +34,8 @@
 import { sql } from "kysely";
 import { db } from "../db/client.js";
 import { config } from "../config.js";
-import { getEmailSender } from "../email/sender.js";
+import { getEmailSender, type EmailMessage } from "../email/sender.js";
+import { esc, mailPara, platformMail } from "../email/platformLayout.js";
 import { bareMailbox, isColdDomainMailbox } from "../outreach/countryMailbox.js";
 import { sendSms } from "../sms/sender.js";
 import { countryConfig, countryOfLead } from "../country.js";
@@ -162,11 +163,8 @@ async function transmit(sendId: string): Promise<SendOutcome> {
     // (the country's own or the lane's) sends on the cold lane; anything else from the neutral platform box.
     const box = answerMailbox(s.mailbox);
     const r = await getEmailSender().send({
-      to: s.to_addr,
-      audience: "platform",
+      ...answerMail({ to: s.to_addr, subject: s.subject || replySubject(""), body: s.body }),
       ...(box ? { lane: "cold" as const, fromAddress: box, fromName: "Citoviso" } : {}),
-      subject: s.subject || replySubject(""),
-      text: s.body,
       headers: inReplyTo ? { "In-Reply-To": inReplyTo, References: inReplyTo } : undefined,
     });
     if (r.provider === "blocked") return fail("foglalt teszt-címre nem megy levél");
@@ -180,6 +178,25 @@ async function transmit(sendId: string): Promise<SendOutcome> {
   } catch (err) {
     return fail(`a levélszerver elutasította (${(err as Error).message.slice(0, 160)})`);
   }
+}
+
+/**
+ * THE ANSWER IN THE BRAND FRAME (owner 12-08, Leander: „a szokásos keret mehet”; memory „minden levél arculati keretben”):
+ * the operator's text, paragraph by paragraph, in the platform frame (logo, company footer), no H1, no login line (a lead
+ * has no login yet). Links in the text are clickable. The plain text is the operator's text as written. Pure.
+ */
+export function answerMail(input: { readonly to: string; readonly subject: string; readonly body: string; readonly lang?: string | null }): EmailMessage {
+  const linkify = (h: string): string => h.replace(/https?:\/\/[^\s<>"]+[^\s<>".,;:!?)]/g, (u) => `<a href="${u}">${u}</a>`);
+  const paras = input.body.replace(/\r\n/g, "\n").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  return platformMail({
+    to: input.to,
+    subject: input.subject,
+    text: input.body,
+    lang: input.lang ?? undefined,
+    heading: "",
+    ownerLogin: false,
+    blocks: paras.map((p) => mailPara(linkify(esc(p)).replace(/\n/g, "<br>"))),
+  });
 }
 
 /**
