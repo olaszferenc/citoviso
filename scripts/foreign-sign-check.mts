@@ -55,7 +55,7 @@ check("a render-kapu a tárolt ítélet előtt, csak a gyorsítótárból", /awa
 const refresh = readFileSync("src/generator/mockRefresh.ts", "utf8");
 check("a söprés a várakozó és a kiküldött terveket jelöli (deadPhotos + foreignSignSwap)", /export async function markForeignSignPlans/.test(refresh) && /'foreignSignSwap', true/.test(refresh) && /case when \$\{r\.sent\} then jsonb_build_object\('sentRefresh'/.test(refresh));
 check("a Mehet átmegy, a jóváhagyott feliratos nyitókép nem marad", /inputs\.foreignSignSwap === true \? "idegen üzlet/.test(refresh) && /foreignSignSwap: undefined/.test(refresh) && /inputs\.foreignSignSwap !== true \? keepHero : null/.test(refresh));
-check("a tár építése jelöli a feliratos tájképet", /markForeignSigns\(entries/.test(readFileSync("scripts/stock-build.mts", "utf8")));
+check("a tár építése jelöli a feliratos tájképet", /markForeignSigns\((?:entries|sub)/.test(readFileSync("scripts/stock-build.mts", "utf8")));
 check("a diszpécser futtatja a söprést", /markForeignSignPlans\(/.test(readFileSync("scripts/outreach-dispatch.mts", "utf8")));
 check("a modell-letöltés sha256-tal rögzített", (readFileSync("scripts/scene-text-model-fetch.mts", "utf8").match(/sha256: "[0-9a-f]{64}"/g) ?? []).length === 3);
 

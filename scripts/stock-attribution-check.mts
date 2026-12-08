@@ -71,7 +71,7 @@ if (photoKindAvailable()) {
   const notEx = await markNotExcellent(all as never);
   check(
     `kiválóság-szonda: a két kopott minta nem kiváló, a tárban nincs nem kiváló nyitó tájkép${notEx.marked ? ` — ${notEx.marked} ilyen` : ""}, a build futtatja`,
-    weak.every((w) => w !== null) && notEx.marked === 0 && /await markNotExcellent\(entries/.test(build),
+    weak.every((w) => w !== null) && notEx.marked === 0 && /await markNotExcellent\((?:entries|sub)/.test(build),
   );
 } else console.log("·  hibás-látvány kapu: nincs CLIP-modell, kihagyva"); // i18n-exempt: operator log
 

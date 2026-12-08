@@ -369,6 +369,10 @@ const authors: Record<string, AuthorRow> = authorsFile ? JSON.parse(readFileSync
 const only = arg("--only");
 const commonsOnly = process.argv.includes("--commons-only");
 const refetch = process.argv.includes("--refetch");
+// --incremental (12-08, coordinator: hourly land + deploy while the harvest runs — a full build took 2.5 h): the picture rules
+// run only on the files that are new or changed (md5) since the last manifest; an unchanged file keeps its stored verdicts.
+// A new RULE needs a full build (without the flag).
+const incremental = process.argv.includes("--incremental");
 
 const previous: StockManifestEntry[] = existsSync(MANIFEST)
   ? (JSON.parse(readFileSync(MANIFEST, "utf8")).images as StockManifestEntry[])
@@ -569,13 +573,24 @@ const retired = [
 
 // Brief hero-kopar-szikla-vis (2026-12-01): every landscape is measured with the barren-hero rule before it can open a page
 // (scripts/stock-hero-regions.mts — the refused ones carry `heroBarren`, the base hero never takes them).
-const marked = (await markBarrenLandscapes(entries as never, (s) => console.log(s))).entries as unknown as typeof entries;
+const prevMd5 = new Map(previous.map((e) => [e.file, e.md5] as const));
+const stable = (e: { file: string; md5: string }): boolean => incremental && prevMd5.get(e.file) === e.md5;
+/** Runs a marker on the fresh entries only (--incremental) and puts them back in place; without the flag on all. */
+async function onFresh<T extends { file: string; md5: string }>(all: T[], fn: (sub: T[]) => Promise<T[]>): Promise<T[]> {
+  const at = all.map((e, i) => [e, i] as const).filter(([e]) => !stable(e));
+  if (!at.length) return all;
+  const sub = await fn(at.map(([e]) => e));
+  const out = [...all];
+  at.forEach(([, i], k) => (out[i] = sub[k]!));
+  return out;
+}
+const marked = await onFresh(entries, async (sub) => (await markBarrenLandscapes(sub as never, (s) => console.log(s))).entries as unknown as typeof entries);
 // every landscape's place and landscape unit (12-03 — PLACES above)
 entries.splice(0, entries.length, ...marked.map((e) => placed(e)).map((e) => (OWNER_REFUSED[e.file] ? { ...e, heroBarren: OWNER_REFUSED[e.file] } : e)));
 // a townscape opens only its own settlement's pages (12-04, stock-hero-regions.townscapeMass → StockEntry.town)
 for (let i = 0; i < entries.length; i++) {
   const e = entries[i]! as StockManifestEntry & { town?: string; heroBarren?: string };
-  if (!e.category.startsWith("landscape-")) continue;
+  if (!e.category.startsWith("landscape-") || stable(e)) continue;
   const { town: _t, ...rest } = e;
   const buf = readFileSync(path.join(ROOT, e.file));
   // the depth motion smears it (12-04, owner: landscape-balaton-15227988 „a depth-mozgásban nagyon elmosódik”; the measure is
@@ -600,16 +615,16 @@ for (let i = 0; i < entries.length; i++) {
 
 // only an EXCELLENT landscape opens (12-06, the owner's rule of 11-23 made a machine rule — stock-hero-regions.markNotExcellent,
 // the CLIP probe checked blind: above its threshold 6 excellent · 0 weak · 0 bad of 24 unseen)
-entries.splice(0, entries.length, ...((await markNotExcellent(entries as never, (s) => console.log(s))).entries as unknown as typeof entries));
+entries.splice(0, entries.length, ...(await onFresh(entries, async (sub) => (await markNotExcellent(sub as never, (s) => console.log(s))).entries as unknown as typeof entries)));
 // no other business's sign on an opener (12-07, stock-hero-regions.markForeignSigns — media/foreignSign.ts)
-entries.splice(0, entries.length, ...((await markForeignSigns(entries as never, (s) => console.log(s))).entries as unknown as typeof entries));
+entries.splice(0, entries.length, ...(await onFresh(entries, async (sub) => (await markForeignSigns(sub as never, (s) => console.log(s))).entries as unknown as typeof entries)));
 // one opener per view (12-06, stock-hero-regions.markDuplicateViews): the lower-appeal twin of a same-view pair is marked
 entries.splice(0, entries.length, ...((await markDuplicateViews(entries as never, (s) => console.log(s))).entries as unknown as typeof entries));
 // the hero judge (rules 12, 12-08, stock-hero-regions.markJudged): only a landscape the judge calls „jó” opens a page
 entries.splice(0, entries.length, ...((await markJudged(entries as never, previous as never, {}, (s) => console.log(s))).entries as unknown as typeof entries));
 // the water share (12-06, scripts/stock-water.mts): with the picture's own coordinate it makes a sea / lake picture — the water rule
 // (engine/stock.shoreRefusal: a sea picture only by the sea, a lake picture only on its lake's shore, an island's only on that island)
-entries.splice(0, entries.length, ...((await markWater(entries as never, (s) => console.log(s))).entries as unknown as typeof entries));
+entries.splice(0, entries.length, ...(await onFresh(entries, async (sub) => (await markWater(sub as never, (s) => console.log(s))).entries as unknown as typeof entries)));
 
 writeFileSync(
   MANIFEST,

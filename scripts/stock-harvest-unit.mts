@@ -16,7 +16,7 @@
 //   (the heaviest model) is left to the build, which runs it on every new library picture.
 //
 //   nice npx tsx scripts/stock-harvest-unit.mts --unit HU-hajdusag [--country HU] [--points "47.45,21.39;47.53,21.62"]
-//        [--leads <wait-units.json>] [--radius 10000] [--max 120] [--want n] [--licence free] [--picks scripts/stock-harvest.json] --out <dir>
+//        [--names <unit-settlements.json>] [--leads <wait-units.json>] [--radius 10000] [--max 120] [--want n] [--licence free] [--picks scripts/stock-harvest.json] --out <dir>
 //
 // Writes <dir>/candidates.json (every candidate with its verdict) and <dir>/sheet-<n>.jpg (the survivors, numbered). Reads
 // only; nothing enters the library until its title is put in stock-build.mts (PLACES + COMMONS) and the build is run.
@@ -123,7 +123,30 @@ for (const s of spots) {
   for (const g of j.query?.geosearch ?? []) if (!found.has(g.title)) found.set(g.title, { lat: g.lat, lon: g.lon });
   await new Promise((r) => setTimeout(r, 1000));
 }
-console.log(`${unit}: ${spots.length} pont, ${found.size} fájl a közelben`); // i18n-exempt: operator log
+// ①b THE NAMED SETTLEMENTS (12-08, coordinator: the geosearch alone gave 1 opener of 41 — most Commons files carry no GPS): a
+// text search per settlement of the unit's waiting leads (--names <file>: unit → { settlement: [lat, lon] }); a file with
+// no GPS of its own is placed at its settlement only if the settlement's name stands in its title or categories (checked
+// in ②), so the unit rule below still decides; a file with its own GPS keeps it
+const byName = new Map<string, string>();
+const namesFile = arg("--names");
+if (namesFile) {
+  const all = JSON.parse(readFileSync(namesFile, "utf8")) as Record<string, Record<string, [number, number]>>;
+  for (const [name, [lat, lon]] of Object.entries(all[unit] ?? {})) {
+    for (const offset of [0, 100]) {
+      const q = encodeURIComponent(`"${name}" filew:>1599 filetype:bitmap`);
+      const j = (await getJson(`${API}?action=query&format=json&list=search&srnamespace=6&srlimit=100&sroffset=${offset}&srsearch=${q}`).catch(() => ({}))) as { query?: { search?: { title: string }[] } };
+      const hits = j.query?.search ?? [];
+      for (const h of hits) {
+        if (found.has(h.title)) continue;
+        found.set(h.title, { lat, lon });
+        byName.set(h.title, name);
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+      if (hits.length < 100) break;
+    }
+  }
+}
+console.log(`${unit}: ${spots.length} pont, ${found.size} fájl a közelben (${byName.size} településnévvel)`); // i18n-exempt: operator log
 
 interface Cand {
   title: string;
@@ -171,6 +194,20 @@ for (const batch of batches) {
     c.thumb = ii.thumburl;
     c.pageUrl = ii.descriptionurl;
     const cats = ii.extmetadata?.Categories?.value ?? "";
+    // ①b: a named-settlement file takes its own GPS when it has one; without one, the name must stand in its title / categories
+    const named = byName.get(p.title);
+    if (named) {
+      const glat = Number(ii.extmetadata?.GPSLatitude?.value);
+      const glon = Number(ii.extmetadata?.GPSLongitude?.value);
+      const fold = (x: string): string => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      if (Number.isFinite(glat) && Number.isFinite(glon) && (glat !== 0 || glon !== 0)) {
+        c.lat = glat;
+        c.lon = glon;
+      } else if (!fold(`${p.title} ${cats}`).includes(fold(named))) {
+        c.why = `a település neve („${named}”) nincs a címben / kategóriákban`;
+        continue;
+      }
+    }
     if (anyFree ? !FREE_LICENSE.test(c.licence.trim()) : !/^(CC0|Public domain)/i.test(c.licence)) c.why = `${anyFree ? "nem szabad licenc" : "nem CC0 / közkincs"} (${c.licence})`;
     else if (!/\.jpe?g$/i.test(c.title)) c.why = "nem JPEG";
     else if (ii.width < 1600 || ii.width < ii.height * 1.2) c.why = `kicsi vagy nem fekvő (${ii.width}×${ii.height})`;
@@ -225,7 +262,22 @@ async function download(url: string): Promise<Buffer | null> {
 }
 // THE VERDICT CACHE'S RULES (12-07: 39 of the 47 picks of 12-06 were cached passes from before the excellence probe — the build
 // refused them): a cached PASS counts only under the current rules; a refusal stays (a later rule never lets a refused picture in)
-const HARVEST_RULES = 2; // 2: the excellence probe + the water rule (12-06)
+const HARVEST_RULES = 3; // 2: the excellence probe + the water rule (12-06); 3: the hero judge + the defect scan (rules 12, 12-08)
+const { JUDGE_VERSION, defectScan, judgeTownCandidates } = await import("../src/media/townJudge.js");
+const { heroCrops, heroFocus } = await import("../src/media/heroCrop.js");
+/** rules 12: the library's own bar (stock-hero-regions.markJudged) already at the harvest — only a „jó” without a defect is picked. */
+async function judgeWhy(raw: Buffer, c: Cand): Promise<string | undefined> {
+  const f = await heroFocus(raw, "region").catch(() => null);
+  const crops = f ? await heroCrops(raw, f.fx, f.fy).catch(() => null) : null;
+  const style = def?.kind === "coast" ? "mediterranean" : def?.kind === "mountain" ? "alpine" : "rural";
+  const r = await judgeTownCandidates(String(c.settlement ?? def?.name ?? unit), country, `A régió: ${def?.name ?? unit}.`, [{ id: "k1", buf: raw, title: c.title, ...(crops ? { crops } : {}) }], style as never, { landscape: true });
+  const v = r.items[0];
+  if (!v) return `bíró: nincs ítélet (${r.error ?? "?"})`;
+  if (v.verdict !== "jó") return `bíró v${JUDGE_VERSION}: ${v.verdict} — ${v.reason.slice(0, 140)}`;
+  const d = await defectScan(raw);
+  if (d.error) return `hibakereső: ${d.error}`;
+  return d.flaw ? `hibakereső: ${d.what.slice(0, 140)}` : undefined;
+}
 for (const c of open) {
   const cached = verdicts[c.title];
   const known = cached && (cached.why || cached.rules === HARVEST_RULES) ? cached : undefined;
@@ -268,6 +320,14 @@ for (const c of open) {
   if (!c.why) {
     c.townscape = await townscapeMass(buf);
     c.settlement = nearestSettlement(c.lat, c.lon, country);
+    c.why = await judgeWhy(raw, c);
+    // a judge / scan that did not answer is not a verdict: not cached, a later run judges it again
+    if (c.why && /nincs ítélet|hibakereső: (?:a |az )/.test(c.why)) {
+      process.stdout.write(`… ${c.title}: ${c.why}\n`);
+      continue;
+    }
+  }
+  if (!c.why) {
     kept.push({ c, buf });
     process.stdout.write(`✓ ${c.title}\n`);
   }
