@@ -467,7 +467,7 @@ export function reportTrialPage(r: TrialReport): string {
     `<div class="panel"><h2>${esc(T(lang, "Meddig jut el a próbázó?"))} <span class="rp-q">— ${esc(T(lang, "a szám: legalább eddig eljutott; koppints egy lépcsőre, és alatta látod, ki állt meg ott"))}</span></h2>` +
     `<div class="rp-lad">${`<div>${ladder(r, lang)}</div>`}<div>${timings(r, lang)}</div></div></div>` +
     `<div class="panel" data-cit-breaks><h2>${esc(T(lang, "Hol szakad meg a próba?"))} <span class="rp-q">— ${esc(T(lang, "minden próba ott áll, ahol most tart; a 10. naptól belépés nélkül „elakadt”"))}</span></h2>${breaks(r, lang)}</div>` +
-    `<div class="panel" id="rp-trials"><h2>${esc(T(lang, "Próbák napról napra"))}${chip} <span class="rp-q">— ${esc(T(lang, "mit csinált a próba 14 napja alatt; koppints egy sorra az idővonalért"))}</span></h2>` +
+    `<div class="panel" id="rp-trials"><h2>${esc(T(lang, "Próbák napról napra"))}${chip} <span class="rp-q">— ${esc(T(lang, "mit csinált a próba első 14 napjában; koppints egy sorra az idővonalért"))}</span></h2>` +
     LEGEND(lang) +
     `<div class="rp-trs">${list}</div></div>` +
     `<div class="panel"><h2>${esc(T(lang, "A próba melyik napján dolgoznak?"))} <span class="rp-q">— ${esc(T(lang, "hány próbázó lépett be vagy mentett az adott napon"))}</span></h2>${dayChart(r, lang)}</div>` +

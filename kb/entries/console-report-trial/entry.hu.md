@@ -7,7 +7,7 @@ anchors: console.report_trial
 updated: 2026-11-26
 ---
 
-A Próba fül arra felel, hol bukik el, vagy hol sikerül egy rendelés a 14 napos ingyenes próba
+A Próba fül arra felel, hol bukik el, vagy hol sikerül egy rendelés az ingyenes próba
 alatt: hányszor lépnek be, mentenek-e valamit, megnézik-e a saját oldalukat, megnyomják-e a
 **„Megrendelem”** gombot, és ha elkezdik a rendelést, hol állnak meg.
 
@@ -50,9 +50,9 @@ megkeresésből indult próba számít, a teszt nem.
   **Mit tegyél:** ha a „Nem lépett be” vagy az „Elakadt” sáv nő, a próba a belépésnél szakad meg — a
   rendszer addig magától próbálkozik (lásd az Ingyenes próba súgójának „Ha a próbázó nem lép be” részét).
 
-![Képernyőkép: a „Próbák napról napra” lista — név, a 14 nap sávja, állapot](assets/hu/trial-list.png)
+![Képernyőkép: a „Próbák napról napra” lista — név, az első 14 nap sávja, állapot](assets/hu/trial-list.png)
 
-- **„Próbák napról napra”**: próbánként egy sor. A 14 napos sávon a jelek: kör = belépés,
+- **„Próbák napról napra”**: próbánként egy sor. A sáv a próba első 14 napját mutatja (a próba maga országonként hosszabb, alapból 60 nap); rajta a jelek: kör = belépés,
   négyzet = mentés, üres kör = megnézte a saját oldalát, zöld rombusz = Megrendelem / rendelés,
   piros rombusz = elakadt, vonal = lejárat előtti levél. A mai nap keretes, a még hátralévő napok
   csíkosak. Jobbra egy mondat: **„Dolgozik rajta”**, **„Nem lépett be”** (még nem telt el 10 nap),
