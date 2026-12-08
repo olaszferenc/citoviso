@@ -56,7 +56,7 @@ lap() { LAND_TIMES="$LAND_TIMES · $1 $(( $(date +%s) - $2 )) s"; }
 GATE_TIMES_FILE="$(mktemp -t cit-land-times-XXXXXX)"
 
 # land_gates <label> — rebase onto the fetched origin/main, then tsc + the full pre-commit suite on the
-# result. Runs ONLY under the lock (ADR-XXXX): exactly once per land, on exactly the tree that is pushed.
+# result. Runs ONLY under the lock (ADR *-land-soros-sor-*): exactly once per land, on exactly the tree that is pushed.
 land_gates() {
   local T
   echo "── land $1: rebase origin/main-re…"
@@ -94,7 +94,7 @@ land_gates() {
   lap "$1 kapuk" "$T"
 }
 
-# ⏱️ SERIAL QUEUE, GATED ONCE (ADR-XXXX, 2026-12-08 — replaces the optimistic pre-pass of ADR-0494). Measured
+# ⏱️ SERIAL QUEUE, GATED ONCE (ADR *-land-soros-sor-*, 2026-12-08 — replaces the optimistic pre-pass of ADR-0494). Measured
 # 12-01..12-08 (cit-land-times.log, 341 lands): the pre-pass ran 71 gate-hours outside the lock and was stale
 # for half the lands (main moved), which re-ran the gates under the lock for another 38.5 h; up to 15 lands
 # ran tsc + gates at once and slowed each other. Replayed on the same arrival times, gating once under the
