@@ -285,6 +285,9 @@ function hoursBlock(d: SiteData): string {
   const h = d.hours;
   if (!h) return "";
   const facts: string[] = [];
+  const season = h.openFrom && h.openUntil ? `${seasonDay(d, h.openFrom)} – ${seasonDay(d, h.openUntil)}` : "";
+  if (season) facts.push(`<div class="cit-modsec__fact"><b>${esc(season)}</b><span>${T(d, "Nyitva")}</span></div>`);
+  const times = !!(h.checkInFrom || h.checkInTo || h.checkOutUntil);
   if (h.checkInFrom || h.checkInTo) {
     const range = [h.checkInFrom, h.checkInTo].filter(Boolean).join(" – ");
     facts.push(`<div class="cit-modsec__fact"><b>${esc(range)}</b><span>${T(d, "Érkezés")}</span></div>`);
@@ -297,7 +300,8 @@ function hoursBlock(d: SiteData): string {
   if (!facts.length && !h.note) return "";
   return (
     `<section class="cit-modsec" data-cit-module="hours">` +
-    `<div class="cit-modsec__in"><h2>${T(d, "Érkezés és távozás")}</h2>` +
+    // a season alone (the lead told us its season, not its times) is headed as what it is
+    `<div class="cit-modsec__in"><h2>${season && !times ? T(d, "Nyitvatartás") : T(d, "Érkezés és távozás")}</h2>` +
     (facts.length ? `<div class="cit-modsec__facts">${facts.join("")}</div>` : "") +
     (h.note ? `<p class="cit-modsec__note">${esc(h.note)}</p>` : "") +
     `</div></section>`
@@ -316,6 +320,16 @@ function hoursSampleBlock(d: SiteData): string {
     // (Elek FK-004b, 2026-09-13).
     T(d, "Minta-időpontok — ide az Ön saját érkezési és távozási rendje kerül."),
   );
+}
+
+/** A season day ('MM-DD') in the page's language with the month's name: „április 1.”, „1. travnja”, „1 April”. */
+function seasonDay(d: SiteData, md: string): string {
+  const day = new Date(Date.UTC(2001, Number(md.slice(0, 2)) - 1, Number(md.slice(3, 5))));
+  try {
+    return new Intl.DateTimeFormat(d.lang || "hu", { month: "long", day: "numeric", timeZone: "UTC" }).format(day);
+  } catch {
+    return niceDay(md);
+  }
 }
 
 /** 'MM-DD' → "06. 15." so a guest is not asked to read a database format. */

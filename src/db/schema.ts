@@ -2507,6 +2507,10 @@ export interface LeadOwnerPlanTable {
   rendered_at: Timestamp | null;
   render_error: string | null;
   render_tries: Generated<number>;
+  /** 0186: the opening season the lead stated ('MM-DD'), and the sentence it came from. */
+  open_from: string | null;
+  open_until: string | null;
+  season_evidence: string | null;
 }
 
 /** 0171: a photo the lead sent us (a reply attachment) — provenance „owner”; unit_no = which unit (1-based), null = general. */

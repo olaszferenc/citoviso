@@ -406,8 +406,10 @@ export async function ingestReplies(items: readonly IncomingReply[], checked?: r
     // 0171 (brief 2026-12-01): the lead states its unit count („5 apartmannal működő panzió”) → its plan
     // re-renders with that many units (generator/ownerPlan.ts). Only an outreach reply speaks of the place.
     if (saved && row.context === "outreach") {
-      const { noteOwnerUnits } = await import("../generator/ownerPlan.js");
+      const { noteOwnerSeason, noteOwnerUnits } = await import("../generator/ownerPlan.js");
       await noteOwnerUnits(c.leadId, saved.id, text).catch((e) => console.error("[replies] egységszám-rögzítés elhasalt:", e));
+      // 0186 (owner 12-08): its opening season („április 01-től október 31-ig van nyitva”) goes on the plan too.
+      await noteOwnerSeason(c.leadId, saved.id, text).catch((e) => console.error("[replies] szezon-rögzítés elhasalt:", e));
     }
     accepted.push(key);
   }

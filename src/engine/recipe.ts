@@ -578,6 +578,9 @@ export interface SiteData {
     readonly checkInTo?: string;
     readonly checkOutUntil?: string;
     readonly note?: string;
+    /** 0186: the opening season ('MM-DD' – 'MM-DD'), as the lead itself stated it (generator/ownerPlan.ts). */
+    readonly openFrom?: string;
+    readonly openUntil?: string;
   };
   /**
    * Prices are per BOOKABLE UNIT, because that is what an owner actually prices —

@@ -27,6 +27,7 @@ import { isStockBytes } from "../engine/stock.js";
 import { getAssetStore } from "../tenant/assetStore.js";
 import { normalizeUpload } from "../tenant/photoUpload.js";
 import { MAX_OWNER_UNITS, ownerUnitsOf, type OwnerUnitKind } from "../replies/ownerUnits.js";
+import { ownerSeasonOf } from "../replies/ownerSeason.js";
 import { refreshMock } from "./mockRefresh.js";
 
 /** A plan whose re-render failed this many times waits for a person (the console shows the error). */
@@ -73,6 +74,24 @@ export async function noteOwnerUnits(leadId: string, replyId: string, body: stri
     .onConflict((oc) =>
       oc.column("lead_id").doUpdateSet({ unit_count: u.count, unit_kind: u.kind, evidence: u.evidence.slice(0, 300), reply_id: replyId, changed_at: sql`now()`, rendered_at: null, render_error: null, render_tries: 0 }),
     )
+    .execute();
+  return true;
+}
+
+/**
+ * 0186 (owner 12-08, Leander): the reply's opening season → the lead's owner plan. Idempotent like the unit count:
+ * the same season again changes nothing; a new one marks the plan due.
+ */
+export async function noteOwnerSeason(leadId: string, replyId: string, body: string): Promise<boolean> {
+  const s = ownerSeasonOf(body);
+  if (!s) return false;
+  const cur = await db.selectFrom("lead_owner_plan").select(["open_from", "open_until"]).where("lead_id", "=", leadId).executeTakeFirst();
+  if (cur && cur.open_from === s.from && cur.open_until === s.until) return false;
+  const vals = { open_from: s.from, open_until: s.until, season_evidence: s.evidence };
+  await db
+    .insertInto("lead_owner_plan")
+    .values({ lead_id: leadId, reply_id: replyId, ...vals })
+    .onConflict((oc) => oc.column("lead_id").doUpdateSet({ ...vals, changed_at: sql`now()`, rendered_at: null, render_error: null, render_tries: 0 }))
     .execute();
   return true;
 }
@@ -160,7 +179,7 @@ function absolute(url: string): string {
 }
 
 /** The lead's owner plan as plan data: the unit facts and the photos (owner provenance), or null. */
-export async function ownerPlanOf(leadId: string): Promise<{ units: OwnerUnitsSite | null; photos: Photo[] } | null> {
+export async function ownerPlanOf(leadId: string): Promise<OwnerPlanData | null> {
   const plan = await db.selectFrom("lead_owner_plan").selectAll().where("lead_id", "=", leadId).executeTakeFirst();
   if (!plan) return null;
   const rows = await db.selectFrom("lead_owner_photo").selectAll().where("lead_id", "=", leadId).orderBy("created_at").orderBy("original_name").execute();
@@ -179,7 +198,16 @@ export async function ownerPlanOf(leadId: string): Promise<{ units: OwnerUnitsSi
     for (let i = 0; i < n && k < free.length; i++) if (!perUnit[i]) perUnit[i] = photo(free[k++]!, "");
     units = { count: n, kind: plan.unit_kind, ...(perUnit.some(Boolean) ? { photos: perUnit } : {}) };
   }
-  return { units, photos };
+  const season = plan.open_from && plan.open_until ? { from: plan.open_from, until: plan.open_until } : null;
+  return { units, photos, season };
+}
+
+/** The lead's own facts as the plan takes them. */
+export interface OwnerPlanData {
+  readonly units: OwnerUnitsSite | null;
+  readonly photos: Photo[];
+  /** 0186: its opening season ('MM-DD'), null when it did not say. */
+  readonly season?: { readonly from: string; readonly until: string } | null;
 }
 
 /** The lead's plans that carry its link: the sent ones (and their pair), else the newest live one. */
@@ -198,7 +226,10 @@ async function plansOf(leadId: string): Promise<{ id: string; lead_id: string; p
 }
 
 /** The plan data with the lead's own facts in: the unit count + cards, its photos first (they open the page). */
-export function withOwnerPlan(sd: SiteData, owner: { units: OwnerUnitsSite | null; photos: readonly Photo[] }): SiteData {
+export function withOwnerPlan(
+  sd: SiteData,
+  owner: { units: OwnerUnitsSite | null; photos: readonly Photo[]; season?: { readonly from: string; readonly until: string } | null },
+): SiteData {
   const ownUrls = new Set(owner.photos.map((p) => p.url));
   const rest = (sd.photos ?? []).filter((p) => !ownUrls.has(p.url));
   const { rooms: _portalRooms, ...noRooms } = sd as SiteData & { rooms?: unknown };
@@ -207,6 +238,8 @@ export function withOwnerPlan(sd: SiteData, owner: { units: OwnerUnitsSite | nul
     ...base,
     photos: [...owner.photos, ...rest],
     ...(owner.units ? { ownerUnits: owner.units } : {}),
+    // the season replaces the SAMPLE times of the hours module (a real fact, never mixed with sample times)
+    ...(owner.season ? { hours: { ...(sd.hours ?? {}), openFrom: owner.season.from, openUntil: owner.season.until } } : {}),
   } as SiteData;
 }
 
@@ -249,7 +282,12 @@ export async function backfillOwnerUnits(limit = 200): Promise<number> {
     .limit(limit)
     .execute();
   let n = 0;
-  for (const r of rows) if (r.lead_id && (await noteOwnerUnits(r.lead_id, r.id, r.body))) n++;
+  for (const r of rows) {
+    if (!r.lead_id) continue;
+    const units = await noteOwnerUnits(r.lead_id, r.id, r.body);
+    const season = await noteOwnerSeason(r.lead_id, r.id, r.body);
+    if (units || season) n++;
+  }
   return n;
 }
 

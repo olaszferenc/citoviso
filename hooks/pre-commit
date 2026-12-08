@@ -1010,6 +1010,13 @@ if [ -f scripts/owner-plan-check.mts ] && \
   echo "[pre-commit] owner-plan-check (új terv a lead saját egységszámával és képeivel)…"
   npx tsx scripts/owner-plan-check.mts >"$GATE_LOG" || gate_failed
 fi
+# A LEAD SAJÁT SZEZONJA (scripts/owner-season-check.mts, 0186, tulaj 12-08 Leander): a válaszban megadott nyitvatartás gépi
+# szabállyal (sok nyelven; zárva / foglalt / felújítás / két szezon → semmi) a terv „Érkezés és távozás” moduljába kerül.
+if [ -f scripts/owner-season-check.mts ] && \
+   changed_files | grep -qE '^src/replies/(ownerSeason|store)\.ts$|^src/generator/ownerPlan\.ts$|^src/engine/moduleSections\.ts$|^scripts/owner-season-check\.mts$|^migrations/0186_'; then
+  echo "[pre-commit] owner-season-check (a lead saját szezonja a tervén)…"
+  npx tsx scripts/owner-season-check.mts >"$GATE_LOG" || gate_failed
+fi
 # A PRÓBA BELSEJE (scripts/trial-report-check.mts — terv assets/design-refs/console/proba-riport/):
 # minden admin-mentés útvonala fülhöz tartozik, a valódi admin HTTP-n naplóz (megnyitás egyszer, mentés füllel,
 # saját oldal), a próba-történetek (csend, elakadás, fizetett, nem mért) és a Riport „Próba” fül egy szabályból.
