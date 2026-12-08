@@ -333,6 +333,13 @@ export const RUNS: readonly RunDef[] = [
     stop: `${UJ}/kontakt-tz/out/STOP`, threads: "1", owner: "citd679e207", log: `${UJ}/kontakt-tz/out/run-A.log`, maxSilentH: 2, status: "fut",
     note: "SLICE=A (md5 < '8'); a HR-A kérésére a SUPPLY újranyitásával (12-06); a PASS a tz-run.sh alapértéke",
   },
+  {
+    id: "kontakt-ft", station: "2", where: "dev-cron", schedule: "17 */2 * * *", entry: "ops/lanc/kontakt-ft/ft-run.sh",
+    chain: "ft-run.sh → ft-match.mts (országos szállásjegyzék: falusiturizmus.eu lista + adatlapok, 7 napos gyorsítótár; e-mail nélküli, TARTVA-sorú lead: a slug jellemző szavai pontosan a név jellemző szavai (típus- és településszó nélkül) + a lap megnevezi a települést; a landolt kapu ítél, pontosan egy igazolt cím, amit más lead nem visel → op data falusiturizmus:<adatlap>) → kontakt/apply.mjs --only data (adat: kontakt-ft/out, a repón kívül)", inRepo: true,
+    writes: "éles lead kontakt-mezők (csak üres e-mail)", guards: "flock; LOADMAX 60, MEMMIN 3072 MB; nice 19, timeout 3000; egy lead 7 naponként",
+    stop: `${UJ}/kontakt-ft/out/STOP`, threads: "1", owner: "cit97b73b2b", log: `${UJ}/kontakt-ft/out/run.log`, maxSilentH: 4, status: "fut",
+    note: "12-07: vak 36 jelölt → 25 igazolt, 0 rossz; 12-08 pontos szóegyezéssel 28 jelölt → 24 igazolt, 0 rossz, ebből 12 cím már más leadnél (ikersor) → 12 írás; --go: címzett-koordinátor 12-07",
+  },
   // ── dev-szolgáltatások (systemd --user a dev gépen, egységfájl: ops/lanc/<mappa>/<id>.service) ─────
   {
     id: "citoviso-fetch-relay", station: "2", where: "dev-service", schedule: "folyamatos", entry: "ops/lanc/fetch-relay/server.mts",
@@ -421,6 +428,11 @@ export const SOURCES: readonly SourceDef[] = [
     id: "tz-jegyzek", station: "2", label: "HR turisztikai egyesületek (TZ) szállásjegyzékei", measure: { kind: "forras", key: "tz" }, maxAgeH: 24 * 7,
     countries: { HR: { areas: ["terulet-hr-08", "terulet-hr-09", "terulet-hr-13", "terulet-hr-15", "terulet-hr-17", "terulet-hr-18", "terulet-hr-19"], live: true, note: "12-07: a tengerparti megyék jegyzékei (hostok: tz-hosts.mjs); új cím élesen csak a vak mintán átment területen (tz-run.sh SUPPLY_AREAS: 17, 19), a többi out/minta.jsonl-be gyűl (≥20 vak, 0 rossz); 08/09/18 HR-B, 13/15 HR-A" } },
     runBy: ["kontakt-tz", "kontakt-tz-a"],
+  },
+  {
+    id: "falusiturizmus", station: "2", label: "falusiturizmus.eu szállásjegyzék (FATOSZ)", measure: { kind: "forras", key: "ft" }, maxAgeH: 24 * 7,
+    countries: { HU: { areas: "country", live: true, note: "12-07: ~870 adatlap címmel és telefonnal; vak 25/0 (igazolt/rossz)" } },
+    runBy: ["kontakt-ft"],
   },
   {
     id: "portal-jelenlet", station: "2", label: "Portál-jelenlét (Google, közös keresősor)", measure: { kind: "timer", unit: "citoviso-portal-search" }, maxAgeH: 2,
