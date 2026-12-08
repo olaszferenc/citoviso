@@ -190,6 +190,57 @@ export async function suggestedSubdomain(leadId: string, name: string, address: 
 }
 
 /**
+ * WHICH PLACE an address speaks for (owner 12-08, Leander: the „Elfelejtett jelszó?” letter named „leander-apartman-4”,
+ * the Sárvár lead a cold letter once reached by a wrong match, while the person had asked for — and been answered about —
+ * the Keszthely „leander-vendeghaz”). The rank, best first:
+ *   0 — the address ITSELF asked for this place (a mock request from that address, its preview letter sent);
+ *   1 — the address answered about this place (its outreach reply is stored on this lead);
+ *   2 — only our cold letter reached the address with this place.
+ * When the address named or answered for a place (rank 0/1), only those places count: the cold-only one is the wrong match.
+ * Each row is a prospect of the lead carrying the address (the derived password is per prospect); a lead without a cold
+ * letter is a candidate only through rank 0/1.
+ */
+export async function trialLoginRows(ident: string): Promise<{ token: string; email: string | null; artifactId: string | null; leadId: string; name: string; label: string | null; rank: number }[]> {
+  const rows = await db
+    .selectFrom("prospect")
+    .innerJoin("lead", "lead.id", "prospect.lead_id")
+    .select([
+      "prospect.token as token",
+      "prospect.contact_email as email",
+      "prospect.mock_artifact_id as artifactId",
+      "lead.id as leadId",
+      "lead.name as name",
+      "lead.preview_label as label",
+      sql<number>`case
+        when exists (select 1 from mock_request r where r.lead_id = lead.id and r.sent_at is not null and lower(trim(r.contact)) = lower(prospect.contact_email)) then 0
+        when exists (select 1 from outreach_reply o where o.lead_id = lead.id and o.channel = 'email' and lower(o.sender) = lower(prospect.contact_email)) then 1
+        else 2 end`.as("rank"),
+    ])
+    .where("prospect.contact_email", "is not", null)
+    .where((eb) => eb.or([sql<boolean>`lower(lead.preview_label) = ${ident}`, sql<boolean>`lower(prospect.contact_email) = ${ident}`]))
+    .orderBy("rank")
+    .orderBy(sql`prospect.email_sent_at desc nulls last`)
+    .orderBy("prospect.created_at", "desc")
+    .limit(10)
+    .execute();
+  const cand = rows.map((r) => ({ ...r, rank: Number(r.rank) }));
+  if (cand.some((r) => r.rank < 2)) return cand.filter((r) => r.rank < 2).slice(0, 5);
+  // rank 2 counts only through a cold letter actually sent to that address (the rule before 12-08)
+  const sentLeads = new Set(
+    (
+      await db
+        .selectFrom("prospect")
+        .select("lead_id")
+        .where("email_sent_at", "is not", null)
+        .where("lead_id", "in", cand.length ? cand.map((r) => r.leadId) : ["00000000-0000-0000-0000-000000000000"])
+        .where(sql<boolean>`lower(contact_email) in (${sql.join(cand.length ? [...new Set(cand.map((r) => (r.email ?? "").toLowerCase()))] : [""])})`)
+        .execute()
+    ).map((x) => x.lead_id),
+  );
+  return cand.filter((r) => sentLeads.has(r.leadId)).slice(0, 5);
+}
+
+/**
  * „Elfelejtett jelszó?” for a lead that has no account yet (ADR-0593): the identifier is the letter's
  * username or the address our letter went to; while the trial is on offer, the trial login is mailed
  * again — ONLY to that cold-letter address. Returns the number of letters (for the log only: the page
@@ -198,16 +249,7 @@ export async function suggestedSubdomain(leadId: string, name: string, address: 
 export async function sendTrialLoginAgain(identifierRaw: string): Promise<number> {
   const ident = identifierRaw.trim().toLowerCase();
   if (!ident) return 0;
-  const rows = await db
-    .selectFrom("prospect")
-    .innerJoin("lead", "lead.id", "prospect.lead_id")
-    .select(["prospect.token as token", "prospect.contact_email as email", "prospect.mock_artifact_id as artifactId", "lead.id as leadId", "lead.name as name", "lead.preview_label as label"])
-    .where("prospect.contact_email", "is not", null)
-    .where("prospect.email_sent_at", "is not", null)
-    .where((eb) => eb.or([sql<boolean>`lower(lead.preview_label) = ${ident}`, sql<boolean>`lower(prospect.contact_email) = ${ident}`]))
-    .orderBy("prospect.email_sent_at", "desc")
-    .limit(5)
-    .execute();
+  const rows = await trialLoginRows(ident);
   const { getEmailSender } = await import("../email/sender.js");
   const { buildTrialLoginEmail } = await import("../email/loginEmail.js");
   const { countryConfigSync, countryOfLead } = await import("../country.js");

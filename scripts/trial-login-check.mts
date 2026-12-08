@@ -15,6 +15,7 @@
 //   ⑧ the temporary password is dead afterwards; the e-mail + own password and the subdomain + own password log in;
 //   ⑨ a forged ticket → /login;
 //   ⑩ „Elfelejtett jelszó?” for a lead with no account → the trial login mailed again, only to the letter's address;
+//      ⑩b the address that itself asked for a place gets THAT place's login, not a cold-only wrong match (owner 12-08);
 //   ⑪ the country's trial length is the one the offer names (trial_days 45 → 45).
 //
 // Run: npx tsx scripts/trial-login-check.mts      (not a pre-commit gate)
@@ -274,6 +275,25 @@ try {
   const newFiles = (await readdir(path.resolve("outbox"))).filter((f) => !outboxBefore.has(f) && f.includes(`tl-${stamp}-b`));
   const letter = newFiles[0] ? await readFile(path.resolve("outbox", newFiles[0]), "utf8") : "";
   check("a belépő újra kiment a levél címére, benne a jelszó", help.status === 200 && newFiles.length === 1 && letter.includes(trialTempPassword(b.token)), `${help.status} ${newFiles.length}`);
+
+  console.log("⑩b a cím a SAJÁT szállását kapja (tulaj 12-08, Leander: a sárvári „-4” helyett a keszthelyi vendégház)");
+  // The address got a cold letter for lead b; it itself asked for another place (a mock request from that address,
+  // preview sent) → the resend names THAT place, never the cold-only one.
+  const c = await fixtureLead("c");
+  await db.updateTable("prospect").set({ contact_email: b.email, email_sent_at: null, sent_at: null } as never).where("id", "=", c.prospectId).execute();
+  await db.insertInto("mock_request")
+    .values({ token: `tlmr${stamp}`, business_name: "Tl kért szállás", town: "Keszthely", contact: b.email, status: "sent", lead_id: c.leadId, sent_at: new Date() } as never)
+    .execute();
+  const { trialLoginRows } = await import("../src/trial/trialLogin.js");
+  const ranked = await trialLoginRows(b.email.toLowerCase());
+  check("a kért szállás az egyetlen jelölt", ranked.length === 1 && ranked[0]!.label === c.label, ranked.map((r) => `${r.label}/r${r.rank}`).join(", "));
+  const before2 = new Set(await readdir(path.resolve("outbox")));
+  const help2 = await pPost("/login/help", { identifier: b.email });
+  await new Promise((r) => setTimeout(r, 300));
+  const files2 = (await readdir(path.resolve("outbox"))).filter((f) => !before2.has(f) && f.includes(`tl-${stamp}-b`));
+  const letter2 = files2[0] ? await readFile(path.resolve("outbox", files2[0]), "utf8") : "";
+  check("a levélben a kért szállás neve és jelszava, nem a hideg levélé", help2.status === 200 && files2.length === 1 && letter2.includes(c.label) && !letter2.includes(b.label) && letter2.includes(trialTempPassword(c.token)), `${help2.status} ${files2.length}`);
+  check("hideg levél nélküli, nem kért szállás nem jelölt (a régi szabály)", (await trialLoginRows(`tl-${stamp}-nincs@example.invalid`)).length === 0);
 
   console.log("⑪ ország-sor");
   await db.updateTable("country").set({ trial_days: 45 } as never).where("iso2", "=", "HU").execute();
