@@ -810,8 +810,30 @@ function streetRes(): { hu: RegExp; other: RegExp } {
   return streetReCache;
 }
 
+// PAGE-TEXT MEMO (gyűjtők hatékonysága, 2026-12-08): a batch matcher (ops/lanc/kontakt-tz/tz-match.mts) tests the same
+// index page against thousands of leads, and postalAddresses — the street regex over the whole page — took ~820 of its
+// ~1 015 CPU seconds a run. While the memo is on, a text's addresses are kept (the same values the plain call returns;
+// measured: the run's candidates byte-identical, CPU 1 015 → 353 s, peak RAM unchanged). Off by default: a server
+// process never holds page texts.
+let postalMemo: Map<string, PostalAddress[]> | null = null;
+const POSTAL_MEMO_MAX = 50000;
+export function memoizePageTexts(on = true): void {
+  postalMemo = on ? new Map() : null;
+}
+
 /** The postal addresses (street + house number) a text shows, folded (no accents, lower case). */
 export function postalAddresses(text: string): PostalAddress[] {
+  if (!postalMemo) return postalAddressesOf(text);
+  // the memo hands out one array per text: callers only read it (filter / some / for-of), never change it
+  const key = text ?? "";
+  const hit = postalMemo.get(key);
+  if (hit) return hit;
+  if (postalMemo.size >= POSTAL_MEMO_MAX) postalMemo.clear();
+  const v = postalAddressesOf(key);
+  postalMemo.set(key, v);
+  return v;
+}
+function postalAddressesOf(text: string): PostalAddress[] {
   const t = foldWord(text ?? "");
   const out: PostalAddress[] = [];
   const nums = (a: string, b: string | undefined): number[] => {

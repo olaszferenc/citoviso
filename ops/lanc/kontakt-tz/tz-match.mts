@@ -25,6 +25,7 @@ import {
   namesTheLodging,
   namesTheTown,
   namedAsLodging,
+  memoizePageTexts,
   showsLeadAddress,
   showsLeadPhone,
   distinctiveNameWords,
@@ -107,17 +108,32 @@ for (const p of pages) {
     hostTail.set(p.host, cur.slice(cur.length - i));
   }
 }
+// PAGE-ONLY VALUES ONCE (gyűjtők hatékonysága, 2026-12-08): every value below depends on the page alone, and the SUPPLY
+// pass asked for it once per (lead, page) pair — ~16 000 leads against their towns' pages, ~1 015 CPU s a run, ~820 of it
+// the gate's street regex over the same page bodies (memoizePageTexts), the rest the same folds / URL parses. Kept per
+// page object; measured on one frozen prod snapshot: the candidate list byte-identical, CPU 1 015 → 353 s, peak RAM same.
+memoizePageTexts(true);
+const once = <T,>(make: (p: Page) => T) => {
+  const m = new WeakMap<Page, T>();
+  return (p: Page): T => { if (m.has(p)) return m.get(p)!; const v = make(p); m.set(p, v); return v; };
+};
 /** The page without the frame every page of its host repeats (menu, site name, footer): what the page itself says. */
-const bodyOf = (p: Page) => {
+const bodyOf = once((p: Page) => {
   const a = (hostLead.get(p.host) ?? "").length;
   const b = (hostTail.get(p.host) ?? "").length;
   return p.text.slice(a, Math.max(a, p.text.length - b));
-};
-const headOf = (p: Page) => bodyOf(p).slice(0, 300);
+});
+const headOf = once((p: Page) => bodyOf(p).slice(0, 300));
+const pathOf = once((p: Page) => new URL(p.url).pathname);
+const foldedPathOf = once((p: Page) => fold(decodeURIComponent(pathOf(p))));
+const headWordsOf = once((p: Page) => new Set(fold(headOf(p)).split(/[^a-z0-9]+/)));
+const titleWordsOf = once((p: Page) => new Set(fold(p.text.slice(0, 100)).split(/[^a-z0-9]+/)));
+const lodgingHeadOf = once((p: Page) => LODGING_PAGE.test(fold(headOf(p))));
+const lodgingBodyOf = once((p: Page) => LODGING_PAGE.test(fold(bodyOf(p))));
 /** The host's own contact page (/kontakt, /contact): the board's address, never a lodging's (visitdrasnice.com/kontakt, 12-05). */
-const boardContactPage = (p: Page) => {
-  try { return /^\/(kontakt|kontakti|contact|contacts|contact-us|kontaktirajte-nas|impressum|o-nama|about)\/?$/i.test(new URL(p.url).pathname); } catch { return false; }
-};
+const boardContactPage = once((p: Page) => {
+  try { return /^\/(kontakt|kontakti|contact|contacts|contact-us|kontaktirajte-nas|impressum|o-nama|about)\/?$/i.test(pathOf(p)); } catch { return false; }
+});
 const officeBox = (p: Page, e: string) => (hostCount.get(`${p.host} ${e}`) ?? 0) > 4 || siteOf(e.split("@")[1] ?? "") === siteOf(p.host);
 console.log(`index: ${pages.length} e-mailes oldal, ${byEmail.size} cím, ${byTown.size} település`);
 
@@ -272,7 +288,8 @@ if (PASS !== "proof") {
   const REGION = ["croatia", "croatian", "hrvatska", "dalmatia", "dalmacija", "dalmatian", "istra", "istria", "istrian", "kvarner", "adriatic", "jadran", "jadranska", "riviera", "rivijera", "island", "islands", "otok", "brac", "hvar", "korcula", "pelješac", "peljesac", "solta", "vis", "lastovo", "mljet", "krk", "cres", "losinj", "rab", "pag", "dugi", "ugljan", "pasman", "murter", "ciovo", "seaside", "coast", "south", "north", "central"];
   const places = new Set([...centre.keys(), ...REGION.map((w) => w.replace(/[^a-z0-9]/g, ""))]);
   // a place's name, its case form (+2 letters), or its first word („Baska” of Baška Voda, 12-05)
-  placeWord = (w: string) => places.has(w) || [...places].some((p) => (p.length >= 5 && w.startsWith(p) && w.length - p.length <= 2) || (w.length >= 4 && p.startsWith(w) && p.length > w.length));
+  const placeList = [...places]; // spread once, not once per word (gyűjtők hatékonysága 12-08)
+  placeWord = (w: string) => places.has(w) || placeList.some((p) => (p.length >= 5 && w.startsWith(p) && w.length - p.length <= 2) || (w.length >= 4 && p.startsWith(w) && p.length > w.length));
   const poolCache = new Map<string, Page[]>();
   const poolOf = (lat: number | null, lng: number | null, city: string) => {
     const own = townKey(city);
@@ -316,23 +333,23 @@ if (PASS !== "proof") {
       const body = bodyOf(p);
       // Whole words in the head (blind sample 2, 12-05: „Elin” ← „Čelini”, „Gale” on „Apartmani Amila”), and the page is
       // a LODGING's page: a lodging word in its head or path („Open villages – Šalov olive oil farm”, „Service information”).
-      const headWords = new Set(fold(headOf(p)).split(/[^a-z0-9]+/));
+      const headWords = headWordsOf(p);
       // Exact word; a case-form prefix („Marić” → „Marica”, „Anic” → „Anica”: a first name, 12-06 blind check) only with
       // the lead's own street + number on the page.
       const addr = showsLeadAddress(body, r);
       if (!words.every((w) => headWords.has(w) || (addr && [...headWords].some((h) => h.startsWith(w) && h.length - w.length <= 2)))) return false;
       // The name in the page's TITLE (the text opens with <title>): a list page („Baška Voda | Kampovi”) names one
       // listing far down, not in its title (12-06: Apartmani Ana Bratuš ← autocamp Krvavica).
-      const titleWords = new Set(fold(p.text.slice(0, 100)).split(/[^a-z0-9]+/));
+      const titleWords = titleWordsOf(p);
       if (!words.every((w) => titleWords.has(w) || (addr && [...titleWords].some((h) => h.startsWith(w) && h.length - w.length <= 2)))) return false;
-      if (!LODGING_PAGE.test(fold(headOf(p))) && !LODGING_PAGE.test(fold(decodeURIComponent(new URL(p.url).pathname)))) return false;
+      if (!lodgingHeadOf(p) && !LODGING_PAGE.test(foldedPathOf(p))) return false;
       // A board's eating / producer / product / event section is another business's page (12-06: Apartman Škor ←
       // tz-komiza.hr/gdje-jesti/caffe-bar-skor, tied by a named mailbox only). It is a source only when its OWN text
       // (bodyOf: the menu's „Smještaj” does not count) speaks of lodging AND shows the lead's phone or street — OPG Rubin,
       // Jelsa (visitjelsa.hr/…/Gastronomija-Vino/opg-rubin: „pružanjem usluga smještaja”, the lead's phone) stays
       // (coordinator 12-06). A named mailbox alone never ties on such a page.
-      if (NOT_LODGING_PATH.test(fold(decodeURIComponent(new URL(p.url).pathname)))) {
-        if (!LODGING_PAGE.test(fold(body)) || !(addr || showsLeadPhone(body, r.phone))) return false;
+      if (NOT_LODGING_PATH.test(foldedPathOf(p))) {
+        if (!lodgingBodyOf(p) || !(addr || showsLeadPhone(body, r.phone))) return false;
       }
       // Another town's page (its host's town ≠ the lead's) only with the lead's own street and number on it: a Brela villa
       // page that mentions Makarska is the Brela villa's (12-05 blind sample: 10 Makarska leads took Brela addresses).
