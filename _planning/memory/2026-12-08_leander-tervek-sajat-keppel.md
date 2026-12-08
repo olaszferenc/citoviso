@@ -21,3 +21,10 @@
 - A párhuzamosan indított második „CIT ➕ Leander” session (`cit7876c094`, azonos brief) 00:00-kor már újragenerálta a tervpárt a 8 kurált galéria-képpel (parallax `2d802127` + wordmark-grow `407c75f7`), a kitöltőt kézzel futtatta (00:36), a sor „gépi kapura vár”. Felosztás (üzenetben egyeztetve): tulaj-döntés + sor/lap = `cit7876c094`, lánc-kód = `cit4d876f20`.
 - A kapu v30 tartja: nincs nyitókép. Mérés a 13 galéria-képen (letöltve, `file`): 5 fekvő 1200×900 (2 hálószoba, 1 szekrény/TV, 1 italos csendélet, 1 utcakép a sárga házzal — a kapu „nem biztosan szállás-kép (street)”), 7 álló 1200×1600, 1 négyzetes. Az álló külső (ház, erkély, muskátli) élőben szépen nyitja a parallaxot asztalin is, de a 31 %-os álló-sáv szabály dobja. Keszthely `town_photo_set`: 6 verzió, tier none, 0 hős; `townCurated.json`-ban nincs Keszthely; a Balaton alap-pool képei tiltottak.
 - Nyitott: a tulaj döntése (településkép-utánpótlás Keszthelyre vagy álló külső kép elmosott kitöltéssel) — utána a szabály ide jön. A lapra kerüléshez ADR-0573 QA-ítélet is kell; QA-session most nincs.
+
+## Zárás (16:40)
+- Válasz Turupoli Istvánnénak kiment (tulaj-jóváhagyott szöveg, arculati keret, két terv linkje).
+- Új: `answerMail()` (konzolos e-mail-válasz keretben), `ownerSeasonOf()` + 0186 (a lead szezonja a tervén), `scripts/owner-season-check.mts` (pre-commit-be kötve).
+- Fájlok: src/replies/answer.ts, src/email/platformLayout.ts, scripts/owner-login-mail-check.mts, src/replies/ownerSeason.ts, src/replies/store.ts, src/generator/ownerPlan.ts, src/engine/moduleSections.ts, src/engine/recipe.ts, src/db/schema.ts, migrations/0186_lead_owner_season.sql, hooks/pre-commit, src/i18n/catalog*.json.
+- Nyitott: a 2 új felirat („Nyitva”, „Nyitvatartás”) Bábelre vár (magyar fallback); `plansOf` nem kiküldött prospectnél csak a legújabb tervet rendereli újra (Leandernél a másodikat kézzel).
+
