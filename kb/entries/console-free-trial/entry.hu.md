@@ -13,6 +13,16 @@ konzolon, és mit kell tenned, ha a rendszer riaszt.
 
 ## Mi a próba, röviden
 
+- **E-mailben megkeresett lead (2026-12-08 óta):** a hideg levél az ár után felhasználónevet és ideiglenes
+  jelszót ad („Amennyiben az Ön szállása, ezzel a felhasználónévvel és jelszóval belépve … napig ingyenesen
+  módosíthatja az adatait próbaként”). A terv lapjának sávja és próba-gombjai a belépésre visznek. Az első
+  belépéskor egy képernyő nyílik: a honlap címe (javaslat: szállásnév + település), név, telefon, saját jelszó
+  kétszer, egy pipa (a szállás az övé, ő felel a tartalomért + ÁSZF és fotó-nyilatkozat), **„Indítsa el”**. Ekkor
+  indul a próba, az oldal a választott címen él, ő bent van a kezelőfelületen; jelszó-beállító levél nem megy.
+  Az ideiglenes jelszó ettől kezdve nem érvényes; később az e-mail-címével (vagy a honlap címével) és a saját
+  jelszavával lép be. Aki a régi levelet kapta, az „Elfelejtett jelszó?” gombbal kéri a belépőt: a levél csak
+  arra a címre megy, ahová a megkeresésünk ment.
+- Ahol a levélben nincs belépő (mobil-lead, le nem fordított nyelv), az alábbi út marad:
 - A lead a kiküldött terv lapján (a követett linken) az „Indítsa el” gombbal indítja a próbát. Az
   indító lap a lead adataival előre kitöltve mutatja a nevet (a szállás nevét), a telefonszámot és az
   e-mail-címet (ahová a megkeresés ment); a „Módosítom” gombbal átírhatja őket. Külön pipa nincs: a gomb alatti egy mondat mondja ki, hogy az indítással elfogadja az ÁSZF-et és a
@@ -30,9 +40,10 @@ konzolon, és mit kell tenned, ha a rendszer riaszt.
 - Ha a lead korábban kedvezményes ajánlatot kapott (megkeresés, eszkaláció), az a próba indulásakor
   lejár: a próba a kedvezmény HELYETT választható. Helyette a próba saját kupont ad az első fizetésre.
 
-A hosszt (alapból 14 nap) és a kupon százalékát (alapból 25%) az **„Országok / Árazás”** lapon, egy ország
-**„Árazás”** fülének **„Ingyenes próba”** szekciójában állítod (minden piacra érvényes) — részletesen az Árazás súgójában („Ingyenes próba — hossz
-és kupon”). A változás csak az ezután indított próbákra hat.
+A próba hosszát **országonként** állítod: az ország **„Kiküldés”** fülén, a **„9. Ingyenes próba”** kártyán
+(alapból 60 nap = 2 hónap, 1–90). A levél, a terv lapja és a próba vége ezt a számot használja; a már futó
+próbák vége nem változik. Az Árazás fül „A próba hossza” mezője csak tartalék annak, akinek az országa nincs a
+listában. A kupon százalékát (alapból 25%) az Árazás súgója írja le.
 
 ## Hol látod a próbát a konzolon
 

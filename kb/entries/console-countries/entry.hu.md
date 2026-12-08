@@ -70,7 +70,7 @@ leadek, a mostani beállítással), **„megkeresés naponta”**, **„első k�
 fogy el”**. Amit átírsz, azt a számok azonnal követik. A mock- és a render-kapu ezen felül szűr, ezért a
 ténylegesen kimenő szám kisebb lehet.
 
-Alatta nyolc szakasz:
+Alatta kilenc szakasz:
 
 1. **„Milyen lead mehet”**: a **„Legalább ennyi saját kép”** szám, és egy választó: **csak saját képes**
    (a kevesebb képes lead nem megy ki), vagy **saját képes + kevés képes is, településképes
@@ -142,6 +142,9 @@ Alatta nyolc szakasz:
    jóváírás), és az ügyfél levelet kap róla. Előfizetőnként egyszer jár, és a vásárláskor érvényes számok kötik:
    ha itt később átírod, a már elindult garanciák nem változnak, csak az új előfizetőkre vonatkozik. Ha a
    hónapszám nagyobb 0-nál, megjelenik **„A garancia feltételei ›”** link, ami a vevőknek szóló feltételeket nyitja.
+9. **„Ingyenes próba”**: hány napig tart az ingyenes próba ebben az országban, az első belépéstől (1–90 nap,
+   alapból 60 = 2 hónap). A hideg levél, a terv lapja és a próba vége ezt a számot használja; a már futó próbák
+   vége nem változik. A „Mentés…” összesítőjében **„Ingyenes próba (nap)”** sorként látszik.
 
 Minden szakasz alján ott áll, mi döntött róla korábban (a kód vagy egy globális beállítás). A
 **„döntve”** jel azt mutatja, amiről a tulaj már döntött. Ha módosítasz, alul megjelenik egy sáv:
@@ -151,7 +154,7 @@ módosításokat, és a fül a mentett állapotot mutatja újra) és a **„Ment
 megy, mikor az első küldési nap, és a módosítások listája (*Most → Új*). Csak ott, a **„Mentés”**
 gombbal kerül a beállítás az országra. Hibás mezőnél (például ha egy levélnél egy nap sincs bepipálva) a lap nem ment.
 
-![Képernyőkép: a Kiküldés fül telefonon, teljes hosszában — a négy szám és a nyolc szakasz](assets/hu/out-tab.png)
+![Képernyőkép: a Kiküldés fül telefonon, teljes hosszában — a négy szám és a szakaszok (a 9. „Ingyenes próba” kártya még nincs a képen)](assets/hu/out-tab.png)
 
 ![Képernyőkép: a „Mentés…” után nyíló összesítő — a számok és a módosítások Most → Új táblája](assets/hu/out-summary.png)
 

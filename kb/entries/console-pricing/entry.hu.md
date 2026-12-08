@@ -276,7 +276,9 @@ piacra érvényes”**: bármelyik régió oldalán ugyanazt látod, és bármel
 1. Az **„Ingyenes próba indítható”** kapcsolóval kapcsolod be vagy ki. Kikapcsolva új próba nem indítható (aki
    mégis elküldi a próba-kérést, elutasítást kap), a mező tiltott, a legutóbb mentett szám megmarad,
    visszakapcsoláskor nem kell újra beírnod. A már futó próbák a saját határidejükig futnak.
-2. **„A próba hossza”**: egész nap 1 és 90 között. Alapból 14 nap.
+2. **„A próba hossza”**: egész nap 1 és 90 között. ⚠️ 2026-12-08 óta ez csak **tartalék**: a próba hosszát az
+   ország **„Kiküldés”** fülének **„9. Ingyenes próba”** kártyája adja (alapból 60 nap). Ez a szám csak akkor
+   számít, ha a lead országa nincs a listában.
 3. **„A próbázó ezt kapja”**: melyik csomag moduljait használhatja a próba alatt (Teljes, Ajánlott vagy Alap
    csomag). A csomagok tartalmát a lap tetején, a „Csomagok” panelen állítod. Amíg ezt egyszer el nem mented, a
    próba a régi szabály szerint minden modult megkap. Amit itt beállítasz, azt ígéri a próba-űrlap, a
