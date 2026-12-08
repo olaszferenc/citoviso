@@ -259,8 +259,14 @@ export const RUNS: readonly RunDef[] = [
   {
     id: "allas-or", station: "⚙", where: "dev-cron", schedule: "*/30 * * * *", entry: "ops/lanc/allas-or.mts",
     chain: "állás-őr: scripts/futoszalag.mts --json élesen, csak olvasva → ops/lanc/allasOr.ts (lap 2 órája nem nő a cél alatt · állomás elakadt-száma két mérés óta nő · a mérés kétszer bukik) → egy sor a koordinátor és az állomásgazda TÉTLEN tmux-paneljébe, a tulajnak soha", inRepo: true,
-    writes: "~/.citoviso/allas-or.json, ~/rc-briefs/allas-or.log (élesen semmit)", guards: "csak tétlen panel (session-regiszter status), kulcsonként és címzettenként óránként egyszer", stop: null, threads: "1", owner: "cit2fe66e73",
+    writes: "~/.citoviso/allas-or.json, ~/rc-briefs/allas-or.log (élesen semmit)", guards: "csak tétlen panel (session-regiszter status), kulcsonként és címzettenként óránként egyszer", stop: null, threads: "1", owner: "citfbdcee94",
     log: "~/.claude/allas-or.log", maxSilentH: 1, status: "fut", note: "a halott keret15/allas/szivveres helyett (koordinátor 12-05)",
+  },
+  {
+    id: "production-heartbeat", station: "⚙", where: "dev-cron", schedule: "17 * * * *", entry: "/home/citoviso/rc-briefs/watch/production-heartbeat.sh",
+    chain: "koordinátor-szívverés: óránként egy sor a Production-koordinátor TÉTLEN tmux-paneljébe (mérj, javítsd a legszűkebb pontot, a tulaj döntésére váró sessiont push-értesítésben tedd elé)", inRepo: false,
+    writes: "~/rc-briefs/watch/production-heartbeat.log", guards: "csak tétlen panel, flock; cél-panel: ~/rc-briefs/watch/production-pane", stop: "/home/citoviso/rc-briefs/watch/production-heartbeat-STOP", threads: "1", owner: "citfbdcee94",
+    log: "~/rc-briefs/watch/production-heartbeat.log", maxSilentH: 2, status: "fut", note: "tulaj 12-08: „ha nem írok, nem ébredsz fel és kussban maradsz”",
   },
   // ── éles VPS, systemd (deploy/systemd/) ───────────────────────────────────────────────
   {

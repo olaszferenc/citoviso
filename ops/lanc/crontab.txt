@@ -16,7 +16,9 @@
 # lanc:szivveres
 */20 * * * * /home/citoviso/rc-briefs/watch/szivveres.sh
 # lanc:allas-or
-*/30 * * * * cd /home/citoviso/citoviso && /usr/bin/npx tsx ops/lanc/allas-or.mts >> /home/citoviso/.claude/allas-or.log 2>&1  # állás-őr a halott keret15/allas/szivveres helyett (koordinátor 12-05)
+*/30 * * * * cd /home/citoviso/citoviso && ALLAS_OR_COORDINATOR=citfbdcee94 /usr/bin/npx tsx ops/lanc/allas-or.mts >> /home/citoviso/.claude/allas-or.log 2>&1  # állás-őr a halott keret15/allas/szivveres helyett (koordinátor 12-05)
+# lanc:production-heartbeat
+17 * * * * /bin/bash /home/citoviso/rc-briefs/watch/production-heartbeat.sh  # Production-koordinátor óránkénti ébresztője (tulaj 12-08: „ha nem írok, nem ébredsz fel”); STOP: ~/rc-briefs/watch/production-heartbeat-STOP
 # lanc:lanc
 */5 * * * * MAX_BACKLOG=4000 /bin/bash /home/citoviso/rc-briefs/uj-lanc/lanc.sh >/dev/null 2>&1  # futószalag 2026-11-30 (fo/p2/ck párhuzamos, koordinátor); új lánc (tulaj 11-06): 2. terv szkript + egylépéses átnéző + sor; STOP: lanc-STOP; MAX_BACKLOG=4000 tulaj 11-10 „mock generálás folytatódjon!”
 # lanc:kontakt-futtato
