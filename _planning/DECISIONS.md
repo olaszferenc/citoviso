@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-a-sugo-nem-kapu-heti-gepi-egyeztetes.md) — A súgó semmit nem állít meg: commit-, land- és deploy-kapu helyett heti gépi egyeztetés (2026-12-06)
 - [ADR-0593](decisions/0593-proba-felhasznalonevvel-es-ideiglenes-jelszoval.md) — Próba felhasználónévvel és ideiglenes jelszóval a hideg levélben; az első belépéskor indul, 2 hónap, országonként (2026-12-08)
 - [ADR-0592](decisions/0592-kiado-egyseg-a-sajat-honlap-szovege-is-dont-adr.md) — Kiadó egység: a saját honlap szövege is dönt (ADR-0584 kiegészítése) (2026-12-07)
 - [ADR-0591](decisions/0591-a-cimben-a-kotojeles-szo-egyben-marad-a-tort.md) — A címben a kötőjeles szó egyben marad; a tört szavas tartott sor egyszer újrarenderelődik
