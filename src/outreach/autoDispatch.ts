@@ -176,6 +176,9 @@ export async function enqueueDispatch(input: {
   if (!art) return { ok: false, reason: "nincs ilyen mock" };
   if (art.lead_id !== input.leadId) return { ok: false, reason: "a mock nem ehhez a leadhez tartozik" };
   if (art.status !== "approved") return { ok: false, reason: `a mock nincs jóváhagyva (állapot: ${art.status})` };
+  // A ruled-out lead (a closed lodging, zart-check 2026-12-08, or the operator's ruling) never enters the queue again.
+  const life = await db.selectFrom("lead").select("lifecycle_status").where("id", "=", input.leadId).executeTakeFirst();
+  if (life?.lifecycle_status === "disqualified") return { ok: false, reason: "kizárt lead" };
   // ADR-0423: only the owner's three templates go out (templateGate.ts) — also via the queue.
   const retiredQ = retiredTemplateReason(art.inputs);
   if (retiredQ) return { ok: false, reason: retiredQ };

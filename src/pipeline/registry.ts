@@ -340,6 +340,13 @@ export const RUNS: readonly RunDef[] = [
     stop: `${UJ}/kontakt-ft/out/STOP`, threads: "1", owner: "cit97b73b2b", log: `${UJ}/kontakt-ft/out/run.log`, maxSilentH: 4, status: "fut",
     note: "12-07: vak 36 jelölt → 25 igazolt, 0 rossz; 12-08 pontos szóegyezéssel 28 jelölt → 24 igazolt, 0 rossz, ebből 12 cím már más leadnél (ikersor) → 12 írás; --go: címzett-koordinátor 12-07",
   },
+  {
+    id: "zart", station: "7", where: "dev-cron", schedule: "47 */2 * * *", entry: "ops/lanc/zart/zart-run.sh",
+    chain: "zart-run.sh → zart-check.mts (a tulaj lapja + a kiküldési sor a Google Maps-en, név + település, hl=hu; a lead helye = a jellemző névszavak a címben + ≤ 2 km a lead tűjétől; „Végleg bezárt” → op disqualify; „Ideiglenesen bezárt” csak jelentés, idény-zárás) → kontakt/apply.mjs --only disqualify (konzol POST /lead/:id/disqualify; a várakozó sorok lezárva „kizárva — …”) (adat: zart/out, a repón kívül)", inRepo: true,
+    writes: "éles lead életciklus (disqualified) + a várakozó outreach_dispatch sor lezárva", guards: "flock; LOADMAX 60, MEMMIN 3072 MB; nice 19, timeout 3000; ≤ 40 hely futásonként, 4 mp szünet; 3 elutasított oldal egymás után = stop; egy lead 30 naponként",
+    stop: `${UJ}/zart/out/STOP`, threads: "1", owner: "cit97b73b2b", log: `${UJ}/zart/out/run.log`, maxSilentH: 4, status: "fut",
+    note: "12-08: a terv-oldal kérdőívén 15 „egyéb” válaszból 4 megszűnt szállás; Maps-próba: ebből 1 „Végleg bezárt” (a másik 3 a Maps-en nyitva); száraz kör 12-08: 400 lap/sor-jelöltből 4 végleg bezárt (mind tűegyezéses), vak 40 (HU+HR): 0 téves kizárás, 8 eldöntetlen; --go: Production-koordinátor 12-08",
+  },
   // ── dev-szolgáltatások (systemd --user a dev gépen, egységfájl: ops/lanc/<mappa>/<id>.service) ─────
   {
     id: "citoviso-fetch-relay", station: "2", where: "dev-service", schedule: "folyamatos", entry: "ops/lanc/fetch-relay/server.mts",

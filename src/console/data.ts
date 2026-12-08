@@ -2868,11 +2868,21 @@ export async function disqualifyLead(id: string, reason: string): Promise<void> 
     .executeTakeFirst();
   if (!row) return;
   const raw = { ...(row.raw as Record<string, unknown>), disqualifiedReason: reason };
-  await db
-    .updateTable("lead")
-    .set({ lifecycle_status: "disqualified", raw: JSON.stringify(raw) })
-    .where("id", "=", id)
-    .execute();
+  // A ruled-out lead is never sent (zart-check, 2026-12-08): its rows still waiting in the chain — on the owner's page
+  // (held) or in the send queue (queued) — are cancelled with the reason, as excludeFixMark does; a sent row stays.
+  await db.transaction().execute(async (tx) => {
+    await tx
+      .updateTable("lead")
+      .set({ lifecycle_status: "disqualified", raw: JSON.stringify(raw) })
+      .where("id", "=", id)
+      .execute();
+    await tx
+      .updateTable("outreach_dispatch")
+      .set({ status: "cancelled", note: `kizárva — ${reason}`.slice(0, 1000) })
+      .where("lead_id", "=", id)
+      .where("status", "in", ["held", "queued"])
+      .execute();
+  });
 }
 
 /** Undo a disqualification (back to the entry state). */
