@@ -35,6 +35,9 @@ const DRY = argv.includes("--dry");
 const LIMIT = argv.includes("--limit") ? Number(argv[argv.indexOf("--limit") + 1]) : 40;
 const IDS = argv.includes("--ids") ? argv[argv.indexOf("--ids") + 1] : null;
 const RECHECK_DAYS = 30;
+// An undecided verdict (a result list without our place, another place) is looked at again sooner: live, under
+// nice -n 19, Maps had often not settled yet, and a 30-day cache kept 3 of 4 known closed places out (2026-12-09).
+const UNDECIDED_RECHECK_DAYS = 3;
 const MAX_KM = 2;
 const GAP_MS = 4000;
 
@@ -88,7 +91,13 @@ async function lookUp(page: import("playwright-core").Page, lead: Lead, query: s
   let verdict = "", why = "", url = "";
   try {
         const resp = await page.goto(`https://www.google.com/maps/search/${encodeURIComponent(query)}?hl=hu`, { waitUntil: "domcontentloaded", timeout: 25000 });
-        await page.waitForTimeout(4500);
+        // Wait until Maps has settled on either a single place (/maps/place/) or a result feed, instead of a fixed
+        // pause: under load the client-side redirect to the place page came after the pause (2026-12-09).
+        await Promise.race([
+          page.waitForURL(/\/maps\/place\//, { timeout: 20000 }),
+          page.locator('div[role="feed"] a[href*="/maps/place/"]').first().waitFor({ timeout: 20000 }),
+        ]).catch(() => {});
+        await page.waitForTimeout(2500);
         url = page.url();
         if (!resp || resp.status() >= 400 || /\/sorry\//.test(url)) {
           verdict = "refused"; why = `HTTP ${resp?.status() ?? "-"}`;
@@ -96,6 +105,7 @@ async function lookUp(page: import("playwright-core").Page, lead: Lead, query: s
           // a list of results: each card carries its name (aria-label), its pin (!3d…!4d… in the link) and its status
           verdict = "list"; why = "nem egy hely nyílt meg";
           const cards = await page.locator('div[role="feed"] a[href*="/maps/place/"]').all().catch(() => []);
+          if (!cards.length) { verdict = "refused"; why = "nem töltődött be (se hely, se lista)"; }
           for (const a of cards.slice(0, 8)) {
             const title = (await a.getAttribute("aria-label").catch(() => "")) ?? "";
             const href = (await a.getAttribute("href").catch(() => "")) ?? "";
@@ -142,7 +152,8 @@ async function main(): Promise<void> {
     for (const l of readFileSync(LEDGER, "utf8").split("\n")) {
       try {
         const o = JSON.parse(l);
-        if (Date.now() - Date.parse(o.at) < RECHECK_DAYS * 864e5 && o.verdict !== "refused") recent.add(o.lead);
+        const days = o.verdict === "list" || o.verdict === "nomatch" ? UNDECIDED_RECHECK_DAYS : RECHECK_DAYS;
+        if (Date.now() - Date.parse(o.at) < days * 864e5 && o.verdict !== "refused") recent.add(o.lead);
       } catch { /* a torn line */ }
     }
 
