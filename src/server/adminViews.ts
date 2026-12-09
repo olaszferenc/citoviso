@@ -900,7 +900,11 @@ export function loginPage(
   next: string | null = null,
   /** ADR-0593: the username pre-filled (the plan page's „Belépés” carries the letter's username). */
   username = "",
+  /** Owner 2026-12-09: arrived from the plan page's free-trial button — say where the temporary password is,
+   *  and offer to mail it now (the letters before 12-08 never carried one). */
+  trial = false,
 ): string {
+  const trialMode = trial && !!username;
   const note = msg
     ? `<p class="citui-hint" style="text-align:center;color:${msg.kind === "bad" ? "var(--citui-bad)" : "var(--citui-ok)"}">${esc(msg.text)}</p>`
     : "";
@@ -913,8 +917,12 @@ export function loginPage(
     `${pwToggle}<div class="citui-container" style="max-width:420px;padding:64px 0">` +
       `<div style="text-align:center;margin-bottom:24px">${LOGO}</div>` +
       `<div class="citui-card">` +
-      `<h1 style="font-size:1.5rem;text-align:center">${T(lang, "Ügyfél-belépés")}</h1>` +
-      `<p class="citui-hint" style="text-align:center;margin-bottom:18px">${T(lang, "A honlapja kezeléséhez adja meg a felhasználónevét és a jelszavát.")}</p>` +
+      `<h1 style="font-size:1.5rem;text-align:center">${trialMode ? T(lang, "Ingyenes próba indítása") : T(lang, "Ügyfél-belépés")}</h1>` +
+      `<p class="citui-hint" style="text-align:center;margin-bottom:18px">${
+        trialMode
+          ? T(lang, "A felhasználónevet és az ideiglenes jelszót abban a levélben küldtük, amelyben a tervet kapta.")
+          : T(lang, "A honlapja kezeléséhez adja meg a felhasználónevét és a jelszavát.")
+      }</p>` +
       `<form method="POST" action="/login">` +
       // ADR-0450: the page's language rides along, so a refusal (429 / wrong password)
       // answers in it. A Hungarian page carries no field — its markup is unchanged.
@@ -934,6 +942,12 @@ export function loginPage(
       `<button type="button" class="citui-btn citui-btn--ghost citui-btn--sm" onclick="citPwT('password',this)">${T(lang, "mutat")}</button></div></div>` +
       `<button class="citui-btn citui-btn--primary" type="submit" style="width:100%">${T(lang, "Belépés")}</button>` +
       `</form>${note}` +
+      (trialMode
+        ? `<form method="POST" action="/login/help" style="margin-top:12px">` +
+          (lang && lang !== DEFAULT_LANG ? `<input type="hidden" name="lang" value="${esc(lang)}">` : "") +
+          `<input type="hidden" name="identifier" value="${esc(username)}">` +
+          `<button class="citui-btn citui-btn--ghost" type="submit" style="width:100%">${T(lang, "Nincs meg a jelszó? Elküldjük most")}</button></form>`
+        : "") +
       `<p class="citui-hint" style="text-align:center;margin-top:16px"><a href="/login/help${lang && lang !== DEFAULT_LANG ? `?lang=${esc(lang)}` : ""}">${T(lang, "Elfelejtett jelszó?")}</a> · <a href="/">${T(lang, "Vissza a főoldalra")}</a></p>` +
       `</div>` +
       (consoleLoginUrl

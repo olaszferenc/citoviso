@@ -5268,7 +5268,7 @@ async function handle(
                 url: plan.n === 1 ? `/p/${pMatch[1]}/trial` : `/p/${pMatch[1]}/v/${plan.n}/trial`,
                 privacyUrl: "/privacy",
                 // ADR-0593: a lead with an e-mail got the trial login in its letter → the entries open the login.
-                ...(pf?.contactEmail && trialLoginLabel ? { loginUrl: `${TENANT_LOGIN_URL}?u=${encodeURIComponent(trialLoginLabel)}` } : {}),
+                ...(pf?.contactEmail && trialLoginLabel ? { loginUrl: `${TENANT_LOGIN_URL}?u=${encodeURIComponent(trialLoginLabel)}&proba=1` } : {}),
                 ...(trialPkg && !trialPkg.everything
                   ? {
                       pkg: {

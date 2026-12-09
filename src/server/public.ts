@@ -4915,7 +4915,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
         res,
         200,
         // The installed citoviso.com app must stay in its window across the login (src/ui/pwa.ts).
-        withPwaHead(loginPage(undefined, consoleLoginUrl(req), loginLang, safeAdminNext(url.searchParams.get("next")), (url.searchParams.get("u") ?? "").trim().slice(0, 60)), "public"),
+        withPwaHead(loginPage(undefined, consoleLoginUrl(req), loginLang, safeAdminNext(url.searchParams.get("next")), (url.searchParams.get("u") ?? "").trim().slice(0, 60), url.searchParams.get("proba") === "1"), "public"),
       );
     }
     // Elek T-3: "Elfelejtett jelszó?" — the self-service request form.
