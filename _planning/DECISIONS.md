@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-kimerult-sor-regi-itelete-ujramerve-generator-onjavitas.md) — A kimerült sor régi szabályú ítélete újramérve, a generátor önjavító lépései nem fogynak el (2026-12-09)
+- [ADR-0599](decisions/0599-a-kimerult-sor-regi-szabalyu-itelete-ujramerve.md) — A kimerült sor régi szabályú ítélete újramérve, a generátor önjavító lépései nem fogynak el (2026-12-09)
 - [ADR-0598](decisions/0598-nem-nyito-ujratervezes-ket-friss-terv-a-tulaj.md) — Nem-nyitó újratervezés: két friss terv a tulaj lapjára, a levél csak a Mehet után (2026-12-09)
 - [ADR-0597](decisions/0597-javitas-alatt-nem-vegallomas-az-elutasitott.md) — „Javítás alatt” nem végállomás: az elutasított nyitókép a generátorban is kiesik, álló szabály nélkül is van újratervezés, az elakadt javítás indokkal lezárul (2026-12-09)
 - [ADR-0596](decisions/0596-nem-nyito-level-csak-tulaj-altal-jovahagyott.md) — Nem-nyitó levél: csak tulaj által jóváhagyott, mai sablonú terv; a kör nem akad el a sor elején (2026-12-08)

@@ -1,4 +1,4 @@
-# 2026-12-09 — Lap-utánpótlás: kimerült sorok újramérése + generátor-önjavítás (ADR-XXXX)
+# 2026-12-09 — Lap-utánpótlás: kimerült sorok újramérése + generátor-önjavítás (ADR-0599)
 
 - Brief: `~/rc-briefs/lap-utanpotlas-20261209.md` (koordinátor: CIT ➕ 🟦1 Production). Session: cit410df849.
 - Mérés, döntés, vak igazolás: `_planning/decisions/XXXX-kimerult-sor-regi-itelete-ujramerve-generator-onjavitas.md`.

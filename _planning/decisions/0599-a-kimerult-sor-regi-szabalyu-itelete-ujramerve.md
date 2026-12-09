@@ -1,4 +1,4 @@
-## ADR-XXXX — A kimerült sor régi szabályú ítélete újramérve, a generátor önjavító lépései nem fogynak el (2026-12-09)
+## ADR-0599 — A kimerült sor régi szabályú ítélete újramérve, a generátor önjavító lépései nem fogynak el (2026-12-09)
 
 - **Státusz:** elfogadva (Production-koordinátor, `~/rc-briefs/lap-utanpotlas-20261209.md`: a tulaj lapja 17-en áll, cél 150)
 - **Érinti:** `src/generator/mockRefresh.ts` (`regateStaleQueue`, `exhaustedRejudgeRows`, `staleRuleFail`, `EXHAUSTED_REJUDGE_PER_FIRING`), `src/generator/chainSupply.ts` (`retryPlanFor`, `SELF_FIX_PHOTO_MAX`, `freshNamed`); őr: `scripts/chain-supply-check.mts`
