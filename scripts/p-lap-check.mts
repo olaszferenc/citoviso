@@ -9,7 +9,7 @@
 //      „Tetszett?” block folded into the end block's cards (no #cit-plans-end); a single-plan page
 //      carries no `plans`;
 //   ② the first screen is the plan alone: the floating bar is NOT on it; mid-plan it is, with
-//      „Kérdése van?” · „Megrendelem” · „Indítsa el · 1. terv”; the price card + „Kérdése van?”
+//      „Kérdése van?” · „Megrendelem” · „Kipróbálom N napig ingyen” (1. terv); the price card + „Kérdése van?”
 //      (#ar, #kerdes) sit AFTER the plan in the Citoviso block; there the bar steps aside;
 //   ③ the end block's card of the OTHER plan loads that plan (/v/2) at the TOP of the page, and
 //      there the picked plan = the plan on screen (no mismatch line);
@@ -261,7 +261,7 @@ try {
     await toY(p, await midY(p));
     check(`${tag}: a terv közepén a sáv kint`, await barOn(p));
     const bar = await ev<{ txt: string; over: boolean }>(p, `(function(){var b=document.querySelector('.cit-pbar__in'),over=false;b.querySelectorAll('button').forEach(function(x){var q=x.getBoundingClientRect();if(q.left<0||q.right>innerWidth+0.5||x.scrollWidth>x.clientWidth+1)over=true;});return {txt:b.innerText.replace(/\\s+/g,' '),over:over};})()`);
-    check(`${tag}: sáv = Kérdése van? · Megrendelem · Indítsa el · 1. terv`, /Kérdése van\?/.test(bar.txt) && /Megrendelem/.test(bar.txt) && /Indítsa el · 1\. terv/.test(bar.txt), bar.txt);
+    check(`${tag}: sáv = Kérdése van? · Megrendelem · Kipróbálom N napig ingyen + 1. terv`, /Kérdése van\?/.test(bar.txt) && /Megrendelem/.test(bar.txt) && /Kipróbálom \d+ napig ingyen/.test(bar.txt) && /1\. terv/.test(bar.txt), bar.txt);
     check(`${tag}: a sáv elemei nem lógnak ki`, !bar.over);
     await shot(p, `${tag}-02-terv-kozepe-sav`);
     const place = await ev<{ inEnd: boolean; after: boolean; seam: string }>(p, `(function(){var e=document.querySelector('.cit-pend');var ar=document.getElementById('ar');var k=document.getElementById('kerdes');var top=document.getElementById('top');return {inEnd:!!e&&e.contains(ar)&&e.contains(k),after:!!top&&!!e&&(top.compareDocumentPosition(e)&4)>0&&!e.querySelector('#top'),seam:(document.querySelector('.cit-pend__seam')||{}).textContent||''};})()`);

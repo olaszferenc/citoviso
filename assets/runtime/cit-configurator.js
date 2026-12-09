@@ -7294,7 +7294,7 @@
     launch.classList.add("cit-cfg-launch--ask");
     document.documentElement.classList.add("cit-ask-page");
     var tLbl = trialPill.querySelector(".cit-cfg-launch__lbl");
-    tLbl.innerHTML = esc(tr("Indítsa el")) + '<small class="cit-cfg-launch__from">' + esc(trialN(trn("{n} nap ingyen", TRIAL_DAYS))) + "</small>";
+    tLbl.innerHTML = esc(trialN(trn("Kipróbálom {n} napig ingyen", TRIAL_DAYS)));
     trialPill.setAttribute("aria-label", trialN(trn("Indítsa el az oldalát: {n} napig ingyen, bankkártya nélkül", TRIAL_DAYS)));
   }
   /** The left pill on the ask page: to the card, not the panel (the card holds the order entry). */
@@ -7440,7 +7440,8 @@
     if (alt) alt.textContent = (PLANS ? planLbl(s) + " · " : "") + tr("próba nélkül");
     var bg = pbar && pbar.querySelector('[data-pbar="go"]');
     if (bg) {
-      bg.innerHTML = esc(tr("Indítsa el") + (PLANS ? " · " + planLbl(s) : "")) + "<small>" + esc(trialN(trn("{n} nap ingyen", TRIAL_DAYS))) + "</small>";
+      // Owner 2026-12-09: „Indítsa el” said nothing about WHAT starts — the button names the free trial itself.
+      bg.innerHTML = esc(trialN(trn("Kipróbálom {n} napig ingyen", TRIAL_DAYS))) + (PLANS ? "<small>" + esc(planLbl(s)) + "</small>" : "");
     }
   }
   function plapSyncOrder() {
