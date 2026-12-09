@@ -4249,6 +4249,16 @@ if [ -f scripts/nonopener-followup-check.mts ] && \
   echo "[pre-commit] nonopener-followup-check (nem-nyitó utánkövető levél: levél, célcsoport, egy lövés, ütem)…"
   EMAIL_PROVIDER=mock SMS_PROVIDER=mock npx tsx scripts/nonopener-followup-check.mts >"$GATE_LOG" || gate_failed
 fi
+# nonopener-replan-check (a nem-nyitó újratervezés, nonOpenerReplan.ts): kiválasztás (jóváhagyatlan / kivezetett terv → sor,
+#     tulaj-jóváhagyott vagy kontakt-tartott → nincs), a tulajra váró sorok felső határa, kurátori szöveg nélkül tartva,
+#     Nem → replan_rejected, Mehet → új élő link mindkét terven a tulaj igenjével, a levél mehet; félkész link nem marad.
+#     Saját, eldobható sorok a közös dev-DB-n (0187 kell rá); mock szállító kötelező.
+#     ⚠️ ÖN-TRIGGER: a minta az ŐR SAJÁT fájlját is tartalmazza (guard-wiring-check ②).
+if [ -f scripts/nonopener-replan-check.mts ] && \
+   changed_files | grep -qE '^src/outreach/(nonOpenerReplan|nonOpenerFollowup|mockQaReview)\.ts$|^migrations/0187_nonopener_replan\.sql$|^scripts/nonopener-replan(-check)?\.mts$'; then
+  echo "[pre-commit] nonopener-replan-check (nem-nyitó újratervezés: kiválasztás, döntés, élő link)…"
+  EMAIL_PROVIDER=mock SMS_PROVIDER=mock npx tsx scripts/nonopener-replan-check.mts >"$GATE_LOG" || gate_failed
+fi
 # owner-approval-address-check (a tulaj igenje a címre szól, amelyre adta, koordinátor 2026-12-06, Apartmani Marić):
 #     változott cím → vissza a lapra, kiürült → cím nélküli tartás; a küldés is ellenőrzi.
 if [ -f scripts/owner-approval-address-check.mts ] && \

@@ -33,6 +33,7 @@ import { planChainPassed, secondPlanOf } from "../outreach/secondPlan.js";
 import { gatedQueueSet, RESEND_NOTE_PREFIX } from "../outreach/autoDispatch.js";
 import { ownViewHref } from "./prospectPath.js";
 import type { FixLetterCounts, FixLetterView } from "../outreach/fixLetter.js";
+import type { NonOpenerReplanCounts, NonOpenerReplanView } from "../outreach/nonOpenerReplan.js";
 import { cachedRenderGate, stockOkFor } from "../outreach/mockRenderGate.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL, OWN_SITE_PENDING_SQL } from "../outreach/mockPhotoGate.js";
 import { GALLERY_LATE_SQL, GALLERY_SETTLED_SQL, galleryFillTarget } from "../outreach/galleryGate.js";
@@ -785,20 +786,34 @@ function chips(key: string, opts: readonly (readonly [string, string])[], lang: 
 }
 
 /** The two tabs of the page and the messenger state line above both. */
-function pageTop(tab: "wait" | "notseen" | "fix" | "queue", waiting: number, notSeen: number, cfg: MessengerConfig, lang: string, fix: FixLetterCounts = { ready: 0, total: 0 }, marksOpen = -1, queued = -1): string {
+function pageTop(
+  tab: "wait" | "notseen" | "fix" | "queue" | "nonopener",
+  waiting: number,
+  notSeen: number,
+  cfg: MessengerConfig,
+  lang: string,
+  fix: FixLetterCounts = { ready: 0, total: 0 },
+  marksOpen = -1,
+  queued = -1,
+  nonopener: NonOpenerReplanCounts = { ready: 0, total: 0 },
+): string {
   const tabs =
     `<nav class="aq-tabbar"><a href="/jovahagyas"${tab === "wait" ? ' class="on"' : ""}>${esc(T(lang, "Jóváhagyásra vár"))} <span class="n">${waiting}</span></a>` +
     // Owner 2026-12-02: the approved, not yet sent leads — each can be withdrawn before the dispatcher takes it.
     (queued >= 0 || tab === "queue" ? `<a href="/jovahagyas?tab=sor"${tab === "queue" ? ' class="on"' : ""}>${esc(T(lang, "Kiküldési sor"))} <span class="n">${Math.max(queued, 0)}</span></a>` : "") +
     // ADR-0508: the correction letter's tab — only while there is any (approved plan design-refs/console/javito-level)
     (fix.total || tab === "fix" ? `<a href="/jovahagyas?tab=javito"${tab === "fix" ? ' class="on"' : ""}>${esc(T(lang, "Javító levél"))} <span class="n${fix.ready ? " warn" : ""}">${fix.ready}</span></a>` : "") +
+    // the non-opener re-plan's tab (nonOpenerReplan.ts) — only while there is any
+    (nonopener.total || tab === "nonopener" ? `<a href="/jovahagyas?tab=nemnyito"${tab === "nonopener" ? ' class="on"' : ""}>${esc(T(lang, "Nem-nyitó"))} <span class="n${nonopener.ready ? " warn" : ""}">${nonopener.ready}</span></a>` : "") +
     // Owner 2026-11-25: „A messengeres rész kuka” — no messenger tab on the page (the route stays).
     // „Hibás” marks (ADR-0537): a jump to the „Javítás alatt” list under the lead list
     (tab === "wait" && marksOpen >= 0 ? `<a href="#hb-fix">${esc(T(lang, "Javítás alatt"))} <span class="n warn">${marksOpen}</span></a>` : "") +
     (tab === "notseen" ? `<a href="/jovahagyas?tab=nemnezte" class="on">${esc(T(lang, "Messengeren nem nézte meg"))} <span class="n${notSeen ? " warn" : ""}">${notSeen}</span></a>` : "") +
     `<span class="aq-help">${helpLink("console.approval")}</span></nav>`;
   const intro =
-    tab === "fix"
+    tab === "nonopener"
+      ? T(lang, "Aki nem nyitotta meg a megkeresést, egyszer kap egy nem-nyitó levelet — de csak olyan tervvel, amit te hagytál jóvá. Akinek a régi terve nem ilyen, a mai generátorral két új tervet kap. Bal oldalt a régi terv, jobb oldalt az új. „Mehet” → a nem-nyitó levél az új tervekkel megy ki. „Nem” → ez a lead nem kap nem-nyitó levelet.")
+      : tab === "fix"
       ? T(lang, "Akinek a régi településkép-választó hibás nyitóképpel (mozdony, vasútállomás, űrfelvétel) ment ki a terve, és megnézte, egyszer kap egy javító levelet a mai generátor két új tervével. Bal oldalt a régi, kiküldött terv, jobb oldalt az új. „Mehet” → a levél a szokásos kiküldési úton megy ki, a küldéskori ellenőrzésekkel (leiratkozás, válasz, ügyfél, hétköznap 8–17). „Nem mehet ki” → lezárva, nem kap levelet.")
       : tab === "wait"
       ? T(lang, "Itt döntöd el, mehet-e ki a megkeresés. A lista csatornánként csoportosítva mutatja, HOL megy ki: Viberen, WhatsAppon, MMS + SMS-ben vagy e-mailben.")
@@ -817,7 +832,7 @@ function pageTop(tab: "wait" | "notseen" | "fix" | "queue", waiting: number, not
           ? T(lang, "Amit jóváhagytál, és még nem ment ki. Az automata a küldési ablakban viszi sorra (hétköznap 8–17, országonkénti napi kerettel). Ami még itt van, visszavonható: akkor nem megy ki.")
           : intro,
     )}</p>` +
-    (tab === "wait" || tab === "fix" || tab === "queue" ? "" : `<div class="aq-state${on ? "" : " off"}"><span class="dot"></span><span>${esc(state)}</span><a href="/">${esc(T(lang, "Irányítópult"))}</a></div>`)
+    (tab === "wait" || tab === "fix" || tab === "queue" || tab === "nonopener" ? "" : `<div class="aq-state${on ? "" : " off"}"><span class="dot"></span><span>${esc(state)}</span><a href="/">${esc(T(lang, "Irányítópult"))}</a></div>`)
   );
 }
 
@@ -931,6 +946,8 @@ export function approvalPage(
     readonly markErr?: string;
     /** The „Kiküldési sor” tab's count (approved, not yet sent); -1 / absent = tab hidden. */
     readonly queued?: number;
+    /** The „Nem-nyitó” tab's counts (nonOpenerReplan.ts); absent = tab hidden. */
+    readonly nonopener?: NonOpenerReplanCounts;
   } = { cfg: { enabled: false, brake: null }, notSeen: 0 },
 ): string {
   const lang = consoleLang();
@@ -974,7 +991,7 @@ export function approvalPage(
   const marks = ctx.marks ?? [];
   const left = `<div class="aq-side">${nav}${fixList(lang, marks)}</div>`;
   const marksOpen = marks.length ? marks.filter((m) => m.status === "waiting" || m.status === "rule" || m.status === "requeued").length : -1;
-  const top = pageTop("wait", items.length, ctx.notSeen, ctx.cfg, lang, ctx.fix, marksOpen, ctx.queued ?? -1);
+  const top = pageTop("wait", items.length, ctx.notSeen, ctx.cfg, lang, ctx.fix, marksOpen, ctx.queued ?? -1, ctx.nonopener);
   const toast = fixToast(lang, ctx.undo ?? null);
   const flashHtml = flash ? `<p class="aq-meta">${esc(flash)}</p>` : "";
   if (!cur) {
@@ -1053,7 +1070,7 @@ export function notSeenPage(
   items: readonly NotSeenItem[],
   selected: string | null,
   flash: string,
-  ctx: { readonly cfg: MessengerConfig; readonly waiting: number; readonly queued?: number },
+  ctx: { readonly cfg: MessengerConfig; readonly waiting: number; readonly queued?: number; readonly nonopener?: NonOpenerReplanCounts },
   now: Date = new Date(),
 ): string {
   const lang = consoleLang();
@@ -1085,7 +1102,7 @@ export function notSeenPage(
     `<nav class="aq-list"><div class="aq-cnt">${esc(T(lang, "{n}+ napja nem nézte meg", { n: NOT_SEEN_AFTER_DAYS }))}: ${items.length}</div>${filters}${items.map(row).join("")}` +
     (items.length ? `<div class="aq-none" hidden>${esc(T(lang, "Nincs a szűrőnek megfelelő lead."))}</div>` : "") +
     `</nav>`;
-  const top = pageTop("notseen", ctx.waiting, items.length, ctx.cfg, lang, undefined, -1, ctx.queued ?? -1);
+  const top = pageTop("notseen", ctx.waiting, items.length, ctx.cfg, lang, undefined, -1, ctx.queued ?? -1, ctx.nonopener);
   const flashHtml = flash ? `<p class="aq-meta">${esc(flash)}</p>` : "";
   if (!cur) {
     return layout(
@@ -1228,11 +1245,12 @@ export function fixLetterPage(
     readonly letter: { readonly subject: string; readonly body: string; readonly from: string; readonly to: string } | null;
     readonly reviewed: boolean;
     readonly queued?: number;
+    readonly nonopener?: NonOpenerReplanCounts;
   },
 ): string {
   const lang = consoleLang();
   const cur = items.find((i) => i.id === selected) ?? items.find((i) => i.status === "ready") ?? items[0] ?? null;
-  const top = pageTop("fix", ctx.waiting, ctx.notSeen, ctx.cfg, lang, ctx.counts, -1, ctx.queued ?? -1);
+  const top = pageTop("fix", ctx.waiting, ctx.notSeen, ctx.cfg, lang, ctx.counts, -1, ctx.queued ?? -1, ctx.nonopener);
   const flashHtml = flash ? `<p class="aq-meta">${esc(flash)}</p>` : "";
   const row = (f: FixLetterView): string =>
     `<a href="/jovahagyas?tab=javito&amp;id=${esc(f.id)}"${cur && cur.id === f.id ? ' class="on"' : ""}><span><b>${esc(f.name)}</b>` +
@@ -1304,6 +1322,106 @@ export function fixLetterPage(
   });
 }
 
+// ── „Nem-nyitó” tab (nonOpenerReplan.ts): the re-planned non-openers, old and new side by side, Mehet / Nem ──
+// The correction letter's pattern (fixLetterPage): the same CSS and switch script.
+
+/** Why the old plan may not go, in the owner's words (the row's reason is the plan gate's operator text). Pure. */
+export function nonOpenerReplanWhy(reason: string, lang: string): string {
+  if (/régi típusú|kivezetett|retired/i.test(reason)) return T(lang, "A régi terv kivezetett sablonú; a nem-nyitó levél csak a te jóváhagyásod után megy.");
+  if (/tulaj|owner/i.test(reason)) return T(lang, "A régi tervet nem te hagytad jóvá; a nem-nyitó levél csak a te jóváhagyásod után megy.");
+  return T(lang, "A régi tervet a gépi ellenőrzés tartja; a nem-nyitó levél csak a te jóváhagyásod után megy.");
+}
+
+function nonOpenerStatePill(f: NonOpenerReplanView, lang: string): string {
+  if (f.letterSentAt) return `<span class="aq-pill go">${esc(T(lang, "Kiment"))}</span>`;
+  switch (f.status) {
+    case "ready":
+      return `<span class="aq-pill wait">${esc(T(lang, "Döntésre vár"))}</span>`;
+    case "approved":
+      return `<span class="aq-pill go">${esc(T(lang, "Mehet — kiküldésre vár"))}</span>`;
+    case "rejected":
+      return `<span class="aq-pill no">${esc(T(lang, "Nem megy ki"))}</span>`;
+    case "held":
+      return `<span class="aq-pill wait">${esc(T(lang, "Elakadt — a gép újrapróbálja"))}</span>`;
+    default:
+      return `<span class="aq-pill no">${esc(T(lang, "Készül"))}</span>`;
+  }
+}
+
+export function nonOpenerReplanPage(
+  items: readonly NonOpenerReplanView[],
+  selected: string | null,
+  flash: string,
+  ctx: {
+    readonly cfg: MessengerConfig;
+    readonly waiting: number;
+    readonly notSeen: number;
+    readonly fix: FixLetterCounts;
+    readonly counts: NonOpenerReplanCounts;
+    readonly queued?: number;
+  },
+): string {
+  const lang = consoleLang();
+  const cur = items.find((i) => i.id === selected) ?? items.find((i) => i.status === "ready") ?? items[0] ?? null;
+  const top = pageTop("nonopener", ctx.waiting, ctx.notSeen, ctx.cfg, lang, ctx.fix, -1, ctx.queued ?? -1, ctx.counts);
+  const flashHtml = flash ? `<p class="aq-meta">${esc(flash)}</p>` : "";
+  const row = (f: NonOpenerReplanView): string =>
+    `<a href="/jovahagyas?tab=nemnyito&amp;id=${esc(f.id)}"${cur && cur.id === f.id ? ' class="on"' : ""}><span><b>${esc(f.name)}</b>` +
+    `<small>${esc(f.city)} · ${esc(T(lang, "hideg levél {d}", { d: fixDay(f.sentAt) }))}</small></span>${nonOpenerStatePill(f, lang)}</a>`;
+  const left =
+    `<nav class="aq-list fx-list"><div class="aq-cnt">${esc(T(lang, "Nem-nyitó: {n} lead · döntésre vár: {r}", { n: items.length, r: ctx.counts.ready }))}</div>${items.map(row).join("")}</nav>`;
+  if (!cur) {
+    return layout(T(lang, "Jóváhagyás"), `${CSS}${FIX_CSS}<div class="aq-page">${top}${flashHtml}<div class="aq">${left}<div class="aq-main"><div class="aq-empty">${esc(T(lang, "Nincs újratervezett nem-nyitó lead."))}</div></div></div></div>`, { active: "/jovahagyas" });
+  }
+  const form = (go: boolean) =>
+    `<form method="post" action="/jovahagyas/nemnyito/${esc(cur.id)}"><input type="hidden" name="d" value="${go ? "mehet" : "nem"}"><button class="aq-btn ${go ? "aq-yes" : "aq-no"}">${esc(go ? T(lang, "Mehet") : T(lang, "Nem"))}</button></form>`;
+  const act = cur.letterSentAt
+    ? `<div class="aq-act"><span class="fx-done go">${esc(T(lang, "Kiment."))}</span></div>`
+    : cur.status === "ready"
+      ? `<div class="aq-act">${form(true)}${form(false)}</div>`
+      : cur.status === "approved"
+        ? `<div class="aq-act"><span class="fx-done go">${esc(T(lang, "A nem-nyitó levél a következő kiküldési ablakban megy ki (országonkénti napi kerettel), a küldéskori ellenőrzésekkel."))}</span></div>`
+        : cur.status === "rejected"
+          ? `<div class="aq-act"><span class="fx-done no">${esc(T(lang, "Lezárva — ez a lead nem kap nem-nyitó levelet."))}</span></div>`
+          : `<div class="aq-act"><span class="fx-done no">${esc(cur.status === "held" ? T(lang, "Elakadt: a két új terv nem készült el. Az ok alatta áll; a gép naponta magától újrapróbálja (új szöveg érkezésekor azonnal) — teendőd nincs.") : T(lang, "A két új terv még készül."))}</span></div>`;
+  const noteLine = cur.note && cur.status === "held" ? `<div class="aq-meta">${esc(cur.note)}</div>` : "";
+  const head =
+    `<div class="aq-head"><h2>${esc(cur.name)}${cur.city ? ` <span class="aq-city">· ${esc(cur.city)}</span>` : ""}` +
+    ` <small class="aq-sub"><a href="/lead/${esc(cur.leadId)}" target="_blank" rel="noopener">${esc(T(lang, "lead lapja"))}</a></small></h2>` +
+    `<div class="aq-badges aq-badges--data">${cur.email ? `<span class="aq-pill aq-data">${ic("mail", 12)}${esc(cur.email)}</span>` : ""}` +
+    `<span class="aq-pill">${esc(T(lang, "hideg levél {d}", { d: fixDay(cur.sentAt) }))}</span>` +
+    `<span class="aq-pill">${esc(T(lang, "nem nyitotta meg"))}</span></div>` +
+    `<div class="fx-why"><b>${esc(T(lang, "Miért:"))}</b> ${esc(nonOpenerReplanWhy(cur.reason, lang))}</div>` +
+    noteLine +
+    `</div>`;
+  const tabs = (plans: NonOpenerReplanView["oldPlans"], label: string) =>
+    `<div class="aq-tabs"><span class="lbl">${esc(label)}</span>${plans
+      .map((p, i) => `<button type="button" data-id="${esc(p.id)}"${i === 0 ? ' class="on"' : ""}>${esc(T(lang, "{n}. terv", { n: i + 1 }))} · ${esc(FIX_TEMPLATE_NAMES[p.template ?? ""] ?? p.template ?? "")}</button>`)
+      .join("")}</div>`;
+  const side = (kind: "old" | "new") => {
+    const plans = kind === "old" ? cur.oldPlans : cur.newPlans;
+    const h =
+      kind === "old"
+        ? `<h3>${esc(T(lang, "Régi — a hideg levélben"))} <small>(${esc(T(lang, "{n} terv", { n: plans.length }))})</small></h3>`
+        : `<h3>${esc(T(lang, "Új"))} <small>(${esc(T(lang, "{n} terv · mai generátor, a render-kapun átment", { n: plans.length }))})</small></h3>`;
+    const first = plans[0];
+    return (
+      `<div class="fx-side ${kind}${kind === "new" ? " show" : ""}">${h}` +
+      (first
+        ? `${tabs(plans, kind === "old" ? T(lang, "A hideg levélben") : T(lang, "A nem-nyitó levélben"))}<div class="fx-view"><iframe class="fx-frame" title="${esc(cur.name)}" src="/mock/${esc(first.id)}"></iframe></div>`
+        : `<div class="aq-empty">${esc(T(lang, "A két új terv még készül."))}</div>`) +
+      `</div>`
+    );
+  };
+  const sw =
+    `<div class="fx-sw"><span class="lbl">${esc(T(lang, "Mutasd"))}</span><button type="button" data-ps="old">${esc(T(lang, "Régi"))}</button>` +
+    `<button type="button" data-ps="new" class="on">${esc(T(lang, "Új"))}</button></div>`;
+  const right = `<div class="aq-main">${head}${sw}<div class="fx-cmp">${side("old")}${side("new")}</div>${act}</div>`;
+  return layout(T(lang, "Jóváhagyás"), `${CSS}${FIX_CSS}<div class="aq-page">${top}${flashHtml}<div class="aq">${left}${right}</div></div>${FIX_SCRIPT}`, {
+    active: "/jovahagyas",
+  });
+}
+
 // ── „Kiküldési sor” tab (owner 2026-12-02): approved, not yet sent — each row can be withdrawn ──
 
 export type QueuedDispatch = {
@@ -1370,11 +1488,11 @@ export function dispatchQueuePage(
   items: readonly QueuedDispatch[],
   selected: string | null,
   flash: string,
-  ctx: { readonly cfg: MessengerConfig; readonly waiting: number; readonly notSeen: number; readonly fix: FixLetterCounts },
+  ctx: { readonly cfg: MessengerConfig; readonly waiting: number; readonly notSeen: number; readonly fix: FixLetterCounts; readonly nonopener?: NonOpenerReplanCounts },
 ): string {
   const lang = consoleLang();
   const cur = items.find((i) => i.leadId === selected) ?? items[0] ?? null;
-  const top = pageTop("queue", ctx.waiting, ctx.notSeen, ctx.cfg, lang, ctx.fix, -1, items.length);
+  const top = pageTop("queue", ctx.waiting, ctx.notSeen, ctx.cfg, lang, ctx.fix, -1, items.length, ctx.nonopener);
   const flashHtml = flash ? `<p class="aq-meta">${esc(flash)}</p>` : "";
   const countries = [...new Set(items.map((i) => i.country))].sort();
   const multi = countries.length > 1;

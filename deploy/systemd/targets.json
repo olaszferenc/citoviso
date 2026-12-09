@@ -14,6 +14,7 @@
     "citoviso-outreach-dispatch.timer": { "target": "prod" },
     "citoviso-outreach-maintain.timer": { "target": "prod" },
     "citoviso-chain-supply.timer": { "target": "prod" },
+    "citoviso-nonopener-replan.timer": { "target": "prod" },
     "citoviso-contact-evidence.timer": { "target": "prod" },
     "citoviso-contact-search.timer": { "target": "prod" },
     "citoviso-search-console.timer": { "target": "prod" },

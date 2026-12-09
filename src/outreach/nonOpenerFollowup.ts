@@ -105,7 +105,8 @@ export type NonOpenerExclusion =
   | "already"
   | "address_changed"
   | "no_address"
-  | "duplicate_address";
+  | "duplicate_address"
+  | "replan_rejected";
 
 /** Operator-facing names of the exclusion reasons (CLI / log output, never lead-facing). */
 export const NONOPENER_EXCLUSION_LABEL: Record<NonOpenerExclusion, string> = {
@@ -125,6 +126,7 @@ export const NONOPENER_EXCLUSION_LABEL: Record<NonOpenerExclusion, string> = {
   address_changed: "a cím a hideg levél óta változott", // i18n-exempt: operátori kimenet
   no_address: "nincs hideg levél / cím", // i18n-exempt: operátori kimenet
   duplicate_address: "ugyanerre a címre már egy másik lead kapta / célpont", // i18n-exempt: operátori kimenet
+  replan_rejected: "a tulaj az újratervezett tervet elutasította (Nem) — nem-nyitó levelet nem kap", // i18n-exempt: operátori kimenet
 };
 
 export interface NonOpenerCandidate {
@@ -227,6 +229,10 @@ export async function listNonOpenerCandidates(
       .where((eb) => eb.or([eb("order_intent.status", "=", "submitted"), eb("order_intent.submitted_at", "is not", null)]))
       .execute(),
   );
+  // the owner's „Nem” on the re-plan (nonOpenerReplan.ts) closes the lead for this letter, for good
+  const replanRejected = await leadSet(
+    db.selectFrom("nonopener_replan").select("lead_id").where("lead_id", "in", leadIds).where("status", "=", "rejected").execute(),
+  );
   const done = await db.selectFrom("nonopener_followup").select(["lead_id", "address_key"]).execute();
   const doneLeads = new Set(done.map((r) => r.lead_id));
   const takenKeys = new Set(done.map((r) => r.address_key));
@@ -288,6 +294,7 @@ export async function listNonOpenerCandidates(
     if (trials.has(lead.id)) { no("trial"); continue; }
     if (submitted.has(lead.id) || rows.some((p) => p.status === "order_intent" || p.status === "converted")) { no("intent"); continue; }
     if (opened.has(lead.id)) { no("opened"); continue; }
+    if (replanRejected.has(lead.id)) { no("replan_rejected"); continue; }
     if (!nonOpener?.on) { no("country_off"); continue; }
     if (!lastTouch || lastTouch.getTime() > now.getTime() - nonOpener.days * 86_400_000) { no("too_recent"); continue; }
     if (!mailedEmail || !target.addressKey) { no("no_address"); continue; }
@@ -405,17 +412,19 @@ export function nonOpenerDailyCapOf(country: string | null): number {
 }
 
 /**
- * Did our cold letter REACH this address on the link the follow-up sends again? The live prospect is the one the mail went
- * out on (same link), and nothing says it failed: no DSN on the lead's letter log for the address, no „VISSZAPATTANT” note
- * on its dispatch row (delivered.ts — a bounce since 11-30 takes email_sent_at back, so such a lead is no candidate at all).
+ * Did our cold letter REACH this address? The proof is the cold letter's delivery to it: a prospect the mail went out on,
+ * and nothing says it failed — no DSN on the lead's letter log for the address, no „VISSZAPATTANT” note on the MAILED
+ * prospect's dispatch row (delivered.ts — a bounce since 11-30 takes email_sent_at back, so such a lead is no candidate at
+ * all). The live link may be a newer one (the re-plan's prospect after the owner's Mehet — nonOpenerReplan.ts); that the
+ * address is the same is guaranteed by the `address_changed` exclusion.
  */
 export async function coldLetterReached(c: NonOpenerCandidate): Promise<boolean> {
-  if (!c.prospectId || !c.addressKey || c.mailedProspectId !== c.prospectId) return false;
+  if (!c.prospectId || !c.addressKey || !c.mailedProspectId) return false;
   if ((await bouncedAddressesOf(c.leadId)).has(c.addressKey)) return false;
   const bounced = await db
     .selectFrom("prospect as p")
     .select("p.id")
-    .where("p.id", "=", c.prospectId)
+    .where("p.id", "=", c.mailedProspectId)
     .where(emailBouncedSql("p"))
     .executeTakeFirst();
   return !bounced;
@@ -431,6 +440,15 @@ export async function sendNonOpenerFollowup(c: NonOpenerCandidate, deps: NonOpen
 
 /** The cheap gates — every one a DB read, no letter built, no page fetched. */
 async function earlyNonOpenerSkip(c: NonOpenerCandidate, deps: NonOpenerDeps): Promise<string | null> {
+  return (await nonOpenerContactSkip(c, deps)) ?? nonOpenerPlanBlocks(c.artifactId);
+}
+
+/**
+ * The CONTACT half of the cheap gates (everything before the plan gate): exclusion, no address, the country's sender
+ * name, suppression, the shared-contact gate. The re-plan (nonOpenerReplan.ts) makes no plan for a lead held here — it
+ * would get no letter whatever its plan. Hungarian reason, or null.
+ */
+export async function nonOpenerContactSkip(c: NonOpenerCandidate, deps: Pick<NonOpenerDeps, "senderName"> = {}): Promise<string | null> {
   if (c.excluded) return NONOPENER_EXCLUSION_LABEL[c.excluded];
   if (!c.address || !c.addressKey) return NONOPENER_EXCLUSION_LABEL.no_address;
   const senderName = (deps.senderName ?? personalSenderName(c.country)).trim();
@@ -441,8 +459,7 @@ async function earlyNonOpenerSkip(c: NonOpenerCandidate, deps: NonOpenerDeps): P
   // proof of the address do not hold it — what speaks against the address still does (contradictionHold).
   const reached = await coldLetterReached(c);
   const shared = await sharedContactBlocks(c.leadId, "email", c.address, false, { deliveredBefore: reached });
-  if (shared) return shared;
-  return nonOpenerPlanBlocks(c.artifactId);
+  return shared ?? null;
 }
 
 /**

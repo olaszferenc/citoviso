@@ -726,6 +726,24 @@ export interface FixLetterTable {
   updated_at: Generated<Timestamp>;
 }
 
+/** 0187 — the non-opener re-plan (nonOpenerReplan.ts): two new plans onto the owner's page, once per lead. */
+export interface NonopenerReplanTable {
+  id: Generated<string>;
+  lead_id: string;
+  old_prospect_id: string;
+  reason: string;
+  status: Generated<"selected" | "ready" | "held" | "approved" | "rejected">;
+  prospect_id: string | null;
+  main_id: string | null;
+  alt_id: string | null;
+  note: string | null;
+  tries: Generated<number>;
+  decided_by: string | null;
+  decided_at: Timestamp | null;
+  created_at: Generated<Timestamp>;
+  updated_at: Generated<Timestamp>;
+}
+
 export interface OutreachDispatchTable {
   id: Generated<string>;
   lead_id: string;
@@ -2791,6 +2809,7 @@ export interface Database {
   nonopener_followup: NonopenerFollowupTable;
   outreach_dispatch: OutreachDispatchTable;
   fix_letter: FixLetterTable;
+  nonopener_replan: NonopenerReplanTable;
   outreach_variant: OutreachVariantTable;
   outreach_send_variant: OutreachSendVariantTable;
   cold_mail_log: ColdMailLogTable;

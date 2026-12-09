@@ -275,6 +275,13 @@ export const RUNS: readonly RunDef[] = [
     stop: null, threads: "1", owner: "cit1d37b0be", log: null, maxSilentH: 1, status: "fut",
   },
   {
+    id: "citoviso-nonopener-replan", station: "4", where: "prod-timer", schedule: "*:0/10", entry: "scripts/nonopener-replan.mts tick",
+    chain: "nonopener-replan.mts tick → nonOpenerReplanStep: a tulaj-jóváhagyás nélküli / kivezetett sablonú tervű nem-nyitó lead két friss tervet kap (parallax + másik sablon, render-kapu) a jóváhagyó lap Nem-nyitó fülére; a levél csak a tulaj Mehet-je után megy (ADR-0596 folytatása)",
+    inRepo: true, writes: "éles nonopener_replan / mock_artifact (Mehet-kor prospect)",
+    guards: "CPUWeight=5, Nice=19; nem gyárt, ha a kapunak új munkája vár, a CPU ≥70% vagy kevés a memória; a tulajra váró sorok ≤ 2× az országos napi nem-nyitó keret",
+    stop: "NONOPENER_REPLAN=off (.env)", threads: "1", owner: "cit004141af", log: null, maxSilentH: 1, status: "fut",
+  },
+  {
     id: "citoviso-outreach-maintain", station: "5", where: "prod-timer", schedule: "*:1/2", entry: "scripts/outreach-dispatch.mts maintain",
     chain: "outreach-dispatch.mts maintain: render-kapu, hős-mércék, lap-karbantartás", inRepo: true, writes: "éles outreach_dispatch / mock inputs",
     guards: "Nice=10", stop: null, threads: "1", owner: "cit1d37b0be", log: null, maxSilentH: 1, status: "fut",

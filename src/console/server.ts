@@ -2102,11 +2102,27 @@ async function handle(
     const { getMessengerConfig, notSeenList } = await import("../mms/messenger.js");
     const { fixLetterCounts } = await import("../outreach/fixLetter.js");
     const { dispatchQueueCount, listDispatchQueue, dispatchQueuePage } = await import("./approvalQueue.js");
-    const [items, notSeen, cfg, fixCounts, queued] = await Promise.all([cachedPendingApprovals(), notSeenList(), getMessengerConfig(), fixLetterCounts(), dispatchQueueCount()]);
+    const { nonOpenerReplanCounts } = await import("../outreach/nonOpenerReplan.js");
+    const [items, notSeen, cfg, fixCounts, queued, nonopener] = await Promise.all([
+      cachedPendingApprovals(),
+      notSeenList(),
+      getMessengerConfig(),
+      fixLetterCounts(),
+      dispatchQueueCount(),
+      // the table arrives with migration 0187 — a console ahead of it shows no tab rather than failing the page
+      nonOpenerReplanCounts().catch(() => ({ ready: 0, total: 0 })),
+    ]);
     // Owner 2026-12-02: the „Kiküldési sor” tab — approved, not yet sent, each withdrawable.
     if (url.searchParams.get("tab") === "sor") {
       const queue = await listDispatchQueue();
-      return send(res, 200, dispatchQueuePage(queue, url.searchParams.get("lead"), url.searchParams.get("ok") ?? "", { cfg, waiting: items.length, notSeen: notSeen.length, fix: fixCounts }));
+      return send(res, 200, dispatchQueuePage(queue, url.searchParams.get("lead"), url.searchParams.get("ok") ?? "", { cfg, waiting: items.length, notSeen: notSeen.length, fix: fixCounts, nonopener }));
+    }
+    // the non-opener re-plan's tab (nonOpenerReplan.ts): old and new plans side by side, Mehet / Nem
+    if (url.searchParams.get("tab") === "nemnyito") {
+      const { listNonOpenerReplans } = await import("../outreach/nonOpenerReplan.js");
+      const { nonOpenerReplanPage } = await import("./approvalQueue.js");
+      const rows = await listNonOpenerReplans();
+      return send(res, 200, nonOpenerReplanPage(rows, url.searchParams.get("id"), url.searchParams.get("ok") ?? "", { cfg, waiting: items.length, notSeen: notSeen.length, fix: fixCounts, counts: nonopener, queued }));
     }
     // ADR-0508: the correction letter's tab (approved plan design-refs/console/javito-level)
     if (url.searchParams.get("tab") === "javito") {
@@ -2117,10 +2133,10 @@ async function handle(
       const cur = fixes.find((f) => f.id === sel) ?? fixes.find((f) => f.status === "ready") ?? fixes[0] ?? null;
       const letter = cur?.prospectId ? await fixLetterPreview(cur.prospectId).catch(() => null) : null;
       const reviewed = await planReviewed(cur?.newPlans[0]?.id ?? null);
-      return send(res, 200, fixLetterPage(fixes, cur?.id ?? null, url.searchParams.get("ok") ?? "", { cfg, waiting: items.length, notSeen: notSeen.length, counts: fixCounts, letter, reviewed, queued }));
+      return send(res, 200, fixLetterPage(fixes, cur?.id ?? null, url.searchParams.get("ok") ?? "", { cfg, waiting: items.length, notSeen: notSeen.length, counts: fixCounts, letter, reviewed, queued, nonopener }));
     }
     if (url.searchParams.get("tab") === "nemnezte") {
-      return send(res, 200, notSeenPage(notSeen, url.searchParams.get("id"), url.searchParams.get("ok") ?? "", { cfg, waiting: items.length, queued }));
+      return send(res, 200, notSeenPage(notSeen, url.searchParams.get("id"), url.searchParams.get("ok") ?? "", { cfg, waiting: items.length, queued, nonopener }));
     }
     // The list filter rides in the URL (owner 2026-11-29): the lead on the right is one the filtered list shows.
     const filter = approvalFilterOf(url.searchParams);
@@ -2164,6 +2180,7 @@ async function handle(
         undo: undoMark ? { id: undoMark.id, name: undoMark.name } : null,
         markErr: hberr && /^(?:none|other|reason:[a-z]+)$/.test(hberr) ? hberr : "",
         queued,
+        nonopener,
       }),
     );
   }
@@ -2203,6 +2220,23 @@ async function handle(
       const next = before.find((f) => f.id !== m[1] && f.status === "ready") ?? null;
       const flash = r.ok ? `${name}: ${go ? T(consoleLang(), "mehet") : T(consoleLang(), "nem megy ki")}` : `${name}: ${r.message}`;
       return redirect(res, `/jovahagyas?tab=javito&${next && r.ok ? `id=${next.id}&` : `id=${m[1]}&`}ok=${encodeURIComponent(flash)}`);
+    }
+  }
+  // POST /jovahagyas/nemnyito/:id (d=mehet|nem) — the owner's decision on a re-planned non-opener, then the next waiting one.
+  {
+    const m = method === "POST" ? /^\/jovahagyas\/nemnyito\/([0-9a-f-]{36})$/i.exec(path) : null;
+    if (m) {
+      const op = await currentOperator(req);
+      if (!op) return redirect(res, "/login");
+      const form = await readBody(req);
+      const { decideNonOpenerReplan, listNonOpenerReplans } = await import("../outreach/nonOpenerReplan.js");
+      const go = form.get("d") === "mehet";
+      const before = await listNonOpenerReplans();
+      const name = before.find((f) => f.id === m[1])?.name ?? "";
+      const r = await decideNonOpenerReplan(m[1]!, go, op.displayName || op.username);
+      const next = before.find((f) => f.id !== m[1] && f.status === "ready") ?? null;
+      const flash = r.ok ? `${name}: ${go ? T(consoleLang(), "mehet") : T(consoleLang(), "nem megy ki")}` : `${name}: ${r.message}`;
+      return redirect(res, `/jovahagyas?tab=nemnyito&${next && r.ok ? `id=${next.id}&` : `id=${m[1]}&`}ok=${encodeURIComponent(flash)}`);
     }
   }
   // GET /jovahagyas/csatorna/:lead — the selected lead's channel, polled while the phone checks it.
