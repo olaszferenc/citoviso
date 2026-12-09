@@ -28,3 +28,11 @@
 - Fájlok: src/replies/answer.ts, src/email/platformLayout.ts, scripts/owner-login-mail-check.mts, src/replies/ownerSeason.ts, src/replies/store.ts, src/generator/ownerPlan.ts, src/engine/moduleSections.ts, src/engine/recipe.ts, src/db/schema.ts, migrations/0186_lead_owner_season.sql, hooks/pre-commit, src/i18n/catalog*.json.
 - Nyitott: a 2 új felirat („Nyitva”, „Nyitvatartás”) Bábelre vár (magyar fallback); `plansOf` nem kiküldött prospectnél csak a legújabb tervet rendereli újra (Leandernél a másodikat kézzel).
 
+
+
+## 2026-12-09 — a próba átkötése a saját szállására
+
+- **Mi történt:** a 12-08 19:46-os belépő-levél a sárvári névrokon (`leander-apartman-4`, lead 2a5d83f8) nevét adta — a 12-07-i hideg levél a sárvári szállásról ment Leander címére. Leander ezzel lépett be, a próba és az élő oldal a sárvári leadre épült.
+- **Javítás élesen (tulaj-utasításra):** tenant 40420e87 + free_trial cb2ce4cf → lead 431a96f1 / prospect 9af11069; site → terv 2d802127, slug és felhasználónév `leander-vendeghaz`; megtartva az ő telefonszáma és a 2 szobás beállítás; a sárvári két prospectről a cím levéve. Mentés: `/opt/citoviso/backups/leander-move-20261209-112434`.
+- **Levél:** bocsánatkérő, a helyes címmel/belépéssel, Nagy Judit aláírással, a korábbi szálba (In-Reply-To) — kiment; [TESZT] a tulaj Gmailjére (a citoviso.com-os cím a getcitoviso feladót elutasítja).
+- **Nyitott:** nincs. Leander válaszát figyelni.
