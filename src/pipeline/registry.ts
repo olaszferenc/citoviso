@@ -213,7 +213,7 @@ export const RUNS: readonly RunDef[] = [
   },
   {
     id: "lanc", station: "4", where: "dev-cron", schedule: "*/5 * * * *", entry: `${UJ}/lanc.sh`,
-    chain: "lanc.sh szakaszai saját zárral (≤ 1500 s): elo (telepkep, nevjav, replan.py, tried.py --release, forras-orzo.py, kontakt/jegyzek.sh, uj-lanc-javito/javito-atnezo.sh + javito-iro.sh) · fo (fo-terv.sh: write.py + claude -p → VPS zz-foterv.mts, köteg 8) · p2 (masodik-terv/plan2.mts → VPS zz-plan2.mts, köteg 40) · ck (egylepes-elo/kor.sh: claude -p → fill-live.mts → MEHET, köteg 15)",
+    chain: "lanc.sh szakaszai saját zárral (≤ 1500 s): elo (telepkep, nevjav, replan.py, tried.py --release, forras-orzo.py, kontakt/jegyzek.sh, uj-lanc-javito/javito-atnezo.sh + javito-iro.sh) · fo (fo-terv.sh: write.py + claude -p → VPS zz-foterv.mts, köteg 8) · p2 (masodik-terv/plan2.mts → VPS zz-plan2.mts, köteg 40) · ck (egylepes-elo/kor.sh: claude -p → fill-live.mts → MEHET, köteg 15) · fo, p2 és ck előtt küldés-tartás szűrő (holdf → VPS scripts/chain-holds.mts, src/pipeline/sendHolds.ts: a lap és a küldés-kapu biztos tartásai — idegen/hivatali postafiók, közvetítő címe/száma, elutasító a számon, már ment vagy tulaj által megítélt iker, csak-településnév / távoli tű; a kontakt-igazolás NEM): a tartott lead gépidőt nem kap, nem kerül a tried-listára, a tartás megszűntével magától visszajön (kuldes-tartas.log)",
     inRepo: false, writes: "éles mock_artifact, outreach_dispatch (jóváhagyási lap), town_photo_set",
     guards: "keret: 5 órás < 80 %, heti < 90 %; MAX_BACKLOG=4000 országonként; nyitott piac (orszag.py open-sql); konzol-süti (suti.sh)",
     stop: `${UJ}/lanc-STOP`, threads: "fo · p2 · ck párhuzamosan", owner: "cit1d37b0be",
@@ -283,7 +283,7 @@ export const RUNS: readonly RunDef[] = [
   },
   {
     id: "citoviso-outreach-maintain", station: "5", where: "prod-timer", schedule: "*:1/2", entry: "scripts/outreach-dispatch.mts maintain",
-    chain: "outreach-dispatch.mts maintain: render-kapu, hős-mércék, lap-karbantartás", inRepo: true, writes: "éles outreach_dispatch / mock inputs",
+    chain: "outreach-dispatch.mts maintain: render-kapu, hős-mércék, lap-karbantartás; a render-kapu sora, a kimerült sorok újramérése és a frissítés a küldés biztos tartásait kihagyja (pipeline/sendHolds.ts, 12-09)", inRepo: true, writes: "éles outreach_dispatch / mock inputs",
     guards: "Nice=10", stop: null, threads: "1", owner: "cit1d37b0be", log: null, maxSilentH: 1, status: "fut",
   },
   {

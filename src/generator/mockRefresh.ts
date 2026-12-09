@@ -52,6 +52,7 @@ import { countryConfigSync, countryOfLead } from "../country.js";
 import { CITY_POPULATION_MIN, TOWN_PICK_VERSION, wikidataPopulation } from "../media/townPick.js";
 import { SHARED_HERO_TOWNS, townsSharingHero } from "../media/townPhotoSet.js";
 import { accentFromPhotoUrls } from "../media/photoAccent.js";
+import { withoutSendHolds } from "../pipeline/sendHolds.js";
 
 export interface RefreshRow {
   readonly id: string;
@@ -1074,6 +1075,8 @@ export async function markForeignSignPlans(budgetMs: number, limit = FOREIGN_SIG
 
 /** How many below-the-bar mocks one dispatcher firing refreshes at most. */
 export const REFRESH_BATCH = 30;
+/** The refresh reads this many times its batch, so a batch stays full after the send holds are left out (12-09). */
+const SEND_HOLD_READ_FACTOR = 3;
 
 /**
  * The dispatcher timer's refresh step: the waiting mocks (queued / held dispatch rows, ≥5 own photos)
@@ -1160,8 +1163,10 @@ export async function refreshStaleQueue(
     // market waits behind the home market's whole backlog — the 74 HR rows sat behind ~2 300 older HU rows).
     // the rows taken off the owner's page for their sample rooms („SZOBÁK:”) before everything (coordinator 12-03)
     .orderBy(PAGE_FIRST_ORDER(sql`(case when ${ROOMS_HELD_SQL} then 9 when ${TOWN_PICK_STALE_SQL} or ${PAIR_REPICK_DUE_SQL} then 2 else ${OFFER_PROGRESS_SQL} end)`))
-    .limit(limit)
-    .execute();
+    .limit(limit * SEND_HOLD_READ_FACTOR)
+    .execute()
+    // 12-09: no re-render for a row the send gate would surely hold (pipeline/sendHolds.ts); it returns when the hold goes
+    .then(async (rows) => (await withoutSendHolds(rows, (r) => String(r.lead_id))).kept.slice(0, limit));
   const started = Date.now();
   let refreshed = 0;
   let failed = 0;
@@ -1414,8 +1419,8 @@ const CHAIN_ROWS = (eb: any) =>
  * The rows the re-judging step works on, in its order: the page's offers first, then the half-done, then the rest, the
  * countries taking turns inside each tier (PAGE_FIRST_ORDER, coordinator 11-29).
  */
-function regateRows() {
-  return db
+async function regateRows() {
+  const rows = await db
     .selectFrom("outreach_dispatch as d")
     .innerJoin("mock_artifact as a", "a.id", "d.artifact_id")
     .innerJoin("lead as l", "l.id", "d.lead_id")
@@ -1428,6 +1433,10 @@ function regateRows() {
     .where(DISPATCH_PHOTOS_OK_SQL)
     .orderBy(PAGE_FIRST_ORDER(OFFER_PROGRESS_SQL))
     .execute();
+  // 12-09 (Production coordinator, „ne ellenőrizzünk küldhetetlen leadnek tervet”): a row the send gate would surely hold
+  // (pipeline/sendHolds.ts — the page's and the send's own verdicts) is not judged while the hold stands; read again every
+  // firing, so it comes back the moment its reason goes. The brake count (gateBacklogOver) sees the same rows.
+  return (await withoutSendHolds(rows, (r) => String(r.leadId))).kept;
 }
 
 /**
@@ -1475,7 +1484,8 @@ async function exhaustedRejudgeRows(): Promise<{ r: Awaited<ReturnType<typeof re
     .limit(EXHAUSTED_REJUDGE_SCAN)
     .execute();
   const out: { r: (typeof rows)[number]; alt: Awaited<ReturnType<typeof secondPlanOf>> }[] = [];
-  for (const r of rows) {
+  // 12-09: a lead the send gate would surely hold is not judged again while the hold stands (pipeline/sendHolds.ts)
+  for (const r of (await withoutSendHolds(rows, (x) => String(x.leadId))).kept) {
     if (out.length >= EXHAUSTED_REJUDGE_PER_FIRING) break;
     const alt = await secondPlanOf(r.leadId, r.mainId).catch(() => null);
     if (!alt) continue;

@@ -326,7 +326,7 @@ function LIBRARY_RE_OK(cs: string): boolean {
     /const GATE_BEHIND = 60;/.test(od) && /const gateBehind = gateQueue > GATE_BEHIND;/.test(od) &&
       /behind \|\| gateBehind \? SWEEP_BEHIND_MS : ms/.test(od) && /if \(firstLeft !== 0 && \(behind \|\| !gateBehind\)\) await refreshOnce\(/.test(od));
   check("kapu-kapacitás: a kapu és a frissítés sorrendje: a kérő leadje, aztán a szint (lapon volt → félkész → többi), azon belül az országok felváltva",
-    /export const PAGE_FIRST_ORDER = \(tier: RawBuilder<unknown>\) =>\s*sql`\$\{REQUESTED_FIRST_SQL\} desc, \$\{tier\} desc, row_number\(\) over \(partition by \$\{LEAD_COUNTRY_SQL\}, \$\{tier\}/.test(mr) && /\.orderBy\(PAGE_FIRST_ORDER\(OFFER_PROGRESS_SQL\)\)\s*\.execute\(\);\s*\}/.test(mr));
+    /export const PAGE_FIRST_ORDER = \(tier: RawBuilder<unknown>\) =>\s*sql`\$\{REQUESTED_FIRST_SQL\} desc, \$\{tier\} desc, row_number\(\) over \(partition by \$\{LEAD_COUNTRY_SQL\}, \$\{tier\}/.test(mr) && /\.orderBy\(PAGE_FIRST_ORDER\(OFFER_PROGRESS_SQL\)\)\s*\.execute\(\);\s*(\}|(\/\/.*\n\s*)*return \(await withoutSendHolds\(rows,)/.test(mr));
   check("kapu-kapacitás: az új audit indításának helye a futás MÉRT átlag-auditja (60–150 s), nem fix 60 s; a lépés kiírja (auditS)",
     /const room = \(\) => Math\.min\(REGATE_ROOM_MAX_MS, Math\.max\(REGATE_RENDER_ROOM_MS, audits \? auditMs \/ audits : 0\)\);/.test(mr) && !/REGATE_RENDER_ROOM_MS > budgetMs/.test(mr) && /auditS:/.test(mr));
   check("kapu-kapacitás: a kapu a futás végéig kap keretet (REGATE_TAIL_MS 30 s)", /const REGATE_TAIL_MS = 30_000;/.test(od));

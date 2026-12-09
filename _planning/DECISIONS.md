@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-kuldes-kapu-tartasai-a-lanc-elejen.md) — A küldés-kapu biztos tartásai a lánc elején: küldhetetlen lead nem kap tervet, kaput és átnézést (2026-12-09)
 - [ADR-0599](decisions/0599-a-kimerult-sor-regi-szabalyu-itelete-ujramerve.md) — A kimerült sor régi szabályú ítélete újramérve, a generátor önjavító lépései nem fogynak el (2026-12-09)
 - [ADR-0598](decisions/0598-nem-nyito-ujratervezes-ket-friss-terv-a-tulaj.md) — Nem-nyitó újratervezés: két friss terv a tulaj lapjára, a levél csak a Mehet után (2026-12-09)
 - [ADR-0597](decisions/0597-javitas-alatt-nem-vegallomas-az-elutasitott.md) — „Javítás alatt” nem végállomás: az elutasított nyitókép a generátorban is kiesik, álló szabály nélkül is van újratervezés, az elakadt javítás indokkal lezárul (2026-12-09)

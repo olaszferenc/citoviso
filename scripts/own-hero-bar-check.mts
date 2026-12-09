@@ -15,6 +15,7 @@ import { focusXOfBuffer, ownHeroBarWhy, passesOwnHeroBar, type PhotoKind } from 
 import { APPEAL_AES_MIN, APPEAL_DULL_MAX, APPEAL_RULES, appealOfEmbedding, appealRank, appealWhy } from "../src/media/heroAppeal.js";
 import APPEAL_LABELS from "../src/media/heroAppealLabels.json" with { type: "json" };
 import { isAppealWhy, OWNER_APPROVED_ROW_NOTE } from "../src/generator/mockRefresh.js";
+import { OWNER_APPROVED_NOTE } from "../src/outreach/sharedContactGate.js";
 
 let failures = 0;
 const check = (label: string, pass: boolean, detail?: unknown): void => {
@@ -156,7 +157,9 @@ check("a tulaj lapján lévő ajánlatot az újranézés nem veszi le (csak a je
   /if \(why && r\.onPage\) \{/.test(mr) && /ON_PAGE_UNMARKED_SQL\.as\("onPage"\)/.test(mr) && /fix_mark fm/.test(mr));
 check("a tulaj által jóváhagyott (Mehet), sorban álló ajánlat terveit a hős-újranézés nem jelöli — az elavult jóváhagyásút igen",
   /\.where\(OFFER_OWNER_APPROVED_SQL, "=", false\)/.test(mr) && /d\.status = 'queued' and d\.note like \$\{OWNER_APPROVED_ROW_NOTE/.test(mr)
-  && readFileSync("src/console/approvalQueue.ts", "utf8").includes(`const APPROVED_NOTE = "${OWNER_APPROVED_ROW_NOTE}"`));
+  // the page writes the same note: a literal, or (since 12-09) the shared constant of the same value (sharedContactGate)
+  && (readFileSync("src/console/approvalQueue.ts", "utf8").includes(`const APPROVED_NOTE = "${OWNER_APPROVED_ROW_NOTE}"`)
+    || (readFileSync("src/console/approvalQueue.ts", "utf8").includes("const APPROVED_NOTE = OWNER_APPROVED_NOTE;") && OWNER_APPROVED_NOTE === OWNER_APPROVED_ROW_NOTE)));
 check("vonzerő-okok felismerése (a régi szabályok okai nem)", isAppealWhy("gagyi, semmitmondó látvány (x; 0.95 ≥ 0.8)") && isAppealWhy("kevéssé vonzó fotó (esztétika 4.20 < 4.5)") && isAppealWhy("van vonzóbb saját kép (6.80 > 6.10)") && !isAppealWhy("sötét (fényerő 70)") && !isAppealWhy("rossz kivágás: a mobil-nézet fókusza 20 → 50"));
 
 if (failures) {

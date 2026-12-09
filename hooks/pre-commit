@@ -3894,6 +3894,13 @@ if [ -f scripts/aggregator-host-check.mts ] && \
   echo "[pre-commit] aggregator-host-check (aggregátor-host soha nem saját modern honlap)…"
   npx tsx scripts/aggregator-host-check.mts >"$GATE_LOG" || gate_failed
 fi
+# The send gate's sure holds at the chain's entry (Production coordinator 2026-12-09 — chain-send-holds-check.mts): a lead the
+# page and the send would surely hold gets no plan, gate or review; the contact evidence stays at the send.
+if [ -f scripts/chain-send-holds-check.mts ] && \
+   changed_files | grep -qE '^src/pipeline/(sendHolds|registry)\.ts$|^src/outreach/sharedContactGate\.ts$|^src/generator/mockRefresh\.ts$|^scripts/chain-(holds|send-holds-check)\.mts$'; then
+  echo "[pre-commit] chain-send-holds-check (küldhetetlen lead nem kap tervet)…"
+  npx tsx scripts/chain-send-holds-check.mts >"$GATE_LOG" || gate_failed
+fi
 # IDEGEN POSTAFIÓK (tulaj 2026-11-29, Négyfenyő panzió ← info@bedsandhotels.com): portál-,
 # panaszkezelő-, adatvédelmi- és minta-cím soha nem a szállásé — a kurátori mentés elutasítja, a
 # küldés-kapu megfogja, a jóváhagyó lap nem kínálja. Mért éles címeken + saját-cím kontrollokon.

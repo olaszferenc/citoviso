@@ -198,6 +198,7 @@ export async function emailHoldsFor(
     /** The stored website: an address read off a bot wall's URL is no contact (foreignMailboxReason). */
     readonly website?: string | null;
   }[],
+  opts: TwinHoldOpts = {},
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const asked = new Map<string, string>(); // leadId → key
@@ -244,9 +245,20 @@ export async function emailHoldsFor(
     if (g.size < 2) continue;
     byKey.set(k, new Map([...g].map((id) => [id, states.get(id) ?? { going: false, order: `9999|${id}` }])));
   }
-  for (const [id, why] of decideSharedEmailHolds(asked, byKey)) out.set(id, why);
+  for (const [id, why] of decideSharedEmailHolds(asked, byKey, opts)) out.set(id, why);
   return out;
 }
+
+/**
+ * How a twin group's keeper is picked by the many-lead holds below (emailHoldsFor, phoneHoldsFor, lodgingTwinHoldsFor):
+ *   · default — among the asked leads (the owner's page: the first offer of the group stays);
+ *   · `wholeGroup` — over the whole group, as the send does (the re-judging of held rows);
+ *   · `certain` — only the holds that stand WHATEVER else is asked: a member already going, or one the owner ruled on,
+ *     takes the place; with neither, the asked lead is its own keeper (not held). The chain's entry (pipeline/sendHolds.ts,
+ *     12-09) uses it: a lead held there gets no machine time, so it must be one the page and the send would surely hold —
+ *     never the twin of a member that may itself never reach the page.
+ */
+export type TwinHoldOpts = { readonly wholeGroup?: boolean; readonly certain?: boolean };
 
 /** One holder of a shared address: already contacted / on its way, and its place in the queue. */
 export interface TwinState {
@@ -302,6 +314,7 @@ export function pickTwinKeeper(states: ReadonlyMap<string, TwinState>, candidate
 export function decideSharedEmailHolds(
   asked: ReadonlyMap<string, string>,
   byKey: ReadonlyMap<string, ReadonlyMap<string, TwinState>>,
+  opts: TwinHoldOpts = {},
 ): Map<string, string> {
   const out = new Map<string, string>();
   for (const [k, members] of byKey) {
@@ -314,9 +327,9 @@ export function decideSharedEmailHolds(
       }
       continue;
     }
-    const keep = pickTwinKeeper(members, onPage);
+    const keep = opts.certain ? undefined : pickTwinKeeper(members, onPage);
     for (const id of onPage) {
-      if (id !== keep) out.set(id, `TARTVA iker: ez az e-mail-cím (${k}) egy gazda több szállásáé — egy megkeresés megy`);
+      if (id !== (keep ?? pickTwinKeeper(members, [id]))) out.set(id, `TARTVA iker: ez az e-mail-cím (${k}) egy gazda több szállásáé — egy megkeresés megy`);
     }
   }
   return out;
@@ -490,7 +503,7 @@ export async function refusedHoldersOf(
  */
 export async function phoneHoldsFor(
   leads: readonly { readonly leadId: string; readonly name?: string | null }[],
-  opts: { readonly wholeGroup?: boolean } = {},
+  opts: TwinHoldOpts = {},
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const askedIds = leads.filter((l) => !isTestLeadName(l.name ?? "")).map((l) => l.leadId);
@@ -559,7 +572,7 @@ export async function phoneHoldsFor(
     const group = new Map([id, ...others.map((o) => o.id)].map((m) => [m, states.get(m) ?? { going: false, order: `9999|${m}` }]));
     // The page picks among what it offers; the re-judging of held rows (wholeGroup) picks as the send does — over the
     // whole group — so a row it releases is one the send lets through.
-    const onPage = opts.wholeGroup ? undefined : [...group.keys()].filter((m) => asked.has(m));
+    const onPage = opts.certain ? [id] : opts.wholeGroup ? undefined : [...group.keys()].filter((m) => asked.has(m));
     const keeper = pickTwinKeeper(group, onPage);
     if (keeper !== id) {
       const kk = others.find((o) => o.id === keeper);
@@ -675,7 +688,7 @@ export async function lodgingTwinHoldsFor(
     readonly website?: string | null;
     readonly country?: string | null;
   }[],
-  opts: { readonly wholeGroup?: boolean } = {},
+  opts: TwinHoldOpts = {},
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const asked = leads.filter((l) => !isTestLeadName(l.name ?? ""));
@@ -730,7 +743,7 @@ export async function lodgingTwinHoldsFor(
     const others = [...twins.values()].filter((m) => !ruledApart.has(`${id}|${m.id}`));
     if (!others.length) continue;
     const group = new Map([id, ...others.map((o) => o.id)].map((m) => [m, states.get(m) ?? { going: false, order: `9999|${m}` }]));
-    const onPage = opts.wholeGroup ? undefined : [...group.keys()].filter((m) => askedIds.has(m));
+    const onPage = opts.certain ? [id] : opts.wholeGroup ? undefined : [...group.keys()].filter((m) => askedIds.has(m));
     const keeper = pickTwinKeeper(group, onPage);
     if (keeper === id) continue;
     const k = others.find((o) => o.id === keeper);

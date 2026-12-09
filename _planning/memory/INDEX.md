@@ -7,6 +7,7 @@
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
 - [2026-12-09_lap-utanpotlas-kimerult-ujrameres.md](2026-12-09_lap-utanpotlas-kimerult-ujrameres.md) — 2026-12-09 — Lap-utánpótlás: kimerült sorok újramérése + generátor-önjavítás (ADR-0599)
+- [2026-12-09_kuldes-tartas-a-lanc-elejen.md](2026-12-09_kuldes-tartas-a-lanc-elejen.md) — 2026-12-09 — A küldés-kapu biztos tartásai a lánc elején (ADR-XXXX)
 - [2026-12-08_proba-belepo-a-levelben.md](2026-12-08_proba-belepo-a-levelben.md) — 2026-12-08 — Próba felhasználónévvel és ideiglenes jelszóval a levélben (ADR-0593)
 - [2026-12-08_leander-tervek-sajat-keppel.md](2026-12-08_leander-tervek-sajat-keppel.md) — Leander Vendégház (Keszthely) — a kérő leadjének két terve a saját képeivel, az archivált javítások landolása
 - [2026-12-07_kikuldesi-napok-leveltipusonkent-zaras.md](2026-12-07_kikuldesi-napok-leveltipusonkent-zaras.md) — 2026-12-07 — Kiküldési napok levéltípusonként az ország-adminban (cit856e3697, zárás)
