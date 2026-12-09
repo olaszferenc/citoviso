@@ -160,27 +160,29 @@ assert.equal(parseColdRamp({ startDay: "2026-11-19", startCap: 100, growthPct: 3
     ({ day: "2026-12-07", sent, viewed: 0, gmailSent, gmailViewed: 0, opened, gmailOpened });
   const week = [69 / 120, 32 / 63, 63 / 113, 59 / 120];
   const none = { openCut: null, openOkStreak: null };
-  assert.equal(judgeOpenTrend(oh(118, 43), week, none).kind, "cut", "12-06: 36% vs the week's ~53% (0.68) → cut");
-  assert.equal(judgeOpenTrend(oh(118, 43), week, none).kind === "cut" && (judgeOpenTrend(oh(118, 43), week, none) as { openCut: number }).openCut, 0.5, "…to half");
-  const d7 = judgeOpenTrend(oh(90, 17), [...week, 43 / 118], { openCut: 0.5, openOkStreak: null });
-  assert.equal(d7.kind, "cut", "12-07: 19% → another step");
-  assert.equal((d7 as { openCut: number }).openCut, OPEN_CUT_MIN, "…to the floor factor");
-  assert.equal(judgeOpenTrend(oh(55, 8), [...week, 43 / 118, 17 / 90], { openCut: OPEN_CUT_MIN, openOkStreak: null }).kind, "hold", "12-08: 15% at the floor → hold (no new alert)");
-  // the healthy week itself never cuts: every day 11-30..12-04 against the days before it
-  assert.equal(judgeOpenTrend(oh(120, 59), week.slice(0, 3), none).kind, "ok", "12-04: 49% vs ~54% → ok");
-  assert.equal(judgeOpenTrend(oh(48, 18), [], none).kind, "ok", "11-27: 38% with no baseline → ok (above the 35% floor)");
-  assert.equal(judgeOpenTrend(oh(120, 40), [], none).kind, "cut", "33% with no baseline → under the floor");
+  // owner 2026-12-09: only real trouble — the 19–36% days of 12-06..08 are no cut any more
+  assert.equal(judgeOpenTrend(oh(118, 43), week, none).kind, "ok", "12-06: 36% → ok (no relative rule)");
+  assert.equal(judgeOpenTrend(oh(90, 17), [...week, 43 / 118], none).kind, "ok", "12-07: 19% → ok");
+  assert.equal(judgeOpenTrend(oh(55, 8), [...week, 43 / 118, 17 / 90], none).kind, "ok", "12-08: 15% → ok");
+  const c1 = judgeOpenTrend(oh(100, 8), week, none);
+  assert.deepEqual([c1.kind, (c1 as { openCut: number }).openCut], ["cut", 0.5], "8% → cut to half");
+  const c2 = judgeOpenTrend(oh(100, 8), week, { openCut: 0.5, openOkStreak: null });
+  assert.deepEqual([c2.kind, (c2 as { openCut: number }).openCut], ["cut", OPEN_CUT_MIN], "8% again → the floor factor");
+  assert.equal(judgeOpenTrend(oh(100, 8), week, { openCut: OPEN_CUT_MIN, openOkStreak: null }).kind, "hold", "8% at the floor → hold (no new alert)");
+  assert.equal(judgeOpenTrend(oh(100, 3), week, none).kind, "stop", "3% → stop");
+  assert.equal(judgeOpenTrend(oh(100, 3), week, { openCut: 0.5, openOkStreak: null }).kind, "stop", "3% with a cut → stop");
+  assert.equal(judgeOpenTrend(oh(100, 10), [], none).kind, "ok", "exactly 10% → ok");
   assert.equal(judgeOpenTrend(oh(10, 0, 20, 0), week, none).kind, "no-data", "too few letters → no verdict");
   assert.equal(judgeOpenTrend(oh(10, 1, 60, 30), week, none).kind, "ok", "too few Gmail → everyone: 50%");
-  // recovery: two healthy days in a row lift one step; an in-between day resets the count
+  // recovery: two healthy days (≥ 15%) in a row lift one step; an in-between day resets the count
   const r1 = judgeOpenTrend(oh(60, 30), week, { openCut: OPEN_CUT_MIN, openOkStreak: null });
   assert.deepEqual([r1.kind, (r1 as { openOkStreak: number }).openOkStreak], ["hold", 1], "1st healthy day → streak 1");
   const r2 = judgeOpenTrend(oh(60, 30), week, { openCut: OPEN_CUT_MIN, openOkStreak: 1 });
   assert.deepEqual([r2.kind, (r2 as { openCut: number }).openCut], ["recover", 0.5], "2nd healthy day → 0.25 → 0.5");
   const r3 = judgeOpenTrend(oh(60, 30), week, { openCut: 0.5, openOkStreak: 1 });
   assert.deepEqual([r3.kind, (r3 as { openCut: number | null }).openCut], ["recover", null], "0.5 → no cut");
-  const mid = judgeOpenTrend(oh(60, 24), week, { openCut: 0.5, openOkStreak: 1 });
-  assert.deepEqual([mid.kind, (mid as { openOkStreak: number | null }).openOkStreak], ["hold", null], "40% (≥ floor, < 0.85 × 53%) → no recovery, the count restarts");
+  const mid = judgeOpenTrend(oh(100, 12), week, { openCut: 0.5, openOkStreak: 1 });
+  assert.deepEqual([mid.kind, (mid as { openOkStreak: number | null }).openOkStreak], ["hold", null], "12% (≥ 10%, < 15%) → no recovery, the count restarts");
   // the cut on the day: HU 35 + HR 15 = 50; a 0.5 cut would be 25, under the measurable floor → 30
   assert.equal(openCutOf({ openCut: 0.5 }, 50), OPEN_MIN_DAY / 50, "the floor keeps 30 letters a day");
   assert.equal(rampCapOn({ ...ramp, openCut: 0.5 }, "2026-12-10", 50), 30, "50 → 30 (the floor)");

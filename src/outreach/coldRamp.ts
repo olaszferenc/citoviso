@@ -56,21 +56,17 @@ export const RAMP_RELEASE_ABOVE = 0.15;
  * two fresh Gmail accounts, while the Gmail drop lined up with letter/sender changes (control 54% → the kereses
  * letter for all 12-05: 36% → a personal sender name 12-07: 18%). The mock_view brake above
  * only fires on an absolute collapse (4% / 10%); the 24-hour MAIL OPEN rate (email_open kind='open', not
- * own) fell 12-01..04 ~49–57% (Gmail) → 12-06 36% → 12-07 19% → 12-08 15% and nothing slowed down. Now
- * the open rate of the matured letters is judged too, against its own recent past:
- *   rate < OPEN_FLOOR, or rate < OPEN_DROP_RATIO × the mean of the 7 days before → the day's total is
- *     halved (openCut × 0.5, never under OPEN_CUT_MIN) and the house is alerted;
- *   OPEN_RECOVER_DAYS consecutive healthy verdicts (≥ OPEN_FLOOR and ≥ OPEN_RECOVER_RATIO × the mean)
- *     → the cut doubles back one step (until it is gone).
- * Thresholds measured on the live data (2026-11-23..12-08, Gmail basis when ≥ 30 Gmail letters, else all):
- * the healthy days ran 38–67% (the lowest, 11-27, 38% on 48 letters; mean of the others ~52%), the
- * lowest healthy day stood at 0.72 of its week's mean. OPEN_FLOOR 35% sits under every healthy day,
- * OPEN_DROP_RATIO 0.7 under the healthy day-to-day swing; both would have cut on 12-06 (36% vs ~53%:
- * 0.68) and again on 12-07 (19%).
+ * own) is judged the same way, on absolute thresholds only (owner 2026-12-09 „mehet”: the brake steps in only on
+ * real trouble — the first version's 35% floor and 0.7 × weekly-mean rule would have halved the 19–23% days of
+ * 12-07/08, which a seed probe showed to be Primary-tab deliveries, not spam):
+ *   rate < OPEN_STOP_BELOW → the sender switch goes OFF (as the view brake's stop) and the house is alerted by SMS;
+ *   rate < OPEN_FLOOR → the day's total is halved (openCut × 0.5, never under OPEN_CUT_MIN) and the house is alerted;
+ *   OPEN_RECOVER_DAYS consecutive healthy verdicts (≥ OPEN_RECOVER_ABOVE) → the cut doubles back one step.
+ * The baseline (mean of the OPEN_BASELINE_DAYS before) is still read, but only reported, never judged on.
  */
-export const OPEN_FLOOR = 0.35;
-export const OPEN_DROP_RATIO = 0.7;
-export const OPEN_RECOVER_RATIO = 0.85;
+export const OPEN_STOP_BELOW = 0.04;
+export const OPEN_FLOOR = 0.1;
+export const OPEN_RECOVER_ABOVE = 0.15;
 export const OPEN_RECOVER_DAYS = 2;
 export const OPEN_CUT_STEP = 0.5;
 export const OPEN_CUT_MIN = 0.25;
@@ -305,7 +301,7 @@ export async function openBaselineOf(day: string, basis: "gmail" | "all"): Promi
 export type OpenVerdict =
   | { readonly kind: "no-data"; readonly sent: number }
   | {
-      readonly kind: "cut" | "hold" | "recover" | "ok";
+      readonly kind: "stop" | "cut" | "hold" | "recover" | "ok";
       readonly basis: "gmail" | "all";
       readonly sent: number;
       readonly rate: number;
@@ -329,11 +325,12 @@ export function judgeOpenTrend(h: ColdHealth, baselineRates: readonly number[], 
   const baseline = baselineRates.length ? baselineRates.reduce((a, b) => a + b, 0) / baselineRates.length : null;
   const cur = ramp.openCut != null && ramp.openCut > 0 && ramp.openCut < 1 ? ramp.openCut : null;
   const base = { basis, sent, rate, baseline } as const;
-  if (rate < OPEN_FLOOR || (baseline != null && rate < OPEN_DROP_RATIO * baseline)) {
+  if (rate < OPEN_STOP_BELOW) return { kind: "stop", ...base, openCut: cur, openOkStreak: null };
+  if (rate < OPEN_FLOOR) {
     const next = Math.max(OPEN_CUT_MIN, (cur ?? 1) * OPEN_CUT_STEP);
     return { kind: cur != null && next >= cur ? "hold" : "cut", ...base, openCut: Math.min(cur ?? 1, next), openOkStreak: null };
   }
-  const healthy = rate >= OPEN_FLOOR && (baseline == null || rate >= OPEN_RECOVER_RATIO * baseline);
+  const healthy = rate >= OPEN_RECOVER_ABOVE;
   if (cur == null) return { kind: "ok", ...base, openCut: null, openOkStreak: null };
   if (!healthy) return { kind: "hold", ...base, openCut: cur, openOkStreak: null };
   const streak = (ramp.openOkStreak ?? 0) + 1;
@@ -418,16 +415,25 @@ export async function applyColdBrake<S extends { readonly enabled: boolean; read
   const baseRamp = ((next as { ramp?: ColdRamp }).ramp ?? ramp) as ColdRamp;
   if (open.kind !== "no-data") {
     next = { ...next, ramp: { ...baseRamp, openCut: open.openCut, openOkStreak: open.openOkStreak } } as Partial<S>;
+    if (open.kind === "stop") next = { ...next, enabled: false } as Partial<S>;
   }
   const saved = await save(next);
   const capNow = rampCapOn(saved.ramp ?? ramp, today, countryTotal);
   const openWhere = open.kind === "no-data" ? "" : ` (${open.basis === "gmail" ? "Gmail-címzettek" : "minden címzett"}: ${open.sent} levél, ${pct(open.rate)} nyitotta meg 24 órán belül; előző ${OPEN_BASELINE_DAYS} nap átlaga ${open.baseline == null ? "—" : pct(open.baseline)})`;
   console.log(`[cold-ramp] ${today}: ${day} → ${verdict.kind}${where}; megnyitás → ${open.kind}${openWhere}; mai keret ${capNow}`);
+  if (open.kind === "stop") {
+    const alertStop = {
+      subject: `Hideg kiküldés LEÁLLÍTVA — ${day} megnyitás ${pct(open.rate)}`,
+      text: `A ${day}-i hideg levelek megnyitási aránya${openWhere} a ${pct(OPEN_STOP_BELOW)} küszöb alatt van: a levelek valószínűleg spambe kerülnek. A kiküldő kapcsolója KI. Döntés után: outreach-dispatch.mts on.`,
+      sms: true,
+    };
+    alert = alert ? { ...alert, text: `${alert.text}\n\n${alertStop.text}`, sms: true } : alertStop;
+  }
   if (open.kind === "cut") {
     const before = rampCapOn(ramp, today, countryTotal);
     const alertCut = {
       subject: `Hideg napi keret CSÖKKENTVE ${before} → ${capNow}/nap — ${day} megnyitás ${pct(open.rate)}`,
-      text: `A ${day}-i hideg levelek megnyitási aránya${openWhere} a ${pct(OPEN_FLOOR)} küszöb vagy a heti átlag ${Math.round(OPEN_DROP_RATIO * 100)}%-a alatt van. Az ok nem biztos, hogy a kézbesítés: a levél-változat, a feladó vagy a címzett-összetétel váltása is lehet — a fék az okot nem ítéli meg, csak kevesebbet küld, amíg a megnyitás vissza nem jön. A napi teljes keret (minden ország kvótája arányosan) ${before} → ${capNow}. Magától nő vissza, ha ${OPEN_RECOVER_DAYS} egymást követő napon a megnyitás ≥ ${pct(OPEN_FLOOR)} és ≥ a heti átlag ${Math.round(OPEN_RECOVER_RATIO * 100)}%-a.`,
+      text: `A ${day}-i hideg levelek megnyitási aránya${openWhere} a ${pct(OPEN_FLOOR)} küszöb alatt van. Az ok nem biztos, hogy a kézbesítés: a levél-változat, a feladó vagy a címzett-összetétel váltása is lehet — a fék az okot nem ítéli meg, csak kevesebbet küld, amíg a megnyitás vissza nem jön. A napi teljes keret (minden ország kvótája arányosan) ${before} → ${capNow}. Magától nő vissza, ha ${OPEN_RECOVER_DAYS} egymást követő napon a megnyitás ≥ ${pct(OPEN_RECOVER_ABOVE)}.`,
       sms: false,
     };
     alert = alert ? { ...alert, text: `${alert.text}\n\n${alertCut.text}` } : alertCut;
