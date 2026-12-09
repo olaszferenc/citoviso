@@ -53,6 +53,7 @@ import { cachedPartnerProof, portalLetterFor } from "./searchProof.js";
 import { onBigPortal } from "../scraper/portalPresence.js";
 import { composePersonalBody, ownerLetter, personalParts, personalSenderName, priceSentence } from "./experimentCopy.js";
 import { senderMissingReason } from "./countrySender.js";
+import { undeliverableReason } from "./addressDeliverable.js";
 import type { OwnerLayout } from "../email/outreachEmail.js";
 
 export interface SendableProspect {
@@ -660,6 +661,14 @@ export async function sendOutreachMail(
         lng: p.leadLng,
       });
   if (matchHold) return { ...base, outcome: { kind: "skipped", reason: matchHold } };
+
+  // DELIVERABLE ADDRESS (brief kezbesites-fek-20261209 ②): no mail domain (MX / A) or an earlier hard bounce
+  // of this address → the letter does not leave; every bounce costs the sending domain's reputation
+  // (addressDeliverable.ts). After the address/lead gates, so their reasons come first. The owner's sample goes to his own address, not this one.
+  if (!opts.sampleTo) {
+    const undeliverable = await undeliverableReason(p.contactEmail);
+    if (undeliverable) return { ...base, outcome: { kind: "skipped", reason: undeliverable } };
+  }
 
   // CURATOR SIGN-OFF gate (owner rule, 2026-08-06): a mock may be mailed ONLY after a HUMAN
   // curator approved its artifact (mock_artifact.status === 'approved', set via curateArtifact).

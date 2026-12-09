@@ -51,7 +51,7 @@ import { allCountriesSync, countryConfigSync, countryOf, countryOfLeads, type Co
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { listMarkets } from "../markets.js";
 import type { QualifiedLead } from "../scraper/types.js";
-import { applyColdBrake, countryQuotaSum, parseColdRamp, rampCapOn, type ColdRamp } from "./coldRamp.js";
+import { applyColdBrake, countryQuotaSum, cutQuota, openCutOf, parseColdRamp, rampCapOn, type ColdRamp } from "./coldRamp.js";
 import { budapestIsoDay } from "../text/budapestTime.js";
 import { ensureDailyPlan } from "./experiment.js";
 import { retiredTemplateReason } from "./templateGate.js";
@@ -465,8 +465,15 @@ export function dayCapOf(ramp: ColdRamp, now: Date, open: readonly CountryConfig
  * must not let the home market eat the others' share.
  */
 export function homeRampCap(ramp: ColdRamp, now: Date, open: readonly CountryConfig[]): number {
-  const others = countryQuotaSum(open.filter((c) => c.iso2 !== DISPATCH_HOME_COUNTRY));
+  // the open brake's cut narrows the others' quotas as it narrows the day (coldRamp.openCutOf)
+  const cut = openCutOf(ramp, countryQuotaSum(open));
+  const others = countryQuotaSum(open.filter((c) => c.iso2 !== DISPATCH_HOME_COUNTRY).map((c) => ({ dailyQuota: cutQuota(c.dailyQuota, cut) })));
   return Math.max(0, dayCapOf(ramp, now, open) - others);
+}
+
+/** The open brake's factor on today's quotas (1 = none) — every country's own cap is narrowed by it. */
+export function rampQuotaCut(ramp: ColdRamp | null | undefined, open: readonly CountryConfig[]): number {
+  return ramp ? openCutOf(ramp, countryQuotaSum(open)) : 1;
 }
 
 export type TickOutcome =
@@ -493,6 +500,7 @@ async function openCountries(
   // The ramp governs the home market's cap (the row's static quota would stall the climb);
   // the day's total stays bounded by the ramp in runDispatchTick.
   const rampCap = settings.ramp ? homeRampCap(settings.ramp, now, quotaOpen) : null;
+  const cut = rampQuotaCut(settings.ramp, quotaOpen);
   for (const cfg of allCountriesSync()) {
     const home = cfg.iso2 === DISPATCH_HOME_COUNTRY;
     const w = outreachWindowBlocksIn(now, cfg);
@@ -500,7 +508,7 @@ async function openCountries(
       if (home) homeWindow = w;
       continue;
     }
-    const cap = dailyCapFor(cfg, DISPATCH_HOME_COUNTRY, rampCap);
+    const cap = dailyCapFor(cfg, DISPATCH_HOME_COUNTRY, rampCap, cut);
     const sent = await sentTodayIn(cfg);
     if (sent >= cap) {
       if (home) homeCap = { sent, cap };
@@ -918,12 +926,13 @@ export async function dispatchStatus(): Promise<DispatchStatus> {
     .groupBy(sql`1`)
     .execute();
   const settings = await getAutoDispatchSettings();
+  const quotaOpen = settings.ramp ? await openQuotaCountries() : [];
+  const cut = rampQuotaCut(settings.ramp, quotaOpen);
   const byCountry: { country: string; sentToday: number; cap: number }[] = [];
   for (const cfg of allCountriesSync()) {
-    byCountry.push({ country: cfg.iso2, sentToday: await sentTodayIn(cfg), cap: dailyCapFor(cfg, DISPATCH_HOME_COUNTRY) });
+    byCountry.push({ country: cfg.iso2, sentToday: await sentTodayIn(cfg), cap: dailyCapFor(cfg, DISPATCH_HOME_COUNTRY, null, cut) });
   }
   const sent = await sentToday();
-  const quotaOpen = settings.ramp ? await openQuotaCountries() : [];
   return {
     settings,
     sentToday: sent,

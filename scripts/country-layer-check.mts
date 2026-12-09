@@ -747,7 +747,7 @@ SEND_ALLOW.forEach((a, i) => check(`ALLOW él (különben törlendő): ${a.file}
     /key: "babel",\s*gating: !okLang,/.test(readFileSync("src/countryReadiness.ts", "utf8")));
   check(
     "a kvóta országonként (saját nap, saját számláló), a sor az országot nézi",
-    /dailyCapFor\(cfg, DISPATCH_HOME_COUNTRY, rampCap\)/.test(auto) && /countryOfLeads\(rows\.map/.test(auto) && /country: known\?\.iso2 \?\? iso/.test(auto),
+    /dailyCapFor\(cfg, DISPATCH_HOME_COUNTRY, rampCap(, cut)?\)/.test(auto) && /countryOfLeads\(rows\.map/.test(auto) && /country: known\?\.iso2 \?\? iso/.test(auto),
   );
   check(
     "a megkeresés nyelve az ország nyelve, a render a magyar fallbackjeit hordozza, az ellenőrző méri",

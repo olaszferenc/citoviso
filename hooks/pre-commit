@@ -3461,6 +3461,13 @@ if [ -f scripts/cold-ramp-selftest.mts ] && \
   echo "[pre-commit] cold-ramp-selftest (a hideg felfutás adagja és féke)…"
   npx tsx scripts/cold-ramp-selftest.mts >"$GATE_LOG" || gate_failed
 fi
+# address-deliverable-check (brief kezbesites-fek-20261209 ②): a küldés előtti cím-ellenőrzés (MX / implicit MX,
+# végleges visszapattanás) szabálya hamis feloldóval. Tiszta, DB és hálózat nélkül, ~1 s.
+if [ -f scripts/address-deliverable-check.mts ] && \
+   changed_files | grep -qE '^src/outreach/addressDeliverable\.ts$|^scripts/address-deliverable-check'; then
+  echo "[pre-commit] address-deliverable-check (küldés előtti cím-ellenőrzés)…"
+  npx tsx scripts/address-deliverable-check.mts >"$GATE_LOG" || gate_failed
+fi
 # delivered-outreach-check (tulaj 2026-11-30: „csak az minősüljön valós megkeresésnek, ahol nem tudunk arról, hogy
 # nem kapta meg”): a közös kézbesült-definíció (src/outreach/delivered.ts) TS- és SQL-fele ugyanazt mondja minden
 # esetre. Csak olvas (a táblákat CTE árnyékolja), ~3 s.

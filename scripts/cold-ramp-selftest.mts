@@ -5,6 +5,11 @@
 import assert from "node:assert/strict";
 import {
   countryQuotaSum,
+  cutQuota,
+  judgeOpenTrend,
+  openCutOf,
+  OPEN_CUT_MIN,
+  OPEN_MIN_DAY,
   judgeColdHealth,
   parseColdRamp,
   previousWorkingDay,
@@ -141,6 +146,52 @@ assert.deepEqual(parseColdRamp({ startDay: "2026-11-19", startCap: 100, growthPc
   maxCap: 3000,
   holdCap: 169,
   judgedDay: "2026-11-20",
+  openCut: null,
+  openOkStreak: null,
 });
+assert.equal(parseColdRamp({ startDay: "2026-11-19", startCap: 100, growthPct: 30, maxCap: 3000, openCut: 0.5, openOkStreak: 1 })?.openCut, 0.5, "the open cut survives a reload");
+assert.equal(parseColdRamp({ startDay: "2026-11-19", startCap: 100, growthPct: 30, maxCap: 3000, openCut: 1 })?.openCut, null, "a cut of 1 is no cut");
+assert.equal(parseColdRamp({ startDay: "2026-11-19", startCap: 100, growthPct: 30, maxCap: 3000, openCut: -1 })?.openCut, null, "a malformed cut is no cut");
+
+// THE OPEN BRAKE (brief kezbesites-fek-20261209). The live Gmail 24-hour open rates (prospect × email_open):
+// 12-01 69/120, 12-02 32/63, 12-03 63/113, 12-04 59/120, 12-06 43/118, 12-07 17/90, 12-08 8/55.
+{
+  const oh = (gmailSent: number, gmailOpened: number, sent = gmailSent + 30, opened = gmailOpened + 12) =>
+    ({ day: "2026-12-07", sent, viewed: 0, gmailSent, gmailViewed: 0, opened, gmailOpened });
+  const week = [69 / 120, 32 / 63, 63 / 113, 59 / 120];
+  const none = { openCut: null, openOkStreak: null };
+  assert.equal(judgeOpenTrend(oh(118, 43), week, none).kind, "cut", "12-06: 36% vs the week's ~53% (0.68) → cut");
+  assert.equal(judgeOpenTrend(oh(118, 43), week, none).kind === "cut" && (judgeOpenTrend(oh(118, 43), week, none) as { openCut: number }).openCut, 0.5, "…to half");
+  const d7 = judgeOpenTrend(oh(90, 17), [...week, 43 / 118], { openCut: 0.5, openOkStreak: null });
+  assert.equal(d7.kind, "cut", "12-07: 19% → another step");
+  assert.equal((d7 as { openCut: number }).openCut, OPEN_CUT_MIN, "…to the floor factor");
+  assert.equal(judgeOpenTrend(oh(55, 8), [...week, 43 / 118, 17 / 90], { openCut: OPEN_CUT_MIN, openOkStreak: null }).kind, "hold", "12-08: 15% at the floor → hold (no new alert)");
+  // the healthy week itself never cuts: every day 11-30..12-04 against the days before it
+  assert.equal(judgeOpenTrend(oh(120, 59), week.slice(0, 3), none).kind, "ok", "12-04: 49% vs ~54% → ok");
+  assert.equal(judgeOpenTrend(oh(48, 18), [], none).kind, "ok", "11-27: 38% with no baseline → ok (above the 35% floor)");
+  assert.equal(judgeOpenTrend(oh(120, 40), [], none).kind, "cut", "33% with no baseline → under the floor");
+  assert.equal(judgeOpenTrend(oh(10, 0, 20, 0), week, none).kind, "no-data", "too few letters → no verdict");
+  assert.equal(judgeOpenTrend(oh(10, 1, 60, 30), week, none).kind, "ok", "too few Gmail → everyone: 50%");
+  // recovery: two healthy days in a row lift one step; an in-between day resets the count
+  const r1 = judgeOpenTrend(oh(60, 30), week, { openCut: OPEN_CUT_MIN, openOkStreak: null });
+  assert.deepEqual([r1.kind, (r1 as { openOkStreak: number }).openOkStreak], ["hold", 1], "1st healthy day → streak 1");
+  const r2 = judgeOpenTrend(oh(60, 30), week, { openCut: OPEN_CUT_MIN, openOkStreak: 1 });
+  assert.deepEqual([r2.kind, (r2 as { openCut: number }).openCut], ["recover", 0.5], "2nd healthy day → 0.25 → 0.5");
+  const r3 = judgeOpenTrend(oh(60, 30), week, { openCut: 0.5, openOkStreak: 1 });
+  assert.deepEqual([r3.kind, (r3 as { openCut: number | null }).openCut], ["recover", null], "0.5 → no cut");
+  const mid = judgeOpenTrend(oh(60, 24), week, { openCut: 0.5, openOkStreak: 1 });
+  assert.deepEqual([mid.kind, (mid as { openOkStreak: number | null }).openOkStreak], ["hold", null], "40% (≥ floor, < 0.85 × 53%) → no recovery, the count restarts");
+  // the cut on the day: HU 35 + HR 15 = 50; a 0.5 cut would be 25, under the measurable floor → 30
+  assert.equal(openCutOf({ openCut: 0.5 }, 50), OPEN_MIN_DAY / 50, "the floor keeps 30 letters a day");
+  assert.equal(rampCapOn({ ...ramp, openCut: 0.5 }, "2026-12-10", 50), 30, "50 → 30 (the floor)");
+  assert.equal(rampCapOn({ ...ramp, openCut: 0.5 }, "2026-12-10", 150), 75, "150 → 75");
+  assert.equal(rampCapOn({ ...ramp, openCut: OPEN_CUT_MIN }, "2026-12-10", 150), 38, "150 → ×0.25 = 38");
+  assert.equal(rampCapOn({ ...ramp, openCut: 0.5 }, "2026-12-10", 20), 20, "a day already under the floor is not cut");
+  assert.equal(rampCapOn({ ...ramp, openCut: null }, "2026-12-10", 150), 150, "no cut → the sum");
+  assert.equal(rampCapOn({ ...ramp, openCut: 0.5 }, "2026-11-19"), 50, "no open countries: the ramp's 100 → 50");
+  const f = openCutOf({ openCut: 0.5 }, 150);
+  assert.equal(cutQuota(100, f) + cutQuota(50, f), 75, "the countries share the cut: HU 50 + HR 25");
+  assert.equal(cutQuota(35, openCutOf({ openCut: 0.5 }, 50)) + cutQuota(15, openCutOf({ openCut: 0.5 }, 50)), 30, "HU 21 + HR 9 = 30");
+}
 
 console.log("cold-ramp-selftest: OK");

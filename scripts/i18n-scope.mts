@@ -178,6 +178,7 @@ const EXCEPTIONS: Readonly<Record<string, string>> = {
   "src/outreach/ownCopyDigest.ts": "a tulaj belső másolat-összesítője a hideg levelekről (2026-11-30) — a címzett a tulaj (EMAIL_BCC), nem vevő",
   // 2026-12-01 (ADR-0532): the one-letter-a-day guard's house alert and the operator notes / reasons of the cold-letter log.
   "src/outreach/delivered.ts": "a kiküldési-sor jegyzetének magyar előtagjai (VISSZAPATTANT …) és a kézbesítés SQL-je — operátori jelölés, a leadhez nem kerül",
+  "src/outreach/addressDeliverable.ts": "a küldés előtti cím-ellenőrzés operátori oka (nincs MX/A, korábbi végleges visszapattanás) — a kiküldési sor jegyzetébe kerül, a leadhez soha",
   "src/outreach/coldMailLog.ts": "operátori napló, kiküldési-sor jegyzet és ház-riasztás (napi egy-levél őr) — a címzett az operátor, a leadhez nem kerül",
   "src/console/houseAlert.ts": "belső tulaj-riasztás (időzítő / foglalási levél / webhook hiba) — a címzett az operátor, nem vevő",
   "src/console/paymentAlert.ts": "belső tulaj-riasztás (sikeres fizetés, ADR-0414) — a címzett az operátor, nem vevő",

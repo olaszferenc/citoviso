@@ -36,12 +36,48 @@ export interface ColdRamp {
   readonly holdCap?: number | null;
   /** The Budapest day the brake last judged — one verdict per day. */
   readonly judgedDay?: string | null;
+  /**
+   * The OPEN brake's cut (judgeOpenTrend): the day's total — and every country's quota with it — is
+   * multiplied by this factor (0 < cut < 1; null/absent = no cut). Never below the measurable floor
+   * (OPEN_MIN_DAY letters a day), so the brake can see a recovery.
+   */
+  readonly openCut?: number | null;
+  /** Consecutive healthy open verdicts while a cut is in place — OPEN_RECOVER_DAYS of them lift it one step. */
+  readonly openOkStreak?: number | null;
 }
 
 export const RAMP_MIN_SAMPLE = 30;
 export const RAMP_STOP_BELOW = 0.04;
 export const RAMP_FREEZE_BELOW = 0.1;
 export const RAMP_RELEASE_ABOVE = 0.15;
+/**
+ * THE OPEN BRAKE (brief kezbesites-fek-20261209, owner „mehet, mindhármat”). Cause-agnostic: a falling open
+ * rate is a reason to send less whatever drives it — the 12-09 seed probe put every letter in the Primary tab of
+ * two fresh Gmail accounts, while the Gmail drop lined up with letter/sender changes (control 54% → the kereses
+ * letter for all 12-05: 36% → a personal sender name 12-07: 18%). The mock_view brake above
+ * only fires on an absolute collapse (4% / 10%); the 24-hour MAIL OPEN rate (email_open kind='open', not
+ * own) fell 12-01..04 ~49–57% (Gmail) → 12-06 36% → 12-07 19% → 12-08 15% and nothing slowed down. Now
+ * the open rate of the matured letters is judged too, against its own recent past:
+ *   rate < OPEN_FLOOR, or rate < OPEN_DROP_RATIO × the mean of the 7 days before → the day's total is
+ *     halved (openCut × 0.5, never under OPEN_CUT_MIN) and the house is alerted;
+ *   OPEN_RECOVER_DAYS consecutive healthy verdicts (≥ OPEN_FLOOR and ≥ OPEN_RECOVER_RATIO × the mean)
+ *     → the cut doubles back one step (until it is gone).
+ * Thresholds measured on the live data (2026-11-23..12-08, Gmail basis when ≥ 30 Gmail letters, else all):
+ * the healthy days ran 38–67% (the lowest, 11-27, 38% on 48 letters; mean of the others ~52%), the
+ * lowest healthy day stood at 0.72 of its week's mean. OPEN_FLOOR 35% sits under every healthy day,
+ * OPEN_DROP_RATIO 0.7 under the healthy day-to-day swing; both would have cut on 12-06 (36% vs ~53%:
+ * 0.68) and again on 12-07 (19%).
+ */
+export const OPEN_FLOOR = 0.35;
+export const OPEN_DROP_RATIO = 0.7;
+export const OPEN_RECOVER_RATIO = 0.85;
+export const OPEN_RECOVER_DAYS = 2;
+export const OPEN_CUT_STEP = 0.5;
+export const OPEN_CUT_MIN = 0.25;
+/** The cut never takes the day under this many letters: fewer than RAMP_MIN_SAMPLE a day is no verdict, and a brake that cannot measure never releases. */
+export const OPEN_MIN_DAY = RAMP_MIN_SAMPLE;
+/** How many days before the judged one make the baseline. */
+export const OPEN_BASELINE_DAYS = 7;
 /** The send timer's cadence (citoviso-outreach-dispatch.timer: OnCalendar=*:0/2) — the SHORTEST gap a firing assumes. */
 export const TICK_MINUTES = 2;
 /** The longest gap a firing makes up for: a queue that was empty for hours does not leave in one burst. */
@@ -62,7 +98,10 @@ export function parseColdRamp(raw: unknown): ColdRamp | null {
   }
   const holdCap = Number.isInteger(r.holdCap) && (r.holdCap as number) >= 0 ? (r.holdCap as number) : null;
   const judgedDay = typeof r.judgedDay === "string" && ISO_DAY.test(r.judgedDay) ? r.judgedDay : null;
-  return { startDay, startCap, growthPct, maxCap, holdCap, judgedDay };
+  const cut = Number(r.openCut);
+  const openCut = r.openCut != null && Number.isFinite(cut) && cut > 0 && cut < 1 ? cut : null;
+  const openOkStreak = openCut != null && Number.isInteger(r.openOkStreak) && (r.openOkStreak as number) > 0 ? (r.openOkStreak as number) : null;
+  return { startDay, startCap, growthPct, maxCap, holdCap, judgedDay, openCut, openOkStreak };
 }
 
 function isWorkingDay(isoDay: string): boolean {
@@ -112,11 +151,28 @@ export function countryQuotaSum(cfgs: readonly { readonly dailyQuota?: number | 
  * Without open countries: start × growth^(working days), capped by maxCap and by a brake hold.
  */
 export function rampCapOn(ramp: ColdRamp, today: string, countryTotal = 0): number {
-  if (Number.isFinite(countryTotal) && countryTotal > 0) return Math.floor(countryTotal);
+  if (Number.isFinite(countryTotal) && countryTotal > 0) return Math.round(Math.floor(countryTotal) * openCutOf(ramp, countryTotal));
   const grown = Math.round(ramp.startCap * Math.pow(1 + ramp.growthPct / 100, workingDaysAfter(ramp.startDay, today)));
   let cap = Math.min(ramp.maxCap, grown);
   if (ramp.holdCap != null) cap = Math.min(cap, ramp.holdCap);
-  return cap;
+  return Math.round(cap * openCutOf(ramp, cap));
+}
+
+/**
+ * The open brake's effective factor on a day of `total` letters: the stored cut, lifted so the day keeps
+ * OPEN_MIN_DAY letters (a smaller day is no verdict — the brake would never see the recovery); 1 = no cut.
+ */
+export function openCutOf(ramp: Pick<ColdRamp, "openCut"> | null | undefined, total: number): number {
+  const cut = ramp?.openCut;
+  if (cut == null || !(cut > 0 && cut < 1)) return 1;
+  if (!(total > 0)) return cut;
+  return Math.min(1, Math.max(cut, OPEN_MIN_DAY / total));
+}
+
+/** One country's quota under the open brake (`factor` = openCutOf of the day's total) — the cut hits every market alike. */
+export function cutQuota(quota: number, factor: number): number {
+  if (!(quota > 0)) return 0;
+  return factor >= 1 ? quota : Math.round(quota * factor);
 }
 
 /**
@@ -154,6 +210,9 @@ export interface ColdHealth {
   readonly viewed: number;
   readonly gmailSent: number;
   readonly gmailViewed: number;
+  /** Opened within 24 hours (email_open kind='open', the owner's own copy excluded) — the open brake's measure. */
+  readonly opened?: number;
+  readonly gmailOpened?: number;
 }
 
 /** E-mail sends of one Budapest day and how many were viewed (non-bot) within 24 hours. */
@@ -171,11 +230,13 @@ export async function coldHealthOf(day: string, asOf: Date = new Date()): Promis
   // matured ones of the day before that
   const start = new Date(Math.min(from.getTime(), matured.getTime() - 24 * 3600 * 1000));
   const to = new Date(Math.min(dayEnd.getTime(), matured.getTime()));
-  const r = await sql<{ sent: string; viewed: string; gsent: string; gviewed: string }>`
+  const r = await sql<{ sent: string; viewed: string; gsent: string; gviewed: string; opened: string; gopened: string }>`
     select count(*) as sent,
            count(*) filter (where v.seen) as viewed,
            count(*) filter (where p.gmail) as gsent,
-           count(*) filter (where p.gmail and v.seen) as gviewed
+           count(*) filter (where p.gmail and v.seen) as gviewed,
+           count(*) filter (where v.opened) as opened,
+           count(*) filter (where p.gmail and v.opened) as gopened
     from (
       select p.id, p.email_sent_at,
              lower(split_part(p.contact_email, '@', 2)) in ('gmail.com', 'googlemail.com') as gmail
@@ -191,7 +252,8 @@ export async function coldHealthOf(day: string, asOf: Date = new Date()): Promis
           and v.started_at between p.email_sent_at and p.email_sent_at + interval '24 hours'
           -- the owner opening his unmarked copy (ownCopyViews.ts) is not the recipient's view
           and not ${ownCopySuspectSql(sql`p.email_sent_at`)}
-      ) as seen
+      ) as seen,
+      ${OPENED_24H_SQL} as opened
     ) v
   `.execute(db);
   const row = r.rows[0];
@@ -201,7 +263,83 @@ export async function coldHealthOf(day: string, asOf: Date = new Date()): Promis
     viewed: Number(row?.viewed ?? 0),
     gmailSent: Number(row?.gsent ?? 0),
     gmailViewed: Number(row?.gviewed ?? 0),
+    opened: Number(row?.opened ?? 0),
+    gmailOpened: Number(row?.gopened ?? 0),
   };
+}
+
+/** The letter (alias p, email_sent_at) was opened within 24 hours — the cold host's per-lead image fetch (emailOpen.ts). */
+const OPENED_24H_SQL = sql<boolean>`exists (
+  select 1 from email_open o
+  where o.prospect_id = p.id and o.kind = 'open' and not o.own
+    and o.at between p.email_sent_at and p.email_sent_at + interval '24 hours'
+)`;
+
+/**
+ * The open brake's baseline: the 24-hour open rate of each of the OPEN_BASELINE_DAYS Budapest days
+ * before `day`, on `basis` (Gmail recipients / everyone); a day under RAMP_MIN_SAMPLE letters on that
+ * basis is left out (a quiet day is not evidence).
+ */
+export async function openBaselineOf(day: string, basis: "gmail" | "all"): Promise<number[]> {
+  const from = budapestMidnight(shiftDay(day, -OPEN_BASELINE_DAYS));
+  const to = budapestMidnight(day);
+  const r = await sql<{ sent_at: Date | string; opened: boolean }>`
+    select p.email_sent_at as sent_at, ${OPENED_24H_SQL} as opened
+    from prospect p
+    where p.email_sent_at >= ${from} and p.email_sent_at < ${to} and p.contact_email is not null
+      and ${emailDeliveredSql("p")}
+      and (${basis === "all"} or lower(split_part(p.contact_email, '@', 2)) in ('gmail.com', 'googlemail.com'))
+  `.execute(db);
+  // bucketed on the house (domain) day, as the ramp counts
+  const days = new Map<string, { sent: number; opened: number }>();
+  for (const x of r.rows) {
+    const d = budapestIsoDay(new Date(x.sent_at));
+    const b = days.get(d) ?? { sent: 0, opened: 0 };
+    b.sent++;
+    if (x.opened) b.opened++;
+    days.set(d, b);
+  }
+  return [...days.values()].filter((x) => x.sent >= RAMP_MIN_SAMPLE).map((x) => x.opened / x.sent);
+}
+
+export type OpenVerdict =
+  | { readonly kind: "no-data"; readonly sent: number }
+  | {
+      readonly kind: "cut" | "hold" | "recover" | "ok";
+      readonly basis: "gmail" | "all";
+      readonly sent: number;
+      readonly rate: number;
+      /** Mean of the baseline days (null: none had enough letters). */
+      readonly baseline: number | null;
+      readonly openCut: number | null;
+      readonly openOkStreak: number | null;
+    };
+
+/** The basis the open brake judges on: Gmail recipients when there are enough of them (that is where the reputation breaks). */
+export function openBasisOf(h: ColdHealth): "gmail" | "all" | null {
+  return h.gmailSent >= RAMP_MIN_SAMPLE ? "gmail" : h.sent >= RAMP_MIN_SAMPLE ? "all" : null;
+}
+
+/** The pure open verdict: today's matured open rate against the baseline days' rates (same basis) and the current cut. */
+export function judgeOpenTrend(h: ColdHealth, baselineRates: readonly number[], ramp: Pick<ColdRamp, "openCut" | "openOkStreak">): OpenVerdict {
+  const basis = openBasisOf(h);
+  if (!basis) return { kind: "no-data", sent: h.sent };
+  const sent = basis === "gmail" ? h.gmailSent : h.sent;
+  const rate = (basis === "gmail" ? (h.gmailOpened ?? 0) : (h.opened ?? 0)) / sent;
+  const baseline = baselineRates.length ? baselineRates.reduce((a, b) => a + b, 0) / baselineRates.length : null;
+  const cur = ramp.openCut != null && ramp.openCut > 0 && ramp.openCut < 1 ? ramp.openCut : null;
+  const base = { basis, sent, rate, baseline } as const;
+  if (rate < OPEN_FLOOR || (baseline != null && rate < OPEN_DROP_RATIO * baseline)) {
+    const next = Math.max(OPEN_CUT_MIN, (cur ?? 1) * OPEN_CUT_STEP);
+    return { kind: cur != null && next >= cur ? "hold" : "cut", ...base, openCut: Math.min(cur ?? 1, next), openOkStreak: null };
+  }
+  const healthy = rate >= OPEN_FLOOR && (baseline == null || rate >= OPEN_RECOVER_RATIO * baseline);
+  if (cur == null) return { kind: "ok", ...base, openCut: null, openOkStreak: null };
+  if (!healthy) return { kind: "hold", ...base, openCut: cur, openOkStreak: null };
+  const streak = (ramp.openOkStreak ?? 0) + 1;
+  if (streak < OPEN_RECOVER_DAYS) return { kind: "hold", ...base, openCut: cur, openOkStreak: streak };
+  const up = cur / OPEN_CUT_STEP;
+  return { kind: "recover", ...base, openCut: up >= 1 ? null : up, openOkStreak: null };
 }
 
 export type BrakeVerdict =
@@ -268,8 +406,32 @@ export async function applyColdBrake<S extends { readonly enabled: boolean; read
     default:
       next = { ramp: { ...ramp, judgedDay: today } } as Partial<S>;
   }
+  // The open brake (judgeOpenTrend) rides the same daily verdict: its cut is merged into whatever ramp the
+  // view brake wrote. A failed baseline read never blocks the view verdict (the cut then stays as it was).
+  const ob = openBasisOf(health);
+  let open: OpenVerdict = { kind: "no-data", sent: health.sent };
+  try {
+    open = judgeOpenTrend(health, ob ? await openBaselineOf(day, ob) : [], ramp);
+  } catch (e) {
+    console.error(`[cold-ramp] megnyitási alap nem olvasható: ${(e as Error).message}`);
+  }
+  const baseRamp = ((next as { ramp?: ColdRamp }).ramp ?? ramp) as ColdRamp;
+  if (open.kind !== "no-data") {
+    next = { ...next, ramp: { ...baseRamp, openCut: open.openCut, openOkStreak: open.openOkStreak } } as Partial<S>;
+  }
   const saved = await save(next);
-  console.log(`[cold-ramp] ${today}: ${day} → ${verdict.kind}${where}; mai keret ${rampCapOn(saved.ramp ?? ramp, today, countryTotal)}`);
+  const capNow = rampCapOn(saved.ramp ?? ramp, today, countryTotal);
+  const openWhere = open.kind === "no-data" ? "" : ` (${open.basis === "gmail" ? "Gmail-címzettek" : "minden címzett"}: ${open.sent} levél, ${pct(open.rate)} nyitotta meg 24 órán belül; előző ${OPEN_BASELINE_DAYS} nap átlaga ${open.baseline == null ? "—" : pct(open.baseline)})`;
+  console.log(`[cold-ramp] ${today}: ${day} → ${verdict.kind}${where}; megnyitás → ${open.kind}${openWhere}; mai keret ${capNow}`);
+  if (open.kind === "cut") {
+    const before = rampCapOn(ramp, today, countryTotal);
+    const alertCut = {
+      subject: `Hideg napi keret CSÖKKENTVE ${before} → ${capNow}/nap — ${day} megnyitás ${pct(open.rate)}`,
+      text: `A ${day}-i hideg levelek megnyitási aránya${openWhere} a ${pct(OPEN_FLOOR)} küszöb vagy a heti átlag ${Math.round(OPEN_DROP_RATIO * 100)}%-a alatt van. Az ok nem biztos, hogy a kézbesítés: a levél-változat, a feladó vagy a címzett-összetétel váltása is lehet — a fék az okot nem ítéli meg, csak kevesebbet küld, amíg a megnyitás vissza nem jön. A napi teljes keret (minden ország kvótája arányosan) ${before} → ${capNow}. Magától nő vissza, ha ${OPEN_RECOVER_DAYS} egymást követő napon a megnyitás ≥ ${pct(OPEN_FLOOR)} és ≥ a heti átlag ${Math.round(OPEN_RECOVER_RATIO * 100)}%-a.`,
+      sms: false,
+    };
+    alert = alert ? { ...alert, text: `${alert.text}\n\n${alertCut.text}` } : alertCut;
+  }
   if (alert) {
     try {
       await alertHouse({ tag: "cold-ramp", ...alert });

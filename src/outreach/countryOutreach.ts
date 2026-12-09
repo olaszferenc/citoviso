@@ -163,8 +163,11 @@ export function dailyCapFor(
   cfg: Pick<CountryConfig, "iso2" | "dailyQuota">,
   homeIso: string,
   rampCap: number | null = null,
+  cut = 1,
 ): number {
-  const own = Number.isInteger(cfg.dailyQuota) && cfg.dailyQuota >= 0 ? cfg.dailyQuota : 0;
+  const raw = Number.isInteger(cfg.dailyQuota) && cfg.dailyQuota >= 0 ? cfg.dailyQuota : 0;
+  // the cold ramp's OPEN brake (coldRamp.ts openCutOf) narrows every country's quota alike
+  const own = cut > 0 && cut < 1 ? Math.round(raw * cut) : raw;
   return cfg.iso2 === homeIso && rampCap != null ? Math.max(own, rampCap) : own;
 }
 
