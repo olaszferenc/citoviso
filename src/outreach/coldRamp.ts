@@ -157,9 +157,20 @@ export interface ColdHealth {
 }
 
 /** E-mail sends of one Budapest day and how many were viewed (non-bot) within 24 hours. */
-export async function coldHealthOf(day: string): Promise<ColdHealth> {
+// Only letters whose 24-hour view window has CLOSED are judged. 2026-12-09: the brake ran at 08:00 on the
+// 08:00-sent letters of the day before (most of them minutes short of 24 h, the afternoon ones 16 h), read
+// 2/55 Gmail views and switched the lane off, while the letter landed in the Primary inbox of two Gmail
+// accounts. A matured letter of the previous working day after `day`'s end still counts; one sent less than
+// 24 h before `asOf` waits for the next judgement.
+export async function coldHealthOf(day: string, asOf: Date = new Date()): Promise<ColdHealth> {
   const from = budapestMidnight(day);
-  const to = budapestDayEnd(day);
+  const dayEnd = budapestDayEnd(day);
+  const matured = new Date(asOf.getTime() - 24 * 3600 * 1000);
+  // the window's start: the previous working day's start, but never later than 24 h before the matured edge,
+  // so the morning letters of the day before (still unmatured at the morning judgement) are replaced by the
+  // matured ones of the day before that
+  const start = new Date(Math.min(from.getTime(), matured.getTime() - 24 * 3600 * 1000));
+  const to = new Date(Math.min(dayEnd.getTime(), matured.getTime()));
   const r = await sql<{ sent: string; viewed: string; gsent: string; gviewed: string }>`
     select count(*) as sent,
            count(*) filter (where v.seen) as viewed,
@@ -169,7 +180,7 @@ export async function coldHealthOf(day: string): Promise<ColdHealth> {
       select p.id, p.email_sent_at,
              lower(split_part(p.contact_email, '@', 2)) in ('gmail.com', 'googlemail.com') as gmail
       from prospect p
-      where p.email_sent_at >= ${from} and p.email_sent_at <= ${to} and p.contact_email is not null
+      where p.email_sent_at >= ${start} and p.email_sent_at <= ${to} and p.contact_email is not null
         -- a letter known not to have arrived (bounce, sender-side spam refusal) is no send (delivered.ts)
         and ${emailDeliveredSql("p")}
     ) p
@@ -228,7 +239,7 @@ export async function applyColdBrake<S extends { readonly enabled: boolean; read
   const today = budapestIsoDay(now);
   if (ramp.judgedDay === today) return settings;
   const day = previousWorkingDay(today);
-  const health = await coldHealthOf(day);
+  const health = await coldHealthOf(day, now);
   const verdict = judgeColdHealth(health, ramp.holdCap != null);
   const todayCap = rampCapOn({ ...ramp, holdCap: null }, today);
   let next: Partial<S>;
