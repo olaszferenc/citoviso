@@ -264,8 +264,9 @@ export async function interruptScrapeRun(
  * pass for leads the store-dedup is going to drop anyway.
  */
 export async function storedLeadIdentities(): Promise<LeadIdentity[]> {
-  const rows = await db.selectFrom("lead").select(["name", "lat", "lng"]).execute();
-  return rows.map((e) => ({ name: e.name, lat: e.lat, lon: e.lng }));
+  // raw->>'website' too: a same-name lead on the same own domain is the same lodging at any distance (dedupe.isSamePlayer)
+  const rows = await db.selectFrom("lead").select(["name", "lat", "lng", sql<string | null>`raw->>'website'`.as("website")]).execute();
+  return rows.map((e) => ({ name: e.name, lat: e.lat, lon: e.lng, website: e.website }));
 }
 
 /**

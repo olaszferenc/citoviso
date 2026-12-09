@@ -132,11 +132,38 @@ function merge(
   };
 }
 
+/** Hosts whose path, not their name, is the site (one host carries many lodgings' sites). */
+const PATH_SITE_HOSTS: ReadonlySet<string> = new Set(["sites.google.com"]);
+
+/**
+ * The lodging's OWN website as a twin key (host without www; a path-site host keeps its first segment), or null — a portal / no site never is.
+ * Owner 12-09 (Fülöp Vendégház, Bogács, on two Maps pins on two streets): one name on one own domain is ONE lodging,
+ * whatever the pins' distance; the approval page and the send (sharedContactGate) use the same key.
+ */
+export function siteTwinKey(website: string | null | undefined): string | null {
+  const w = String(website ?? "").trim();
+  if (!w || classifyWebsite(w) !== "has_own") return null;
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(w) ? w : `http://${w}`);
+    const host = u.hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
+    if (!host.includes(".")) return null;
+    if (PATH_SITE_HOSTS.has(host)) {
+      const seg = u.pathname.split("/").filter(Boolean).slice(0, 2).join("/").toLowerCase();
+      return seg ? `${host}/${seg}` : null;
+    }
+    return host;
+  } catch {
+    return null;
+  }
+}
+
 /** Minimal identity of an already-stored lead, for cross-run/cross-region dedup. */
 export interface LeadIdentity {
   readonly name: string;
   readonly lat?: number | null;
   readonly lon?: number | null;
+  /** The lead's website as stored (raw.website) — its own domain joins a same-name pair beyond 250 m (siteTwinKey). */
+  readonly website?: string | null;
 }
 
 /**
@@ -147,6 +174,8 @@ export interface LeadIdentity {
  */
 export function isSamePlayer(a: LeadIdentity, b: LeadIdentity): boolean {
   if (!sameName(a.name, b.name)) return false;
+  const site = siteTwinKey(a.website);
+  if (site && site === siteTwinKey(b.website)) return true;
   const d = distanceMeters(
     { lat: a.lat ?? undefined, lon: a.lon ?? undefined },
     { lat: b.lat ?? undefined, lon: b.lon ?? undefined },
@@ -199,7 +228,16 @@ export function partitionNewLeads(
     if (list) list.push([at, id]);
     else cells.set(k, [[at, id]]);
   };
-  for (const e of existing) add(e);
+  // Owner 12-09: a same-name pair on one own domain is one lodging at any distance (isSamePlayer) — indexed by site key.
+  const bySite = new Map<string, LeadIdentity[]>();
+  const addSite = (id: LeadIdentity): void => {
+    const k = siteTwinKey(id.website);
+    if (k) (bySite.get(k) ?? bySite.set(k, []).get(k)!).push(id);
+  };
+  for (const e of existing) {
+    add(e);
+    addSite(e);
+  }
   const candidates = (id: LeadIdentity): Array<[number, LeadIdentity]> => {
     const c = cellOf(id);
     if (!c) return [];
@@ -218,9 +256,10 @@ export function partitionNewLeads(
   const fresh: QualifiedLead[] = [];
   const duplicates: QualifiedLead[] = [];
   for (const lead of incoming) {
-    const id: LeadIdentity = { name: lead.name, lat: lead.lat, lon: lead.lon };
+    const id: LeadIdentity = { name: lead.name, lat: lead.lat, lon: lead.lon, website: lead.website ?? null };
     const near250 = candidates(id);
-    if (near250.some(([, e]) => isSamePlayer(id, e))) {
+    const site = siteTwinKey(id.website);
+    if (near250.some(([, e]) => isSamePlayer(id, e)) || (site && (bySite.get(site) ?? []).some((e) => isSamePlayer(id, e)))) {
       duplicates.push(lead);
     } else {
       // Same name in another script, nearby: still a new lead, but flagged (ADR-0455).
@@ -229,6 +268,7 @@ export function partitionNewLeads(
       // A just-accepted lead joins the store so a second incoming row for the same
       // new player (should not happen post within-run dedup, but be safe) is caught.
       add(id);
+      addSite(id);
     }
   }
   return { fresh, duplicates };

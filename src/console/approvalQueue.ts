@@ -37,7 +37,7 @@ import type { NonOpenerReplanCounts, NonOpenerReplanView } from "../outreach/non
 import { cachedRenderGate, stockOkFor } from "../outreach/mockRenderGate.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL, OWN_SITE_PENDING_SQL } from "../outreach/mockPhotoGate.js";
 import { GALLERY_LATE_SQL, GALLERY_SETTLED_SQL, galleryFillTarget } from "../outreach/galleryGate.js";
-import { emailHoldsFor, phoneHoldsFor } from "../outreach/sharedContactGate.js";
+import { emailHoldsFor, lodgingTwinHoldsFor, OWNER_APPROVED_NOTE, OWNER_REJECTED_NOTE, phoneHoldsFor } from "../outreach/sharedContactGate.js";
 import { fixNotMeasuredWhy } from "../outreach/fixMark.js";
 import { freshQaVerdict, qaGateApplies, qaGateSince } from "../outreach/qaVerdict.js";
 import { isTestLeadName } from "../outreach/ownerTestPhone.js";
@@ -50,8 +50,8 @@ import { MARK_CSS, MARK_SCRIPT, fixButton, fixedBand, fixedPill, fixList, fixPan
 
 /** The dispatch note of a lead waiting for the owner (the colleague's pass writes it — mockQaReview.ts). */
 export { APPROVAL_PENDING_NOTE };
-const APPROVED_NOTE = "tulaj jóváhagyta (jóváhagyó lap)";
-const REJECTED_NOTE = "tulaj: nem mehet ki (jóváhagyó lap)";
+const APPROVED_NOTE = OWNER_APPROVED_NOTE;
+const REJECTED_NOTE = OWNER_REJECTED_NOTE;
 
 export type PendingApproval = {
   readonly leadId: string;
@@ -194,6 +194,13 @@ export async function listPendingApprovals(opts: { readonly qa?: "gate" | "ignor
   // twin of the group's one outreach, an agency's number, a refused lodging on the number — is not offered either.
   const phoneHolds = await phoneHoldsFor(rows.rows.map((r) => ({ leadId: r.lead_id, name: r.name })));
   if (phoneHolds.size) rows.rows.splice(0, rows.rows.length, ...rows.rows.filter((r) => !phoneHolds.has(r.lead_id)));
+  // Owner 12-09 („ezt már egyszer tuti jóváhagytam”, one lodging on two Maps pins): the same lodging without a shared
+  // contact — the same own-site domain, or the same name in the same town — is offered once; a twin the owner already
+  // ruled on (Mehet / Nem / Hibás) keeps its place, so the other never comes (sharedContactGate.lodgingTwinHoldsFor).
+  const lodgingHolds = await lodgingTwinHoldsFor(
+    rows.rows.map((r) => ({ leadId: r.lead_id, name: r.name, city: r.city, website: r.website, country: countryOf({ country: r.country }, r.area_country) })),
+  );
+  if (lodgingHolds.size) rows.rows.splice(0, rows.rows.length, ...rows.rows.filter((r) => !lodgingHolds.has(r.lead_id)));
   // Coordinator 2026-12-02 („Kocsér” → jegyzo@kocser.hu): a lead whose name is only a town's, or whose city lies
   // far from its own pin, is no lodging match — not offered (lodgingMatch.ts; the sender holds it the same way).
   rows.rows.splice(

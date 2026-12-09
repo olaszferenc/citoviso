@@ -31,6 +31,8 @@ import { normalizePhoneIn, type PhoneRules } from "../text/phoneCountry.js";
 import { isTestLeadName } from "./ownerTestPhone.js";
 import { foreignMailboxReason, isReservedTestMailbox } from "../scraper/foreignMailbox.js";
 import { ownSiteSightingIsForeign } from "../scraper/qualify.js";
+import { siteTwinKey } from "../scraper/dedupe.js";
+import { genericNameWords } from "../scraper/genericWords.js";
 import { contradictionHold } from "../scraper/contactEvidence.js";
 
 /** Leads that no longer receive anything — their contacts cannot collide. */
@@ -143,7 +145,7 @@ export async function foreignHoldersOf(
         "lead.name as name",
         "prospect.contact_email as email",
         "prospect.created_at as createdAt",
-        sql<QualifiedLead & { emailCuratedAt?: string | null }>`jsonb_build_object('email', lead.raw->'email', 'otherEmails', lead.raw->'otherEmails', 'contacts', lead.raw->'contacts', 'emailCuratedAt', lead.raw->'emailCuratedAt')`.as("raw"),
+        sql<QualifiedLead & { emailCuratedAt?: string | null }>`jsonb_build_object('email', lead.raw->'email', 'otherEmails', lead.raw->'otherEmails', 'contacts', lead.raw->'contacts', 'emailCuratedAt', lead.raw->'emailCuratedAt', 'website', lead.raw->'website', 'city', lead.raw->'city', 'country', lead.raw->'country')`.as("raw"),
       ])
       .where("lead.id", "!=", leadId)
       .where("lead.lifecycle_status", "not in", [...INACTIVE])
@@ -254,7 +256,17 @@ export interface TwinState {
   readonly order: string;
   /** The owner said Mehet to one of its plans (inputs.ownerApproval) — preferred when none is going (coordinator 12-04). */
   readonly approved?: boolean;
+  /**
+   * The owner already RULED on this member on the approval page — Mehet, „Nem mehet ki” or a „Hibás” mark (fix_mark).
+   * Owner 12-09 („ezt már egyszer tuti jóváhagytam”, Fülöp Vendégház on two Maps pins): the ruled member is the
+   * lodging's one row, its twin never comes to the page; the re-plan of a „Hibás” mark brings back the ruled one.
+   */
+  readonly ruled?: boolean;
 }
+
+/** The dispatch notes the approval page writes on the owner's decision (approvalQueue.decideApproval, `<note> · <by>`). */
+export const OWNER_APPROVED_NOTE = "tulaj jóváhagyta (jóváhagyó lap)";
+export const OWNER_REJECTED_NOTE = "tulaj: nem mehet ki (jóváhagyó lap)";
 
 const byOrder = (st: ReadonlyMap<string, TwinState>) => (a: string, b: string): number =>
   (st.get(a)?.order ?? `9999|${a}`).localeCompare(st.get(b)?.order ?? `9999|${b}`);
@@ -269,10 +281,16 @@ export function pickTwinKeeper(states: ReadonlyMap<string, TwinState>, candidate
   const ids = [...states.keys()];
   const going = ids.filter((id) => states.get(id)?.going).sort(byOrder(states));
   if (going.length) return going[0];
+  // Owner 12-09: a member the owner already ruled on (Mehet / Nem / Hibás) is the lodging's one row — over the WHOLE group,
+  // not only the page's offer (the „Hibás” twin is off the page while the fixer works on it; its twin must not take its
+  // place). Coordinator 12-04: of those, one the owner said Mehet to goes first.
+  const ruled = ids.filter((id) => states.get(id)?.ruled || states.get(id)?.approved);
+  if (ruled.length) {
+    const approvedFirst = (a: string, b: string): number =>
+      Number(!!states.get(b)?.approved) - Number(!!states.get(a)?.approved) || byOrder(states)(a, b);
+    return ruled.sort(approvedFirst)[0];
+  }
   const pool = candidates?.length ? [...candidates] : ids;
-  // Coordinator 12-04: of the members not yet going, one the owner already said Mehet to goes first.
-  const approved = pool.filter((id) => states.get(id)?.approved).sort(byOrder(states));
-  if (approved.length) return approved[0];
   return pool.sort(byOrder(states))[0];
 }
 
@@ -321,10 +339,13 @@ export async function twinStates(
                           where d.lead_id = l.id and d.status <> 'cancelled')`.as("first_q"),
       sql<boolean>`exists (select 1 from outreach_dispatch d join mock_artifact a on a.id = d.artifact_id
                    where d.lead_id = l.id and d.status <> 'cancelled' and a.inputs ? 'ownerApproval')`.as("approved"),
+      sql<boolean>`(exists (select 1 from fix_mark f where f.lead_id = l.id)
+                  or exists (select 1 from outreach_dispatch d where d.lead_id = l.id
+                              and (d.note like ${`${OWNER_APPROVED_NOTE}%`} or d.note like ${`${OWNER_REJECTED_NOTE}%`})))`.as("ruled"),
     ])
     .where(sql<boolean>`l.id::text in (${sql.join([...ids])})`)
     .execute();
-  for (const r of rows) out.set(r.id, { going: r.going === true, order: `${r.first_q ?? "9999"}|${r.id}`, approved: r.approved === true });
+  for (const r of rows) out.set(r.id, { going: r.going === true, order: `${r.first_q ?? "9999"}|${r.id}`, approved: r.approved === true, ruled: r.ruled === true });
   return out;
 }
 
@@ -578,6 +599,8 @@ export async function twinAlreadyContacted(
   const selfIsTest = isTestLeadName(self?.name);
   const selfName = selfIsTest ? "" : twinName(self?.name);
   const selfTown = foldTown(raw.city);
+  const selfSite = selfIsTest ? null : siteTwinKey(raw.website);
+  const selfNameTown = selfIsTest ? null : nameTownTwinKey(self?.name, raw.city, countryOf(raw));
   for (const s of sent) {
     if (selfIsTest && isTestLeadName(s.name)) continue;
     const other = (typeof s.raw === "string" ? JSON.parse(s.raw) : s.raw) as QualifiedLead & { emailCuratedAt?: string | null };
@@ -588,12 +611,132 @@ export async function twinAlreadyContacted(
       ...(sentTo && !curatedAwayFrom(other, sentTo, s.createdAt) ? [`e:${sentTo}`] : []),
     ];
     if (theirs.some((k) => mine.has(k))) return `TARTVA iker: a közös kontaktra már ment megkeresés (${s.name})`;
+    // Owner 12-09 (one lodging on two Maps pins, no shared contact needed): the same own-site domain is the same lodging.
+    if (!isTestLeadName(s.name) && selfSite && selfSite === siteTwinKey(other.website))
+      return `TARTVA iker: ugyanerre a honlapra (${selfSite}) már ment megkeresés (${s.name})`;
+    // …and so is its name in its town (a name of trade words only names no lodging — nameTownTwinKey).
+    if (!s.customer && !isTestLeadName(s.name) && selfNameTown && selfNameTown === nameTownTwinKey(s.name, other.city, countryOf(other)))
+      return `TARTVA iker: ugyanez a szállás (név a településen) már kapott megkeresést (${s.name})`;
     // A trial / customer lead's twin without a shared contact (another portal's copy of the same lodging): the same
     // name in the same town. The owner's test clones carry a real lead's name, so they never count here.
     if (s.customer && !isTestLeadName(s.name) && selfName && selfName === twinName(s.name) && selfTown && selfTown === foldTown(other.city))
       return `TARTVA iker: ugyanez a szállás már próbázó / előfizető (${s.name})`;
   }
   return null;
+}
+
+/**
+ * THE SAME LODGING ON TWO LEADS, without a shared contact (owner 12-09: „ezt már egyszer tuti jóváhagytam” — Fülöp
+ * Vendégház, Bogács, on two Maps pins): its own website's domain, or its name in its town. The contact twins (a shared
+ * e-mail / phone) are emailHoldsFor / phoneHoldsFor; this is the rest of the one-lodging-one-row rule.
+ */
+/** The lodging's OWN website as a twin key — scraper/dedupe.siteTwinKey (discovery dedups on the same key). */
+export { siteTwinKey };
+
+/**
+ * The lodging's name in its town as a twin key, or null: the folded name (room / offer suffix dropped) + the folded town.
+ * A name made only of trade words („Apartman”, „Vendégház”) names no particular lodging — two of them in one town are
+ * two houses, so no key.
+ */
+export function nameTownTwinKey(name: string | null | undefined, city: string | null | undefined, country?: string | null): string | null {
+  const n = twinName(name);
+  const t = foldTown(city);
+  if (!n || !t) return null;
+  const generic = foldedGenericWords(country ?? null);
+  const brand = n.split(" ").filter((w) => w.length > 1 && !generic.has(w) && w !== t && !/^\d+$/.test(w));
+  return brand.length ? `${n}|${t}` : null;
+}
+
+const foldedGeneric = new Map<string, ReadonlySet<string>>();
+/** The country's trade words, folded the way twinName folds a name (accents off, lower case). */
+function foldedGenericWords(country: string | null): ReadonlySet<string> {
+  const k = country ?? "*";
+  let set = foldedGeneric.get(k);
+  if (!set) {
+    set = new Set([...genericNameWords(country)].flatMap((w) => foldTown(w).split(" ")).filter(Boolean));
+    foldedGeneric.set(k, set);
+  }
+  return set;
+}
+
+/**
+ * The approval page's (and the held rows') view of the same-lodging rule: for each asked lead, the reason it is held as
+ * the twin of another active lead with the same own-site domain or the same name in the same town, or nothing. Of a
+ * group exactly one member stays — the one already going, else the one the owner ruled on (Mehet / Nem / Hibás), else
+ * the first of the page's offer (pickTwinKeeper); `wholeGroup` picks over the whole group as the send does. A pair a
+ * human ruled `unrelated` on the Duplikátumok page is two lodgings; a group of INTERMEDIARY_MIN or more on one domain
+ * is an agency's / chain's site, not one lodging's — neither holds here.
+ */
+export async function lodgingTwinHoldsFor(
+  leads: readonly {
+    readonly leadId: string;
+    readonly name?: string | null;
+    readonly city?: string | null;
+    readonly website?: string | null;
+    readonly country?: string | null;
+  }[],
+  opts: { readonly wholeGroup?: boolean } = {},
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const asked = leads.filter((l) => !isTestLeadName(l.name ?? ""));
+  if (!asked.length) return out;
+  const keysOf = (l: { name?: string | null; city?: string | null; website?: string | null; country?: string | null }): string[] => {
+    const site = siteTwinKey(l.website);
+    const nt = nameTownTwinKey(l.name, l.city, l.country);
+    return [...(site ? [`s:${site}`] : []), ...(nt ? [`n:${nt}`] : [])];
+  };
+  const askedKeys = new Map(asked.map((l) => [l.leadId, keysOf(l)]));
+  const hosts = [...new Set([...askedKeys.values()].flat().filter((k) => k.startsWith("s:")).map((k) => k.slice(2).split("/")[0]!))];
+  const towns = [...new Set(asked.map((l) => String(l.city ?? "").trim().toLowerCase()).filter(Boolean))];
+  if (!hosts.length && !towns.length) return out;
+  // One read: the active leads whose website names one of the asked hosts, or whose town is one of the asked towns.
+  const hostSql = sql<string>`lower(regexp_replace(regexp_replace(coalesce(raw->>'website', ''), '^([a-zA-Z]+://)?(www\\.)?', ''), '[/:?#].*$', ''))`;
+  const stock = await db
+    .selectFrom("lead")
+    .select(["id", "name", sql<string | null>`raw->>'city'`.as("city"), sql<string | null>`raw->>'website'`.as("website"), sql<string | null>`raw->>'country'`.as("country")])
+    .where("lifecycle_status", "not in", [...INACTIVE])
+    .where((eb) =>
+      eb.or([
+        ...(hosts.length ? [sql<boolean>`${hostSql} in (${sql.join(hosts)})`] : []),
+        ...(towns.length ? [sql<boolean>`lower(btrim(raw->>'city')) in (${sql.join(towns)})`] : []),
+      ]),
+    )
+    .execute();
+  const byKey = new Map<string, { id: string; name: string; city: string | null }[]>();
+  for (const r of stock) {
+    if (isTestLeadName(r.name)) continue;
+    for (const k of keysOf(r)) (byKey.get(k) ?? byKey.set(k, []).get(k)!).push({ id: r.id, name: r.name, city: r.city });
+  }
+  const groups = new Map<string, Map<string, { id: string; name: string; city: string | null }>>(); // asked lead → its twins
+  for (const [id, keys] of askedKeys) {
+    for (const k of keys) {
+      const members = byKey.get(k) ?? [];
+      if (members.length < 2 || (k.startsWith("s:") && members.length >= INTERMEDIARY_MIN)) continue;
+      for (const m of members) if (m.id !== id) (groups.get(id) ?? groups.set(id, new Map()).get(id)!).set(m.id, m);
+    }
+  }
+  if (!groups.size) return out;
+  const memberIds = [...new Set([...groups].flatMap(([id, g]) => [id, ...g.keys()]))];
+  const apart = await db
+    .selectFrom("lead_link")
+    .select(["lead_a", "lead_b"])
+    .where("verdict", "=", "unrelated")
+    .where((eb) => eb.or([eb("lead_a", "in", memberIds), eb("lead_b", "in", memberIds)]))
+    .execute();
+  const ruledApart = new Set(apart.flatMap((l) => [`${l.lead_a}|${l.lead_b}`, `${l.lead_b}|${l.lead_a}`]));
+  const states = await twinStates(memberIds);
+  const askedIds = new Set(askedKeys.keys());
+  for (const [id, twins] of groups) {
+    const others = [...twins.values()].filter((m) => !ruledApart.has(`${id}|${m.id}`));
+    if (!others.length) continue;
+    const group = new Map([id, ...others.map((o) => o.id)].map((m) => [m, states.get(m) ?? { going: false, order: `9999|${m}` }]));
+    const onPage = opts.wholeGroup ? undefined : [...group.keys()].filter((m) => askedIds.has(m));
+    const keeper = pickTwinKeeper(group, onPage);
+    if (keeper === id) continue;
+    const k = others.find((o) => o.id === keeper);
+    out.set(id, `TARTVA iker: ugyanez a szállás egy másik leaden is szerepel (azonos honlap vagy név a településen) — egy sor megy, azt ${k ? (k.city ? `${k.name} (${k.city})` : k.name) : "egy másik lead"} kapja.`);
+  }
+  return out;
 }
 
 /** A lodging name for the customer-twin test: folded, the room/offer suffix („ - Deluxe Room”, „(…)”) dropped. */
@@ -617,7 +760,7 @@ export async function contactedLeads(q: Pick<typeof db, "selectFrom"> = db): Pro
     .select([
       "lead.id as id",
       "lead.name as name",
-      sql<QualifiedLead>`jsonb_build_object('email', lead.raw->'email', 'otherEmails', lead.raw->'otherEmails', 'phone', lead.raw->'phone', 'contacts', lead.raw->'contacts', 'city', lead.raw->'city')`.as("raw"),
+      sql<QualifiedLead>`jsonb_build_object('email', lead.raw->'email', 'otherEmails', lead.raw->'otherEmails', 'phone', lead.raw->'phone', 'contacts', lead.raw->'contacts', 'city', lead.raw->'city', 'website', lead.raw->'website')`.as("raw"),
       "free_trial.contact_email as trialEmail",
       "free_trial.contact_phone as trialPhone",
       "lead.created_at as createdAt",
@@ -647,7 +790,7 @@ export async function contactedLeads(q: Pick<typeof db, "selectFrom"> = db): Pro
     .select([
       "lead.id as id",
       "lead.name as name",
-      sql<QualifiedLead>`jsonb_build_object('email', lead.raw->'email', 'otherEmails', lead.raw->'otherEmails', 'phone', lead.raw->'phone', 'contacts', lead.raw->'contacts', 'emailCuratedAt', lead.raw->'emailCuratedAt')`.as("raw"),
+      sql<QualifiedLead>`jsonb_build_object('email', lead.raw->'email', 'otherEmails', lead.raw->'otherEmails', 'phone', lead.raw->'phone', 'contacts', lead.raw->'contacts', 'emailCuratedAt', lead.raw->'emailCuratedAt', 'website', lead.raw->'website', 'city', lead.raw->'city', 'country', lead.raw->'country')`.as("raw"),
       "prospect.contact_email as email",
       "prospect.created_at as createdAt",
     ])
