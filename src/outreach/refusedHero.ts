@@ -91,6 +91,19 @@ export async function ownerRefusedHeroes(leadId: string): Promise<Map<string, st
   return out;
 }
 
+/**
+ * THE OWNER'S REFUSED GALLERY PICTURES OF A LEAD (12-09, „Javítás alatt” stuck: a „Többi kép” mark had no rule, and a re-plan
+ * would put the same pictures back): every picture the owner ticked in a „Többi kép” part of the lead's marks leaves the
+ * lead's pages — the generator's photo step drops it before any slot is filled (photoCurate). File keys (pictureFileKey).
+ */
+export async function ownerRefusedPhotos(leadId: string): Promise<Set<string>> {
+  const marks = await db.selectFrom("fix_mark").select(["categories"]).where("lead_id", "=", leadId).execute();
+  const out = new Set<string>();
+  for (const m of marks)
+    for (const c of parseCats(m.categories)) if (c.k === "photos") for (const it of c.items) if (/^(https?:|\/)/.test(it)) out.add(pictureFileKey(it));
+  return out;
+}
+
 /** The tag of a „Rossz főkép” mark that is about the crop, not the picture. */
 export const CROP_TAG = "rossz kivágás";
 

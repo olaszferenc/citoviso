@@ -21,7 +21,12 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { sql } from "kysely";
 import { db } from "../db/client.js";
-import { CHAIN_WAIT_NOTES, REPLAN_NOTE } from "./mockQaReview.js";
+import { CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, PHOTO_SETASIDE_PREFIX, REPLAN_NOTE } from "./mockQaReview.js";
+
+/** chainSupply's note of a row whose plan would open on no picture (REGEN_NO_HERO_NOTE) — the prefix, without the generator. */
+const NO_HERO_HOLD_PREFIX = "lánc-utánpótlás: nyitóképre vár";
+/** The retry ladder's rule set a „no new way” look was made under (chainSupply stamps it; settleStuckFixMarks trusts only this one). */
+export const LADDER_RULE_STAMP = "2026-12-09-refused-hero";
 import { secondPlanOf } from "./secondPlan.js";
 import { CROP_TAG, isCropOnly, ownerRefusedHeroes, pageOpening, pictureFileKey, planHeroUrl, readPage } from "./refusedHero.js";
 
@@ -693,6 +698,20 @@ export function standingRuleOf(cats: readonly FixMarkCategory[]): string | null 
   return out.length ? out.join(" ") : null;
 }
 
+/**
+ * A MARK NO STANDING RULE COVERS DOES NOT WAIT FOR A PERSON (12-09, ADR-XXXX — measured on prod: 14 marks „vár” for up to six
+ * days, no fixer session took them). After UNRULED_REPLAN_HOURS the chain re-plans the lead in general: new words from the
+ * writer, a new photo allotment, with the owner's ticked pictures out of the page (refusedHero.ownerRefusedHeroes /
+ * ownerRefusedPhotos, read by the generator's photo step). A „Címzett” part is not answered by a new plan: such a mark waits.
+ */
+export const UNRULED_REPLAN_HOURS = 24;
+export const GENERAL_REPLAN_RULE = "Álló szabály nélküli jelölésnél a lánc újratervez: új szöveg és új képkiosztás, a tulaj által megjelölt képek nélkül (ADR-XXXX).";
+
+/** The general re-plan answers the mark's parts (everything but the addressee). */
+export function generalReplanFits(cats: readonly FixMarkCategory[]): boolean {
+  return cats.length > 0 && cats.every((c) => c.k !== "contact");
+}
+
 export interface AutoRouteResult {
   readonly requeued: number;
   /** The lead's row had already left the mark's hold (a later mark, the chain) — the mark joins it. */
@@ -710,7 +729,7 @@ export interface AutoRouteResult {
 export async function autoRouteFixMarks(limit = 100): Promise<AutoRouteResult> {
   const rows = await db
     .selectFrom("fix_mark")
-    .select(["id", "lead_id", "status", "categories", "rule_text"])
+    .select(["id", "lead_id", "status", "categories", "rule_text", sql<boolean>`created_at < now() - make_interval(hours => ${UNRULED_REPLAN_HOURS})`.as("aged")])
     .where("status", "in", ["waiting", "rule"])
     .orderBy("created_at")
     .limit(limit)
@@ -720,7 +739,8 @@ export async function autoRouteFixMarks(limit = 100): Promise<AutoRouteResult> {
   let closed = 0;
   let manual = 0;
   for (const m of rows) {
-    const rule = m.rule_text ?? standingRuleOf(parseCats(m.categories));
+    const cats = parseCats(m.categories);
+    const rule = m.rule_text ?? standingRuleOf(cats) ?? (m.aged && generalReplanFits(cats) ? GENERAL_REPLAN_RULE : null);
     if (!rule) {
       manual++;
       continue;
@@ -752,4 +772,50 @@ export async function autoRouteFixMarks(limit = 100): Promise<AutoRouteResult> {
     }
   }
   return { requeued, joined, closed, manual };
+}
+
+/**
+ * A FIX THAT CANNOT LAND LEAVES THE „JAVÍTÁS ALATT” LIST WITH ITS REASON (12-09, ADR-XXXX). A requeued mark stayed open until
+ * the owner decided on the lead again — and a lead whose new plans the chain could not bring to his page (every automatic try
+ * used, no opening picture in reach, set aside by the photo rule) stayed „Javítás alatt” for good (prod 12-09: 180 of 233).
+ * After SETTLE_AFTER_HOURS, a requeued mark whose lead's row sits in such an end hold — an exhausted row the retry ladder
+ * looked at in the last day without a new way — is closed as excluded, the row's own reason as the outcome. The row stays
+ * where it is: when a source changes (a new library / town picture, own photos) the chain still brings it back by itself.
+ */
+export const SETTLE_AFTER_HOURS = 48;
+
+export async function settleStuckFixMarks(): Promise<number> {
+  const rows = await db
+    .selectFrom("fix_mark as f")
+    .innerJoin("outreach_dispatch as d", "d.lead_id", "f.lead_id")
+    .select(["f.id as id", "d.note as note"])
+    .where("f.status", "=", "requeued")
+    .where(sql<boolean>`f.requeued_at < now() - make_interval(hours => ${SETTLE_AFTER_HOURS})`)
+    .where("d.status", "=", "held")
+    .where((eb) =>
+      eb.or([
+        eb.and([
+          eb("d.note", "like", `${GATE_EXHAUSTED_PREFIX}%`),
+          // the ladder of today (its refused-picture step included) looked at a plan of the lead in the last day: no new way
+          sql<boolean>`exists (select 1 from mock_artifact p where p.lead_id = d.lead_id and p.status <> 'rejected'
+            and p.inputs->>'retryLookedRule' = ${LADDER_RULE_STAMP}
+            and coalesce((p.inputs->>'retryLookedAt')::timestamptz, 'epoch'::timestamptz) > now() - interval '24 hours')`,
+        ]),
+        eb("d.note", "like", `${NO_HERO_HOLD_PREFIX}%`),
+        eb("d.note", "like", `${PHOTO_SETASIDE_PREFIX}%`),
+      ]),
+    )
+    .execute();
+  let n = 0;
+  for (const r of rows) {
+    const why = String(r.note ?? "").replace(/\s*\[(kép|gen) [^\]]*\]/g, "").trim();
+    const u = await db
+      .updateTable("fix_mark")
+      .set({ status: "excluded", outcome: `kiesett: a lánc nem tudta a lapra hozni — ${why}`.slice(0, 600), closed_at: sql`now()` as never })
+      .where("id", "=", r.id)
+      .where("status", "=", "requeued")
+      .executeTakeFirst();
+    n += Number(u.numUpdatedRows ?? 0);
+  }
+  return n;
 }

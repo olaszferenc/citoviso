@@ -71,9 +71,12 @@ async function main(): Promise<void> {
       const ne = await syncNoEmailHolds();
       if (ne.held || ne.released) console.log(`e-mail nélküli sorok: ${JSON.stringify(ne)}`);
       // the owner's „Hibás” marks that a standing rule covers are re-queued by the machine (12-05: 115 marks stood)
-      const { autoRouteFixMarks } = await import("../src/outreach/fixMark.js");
+      const { autoRouteFixMarks, settleStuckFixMarks } = await import("../src/outreach/fixMark.js");
       const fm = await autoRouteFixMarks();
       if (fm.requeued || fm.joined || fm.closed) console.log(`hibás-jelölések álló szabállyal: ${JSON.stringify(fm)}`);
+      // a fix the chain could not bring to the owner's page leaves the „Javítás alatt” list with its reason (12-09)
+      const st = await settleStuckFixMarks();
+      if (st) console.log(`elakadt javítás lezárva indokkal: ${st}`);
       // homepage requests still waiting on the retired curated branch → lead inputs of the ordinary chain (owner 12-07)
       const { handOverPendingRequests } = await import("../src/intake/mockRequest.js");
       const ho = await handOverPendingRequests();

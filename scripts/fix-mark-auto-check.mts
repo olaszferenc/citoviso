@@ -1,6 +1,6 @@
 // The standing-rule router of the owner's „Hibás” marks (src/outreach/fixMark.ts standingRuleOf): which marks the chain
 // re-queues by itself, and that every rule text it writes names a live ADR (ruleTextWhyNot). Pure, no DB.
-import { HERO_STANDING_RULE, STANDING_RULES, ruleTextWhyNot, standingRuleOf, type FixMarkCategory } from "../src/outreach/fixMark.js";
+import { GENERAL_REPLAN_RULE, HERO_STANDING_RULE, STANDING_RULES, generalReplanFits, ruleTextWhyNot, standingRuleOf, type FixMarkCategory } from "../src/outreach/fixMark.js";
 
 let fails = 0;
 const ok = (name: string, cond: boolean) => {
@@ -32,6 +32,12 @@ ok("régi Megjelenés hős mellett → hős-szabály", standingRuleOf([cat("hero
 ok("üres jelölés → kézi", standingRuleOf([]) === null);
 const multi = standingRuleOf([cat("hero", ["hero.appeal", "hero.region"])]) ?? "";
 ok("több ok → minden szabály egyszer", multi.split("ADR-0561").length === 2 && multi.includes("ADR-0548") && multi.includes("ADR-0558"));
+
+// 12-09: a mark no standing rule covers is re-planned in general after a day — except the addressee (a new plan does not answer it)
+ok("általános újratervezés: szöveg / régi Megjelenés / többi kép / egyéb igen", [[cat("text", ["text.overclaim"])], [cat("look", undefined, ["csúnya / régimódi"])], [cat("hero", ["hero.appeal"]), cat("photos", ["photos.ugly"])], [cat("other", [], [], "valami")]].every((c) => generalReplanFits(c)));
+ok("általános újratervezés: címzett-rész nem, üres jelölés nem", !generalReplanFits([cat("hero", ["hero.appeal"]), cat("contact", ["contact.portal"])]) && !generalReplanFits([]));
+// the land numbers the ADR (ADR-XXXX before it): from then the text must name a live one
+ok("általános újratervezés szövege élő ADR-t nevez (land előtt: helyőrző)", GENERAL_REPLAN_RULE.includes("ADR-XXXX") || ruleTextWhyNot(GENERAL_REPLAN_RULE) === null);
 
 console.log(fails ? `\n${fails} hiba` : "\nminden zöld"); // i18n-exempt: check output
 process.exit(fails ? 1 : 0);

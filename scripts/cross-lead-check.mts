@@ -109,7 +109,7 @@ check("településkép nyit: az első saját kép nem számít", JSON.stringify(
 console.log("③ a bekötés");
 const curate = readFileSync("src/generator/photoCurate.ts", "utf8");
 check("a kurálás a leadhez kéri a kétes képeket", /crossLeadPhotos\(opts\.leadId, dd\.photos\)/.test(curate));
-check("kétes kép nem hős-jelölt", /cross\.has\(p\.url\) \|\| isOffPagePhoto/.test(curate));
+check("kétes kép nem hős-jelölt", /cross\.has\(p\.url\) \|\| (?:refused\(p\.url\) \|\| )?isOffPagePhoto/.test(curate));
 check("kétes kép nem kap helyet (notCard)", /cross\.has\(p\.url\) \? \{ okOpening: false, okBand: false, okContact: false, notCard: true \}/.test(curate));
 check("kétes első kép → a nyitókép-létra", /heroBelowBar: curated\.length > 0 && \(cross\.has\(curated\[0\]!\.url\)/.test(curate));
 const gen = readFileSync("src/generator/generateEngine.ts", "utf8");

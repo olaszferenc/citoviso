@@ -11,6 +11,8 @@
 
 import type { TownPhoto } from "../engine/recipe.js";
 import { liveTownHeroUses, townHeroBan } from "./baseHeroCap.js";
+import { refusedHeroKeysOf } from "./photoCurate.js";
+import { pictureFileKey } from "../outreach/refusedHero.js";
 import { ownHeroViewWhy } from "../media/ownHeroFit.js";
 import { classifyPhotoUrl, passesOwnHeroBar, peopleMass, PEOPLE_OFF_PAGE, photoOverlayLabels } from "../media/photoKind.js";
 import { isCurrentPick, leadSlotInTown, readTownPhotoSet, shareTownSet } from "../media/townPhotoSet.js";
@@ -82,8 +84,12 @@ export async function townPhotosForMock(input: {
     return v != null && peopleMass(v) >= PEOPLE_OFF_PAGE;
   };
   const offPage = async (u: string): Promise<boolean> => (await lettered(u)) || (await person(u));
+  // the owner's refused opening pictures of this lead (ADR-0561): a town picture he refused never opens its page again — it
+  // may stay in the gallery; the town's next judged hero opens (12-09: the refresh re-picked the refused Kis-Balaton view)
+  const refusedKeys = await refusedHeroKeysOf(input.leadId);
+  const refused = (u: string): boolean => refusedKeys.has(pictureFileKey(u));
   const heroes = [];
-  for (const h of set.heroes) if (!(await offPage(h.url))) heroes.push(h);
+  for (const h of set.heroes) if (!refused(h.url) && !(await offPage(h.url))) heroes.push(h);
   const galleryPicks = [];
   for (const g of set.gallery) if (!(await offPage(g.url))) galleryPicks.push(g);
   set = { ...set, heroes, gallery: galleryPicks };
@@ -97,7 +103,7 @@ export async function townPhotosForMock(input: {
   const shared = shareTownSet(set, slot, 6, uses ? townHeroBan(uses, input.leadId) : new Set());
 
   const first = input.ownPhotos[0];
-  const ownHeroStays = first ? await ownHeroKeepsOpening(first.url) : false;
+  const ownHeroStays = first && !refused(first.url) ? await ownHeroKeepsOpening(first.url) : false;
   if (ownHeroStays || !shared.hero) {
     // The own photo opens the page: the town's hero joins the local gallery instead (still once).
     const gallery = [...(shared.hero ? [shared.hero] : []), ...shared.gallery].slice(0, 6);

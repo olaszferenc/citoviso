@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-javitas-alatt-nem-vegallomas-elutasitott-hos.md) — „Javítás alatt” nem végállomás: az elutasított nyitókép a generátorban is kiesik, álló szabály nélkül is van újratervezés, az elakadt javítás indokkal lezárul (2026-12-09)
 - [ADR-0596](decisions/0596-nem-nyito-level-csak-tulaj-altal-jovahagyott.md) — Nem-nyitó levél: csak tulaj által jóváhagyott, mai sablonú terv; a kör nem akad el a sor elején (2026-12-08)
 - [ADR-0595](decisions/0595-land-soros-sor-landonkent-egy-kapukor-a-zar.md) — Land: soros sor, landonként egy kapukör (a zár előtti előkör kivezetve) (2026-12-08)
 - [ADR-0594](decisions/0594-a-sugo-semmit-nem-allit-meg-commit-land-es.md) — A súgó semmit nem állít meg: commit-, land- és deploy-kapu helyett heti gépi egyeztetés (2026-12-06)

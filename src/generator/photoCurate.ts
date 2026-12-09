@@ -19,6 +19,7 @@ import { detectPhotoObjects, type DetectedObject, showsBathroomFixture, showsBed
 import { applyHeroPin } from "./heroOverride.js";
 import { crossLeadPhotos, crossLeadWhy } from "./crossLeadPhoto.js";
 import { foreignSignOfUrl } from "../media/foreignSign.js";
+import { ownerRefusedHeroes, ownerRefusedPhotos, pictureFileKey } from "../outreach/refusedHero.js";
 
 export interface CuratedPhotos<T> {
   readonly photos: T[];
@@ -60,6 +61,15 @@ export function slotMarks(v: PhotoKind | null, objs: readonly DetectedObject[] |
 
 const fileOf = (u: string): string => u.split(/[?#]/)[0]!.split("/").pop() ?? u;
 
+/** The file keys of the pictures the owner refused as this lead's opening (refusedHero.ownerRefusedHeroes); none on a read error. */
+export async function refusedHeroKeysOf(leadId: string): Promise<Set<string>> {
+  try {
+    return new Set((await ownerRefusedHeroes(leadId)).keys());
+  } catch {
+    return new Set();
+  }
+}
+
 export async function curateMockPhotos<T extends { url: string }>(
   input: readonly T[],
   /** The quality colleague's hero choice (lead_hero_override, owner 2026-11-25: „wow-hatás”) — it wins. */
@@ -74,9 +84,21 @@ export async function curateMockPhotos<T extends { url: string }>(
   // A DEAD PHOTO NEVER REACHES A SLOT (11-29, Bodzavirág: 6 empty gallery frames, the portal had taken them down):
   // 404 / 410 / an HTML page instead of the picture — out before anything is picked (photoAlive.ts).
   const dead = new Set(await deadPhotoUrls(input.map((p) => p.url)).catch(() => [] as string[]));
+  // …nor a picture the owner refused in a „Többi kép” mark of this lead (refusedHero.ownerRefusedPhotos, 12-09)
+  const ownerGone = new Set<string>();
+  if (opts.leadId) {
+    const gone = await ownerRefusedPhotos(opts.leadId).catch(() => new Set<string>());
+    for (const p of input) if (gone.has(pictureFileKey(p.url))) ownerGone.add(p.url), dead.add(p.url);
+  }
   const dd = await fingerprintAndDedupe(dead.size ? input.filter((p) => !dead.has(p.url)) : input);
   // THE SAME PHOTO IN ANOTHER LEAD'S SOURCE (QA-3, 12-06 — crossLeadPhoto.ts): attribution doubtful → no hero, no slot.
   const cross = opts.leadId ? await crossLeadPhotos(opts.leadId, dd.photos).catch(() => new Map<string, string>()) : new Map<string, string>();
+  // THE OWNER'S REFUSED OPENING PICTURE (ADR-0561 — measured on prod 12-09: 58 marked leads held „kimerült — a tulaj „Rossz
+  // főkép”-nek jelölte”, because the generator and the refresh put the refused picture back on top and the retry spent its
+  // tries on it): a photo the owner refused as this lead's opening never becomes a hero candidate here, whatever the
+  // machine thinks of it; it may stay in the gallery. Still first (no other candidate) → below the bar: town / base hero.
+  const refusedKeys = opts.leadId ? await refusedHeroKeysOf(opts.leadId) : new Set<string>();
+  const refused = (url: string): boolean => refusedKeys.size > 0 && refusedKeys.has(pictureFileKey(url));
   const judged = await Promise.all(dd.photos.map((p) => classifyPhotoUrl(p.url)));
   // ㉒ LETTERING ON EVERY PHOTO (11-29, until then the hero only — the band picker put the labelled photo back): the camera
   // watermark and painted labels (photoKind.withLetters, the gate's own read) attached to the verdict, so isOffPagePhoto
@@ -96,7 +118,7 @@ export async function curateMockPhotos<T extends { url: string }>(
   // hero place stayed on the page and filled the contact picture, which the render gate then refused.
   // Hero candidates: no person / WC detail (the object detector), the hero no-gos of photoKind (fitsHero).
   // (a snowy / night / people shot is off the page even as the hero: never a candidate)
-  const heroKinds = dd.photos.map((p, i) => (detailOff(i) || cross.has(p.url) || isOffPagePhoto(kinds[i] ?? null, true) ? null : kinds[i] ?? null));
+  const heroKinds = dd.photos.map((p, i) => (detailOff(i) || cross.has(p.url) || refused(p.url) || isOffPagePhoto(kinds[i] ?? null, true) ? null : kinds[i] ?? null));
   const machine = withBestHeroFirst(dd.photos, heroKinds);
   // The colleague's pick wins — only when it passes the gate's hero rule (fitsHero: sized for the moving cover
   // 11-26 Badacsony, no person / vehicle, not dark, not a kitchen / bathroom); else the machine's hero stands.
@@ -119,7 +141,7 @@ export async function curateMockPhotos<T extends { url: string }>(
     return signWhy.get(url)!;
   };
   const passesAll = async (p: T): Promise<boolean> => {
-    if (!passesOwnHeroBar(kindAt(p))) return false;
+    if (refused(p.url) || !passesOwnHeroBar(kindAt(p))) return false;
     if (!viewWhy.has(p.url)) viewWhy.set(p.url, await ownHeroViewWhy(p.url).catch(() => null));
     if (viewWhy.get(p.url) !== null) return false;
     return (await signOf(p.url)) === null;
@@ -203,13 +225,13 @@ export async function curateMockPhotos<T extends { url: string }>(
   return {
     photos: curated,
     duplicates: dd.dropped.map((p) => fileOf(p.url)),
-    offPage: [...[...dead].map((u) => `${fileOf(u)} (halott kép: a forrás már nem adja)`), ...dd.photos.filter((_, i) => !keep.includes(i)).map((p) => `${fileOf(p.url)} (${detailOff(dd.photos.indexOf(p)) ? "tárgy: ember/WC/mosdó" : (photoTextWhy(kinds[dd.photos.indexOf(p)] ?? null) ?? kinds[dd.photos.indexOf(p)]?.label ?? "?")})`)],
+    offPage: [...[...dead].map((u) => `${fileOf(u)} (${ownerGone.has(u) ? "a tulaj elutasította (Többi kép)" : "halott kép: a forrás már nem adja"})`), ...dd.photos.filter((_, i) => !keep.includes(i)).map((p) => `${fileOf(p.url)} (${detailOff(dd.photos.indexOf(p)) ? "tárgy: ember/WC/mosdó" : (photoTextWhy(kinds[dd.photos.indexOf(p)] ?? null) ?? kinds[dd.photos.indexOf(p)]?.label ?? "?")})`)],
     heroMoved: curated[0]?.url !== dd.photos.find((_, i) => !isOffPagePhoto(kinds[i] ?? null, false) && !detailOff(i))?.url,
     // no verdict at all (no model on the box, an unreadable image) makes no claim — the own hero stays, as before
     // by URL: the curated photos are new objects (slot marks), the verdict map is keyed by the input's URL
     // a first photo another lead's source carries too is below the bar whatever its verdict (QA-3): the ladder opens
-    heroBelowBar: curated.length > 0 && (cross.has(curated[0]!.url) || (verdictOf(curated[0]!) != null && (!passesOwnHeroBar(heroOf(curated[0]!)) || heroView !== null))),
-    heroBarWhy: curated.length > 0 && cross.has(curated[0]!.url) ? crossLeadWhy(cross.get(curated[0]!.url)!) : curated.length > 0 && verdictOf(curated[0]!) != null ? ownHeroBarWhy(heroOf(curated[0]!)) ?? heroView : null,
+    heroBelowBar: curated.length > 0 && (cross.has(curated[0]!.url) || refused(curated[0]!.url) || (verdictOf(curated[0]!) != null && (!passesOwnHeroBar(heroOf(curated[0]!)) || heroView !== null))),
+    heroBarWhy: curated.length > 0 && cross.has(curated[0]!.url) ? crossLeadWhy(cross.get(curated[0]!.url)!) : curated.length > 0 && refused(curated[0]!.url) ? "a tulaj ennél a leadnél elutasította nyitóképnek (ADR-0561)" : curated.length > 0 && verdictOf(curated[0]!) != null ? ownHeroBarWhy(heroOf(curated[0]!)) ?? heroView : null,
     crossLead: cross,
   };
 }

@@ -53,6 +53,9 @@ import { townKey, townName } from "../media/townPhotoSet.js";
 import { renderedHeroUrl } from "../engine/render.js";
 import { baseHeroPool, leadUnit, stockLibrary } from "../engine/stock.js";
 import { baseHeroStamp } from "./baseHeroCap.js";
+import { refusedHeroKeysOf } from "./photoCurate.js";
+import { pictureFileKey } from "../outreach/refusedHero.js";
+import { LADDER_RULE_STAMP } from "../outreach/fixMark.js";
 import { countryConfigSync, countryOfLead } from "../country.js";
 
 /** Who the regenerated plans are signed by (curatorCopy.by → the copy's provenance). */
@@ -657,6 +660,34 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
   const stale = !cached && opts.exhausted && stored?.verdict === "fail" && Array.isArray(stored.findings) ? stored : null;
   const gate = cached ?? stale;
   if (!gate || gate.verdict !== "fail") return "nincs friss bukás";
+  // THE OWNER'S REFUSED OPENING PICTURE IS A NEW FACT, NOT A RETRY (12-09, the owner: „48 javítás alatt terv van és nem nőnek a
+  // jóváhagyandók”; measured on prod: 58 marked leads held „kimerült — a tulaj „Rossz főkép”-nek jelölte”, their photo tries spent
+  // on other findings before the mark, or on a size twin of the refused file; 20+ second plans never tried at all). Once per
+  // refusal set the plan is rendered again: the generator's photo step (photoCurate) and the town picker (townHero) leave the
+  // refused picture out of the opening now, so the next own candidate opens through the opening bar, else the town's next judged
+  // picture, else the unit's library landscape — the gate judges the new page. Exhausted rows and stale verdicts included; the
+  // plan's own photo tries start again (they were spent on another picture).
+  if (gate.findings.some((f) => OWNER_REFUSED_RE.test(f.detail))) {
+    const sig = await refusedSig(plan.lead_id, gate);
+    if ((plan.inputs as { refusedHeroSig?: string } | null)?.refusedHeroSig !== sig) {
+      const inputs = { ...structuredClone((plan.inputs ?? {}) as Record<string, unknown>), refusedHeroSig: sig } as Record<string, unknown> & {
+        siteData?: { townPhoto?: { url: string } };
+        gateRetry?: unknown;
+        townRepickDue?: boolean;
+      };
+      delete inputs.gateRetry;
+      const keys = await refusedHeroKeysOf(plan.lead_id);
+      const sd = inputs.siteData;
+      // a refused town picture leaves; the town's set is read again without it (refreshMock's re-pick, townHero)
+      if (sd?.townPhoto && keys.has(pictureFileKey(sd.townPhoto.url))) {
+        delete sd.townPhoto;
+        inputs.townRepickDue = true;
+      }
+      await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup") });
+      await db.updateTable("outreach_dispatch").set({ status: "held", note: QA_WAIT_NOTE }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
+      return "újrarenderelve a tulaj által elutasított nyitókép nélkül";
+    }
+  }
   // ADR-0546 ⑤ (12-02): a „repeat” finding on a plan rendered before the generator's CURRENT repeat pass is re-rendered ONCE
   // with it (same words, same photos) before any other way — measured on prod: 20 of 40 held repeat rows lose the repeat this
   // way. The mark keeps it to one render per plan.
@@ -889,6 +920,16 @@ async function hold(dispatchId: string, reason: string): Promise<string> {
   return `tartva: ${reason.slice(0, 120)}`;
 }
 
+/** The gate's finding of a plan opening on a picture the owner refused (mockRenderGate.refusedHeroFinding, refusedHero.ts). */
+export const OWNER_REFUSED_RE = /„Rossz főkép”-nek jelölte/;
+
+/** The refusal set a plan was re-rendered for: the lead's refused file keys + the refused pictures the gate names. */
+async function refusedSig(leadId: string, gate: Pick<RenderGateResult, "findings">): Promise<string> {
+  const keys = [...(await refusedHeroKeysOf(leadId))].sort();
+  const named = gate.findings.filter((f) => OWNER_REFUSED_RE.test(f.detail)).map((f) => f.url ?? f.detail).sort();
+  return createHash("sha1").update([...keys, "|", ...named].join("\n")).digest("hex").slice(0, 12);
+}
+
 /** The gate's words for a page with no opening picture: „nincs nyitókép-fotó …”, the grey band, and since 12-03 „nincs nyitókép:
  *  a saját képek a mérce alatt …” (12-07, quality coordinator: 153 rows with that text stayed exhausted — the wait path, which
  *  re-renders when a source changes and keeps the owner's Mehet, matched only the first two). */
@@ -920,7 +961,12 @@ export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ 
     const g = (inputs as { renderGate?: RenderGateResult } | null)?.renderGate;
     return (exhausted || g?.version === RENDER_GATE_VERSION) && g?.verdict === "fail" && Array.isArray(g.findings) && !g.findings.some((f) => f.code === "render");
   };
-  const work: { dispatchId: string; planId: string; half: boolean; exhausted: boolean; sendFail: boolean; looked: string; text: boolean }[] = [];
+  const work: { dispatchId: string; planId: string; half: boolean; exhausted: boolean; sendFail: boolean; looked: string; text: boolean; marked: boolean }[] = [];
+  // the leads the owner marked „Hibás” whose fix is under way (fix_mark 'requeued'): their exhausted rows are looked at first —
+  // they are the „Javítás alatt” list he watches (12-09: 107 of them among ~1 350 exhausted rows, five looked at a firing)
+  const markedLeads = new Set(
+    (await db.selectFrom("fix_mark").select("lead_id").where("status", "=", "requeued").execute()).map((m) => m.lead_id),
+  );
   // a page-text fail not yet re-rendered for the current rule (retryFailedPlan's text step, PAGE_TEXT_RULE)
   const textDue = (inputs: unknown): boolean => {
     const i = inputs as { renderGate?: RenderGateResult; pageTextRule?: number } | null;
@@ -936,8 +982,11 @@ export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ 
     const mainFail = failedNow(r.inputs, exhausted || sendFail);
     const altFail = alt ? failedNow(altIn, exhausted || sendFail) : false;
     const pass = (i: unknown) => (i as { renderGate?: RenderGateResult } | null)?.renderGate?.verdict === "pass";
-    if (mainFail) work.push({ dispatchId: r.dispatchId, planId: r.mainId, half: pass(altIn), exhausted, sendFail, looked: lookedOf(r.inputs), text: textDue(r.inputs) });
-    else if (alt && altFail) work.push({ dispatchId: r.dispatchId, planId: alt.id, half: pass(r.inputs), exhausted, sendFail, looked: lookedOf(altIn), text: textDue(altIn) });
+    // BOTH failed plans (12-09: with the main plan held as exhausted the second plan was never looked at — measured on prod, 20+
+    // marked leads whose second plan failed on the owner's refused picture with no try spent on it)
+    const marked = markedLeads.has(r.leadId);
+    if (mainFail) work.push({ dispatchId: r.dispatchId, planId: r.mainId, half: pass(altIn), exhausted, sendFail, looked: lookedOf(r.inputs), text: textDue(r.inputs), marked });
+    if (alt && altFail) work.push({ dispatchId: r.dispatchId, planId: alt.id, half: pass(r.inputs), exhausted, sendFail, looked: lookedOf(altIn), text: textDue(altIn), marked });
   }
   // the waiting rows first, the exhausted ones after them; a half-done offer first within each; the exhausted ones looked at
   // longest ago first (12-04: 1297 exhausted rows, the same first 20 with no new way took every firing's places — the 147
@@ -950,6 +999,7 @@ export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ 
       Number(b.sendFail) - Number(a.sendFail) ||
       Number(b.text) - Number(a.text) ||
       Number(a.exhausted) - Number(b.exhausted) ||
+      (a.exhausted ? Number(b.marked) - Number(a.marked) : 0) ||
       (a.exhausted ? a.looked.localeCompare(b.looked) : 0) ||
       Number(b.half) - Number(a.half),
   );
@@ -977,7 +1027,12 @@ export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ 
       if (what === "tartva: nincs új út" || RETRY_NOOPS.has(what)) {
         // an exhausted row with no new way: untouched, not counted against the limit, not logged — its look is stamped so the
         // next firing starts with the rows not looked at yet
-        await db.updateTable("mock_artifact").set({ inputs: sql`jsonb_set(coalesce(inputs, '{}'::jsonb), '{retryLookedAt}', to_jsonb(${new Date().toISOString()}::text))` as never }).where("id", "=", w.planId).execute();
+        // …with the ladder's rule stamp: a look under an older ladder (before the refused-picture step) settles no mark
+        await db
+          .updateTable("mock_artifact")
+          .set({ inputs: sql`coalesce(inputs, '{}'::jsonb) || jsonb_build_object('retryLookedAt', ${new Date().toISOString()}::text, 'retryLookedRule', ${LADDER_RULE_STAMP}::text)` as never })
+          .where("id", "=", w.planId)
+          .execute();
         continue;
       }
       acted++;

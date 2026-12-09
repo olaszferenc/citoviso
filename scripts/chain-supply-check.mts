@@ -181,7 +181,22 @@ function LIBRARY_RE_OK(cs: string): boolean {
     /const stale = !cached && opts\.exhausted && stored\?\.verdict === "fail"/.test(cs) && /if \(stale && !\(town && heroFailed\)\) return "tartva: nincs új út";\s*const plan5 = stale \? \(\{ step: "town" \} as const\) : retryPlanFor/.test(cs)
       && cs.indexOf("if (stale && !(town") > cs.indexOf("const noPicture ="));
   check("⑤ út nélküli kimerült sor nem foglal helyet: nem számít a korlátba, megnézési bélyeget kap, a legrégebben nézett jön előbb",
-    /if \(acted >= limit/.test(cs) && /'\{retryLookedAt\}'/.test(cs) && /a\.exhausted \? a\.looked\.localeCompare\(b\.looked\)/.test(cs) && !/work\.slice\(0, limit\)/.test(cs));
+    /if \(acted >= limit/.test(cs) && /'retryLookedAt', \$\{new Date\(\)\.toISOString\(\)\}::text, 'retryLookedRule', \$\{LADDER_RULE_STAMP\}/.test(cs) && /a\.exhausted \? a\.looked\.localeCompare\(b\.looked\)/.test(cs) && !/work\.slice\(0, limit\)/.test(cs));
+  // 12-09 („48 javítás alatt terv … nem nőnek a jóváhagyandók”): the owner's refused opening picture is a new fact, not a retry
+  check("⑤ a tulaj által elutasított nyitókép: tervenként egyszer újrarenderel (kimerült / elavult ítéletnél is), a saját képpróbák újraindulnak",
+    /if \(gate\.findings\.some\(\(f\) => OWNER_REFUSED_RE\.test\(f\.detail\)\)\) \{\s*const sig = await refusedSig/.test(cs)
+      && /refusedHeroSig !== sig/.test(cs) && /delete inputs\.gateRetry;/.test(cs) && /inputs\.townRepickDue = true;/.test(cs)
+      && cs.indexOf("OWNER_REFUSED_RE.test(f.detail))) {") < cs.indexOf("const plans = await db.selectFrom(\"mock_artifact\").select([\"id\", \"inputs\"]).where(\"lead_id\", \"=\", d.lead_id)"));
+  check("⑤ mindkét bukott terv sorra kerül (a fő terv kimerülése nem rejti a 2. tervet), a megjelölt leadek kimerült sorai előre",
+    /if \(mainFail\) work\.push/.test(cs) && /\n\s*if \(alt && altFail\) work\.push/.test(cs) && /a\.exhausted \? Number\(b\.marked\) - Number\(a\.marked\)/.test(cs));
+  {
+    const pc = read("../src/generator/photoCurate.ts");
+    const th = read("../src/generator/townHero.ts");
+    check("a generátor fotólépése a tulaj elutasított nyitóképét nem teszi hősnek, a Többi kép jelöltjeit leveszi; a településválasztó sem nyit vele",
+      /refused\(p\.url\) \|\| isOffPagePhoto\(kinds\[i\] \?\? null, true\)/.test(pc) && /if \(refused\(p\.url\) \|\| !passesOwnHeroBar/.test(pc)
+        && /refused\(curated\[0\]!\.url\) \|\|/.test(pc) && /ownerRefusedPhotos\(opts\.leadId\)/.test(pc)
+        && /if \(!refused\(h\.url\) && !\(await offPage\(h\.url\)\)\) heroes\.push\(h\)/.test(th) && /first && !refused\(first\.url\)/.test(th));
+  }
   check("⑤ a kimerült soroknak körönként EXHAUSTED_SHARE hely jár (a friss bukások nem töltik ki mind a 20-at)",
     /const waitingCap = work\.some\(\(w\) => w\.exhausted\) \? Math\.max\(1, limit - EXHAUSTED_SHARE\) : limit;/.test(cs) && /if \(!w\.exhausted && actedWaiting >= waitingCap\) continue;/.test(cs) && /export const EXHAUSTED_SHARE = [1-9];/.test(cs));
 }
