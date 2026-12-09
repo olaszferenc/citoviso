@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { collectFallbacks, quietFallbacks, tSync } from "../src/i18n/packs.js";
 import { hungarianOnPage } from "../src/generator/mockLanguage.js";
-import { chainSupplyEnabled, curatedFieldsOf, GATE_RETRY_LEAD_MAX, GATE_RETRY_PHOTO_MAX, retryPlanFor, SECOND_PLAN_TEMPLATES } from "../src/generator/chainSupply.js";
+import { chainSupplyEnabled, curatedFieldsOf, GATE_RETRY_LEAD_MAX, GATE_RETRY_PHOTO_MAX, retryPlanFor, SECOND_PLAN_TEMPLATES, SELF_FIX_PHOTO_MAX } from "../src/generator/chainSupply.js";
 import os from "node:os";
 import { memoryHasRoom, regateConcurrency, REGATE_CONCURRENCY_DEFAULT, REGATE_MIN_FREE_MB } from "../src/generator/mockRefresh.js";
 import type { RenderFinding } from "../src/outreach/mockRenderGate.js";
@@ -66,6 +66,27 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
     /d\.note like \$\{`\$\{GATE_EXHAUSTED_PREFIX\}%`\}/.test(cs) && /if \(opts\.exhausted\) return "tartva: nincs új út"/.test(cs));
   check("a frissítés újraválasztáskor megtartja a jelölést és nem a bukott saját képet teszi vissza nyitóképnek",
     /ownPhotos: fb \? \[\] : own/.test(read("../src/generator/mockRefresh.ts")));
+}
+// 12-09 (áteresztés, the owner's page at 17): the generator's own fixes never run out on the try limits; an exhausted row's
+// verdict of an older rule set is judged again
+{
+  const faint: RenderFinding = { code: "contrast", detail: "a nyitókép címének kiemelt sora halvány", fix: "hero-accent-dark" };
+  const spentLead = { ...fresh, planPhoto: GATE_RETRY_PHOTO_MAX, lead: GATE_RETRY_LEAD_MAX, parallax: true };
+  const sw = retryPlanFor(fail(faint), spentLead);
+  check("önjavítás: a kiemelés-váltás a leadenkénti próbakorlát után is fut (egyszeri)", sw.step === "photos" && sw.accent === "hero-accent-dark");
+  const nx = retryPlanFor(fail(f("subject", "https://x.hu/hero.jpg")), { ...spentLead, freshNamed: true });
+  check("önjavítás: először megnevezett kép a próbakorlátok után is kikerül, a következő jelölt jön", nx.step === "photos" && nx.exclude.length === 1);
+  check("…de terv-szintű felső korláttal (SELF_FIX_PHOTO_MAX), utána a régi út (tartás)", retryPlanFor(fail(f("subject", "https://x.hu/hero.jpg")), { ...spentLead, planPhoto: SELF_FIX_PHOTO_MAX, freshNamed: true }).step === "hold");
+  check("…és már kivett kép újra-megnevezése nem önjavítás (nem pörög)", retryPlanFor(fail(f("subject", "https://x.hu/hero.jpg")), { ...spentLead, freshNamed: false }).step === "hold");
+  check("…adathiány (kevés kép) önjavítással nem mozdul", retryPlanFor(fail(f("thin"), f("subject", "https://x.hu/b.jpg")), { ...spentLead, freshNamed: true }).step === "hold");
+  const csx = read("../src/generator/chainSupply.ts");
+  check("a létra a terv saját kivett képeihez méri az újdonságot (freshNamed)", /freshNamed: namedPics\.some\(\(u\) => !ownExcluded\.has\(sizelessPhotoKey\(u\)\)\)/.test(csx));
+  const mrx = read("../src/generator/mockRefresh.ts");
+  const regRows = mrx.slice(mrx.indexOf("function regateRows()"), mrx.indexOf("async function plansGeneratedAfter"));
+  check("kimerült sor régi szabályú bukása újramérve: a várakozók után, körönként korláttal, a kapu-fék (gateBacklogOver) nem számolja",
+    /const exhausted = await exhaustedRejudgeRows\(\)/.test(mrx) && /\.\.\.pending\.filter\(\(x\) => x\.todo\)\.map\(\(x\) => x\.r\), \.\.\.exhausted\.map\(\(x\) => x\.r\)/.test(mrx)
+      && /EXHAUSTED_REJUDGE_PER_FIRING = \d+;/.test(mrx) && !/GATE_EXHAUSTED_PREFIX/.test(regRows.slice(0, regRows.indexOf("execute()"))));
+  check("…két átment terv után a kimerült sor a lap felé megy (QA_WAIT / jóváhagyásra vár)", /wasExhausted \? QA_WAIT_NOTE : null/.test(mrx) && /\|\| wasExhausted \|\| \(renderedSince/.test(mrx));
 }
 // the render gate names the picture of every photo finding (the retry leaves it out)
 {
@@ -466,7 +487,7 @@ function LIBRARY_RE_OK(cs: string): boolean {
       && landscapeCategory(base({ place: { city: "Siófok", country: "HU" } })) === "landscape-balaton"
       && landscapeCategory(base({ place: { city: "Tiszafüred", country: "HU" } })) === "landscape-plain");
   // the re-judging step takes the rows with a plan to judge first (12-02, coordinator: the owner's page empty)
-  check("kapu-újramérés: az ítélet nélküli sorok előre, a már ítéltek jegyzet-követése utánuk", /const rows = \[\.\.\.pending\.filter\(\(x\) => x\.todo\), \.\.\.pending\.filter\(\(x\) => !x\.todo\)\]/.test(read("../src/generator/mockRefresh.ts")));
+  check("kapu-újramérés: az ítélet nélküli sorok előre (a régi szabályú kimerültek utánuk), a már ítéltek jegyzet-követése a végén", /const rows = \[\.\.\.pending\.filter\(\(x\) => x\.todo\)\.map\(\(x\) => x\.r\), \.\.\.exhausted\.map\(\(x\) => x\.r\), \.\.\.pending\.filter\(\(x\) => !x\.todo\)\.map\(\(x\) => x\.r\)\]/.test(read("../src/generator/mockRefresh.ts")));
   // spread: many leads of one landscape unit get several different pictures, as far as the unit's usable pool reaches (12-03)
   const { baseHeroPool: poolOf } = await import("../src/engine/stock.js");
   for (const [unit, o] of [["HU-matra", { place: { city: "Mátrafüred", country: "HU" }, geo: { lat: 47.83, lon: 19.96 } }], ["HR-istria", { townStyle: "mediterranean", place: { city: "Rovinj", country: "HR" }, geo: { lat: 45.08, lon: 13.64 } }], ["HU-tisza-to", { place: { city: "Tiszafüred", country: "HU" }, geo: { lat: 47.62, lon: 20.76 } }]] as const) {

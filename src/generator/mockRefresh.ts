@@ -1430,6 +1430,66 @@ function regateRows() {
     .execute();
 }
 
+/**
+ * AN EXHAUSTED ROW'S VERDICT OF AN OLDER RULE SET IS NO END STATE (12-09, áteresztés: the owner's page at 17 of 150). Measured on
+ * prod 12-09 16:40 UTC: of 1 105 rows held „az automata újrapróba kimerült” 906 had no failed plan under today's gate — their
+ * failed plans were judged at gate v22–27 (today v30) and the re-judging step above never took an exhausted row, so the generator
+ * fixes since (page text, title switch, word joiner, refused pictures) never reached them, while the gate judged 1–14 plans a
+ * firing. A blind sample of 25 such rows judged again: 13 fail on the page text (the retry ladder's text step re-renders that
+ * once, at no try's cost), 8 on the hero title / opening picture the ladder answers, the rest on missing data (kept, with the
+ * fresh reason). So such a row's stale plans are judged again — after the waiting rows, at most EXHAUSTED_REJUDGE_PER_FIRING a
+ * firing (the gate's spare room; the waiting rows always come first) — and the row follows its fresh verdicts like any waiting
+ * row: a fail is set aside for the ladder (GATE_HOLD_PREFIX), two passes go on to the owner's page. One audit per plan per rule
+ * version: a verdict judged today is current, the row is not taken again until the gate or the page changes.
+ */
+export const EXHAUSTED_REJUDGE_PER_FIRING = 8;
+/** Exhausted rows looked at per firing to find those (random order: a row with a current fail is skipped, never in the way). */
+const EXHAUSTED_REJUDGE_SCAN = 60;
+
+/** A stored FAIL of the plan's current file judged under an older rule version (the gate changed, the page did not). */
+export async function staleRuleFail(artifactId: string): Promise<boolean> {
+  const a = await db.selectFrom("mock_artifact").select(["inputs"]).where("id", "=", artifactId).executeTakeFirst();
+  const g = (a?.inputs as { renderGate?: RenderGateResult } | null)?.renderGate;
+  if (!g || g.verdict !== "fail" || !(g.version < RENDER_GATE_VERSION)) return false;
+  const mtime = await mockFileMtime(artifactId);
+  return mtime != null && g.mtime === mtime;
+}
+
+/** The exhausted rows due a re-judge this firing (see EXHAUSTED_REJUDGE_PER_FIRING): every failed plan's verdict stale, none current. */
+async function exhaustedRejudgeRows(): Promise<{ r: Awaited<ReturnType<typeof regateRows>>[number]; alt: Awaited<ReturnType<typeof secondPlanOf>> }[]> {
+  const rows = await db
+    .selectFrom("outreach_dispatch as d")
+    .innerJoin("mock_artifact as a", "a.id", "d.artifact_id")
+    .innerJoin("lead as l", "l.id", "d.lead_id")
+    .select(["d.id as dispatchId", "d.status as status", "d.note as note", "d.lead_id as leadId", "d.artifact_id as mainId", "a.status as mainStatus"])
+    .where("d.status", "=", "held")
+    .where("d.note", "like", `${GATE_EXHAUSTED_PREFIX}%`)
+    .where(LEAD_HAS_EMAIL_SQL)
+    .where(sql<string>`a.inputs->'recipe'->>'template'`, "in", [...DEPTH_TEMPLATES])
+    .where(MOCK_CURRENT_GENERATOR_SQL)
+    .where(DISPATCH_PHOTOS_OK_SQL)
+    // a plan of the lead holds a fail of an older rule version (the cheap pre-test; the walk below checks the file)
+    .where(sql<boolean>`exists (select 1 from mock_artifact p where p.lead_id = d.lead_id and p.status <> 'rejected' and p.path is not null
+      and p.inputs->'renderGate'->>'verdict' = 'fail' and coalesce((p.inputs->'renderGate'->>'version')::int, 0) < ${RENDER_GATE_VERSION})`)
+    .orderBy(sql`random()`)
+    .limit(EXHAUSTED_REJUDGE_SCAN)
+    .execute();
+  const out: { r: (typeof rows)[number]; alt: Awaited<ReturnType<typeof secondPlanOf>> }[] = [];
+  for (const r of rows) {
+    if (out.length >= EXHAUSTED_REJUDGE_PER_FIRING) break;
+    const alt = await secondPlanOf(r.leadId, r.mainId).catch(() => null);
+    if (!alt) continue;
+    let stale = 0;
+    let ok = true;
+    for (const id of [r.mainId, alt.id]) {
+      if (await staleRuleFail(id)) stale++;
+      else if ((await currentVerdict(id))?.verdict !== "pass") ok = false;
+    }
+    if (ok && stale > 0) out.push({ r, alt });
+  }
+  return out;
+}
+
 /** Every one of these plans was generated after `since` (a missing plan is not). */
 async function plansGeneratedAfter(ids: readonly (string | null | undefined)[], since: Date): Promise<boolean> {
   const want = ids.filter((x): x is string => !!x);
@@ -1500,9 +1560,12 @@ export async function regateStaleQueue(
   const prepS = Math.round((Date.now() - t0) / 1000);
   ocrStats(true);
   auditPhaseStats(true);
-  const altOf = new Map(pending.map((x) => [x.r.dispatchId, x.alt] as const));
-  const rows = [...pending.filter((x) => x.todo), ...pending.filter((x) => !x.todo)].map((x) => x.r);
-  const toJudge = pending.filter((x) => x.todo).length;
+  // the exhausted rows whose failed plans were judged under an older rule set — after the waiting rows to judge, before the
+  // judged rows' note follow-up (EXHAUSTED_REJUDGE_PER_FIRING)
+  const exhausted = await exhaustedRejudgeRows().catch(() => []);
+  const altOf = new Map([...pending, ...exhausted].map((x) => [x.r.dispatchId, x.alt] as const));
+  const rows = [...pending.filter((x) => x.todo).map((x) => x.r), ...exhausted.map((x) => x.r), ...pending.filter((x) => !x.todo).map((x) => x.r)];
+  const toJudge = pending.filter((x) => x.todo).length + exhausted.length;
   // The budget counts from the step's START, the rows' query included (coordinator 11-27: the 10:38 UTC firing after the
   // deploy was killed by systemd at TimeoutStartSec=600 — the budget had started after the query, and a worker could still
   // begin a two-plan row at its end; the verdicts in flight were lost and the step's log line never came).
@@ -1601,11 +1664,13 @@ export async function regateStaleQueue(
         released += Number(u.numUpdatedRows ?? 0);
         return;
       }
-      const want = onPage ? APPROVAL_PENDING_NOTE : r.note?.startsWith(GATE_HOLD_PREFIX) ? QA_WAIT_NOTE : null;
-      const from = r.note === QA_WAIT_NOTE || r.note === QA_WAIT_NOTE_LEGACY || r.note?.startsWith(GATE_HOLD_PREFIX) || (renderedSince && want === APPROVAL_PENDING_NOTE);
+      // an exhausted row whose plans now both pass (EXHAUSTED_REJUDGE_PER_FIRING) is set aside no more
+      const wasExhausted = r.note?.startsWith(GATE_EXHAUSTED_PREFIX) === true;
+      const want = onPage ? APPROVAL_PENDING_NOTE : r.note?.startsWith(GATE_HOLD_PREFIX) || wasExhausted ? QA_WAIT_NOTE : null;
+      const from = r.note === QA_WAIT_NOTE || r.note === QA_WAIT_NOTE_LEGACY || r.note?.startsWith(GATE_HOLD_PREFIX) || wasExhausted || (renderedSince && want === APPROVAL_PENDING_NOTE);
       if (want && from && want !== r.note && !cut) {
         const u = await db.updateTable("outreach_dispatch").set({ note: want }).where("id", "=", r.dispatchId).where("status", "=", "held").where("note", "=", r.note).executeTakeFirst();
-        if (r.note?.startsWith(GATE_HOLD_PREFIX) || since) released += Number(u.numUpdatedRows ?? 0);
+        if (r.note?.startsWith(GATE_HOLD_PREFIX) || wasExhausted || since) released += Number(u.numUpdatedRows ?? 0);
         else relabeled += Number(u.numUpdatedRows ?? 0);
       }
     }

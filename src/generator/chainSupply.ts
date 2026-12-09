@@ -65,6 +65,16 @@ export const GATE_RETRY_PHOTO_MAX = 2;
 /** All automatic re-tries of one lead (photo + template), at most — then the row is held with the reason. */
 export const GATE_RETRY_LEAD_MAX = 4;
 /**
+ * THE GENERATOR FIXES ITSELF, IT DOES NOT RUN OUT (12-09, áteresztés: the owner's page at 17 of 150, ~800 rows held „az automata
+ * újrapróba kimerült”). A blind sample of 25 exhausted rows judged under today's gate: 8 failed only on what the generator answers
+ * by itself — the hero title's faint line (the accent switch / the veil: one render each, never repeated) or a picture named for
+ * the first time (it leaves the page, the next candidate takes its slot / opens the page) — but the lead's try limit
+ * (GATE_RETRY_LEAD_MAX, spent on other findings, often under an older gate) held them for good. Now the title switch alone never
+ * waits on the try limits, and a picture the gate names for the first time leaves the page past them too, up to this many photo
+ * tries of the plan; the own-photo minimum still ends it (retryFailedPlan: fewer left → template / town / held with the reason).
+ */
+export const SELF_FIX_PHOTO_MAX = 6;
+/**
  * AN EXCLUSION THAT DID NOT TAKE (12-08, Leander Vendégház): a Google photo's size tail made the gate's „=w480-rw” another key
  * than the plan's „=w1200” (engine/samePicture), so two photo tries removed nothing and the row was held as exhausted with the
  * same picture still on the page. When every picture the gate names is one this plan's photo step already excluded, those
@@ -568,6 +578,8 @@ export function retryPlanFor(
     readonly accentTried?: boolean;
     /** The stronger title veil was already rendered on this plan (siteData.heroVeil, QA-3 12-06). */
     readonly veilTried?: boolean;
+    /** A picture the gate names now has not been left out of this plan yet (SELF_FIX_PHOTO_MAX). */
+    readonly freshNamed?: boolean;
   },
 ):
   | { readonly step: "photos"; readonly exclude: readonly string[]; readonly accent?: "hero-accent-dark" | "hero-accent-light"; readonly veil?: true }
@@ -580,7 +592,6 @@ export function retryPlanFor(
   // a page-text finding the text step's re-render did not answer (retryFailedPlan, PAGE_TEXT_RULE): no picture or template answers it
   if (gate.findings.some((f) => f.code === "text")) return { step: "hold", reason: `oldal-szöveg: ${reason}` };
   const town = tries.townLeft && tries.heroFailed ? ({ step: "town" } as const) : null;
-  if (tries.lead >= GATE_RETRY_LEAD_MAX) return town ?? { step: "hold", reason };
   const accentFix = tries.accentTried ? undefined : gate.findings.map((f) => f.fix).find((x): x is "hero-accent-dark" | "hero-accent-light" => x === "hero-accent-dark" || x === "hero-accent-light");
   // the title veil (heroLineFix): a faint line white / the dark ink does not answer, or a faint plain title line — once
   const veilFix = !tries.veilTried && gate.findings.some((f) => f.fix === "hero-veil");
@@ -589,8 +600,12 @@ export function retryPlanFor(
   const photoOnly = gate.findings.every((f) => PHOTO_CODES.has(f.code) || titleFix(f));
   const exclude = [...new Set(gate.findings.map((f) => f.url).filter((u): u is string => typeof u === "string" && /^https?:/i.test(u)))];
   const fixes = { ...(accentFix ? { accent: accentFix } : {}), ...(veilFix ? { veil: true as const } : {}) };
-  // a title switch alone is one render that cannot repeat (accentTried / veilTried): it does not wait on the photo tries
+  // a title switch alone is one render that cannot repeat (accentTried / veilTried): it does not wait on the photo tries, nor on
+  // the lead's (SELF_FIX_PHOTO_MAX, 12-09)
   if (photoOnly && !exclude.length && (accentFix || veilFix)) return { step: "photos", exclude, ...fixes };
+  // a picture named for the first time leaves the page past the try limits (SELF_FIX_PHOTO_MAX; the own-photo minimum ends it)
+  if (photoOnly && exclude.length && tries.freshNamed && tries.planPhoto < SELF_FIX_PHOTO_MAX) return { step: "photos", exclude, ...fixes };
+  if (tries.lead >= GATE_RETRY_LEAD_MAX) return town ?? { step: "hold", reason };
   if (photoOnly && (exclude.length || accentFix || veilFix) && tries.planPhoto < GATE_RETRY_PHOTO_MAX) return { step: "photos", exclude, ...fixes };
   // ⑰ the Parallax keeps its template: photos only, then the town hero, then the lead is held (never a pair without it)
   if (tries.templateLeft && !tries.parallax) return { step: "template" };
@@ -782,6 +797,7 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
     heroFailed,
     accentTried: Boolean(sdNow?.heroAccentTone),
     veilTried: sdNow?.heroVeil === true,
+    freshNamed: namedPics.some((u) => !ownExcluded.has(sizelessPhotoKey(u))),
   });
   const codes = [...new Set(gate.findings.map((f) => f.code))];
   let step = plan5;
