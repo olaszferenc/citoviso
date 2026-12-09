@@ -1,4 +1,4 @@
-## ADR-XXXX — A küldés-kapu biztos tartásai a lánc elején: küldhetetlen lead nem kap tervet, kaput és átnézést (2026-12-09)
+## ADR-0600 — A küldés-kapu biztos tartásai a lánc elején: küldhetetlen lead nem kap tervet, kaput és átnézést (2026-12-09)
 
 - **Státusz:** elfogadva (Production-koordinátor, `~/rc-briefs/kuldhetetlen-elore-20261209.md`)
 - **Érinti:** `src/pipeline/sendHolds.ts` (`chainSendHolds`, `withoutSendHolds`), `src/outreach/sharedContactGate.ts` (`TwinHoldOpts.certain` az `emailHoldsFor` / `phoneHoldsFor` / `lodgingTwinHoldsFor` / `decideSharedEmailHolds` függvényben), `src/generator/mockRefresh.ts` (`regateRows`, `exhaustedRejudgeRows`, `refreshStaleQueue`), `scripts/chain-holds.mts`, a dev-lánc `~/rc-briefs/uj-lanc/lanc.sh` (`holdf`: fo, p2, ck); őr: `scripts/chain-send-holds-check.mts`; leírás: `src/pipeline/registry.ts` → `ops/lanc/DOKTRINA.md`

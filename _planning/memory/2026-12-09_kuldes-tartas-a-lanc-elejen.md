@@ -1,4 +1,4 @@
-# 2026-12-09 — A küldés-kapu biztos tartásai a lánc elején (ADR-XXXX)
+# 2026-12-09 — A küldés-kapu biztos tartásai a lánc elején (ADR-0600)
 
 - Brief: `~/rc-briefs/kuldhetetlen-elore-20261209.md` (koordinátor: CIT ➕ 🟦1 Production). Session: cit7b079dc4.
 - Mérés, döntés, vak igazolás: `_planning/decisions/XXXX-kuldes-kapu-tartasai-a-lanc-elejen.md`.
