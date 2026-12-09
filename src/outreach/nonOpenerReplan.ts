@@ -32,8 +32,13 @@ import { listNonOpenerCandidates, nonOpenerContactSkip, nonOpenerDailyCapOf, non
 export const REPLAN_TRIES = 2;
 /** Above this CPU busy share (%) the step makes nothing this firing (the chain's own threshold, chain-supply.mts). */
 export const REPLAN_CPU_MAX = 70;
-/** Leads selected at once when none waits for its plans (the candidate walk reads every mailed lead — not once a lead). */
-export const REPLAN_SELECT_BATCH = 5;
+/**
+ * Leads selected at once when none waits for its plans. The candidate list reads every mailed lead (production 12-09: 202 s
+ * for 3269 leads) and the contact gate takes seconds a lead, so one walk fills a batch for the next firings to make.
+ */
+export const REPLAN_SELECT_BATCH = 20;
+/** How long past its deadline a selection walk that has found nobody yet may go on (inside the unit's TimeoutStartSec=600). */
+export const REPLAN_SELECT_GRACE_MS = 120_000;
 
 function templateOf(inputs: unknown): string | null {
   return ((inputs as { recipe?: { template?: unknown } } | null)?.recipe?.template as string | undefined) ?? null;
@@ -48,14 +53,20 @@ export function replanWaitingRoom(caps: readonly number[]): number {
 }
 
 /** ① Select up to `limit` non-openers whose plan the letter may not link (the candidate order: no-site first, oldest touch). */
-export async function selectNonOpenerReplans(limit: number, opts: { readonly onlyLeads?: readonly string[] } = {}): Promise<{ selected: number; looked: number }> {
+export async function selectNonOpenerReplans(
+  limit: number,
+  opts: { readonly onlyLeads?: readonly string[]; /** epoch ms: the walk stops here (the firing's budget) */ readonly deadline?: number } = {},
+): Promise<{ selected: number; looked: number }> {
   if (limit <= 0) return { selected: 0, looked: 0 };
   const taken = new Set((await db.selectFrom("nonopener_replan").select("lead_id").execute()).map((r) => r.lead_id));
   const list = (await listNonOpenerCandidates({ onlyLeads: opts.onlyLeads })).filter((c) => !c.excluded && !taken.has(c.leadId) && c.prospectId);
   let selected = 0;
   let looked = 0;
   for (const c of list) {
+    // past the deadline the walk ends once it has one lead (a slow list must not leave every firing empty-handed), and
+    // REPLAN_SELECT_GRACE_MS after it in any case
     if (selected >= limit) break;
+    if (opts.deadline !== undefined && Date.now() > opts.deadline && (selected > 0 || Date.now() > opts.deadline + REPLAN_SELECT_GRACE_MS)) break;
     looked++;
     // a lead the contact gates hold would get no letter whatever its plan — no plan is made for it
     if (await nonOpenerContactSkip(c)) continue;
@@ -208,9 +219,10 @@ export async function nonOpenerReplanStep(budgetMs: number, deps: { readonly for
     if (!row) {
       const free = room - (await waitingOf());
       if (free <= 0) break;
-      selected += (await selectNonOpenerReplans(Math.min(free, REPLAN_SELECT_BATCH))).selected;
+      selected += (await selectNonOpenerReplans(Math.min(free, REPLAN_SELECT_BATCH), { deadline: started + budgetMs })).selected;
       row = await db.selectFrom("nonopener_replan").select("id").where("status", "=", "selected").orderBy("created_at").executeTakeFirst();
-      if (!row) break;
+      // the walk may have used the firing: the selected rows wait for the next one
+      if (!row || Date.now() - started > budgetMs) break;
     }
     const o = await prepareNonOpenerReplan(row.id);
     if (o.ok) prepared++;
