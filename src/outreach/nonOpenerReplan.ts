@@ -203,9 +203,11 @@ export async function nonOpenerReplanStep(budgetMs: number, deps: { readonly for
     Number((await sql<{ n: number }>`select count(*)::int as n from nonopener_replan where status in ('ready', 'selected')`.execute(db)).rows[0]?.n ?? 0);
   const room = replanWaitingRoom(allCountriesSync().map((c) => nonOpenerDailyCapOf(c.iso2)));
   if (!deps.force) {
-    const { gateWorkBacklog, memoryHasRoom } = await import("../generator/mockRefresh.js");
+    const { gateWorkBacklog, memoryHasRoom, REGEN_MAX_GATE_BACKLOG } = await import("../generator/mockRefresh.js");
     const backlog = await gateWorkBacklog();
-    if (backlog > 0) return { selected: 0, prepared: 0, failed: 0, waiting: await waitingOf(), yielded: `a kapunak ${backlog} új munkája vár — az új leadek előbb` };
+    // A busy chain never drains its gate to zero (live 12-09 17:30–17:50: 1, 2, 6 waiting → the replan never ran).
+    // New leads still go first: yield only past the regen threshold; Nice 19, CPUWeight 5 and the CPU brake do the rest.
+    if (backlog > REGEN_MAX_GATE_BACKLOG) return { selected: 0, prepared: 0, failed: 0, waiting: await waitingOf(), yielded: `a kapunak ${backlog} új munkája vár — az új leadek előbb` };
     if (!memoryHasRoom()) return { selected: 0, prepared: 0, failed: 0, waiting: await waitingOf(), yielded: "kevés a szabad memória" };
     const busy = await cpuBusyPct();
     if (busy >= REPLAN_CPU_MAX) return { selected: 0, prepared: 0, failed: 0, waiting: await waitingOf(), yielded: `CPU ${busy}%` };
