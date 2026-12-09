@@ -1,4 +1,4 @@
-## ADR-XXXX — „Javítás alatt” nem végállomás: az elutasított nyitókép a generátorban is kiesik, álló szabály nélkül is van újratervezés, az elakadt javítás indokkal lezárul (2026-12-09)
+## ADR-0597 — „Javítás alatt” nem végállomás: az elutasított nyitókép a generátorban is kiesik, álló szabály nélkül is van újratervezés, az elakadt javítás indokkal lezárul (2026-12-09)
 
 - **Státusz:** elfogadva (Production-koordinátor, `~/rc-briefs/javitas-alatt-elakadas-20261209.md`; a tulaj szava: „48 javítás alatt terv van és nem nőnek a jóváhagyandók. Már megint...”)
 - **Érinti:** `src/generator/photoCurate.ts` (`refusedHeroKeysOf`, a hősjelöltek és a nyitókép-mérce), `src/generator/townHero.ts` (`townPhotosForMock`), `src/outreach/refusedHero.ts` (`ownerRefusedPhotos`), `src/generator/chainSupply.ts` (`retryFailedPlan` elutasított-hős lépés, `retryFailedQueue` mindkét terv + megjelöltek előre), `src/outreach/fixMark.ts` (`GENERAL_REPLAN_RULE`, `settleStuckFixMarks`, `LADDER_RULE_STAMP`), `scripts/chain-supply.mts`; őrök: `scripts/chain-supply-check.mts`, `scripts/fix-mark-auto-check.mts`

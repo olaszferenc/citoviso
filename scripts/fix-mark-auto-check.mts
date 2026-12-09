@@ -36,8 +36,8 @@ ok("több ok → minden szabály egyszer", multi.split("ADR-0561").length === 2 
 // 12-09: a mark no standing rule covers is re-planned in general after a day — except the addressee (a new plan does not answer it)
 ok("általános újratervezés: szöveg / régi Megjelenés / többi kép / egyéb igen", [[cat("text", ["text.overclaim"])], [cat("look", undefined, ["csúnya / régimódi"])], [cat("hero", ["hero.appeal"]), cat("photos", ["photos.ugly"])], [cat("other", [], [], "valami")]].every((c) => generalReplanFits(c)));
 ok("általános újratervezés: címzett-rész nem, üres jelölés nem", !generalReplanFits([cat("hero", ["hero.appeal"]), cat("contact", ["contact.portal"])]) && !generalReplanFits([]));
-// the land numbers the ADR (ADR-XXXX before it): from then the text must name a live one
-ok("általános újratervezés szövege élő ADR-t nevez (land előtt: helyőrző)", GENERAL_REPLAN_RULE.includes("ADR-XXXX") || ruleTextWhyNot(GENERAL_REPLAN_RULE) === null);
+// the land numbers the ADR (ADR-0597 before it): from then the text must name a live one
+ok("általános újratervezés szövege élő ADR-t nevez (land előtt: helyőrző)", GENERAL_REPLAN_RULE.includes("ADR-0597") || ruleTextWhyNot(GENERAL_REPLAN_RULE) === null);
 
 console.log(fails ? `\n${fails} hiba` : "\nminden zöld"); // i18n-exempt: check output
 process.exit(fails ? 1 : 0);

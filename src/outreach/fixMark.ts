@@ -699,13 +699,13 @@ export function standingRuleOf(cats: readonly FixMarkCategory[]): string | null 
 }
 
 /**
- * A MARK NO STANDING RULE COVERS DOES NOT WAIT FOR A PERSON (12-09, ADR-XXXX — measured on prod: 14 marks „vár” for up to six
+ * A MARK NO STANDING RULE COVERS DOES NOT WAIT FOR A PERSON (12-09, ADR-0597 — measured on prod: 14 marks „vár” for up to six
  * days, no fixer session took them). After UNRULED_REPLAN_HOURS the chain re-plans the lead in general: new words from the
  * writer, a new photo allotment, with the owner's ticked pictures out of the page (refusedHero.ownerRefusedHeroes /
  * ownerRefusedPhotos, read by the generator's photo step). A „Címzett” part is not answered by a new plan: such a mark waits.
  */
 export const UNRULED_REPLAN_HOURS = 24;
-export const GENERAL_REPLAN_RULE = "Álló szabály nélküli jelölésnél a lánc újratervez: új szöveg és új képkiosztás, a tulaj által megjelölt képek nélkül (ADR-XXXX).";
+export const GENERAL_REPLAN_RULE = "Álló szabály nélküli jelölésnél a lánc újratervez: új szöveg és új képkiosztás, a tulaj által megjelölt képek nélkül (ADR-0597).";
 
 /** The general re-plan answers the mark's parts (everything but the addressee). */
 export function generalReplanFits(cats: readonly FixMarkCategory[]): boolean {
@@ -775,7 +775,7 @@ export async function autoRouteFixMarks(limit = 100): Promise<AutoRouteResult> {
 }
 
 /**
- * A FIX THAT CANNOT LAND LEAVES THE „JAVÍTÁS ALATT” LIST WITH ITS REASON (12-09, ADR-XXXX). A requeued mark stayed open until
+ * A FIX THAT CANNOT LAND LEAVES THE „JAVÍTÁS ALATT” LIST WITH ITS REASON (12-09, ADR-0597). A requeued mark stayed open until
  * the owner decided on the lead again — and a lead whose new plans the chain could not bring to his page (every automatic try
  * used, no opening picture in reach, set aside by the photo rule) stayed „Javítás alatt” for good (prod 12-09: 180 of 233).
  * After SETTLE_AFTER_HOURS, a requeued mark whose lead's row sits in such an end hold — an exhausted row the retry ladder
