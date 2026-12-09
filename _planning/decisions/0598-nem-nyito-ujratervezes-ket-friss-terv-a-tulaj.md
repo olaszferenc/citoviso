@@ -1,4 +1,4 @@
-## ADR-XXXX — Nem-nyitó újratervezés: két friss terv a tulaj lapjára, a levél csak a Mehet után (2026-12-09)
+## ADR-0598 — Nem-nyitó újratervezés: két friss terv a tulaj lapjára, a levél csak a Mehet után (2026-12-09)
 
 - **Státusz:** elfogadva (tulaj, 2026-12-08 este, a Production-koordinátoron át: „igen, építsd meg az újratervezést, az új leadek után”; az ADR-0596 2. pontjának megvalósítása)
 - **Érinti:** `src/outreach/nonOpenerReplan.ts` (új), `src/outreach/nonOpenerFollowup.ts` (`nonOpenerContactSkip`, `coldLetterReached`, `replan_rejected`), `migrations/0187_nonopener_replan.sql`, `scripts/nonopener-replan.mts`, `deploy/systemd/citoviso-nonopener-replan.{service,timer}`, `src/console/approvalQueue.ts` + `server.ts` (Nem-nyitó fül); őr: `scripts/nonopener-replan-check.mts`
