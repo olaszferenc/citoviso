@@ -6,14 +6,15 @@
 /** The contour colour for light (white) letters on a photo. */
 const DARK = "rgba(8,10,12,.92)";
 
-/** A crisp 1.5 px ring plus a soft halo, as text-shadow (paints under the letter, never over it). */
+/**
+ * A soft dark halo under the letters, as text-shadow (owner 2026-12-10, second round: the 1.5 px ring made the letters
+ * „gusztustalan”, blackened — no hard ring, no offset copies; only a close shadow and a wide soft glow).
+ */
 export function contourShadow(c: string = DARK): string {
-  const r = "1.5px";
-  return [
-    `-${r} -${r} 0 ${c}`, `${r} -${r} 0 ${c}`, `-${r} ${r} 0 ${c}`, `${r} ${r} 0 ${c}`,
-    `0 -${r} 0 ${c}`, `0 ${r} 0 ${c}`, `-${r} 0 0 ${c}`, `${r} 0 0 ${c}`,
-    `0 0 4px ${c}`, `0 2px 16px rgba(0,0,0,.45)`,
-  ].join(",");
+  if (c === DARK) return "0 1px 2px rgba(0,0,0,.5),0 0 10px rgba(0,0,0,.35),0 2px 24px rgba(0,0,0,.35)";
+  // a page-ground halo under ink letters (the Kapunyitás): the same shape in the given colour
+  const m = (a: number) => `color-mix(in srgb,${c} ${a}%,transparent)`;
+  return `0 1px 2px ${m(60)},0 0 10px ${m(45)},0 2px 24px ${m(45)}`;
 }
 
 /** CSS for one template: `hero` is the hero element's selector; `colour` the contour (dark for light letters). */
@@ -21,10 +22,8 @@ export function heroContourCss(hero: string, colour: string = DARK): string {
   const sh = contourShadow(colour);
   // the title, its lead line and the hero's plain text lines (the sub line under the title)
   const parts = [`h1`, `h1 *`, `[data-cit-copy="hero.lead"]`, `[data-cit-copy="hero.lead"] *`, `p:not(:has(a))`];
-  // links over the photo (menu, the outlined button): a softer ring, the same reason
-  const soft = contourShadow("rgba(8,10,12,.7)");
-  return `${parts.map((x) => `${hero}[data-cit-contour] ${x}`).join(",")}{text-shadow:${sh} !important}` +
-    `${hero}[data-cit-contour] a{text-shadow:${soft}}`;
+  // the buttons keep their own look (a shadow under a button label smeared it — owner 12-10)
+  return `${parts.map((x) => `${hero}[data-cit-contour] ${x}`).join(",")}{text-shadow:${sh} !important}`;
 }
 
 /** The hero element's attribute when the contour is on. */
