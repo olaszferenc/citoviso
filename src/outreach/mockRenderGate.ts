@@ -177,6 +177,9 @@ export async function heroLinesContrast(page: Page, tag: string): Promise<HeroLi
   const FIND = `(() => { const h = [...document.querySelectorAll("h1")].find((e) => { const r = e.getBoundingClientRect(); return r.width > 20 && r.height > 10 && r.top < innerHeight && r.bottom > 0 && getComputedStyle(e).visibility !== "hidden"; }); return h || null; })()`;
   // the hero's accented lead line when it is not the h1 itself (Kapunyitás, Wordmark: a line under the name): its accent too
   const LEAD = `(() => { const h = ${FIND}; const l = document.querySelector('[data-cit-copy="hero.lead"]'); if (!l || !h || l === h || h.contains(l) || l.contains(h)) return null; const r = l.getBoundingClientRect(); return r.width > 20 && r.top < innerHeight && r.bottom > 0 && getComputedStyle(l).visibility !== "hidden" ? l : null; })()`;
+  // owner 2026-12-10: a faint title gets a dark letter contour (heroContour.ts, data-cit-contour) instead of a darkening
+  // veil — the contour carries the letters on any ground, so the contoured hero's lines are not measured against the photo
+  if (await page.evaluate(`(() => { const h = ${FIND}; return !!(h && h.closest("[data-cit-contour]")); })()`)) return [];
   const top = (await page.evaluate(`(() => { const h = ${FIND}; return h ? h.getBoundingClientRect().top + scrollY : null; })()`)) as number | null;
   if (top == null) return [];
   // the title stays below a ~120 px top bar: at most that far up, in three steps (no step when the title already sits high)
@@ -234,10 +237,9 @@ export function mergeHeroLines(a: readonly HeroLineContrast[], b: readonly HeroL
 
 /**
  * THE MACHINE'S OWN NEXT STEP for a faint title line (CLAUDE.md §2c — never a per-page fix): an accent line takes white or
- * the dark ink if one of them reads at every measured place (siteData.heroAccentTone, as since 11-28); otherwise a stronger
- * veil under the copy (siteData.heroVeil — each template's own direction: the Parallax / Wordmark darken under their white
- * copy, the Kapunyitás raises its page-ground scrim under its ink). Still faint after both: the chain's next picture
- * (chainSupply's photos step — another photo is another crop under the title).
+ * the dark ink if one of them reads at every measured place (siteData.heroAccentTone, as since 11-28); otherwise the letters
+ * get a contour (siteData.heroVeil — owner 2026-12-10: no darkening veil; heroContour.ts: dark under white copy, page-ground
+ * coloured under the Kapunyitás's ink), and a contoured title counts as legible.
  */
 export function heroLineFix(l: HeroLineContrast): "hero-accent-dark" | "hero-accent-light" | "hero-veil" {
   if (l.accent && Math.max(l.white, l.dark) >= HERO_TITLE_MIN_CONTRAST) return l.white >= l.dark ? "hero-accent-light" : "hero-accent-dark";

@@ -360,9 +360,11 @@ function LIBRARY_RE_OK(cs: string): boolean {
   check("a kapu a fehér és a sötét tartalék közül a jobban olvashatót írja elő, az újrapróba azzal renderel (kép- és sablonváltás nélkül)",
     heroLineFix({ text: "x", accent: true, ratio: 1.4, white: 3.7, dark: 1.1, where: "" }) === "hero-accent-light" && heroLineFix({ text: "x", accent: true, ratio: 1.4, white: 1.2, dark: 5, where: "" }) === "hero-accent-dark" && /\.heroAccentTone = plan5\.accent === "hero-accent-dark"/.test(read("../src/generator/chainSupply.ts")) && /\.t-hero h1\.t-em-light em\{color:#fff\}/.test(read("../src/engine/templates/parallax.ts")));
   // QA-3 12-06 (Réti dc0453d1, Orgona d8bc3e8d): the title on the desktop too, as the guest scrolls; a veil when no colour reads
-  check("ha sem a fehér, sem a sötét nem olvasható, vagy a cím sima sora halvány → erősebb fedőréteg (heroVeil), mindhárom engedett sablonban",
+  // owner 2026-12-10 „NE LEGYEN SÖTÉTÍTÉS”: the step is a dark letter contour, never a darkening veil over the photo
+  check("ha sem a fehér, sem a sötét nem olvasható, vagy a cím sima sora halvány → betűkontúr (heroVeil), sötétítő réteg nélkül, mindhárom engedett sablonban; a kontúros címet a kapu olvashatónak veszi",
     heroLineFix({ text: "x", accent: true, ratio: 1.4, white: 2.1, dark: 1.3, where: "" }) === "hero-veil" && heroLineFix({ text: "x", accent: false, ratio: 2, white: 2, dark: 1, where: "" }) === "hero-veil" &&
-    /t-par--veil/.test(read("../src/engine/templates/parallax.ts")) && /ko-hero--veil/.test(read("../src/engine/templates/gateOpening.ts")) && /w-hero--veil/.test(read("../src/engine/templates/wordmarkGrow.ts")));
+    ["parallax", "gateOpening", "wordmarkGrow"].every((t) => { const src = read(`../src/engine/templates/${t}.ts`); return /contourAttr\(data\.heroVeil\)/.test(src) && /heroContourCss\(/.test(src) && !/--veil/.test(src); }) &&
+    /closest\("\[data-cit-contour\]"\)/.test(g));
   check("a cím asztalin is mérődik, a telefon már letöltött képeivel, három görgetési helyen",
     /mergeHeroLines\(heroLines, await heroLinesContrast\(desk,/.test(g) && /const body = bodies\.get\(u\);\s*return body \? route\.fulfill/.test(g) && /const offsets = \[0, \.\.\.\(room > 60/.test(g));
   check("az összevonás a rosszabb helyet tartja, a fehér/sötét a két méret minimuma",

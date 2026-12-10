@@ -12,6 +12,7 @@ import { amenityIconSvg, catalogueIdFor, catalogueLabel, STANDARD_FACILITY_FILL 
 import { standardFillFor } from "../standardFill.js";
 import { slotMarker } from "../moduleSections.js";
 import { depthHeroAttr, depthHeroJs } from "../depthHero.js";
+import { contourAttr, heroContourCss } from "../heroContour.js";
 import type { Recipe, RenderPhase, SiteData } from "../recipe.js";
 import { headingKey } from "../../text/headingKey.js";
 import { renderSeoHead, seoTitle } from "../seo.js";
@@ -113,7 +114,8 @@ const PARALLAX_CSS = `
      scrolled title slides up into the photo's top quarter, so it is at least 60 % over the whole way the copy travels
      (Lugas, 12-06). A phone scrolls the photo with the copy — the cause is not there, and a veil made its opening screen
      too dark for the dull-opening rule (Lugas, Magdi); a phone line no tone carries goes to the chain's next picture. */
-  @media(min-width:901px){.t-par--hero.t-par--veil::after{background:linear-gradient(180deg,rgba(10,12,14,.62) 0%,rgba(10,12,14,.6) 26%,rgba(10,12,14,.74) 50%,rgba(10,12,14,.92) 100%)}}
+  /* owner 2026-12-10: no darkening veil any more — the faint title gets a dark letter contour (heroContour.ts) */
+  ${heroContourCss(".t-par--hero")}
   .t-herosub{max-width:540px;font-size:18px;margin-bottom:34px;opacity:.92}
   .t-heroctas{display:inline-flex;gap:14px;flex-wrap:wrap}
 
@@ -434,7 +436,7 @@ function renderParallax(recipe: Recipe, data: SiteData, phase: RenderPhase): str
   // a centred phone crop cut the chosen wow photo to a shed wall).
   const heroFx = heroFocusVars(data.photos.find((p) => p.url === heroPhoto));
   const heroPanelOpen = heroPhoto
-    ? `<header class="t-par t-par--hero${data.heroVeil ? " t-par--veil" : ""}" id="top"${depthHeroAttr(data, heroPhoto)} style="background-image:url('${esc(heroPhoto)}')${heroFx}">`
+    ? `<header class="t-par t-par--hero"${contourAttr(data.heroVeil)} id="top"${depthHeroAttr(data, heroPhoto)} style="background-image:url('${esc(heroPhoto)}')${heroFx}">`
     : `<header class="t-par t-par--hero t-par--flat" id="top">`;
   const hero = `${heroPanelOpen}
     ${mast}

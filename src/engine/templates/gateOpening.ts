@@ -40,6 +40,7 @@ import { iconSvg, starIcon } from "../icons.js";
 import { mo, motionCss, motionJs } from "../motion.js";
 import { isSamePicture, sizelessPhotoKey } from "../samePicture.js";
 import { slotMarker } from "../moduleSections.js";
+import { contourAttr, heroContourCss } from "../heroContour.js";
 import { ratingScale } from "../rating.js";
 import type { Photo, Recipe, RenderPhase, SiteData } from "../recipe.js";
 import { depthHeroAttr, depthHeroJs } from "../depthHero.js";
@@ -287,10 +288,9 @@ p{margin:0 0 1em}
 .ko-shade{position:absolute;inset:0;z-index:1;background:linear-gradient(to top,
   color-mix(in srgb,var(--cit-bg) 90%,transparent) 0%,color-mix(in srgb,var(--cit-bg) 62%,transparent) 42%,
   color-mix(in srgb,var(--cit-bg) 26%,transparent) 68%,transparent 90%)}
-/* the render gate measured a hero line faint on this photo (siteData.heroVeil): the scrim raised where the copy sits */
-.ko-hero--veil .ko-shade{background:linear-gradient(to top,
-  color-mix(in srgb,var(--cit-bg) 94%,transparent) 0%,color-mix(in srgb,var(--cit-bg) 80%,transparent) 42%,
-  color-mix(in srgb,var(--cit-bg) 55%,transparent) 68%,color-mix(in srgb,var(--cit-bg) 20%,transparent) 90%)}
+/* the render gate measured a hero line faint on this photo (siteData.heroVeil): owner 2026-12-10 — no raised scrim, a
+   letter contour in the page ground's colour instead (the copy is ink on the ground; heroContour.ts) */
+${heroContourCss(".ko-hero", "color-mix(in srgb,var(--cit-bg) 92%,transparent)")}
 .ko-hero-fade{position:relative;z-index:2}
 .ko-hero-copy{padding-top:120px}
 .ko-eyebrow{display:flex;align-items:center;gap:12px;margin:0 0 14px;font-weight:600;font-size:.9rem;color:var(--cit-ink)}
@@ -595,7 +595,7 @@ function renderGate(recipe: Recipe, data: SiteData, phase: RenderPhase): string 
       <div class="ko-leaf r"><img src="${esc(gate.url)}" alt="" loading="eager"></div>
     </div>`
     : "";
-  const heroBlock = `<section class="ko-hero${data.heroVeil ? " ko-hero--veil" : ""}" id="top">
+  const heroBlock = `<section class="ko-hero"${contourAttr(data.heroVeil)} id="top">
     <div class="ko-hero-bg">${
       hero
         ? `<img${depthHeroAttr(data, hero.url, { delayMs: GATE_SETTLE_MS })}${heroFocusVars(hero) ? ` style="${heroFocusVars(hero).slice(1)}"` : ""} src="${esc(hero.url)}" alt="${esc(hero.alt || data.name)}" fetchpriority="high" loading="eager">`
