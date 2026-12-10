@@ -11,6 +11,7 @@ import {
   OPEN_CUT_MIN,
   OPEN_MIN_DAY,
   judgeColdHealth,
+  viewStopNeedsOpen,
   parseColdRamp,
   previousWorkingDay,
   rampCapOn,
@@ -135,6 +136,12 @@ assert.equal(judgeColdHealth(h(200, 14, 120, 9), false).kind, "freeze", "7.5% Gm
 assert.equal(judgeColdHealth(h(200, 40, 120, 24), true).kind, "release", "20% with a hold → release");
 assert.equal(judgeColdHealth(h(200, 40, 120, 24), false).kind, "ok", "20% without a hold → ok");
 assert.equal(judgeColdHealth(h(50, 1, 10, 0), false).kind, "stop", "too few Gmail → all recipients judged: 2%");
+// owner 2026-12-10: a view stop switches off only without an open measurement (12-09: 3.6% views, 14.5% opens)
+const vs = judgeColdHealth(h(200, 60, 55, 2), false);
+assert.equal(viewStopNeedsOpen(vs, { kind: "ok" }).kind, "freeze", "low views + measured healthy opens → freeze, not off");
+assert.equal(viewStopNeedsOpen(vs, { kind: "cut" }).kind, "freeze", "low views + open cut → the open brake cuts, no off");
+assert.equal(viewStopNeedsOpen(vs, { kind: "no-data" }).kind, "stop", "no open measurement → the view stop stands");
+assert.equal(viewStopNeedsOpen(judgeColdHealth(h(200, 60, 120, 40), false), { kind: "ok" }).kind, "ok", "non-stop verdicts unchanged");
 
 // Parsing.
 assert.equal(parseColdRamp(null), null);

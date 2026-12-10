@@ -355,6 +355,11 @@ export function judgeColdHealth(h: ColdHealth, held: boolean): BrakeVerdict {
   return { kind: "ok", basis, sent, rate };
 }
 
+/** A view "stop" stands only without an open measurement; with one, it becomes a freeze (the open brake judges delivery). */
+export function viewStopNeedsOpen(v: BrakeVerdict, open: { readonly kind: string }): BrakeVerdict {
+  return v.kind === "stop" && open.kind !== "no-data" ? { ...v, kind: "freeze" } : v;
+}
+
 const pct = (x: number): string => `${(x * 100).toFixed(1)}%`;
 
 /**
@@ -375,7 +380,20 @@ export async function applyColdBrake<S extends { readonly enabled: boolean; read
   if (ramp.judgedDay === today) return settings;
   const day = previousWorkingDay(today);
   const health = await coldHealthOf(day, now);
-  const verdict = judgeColdHealth(health, ramp.holdCap != null);
+  // The open brake (judgeOpenTrend) rides the same daily verdict: its cut is merged into whatever ramp the
+  // view brake wrote. A failed baseline read never blocks the view verdict (the cut then stays as it was).
+  const ob = openBasisOf(health);
+  let open: OpenVerdict = { kind: "no-data", sent: health.sent };
+  try {
+    open = judgeOpenTrend(health, ob ? await openBaselineOf(day, ob) : [], ramp);
+  } catch (e) {
+    console.error(`[cold-ramp] megnyitási alap nem olvasható: ${(e as Error).message}`);
+  }
+  // Owner 2026-12-10 („javítsd ezt az egész fost”): spam shows in the OPEN rate, not in the plan views. The view
+  // brake stopped the lane on 12-09 and 12-10 at 3.6% views while 14.5% opened (letters were delivered). So a view
+  // collapse only switches the sender off when there is no open measurement to judge delivery by; with a measured
+  // open rate the open brake alone stops, and a low view rate only holds the ramp (as a freeze).
+  const verdict = viewStopNeedsOpen(judgeColdHealth(health, ramp.holdCap != null), open);
   const todayCap = rampCapOn({ ...ramp, holdCap: null }, today);
   let next: Partial<S>;
   let alert: { subject: string; text: string; sms: boolean } | null = null;
@@ -402,15 +420,6 @@ export async function applyColdBrake<S extends { readonly enabled: boolean; read
       break;
     default:
       next = { ramp: { ...ramp, judgedDay: today } } as Partial<S>;
-  }
-  // The open brake (judgeOpenTrend) rides the same daily verdict: its cut is merged into whatever ramp the
-  // view brake wrote. A failed baseline read never blocks the view verdict (the cut then stays as it was).
-  const ob = openBasisOf(health);
-  let open: OpenVerdict = { kind: "no-data", sent: health.sent };
-  try {
-    open = judgeOpenTrend(health, ob ? await openBaselineOf(day, ob) : [], ramp);
-  } catch (e) {
-    console.error(`[cold-ramp] megnyitási alap nem olvasható: ${(e as Error).message}`);
   }
   const baseRamp = ((next as { ramp?: ColdRamp }).ramp ?? ramp) as ColdRamp;
   if (open.kind !== "no-data") {
