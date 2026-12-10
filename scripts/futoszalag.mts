@@ -94,6 +94,9 @@ type Station = {
   byCountry?: Record<string, { waiting: number; movedOnToday: number; target: number }>;
   extra?: Record<string, number | string>;
   stuckItems?: { leadId: string; reason: string; since: string }[];
+  /** Waiting rows no effort drains — every source already tried (a new source does): shown on their own line, never
+   *  counted in `stuck` (the stall guard alerts on a rising stuck count). */
+  exhausted?: Record<string, number>;
 };
 
 const station = (no: string, name: string, owner: string, target: number, targetOn: Station["targetOn"] = "movedOnToday"): Station => ({
@@ -239,10 +242,10 @@ for (const r of rows) {
     // the dev-side web searchers (Google pool, mass search, registers) stamp contactSearchTried through the console. Until
     // 12-10 only the first counted, so 1630 rows every searcher had already tried read as „24 órája nem keresett” and the
     // stall guard kept restarting the station. Now: no searcher looked → stuck (the supply's job); every one looked and
-    // none found a provable address → exhausted (only a new source drains it, not effort).
+    // none found a provable address → exhausted: its own line, not in the stuck count (only a new source drains it).
     if (!r.discover_at) stuckAt(S2, r.lead_id, "e-mail nélkül, a címfelfedezés (ADR-0545) még nem nézte", s);
     else if (!r.search_at) { if (isStuck(s)) stuckAt(S2, r.lead_id, "e-mail nélkül, egyik kereső sem nézte (24 órája vár)", s); }
-    else stuckAt(S2, r.lead_id, "kimerült: e-mail nélkül, minden kereső nézte, nincs igazolt cím", r.search_at);
+    else bump((S2.exhausted ??= {}), "e-mail nélkül, minden kereső nézte, nincs igazolt cím");
     continue;
   }
   if (held && CHAIN.has(note) && r.has_email && !proven) {
@@ -428,6 +431,7 @@ if (JSON_ONLY) {
     console.log(`${s.no.padEnd(2)} ${s.name.padEnd(12)} ${pad(s.waiting, 6)} ${pad(s.arrivedToday, 7)} ${pad(s.movedOnToday, 7)} ${pad(s.sentBackToday, 7)} ${pad(s.stuck, 8)} ${pad(s.target || "–", 5)}${flag}`);
     if (s.sentBackToday) console.log(`     vissza: ${top(s.sentBackReasons)}`);
     if (s.stuck) console.log(`     elakadt: ${top(s.stuckReasons)}`);
+    if (s.exhausted && Object.keys(s.exhausted).length) console.log(`     kimerült (nem elakadt, csak új forrás fogyasztja): ${top(s.exhausted)}`);
     const off = (s as Station & { offPage?: Record<string, number> }).offPage;
     if (off && Object.keys(off).length) console.log(`     a jegyzet ellenére NINCS a lapon ${Object.values(off).reduce((a, b) => a + b, 0)}: ${top(off, 7)}`);
     if (s.byCountry) console.log(`     ország: ${Object.entries(s.byCountry).map(([c, e]) => `${c} ${s.no === "6" ? e.waiting : e.movedOnToday}/${e.target}${s.no === "7" ? ` (sor ${e.waiting})` : ""}`).join(" · ")}`);
