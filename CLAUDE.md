@@ -86,6 +86,12 @@ tudtam róla. ② **Kinézet és funkcionalitás alaptétele ELDŐLJÖN, mielőt
    megnyitható fájlban élnek, a fájlon belüli váltógombokkal — nem változatonként külön fájl,
    külön link vagy külön levél. 2026-11-23: a térhatás két erőssége 6 külön levélben és 6 külön
    fájlban ment ki, a tulajnak egyenként kellett nyitogatnia és fejben összevetnie őket.
+   ⭐ **VÁLTÓSÁV (FEJLÉC) MOBILON IS** (Ferenc, 2026-12-10): a változat- és a Mobil/Asztali
+   váltó a mock tetején EGY fejlécsávban él, amely telefonon is jól látható és kényelmesen
+   nyomható (nagy gombok, nem csúszik ki a képből), és egy gombbal ELREJTHETŐ, hogy a terv teljes
+   magasságban látszódjon; elrejtve is marad egy kis gomb a visszahozáshoz. Ferenc: „a különböző
+   verziókat egyetlen egy mock fájlba teszi, asztali és mobil nézetben. Ez a fejléc főleg azért,
+   hogy mobilon jobban látható legyen, és lehessen elhide-olni.”
 2. **Ellenőrzés a saját szemeddel:** `npx tsx scripts/ui-shot.mts <fájl|/route>` → 390px + desktop,
    és a képeket **Read-del meg is nézed** (nem elég legyártani). ⭐ EZ az ① cél eszköze — nem eszköz
    hiányzott hozzá soha, hanem hogy kötelező legyen.
