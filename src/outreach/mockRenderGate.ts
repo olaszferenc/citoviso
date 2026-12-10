@@ -41,7 +41,7 @@ import sharp from "sharp";
 import { config } from "../config.js";
 import { DEPTH_TEMPLATES } from "../generator/depthArm.js";
 import { db } from "../db/client.js";
-import { countryConfigSync, countryOfLead } from "../country.js";
+import { countryConfigSync, countryOfLead, DISPATCH_DEFAULTS } from "../country.js";
 import { isSamePicture, sizelessPhotoKey } from "../engine/samePicture.js";
 import { repeatsText } from "../text/textOverlap.js";
 import { dHashFromBuffer } from "../generator/photoHash.js";
@@ -95,7 +95,9 @@ import { cleanEmailAddress, validEmailSyntax } from "../scraper/contactEvidence.
 //    runtime's widgets never ease under data-cit-no-motion (cit-modules.css). A contrast fail read mid-transition re-judges.
 // 30 (12-07, coordinator Terv-kép — 127 rows exhausted on „ismétlődő szöveg”): list cards (rooms, units, POI) name things and
 //    stay out of the repeat rule; a word of the shorter line counts once (textOverlap).
-export const RENDER_GATE_VERSION = 30;
+// 31 (12-10, Gépi kapu áteresztés — 204 rows exhausted on „kevés kép a lapon”): an own-photo page with a town opening picture
+//    meets the own-photo page's rule (the country's minimum of distinct own photos), not the few-photo town page's 12 pictures.
+export const RENDER_GATE_VERSION = 31;
 /**
  * The tallest ink-free vertical run a phone page may have (CSS px at 390). Above it a whole band rendered empty
  * (a background that never painted, a section whose content is missing — the §B no-JS empty-band case). The
@@ -1203,7 +1205,16 @@ export async function auditMockFile(
     const heroShown = opening.slots.some((sl) => sl.y < VIEWPORT.height && sl.h >= VIEWPORT.height * 0.3 && !opening.broken.includes(sl.u));
     if (!heroShown) findings.push({ code: "thin", detail: "mobilon az első képernyőn nincs betöltött nyitókép (szürke sáv)" });
     const distinct = new Set(slots.map((sl) => sizelessPhotoKey(sl.u))).size;
-    if (distinct < TOWN_PAGE_MIN_PICTURES) findings.push({ code: "thin", detail: `kevés kép a lapon: ${distinct} (legalább ${TOWN_PAGE_MIN_PICTURES} kell)` });
+    // AN OWN-PHOTO PAGE WITH A TOWN OPENING IS NO TOWN PAGE (Gépi kapu áteresztés, 2026-12-10). The 12-picture minimum is the
+    // few-photo page's („tele kell lennie képpel”: town pictures + MINTA rooms stand in for the photos the lead lacks). The
+    // retry ladder's town step and the generator's opening bar also put a town picture over an own-photo page whose own
+    // opening failed — it keeps its own photos and gets no town gallery — and the gate then held it to the town page's 12.
+    // Measured on prod 12-10: 204 rows exhausted on „kevés kép a lapon”, 100 of them at 11 pictures, nearly all with
+    // ≥ the country's minimum of own photos; the same page with its own opening picture has no picture minimum at all.
+    // Such a page meets the own-photo page's rule: at least the country's minimum of distinct own photos on the page.
+    const ownOnPage = new Set(slots.filter((sl) => !isTown(sl.u) && !stockUrl(sl.u)).map((sl) => sizelessPhotoKey(sl.u))).size;
+    const ownMin = countryConfigSync(town.lead?.country)?.dispatch.minOwnPhotos ?? DISPATCH_DEFAULTS.minOwnPhotos;
+    if (distinct < TOWN_PAGE_MIN_PICTURES && ownOnPage < ownMin) findings.push({ code: "thin", detail: `kevés kép a lapon: ${distinct} (legalább ${TOWN_PAGE_MIN_PICTURES} kell)` });
   }
 
   // repeat — group slots by picture (URL key, then dHash), ignore stacked layers of one place.
