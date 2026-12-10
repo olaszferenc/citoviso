@@ -64,7 +64,9 @@ export interface Supplier {
 export const SUPPLIERS: readonly Supplier[] = [
   { reason: "nyitóképre vár", name: "Nyitókép-utánpótlás", tree: "cit617c72bb", brief: "nyitokep-utanpotlas-20261210.md" },
   // 12-08 → 12-10 the „e-mail nélkül, 24 órája nem keresett” count sat at ~1620: flat, never growing, nobody working it
-  { reason: "e-mail nélkül", name: "E-mail nélküli kontakt", tree: "cit97b73b2b", brief: "email-nelkuli-20261208.md" },
+  // 12-10: the measure split it — only the rows no searcher looked at are this supplier's job; the exhausted ones („kimerült:
+  // … minden kereső nézte”) drain only by a new source, so a flat count there is no stall.
+  { reason: "e-mail nélkül, egyik kereső sem nézte", name: "E-mail nélküli kontakt", tree: "cit97b73b2b", brief: "email-nelkuli-20261208.md" },
 ];
 /** The window a supply reason's growth is measured over, and the wait before an action's effect is judged. */
 export const SUPPLY_WINDOW_MS = 2 * HOUR;

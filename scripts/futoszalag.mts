@@ -165,6 +165,7 @@ type Row = {
   tried_at: string | null;
   tried_rule: string | null;
   discover_at: string | null;
+  search_at: string | null;
   gallery_settled: boolean;
   gallery_late: boolean;
   photos_ok: boolean;
@@ -192,6 +193,7 @@ const rows = (
            l.raw->'contactEvidenceTried'->>'at' as tried_at,
            l.raw->'contactEvidenceTried'->>'rule' as tried_rule,
            l.raw->'contactDiscoverTried'->>'at' as discover_at,
+           l.raw->'contactSearchTried'->>'at' as search_at,
            ${GALLERY_SETTLED_SQL} as gallery_settled,
            ${GALLERY_LATE_SQL} as gallery_late,
            coalesce(${DISPATCH_PHOTOS_OK_SQL}, false) as photos_ok,
@@ -233,8 +235,14 @@ for (const r of rows) {
   if (held && note === Q.NO_EMAIL_HOLD_NOTE) {
     S2.waiting++;
     if (isToday(r.queued_at)) S2.arrivedToday++;
-    // the no-e-mail supply (ADR-0545) should look at every row at least daily
-    if (!r.discover_at || isStuck(r.discover_at)) stuckAt(S2, r.lead_id, r.discover_at ? "e-mail nélkül, 24 órája nem keresett" : "e-mail nélkül, a címfelfedezés (ADR-0545) még nem nézte", r.discover_at ?? s);
+    // The no-e-mail supply: contact-discover-run (ADR-0545, pages only, no periodic re-look) stamps contactDiscoverTried;
+    // the dev-side web searchers (Google pool, mass search, registers) stamp contactSearchTried through the console. Until
+    // 12-10 only the first counted, so 1630 rows every searcher had already tried read as „24 órája nem keresett” and the
+    // stall guard kept restarting the station. Now: no searcher looked → stuck (the supply's job); every one looked and
+    // none found a provable address → exhausted (only a new source drains it, not effort).
+    if (!r.discover_at) stuckAt(S2, r.lead_id, "e-mail nélkül, a címfelfedezés (ADR-0545) még nem nézte", s);
+    else if (!r.search_at) { if (isStuck(s)) stuckAt(S2, r.lead_id, "e-mail nélkül, egyik kereső sem nézte (24 órája vár)", s); }
+    else stuckAt(S2, r.lead_id, "kimerült: e-mail nélkül, minden kereső nézte, nincs igazolt cím", r.search_at);
     continue;
   }
   if (held && CHAIN.has(note) && r.has_email && !proven) {

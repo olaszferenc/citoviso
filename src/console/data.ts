@@ -2885,6 +2885,25 @@ export async function disqualifyLead(id: string, reason: string): Promise<void> 
   });
 }
 
+/** The dev-side contact searchers' names (raw.contactSearchTried.sources keys): Google e-mail pool, mass contact search,
+ *  the HU accommodation register, the HR tourist-board lists. */
+export const CONTACT_SEARCH_SOURCES = ["google", "tomeges", "ft", "tz"] as const;
+
+/** A dev-side contact searcher looked at this lead and found no provable address (futószalag 2nd station, 2026-12-10).
+ *  Merged atomically into raw.contactSearchTried = {at, sources: {<source>: at}}: the run sheet then tells a lead nobody
+ *  searched from one every source already tried (the dev searchers write through the console, never the DB directly).
+ *  Returns false for an unknown source or lead. */
+export async function markContactSearchTried(id: string, source: string, at: Date = new Date()): Promise<boolean> {
+  if (!(CONTACT_SEARCH_SOURCES as readonly string[]).includes(source)) return false;
+  const ts = at.toISOString();
+  const r = await sql`update lead set raw = jsonb_set(
+        raw || jsonb_build_object('contactSearchTried', coalesce(raw->'contactSearchTried', '{}'::jsonb) || jsonb_build_object('at', ${ts}::text)),
+        '{contactSearchTried,sources}',
+        coalesce(raw->'contactSearchTried'->'sources', '{}'::jsonb) || jsonb_build_object(${source}::text, ${ts}::text))
+      where id = ${id}::uuid`.execute(db);
+  return Number(r.numAffectedRows ?? 0) > 0;
+}
+
 /** Undo a disqualification (back to the entry state). */
 export async function requalifyLead(id: string): Promise<void> {
   const row = await db

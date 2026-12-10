@@ -426,7 +426,7 @@ const HUB_CACHE_TTL_MS = 60_000;
 /** The duplicate scan changes only when leads arrive; decisions are filtered fresh (see /duplicates). */
 const DUP_CACHE_TTL_MS = 5 * 60_000;
 import { messengerOutreachOf, mmsOutboxImage } from "./data.js";
-import { deactivateRegion, disqualifyLead, listLeadsForMap, listRegions, markPlacesSource, requalifyLead, saveRegion } from "./data.js";
+import { deactivateRegion, disqualifyLead, listLeadsForMap, listRegions, markContactSearchTried, markPlacesSource, requalifyLead, saveRegion } from "./data.js";
 import { anyLeadFilter, mockStatusLabel } from "./leadFilters.js";
 import { loadRegions, REGIONS } from "../scraper/regions.js";
 import {
@@ -5653,6 +5653,15 @@ async function handle(
     // döntés után az operátor az „Adatok" fülön találta magát, és a saját döntése
     // eredményét nem látta. Ugyanaz a hibaosztály, mint a generálásnál.
     return redirect(res, `/lead/${disqMatch[1]}#ls-admin`);
+  }
+  // POST /lead/:id/contact-search-tried — a dev-side contact searcher (apply.mjs op „searched”) looked and found no address.
+  const cstMatch = /^\/lead\/([0-9a-f-]{36})\/contact-search-tried$/i.exec(path);
+  if (method === "POST" && cstMatch) {
+    const form = await readBody(req);
+    const ok = await markContactSearchTried(cstMatch[1]!, (form.get("source") ?? "").trim());
+    res.writeHead(ok ? 204 : 422);
+    res.end();
+    return;
   }
   // POST /lead/:id/requalify — undo the ruling.
   const reqMatch = /^\/lead\/([0-9a-f-]{36})\/requalify$/i.exec(path);

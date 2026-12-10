@@ -348,6 +348,13 @@ export const RUNS: readonly RunDef[] = [
     note: "12-07: vak 36 jelölt → 25 igazolt, 0 rossz; 12-08 pontos szóegyezéssel 28 jelölt → 24 igazolt, 0 rossz, ebből 12 cím már más leadnél (ikersor) → 12 írás; --go: címzett-koordinátor 12-07",
   },
   {
+    id: "kontakt-stamp", station: "2", where: "dev-cron", schedule: "41 * * * *", entry: "ops/lanc/kontakt-stamp/stamp-run.sh",
+    chain: "stamp-run.sh → stamp.mts (az e-mail nélküli, TARTVA-sorú leadek közül, amit a Google-pool (email-google-done.txt) vagy a tömeges kereső (tomeges-done.txt, done.txt) már nézett, és annak a keresőnek a nyoma még nincs rajta → op searched) → kontakt/apply.mjs --only searched (konzol POST /lead/:id/contact-search-tried → raw.contactSearchTried; a futószalag ebből választja szét a „egyik kereső sem nézte” és a „kimerült” sorokat) (adat: kontakt-stamp/out, a repón kívül)", inRepo: true,
+    writes: "éles lead raw.contactSearchTried (csak nyom, cím nem)", guards: "flock; nice 15, timeout 600; egy forrás egy leadre egyszer",
+    stop: `${UJ}/kontakt-stamp/out/STOP`, threads: "1", owner: "cit97b73b2b", log: `${UJ}/kontakt-stamp/out/run.log`, maxSilentH: 2, status: "fut",
+    note: "12-10: a mérő addig csak a contact-discover-run nyomát látta, így az 1882 várakozóból 1880-at, amit a Google már nézett, „24 órája nem keresett”-nek mutatott, és az állás-őr kétóránként újraindította az állomást",
+  },
+  {
     id: "zart", station: "7", where: "dev-cron", schedule: "47 */2 * * *", entry: "ops/lanc/zart/zart-run.sh",
     chain: "zart-run.sh → zart-check.mts (a tulaj lapja + a kiküldési sor a Google Maps-en, név + település, hl=hu; a lead helye = a jellemző névszavak a címben + ≤ 2 km a lead tűjétől; „Végleg bezárt” → op disqualify; „Ideiglenesen bezárt” csak jelentés, idény-zárás) → kontakt/apply.mjs --only disqualify (konzol POST /lead/:id/disqualify; a várakozó sorok lezárva „kizárva — …”) (adat: zart/out, a repón kívül)", inRepo: true,
     writes: "éles lead életciklus (disqualified) + a várakozó outreach_dispatch sor lezárva", guards: "flock; LOADMAX 60, MEMMIN 3072 MB; nice 19, timeout 3000; ≤ 40 hely futásonként, 4 mp szünet; 3 elutasított oldal egymás után = stop; egy lead 30 naponként",
