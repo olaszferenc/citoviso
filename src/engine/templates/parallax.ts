@@ -12,7 +12,7 @@ import { amenityIconSvg, catalogueIdFor, catalogueLabel, STANDARD_FACILITY_FILL 
 import { standardFillFor } from "../standardFill.js";
 import { slotMarker } from "../moduleSections.js";
 import { depthHeroAttr, depthHeroJs } from "../depthHero.js";
-import { contourAttr, heroContourCss } from "../heroContour.js";
+import { contourAttr, contourShadow, heroContourCss } from "../heroContour.js";
 import type { Recipe, RenderPhase, SiteData } from "../recipe.js";
 import { headingKey } from "../../text/headingKey.js";
 import { renderSeoHead, seoTitle } from "../seo.js";
@@ -59,6 +59,9 @@ const PARALLAX_CSS = `
   /* a band without a photo is a quote strip, not an empty screen (11-26) */
   .t-par--band.t-par--flat{min-height:0;padding:72px 0}
   .t-par::after{content:"";position:absolute;inset:0;background:rgba(10,12,14,.48)}
+  /* owner 2026-12-10 „NE LEGYEN SÖTÉTÍTÉS”: a photo band is not darkened either — its words carry the dark letter contour */
+  .t-par--band::after{background:none}
+  .t-par--band .t-parin,.t-par--band .t-parin *{text-shadow:${contourShadow()}}
   .t-par .t-parin{position:relative;z-index:2;color:#fff;width:100%}
   .t-par--flat{background-image:linear-gradient(160deg, color-mix(in srgb, var(--cit-ink) 88%, black), color-mix(in srgb, var(--cit-accent) 45%, var(--cit-ink)))}
   @media(max-width:900px){.t-par{background-attachment:scroll;min-height:78svh}.t-par--band{min-height:52svh}
