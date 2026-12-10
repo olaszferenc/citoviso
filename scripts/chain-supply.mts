@@ -83,6 +83,38 @@ async function main(): Promise<void> {
       if (ho) console.log(`főoldali kérés a rendes láncra: ${ho}`);
       const q = await enqueueReadyWithoutRow();
       if (q.queued || q.refused) console.log(`sor nélküli kész mock: ${JSON.stringify(q)}`);
+      // ① THE OLD STOCK RUNS ALONGSIDE THE OTHER STEPS (Gépi kapu áteresztés, 2026-12-10). Measured on prod 12-09/10: in 187
+      // firings over 24 h it regenerated 0 rows („done”:0, „left” 119–121) — it ran last, at ~420–460 s, when the firing's
+      // deadline (TICK_DEADLINE_MS − ITEM_RESERVE_MS = 390 s) had nothing left for it, so the waiting rows whose plan was
+      // made before the generator fix (5 with own photos, 114 town pages) never reached the gate („24 órája nincs ítélet”).
+      // The box has room (8 vCPU, 16 GB free): it starts at the firing's start, with its own budget, and is awaited at the end.
+      const oldStock = async (): Promise<void> => {
+        // The offers that were on the owner's page come back first (coordinator 11-27): while some of them wait for their
+        // new verdict, the old stock gets one lead a firing at most — the gate (outreach-dispatch tick) gets the box.
+        const pending = await pageRejudgePending();
+        // QUANTITY (11-27 evening): with work queued for the gate (refresh / verdict), the regeneration does not run at all —
+        // one lead a firing still cost ~3 min of the 2 vCPU the gate needs; it resumes when the gate has caught up.
+        const backlog = await gateWorkBacklog();
+        // AS MUCH AS THE GATE TAKES (owner doctrine „felesleges várakozás nincs”, coordinator 12-04). Measured on prod 12-04
+        // 01:55: the gate's queue 0, CPU 64 %, yet one row a firing — the brake (30, set for the 2-vCPU box) and the page
+        // yield (164 offers „waiting” for a verdict, none of them in the gate's queue) both cut it to 1. Now:
+        //   · the page yield holds only while those offers' verdicts really queue at the gate (pending AND a queue);
+        //   · above the brake, or with a hot box (CPU ≥ REGEN_CPU_MAX), one row a firing (12-04 morning rule);
+        //   · else as many rows as keep the gate's queue under the brake (each row brings its two plans), REGEN_PARALLEL at once
+        //     while the queue is empty — the box's room (memoryHasRoom) still stops a firing.
+        const busy = await cpuBusyPct();
+        const pageYield = pending > 0 && backlog > 0;
+        const slow = backlog > REGEN_MAX_GATE_BACKLOG || busy >= REGEN_CPU_MAX || pageYield;
+        const limit = slow ? 1 : Math.max(1, Math.floor((REGEN_MAX_GATE_BACKLOG - backlog) / 2));
+        const parallel = !slow && backlog === 0 ? REGEN_PARALLEL : 1;
+        const g = await regenerateOldQueue(
+          slow ? left(Math.min(REGEN_YIELD_BUDGET_MS, Math.max(0, REGEN_BUDGET_MS - (Date.now() - started)))) : left(Math.max(0, REGEN_BUDGET_MS - (Date.now() - started))),
+          limit,
+          parallel,
+        );
+        console.log(`régi mock újragenerálás: ${JSON.stringify({ ...g, backlog, cpu: busy, limit, parallel, ...(pageYield ? { yield: pending } : {}) })} · ${Math.round((Date.now() - started) / 1000)} s (párhuzamosan)`);
+      };
+      const oldStockRun = oldStock().catch((e) => console.error(`[régi mock újragenerálás] ${(e as Error).message}`));
       // ⑰ a pair without a Parallax gets one first (a handful of leads; then the retry and the regeneration)
       const px = await restoreParallaxQueue(60_000);
       if (px.restored || px.failed) console.log(`Parallax-pótlás: ${JSON.stringify(px)}`);
@@ -134,30 +166,7 @@ async function main(): Promise<void> {
       if (lf.checked || vh) console.log(`nyelvi kapu újramérése a fájlon: ${JSON.stringify({ ...lf, requeued: vh })}`);
       const fx = await fixLetterStep(left(FIX_BUDGET_MS));
       if (fx.selected || fx.prepared || fx.failed) console.log(`javító levél: ${JSON.stringify(fx)}`);
-      // The offers that were on the owner's page come back first (coordinator 11-27): while some of them wait for their
-      // new verdict, the old stock gets one lead a firing at most — the gate (outreach-dispatch tick) gets the box.
-      const pending = await pageRejudgePending();
-      // QUANTITY (11-27 evening): with work queued for the gate (refresh / verdict), the regeneration does not run at all —
-      // one lead a firing still cost ~3 min of the 2 vCPU the gate needs; it resumes when the gate has caught up.
-      const backlog = await gateWorkBacklog();
-      // AS MUCH AS THE GATE TAKES (owner doctrine „felesleges várakozás nincs”, coordinator 12-04). Measured on prod 12-04
-      // 01:55: the gate's queue 0, CPU 64 %, yet one row a firing — the brake (30, set for the 2-vCPU box) and the page
-      // yield (164 offers „waiting” for a verdict, none of them in the gate's queue) both cut it to 1. Now:
-      //   · the page yield holds only while those offers' verdicts really queue at the gate (pending AND a queue);
-      //   · above the brake, or with a hot box (CPU ≥ REGEN_CPU_MAX), one row a firing (12-04 morning rule);
-      //   · else as many rows as keep the gate's queue under the brake (each row brings its two plans), REGEN_PARALLEL at once
-      //     while the queue is empty — the box's room (memoryHasRoom) still stops a firing.
-      const busy = await cpuBusyPct();
-      const pageYield = pending > 0 && backlog > 0;
-      const slow = backlog > REGEN_MAX_GATE_BACKLOG || busy >= REGEN_CPU_MAX || pageYield;
-      const limit = slow ? 1 : Math.max(1, Math.floor((REGEN_MAX_GATE_BACKLOG - backlog) / 2));
-      const parallel = !slow && backlog === 0 ? REGEN_PARALLEL : 1;
-      const g = await regenerateOldQueue(
-        slow ? left(Math.min(REGEN_YIELD_BUDGET_MS, Math.max(0, REGEN_BUDGET_MS - (Date.now() - started)))) : left(Math.max(0, REGEN_BUDGET_MS - (Date.now() - started))),
-        limit,
-        parallel,
-      );
-      console.log(`régi mock újragenerálás: ${JSON.stringify({ ...g, backlog, cpu: busy, limit, parallel, ...(pageYield ? { yield: pending } : {}) })} · ${Math.round((Date.now() - started) / 1000)} s`);
+      await oldStockRun;
       return;
     }
     case "regen": {
