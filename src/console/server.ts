@@ -2230,12 +2230,14 @@ async function handle(
       if (!op) return redirect(res, "/login");
       const form = await readBody(req);
       const { decideNonOpenerReplan, listNonOpenerReplans } = await import("../outreach/nonOpenerReplan.js");
-      const go = form.get("d") === "mehet";
+      const d = form.get("d");
+      const choice: boolean | "old" = d === "regi" ? "old" : d === "mehet";
       const before = await listNonOpenerReplans();
       const name = before.find((f) => f.id === m[1])?.name ?? "";
-      const r = await decideNonOpenerReplan(m[1]!, go, op.displayName || op.username);
+      const r = await decideNonOpenerReplan(m[1]!, choice, op.displayName || op.username);
       const next = before.find((f) => f.id !== m[1] && f.status === "ready") ?? null;
-      const flash = r.ok ? `${name}: ${go ? T(consoleLang(), "mehet") : T(consoleLang(), "nem megy ki")}` : `${name}: ${r.message}`;
+      const said = choice === "old" ? T(consoleLang(), "a régi mehet") : choice ? T(consoleLang(), "mehet") : T(consoleLang(), "nem megy ki");
+      const flash = r.ok ? `${name}: ${said}` : `${name}: ${r.message}`;
       return redirect(res, `/jovahagyas?tab=nemnyito&${next && r.ok ? `id=${next.id}&` : `id=${m[1]}&`}ok=${encodeURIComponent(flash)}`);
     }
   }

@@ -34,6 +34,7 @@ import { gatedQueueSet, RESEND_NOTE_PREFIX } from "../outreach/autoDispatch.js";
 import { ownViewHref } from "./prospectPath.js";
 import type { FixLetterCounts, FixLetterView } from "../outreach/fixLetter.js";
 import type { NonOpenerReplanCounts, NonOpenerReplanView } from "../outreach/nonOpenerReplan.js";
+import { heldOnlyForOwnerYes } from "../outreach/nonOpenerReplan.js";
 import { cachedRenderGate, stockOkFor } from "../outreach/mockRenderGate.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL, OWN_SITE_PENDING_SQL } from "../outreach/mockPhotoGate.js";
 import { GALLERY_LATE_SQL, GALLERY_SETTLED_SQL, galleryFillTarget } from "../outreach/galleryGate.js";
@@ -1380,12 +1381,15 @@ export function nonOpenerReplanPage(
   if (!cur) {
     return layout(T(lang, "Jóváhagyás"), `${CSS}${FIX_CSS}<div class="aq-page">${top}${flashHtml}<div class="aq">${left}<div class="aq-main"><div class="aq-empty">${esc(T(lang, "Nincs újratervezett nem-nyitó lead."))}</div></div></div></div>`, { active: "/jovahagyas" });
   }
-  const form = (go: boolean) =>
-    `<form method="post" action="/jovahagyas/nemnyito/${esc(cur.id)}"><input type="hidden" name="d" value="${go ? "mehet" : "nem"}"><button class="aq-btn ${go ? "aq-yes" : "aq-no"}">${esc(go ? T(lang, "Mehet") : T(lang, "Nem"))}</button></form>`;
+  const form = (d: "mehet" | "regi" | "nem", label: string, cls: string) =>
+    `<form method="post" action="/jovahagyas/nemnyito/${esc(cur.id)}"><input type="hidden" name="d" value="${d}"><button class="aq-btn ${cls}">${esc(label)}</button></form>`;
+  // owner 2026-12-10: the old plan may go as it is when only his yes held it (not a retired template)
+  const oldMayGo = heldOnlyForOwnerYes(cur.reason) && cur.oldPlans.length > 0;
+  const hasNew = cur.newPlans.length > 0;
   const act = cur.letterSentAt
     ? `<div class="aq-act"><span class="fx-done go">${esc(T(lang, "Kiment."))}</span></div>`
     : cur.status === "ready"
-      ? `<div class="aq-act">${form(true)}${form(false)}</div>`
+      ? `<div class="aq-act">${hasNew ? form("mehet", T(lang, "Az új mehet"), "aq-yes") : ""}${oldMayGo ? form("regi", T(lang, "A régi mehet"), hasNew ? "aq-no" : "aq-yes") : ""}${form("nem", T(lang, "Nem"), "aq-no")}</div>`
       : cur.status === "approved"
         ? `<div class="aq-act"><span class="fx-done go">${esc(T(lang, "A nem-nyitó levél a következő kiküldési ablakban megy ki (országonkénti napi kerettel), a küldéskori ellenőrzésekkel."))}</span></div>`
         : cur.status === "rejected"
@@ -1413,16 +1417,16 @@ export function nonOpenerReplanPage(
         : `<h3>${esc(T(lang, "Új"))} <small>(${esc(T(lang, "{n} terv · mai generátor, a render-kapun átment", { n: plans.length }))})</small></h3>`;
     const first = plans[0];
     return (
-      `<div class="fx-side ${kind}${kind === "new" ? " show" : ""}">${h}` +
+      `<div class="fx-side ${kind}${(kind === "new") === hasNew ? " show" : ""}">${h}` +
       (first
         ? `${tabs(plans, kind === "old" ? T(lang, "A hideg levélben") : T(lang, "A nem-nyitó levélben"))}<div class="fx-view"><iframe class="fx-frame" title="${esc(cur.name)}" src="/mock/${esc(first.id)}"></iframe></div>`
-        : `<div class="aq-empty">${esc(T(lang, "A két új terv még készül."))}</div>`) +
+        : `<div class="aq-empty">${esc(cur.status === "ready" ? T(lang, "Új terv nem készült: a régi terv a mai ellenőrzésen átment, csak a jóváhagyásod hiányzik.") : T(lang, "A két új terv még készül."))}</div>`) +
       `</div>`
     );
   };
   const sw =
-    `<div class="fx-sw"><span class="lbl">${esc(T(lang, "Mutasd"))}</span><button type="button" data-ps="old">${esc(T(lang, "Régi"))}</button>` +
-    `<button type="button" data-ps="new" class="on">${esc(T(lang, "Új"))}</button></div>`;
+    `<div class="fx-sw"><span class="lbl">${esc(T(lang, "Mutasd"))}</span><button type="button" data-ps="old"${hasNew ? "" : ' class="on"'}>${esc(T(lang, "Régi"))}</button>` +
+    `<button type="button" data-ps="new"${hasNew ? ' class="on"' : ""}>${esc(T(lang, "Új"))}</button></div>`;
   const right = `<div class="aq-main">${head}${sw}<div class="fx-cmp">${side("old")}${side("new")}</div>${act}</div>`;
   return layout(T(lang, "Jóváhagyás"), `${CSS}${FIX_CSS}<div class="aq-page">${top}${flashHtml}<div class="aq">${left}${right}</div></div>${FIX_SCRIPT}`, {
     active: "/jovahagyas",

@@ -94,6 +94,21 @@ async function plansOf(prospectId: string): Promise<{ mainId: string | null; alt
   return { mainId: p?.mock_artifact_id ?? null, altId: v?.mock_artifact_id ?? null };
 }
 
+/** Was the old plan held only for the owner's yes (the plan gate's reason), and do its plans pass today's checks? */
+export function heldOnlyForOwnerYes(reason: string): boolean {
+  return /tulaj által jóváhagyott/i.test(reason) && !/régi típusú|kivezetett|retired/i.test(reason);
+}
+
+async function oldPlanMayGoAsIs(reason: string, oldIds: readonly string[]): Promise<boolean> {
+  if (!heldOnlyForOwnerYes(reason) || !oldIds.length) return false;
+  const { artifactBlocks } = await import("./trialCampaign.js");
+  for (const a of oldIds) {
+    if (await artifactBlocks(a, { ownerApproved: true })) return false;
+    if ((await renderGateFor(a)).verdict === "fail") return false;
+  }
+  return true;
+}
+
 /** ② Both plans by today's generator for one selected re-plan. Idempotent on the row's status (only `selected` rows). */
 export async function prepareNonOpenerReplan(id: string): Promise<{ ok: boolean; note: string }> {
   const f = await db.selectFrom("nonopener_replan").selectAll().where("id", "=", id).executeTakeFirst();
@@ -113,6 +128,17 @@ export async function prepareNonOpenerReplan(id: string): Promise<{ ok: boolean;
     .where(sql<boolean>`inputs ? 'copyManual'`)
     .orderBy("generated_at", "desc")
     .executeTakeFirst();
+  // Owner 2026-12-10 („miért kellett átdolgozni… sokkal gagyibb lett”): an old plan held ONLY for the owner's missing yes
+  // (not a retired template, no own finding) that passes today's render gate goes to him as it is — no new plans are made.
+  if (old.mainId && (await oldPlanMayGoAsIs(f.reason, oldIds))) {
+    await db
+      .updateTable("nonopener_replan")
+      .set({ status: "ready", main_id: null, alt_id: null, tries, note: "a régi terv a mai kapukon átment — új terv nem készült", updated_at: sql`now()` })
+      .where("id", "=", f.id)
+      .where("status", "=", "selected")
+      .execute();
+    return { ok: true, note: "a régi terv mehet a tulaj elé" };
+  }
   const fields = curatedFieldsOf(newest?.inputs) ?? curatedFieldsOf(oldMain?.inputs) ?? curatedFieldsOf(oldAlt?.inputs);
   if (!fields) {
     await hold(f.id, "a terven nincs kurátori szöveg (copyManual) — írót kér, nem gépi lépés", tries);
@@ -241,9 +267,11 @@ export async function nonOpenerReplanStep(budgetMs: number, deps: { readonly for
  * own link, the address the cold letter reached) carries the two plans — the lead's live link from here, the one the
  * non-opener letter sends. „Nem” → rejected: the lead gets no non-opener letter (listNonOpenerCandidates: replan_rejected).
  */
-export async function decideNonOpenerReplan(id: string, go: boolean, by: string): Promise<{ ok: boolean; message: string }> {
-  const f = await db.selectFrom("nonopener_replan").select(["status", "lead_id", "old_prospect_id", "main_id", "alt_id"]).where("id", "=", id).executeTakeFirst();
+export async function decideNonOpenerReplan(id: string, choice: boolean | "old", by: string): Promise<{ ok: boolean; message: string }> {
+  const f = await db.selectFrom("nonopener_replan").select(["status", "lead_id", "old_prospect_id", "main_id", "alt_id", "reason"]).where("id", "=", id).executeTakeFirst();
   if (!f || f.status !== "ready") return { ok: false, message: "ez az újratervezés már nem vár döntésre" };
+  if (choice === "old") return decideOldPlan(id, f, by);
+  const go = choice;
   if (go && (!f.main_id || !f.alt_id)) return { ok: false, message: "hiányzik egy terv" };
   // claim the decision first: a second click (or a second operator) finds the row decided and makes no second link
   const claimed = await db
@@ -288,6 +316,40 @@ export async function decideNonOpenerReplan(id: string, go: boolean, by: string)
   } catch (e) {
     return undo(`a jóváhagyás hibára futott — ${(e as Error).message}`);
   }
+}
+
+/**
+ * „A régi mehet” (owner 2026-12-10): his yes on the OLD plans as they are; the old link (the lead's live prospect) carries
+ * the non-opener letter, no new prospect. Not for a retired template (that one the letter may never link).
+ */
+async function decideOldPlan(
+  id: string,
+  f: { readonly old_prospect_id: string; readonly reason: string },
+  by: string,
+): Promise<{ ok: boolean; message: string }> {
+  if (!heldOnlyForOwnerYes(f.reason)) return { ok: false, message: "a régi terv nem mehet (kivezetett sablon vagy saját lelet)" };
+  const old = await plansOf(f.old_prospect_id);
+  const ids = [old.mainId, old.altId].filter((x): x is string => Boolean(x));
+  if (!ids.length) return { ok: false, message: "a régi tervnek nincs fájlja" };
+  const claimed = await db
+    .updateTable("nonopener_replan")
+    .set({ status: "approved", note: "a régi terv mehet", prospect_id: f.old_prospect_id, decided_by: by, decided_at: sql`now()`, updated_at: sql`now()` })
+    .where("id", "=", id)
+    .where("status", "=", "ready")
+    .executeTakeFirst();
+  if (!claimed.numUpdatedRows) return { ok: false, message: "közben más döntött" };
+  const { recordOwnerApproval } = await import("./mockQaReview.js");
+  for (const a of ids) {
+    if (!(await recordOwnerApproval(a, by))) {
+      await db
+        .updateTable("nonopener_replan")
+        .set({ status: "ready", prospect_id: null, decided_by: null, decided_at: null, note: "a régi terv fájlja hiányzik — nem hagyható jóvá", updated_at: sql`now()` })
+        .where("id", "=", id)
+        .execute();
+      return { ok: false, message: "a régi terv fájlja hiányzik — nem hagyható jóvá" };
+    }
+  }
+  return { ok: true, message: "a régi mehet" };
 }
 
 // ── the page ───────────────────────────────────────────────────────────────────────────────────────────────────────
