@@ -173,7 +173,28 @@ if (namesFile) {
     }
   }
 }
-console.log(`${unit}: ${spots.length} pont, ${found.size} fájl a közelben (${byName.size} településnévvel, ${rated.size} minősített)`); // i18n-exempt: operator log
+// ①c THE CATEGORY TREE (12-10, coordinator: a second channel beside Pixabay): --deepcat searches the country's landscape tree
+// (deepcategory:"Landscapes of Hungary" / "Landscapes of Croatia") around every spot (nearcoord); such a file must carry its
+// own GPS (checked in ②) — the unit rule below decides as for any file
+const byDeep = new Set<string>();
+if (process.argv.includes("--deepcat")) {
+  const tree = arg("--deepcat-category") ?? ({ HU: "Landscapes of Hungary", HR: "Landscapes of Croatia" } as Record<string, string>)[country];
+  for (const s of tree ? spots : []) {
+    for (const offset of [0, 50, 100, 150, 200, 250]) {
+      const q = encodeURIComponent(`deepcategory:"${tree}" nearcoord:${Math.round(radius / 1000)}km,${s.lat},${s.lon} filew:>1599 filetype:bitmap`);
+      const j = (await getJson(`${API}?action=query&format=json&list=search&srnamespace=6&srlimit=50&sroffset=${offset}&srsearch=${q}`).catch(() => ({}))) as { query?: { search?: { title: string }[] } };
+      const hits = j.query?.search ?? [];
+      for (const h of hits) {
+        if (found.has(h.title)) continue;
+        found.set(h.title, { lat: s.lat, lon: s.lon });
+        byDeep.add(h.title);
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+      if (hits.length < 50) break;
+    }
+  }
+}
+console.log(`${unit}: ${spots.length} pont, ${found.size} fájl a közelben (kategória-fa ${byDeep.size}, ${byName.size} településnévvel, ${rated.size} minősített)`); // i18n-exempt: operator log
 
 interface Cand {
   title: string;
@@ -222,6 +243,17 @@ for (const batch of batches) {
     c.thumb = ii.thumburl;
     c.pageUrl = ii.descriptionurl;
     const cats = ii.extmetadata?.Categories?.value ?? "";
+    // ①c: a category-tree file is placed only by its own GPS
+    if (byDeep.has(p.title)) {
+      const glat = Number(ii.extmetadata?.GPSLatitude?.value);
+      const glon = Number(ii.extmetadata?.GPSLongitude?.value);
+      if (!(Number.isFinite(glat) && Number.isFinite(glon) && (glat !== 0 || glon !== 0))) {
+        c.why = "kategória-fa: nincs saját GPS";
+        continue;
+      }
+      c.lat = glat;
+      c.lon = glon;
+    }
     // ①b: a named-settlement file takes its own GPS when it has one; without one, the name must stand in its title / categories
     const named = byName.get(p.title);
     if (named) {
@@ -250,7 +282,7 @@ for (const batch of batches) {
 // order changes; every picture is still judged by the same rules.
 const LAND_WORD = /l[aá]tk[eé]p|panor[aá]m|t[aá]j|mez[oő]|r[eé]t\b|erd[oő]|foly[oó]|\bt[oó]\b|t[oó]part|holt[aá]g|[aá]rt[eé]r|naplemente|napfelkelte|sz[oő]l[oő]|domb|hegy|kil[aá]t[aá]s|landscape|panorama|view|field|meadow|forest|river|lake|sunset|sunrise|vineyard|hill|valley|landschaft|pogled|uvala|pla[zž]a|otok|polje|[sš]uma|rijeka|jezero|zalazak|more\b|bay|coast|beach/i;
 const TOWN_WORD = /utca|\bt[eé]r\b|street|square|station|[aá]llom[aá]s|building|[eé]p[uü]let|h[aá]z\b|house|hotel|bus|tram|car\b|aut[oó]|road|\b[uú]t\b|bridge|h[ií]d|stadion|stadium|interior|museum|m[uú]zeum|plaque|t[aá]bla|monument|szobor|statue/i;
-const lookRank = (c: Cand): number => (rated.has(`File:${c.title}`) ? -4 : 0) + (LAND_WORD.test(c.title) ? 0 : 1) + (TOWN_WORD.test(c.title) ? 2 : 0);
+const lookRank = (c: Cand): number => (rated.has(`File:${c.title}`) ? -4 : 0) + (byDeep.has(`File:${c.title}`) ? -2 : 0) + (LAND_WORD.test(c.title) ? 0 : 1) + (TOWN_WORD.test(c.title) ? 2 : 0);
 const open = cands.filter((c) => !c.why).sort((a, b) => lookRank(a) - lookRank(b));
 console.log(`${unit}: ${open.length} jelölt a licenc-, név- és helyszűrő után`); // i18n-exempt: operator log
 if (!(await photoKindAvailable())) {
