@@ -32,7 +32,7 @@ import { stockHeroOutOfReach, stockLibrary } from "../engine/stock.js";
 import { DEFAULT_MIN_OWN_PHOTOS, TOWN_HERO_FALLBACK, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, ownerApprovalLiveOf, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT, MOCK_ROOMS_RULE_STAMP, MOCK_ROOMS_STALE_SQL, MOCK_PROGRAMS_RULE_STAMP, MOCK_PROGRAMS_STALE_SQL } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { GALLERY_LATE_SQL } from "../outreach/galleryGate.js";
-import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, OWNER_APPROVAL_KEY, mockFileMtime, ownerApprovalBlock, ownerApprovalOf, ownerKeepsLive, qaReviewState } from "../outreach/mockQaReview.js";
+import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, SECOND_PLAN_CHAIN_NOTE_HEAD, OWNER_APPROVAL_KEY, mockFileMtime, ownerApprovalBlock, ownerApprovalOf, ownerKeepsLive, qaReviewState } from "../outreach/mockQaReview.js";
 import { planChainPassed, secondPlanOf } from "../outreach/secondPlan.js";
 import { auditPhaseStats, cachedRenderGate, missingLocalAssetsInHtml, preCacheFail, RENDER_GATE_VERSION, renderGateFor, stockOkFor, type RenderGateResult } from "../outreach/mockRenderGate.js";
 import { acquireRenderSlot } from "../outreach/heroShot.js";
@@ -1412,6 +1412,8 @@ const CHAIN_ROWS = (eb: any) =>
     eb("d.note", "like", `${GATE_HOLD_PREFIX}%`),
     eb("d.note", "like", `${HERO_HOLD_PREFIX}%`),
     eb("d.note", "like", `${ROOMS_HOLD_PREFIX}%`),
+    // the dispatcher's second-plan hold (mockQaReview.SECOND_PLAN_CHAIN_NOTE_HEAD, 12-11): judged and followed like a waiting row
+    eb("d.note", "like", `${SECOND_PLAN_CHAIN_NOTE_HEAD}%`),
   ]);
 
 /** The cached verdict of a plan's CURRENT file (rule version, mtime and stock rule), null when there is none. */
@@ -1674,8 +1676,8 @@ export async function regateStaleQueue(
         released += Number(u.numUpdatedRows ?? 0);
         return;
       }
-      // an exhausted row whose plans now both pass (EXHAUSTED_REJUDGE_PER_FIRING) is set aside no more
-      const wasExhausted = r.note?.startsWith(GATE_EXHAUSTED_PREFIX) === true;
+      // an exhausted row whose plans now both pass (EXHAUSTED_REJUDGE_PER_FIRING) is set aside no more — nor the dispatcher's second-plan hold
+      const wasExhausted = r.note?.startsWith(GATE_EXHAUSTED_PREFIX) === true || r.note?.startsWith(SECOND_PLAN_CHAIN_NOTE_HEAD) === true;
       const want = onPage ? APPROVAL_PENDING_NOTE : r.note?.startsWith(GATE_HOLD_PREFIX) || wasExhausted ? QA_WAIT_NOTE : null;
       const from = r.note === QA_WAIT_NOTE || r.note === QA_WAIT_NOTE_LEGACY || r.note?.startsWith(GATE_HOLD_PREFIX) || wasExhausted || (renderedSince && want === APPROVAL_PENDING_NOTE);
       if (want && from && want !== r.note && !cut) {

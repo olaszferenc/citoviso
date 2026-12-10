@@ -64,6 +64,13 @@ export const LEAD_HAS_EMAIL_SQL = sql<boolean>`(coalesce(btrim(l.raw->>'email'),
   or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(l.raw->'otherEmails') = 'array' then l.raw->'otherEmails' else '[]'::jsonb end) oe
              where btrim(oe) <> ''))`;
 
+/**
+ * The dispatcher's hold of a row whose second plan has not passed the chain (secondPlan.secondPlanBlock). The re-gate takes such a
+ * row like a waiting one (mockRefresh.regateRows): measured on prod 12-11, 28 rows sat under this note since 12-07 — their second
+ * plans failed at gate v27 on the letting-units text (19) or judged under an older rule, and neither the re-gate nor the retry
+ * ladder ever read the row again, so the ladder's text re-render (PAGE_TEXT_RULE) never reached them.
+ */
+export const SECOND_PLAN_CHAIN_NOTE_HEAD = "a második terv még nem járta végig a láncot";
 /** Every note of a row waiting for the chain (owner's page / refresh / re-gate / messenger presence read). */
 export const CHAIN_WAIT_NOTES: readonly string[] = [APPROVAL_PENDING_NOTE, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY];
 /**

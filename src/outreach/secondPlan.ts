@@ -13,7 +13,7 @@ import { db } from "../db/client.js";
 import { DEPTH_TEMPLATES } from "../generator/depthArm.js";
 import { MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, MOCK_ROOMS_STALE_SQL, MOCK_PROGRAMS_STALE_SQL } from "./mockPhotoGate.js";
 import { cachedRenderGate, stockOkFor } from "./mockRenderGate.js";
-import { qaReviewState } from "./mockQaReview.js";
+import { qaReviewState, SECOND_PLAN_CHAIN_NOTE_HEAD } from "./mockQaReview.js";
 
 export interface SecondPlan {
   readonly id: string;
@@ -68,6 +68,6 @@ export async function planChainPassed(plan: SecondPlan | null): Promise<boolean>
 export async function secondPlanBlock(leadId: string, mainId: string): Promise<string | null> {
   const plan = await secondPlanOf(leadId, mainId);
   if (!plan) return "nincs második terv (más sablonú mock) — a megkeresés csak két tervvel mehet ki (tulaj 2026-11-25)";
-  if (!(await planChainPassed(plan))) return "a második terv még nem járta végig a láncot (frissítés → gépi kapu), vagy a minőségi kolléga megfogta";
+  if (!(await planChainPassed(plan))) return `${SECOND_PLAN_CHAIN_NOTE_HEAD} (frissítés → gépi kapu), vagy a minőségi kolléga megfogta`;
   return null;
 }
