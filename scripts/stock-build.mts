@@ -457,8 +457,14 @@ for (const category of categories) {
       console.log(`✗ ${file} nem kerül a tárba — ${notLandscape}`); // i18n-exempt: operator log
       continue;
     }
-    writeFileSync(path.join(ROOT, file), out);
     const prev = prevByFile.get(file);
+    // --incremental: an unchanged Pexels file keeps its stored entry — with every verdict the markers gave it (12-10: the fresh
+    // entry dropped them, and 7 refused pictures — grey lakes, a townscape, a desktop sky — showed as openable)
+    if (incremental && prev && prev.md5 === createHash("md5").update(out).digest("hex")) {
+      entries.push(prev);
+      continue;
+    }
+    writeFileSync(path.join(ROOT, file), out);
     const a = authors[String(id)] ?? {};
     const author = a.photographer ?? prev?.author ?? null;
     const username = a.username ?? null;
