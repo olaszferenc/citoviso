@@ -121,11 +121,11 @@ const stuckAt = (s: Station, leadId: string, reason: string, since: Date | strin
 const S1 = station("1", "Felderítés", "cit09f1d8f0", DAY_TARGET);
 const S2 = station("2", "Kontakt", "cit74042cf5 + cit97b73b2b", DAY_TARGET);
 const S3 = station("3", "Képek", "cit09f1d8f0", DAY_TARGET);
-const S4 = station("4", "Terv", "cit1d37b0be + cit36a0a5b8", DAY_TARGET);
-const S5 = station("5", "Gépi kapu", "cit1d37b0be", DAY_TARGET);
+const S4 = station("4", "Terv", "cit617c72bb + citfbdcee94", DAY_TARGET);
+const S5 = station("5", "Gépi kapu", "citfbdcee94", DAY_TARGET);
 const S6 = station("6", "Tulaj (lap)", "a tulaj", DAY_TARGET, "waiting");
 const S7 = station("7", "Kiküldés", "automata · cit2fe66e73", 0);
-const SFIX = station("↺", "Javítás", "cit36a0a5b8", 0);
+const SFIX = station("↺", "Javítás", "citfbdcee94", 0);
 
 // ── 1 Felderítés: new leads (house day) and the discovery runs ─────────────────────────────────
 {

@@ -162,7 +162,8 @@ for (const a of alerts.filter((x) => x.supplier)) {
 // one pending line per recipient pane; delivered when that pane is idle. A station owner with no live pane is not
 // dropped silently (12-07…12-10: every stuck:4 line went to two archived sessions) — the coordinator gets it instead.
 const lines = [...alerts.filter((x) => !x.supplier), ...due(toCoord, state.lastAlert, now)];
-const pending = lines.flatMap((a) => a.to.map((who) => ({ a, who, name: who === COORDINATOR ? COORD : who })));
+// the coordinator named as a station owner too (12-10: stations 4, 5 and ↺ have no other live owner) gets one line, not two
+const pending = lines.flatMap((a) => [...new Map(a.to.map((who) => [who === COORDINATOR ? COORD : who, who] as const))].map(([name, who]) => ({ a, who, name })));
 for (let i = 0; i < pending.length; i++) {
   const p = pending[i];
   const pane = paneOf(p.name);

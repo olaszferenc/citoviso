@@ -115,13 +115,13 @@ export const STATIONS: readonly StationDef[] = [
   },
   {
     no: "4", name: "Terv", input: "lead saját fotókkal", output: "2 kész terv jó hőssel",
-    owners: ["cit1d37b0be", "cit36a0a5b8", "cit617c72bb", "citc5d2ddc9"],
+    owners: ["cit617c72bb", "citfbdcee94"],
     metric: "vár · ma generált · elakadt (REPLAN, FŐKÉP, 2. terv…)",
     sendBack: ["hős-kapu bukott → új hős-választás", "régi generátor → frissítés ugyanazon a linken (citc5d2ddc9)"],
   },
   {
     no: "5", name: "Gépi kapu", input: "kész terv", output: "a tulaj lapjára engedett terv (render-ítélet)",
-    owners: ["cit1d37b0be", "cit4155cc10", "citce65f22a", "cit1f129066"],
+    owners: ["citfbdcee94"],
     metric: "ma átment · ma visszaküldve kódonként · ítélet nélkül > 24 h",
     sendBack: ["render-kapu leletkódja → 4 Terv", "kimerült próbák → ↺ Javítás"],
   },
@@ -137,7 +137,7 @@ export const STATIONS: readonly StationDef[] = [
   },
   {
     no: "↺", name: "Javítás", input: "Hibás jelölés (fix_mark)", output: "általános szabály → vissza a 4 Tervre",
-    owners: ["cit36a0a5b8"], metric: "nyitott fix_mark · > 24 h", sendBack: ["—"],
+    owners: ["citfbdcee94"], metric: "nyitott fix_mark · > 24 h", sendBack: ["—"],
   },
   {
     no: "⚙", name: "Áteresztés", input: "a teljes tölcsér mérése", output: "erő a szűk állomásra",
