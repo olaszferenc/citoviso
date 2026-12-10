@@ -47,6 +47,9 @@ export interface RankClient {
   readonly country: string | null;
   readonly hosts: string[];
   readonly test: boolean;
+  /** A card-less free trial (no subscription): measured weekly too (owner 2026-12-10), but never alerted on and
+   *  never part of the letter's promise (searchProof.ts latestClientRanks reads paying clients only). */
+  readonly trial: boolean;
   readonly lastCheckedAt: Date | null;
 }
 
@@ -63,16 +66,20 @@ export async function rankClients(): Promise<RankClient[]> {
     tenantName: string | null;
     town: string | null;
     country: unknown;
+    paying: boolean;
     lastCheckedAt: Date | null;
   }>`
     select s.id as "siteId", s.tenant_id as "tenantId", s.path, s.slug, s.custom_domain as "customDomain",
            s.custom_domain_status as "customDomainStatus", l.name as "leadName", t.display_name as "tenantName",
            l.raw->>'city' as town, l.raw->'country' as country,
+           exists(select 1 from subscription x where x.tenant_id = t.id) as paying,
            (select max(c.checked_at) from site_rank_check c where c.site_id = s.id) as "lastCheckedAt"
       from site s
       join tenant t on t.id = s.tenant_id
       left join lead l on l.id = t.lead_id
-     where s.status = 'live' and exists(select 1 from subscription x where x.tenant_id = t.id)
+     where s.status = 'live'
+       and (exists(select 1 from subscription x where x.tenant_id = t.id)
+            or exists(select 1 from free_trial f where f.tenant_id = t.id and f.status = 'active'))
      order by s.live_at nulls last`.execute(db);
   return r.rows.map((x) => {
     const hosts: string[] = [];
@@ -87,6 +94,7 @@ export async function rankClients(): Promise<RankClient[]> {
       country: countryOf({ country: x.country }),
       hosts,
       test: isRankTestClient(x.leadName, x.tenantName),
+      trial: !x.paying,
       lastCheckedAt: x.lastCheckedAt ? new Date(x.lastCheckedAt) : null,
     };
   });
@@ -167,7 +175,10 @@ export async function checkClient(c: RankClient, opts: { write: boolean; alert: 
     .where("site_id", "=", c.siteId)
     .where("status", "<>", "retired")
     .execute();
-  const actions = fixActions({ ownRank: sum.ownRank, prevMisses: await prevMisses(c.siteId), audit, hasSearchConsoleTarget: target.length > 0 });
+  // A trial is fixed the same way (re-render, sitemap re-submit) but never alerted on: a fresh trial site is
+  // usually not indexed yet, and the alert is about the paying clients the promise speaks for.
+  const actions = fixActions({ ownRank: sum.ownRank, prevMisses: await prevMisses(c.siteId), audit, hasSearchConsoleTarget: target.length > 0 })
+    .filter((a) => !(c.trial && a === "alert"));
   if (!opts.write) return { kind: "measured", query, ownRank: sum.ownRank, actions, gsc, alt };
 
   const done: FixAction[] = [];

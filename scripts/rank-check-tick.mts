@@ -3,7 +3,7 @@
  * ügyfél csak akkor kerül sorra, ha a legutóbbi SIKERES mérése 7 napnál régebbi (= heti mérés; a bot-ellenőrzés
  * vagy üres találat miatt kimaradt ügyfelet a következő futás újrapróbálja).
  *
- * Minden élő, fizetős (előfizetéses), nem teszt ügyfélre EGY keresés: „{szállásnév} {település}” a böngészős
+ * Minden élő, fizetős (előfizetéses) és próbás (aktív ingyenes próba, tulaj 2026-12-10), nem teszt ügyfélre EGY keresés: „{szállásnév} {település}” a böngészős
  * keresővel (Startpage = Google-találat). A saját oldal ORGANIKUS helye (szponzorált hirdetés nem hely) + ki áll
  * előtte + a Search Console átlagpozíciója → site_rank_check. Ha a saját oldal nem az első: javítási szabály
  * (src/visibility/rankCheck.ts fixActions) — újrarenderelés, ha az oldalból hiányzik a név/település/Térkép-link,
@@ -49,11 +49,11 @@ try {
     const all = await rankClients();
     const todo = all.filter((c) => (ONLY ? c.siteId === ONLY : isDue(c, now)) && (INCLUDE_TEST || ONLY || !c.test));
     console.log(
-      `[${stamp()}] rank-check: ${all.length} élő fizetős oldal · esedékes ${todo.length}` +
+      `[${stamp()}] rank-check: ${all.length} élő oldal (${all.filter((c) => c.trial).length} próbás) · esedékes ${todo.length}` +
         (SEARCH ? (GO ? "" : " (PRÓBA: keres, nem ír)") : " (READ-ONLY: nem keresek; --go / --search)"),
     );
     if (!SEARCH) {
-      for (const c of todo) console.log(`  ${c.siteId} · „${c.name} ${c.town ?? "?"}” · ${c.hosts.join(", ")}${c.test ? " · TESZT" : ""}`);
+      for (const c of todo) console.log(`  ${c.siteId} · „${c.name} ${c.town ?? "?"}” · ${c.hosts.join(", ")}${c.test ? " · TESZT" : ""}${c.trial ? " · PRÓBA" : ""}`);
     } else {
       let i = 0;
       for (const c of todo) {

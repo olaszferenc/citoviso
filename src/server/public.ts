@@ -2155,9 +2155,19 @@ async function serveAdmin(
   }
   // ADR-0563: the weekly Google rank line (latest + previous measurement) on the same tab; a failed read = no line.
   let googleRank: AdminOpts["googleRank"] = null;
+  // Trial sites are measured too (owner 2026-12-10) but the line stays a paying client's: a trial admin keeps
+  // its page as it was.
   if (tab === "forgalom" && site?.id) {
-    const { rankLineFor } = await import("../visibility/rankCheckRun.js");
-    googleRank = await rankLineFor(site.id).catch(() => null);
+    const paying = await db
+      .selectFrom("subscription")
+      .select("id")
+      .where("tenant_id", "=", session.tenantId)
+      .executeTakeFirst()
+      .catch(() => undefined);
+    if (paying) {
+      const { rankLineFor } = await import("../visibility/rankCheckRun.js");
+      googleRank = await rankLineFor(site.id).catch(() => null);
+    }
   }
 
   // ADR-0080 (approved B plan): the Modulok tab carries the subscription card +
