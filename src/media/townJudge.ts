@@ -94,6 +94,18 @@ const LANDSCAPE_RULE = `EZ A KÉP A RÉGIÓ TÁJKÉPE (alap-nyitókép, ha a tel
 - „gyenge”: szinte csak víztükör vagy ég, jellegtelen erdő- vagy bozótrészlet, belelógó ág vagy tárgy.`;
 
 /**
+ * rules 13 (12-10, owner via the Production coordinator: „Ha tuti, hogy adott település van a képen, akkor fölőlem az összes lead
+ * is lehet nyitóképnek ugyanaz”; Szeged's Votive Church and the Tisza bank were all refused as „a building too close”): the
+ * pictures are PROVEN to be of the town (its Commons category, its Wikipedia article, its Wikidata picture). A landmark of the
+ * town may open its page; the hard flaws stay. General, never a named town.
+ */
+const PROVEN_RULE = `EZEK A KÉPEK BIZONYÍTOTTAN A TELEPÜLÉSRŐL KÉSZÜLTEK (a település Commons-kategóriájából, Wikipédia-cikkéből vagy Wikidata-képéből). A vendég a település nevére keres, a nyitókép azt mutatja meg, hová érkezik.
+- „jó” lehet a település NEVEZETES épülete vagy helye közelebbről is: templom, dóm, székesegyház, zsinagóga, vár, kastély, híd, főtér, sétány, rakpart, folyópart, színház, fürdő — ha szép, napos, tiszta, éles, és a vágatokban felismerhető. Erre a „túl közelről, a környezete nélkül” és az „egyetlen homlokzat” NEM ok a gyengére.
+- Egy épület SAJÁT neve vagy felirata (a homlokzatba vésett név) nem hiba; reklám, molinó, cégtábla, plakát igen.
+- Változatlanul „rossz”: hivatal, községháza, állomás, jármű, ember a fő téma, szobor vagy emlékmű mint fő téma, temető, ipari épület, építkezés, daru, állványzat, villanyvezeték vagy kábel a vágatban, belső tér, régi fekete-fehér fotó, montázs, keret.
+- Változatlanul „gyenge”: szürke, párás, sötét, alkonyi vagy fakó kép; névtelen, jellegtelen lakóház vagy tető; szinte csak ég, víz vagy növényzet a vágatban.`;
+
+/**
  * v7: what is CHARACTERISTIC of a place of this kind (the town's style, picked from its own data: an OSM coastline or a sea
  * on Wikidata → coast; ≥ 600 m → mountains; ≥ 20 000 people → city; else countryside). Country-agnostic: the kind of place
  * decides, not its country.
@@ -252,7 +264,7 @@ export async function judgeTownCandidates(
   tierNote: string,
   candidates: readonly { id: string; buf: Buffer; title: string; crops?: { wide: Buffer; screen?: Buffer; phone: Buffer } }[],
   style?: TownStyle,
-  opts: { landscape?: boolean } = {},
+  opts: { landscape?: boolean; proven?: boolean } = {},
 ): Promise<JudgeResult> {
   const t0 = Date.now();
   if (!candidates.length) return { items: [], costUsd: 0, seconds: 0 };
@@ -263,6 +275,7 @@ export async function judgeTownCandidates(
     ...(cropped ? [{ type: "text", text: CROP_RULE }] : []),
     ...(style && !opts.landscape ? [{ type: "text", text: `A hely jellege: ${STYLE_CHARACTER[style]}` }] : []),
     ...(opts.landscape ? [{ type: "text", text: LANDSCAPE_RULE }] : []),
+    ...(opts.proven && !opts.landscape ? [{ type: "text", text: PROVEN_RULE }] : []),
     {
       type: "text",
       text:

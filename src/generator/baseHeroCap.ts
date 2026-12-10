@@ -422,7 +422,11 @@ export const TOWN_HERO_CAP_LABEL = "településkép-nyitókép";
  * the landscape unit's library picture (withBaseHeroCap), else the plan waits. `dry`: count only.
  */
 export async function markTownHeroPlans(opts: { readonly dry?: boolean; readonly limit?: number } = {}): Promise<{ overCap: number; byTier: Record<string, number>; marked: number }> {
-  const uses = await liveTownHeroUses();
+  // rules 13 (12-10, owner): a PROVEN picture of the town (town_photo_set hero with proven) has no ceiling — its uses do not count
+  const provenRows = await sql<{ k: string }>`
+    select coalesce(h->>'pageUrl', h->>'url') as k from town_photo_set, jsonb_array_elements(heroes) h where (h->>'proven')::boolean is true`.execute(db);
+  const provenKeys = new Set(provenRows.rows.map((r) => r.k));
+  const uses = (await liveTownHeroUses()).filter((u) => !provenKeys.has(u.file));
   const over = libraryHeroOverCap(uses, TOWN_HERO_LIVE_MAX, { oneLeadPerTown: false, label: TOWN_HERO_CAP_LABEL });
   const marks = new Map<string, string>();
   const byTier: Record<string, number> = {};

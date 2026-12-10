@@ -340,6 +340,8 @@ const FLAW_HU: Record<SceneFlaw, string> = {
 /** What the hero may be: a LIBRARY picture (the base hero, `foreign`) is no place's own picture. */
 export interface HeroRuleOpts {
   readonly foreign?: boolean;
+  /** rules 13: a PROVEN picture of the town — its bridge or landmark is not a „structure”; the judge rules on a statue / tower */
+  readonly proven?: boolean;
 }
 
 /** The rule over measured tiles (pure — the calibration and the self-test run it without the model). Null = fine. */
@@ -349,7 +351,8 @@ export function barrenVerdict(r: HeroRegions, subject: HeroSubject, opts: HeroRu
   if (r.scene) {
     for (const v of REGION_VIEWS) {
       const sc = r.scene[v.name];
-      const worst = SCENE_FLAWS.reduce((a, k) => (sc[k] > sc[a] ? k : a), SCENE_FLAWS[0]!);
+      const flaws = opts.proven ? SCENE_FLAWS.filter((k) => k !== "structure") : SCENE_FLAWS;
+      const worst = flaws.reduce((a, k) => (sc[k] > sc[a] ? k : a), flaws[0]!);
       if (sc[worst] >= SCENE_FLAW_MIN) return `${FLAW_HU[worst]} (${VIEW_HU[v.name]}: ${pct(sc[worst])})`;
     }
   }

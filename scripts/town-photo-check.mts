@@ -195,7 +195,7 @@ check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/me
   const pick = src("src/media/townPick.ts");
   check("választó: keretezett kép ki", /framedPicture\(b\)/.test(pick) && /keretezett kép/.test(pick));
   check("választó: a környék ≤ 15 km, a régió ≤ 60 km", /LAND_MAX_KM = 15/.test(pick) && /REGION_MAX_KM = 60/.test(pick) && /km > LAND_MAX_KM/.test(pick) && /km > REGION_MAX_KM/.test(pick));
-  check("választó: a bíró a vágatokat kapja + a hely jellegét", /heroCrops\(big, f\.fx, f\.fy\)/.test(pick) && /judgeTownCandidates\(t\.city, t\.country, note, items, style\)/.test(pick));
+  check("választó: a bíró a vágatokat kapja + a hely jellegét", /heroCrops\(big, f\.fx, f\.fy\)/.test(pick) && /judgeTownCandidates\(t\.city, t\.country, note, items, style(, \{ proven: provenCall \})?\)/.test(pick));
   const judge = src("src/media/townJudge.ts");
   check("bíró: vágat-szabály + jelleg minden stílusra", /CROP_RULE/.test(judge) && /asztali (vágat|sáv)/.test(judge) && /mobil vágat/.test(judge) && /mediterranean:/.test(judge) && /alpine:/.test(judge) && /urban:/.test(judge) && /rural:/.test(judge));
   check("választó: a verzió marad (a kapu nem állítja meg a várakozó lapokat), a szabály a készletben", /TOWN_PICK_VERSION = 6;/.test(pick) && /rules: TOWN_PICK_RULES/.test(pick));
@@ -208,8 +208,18 @@ check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/me
   // passes when the judge refused all, the town core of the coordinate search competes as the town, the upgrade lane re-picks
   // only an empty set with pictures left unscored
   check("8-as szabály: a bíró után újabb városkép-körök, a magban készült kép a település jelöltje, a frissítő az üres készletet választja újra",
-    /TOWN_PICK_RULES = 12;/.test(pick) && /calls < TOWN_JUDGE_CALLS_MAX \+ Math\.ceil\(want \/ 2\) && g\.length < want/.test(pick) && /if \(!unjudgedLeft\(tier\)\)/.test(pick) && /good = await exhaust\("land"\)/.test(pick) && /good = await exhaust\("region"\)/.test(pick) && /<= TOWN_CORE_KM \? \{ \.\.\.c, tier: "town" \}/.test(pick)
+    /TOWN_PICK_RULES = 1[23];/.test(pick) && /calls < TOWN_JUDGE_CALLS_MAX \+ Math\.ceil\(want \/ 2\) && g\.length < want/.test(pick) && /if \(!unjudgedLeft\(tier\)\)/.test(pick) && /good = await exhaust\("land"\)/.test(pick) && /good = await exhaust\("region"\)/.test(pick) && /<= TOWN_CORE_KM \? \{ \.\.\.c, tier: "town" \}/.test(pick)
       && /await ownTown\(before\)/.test(pick) && /\(rules < 9 && heroes === 0\)/.test(g));
+  // rules 13 (12-10, owner: a proven picture of the town opens every lead of it; Szeged / Debrecen / Siófok had none)
+  {
+    const sc = { sign: 0, topKind: "ok", top: "a historic town center", people: 0, topBadP: 0, topBad: "", land: 0.1, town: 0.6, q: 0.8, bucket: "town", x: { sky: 1, view: 0.1, sport: 1, wide: 1, day: 1, facade: 0.2, house: 1, aerial: 0.1, roof: 1, bright: 0.5 } } as unknown as Parameters<typeof townVerdict>[0];
+    check("13-as szabály: bizonyított városképnél a homlokzat és a „nem látkép” nem kiesési ok, névtelennél igen",
+      townVerdict(sc, "town", 1, { proven: true }) === null && /homlokzat|látkép/.test(townVerdict(sc, "town", 1) ?? ""));
+    check("13-as szabály: tartalék képre a bizonyítás nem hat", townVerdict(sc, "land", 1, { proven: true }) !== null);
+    check("13-as szabály: forrás a kategóriafa (500-ig, minősítettek elöl) + a Wikipédia-cikkek képei + P18, a bizonyított hősnek nincs plafonja",
+      /TOWN_PICK_RULES = 13;/.test(pick) && /articlePictures\(net, wd\.it\)/.test(pick) && /off < 500/.test(pick) && /proven: false/.test(pick)
+        && /h\.proven \|\| !heroBan\.has/.test(src("src/media/townPhotoSet.ts")) && /provenKeys\.has\(u\.file\)/.test(src("src/generator/baseHeroCap.ts")) && /rules < 13/.test(g));
+  }
   // rules 11 (12-07, coordinator: more excellent town heroes for the ceiling — the searches' next pages and targeted searches)
   check("11-es szabály: kevés kiváló városképnél a keresések további oldalai és célzott (látkép, légifotó, minősített) keresések, ugyanazzal a mércével",
     /gsroffset: String\(offset\)/.test(pick) && /const moreTown = async/.test(pick) && /tier === "town" && \(await moreTown\(\)\)/.test(pick) && /Valued_images/.test(pick)

@@ -265,6 +265,9 @@ if (upgradeMax > 0) {
       if (rules < 7 || (rules < 9 && heroes === 0)) return true;
       // rules 12 (12-08): a hero judged under older criteria (a crane / scaffolding / big sign was not refused) is judged again
       if (rules < 12 && Number(r.stale ?? 0) > 0) return true;
+      // rules 13 (12-10, owner: a proven picture of the town opens every lead of it): every town with a waiting plan is picked
+      // again under the proven-picture rules (its category tree, its articles' pictures)
+      if (rules < 13) return true;
       return heroes < Math.ceil(Number(r.leads ?? 0) / 3) || (shoreMapLoaded() && islandAt(Number(r.lat), Number(r.lon)) !== null);
     };
     rows.splice(0, rows.length, ...rows.filter(due));

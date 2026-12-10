@@ -23,7 +23,7 @@ import { db } from "../db/client.js";
 import type { Photo, Recipe, SiteData } from "../engine/recipe.js";
 import { gatePhotoOf } from "../engine/templates/gateOpening.js";
 import { classifyPhotoUrl, clipImageEmbedding, ownHeroBarWhy, passesOwnHeroBar, photoFocusX, photoKindAvailable } from "../media/photoKind.js";
-import { signageWhy } from "../media/signage.js";
+import { SIGNAGE_MAX, signageWhy } from "../media/signage.js";
 import { barrenHeroWhy } from "../media/heroRegions.js";
 import { ownHeroWhy } from "../media/ownHeroFit.js";
 import { ocrStats } from "../media/photoText.js";
@@ -49,7 +49,7 @@ import { ownHeroKeepsOpening, townPhotosForMock } from "./townHero.js";
 import { sizelessPhotoKey } from "../engine/samePicture.js";
 import { loadLead } from "./persist.js";
 import { countryConfigSync, countryOfLead } from "../country.js";
-import { CITY_POPULATION_MIN, TOWN_PICK_VERSION, wikidataPopulation } from "../media/townPick.js";
+import { CITY_POPULATION_MIN, PROVEN_SIGN_EXTRA, TOWN_PICK_VERSION, wikidataPopulation } from "../media/townPick.js";
 import { SHARED_HERO_TOWNS, townsSharingHero } from "../media/townPhotoSet.js";
 import { accentFromPhotoUrls } from "../media/photoAccent.js";
 import { withoutSendHolds } from "../pipeline/sendHolds.js";
@@ -705,7 +705,7 @@ export async function markSignagePictures(budgetMs: number, limit = SIGN_BATCH_S
   let misses = 0;
   for (const s of sets.rows) {
     if (Date.now() - started > budgetMs || misses >= SIGN_MISS_STOP) break;
-    const pics = [...((s.heroes ?? []) as { url?: string; sign?: string }[]), ...((s.gallery ?? []) as { url?: string; sign?: string }[])];
+    const pics = [...((s.heroes ?? []) as { url?: string; sign?: string; proven?: boolean }[]), ...((s.gallery ?? []) as { url?: string; sign?: string; proven?: boolean }[])];
     let complete = true;
     for (const p of pics) {
       if (!p.url || p.sign) continue;
@@ -719,7 +719,8 @@ export async function markSignagePictures(budgetMs: number, limit = SIGN_BATCH_S
         }
         misses = 0;
         out.looked++;
-        memo.set(p.url, signageWhy(await clipImageEmbedding(b).catch(() => null)));
+        // rules 13: a proven picture of the town may carry its building's own name (the same bar as the picker's)
+        memo.set(p.url, signageWhy(await clipImageEmbedding(b).catch(() => null), p.proven ? SIGNAGE_MAX + PROVEN_SIGN_EXTRA : SIGNAGE_MAX));
       }
       const why = memo.get(p.url);
       if (!why) continue;

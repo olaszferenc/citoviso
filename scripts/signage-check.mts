@@ -52,7 +52,7 @@ const tp = readFileSync("src/media/townPick.ts", "utf8");
 const tc = readFileSync("src/media/townCurated.ts", "utf8");
 const mr = readFileSync("src/generator/mockRefresh.ts", "utf8");
 const od = readFileSync("scripts/outreach-dispatch.mts", "utf8");
-check("a településkép-szabály a molinó-tömeggel kezd", /if \(\(s\.sign \?\? 0\) >= SIGNAGE_MAX\) return/.test(tp) && /sign: \+signageMass\(emb\)/.test(tp));
+check("a településkép-szabály a molinó-tömeggel kezd", /if \(\(s\.sign \?\? 0\) >= \(proven \? SIGNAGE_MAX \+ PROVEN_SIGN_EXTRA : SIGNAGE_MAX\)\) return/.test(tp) && /sign: \+signageMass\(emb\)/.test(tp));
 check("a megjelölt kép a készletből egyik oldalra sem kerül (hős és galéria)", (tc.match(/\.sign\b/g) ?? []).length >= 2);
 check("a lánc egyszer minden tárolt képet megnéz, a diszpécser hívja", /export async function markSignagePictures/.test(mr) && /await markSignagePictures\(/.test(od));
 check("a molinós képet mutató terv deadPhotos-ba kapja, a frissítés kiveszi", /'deadPhotos', \(select coalesce/.test(mr) && /if \(deadSet\.has\(u\)\) deadTown\.add\(u\)/.test(mr));

@@ -243,7 +243,9 @@ export function shareTownSet(set: TownPhotoSetRow, slot: number, galleryMax = 6,
   let hero: TownPick | null = null;
   for (let i = 0; i < n; i++) {
     const h = set.heroes[(slot + i) % n]!;
-    if (!heroBan.has(h.pageUrl || h.url)) {
+    // rules 13 (12-10, owner: „ha tuti, hogy adott település van a képen … az összes lead is lehet nyitóképnek ugyanaz”): a
+    // PROVEN picture of the town has no live-plan ceiling
+    if (h.proven || !heroBan.has(h.pageUrl || h.url)) {
       hero = h;
       break;
     }

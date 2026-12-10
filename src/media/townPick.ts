@@ -56,11 +56,16 @@ export const TOWN_PICK_VERSION = 6;
 // lane re-picks only the sets that came out empty with pictures left unscored (scripts/town-photo-gather.mts)
 // 12 (12-08): the judge refuses a crane / scaffolding / big sign anywhere in a crop and sees bigger crops (townJudge v8,
 // JUDGE_VERSION); a set's hero judged under older criteria is judged again (prior) — the lane re-picks only such sets
-export const TOWN_PICK_RULES = 12;
+// 13 (12-10, owner via the Production coordinator: „Ha tuti, hogy adott település van a képen, akkor fölőlem az összes lead is
+// lehet nyitóképnek ugyanaz” — Szeged / Debrecen / Siófok had no opening picture): a PROVEN picture of the town (its Commons
+// category tree, its Wikipedia articles' pictures, Wikidata P18 — Cand.proven) is not refused for a named building's facade,
+// for not being a wide view or for the building's own lettering (only an advertising banner); the category tree is read up to
+// 500 files, the articles' pictures are a source, the judge goes on longer; a proven hero has no live-plan ceiling
+export const TOWN_PICK_RULES = 13;
 /** Rules 8: more passes of 60 town pictures while the town has given no hero. */
 export const TOWN_EXTRA_PASSES = 3;
 /** Rules 9: the most judge calls one tier of one town takes before it gives up (a runaway bound — the candidates run out first). */
-export const TOWN_JUDGE_CALLS_MAX = 12;
+export const TOWN_JUDGE_CALLS_MAX = 30;
 /** Rules 8: a coordinate-search picture this near the town's centre competes as a picture of the town (own-settlement checked). */
 export const TOWN_CORE_KM = 4;
 /** A town of at least this many people is a CITY: its page opens on a townscape — a library landscape never (render gate). */
@@ -137,6 +142,8 @@ export interface TownPick {
   readonly dhash?: string;
   /** May stand as the hero (≥ 1600 px, ≥ 1.3:1)? Gallery pictures may be smaller. */
   readonly heroOk: boolean;
+  /** rules 13: proven to be of the town (category tree / article / P18, own-settlement checked) — no live-plan ceiling. */
+  readonly proven?: boolean;
   /** v6: the final judge's verdict on this picture (media/townJudge.ts), when it was judged. */
   readonly judge?: { readonly verdict: JudgeVerdict; readonly reason: string };
   /** rules 12: the judge criteria version (townJudge.JUDGE_VERSION) of `judge` — an older one is judged again. */
@@ -167,7 +174,7 @@ export interface TownPickInput {
    */
   readonly heroesWant?: number;
   /** rules 12: heroes of the town's set judged under an older criteria version — they go back to the judge first. */
-  readonly prior?: readonly { readonly title: string; readonly tier: TownTier }[];
+  readonly prior?: readonly { readonly title: string; readonly tier: TownTier; readonly proven?: boolean }[];
 }
 
 export interface TownPickStats {
@@ -424,10 +431,13 @@ export function hilltopRefusal(townM: number | null, cameraM: number | null): st
  * The approved rule („Laza” + round 2). `km` = the file's GPS distance from the town (undefined = no GPS).
  * Returns null when accepted, else the Hungarian, operator-facing reason.
  */
-export function townVerdict(s: TownScores, tier: TownTier, km?: number): string | null {
+export function townVerdict(s: TownScores, tier: TownTier, km?: number, opts: { readonly proven?: boolean } = {}): string | null {
+  const proven = opts.proven === true && tier === "town";
   // 12-06 (quality coordinator, Illaberek / Eger: a FIDESZ-KDNP campaign banner across the street): a political, election or
   // advertising banner, a billboard, big lettering — never on a page, whatever else the picture shows (signage.ts)
-  if ((s.sign ?? 0) >= SIGNAGE_MAX) return `molinó / reklám / nagy felirat a képen (${(s.sign ?? 0).toFixed(2)})`;
+  // rules 13: on a PROVEN picture of the town a building's own name is no banner — only a much stronger sign mass refuses it
+  // (the defect scan still refuses an advertising sign anywhere in the crops)
+  if ((s.sign ?? 0) >= (proven ? SIGNAGE_MAX + PROVEN_SIGN_EXTRA : SIGNAGE_MAX)) return `molinó / reklám / nagy felirat a képen (${(s.sign ?? 0).toFixed(2)})`;
   if (s.topKind === "bad") return `CLIP: ${s.top}`;
   // v7 (coordinator 11-29, Gyula: a portrait before a rape field passed as „meadows”): a person as the subject.
   if ((s.people ?? 0) >= TOWN_PEOPLE_MAX) return `ember a fő tárgy (${(s.people ?? 0).toFixed(3)})`;
@@ -436,20 +446,26 @@ export function townVerdict(s: TownScores, tier: TownTier, km?: number): string 
   if (tier === "town" && km !== undefined && km > TOWN_MAX_KM) return `máshol készült: ${km.toFixed(1)} km-re`;
   const x = s.x;
   if ((x.sky ?? 1) < 0.5) return "belső tér";
-  if ((x.view ?? 1) < 0.3) return "nem látkép (út, autó, vezeték)";
+  // rules 13: a proven picture of the town need not be a wide view (the church, the bridge, the square); the defect scan
+  // still refuses a road full of cars, a wire, a crane
+  if (!proven && (x.view ?? 1) < 0.3) return "nem látkép (út, autó, vezeték)";
   if ((x.sport ?? 1) < 0.5) return "sportpálya / játszótér";
   if ((x.wide ?? 1) < 0.5) return "közeli részlet";
   if ((x.day ?? 1) < 0.4) return "sötét / alkonyi";
   // v2 (coordinator 2026-11-25, Fertőrákos: the Községháza with its lettering as the hero).
-  if ((x.facade ?? 1) < 0.5) return "egyetlen (feliratos) épület homlokzata";
+  // rules 13: the facade rule stays for a nameless building only — a proven picture of the town shows its landmark
+  if (!proven && (x.facade ?? 1) < 0.5) return "egyetlen (feliratos) épület homlokzata";
   // v3 (blind run of 20 unseen towns, 2026-11-25: a thatched house, a tree-top walkway, a roof against the sky —
   // pictures a guest would take for the lodging itself): never a single ordinary house, roof or structure up close.
-  if ((x.house ?? 1) < 0.5) return "egyetlen ház / tető / szerkezet közelről";
+  if (!proven && (x.house ?? 1) < 0.5) return "egyetlen ház / tető / szerkezet közelről";
   const subject = tier === "town" ? s.town + s.land : s.land;
   if (subject < T_MIN) return `gyenge téma-pont ${subject.toFixed(2)}`;
   if (s.q < Q_MIN) return `gyenge minőség ${s.q.toFixed(2)}`;
   return null;
 }
+
+/** rules 13: how much more sign mass a PROVEN picture of the town may carry (its own name, a church's inscription). */
+export const PROVEN_SIGN_EXTRA = 0.15;
 
 /** The width the picker judges every candidate at (Commons' 330 px thumbnail, `thumb330`). */
 export const TOWN_JUDGE_WIDTH = 330;
@@ -620,6 +636,8 @@ interface Cand {
   readonly upright?: boolean;
   /** The file's (visible) category names, joined — the „does it name the town?” test. */
   readonly cats: string;
+  /** rules 13: proven to be of the town by its SOURCE — the town's Commons category tree, its Wikipedia articles, Wikidata P18. */
+  readonly proven?: boolean;
 }
 
 const INFO: Record<string, string> = {
@@ -703,9 +721,28 @@ async function byTitles(net: Net, titles: string[], tier: TownTier, origin: stri
   const r = await net.commons({ action: "query", titles: titles.map((x) => `File:${x}`).join("|"), ...INFO });
   return (r?.query?.pages ?? []).map((p: any) => toCand(net, p, tier, origin)).filter(Boolean);
 }
-async function bySearch(net: Net, q: string, tier: TownTier, origin: string, limit = 50, offset = 0): Promise<Cand[]> {
+async function bySearch(net: Net, q: string, tier: TownTier, origin: string, limit = 50, offset = 0, page?: { more: boolean }): Promise<Cand[]> {
   const r = await net.commons({ action: "query", generator: "search", gsrnamespace: "6", gsrlimit: String(limit), gsrsearch: q, ...(offset ? { gsroffset: String(offset) } : {}), ...INFO });
+  // rules 13: whether the search has a next page (the raw hits, before the hard filters drop any)
+  if (page) page.more = r?.continue?.gsroffset !== undefined;
   return (r?.query?.pages ?? []).map((p: any) => toCand(net, p, tier, origin)).filter(Boolean);
+}
+/** rules 13: the pictures the town's Wikipedia articles show (local language, English, German) — Commons files only. */
+async function articlePictures(net: Net, it: any): Promise<Cand[]> {
+  const titles = new Set<string>();
+  for (const [site, link] of Object.entries((it?.sitelinks ?? {}) as Record<string, { title?: string }>)) {
+    const lang = /^(hu|hr|en|de)wiki$/.exec(site)?.[1];
+    if (!lang || !link?.title) continue;
+    const j = await net.json(`https://${lang}.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&prop=images&imlimit=max&titles=${encodeURIComponent(link.title)}`).catch(() => null);
+    for (const im of (j?.query?.pages?.[0]?.images ?? []) as { title: string }[]) {
+      const name = im.title.replace(/^[^:]+:/, "");
+      if (/\.jpe?g$/i.test(name)) titles.add(name);
+    }
+  }
+  const out: Cand[] = [];
+  const list = [...titles];
+  for (let i = 0; i < list.length; i += 40) out.push(...(await byTitles(net, list.slice(i, i + 40), "town", "Wikipédia-cikk képe")));
+  return out;
 }
 async function byGeo(net: Net, lat: number, lon: number, tier: TownTier, origin: string): Promise<Cand[]> {
   // Commons geosearch caps the radius at 10 km and (with extmetadata) the page count at 50.
@@ -880,7 +917,10 @@ export function brightBonus(s: TownScores): number {
  * v2: may this picture OPEN the page? A top-down, map-like aerial reads as no townscape (Sopron,
  * 2026-11-25) — it may stay in the gallery; an oblique aerial panorama (Primošten) opens fine.
  */
-export function heroView(s: TownScores, tier: TownTier = "town"): boolean {
+export function heroView(s: TownScores, tier: TownTier = "town", proven = false): boolean {
+  // rules 13: a proven picture of the town (its landmark up close) needs no aerial view and no wide-view floor — only the
+  // dullness floor; the judge and the defect scan decide the rest
+  if (proven && tier === "town") return (s.x.bright ?? 1) >= 0.05;
   return (s.x.aerial ?? 1) >= 0.3 && heroQuality(s, tier);
 }
 
@@ -924,13 +964,17 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
   if (!photoKindAvailable()) throw new Error("a képfelismerő modell hiányzik ezen a gépen — a településkép nem választható");
   const t0 = Date.now();
   const net = new Net();
+  // diagnostics only (TOWN_TRACE=1): stage timings on stderr
+  const trace = (what: string): void => {
+    if (process.env.TOWN_TRACE) process.stderr.write(`[town ${t.city} +${Math.round((Date.now() - t0) / 1000)}s] ${what} · cand ${net.stats.candidates} · clip ${net.stats.clipRuns} · api ${net.stats.apiCalls} · judge ${net.stats.judgeCalls ?? 0}\n`);
+  };
   const accepted: { c: Cand; s: TownScores; rank: number; km?: number; dhash?: string; buf: Buffer; verdict?: JudgeItem; focus?: { fx: number; fy: number }; altFocus?: { fx: number; fy: number }; altTried?: boolean }[] = [];
   const seen = new Set<string>();
 
   // the candidates past a pass's cap wait here (rules 8): a town whose first pass gave no hero has them judged too
   const deferred: Cand[] = [];
   const byQuality = (a: Cand, b: Cand): number =>
-    Number(b.origin === PRIOR_ORIGIN) - Number(a.origin === PRIOR_ORIGIN) || Number(b.origin === "wikidata P18") - Number(a.origin === "wikidata P18") || Number(b.quality) - Number(a.quality);
+    Number(b.origin === PRIOR_ORIGIN) - Number(a.origin === PRIOR_ORIGIN) || Number(b.origin === "wikidata P18") - Number(a.origin === "wikidata P18") || Number(Boolean(b.proven)) - Number(Boolean(a.proven)) || Number(b.quality) - Number(a.quality);
   const judge = async (cands: Cand[], max: number): Promise<void> => {
     const fresh = cands.filter((c) => !seen.has(c.title));
     for (const c of fresh) seen.add(c.title);
@@ -970,9 +1014,9 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
         const s = scoreTownEmbedding(emb);
         const km = c.lat !== undefined && c.lon !== undefined ? +kmBetween(t, { lat: c.lat, lon: c.lon }).toFixed(1) : undefined;
         const far = c.tier === "land" && km !== undefined && km > LAND_MAX_KM ? `a környék tája túl messze: ${km.toFixed(1)} km` : c.tier === "region" && km !== undefined && km > REGION_MAX_KM ? `a régió képe túl messze: ${km.toFixed(1)} km` : null;
-        const why = far ?? townVerdict(s, c.tier, km);
+        const why = far ?? townVerdict(s, c.tier, km, { proven: c.proven === true });
         if (why) {
-          net.reject(why);
+          net.reject(process.env.TOWN_TRACE && c.proven ? `[bizonyított] ${why}` : why);
           continue;
         }
         const dhash = await dHashFromBuffer(b).catch(() => undefined);
@@ -985,23 +1029,40 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
   // ① the town
   const wd = await wikidataTown(net, t);
   const c1: Cand[] = [];
+  const proven = (cs: Cand[]): Cand[] => cs.map((c) => ({ ...c, proven: true }));
   if (wd) {
-    c1.push(...(await byTitles(net, claim(wd.it, "P18"), "town", "wikidata P18")));
+    c1.push(...proven(await byTitles(net, claim(wd.it, "P18"), "town", "wikidata P18")));
     const cat = claim(wd.it, "P373")[0];
     if (cat) {
-      let r = await bySearch(net, `deepcat:"${cat}" filew:>1199 filetype:bitmap`, "town", "Commons-kategória");
-      if (!r.length) r = await bySearch(net, `incategory:"${cat}" filew:>1199 filetype:bitmap`, "town", "Commons-kategória");
-      c1.push(...r);
+      // rules 13: THE TOWN'S OWN CATEGORY TREE, read deep — the rated pictures (Quality / Featured / Valued) first, then the
+      // tree page by page up to 500 files (12-10: Szeged's first 50 were Fortepan scans and street signs; a city holds thousands)
+      c1.push(...proven(await bySearch(net, `deepcat:"${cat}" (incategory:"Quality_images" OR incategory:"Featured_pictures_on_Wikimedia_Commons" OR incategory:"Valued_images_sorted_by_promotion_date") filew:>1199 filetype:bitmap`, "town", "Commons-kategória (minősített)")));
+      let got = 0;
+      for (let off = 0; off < 500; off += 50) {
+        const page = { more: false };
+        const r = await bySearch(net, `deepcat:"${cat}" filew:>1199 filetype:bitmap`, "town", "Commons-kategória", 50, off, page);
+        c1.push(...proven(r));
+        got += r.length;
+        if (!page.more) break;
+      }
+      if (!got) c1.push(...proven(await bySearch(net, `incategory:"${cat}" filew:>1199 filetype:bitmap`, "town", "Commons-kategória")));
     }
+    // rules 13: THE TOWN'S WIKIPEDIA ARTICLES — every picture they show (not only the infobox one), in the local, English and
+    // German editions; a picture an article about the town shows is a picture of the town
+    c1.push(...proven(await articlePictures(net, wd.it)));
   }
   // rules 12: the set's earlier heroes (an older judge) are judged again first, under today's criteria
   const priorOf = (tier: TownTier): string[] => (t.prior ?? []).filter((p) => p.tier === tier).map((p) => p.title.replace(/^File:/, ""));
-  c1.push(...(await byTitles(net, priorOf("town"), "town", PRIOR_ORIGIN)));
+  const provenPrior = new Set((t.prior ?? []).filter((p) => p.proven).map((p) => p.title.replace(/^File:/, "")));
+  c1.push(...(await byTitles(net, priorOf("town"), "town", PRIOR_ORIGIN)).map((c) => (provenPrior.has(c.title.replace(/^File:/, "")) ? { ...c, proven: true } : c)));
   deferred.push(...(await byTitles(net, priorOf("land"), "land", PRIOR_ORIGIN)), ...(await byTitles(net, priorOf("region"), "region", PRIOR_ORIGIN)));
   c1.push(...(await bySearch(net, `intitle:"${t.city}" filew:>1199 filetype:bitmap`, "town", "címkeresés")));
   c1.push(...(await bySearch(net, `"${t.city}" filew:>1199 filetype:bitmap`, "town", "szövegkeresés")));
   c1.push(...(await bySearch(net, `"${t.city}" incategory:"Quality_images"`, "town", "minőségi kép (QI)")));
-  await judge(c1, 60);
+  trace(`források: ${c1.length} jelölt (${c1.filter((c) => c.proven).length} bizonyított)`);
+  // rules 13: the first pass scores up to 200 town pictures (CLIP runs locally; the proven ones first)
+  await judge(c1, 200);
+  trace(`első kör: ${accepted.length} elfogadva`);
 
   // v4 THE TOWN'S OWN PICTURE (coordinator 2026-11-25: 4 of 17 HR-checked heroes showed the NEXT village, inside
   // the 15 km GPS bar): a town-tier picture stays „the town” only when its coordinate falls in the lead's own
@@ -1036,7 +1097,7 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
       own = townCats.length ? inTownCategory(a.c.cats, townCats) : namesTownInFile("", a.c.cats, t.city);
     }
     if (own) continue;
-    const asLand: Cand = { ...a.c, tier: "land" };
+    const asLand: Cand = { ...a.c, tier: "land", proven: false };
     const why = a.km !== undefined && a.km > LAND_MAX_KM ? "messze" : townVerdict(a.s, "land", a.km);
     if (why) {
       net.reject("másik település képe");
@@ -1047,6 +1108,7 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
   }
   };
   await ownTown(0);
+  trace(`saját település: ${accepted.length}`);
 
   const heroCount = () => accepted.filter((a) => a.c.w >= HERO_MIN_W && a.c.w >= a.c.h * HERO_MIN_RATIO && heroView(a.s, a.c.tier)).length;
 
@@ -1174,7 +1236,7 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     }
   };
   rebuild();
-  const heroSized = (a: (typeof accepted)[number]): boolean => a.c.w >= HERO_MIN_W && (a.c.w >= a.c.h * HERO_MIN_RATIO || a.c.upright === true) && heroView(a.s, a.c.tier);
+  const heroSized = (a: (typeof accepted)[number]): boolean => a.c.w >= HERO_MIN_W && (a.c.w >= a.c.h * HERO_MIN_RATIO || a.c.upright === true) && heroView(a.s, a.c.tier, a.c.proven === true);
 
   // v6 THE FINAL JUDGE (media/townJudge.ts, coordinator 2026-11-25): CLIP pre-filters, a subscription `claude -p`
   // image verdict decides — tier by tier (the town, then the landscape around, then the region), the CLIP top 6 of
@@ -1214,7 +1276,15 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     }
     // rules 8: a tier is judged again only on pictures the judge has not seen (the extra town passes, below)
     const kept = pool.filter((a) => a.verdict?.verdict === "jó");
-    pool = (judged.has(tier) ? pool.filter((a) => !a.verdict) : pool).slice(0, 6);
+    pool = judged.has(tier) ? pool.filter((a) => !a.verdict) : pool;
+    // rules 13: one call judges either proven pictures of the town (PROVEN_RULE) or the others — the proven ones first
+    if (tier === "town" && pool.some((a) => a.c.proven)) pool = pool.filter((a) => a.c.proven);
+    // rules 13 (Szeged trial 12-11: the proven pool led with upright files — the band shows 28 % of them, the frame rule refuses
+    // them without a judge, a whole call spent): the landscape-format pictures first, an upright one only when they run out
+    // and the Commons' rated pictures (Quality / Featured / Valued — technically excellent by review) before the rest
+    pool = [...pool.filter((a) => !a.c.upright && a.c.quality), ...pool.filter((a) => !a.c.upright && !a.c.quality), ...pool.filter((a) => a.c.upright)];
+    pool = pool.slice(0, 6);
+    const provenCall = tier === "town" && pool.length > 0 && pool.every((a) => a.c.proven);
     if (!pool.length) return kept;
     judged.add(tier);
     const note = tier === "town" ? "A képek a település saját képei." : tier === "land" ? "A képek a település KÖRNYÉKÉNEK tájképei (a lapon „a környék tája” felirattal jelennek meg)." : "A képek a település RÉGIÓJÁNAK tájképei.";
@@ -1233,7 +1303,7 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
       const f = a.altFocus ?? (big ? await heroFocus(big, a.c.tier).catch(() => null) : null);
       if (big && f) {
         a.focus = { fx: f.fx, fy: f.fy };
-        const why = await barrenHeroWhy(big, a.c.tier === "town" ? "town" : style === "mediterranean" ? "coast" : "landscape", f.fx, f.fy).catch(() => null);
+        const why = await barrenHeroWhy(big, a.c.tier === "town" ? "town" : style === "mediterranean" ? "coast" : "landscape", f.fx, f.fy, { proven: a.c.proven === true && a.c.tier === "town" }).catch(() => null);
         if (why) {
           barren.set(i, why);
           continue;
@@ -1244,19 +1314,24 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
         items.push({ id: `k${i + 1}`, buf: a.buf, title: a.c.title });
       }
     }
-    const r = await judgeTownCandidates(t.city, t.country, note, items, style);
+    const r = await judgeTownCandidates(t.city, t.country, note, items, style, { proven: provenCall });
     net.stats.judgeCostUsd = +((net.stats.judgeCostUsd ?? 0) + r.costUsd).toFixed(4);
     net.stats.judgeCalls = (net.stats.judgeCalls ?? 0) + 1;
     if (r.error) net.stats.judgeError = r.error;
     pool.forEach((a, i) => {
       const why = barren.get(i);
       if (why) {
+        trace(`  ${tier}${a.c.proven ? "*" : ""} kopár: ${a.c.title.slice(5, 70)} — ${why.slice(0, 120)}`);
         a.verdict = { id: `k${i + 1}`, verdict: "gyenge", reason: why };
+        // rules 13 (Szeged trial 12-11: the same upright files came back every call): a portrait's band is a strip at any
+        // focus point — no other crop is tried
+        if (/^álló \/ keskeny kép/.test(why)) a.altTried = true;
         net.reject("kopár szikla / hegy uralja");
         return;
       }
       const v = r.items.find((x) => x.id === `k${i + 1}`);
       if (v) a.verdict = v;
+      trace(`  ${tier}${a.c.proven ? "*" : ""} ${v?.verdict ?? "-"}: ${a.c.title.slice(5, 70)} — ${(v?.reason ?? "").slice(0, 140)}`);
       net.reject(`bíró: ${v?.verdict ?? "nincs ítélet"}`);
     });
     // rules 12: THE DEFECT SCAN — a „jó” is scanned on full-detail tiles (townJudge.defectScan); a crane / mast / cable / sign /
@@ -1350,7 +1425,9 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     }
     return g;
   };
+  trace("bíró indul");
   let good = await exhaust("town");
+  trace(`bíró kész: ${good.length} jó`);
   if (!good.length) {
     await collectLand();
     rebuild();
@@ -1376,6 +1453,7 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     bucket: a.s.bucket,
     ...(a.dhash ? { dhash: a.dhash } : {}),
     heroOk: hero && a.verdict?.verdict === "jó",
+    ...(a.c.proven && a.c.tier === "town" ? { proven: true } : {}),
     ...(a.verdict ? { judge: { verdict: a.verdict.verdict, reason: a.verdict.reason.slice(0, 200) }, judgeV: JUDGE_VERSION } : {}),
     ...(a.focus ? { focusX: a.focus.fx, focusY: a.focus.fy } : {}),
   });

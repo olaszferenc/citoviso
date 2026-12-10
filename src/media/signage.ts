@@ -47,8 +47,8 @@ export function signageMass(emb: ArrayLike<number>): number {
 }
 
 /** The operator-facing reason, or null when the picture shows no signage. Pure. */
-export function signageWhy(emb: ArrayLike<number> | null | undefined): string | null {
+export function signageWhy(emb: ArrayLike<number> | null | undefined, max = SIGNAGE_MAX): string | null {
   if (!emb) return null;
   const m = signageMass(emb);
-  return m >= SIGNAGE_MAX ? `molinó / reklám / nagy felirat a képen (${m.toFixed(2)})` : null;
+  return m >= max ? `molinó / reklám / nagy felirat a képen (${m.toFixed(2)})` : null;
 }
