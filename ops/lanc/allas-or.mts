@@ -10,7 +10,7 @@
 import { execFileSync, execSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
-import { alertKey, appendHistory, COORDINATOR, decide, due, paneIdle, type GuardState, type Measurement, type Station } from "./allasOr.js";
+import { alertKey, appendHistory, COORDINATOR, decide, due, paneIdle, paneWedged, reasonCount, SUPPLY_EFFECT_MS, supplyNoEffect, type Alert, type GuardState, type Measurement, type Station, type Supplier } from "./allasOr.js";
 
 const HOME = process.env.HOME ?? "/home/citoviso";
 const STATE = `${HOME}/.citoviso/allas-or.json`;
@@ -34,6 +34,7 @@ function measure(): Measurement {
     const stations = j.stations.map((s) => ({
       no: s.no, name: s.name, owner: s.owner, waiting: s.waiting, stuck: s.stuck, target: s.target, belowTarget: s.belowTarget,
       ...(s.byCountry ? { byCountry: s.byCountry } : {}),
+      ...(s.stuckReasons ? { stuckReasons: s.stuckReasons } : {}),
     }));
     return { at: now.toISOString(), ok: true, dayTarget: j.dayTarget, stations };
   } catch (e) {
@@ -44,7 +45,10 @@ function measure(): Measurement {
 
 interface Pane {
   readonly tmux: string;
+  readonly sessionId?: string;
   readonly idle: () => boolean;
+  /** How long the transcript has been still (null: unknown). */
+  readonly stillMs: () => number | null;
 }
 
 /** The live pane of a session name („cit74042cf5”): the session registry entry whose cwd is ~/wt/<name>. */
@@ -59,8 +63,11 @@ function paneOf(name: string): Pane | null {
       if (!s.tmux || !s.cwd || basename(s.cwd) !== name || !s.pid) continue;
       try { process.kill(s.pid, 0); } catch { continue; }
       const transcript = `${HOME}/.claude/projects/${s.cwd.replace(/[/.]/g, "-")}/${s.sessionId}.jsonl`;
+      const stillMs = (): number | null => { try { return Date.now() - statSync(transcript).mtimeMs; } catch { return null; } };
       return {
         tmux: s.tmux.split(":")[0],
+        sessionId: s.sessionId,
+        stillMs,
         idle: () => {
           let status: string | undefined;
           try { status = read().status; } catch { status = undefined; }
@@ -85,9 +92,44 @@ function type(target: string, text: string): boolean {
   }
 }
 
-const state: GuardState = (() => {
-  try { return JSON.parse(readFileSync(STATE, "utf8")) as GuardState; } catch { return { history: [], lastAlert: {} }; }
+type SupplyActions = Record<string, { at: string; count: number; what: string }>;
+const state: GuardState & { actions?: SupplyActions } = (() => {
+  try { return JSON.parse(readFileSync(STATE, "utf8")) as GuardState & { actions?: SupplyActions }; } catch { return { history: [], lastAlert: {} }; }
 })();
+const actions: SupplyActions = { ...(state.actions ?? {}) };
+
+/** The last screen lines of a pane (empty when unreadable). */
+function paneTail(target: string): string {
+  try { return execFileSync("tmux", ["capture-pane", "-p", "-t", target, "-S", "-40"], { encoding: "utf8" }); } catch { return ""; }
+}
+
+/**
+ * Make sure a supplier session works (owner 2026-12-10, the chain must trigger itself): no live pane in its tree → a
+ * fresh session there from its brief (a notice line on top: what grew and why it was started); an idle pane that is wedged
+ * (API error on screen, or still for an hour) → one line typed in; a working pane → left alone. Returns what was done.
+ */
+function ensureSupplier(sup: Supplier, why: string, coordSid: string | undefined): string {
+  const pane = paneOf(sup.tree);
+  if (pane) {
+    if (!pane.idle()) return "dolgozik";
+    if (!paneWedged(paneTail(pane.tmux), pane.stillMs())) return "tétlen, nem akadt el";
+    if (DRY) return "SZÁRAZ: felébreszteném";
+    return type(pane.tmux, `Őr (allas-or, ${stamp} UTC): ${why}. Folytasd a briefed (~/rc-briefs/${sup.brief}) szerint, és jelents a koordinátornak; a tulajnak ne menjen.`)
+      ? "felébresztve" : "a felébresztés nem ment";
+  }
+  const brief = `${HOME}/rc-briefs/${sup.brief}`;
+  if (!existsSync(brief)) return `nincs élő session, és a brief hiányzik (${brief})`;
+  if (DRY) return "SZÁRAZ: újraindítanám a briefből";
+  const notice = `${HOME}/rc-briefs/allas-or-restart-${sup.tree}.md`;
+  writeFileSync(notice, `> Őr (allas-or, ${stamp} UTC): a sessionöd nem futott, miközben ${why}. Újraindítottalak a briefedből — folytasd, a commitolatlan munkád a fádban van.\n\n${readFileSync(brief, "utf8")}`);
+  try {
+    execFileSync(`${HOME}/bin/rc-new.sh`, [...(coordSid ? ["--parent", coordSid] : []), "--dir", `${HOME}/wt/${sup.tree}`, "--brief", notice, sup.name],
+      { encoding: "utf8", timeout: 5 * 60_000, stdio: ["ignore", "pipe", "pipe"] });
+    return "újraindítva a briefből";
+  } catch (e) {
+    return `az újraindítás bukott: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split("\n").pop()}`;
+  }
+}
 const m = measure();
 const history = appendHistory(state.history, m, now);
 const alerts = due(decide(history, now), state.lastAlert, now);
@@ -99,11 +141,39 @@ const log = (line: string) => {
   console.log(line);
   if (!DRY) try { appendFileSync(LOG, line + "\n"); } catch { /* the log is a copy */ }
 };
-// one pending line per recipient pane; delivered when that pane is idle
-const pending = alerts.flatMap((a) => a.to.map((who) => ({ a, who, name: who === COORDINATOR ? COORD : who })));
-for (const p of pending) {
+// supply alerts: act on the supplier first; the coordinator hears only an action that did not take
+const coordSid = paneOf(COORD)?.sessionId;
+const toCoord: Alert[] = [];
+for (const a of alerts.filter((x) => x.supplier)) {
+  const sup = a.supplier!;
+  const count = m.ok ? reasonCount(m, sup.reason) : 0;
+  const prev = actions[sup.name];
+  if (supplyNoEffect(prev, now, count)) {
+    toCoord.push({ key: `supply-noeffect:${sup.name}`, to: [COORDINATOR], text: `${sup.name}: ${prev!.at.slice(11, 16)} UTC óta (${prev!.what}) a „${sup.reason}” tovább nő ${prev!.count} → ${count} — a beavatkozás nem hatott, lépj` });
+  }
+  const what = ensureSupplier(sup, a.text, coordSid);
+  log(`${stamp} ${a.key}: ${a.text} → ${what}`);
+  // the baseline of the effect check stays the first action of a run of them (a wake every hour must not reset it)
+  if (!DRY && /újraindítva|felébresztve/.test(what) && (!prev || now.getTime() - Date.parse(prev.at) >= SUPPLY_EFFECT_MS)) {
+    actions[sup.name] = { at: now.toISOString(), count, what };
+  }
+  lastAlert[alertKey(a.key, COORDINATOR)] = now.toISOString();
+}
+// one pending line per recipient pane; delivered when that pane is idle. A station owner with no live pane is not
+// dropped silently (12-07…12-10: every stuck:4 line went to two archived sessions) — the coordinator gets it instead.
+const lines = [...alerts.filter((x) => !x.supplier), ...due(toCoord, state.lastAlert, now)];
+const pending = lines.flatMap((a) => a.to.map((who) => ({ a, who, name: who === COORDINATOR ? COORD : who })));
+for (let i = 0; i < pending.length; i++) {
+  const p = pending[i];
   const pane = paneOf(p.name);
-  if (!pane) { log(`${stamp} ${p.a.key} → ${p.name}: nincs élő panel — nem ment: ${p.a.text}`); continue; }
+  if (!pane) {
+    log(`${stamp} ${p.a.key} → ${p.name}: nincs élő panel — nem ment: ${p.a.text}`);
+    if (p.who !== COORDINATOR && !pending.some((q) => q.a.key === `dead:${p.name}`)) {
+      const a: Alert = { key: `dead:${p.name}`, to: [COORDINATOR], text: `az állomásgazda ${p.name} nem él (${p.a.text}) — indíts gazdát, vagy vedd fel a SUPPLIERS közé` };
+      if (due([a], state.lastAlert, now).length) pending.push({ a, who: COORDINATOR, name: COORD });
+    }
+    continue;
+  }
   if (DRY) { log(`${stamp} SZÁRAZ ${p.a.key} → ${p.name} (${pane.tmux}, ${pane.idle() ? "tétlen" : "dolgozik"}): ${p.a.text}`); continue; }
   let sent = false;
   for (let i = 0; i <= WAIT_MIN && !sent; i++) {
@@ -115,5 +185,5 @@ for (const p of pending) {
 }
 if (!DRY) {
   mkdirSync(dirname(STATE), { recursive: true });
-  writeFileSync(STATE, JSON.stringify({ history, lastAlert }, null, 1));
+  writeFileSync(STATE, JSON.stringify({ history, lastAlert, actions }, null, 1));
 }

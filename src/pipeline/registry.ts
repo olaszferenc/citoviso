@@ -258,7 +258,7 @@ export const RUNS: readonly RunDef[] = [
   },
   {
     id: "allas-or", station: "⚙", where: "dev-cron", schedule: "*/30 * * * *", entry: "ops/lanc/allas-or.mts",
-    chain: "állás-őr: scripts/futoszalag.mts --json élesen, csak olvasva → ops/lanc/allasOr.ts (lap 2 órája nem nő a cél alatt · állomás elakadt-száma két mérés óta nő · a mérés kétszer bukik) → egy sor a koordinátor és az állomásgazda TÉTLEN tmux-paneljébe, a tulajnak soha", inRepo: true,
+    chain: "állás-őr: scripts/futoszalag.mts --json élesen, csak olvasva → ops/lanc/allasOr.ts (lap 2 órája nem nő a cél alatt · állomás elakadt-száma két mérés óta vagy 2 óra alatt nő · a mérés kétszer bukik) → egy sor a koordinátor és az állomásgazda TÉTLEN tmux-paneljébe, a tulajnak soha; halott gazda helyett a koordinátor kapja. Utánpótlás-lánc (tulaj 12-10): az allasOr.SUPPLIERS elakadás-okai (nyitóképre vár → Nyitókép-utánpótlás, e-mail nélkül → E-mail nélküli kontakt), ha 2 óra alatt nem fogynak, az őr MAGA gondoskodik a gazdáról: nincs élő session → rc-new.sh a briefjéből a saját fájában; tétlen és elakadt (API-hiba / 1 órája áll) → felébreszti; ha 2 órával a beavatkozás után is nő → koordinátor", inRepo: true,
     writes: "~/.citoviso/allas-or.json, ~/rc-briefs/allas-or.log (élesen semmit)", guards: "csak tétlen panel (session-regiszter status), kulcsonként és címzettenként óránként egyszer", stop: null, threads: "1", owner: "citfbdcee94",
     log: "~/.claude/allas-or.log", maxSilentH: 1, status: "fut", note: "a halott keret15/allas/szivveres helyett (koordinátor 12-05)",
   },

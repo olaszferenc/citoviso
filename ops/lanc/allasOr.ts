@@ -13,6 +13,8 @@ export interface Station {
   readonly target?: number;
   readonly belowTarget?: boolean;
   readonly byCountry?: Record<string, { readonly waiting: number; readonly target?: number }>;
+  /** futoszalag.mts stuckReasons: reason text → count (the supply step a reason points at is in SUPPLIERS). */
+  readonly stuckReasons?: Readonly<Record<string, number>>;
 }
 export interface Measurement {
   readonly at: string; // ISO — when the guard ran
@@ -27,6 +29,8 @@ export interface GuardState {
 }
 export interface Alert {
   readonly key: string;
+  /** Set on a supply alert: the runner makes sure the supplier session runs (restart / wake), not only tells it. */
+  readonly supplier?: Supplier;
   readonly to: readonly string[]; // session names „cit<8 hex>”; COORDINATOR is resolved by the runner
   readonly text: string;
 }
@@ -39,6 +43,80 @@ export const PAGE_STALL_MS = 2 * HOUR;
 export const ALERT_EVERY_MS = HOUR;
 /** History kept (enough for the stall window and the trends). */
 export const KEEP_MS = 6 * HOUR;
+
+/**
+ * THE SUPPLY STEPS BEHIND A STUCK REASON (owner 2026-12-10: „egybefüggő láncnak kell lennie: ha valami akad, annak azonnal
+ * triggerelnie kéne a dolgokat”). The hero gatherer died on 12-08 with an API error; 1286 plans waited for an opening
+ * picture by 12-10 and the guard only typed into the dead station owners' panes („nincs élő panel — nem ment”). A reason
+ * listed here is watched by itself: when it grows, the runner makes sure its supplier session is alive and working —
+ * restarts it from its brief in its own tree when no live pane is there, wakes it when its pane is idle — and the
+ * coordinator hears it only when the count still grows SUPPLY_EFFECT_MS after that action.
+ */
+export interface Supplier {
+  /** Matched against the stuck reason texts of every station (substring, case-insensitive). */
+  readonly reason: string;
+  readonly name: string;
+  /** Worktree name under ~/wt (the session registry finds the live pane by its cwd). */
+  readonly tree: string;
+  /** Brief under ~/rc-briefs, sent as the first prompt of a restarted session. */
+  readonly brief: string;
+}
+export const SUPPLIERS: readonly Supplier[] = [
+  { reason: "nyitóképre vár", name: "Nyitókép-utánpótlás", tree: "cit617c72bb", brief: "nyitokep-utanpotlas-20261210.md" },
+  // 12-08 → 12-10 the „e-mail nélkül, 24 órája nem keresett” count sat at ~1620: flat, never growing, nobody working it
+  { reason: "e-mail nélkül", name: "E-mail nélküli kontakt", tree: "cit97b73b2b", brief: "email-nelkuli-20261208.md" },
+];
+/** The window a supply reason's growth is measured over, and the wait before an action's effect is judged. */
+export const SUPPLY_WINDOW_MS = 2 * HOUR;
+export const SUPPLY_EFFECT_MS = 2 * HOUR;
+
+/** A reason's count summed over every station of one measurement. */
+export function reasonCount(m: Measurement, reason: string): number {
+  const r = reason.toLowerCase();
+  let n = 0;
+  for (const s of m.stations ?? []) for (const [k, v] of Object.entries(s.stuckReasons ?? {})) if (k.toLowerCase().includes(r)) n += v;
+  return n;
+}
+
+/** A growth worth acting on over the supply window: at least 10 items and 3 %. */
+const grewOver = (a: number, b: number): boolean => b - a >= Math.max(10, Math.ceil(a * 0.03));
+
+/** Not draining over the window: at least SUPPLY_MIN_STUCK items wait and the count did not fall by 10 items / 3 %. */
+export const SUPPLY_MIN_STUCK = 20;
+const notDraining = (a: number, b: number): boolean => b >= SUPPLY_MIN_STUCK && a - b < Math.max(10, Math.ceil(a * 0.03));
+
+/**
+ * The supply alerts (pure): a listed reason that does not drain over SUPPLY_WINDOW_MS (grows, or sits flat — a flat queue is
+ * as stalled as a growing one) → the runner makes sure its supplier works. A working supplier pane is left alone.
+ */
+export function decideSupply(history: readonly Measurement[], now: Date): Alert[] {
+  const good = history.filter((m) => m.ok && m.stations);
+  const last = good[good.length - 1];
+  const base = good.filter((m) => Date.parse(m.at) <= now.getTime() - SUPPLY_WINDOW_MS).pop();
+  if (!last || !base) return [];
+  return SUPPLIERS.flatMap((sup) => {
+    const a = reasonCount(base, sup.reason);
+    const b = reasonCount(last, sup.reason);
+    return notDraining(a, b) ? [{ key: `supply:${sup.name}`, to: [COORDINATOR], supplier: sup, text: `„${sup.reason}” 2 óra alatt ${a} → ${b}, nem fogy` }] : [];
+  });
+}
+
+/**
+ * The effect check of an earlier supply action: the count when the runner acted and now. Still growing SUPPLY_EFFECT_MS
+ * after the action → the action did not take; the coordinator must step in (null: no action yet, too early, or it works).
+ */
+export function supplyNoEffect(action: { readonly at: string; readonly count: number } | undefined, now: Date, count: number): boolean {
+  if (!action) return false;
+  return now.getTime() - Date.parse(action.at) >= SUPPLY_EFFECT_MS && grewOver(action.count, count);
+}
+
+/**
+ * Is the supplier's pane stuck rather than working? An idle pane whose last screen shows an API/connection error, or one
+ * idle for over an hour while its reason grows — both are woken (the CLI sits at its prompt after a lost connection).
+ */
+export function paneWedged(tail: string, idleMs: number | null): boolean {
+  return /API Error|Connection lost|Request timed out|overloaded/i.test(tail) || (idleMs != null && idleMs >= HOUR);
+}
 
 /** The colleague sessions named in a station's owner text („cit74042cf5 + cit97b73b2b”, „automata · cit2fe66e73”). */
 export function ownerSessions(owner: string | undefined): string[] {
@@ -97,6 +175,7 @@ export function decide(history: readonly Measurement[], now: Date): Alert[] {
 
   if (good.length >= 3) {
     const [a, b] = good.slice(-3);
+    const wbase = good.filter((m) => Date.parse(m.at) <= now.getTime() - SUPPLY_WINDOW_MS).pop();
     for (const s of last.stations) {
       // Station 6 is the owner's page: its "stuck" rows are plans waiting for the owner's decision, and rows regated
       // from the old exhausted pool arrive there with their original (>24 h) queue time, so a filling page reads as a
@@ -105,15 +184,22 @@ export function decide(history: readonly Measurement[], now: Date): Alert[] {
       if (s.no === "6") continue;
       const sa = a.stations?.find((x) => x.no === s.no);
       const sb = b.stations?.find((x) => x.no === s.no);
-      if (!sa || !sb || !rose(sa.stuck, sb.stuck) || !rose(sb.stuck, s.stuck)) continue;
+      const w = wbase?.stations?.find((x) => x.no === s.no);
+      const stepRise = sa && sb && rose(sa.stuck, sb.stuck) && rose(sb.stuck, s.stuck);
+      // a big queue grows under the 5 % step rule (12-09: station 4 rose 598 → 1455 in two days, never alerted) → the
+      // 2-hour window counts too
+      const windowRise = w != null && grewOver(w.stuck, s.stuck);
+      if (!stepRise && !windowRise) continue;
       out.push({
         key: `stuck:${s.no}`,
         to: [COORDINATOR, ...ownerSessions(s.owner)],
-        text: `${s.no} ${s.name}: az elakadt sor két mérés óta nő (${sa.stuck} → ${sb.stuck} → ${s.stuck}), vár ${s.waiting}`,
+        text: stepRise
+          ? `${s.no} ${s.name}: az elakadt sor két mérés óta nő (${sa!.stuck} → ${sb!.stuck} → ${s.stuck}), vár ${s.waiting}`
+          : `${s.no} ${s.name}: az elakadt sor 2 óra alatt ${w!.stuck} → ${s.stuck}, vár ${s.waiting}`,
       });
     }
   }
-  return out;
+  return [...out, ...decideSupply(history, now)];
 }
 
 /** The rate-limit key of one alert to one recipient. */

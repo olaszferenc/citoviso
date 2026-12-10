@@ -1,7 +1,7 @@
 // Check of the allas-or decisions (ops/lanc/allasOr.ts) on synthetic histories: npx tsx ops/lanc/allas-or-check.mts
 
 import { strict as assert } from "node:assert";
-import { alertKey, appendHistory, COORDINATOR, decide, due, ownerSessions, paneIdle, type Measurement, type Station } from "./allasOr.js";
+import { alertKey, appendHistory, COORDINATOR, decide, due, ownerSessions, paneIdle, paneWedged, reasonCount, supplyNoEffect, type Measurement, type Station } from "./allasOr.js";
 
 const T0 = Date.parse("2026-12-05T12:00:00Z");
 const at = (min: number) => new Date(T0 + min * 60_000).toISOString();
@@ -64,5 +64,29 @@ assert.equal(paneIdle(undefined, null), false);
 // history keeps 6 hours
 const h = appendHistory([ok(0, 1), ok(300, 1)], ok(400, 1), new Date(T0 + 400 * 60_000));
 assert.deepEqual(h.map((x) => x.at), [at(300), at(400)]);
+
+// (d) supply: a listed stuck reason grows over 2 h → a supply alert carrying its supplier (the runner restarts / wakes it)
+const sup = (min: number, n: number): Measurement => ({ at: at(min), ok: true, dayTarget: 150, stations: [
+  { no: "4", name: "Terv", owner: "cit1d37b0be", waiting: n + 5, stuck: n + 5, stuckReasons: { "lánc-utánpótlás: nyitóképre vár": n, "új fő tervre vár": 5 } },
+  { no: "6", name: "Tulaj (lap)", owner: "a tulaj", waiting: 200, stuck: 0 },
+] });
+assert.equal(reasonCount(sup(0, 82), "nyitóképre vár"), 82);
+const sa = decide([sup(0, 1200), sup(60, 1240), sup(120, 1290)], new Date(T0 + 120 * 60_000)).find((x) => x.key.startsWith("supply:"));
+assert.ok(sa?.supplier && sa.supplier.tree === "cit617c72bb", "a growing hero wait acts on the hero gatherer");
+assert.ok(decide([sup(0, 1200), sup(60, 1203), sup(120, 1205)], new Date(T0 + 120 * 60_000)).some((x) => x.key.startsWith("supply:")), "a flat queue is stalled too");
+assert.ok(!decide([sup(0, 1200), sup(60, 1100), sup(120, 1000)], new Date(T0 + 120 * 60_000)).some((x) => x.key.startsWith("supply:")), "a draining queue is left alone");
+assert.ok(!decide([sup(0, 10), sup(60, 12), sup(120, 15)], new Date(T0 + 120 * 60_000)).some((x) => x.key.startsWith("supply:")), "a handful is not worth a wake");
+assert.ok(!decide([sup(0, 1200), sup(60, 1300)], new Date(T0 + 60 * 60_000)).some((x) => x.key.startsWith("supply:")), "under 2 h of history no supply alert");
+// a big queue's steady growth alerts the station too (12-09: 598 → 1455, never alerted under the 5 % step rule)
+assert.ok(decide([sup(0, 1200), sup(60, 1240), sup(120, 1290)], new Date(T0 + 120 * 60_000)).some((x) => x.key === "stuck:4"));
+// the effect check: still growing 2 h after the action → the coordinator must step in
+assert.equal(supplyNoEffect(undefined, new Date(T0), 999), false);
+assert.equal(supplyNoEffect({ at: at(0), count: 1290 }, new Date(T0 + 60 * 60_000), 1400), false, "too early");
+assert.equal(supplyNoEffect({ at: at(0), count: 1290 }, new Date(T0 + 120 * 60_000), 1400), true);
+assert.equal(supplyNoEffect({ at: at(0), count: 1290 }, new Date(T0 + 120 * 60_000), 1100), false, "it took");
+// a wedged supplier pane: an API error on screen, or still for an hour
+assert.equal(paneWedged("∷ API Error: Connection lost mid-response.", 5 * 60_000), true);
+assert.equal(paneWedged("❯ ", 61 * 60_000), true);
+assert.equal(paneWedged("❯ ", 10 * 60_000), false);
 
 console.log("allas-or-check: OK");
