@@ -478,3 +478,25 @@ if (isMain) {
   if (check) process.exit(r.changed ? 1 : 0);
   if (r.changed) writeFileSync(MANIFEST, JSON.stringify({ ...m, images: r.entries }, null, 2) + "\n");
 }
+
+/**
+ * THE TONE FIX (12-10, Production coordinator — the Pixabay yield: of 158 Balaton candidates 49 fell on „fátyolos, lapos”
+ * or „szürke, semleges” alone): a candidate refused ONLY for haze or greyness gets one automatic tone correction and then
+ * meets the WHOLE chain again (landscape → close-up → flaw → dull → excellence probe → barren → judge → defect scan). No
+ * other refusal is retried; the probe's threshold stays. The fixed file is the one the library keeps (manifest `toneFixed`).
+ * The correction: per-channel levels stretched between the 1st and 99th percentile (auto-levels), a gentle local contrast
+ * (CLAHE, slope 2 — the haze lift), a mild global contrast and at most +8 % saturation — never a pushed colour.
+ */
+export const TONE_FIX_WHY = /^(?:szürke, semleges kép|fátyolos, lapos kép)/;
+export async function toneFix(buf: Buffer): Promise<Buffer> {
+  const base = sharp(buf).rotate();
+  const meta = await base.metadata();
+  const tile = Math.max(32, Math.round(Math.min(meta.width ?? 1280, meta.height ?? 853) / 8));
+  return base
+    .normalise({ lower: 1, upper: 99 })
+    .clahe({ width: tile, height: tile, maxSlope: 2 })
+    .linear(1.05, -0.05 * 128)
+    .modulate({ saturation: 1.08 })
+    .jpeg({ quality: 92, mozjpeg: true })
+    .toBuffer();
+}

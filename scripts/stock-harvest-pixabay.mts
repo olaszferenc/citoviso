@@ -29,7 +29,7 @@ import { shoreRefusal } from "../src/engine/stock.js";
 import { LANDSCAPE_UNITS, landscapeUnitAt } from "../src/engine/landscapeUnit.js";
 import { barrenHeroWhy } from "../src/media/heroRegions.js";
 import { photoKindAvailable } from "../src/media/photoKind.js";
-import { closeUpWhy, dullLandscapeWhy, libraryFlawWhy, notExcellentWhy, nearestSettlement, notLandscapeWhy, townscapeMass } from "./stock-hero-regions.mjs";
+import { closeUpWhy, dullLandscapeWhy, libraryFlawWhy, notExcellentWhy, nearestSettlement, notLandscapeWhy, TONE_FIX_WHY, toneFix, townscapeMass } from "./stock-hero-regions.mjs";
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(name);
@@ -214,7 +214,7 @@ if (!(await photoKindAvailable())) {
 
 // ② the picture rules
 const verdictFile = path.join(outDir, "verdicts.json");
-const verdicts: Record<string, { why: string | null; rules: number }> = existsSync(verdictFile) ? JSON.parse(readFileSync(verdictFile, "utf8")) : {};
+const verdicts: Record<string, { why: string | null; rules: number; tone?: boolean }> = existsSync(verdictFile) ? JSON.parse(readFileSync(verdictFile, "utf8")) : {};
 const HARVEST_RULES = 3; // the Commons harvester's rules 3 (12-08: the hero judge + the defect scan)
 const { JUDGE_VERSION, defectScan, judgeTownCandidates } = await import("../src/media/townJudge.js");
 const { heroCrops, heroFocus } = await import("../src/media/heroCrop.js");
@@ -236,6 +236,41 @@ async function download(url: string): Promise<Buffer | null> {
 const LAND_WORD = /landscape|panorama|view|field|meadow|forest|river|lake|sunset|sunrise|vineyard|hill|valley|nature|sea|coast|beach|bay|island|mountain|water|sky|reed|shore/i;
 const TOWN_WORD = /street|square|station|building|house|hotel|church|castle|city|architecture|car\b|road|bridge|statue|monument|interior|museum|people|woman|man\b|girl|boy|food|sign|tower|ship|boat/i;
 const lookRank = (h: Hit): number => (LAND_WORD.test(h.tags) ? 0 : 1) + (TOWN_WORD.test(h.tags) ? 2 : 0);
+/** The whole chain on one picture: the reason it is refused, null when it passes, „retry” when a judge did not answer. */
+async function chainWhy(raw: Buffer, h: Hit, p: Placed, category: string, def: { name: string; kind: string } | undefined, cc: string, unit: string, unitLeads: { lat: number; lon: number }[]): Promise<string | null | "retry"> {
+  const key = `pixabay:${h.id}`;
+  const buf = await sharp(raw).rotate().resize(1280, 853, { fit: "cover", position: sharp.strategy.attention }).jpeg({ quality: 85 }).toBuffer();
+  let why: string | null =
+    (await notLandscapeWhy(buf)) ??
+    (await closeUpWhy(buf)) ??
+    (await libraryFlawWhy(buf)) ??
+    (await dullLandscapeWhy(buf)) ??
+    (await notExcellentWhy(buf)) ??
+    (await barrenHeroWhy(buf, "landscape", undefined, undefined, { foreign: true }).catch(() => null)) ??
+    null;
+  if (!why && unitLeads.length) {
+    const e = { file: key, category, lat: p.lat, lon: p.lon } as never;
+    if (!unitLeads.some((w) => shoreRefusal({ geo: w }, e) === null)) why = `egy várakozó leadet sem nyitna (${shoreRefusal({ geo: unitLeads[0]! }, e)})`;
+  }
+  if (why) return why;
+  const f = await heroFocus(raw, "region").catch(() => null);
+  const crops = f ? await heroCrops(raw, f.fx, f.fy).catch(() => null) : null;
+  const style = def?.kind === "coast" ? "mediterranean" : def?.kind === "mountain" ? "alpine" : "rural";
+  const town = (await townscapeMass(buf)) != null ? nearestSettlement(p.lat, p.lon, cc) : null;
+  const r = await judgeTownCandidates(String(town ?? def?.name ?? unit), cc, `A régió: ${def?.name ?? unit}.`, [{ id: "k1", buf: raw, title: h.tags, ...(crops ? { crops } : {}) }], style as never, { landscape: true });
+  const v = r.items[0];
+  if (!v) {
+    process.stdout.write(`… ${key}: bíró: nincs ítélet (${r.error ?? "?"})\n`);
+    return "retry";
+  }
+  if (v.verdict !== "jó") return `bíró v${JUDGE_VERSION}: ${v.verdict} — ${v.reason.slice(0, 140)}`;
+  const d = await defectScan(raw);
+  if (d.error) {
+    process.stdout.write(`… ${key}: hibakereső: ${d.error}\n`);
+    return "retry";
+  }
+  return d.flaw ? `hibakereső: ${d.what.slice(0, 140)}` : null;
+}
 const picks = { ...prevPicks } as Record<string, unknown>;
 const report: string[] = [];
 for (const [unit, wait] of units) {
@@ -255,57 +290,36 @@ for (const [unit, wait] of units) {
     const key = `pixabay:${h.id}`;
     if (picks[key]) continue;
     const cached = verdicts[key];
-    if (cached && (cached.why || cached.rules === HARVEST_RULES)) {
+    // a haze / grey refusal from before the tone fix is looked at again once (12-10, coordinator)
+    const toneRetry = cached?.why != null && TONE_FIX_WHY.test(cached.why) && !cached.tone;
+    if (cached && !toneRetry && (cached.why || cached.rules === HARVEST_RULES)) {
       if (cached.why) reasons.set(cached.why.replace(/[(—:].*$/, "").trim(), (reasons.get(cached.why.replace(/[(—:].*$/, "").trim()) ?? 0) + 1);
       continue;
     }
     looked++;
-    const raw = await download(h.largeImageURL);
-    if (!raw) continue;
-    const buf = await sharp(raw).rotate().resize(1280, 853, { fit: "cover", position: sharp.strategy.attention }).jpeg({ quality: 85 }).toBuffer();
-    let why: string | null =
-      (await notLandscapeWhy(buf)) ??
-      (await closeUpWhy(buf)) ??
-      (await libraryFlawWhy(buf)) ??
-      (await dullLandscapeWhy(buf)) ??
-      (await notExcellentWhy(buf)) ??
-      (await barrenHeroWhy(buf, "landscape", undefined, undefined, { foreign: true }).catch(() => null)) ??
-      null;
-    if (!why && unitLeads.length) {
-      const e = { file: key, category, lat: p.lat, lon: p.lon } as never;
-      if (!unitLeads.some((w) => shoreRefusal({ geo: w }, e) === null)) why = `egy várakozó leadet sem nyitna (${shoreRefusal({ geo: unitLeads[0]! }, e)})`;
+    const raw0 = await download(h.largeImageURL);
+    if (!raw0) continue;
+    const r = await chainWhy(toneRetry ? await toneFix(raw0) : raw0, h, p, category, def, cc, unit, unitLeads);
+    if (r === "retry") continue;
+    let why = r;
+    let toned = toneRetry;
+    // THE TONE FIX (12-10): refused only for haze / greyness → one automatic correction, then the whole chain again
+    if (why && !toned && TONE_FIX_WHY.test(why)) {
+      const again = await chainWhy(await toneFix(raw0), h, p, category, def, cc, unit, unitLeads);
+      if (again === "retry") continue;
+      why = again ? `${again} (tónusjavítva)` : null;
+      toned = true;
     }
-    if (!why) {
-      const f = await heroFocus(raw, "region").catch(() => null);
-      const crops = f ? await heroCrops(raw, f.fx, f.fy).catch(() => null) : null;
-      const style = def?.kind === "coast" ? "mediterranean" : def?.kind === "mountain" ? "alpine" : "rural";
-      const town = (await townscapeMass(buf)) != null ? nearestSettlement(p.lat, p.lon, cc) : null;
-      const r = await judgeTownCandidates(String(town ?? def?.name ?? unit), cc, `A régió: ${def?.name ?? unit}.`, [{ id: "k1", buf: raw, title: h.tags, ...(crops ? { crops } : {}) }], style as never, { landscape: true });
-      const v = r.items[0];
-      if (!v) {
-        process.stdout.write(`… ${key}: bíró: nincs ítélet (${r.error ?? "?"})\n`);
-        continue; // not a verdict: a later run judges it again
-      }
-      if (v.verdict !== "jó") why = `bíró v${JUDGE_VERSION}: ${v.verdict} — ${v.reason.slice(0, 140)}`;
-      else {
-        const d = await defectScan(raw);
-        if (d.error) {
-          process.stdout.write(`… ${key}: hibakereső: ${d.error}\n`);
-          continue;
-        }
-        if (d.flaw) why = `hibakereső: ${d.what.slice(0, 140)}`;
-      }
-    }
-    verdicts[key] = { why, rules: HARVEST_RULES };
+    verdicts[key] = { why, rules: HARVEST_RULES, ...(toned ? { tone: true } : {}) };
     writeFileSync(verdictFile, JSON.stringify(verdicts));
     if (why) {
       reasons.set(why.replace(/[(—:].*$/, "").trim(), (reasons.get(why.replace(/[(—:].*$/, "").trim()) ?? 0) + 1);
       continue;
     }
     have++;
-    picks[key] = { country: cc, lat: Number(p.lat.toFixed(4)), lon: Number(p.lon.toFixed(4)), category, unit, place: p.place, page: h.pageURL, licence: "Pixabay Content License" };
+    picks[key] = { country: cc, lat: Number(p.lat.toFixed(4)), lon: Number(p.lon.toFixed(4)), category, unit, place: p.place, page: h.pageURL, licence: "Pixabay Content License", ...(toned ? { toneFixed: true } : {}) };
     writeFileSync(picksFile, JSON.stringify(Object.fromEntries(Object.entries(picks).sort(([a], [b]) => a.localeCompare(b))), null, 1) + "\n");
-    process.stdout.write(`✓ ${unit} ${key} (${p.place})\n`);
+    process.stdout.write(`✓ ${unit} ${key} (${p.place})${toned ? " tónusjavítva" : ""}\n`);
   }
   const line = `${unit}: ${have}/${target} nyitható (várakozó ${wait}; ${cands.length} jelölt, ${looked} most nézve)${have < target ? ` — HIÁNY ${target - have}: ${cands.length ? [...reasons].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([r, n]) => `${r} ${n}`).join(" · ") || "a jelöltek elfogytak" : "nincs helyhez kötött Pixabay-kép"}` : ""}`;
   report.push(line);

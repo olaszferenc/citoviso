@@ -30,6 +30,7 @@ import { dHashFromBuffer } from "../src/generator/photoHash.js";
 import { libraryLicence, RETIRED_KINDS } from "../src/engine/stock.js";
 import { photoSmearWhy } from "../src/media/depthSmear.js";
 import { markWater } from "./stock-water.mjs";
+import { toneFix } from "./stock-hero-regions.mjs";
 import { closeUpWhy, historicWorkWhy, libraryFlawWhy, markBarrenLandscapes, markDuplicateViews, markForeignSigns, markJudged, markNotExcellent, nearestSettlement, notLandscapeWhy, titledPlaceWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
 
 const ROOT = path.resolve(process.cwd(), "public/assets/stock");
@@ -303,7 +304,7 @@ const OWNER_REFUSED: Record<string, string> = {
 // list and the PLACES table here, and is fetched and gated again like any listed file. A harvested file the build refuses
 // (licence, historical work, not a landscape) is skipped with its reason — the run goes on.
 const HARVEST_FILE = path.resolve(process.cwd(), "scripts/stock-harvest.json");
-const HARVEST: Record<string, { country: string; lat: number; lon: number; category: string }> = existsSync(HARVEST_FILE) ? JSON.parse(readFileSync(HARVEST_FILE, "utf8")) : {};
+const HARVEST: Record<string, { country: string; lat: number; lon: number; category: string; toneFixed?: boolean }> = existsSync(HARVEST_FILE) ? JSON.parse(readFileSync(HARVEST_FILE, "utf8")) : {};
 const HARVESTED = new Set(Object.keys(HARVEST));
 const COMMONS_ALL: Record<string, readonly CommonsPick[]> = { ...COMMONS };
 for (const [title, h] of Object.entries(HARVEST)) {
@@ -317,7 +318,7 @@ for (const [title, h] of Object.entries(HARVEST)) {
 // 1280 px (the coordinator: enough); the licence is the Pixabay Content License (no credit owed — engine/stock.libraryLicence).
 // Fetched and gated like a Commons file: every picture rule below, the judge, the water rule.
 const PIXABAY_FILE = path.resolve(process.cwd(), "scripts/stock-harvest-pixabay.json");
-const PIXABAY: Record<string, { country: string; lat: number; lon: number; category: string }> = existsSync(PIXABAY_FILE) ? JSON.parse(readFileSync(PIXABAY_FILE, "utf8")) : {};
+const PIXABAY: Record<string, { country: string; lat: number; lon: number; category: string; toneFixed?: boolean }> = existsSync(PIXABAY_FILE) ? JSON.parse(readFileSync(PIXABAY_FILE, "utf8")) : {};
 /** A Pixabay library picture's original must be at least this wide: the API's large size. */
 const PIXABAY_NATIVE_MIN = 1280;
 for (const [key, h] of Object.entries(PIXABAY)) PLACES[key] ??= { country: h.country, lat: h.lat, lon: h.lon };
@@ -373,6 +374,8 @@ export interface StockManifestEntry {
   readonly lon?: number;
   readonly town?: string;
   readonly attributionRequired?: boolean;
+  /** The harvest's automatic tone correction made it pass (12-10, stock-hero-regions.toneFix): the corrected file is kept. */
+  readonly toneFixed?: boolean;
 }
 
 function arg(name: string): string | undefined {
@@ -541,7 +544,9 @@ for (const category of categories) {
     await new Promise((r) => setTimeout(r, 3000));
     const src = Buffer.from(await res.arrayBuffer());
     const fr = FRAME[title] ?? {};
-    let base = await sharp(src).rotate().toBuffer();
+    // the harvest passed it only after the tone fix (12-10): the library keeps the corrected picture
+    const toned = HARVEST[title]?.toneFixed === true;
+    let base = await sharp(toned ? await toneFix(src) : src).rotate().toBuffer();
     if (fr.cutBottom) {
       const meta = await sharp(base).metadata();
       base = await sharp(base).extract({ left: 0, top: 0, width: meta.width!, height: Math.round(meta.height! * (1 - fr.cutBottom)) }).toBuffer();
@@ -568,6 +573,7 @@ for (const category of categories) {
       license: licence,
       licenseUrl: ii.extmetadata?.LicenseUrl?.value ?? (kind === "free" ? "https://creativecommons.org/publicdomain/zero/1.0/" : "https://creativecommons.org/licenses/"),
       ...(kind === "attribution" ? { attributionRequired: true } : {}),
+      ...(toned ? { toneFixed: true } : {}),
       md5: createHash("md5").update(out).digest("hex"),
       dhash: await dHashFromBuffer(out),
       sourceDhash: await dHashFromBuffer(framed),
@@ -585,7 +591,7 @@ for (const category of categories) {
     const file = `${category}/${category}-p${id}.jpg`;
     if (retiredFiles.has(file)) continue;
     const built = prevByFile.get(file);
-    if (built && !refetch && existsSync(path.join(ROOT, file))) {
+    if (built && !refetch && existsSync(path.join(ROOT, file)) && Boolean(built.toneFixed) === Boolean(PIXABAY[key]!.toneFixed)) {
       entries.push(built);
       continue;
     }
@@ -614,7 +620,9 @@ for (const category of categories) {
       continue;
     }
     await new Promise((r) => setTimeout(r, 700));
-    const src = Buffer.from(await res.arrayBuffer());
+    const src0 = Buffer.from(await res.arrayBuffer());
+    const pxToned = PIXABAY[key]!.toneFixed === true;
+    const src = pxToned ? await toneFix(src0) : src0;
     const framed = await sharp(src).rotate().resize(WIDTH, HEIGHT, { fit: "cover", position: sharp.strategy.attention }).toBuffer();
     const out = await encode(sharp(framed));
     const notLandscape = (await notLandscapeWhy(out)) ?? (await closeUpWhy(out)) ?? (await libraryFlawWhy(out));
@@ -638,6 +646,7 @@ for (const category of categories) {
       bytes: out.length,
       lat: PIXABAY[key]!.lat,
       lon: PIXABAY[key]!.lon,
+      ...(pxToned ? { toneFixed: true } : {}),
     });
     console.log(`${file}  ${(out.length / 1024).toFixed(0)} KB  ${hit.user || "—"}  (Pixabay)`);
   }

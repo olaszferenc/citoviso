@@ -29,7 +29,7 @@ import { LANDSCAPE_UNITS, landscapeUnitAt } from "../src/engine/landscapeUnit.js
 import { BAD_FILE_NAME, FREE_LICENSE } from "../src/media/townPick.js";
 import { barrenHeroWhy } from "../src/media/heroRegions.js";
 import { photoKindAvailable } from "../src/media/photoKind.js";
-import { closeUpWhy, dullLandscapeWhy, libraryFlawWhy, historicWorkWhy, notExcellentWhy, nearestSettlement, notLandscapeWhy, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
+import { closeUpWhy, dullLandscapeWhy, libraryFlawWhy, historicWorkWhy, notExcellentWhy, nearestSettlement, notLandscapeWhy, TONE_FIX_WHY, toneFix, TOWNSCAPE_MIN, townscapeMass } from "./stock-hero-regions.mjs";
 
 const UA = "CitovisoStockBuilder/1.0 (https://citoviso.com; landscape library harvest)";
 // THE MACHINE-WIDE WIKIMEDIA GATE (12-05, coordinator: the harvesters together drew 429s): one request per gap across every
@@ -188,6 +188,7 @@ interface Cand {
   townscape?: number | null;
   settlement?: string | null;
   sheet?: number;
+  toneFixed?: boolean;
 }
 const cands: Cand[] = [];
 // ② metadata in batches of up to 50 titles AND a bounded URL (12-06, Balaton-felvidék: 50 Cyrillic titles made a URL the
@@ -260,7 +261,7 @@ if (!(await photoKindAvailable())) {
 // ④ the picture rules, one download at a time (polite). Every verdict is kept in <dir>/verdicts.json as it is made, so a
 // broken run (a dropped connection, a timeout) goes on where it stopped — a picture is never judged twice.
 const verdictFile = path.join(outDir, "verdicts.json");
-const verdicts: Record<string, { why: string | null; rules?: number; townscape?: number | null; settlement?: string | null }> = (() => {
+const verdicts: Record<string, { why: string | null; rules?: number; townscape?: number | null; settlement?: string | null; tone?: boolean; toneFixed?: boolean }> = (() => {
   try {
     return JSON.parse(readFileSync(verdictFile, "utf8"));
   } catch {
@@ -305,9 +306,37 @@ async function judgeWhy(raw: Buffer, c: Cand): Promise<string | undefined> {
   if (d.error) return `hibakereső: ${d.error}`;
   return d.flaw ? `hibakereső: ${d.what.slice(0, 140)}` : undefined;
 }
+/** The whole chain on one picture: the reason it is refused, undefined when it passes, „retry” when a judge did not answer. */
+async function evalWhy(c: Cand, raw: Buffer): Promise<string | undefined | "retry"> {
+  const buf = await sharp(raw).rotate().resize(1280, 853, { fit: "cover", position: sharp.strategy.attention }).jpeg({ quality: 85 }).toBuffer();
+  let why =
+    (await notLandscapeWhy(buf)) ??
+    (await closeUpWhy(buf)) ??
+    (await libraryFlawWhy(buf)) ??
+    (await dullLandscapeWhy(buf)) ??
+    (await notExcellentWhy(buf)) ??
+    (await barrenHeroWhy(buf, "landscape", undefined, undefined, { foreign: true }).catch(() => null)) ??
+    undefined;
+  // THE WATER RULE (12-06, engine/stock.shoreRefusal — a sea picture only ≤ 2 km from the sea, a lake picture only on its own
+  // lake, an island's picture only on that island): a picture that would open none of the unit's waiting leads is not taken
+  if (!why && waiting.length) {
+    const e = { file: c.title, category: KIND_CATEGORY[def?.kind ?? "plain"] ?? "landscape-plain", lat: c.lat, lon: c.lon } as never;
+    if (!waiting.some((w) => shoreRefusal({ geo: w }, e) === null)) why = `egy várakozó leadet sem nyitna (${shoreRefusal({ geo: waiting[0]! }, e)})`;
+  }
+  if (why) return why;
+  c.townscape = await townscapeMass(buf);
+  c.settlement = nearestSettlement(c.lat, c.lon, country);
+  const j = await judgeWhy(raw, c);
+  // a judge / scan that did not answer is not a verdict: not cached, a later run judges it again
+  if (j && /nincs ítélet|hibakereső: (?:a |az )/.test(j)) {
+    process.stdout.write(`… ${c.title}: ${j}\n`);
+    return "retry";
+  }
+  return j;
+}
 for (const c of open) {
   const cached = verdicts[c.title];
-  const known = cached && (cached.why || cached.rules === HARVEST_RULES) ? cached : undefined;
+  const known = cached && !(cached.why && TONE_FIX_WHY.test(cached.why) && !cached.tone) && (cached.why || cached.rules === HARVEST_RULES) ? cached : undefined;
   if (known?.why) {
     c.why = known.why;
     continue;
@@ -323,42 +352,32 @@ for (const c of open) {
     c.why = "letöltés nem sikerült";
     continue;
   }
-  const buf = await sharp(raw).rotate().resize(1280, 853, { fit: "cover", position: sharp.strategy.attention }).jpeg({ quality: 85 }).toBuffer();
+  let buf = await sharp(raw).rotate().resize(1280, 853, { fit: "cover", position: sharp.strategy.attention }).jpeg({ quality: 85 }).toBuffer();
   if (known) {
     c.townscape = known.townscape ?? null;
     c.settlement = known.settlement ?? null;
+    c.toneFixed = known.toneFixed === true;
     kept.push({ c, buf });
     continue;
   }
-  c.why =
-    (await notLandscapeWhy(buf)) ??
-    (await closeUpWhy(buf)) ??
-    (await libraryFlawWhy(buf)) ??
-    (await dullLandscapeWhy(buf)) ??
-    (await notExcellentWhy(buf)) ??
-    (await barrenHeroWhy(buf, "landscape", undefined, undefined, { foreign: true }).catch(() => null)) ??
-    undefined;
-  // THE WATER RULE (12-06, engine/stock.shoreRefusal — a sea picture only ≤ 2 km from the sea, a lake picture only on its own
-  // lake, an island's picture only on that island): a picture that would open none of the unit's waiting leads is not taken
-  if (!c.why && waiting.length) {
-    const e = { file: c.title, category: KIND_CATEGORY[def?.kind ?? "plain"] ?? "landscape-plain", lat: c.lat, lon: c.lon } as never;
-    if (!waiting.some((w) => shoreRefusal({ geo: w }, e) === null)) c.why = `egy várakozó leadet sem nyitna (${shoreRefusal({ geo: waiting[0]! }, e)})`;
+  // THE TONE FIX (12-10, coordinator): a picture refused only for haze / greyness gets one automatic correction and meets the
+  // whole chain again; the corrected picture is the one the build keeps (picks `toneFixed`)
+  let res = await evalWhy(c, raw);
+  if (res === "retry") continue;
+  if (res && TONE_FIX_WHY.test(res)) {
+    const fixed = await toneFix(raw);
+    const again = await evalWhy(c, fixed);
+    if (again === "retry") continue;
+    res = again ? `${again} (tónusjavítva)` : undefined;
+    c.toneFixed = true;
+    if (!res) buf = await sharp(fixed).resize(1280, 853, { fit: "cover", position: sharp.strategy.attention }).jpeg({ quality: 85 }).toBuffer();
   }
-  if (!c.why) {
-    c.townscape = await townscapeMass(buf);
-    c.settlement = nearestSettlement(c.lat, c.lon, country);
-    c.why = await judgeWhy(raw, c);
-    // a judge / scan that did not answer is not a verdict: not cached, a later run judges it again
-    if (c.why && /nincs ítélet|hibakereső: (?:a |az )/.test(c.why)) {
-      process.stdout.write(`… ${c.title}: ${c.why}\n`);
-      continue;
-    }
-  }
+  c.why = res ?? undefined;
   if (!c.why) {
     kept.push({ c, buf });
     process.stdout.write(`✓ ${c.title}\n`);
   }
-  verdicts[c.title] = { why: c.why ?? null, rules: HARVEST_RULES, ...(c.why ? {} : { townscape: c.townscape ?? null, settlement: c.settlement ?? null }) };
+  verdicts[c.title] = { why: c.why ?? null, rules: HARVEST_RULES, ...(c.toneFixed ? { tone: true } : {}), ...(c.why ? {} : { townscape: c.townscape ?? null, settlement: c.settlement ?? null, ...(c.toneFixed ? { toneFixed: true } : {}) }) };
   writeFileSync(verdictFile, JSON.stringify(verdicts));
 }
 
@@ -389,7 +408,7 @@ if (picksFile) {
     }
   })();
   const category = KIND_CATEGORY[def?.kind ?? "plain"] ?? "landscape-plain";
-  for (const { c } of kept) picks[c.title] = { country, lat: Number(c.lat.toFixed(4)), lon: Number(c.lon.toFixed(4)), category, unit, licence: c.licence };
+  for (const { c } of kept) picks[c.title] = { country, lat: Number(c.lat.toFixed(4)), lon: Number(c.lon.toFixed(4)), category, unit, licence: c.licence, ...(c.toneFixed ? { toneFixed: true } : {}) };
   writeFileSync(picksFile, JSON.stringify(Object.fromEntries(Object.entries(picks).sort(([a], [b]) => a.localeCompare(b))), null, 1) + "\n");
 }
 writeFileSync(path.join(outDir, "candidates.json"), JSON.stringify({ unit, country, spots, looked, kept: kept.length, cands }, null, 1));
