@@ -85,7 +85,9 @@ const PARALLAX_CSS = `
      (contract: design-refs/engine/hero-contrast, guard: hero-contrast-check) */
   /* lighter upper half (11-26, quality colleague: the chosen wow photo was „erősen sötétítve”) — the copy
      is bottom-anchored, so the dark end stays where the text is */
-  .t-par--hero::after{background:linear-gradient(180deg,rgba(10,12,14,.42) 0%,rgba(10,12,14,.12) 26%,rgba(10,12,14,.52) 52%,rgba(10,12,14,.9) 100%)}
+  /* owner 2026-12-10 „NE LEGYEN SÖTÉTÍTÉS”: no scrim over the photo where the copy sits — only a thin top fade for the
+     menu; the title and its lines carry a dark letter contour (heroContour.ts, always on the hero) */
+  .t-par--hero::after{background:linear-gradient(180deg,rgba(10,12,14,.38) 0%,rgba(10,12,14,0) 18%)}
   .t-hero{padding-top:140px;padding-bottom:88px}
   /* short desktop (a 150%-scaled laptop is ~1320×570, 2026-09-30): the centred copy outgrows the
      panel and rests on this padding, but the overlay masthead reaches 163px — clear it */
@@ -436,7 +438,7 @@ function renderParallax(recipe: Recipe, data: SiteData, phase: RenderPhase): str
   // a centred phone crop cut the chosen wow photo to a shed wall).
   const heroFx = heroFocusVars(data.photos.find((p) => p.url === heroPhoto));
   const heroPanelOpen = heroPhoto
-    ? `<header class="t-par t-par--hero"${contourAttr(data.heroVeil)} id="top"${depthHeroAttr(data, heroPhoto)} style="background-image:url('${esc(heroPhoto)}')${heroFx}">`
+    ? `<header class="t-par t-par--hero"${contourAttr(true)} id="top"${depthHeroAttr(data, heroPhoto)} style="background-image:url('${esc(heroPhoto)}')${heroFx}">`
     : `<header class="t-par t-par--hero t-par--flat" id="top">`;
   const hero = `${heroPanelOpen}
     ${mast}

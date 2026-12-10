@@ -125,8 +125,8 @@ section{padding:clamp(70px,10vh,124px) 0}
 /* Bottom-weighted veil only — the top of the photo stays open (the reference
    keeps its hero bright); the copy gets its floor from the lower gradient. */
 .w-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,
-  color-mix(in srgb,#000 30%,transparent) 0,transparent 26%,transparent 44%,
-  color-mix(in srgb,#000 78%,transparent))}
+  color-mix(in srgb,#000 30%,transparent) 0,transparent 22%)}
+/* owner 2026-12-10 „NE LEGYEN SÖTÉTÍTÉS”: no lower veil under the copy — the letters carry a dark contour (always) */
 /* the render gate measured a hero line faint on this photo (siteData.heroVeil): owner 2026-12-10 — no darker veil, a dark
    letter contour instead (heroContour.ts) */
 ${heroContourCss(".w-hero")}
@@ -319,7 +319,7 @@ function renderWordmark(recipe: Recipe, data: SiteData, phase: RenderPhase): str
     </div>
   </header>`
     : `${nav}
-  <header class="w-hero"${contourAttr(data.heroVeil)}>
+  <header class="w-hero"${contourAttr(true)}>
     ${hero ? `<img ${parallax(0.7)} data-cit-hero-img${depthHeroAttr(data, hero.url)}${heroFocusVars(hero) ? ` style="${heroFocusVars(hero).slice(1)}"` : ""} src="${esc(hero.url)}" alt="${esc(hero.alt)}">` : photoFill(data.name)}
     <div class="w-hero-copy cit-words" data-cit-hero-copy ${mo("in", 100)}>
       ${place ? `<div class="w-kick">${esc(place)}</div>` : ""}

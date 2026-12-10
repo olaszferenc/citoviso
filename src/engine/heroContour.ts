@@ -19,7 +19,12 @@ export function contourShadow(c: string = DARK): string {
 /** CSS for one template: `hero` is the hero element's selector; `colour` the contour (dark for light letters). */
 export function heroContourCss(hero: string, colour: string = DARK): string {
   const sh = contourShadow(colour);
-  return `${hero}[data-cit-contour] h1,${hero}[data-cit-contour] h1 *,${hero}[data-cit-contour] [data-cit-copy="hero.lead"],${hero}[data-cit-contour] [data-cit-copy="hero.lead"] *{text-shadow:${sh} !important}`;
+  // the title, its lead line and the hero's plain text lines (the sub line under the title)
+  const parts = [`h1`, `h1 *`, `[data-cit-copy="hero.lead"]`, `[data-cit-copy="hero.lead"] *`, `p:not(:has(a))`];
+  // links over the photo (menu, the outlined button): a softer ring, the same reason
+  const soft = contourShadow("rgba(8,10,12,.7)");
+  return `${parts.map((x) => `${hero}[data-cit-contour] ${x}`).join(",")}{text-shadow:${sh} !important}` +
+    `${hero}[data-cit-contour] a{text-shadow:${soft}}`;
 }
 
 /** The hero element's attribute when the contour is on. */

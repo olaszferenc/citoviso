@@ -363,7 +363,7 @@ function LIBRARY_RE_OK(cs: string): boolean {
   // owner 2026-12-10 „NE LEGYEN SÖTÉTÍTÉS”: the step is a dark letter contour, never a darkening veil over the photo
   check("ha sem a fehér, sem a sötét nem olvasható, vagy a cím sima sora halvány → betűkontúr (heroVeil), sötétítő réteg nélkül, mindhárom engedett sablonban; a kontúros címet a kapu olvashatónak veszi",
     heroLineFix({ text: "x", accent: true, ratio: 1.4, white: 2.1, dark: 1.3, where: "" }) === "hero-veil" && heroLineFix({ text: "x", accent: false, ratio: 2, white: 2, dark: 1, where: "" }) === "hero-veil" &&
-    ["parallax", "gateOpening", "wordmarkGrow"].every((t) => { const src = read(`../src/engine/templates/${t}.ts`); return /contourAttr\(data\.heroVeil\)/.test(src) && /heroContourCss\(/.test(src) && !/--veil/.test(src); }) &&
+    ["parallax", "gateOpening", "wordmarkGrow"].every((t) => { const src = read(`../src/engine/templates/${t}.ts`); return /contourAttr\((data\.heroVeil|true)\)/.test(src) && /heroContourCss\(/.test(src) && !/--veil/.test(src); }) &&
     /closest\("\[data-cit-contour\]"\)/.test(g));
   check("a cím asztalin is mérődik, a telefon már letöltött képeivel, három görgetési helyen",
     /mergeHeroLines\(heroLines, await heroLinesContrast\(desk,/.test(g) && /const body = bodies\.get\(u\);\s*return body \? route\.fulfill/.test(g) && /const offsets = \[0, \.\.\.\(room > 60/.test(g));

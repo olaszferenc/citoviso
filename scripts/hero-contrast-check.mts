@@ -94,6 +94,13 @@ for (const t of ids) {
         return !(rr.right < r.left || rr.left > r.right || rr.bottom < r.top || rr.top > r.bottom);
       });
     });
+    // owner 2026-12-10: a hero whose letters carry the dark contour (heroContour.ts) needs no scrim — the contour reads on any ground
+    const contoured = await el.evaluate((n) => !!(n as Element).closest("[data-cit-contour]"));
+    if (contoured) {
+      rows.push({ id: t, ratio: null, fg: "—", note: "betűkontúr (sötétítés nélkül olvasható)" });
+      await page.close();
+      continue;
+    }
     if (!overPhoto) {
       rows.push({ id: t, ratio: null, fg: "—", note: "nem fotó-overlay hero (külön elbírálás)" });
       await page.close();
