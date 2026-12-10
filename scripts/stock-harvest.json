@@ -1,4 +1,12 @@
 {
+ "21300, Makarska, Croatia - panoramio (1).jpg": {
+  "country": "HR",
+  "lat": 43.2906,
+  "lon": 17.0195,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY 3.0"
+ },
  "24.8.11 - panoramio.jpg": {
   "country": "HR",
   "lat": 44.4456,
@@ -7,21 +15,45 @@
   "unit": "HR-north-islands",
   "licence": "CC BY 3.0"
  },
- "Áradó Tisza - panoramio.jpg": {
-  "country": "HU",
-  "lat": 46.6734,
-  "lon": 20.221,
-  "category": "landscape-plain",
-  "unit": "HU-also-tisza",
+ "A nice beach of Tučepi (14624665513).jpg": {
+  "country": "HR",
+  "lat": 43.2578,
+  "lon": 17.0607,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 2.0"
+ },
+ "Aerial image of Telašćica Nature Park (view from the south).jpg": {
+  "country": "HR",
+  "lat": 43.8736,
+  "lon": 15.1658,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY-SA 4.0"
+ },
+ "Alkonyat Podgora beach - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.2386,
+  "lon": 17.0766,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
   "licence": "CC BY-SA 3.0"
  },
- "Börzönce panoramic 2020.jpg": {
-  "country": "HU",
-  "lat": 46.5782,
-  "lon": 16.8924,
-  "category": "landscape-upland",
-  "unit": "HU-zalai-dombsag",
-  "licence": "CC BY-SA 4.0"
+ "Baška Voda, Croatia - panoramio (3).jpg": {
+  "country": "HR",
+  "lat": 43.3467,
+  "lon": 16.9555,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY 3.0"
+ },
+ "Baška Voda, Croatia - panoramio (6).jpg": {
+  "country": "HR",
+  "lat": 43.3531,
+  "lon": 16.9501,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
  },
  "Bridge, view to NW, Zala River, 2020 Zalaegerszeg.jpg": {
   "country": "HU",
@@ -38,6 +70,22 @@
   "category": "landscape-upland",
   "unit": "HR-zagora",
   "licence": "CC BY 3.0"
+ },
+ "Börzönce panoramic 2020.jpg": {
+  "country": "HU",
+  "lat": 46.5782,
+  "lon": 16.8924,
+  "category": "landscape-upland",
+  "unit": "HU-zalai-dombsag",
+  "licence": "CC BY-SA 4.0"
+ },
+ "Cesta 6215 kroz Kućište 029.jpg": {
+  "country": "HR",
+  "lat": 42.9718,
+  "lon": 17.1123,
+  "category": "landscape-coast",
+  "unit": "HR-south-islands",
+  "licence": "CC BY-SA 3.0"
  },
  "Chorwacja - windsurfing - panoramio.jpg": {
   "country": "HR",
@@ -63,12 +111,60 @@
   "unit": "HR-south-islands",
   "licence": "CC BY 3.0"
  },
+ "Croatie Mljet Sobra 22082008 - panoramio.jpg": {
+  "country": "HR",
+  "lat": 42.7403,
+  "lon": 17.6144,
+  "category": "landscape-coast",
+  "unit": "HR-south-islands",
+  "licence": "CC BY-SA 3.0"
+ },
  "Debrecen, Hungary - panoramio (29).jpg": {
   "country": "HU",
   "lat": 47.5722,
   "lon": 21.4586,
   "category": "landscape-plain",
   "unit": "HU-hajdusag",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Drage wysepka - panoramio - Bożena Radzikowska (… (1).jpg": {
+  "country": "HR",
+  "lat": 43.891,
+  "lon": 15.5237,
+  "category": "landscape-coast",
+  "unit": "HR-north-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Dugi otok (back), Gornja Aba, Glamoč (back) 20240721 201.jpg": {
+  "country": "HR",
+  "lat": 43.8801,
+  "lon": 15.2318,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY-SA 4.0"
+ },
+ "Dugi otok 2008 - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.9895,
+  "lon": 15.0961,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY 3.0"
+ },
+ "Dömös, 2027 Hungary - panoramio (30).jpg": {
+  "country": "HU",
+  "lat": 47.7231,
+  "lon": 18.8913,
+  "category": "landscape-upland",
+  "unit": "HU-budai-hegyseg",
+  "licence": "CC BY 3.0"
+ },
+ "Dömös, 2027 Hungary - panoramio (7).jpg": {
+  "country": "HU",
+  "lat": 47.7231,
+  "lon": 18.9011,
+  "category": "landscape-upland",
+  "unit": "HU-budai-hegyseg",
   "licence": "CC BY-SA 3.0"
  },
  "Egyedül (122038507).jpeg": {
@@ -79,6 +175,14 @@
   "unit": "HU-hajdusag",
   "licence": "CC BY 3.0"
  },
+ "Erdőhorváti Tokaj Hegyalja Zemplén.jpg": {
+  "country": "HU",
+  "lat": 48.3082,
+  "lon": 21.4315,
+  "category": "landscape-upland",
+  "unit": "HU-zemplen",
+  "licence": "CC0"
+ },
  "Fejérmajor közelében - panoramio.jpg": {
   "country": "HU",
   "lat": 46.733,
@@ -86,6 +190,14 @@
   "category": "landscape-upland",
   "unit": "HU-zalai-dombsag",
   "licence": "CC BY 3.0"
+ },
+ "Felnémet templom - panoramio.jpg": {
+  "country": "HU",
+  "lat": 47.9351,
+  "lon": 20.3422,
+  "category": "landscape-upland",
+  "unit": "HU-bukkalja",
+  "licence": "CC BY-SA 3.0"
  },
  "Gelse, látkép a szőlőhegy felől 2025 02.jpg": {
   "country": "HU",
@@ -102,6 +214,22 @@
   "category": "landscape-upland",
   "unit": "HU-zalai-dombsag",
   "licence": "CC BY-SA 4.0"
+ },
+ "Gledam more.jpg": {
+  "country": "HR",
+  "lat": 43.905,
+  "lon": 15.133,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY-SA 4.0"
+ },
+ "Gremo na lignje - panoramio.jpg": {
+  "country": "HR",
+  "lat": 44.0311,
+  "lon": 15.1488,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY 3.0"
  },
  "Hajduszoboszlo - panoramio (2).jpg": {
   "country": "HU",
@@ -135,6 +263,14 @@
   "unit": "HR-north-islands",
   "licence": "CC BY 3.0"
  },
+ "Isola di Pag - panoramio.jpg": {
+  "country": "HR",
+  "lat": 44.5002,
+  "lon": 15.0233,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY-SA 3.0"
+ },
  "Isola di Pag panorama.jpg": {
   "country": "HR",
   "lat": 44.4387,
@@ -142,6 +278,14 @@
   "category": "landscape-coast",
   "unit": "HR-north-islands",
   "licence": "CC BY-SA 3.0"
+ },
+ "Karoly kilato 08.jpg": {
+  "country": "HU",
+  "lat": 47.6665,
+  "lon": 16.5692,
+  "category": "landscape-upland",
+  "unit": "HU-sopron-koszeg",
+  "licence": "CC BY 3.0"
  },
  "Kemendollár, Ollár látképe a kemendi szőlőhegyről 2021 01.jpg": {
   "country": "HU",
@@ -158,702 +302,6 @@
   "category": "landscape-upland",
   "unit": "HU-zalai-dombsag",
   "licence": "CC BY-SA 4.0"
- },
- "Krka - Croatia - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.8666,
-  "lon": 15.9725,
-  "category": "landscape-upland",
-  "unit": "HR-zagora",
-  "licence": "CC BY 3.0"
- },
- "Krka - Park Narodowy - panoramio - Artur Terlecki-Semko… (2).jpg": {
-  "country": "HR",
-  "lat": 43.8019,
-  "lon": 15.9728,
-  "category": "landscape-upland",
-  "unit": "HR-zagora",
-  "licence": "CC BY-SA 3.0"
- },
- "Krka 2 - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.8076,
-  "lon": 15.9643,
-  "category": "landscape-upland",
-  "unit": "HR-zagora",
-  "licence": "CC BY-SA 3.0"
- },
- "Kuciste - ja też tak chcę - panoramio.jpg": {
-  "country": "HR",
-  "lat": 42.9779,
-  "lon": 17.1276,
-  "category": "landscape-coast",
-  "unit": "HR-south-islands",
-  "licence": "CC BY 3.0"
- },
- "Little bay - panoramio.jpg": {
-  "country": "HR",
-  "lat": 44.4683,
-  "lon": 15.0459,
-  "category": "landscape-coast",
-  "unit": "HR-north-islands",
-  "licence": "CC BY-SA 3.0"
- },
- "Naplemente a város szélén - panoramio.jpg": {
-  "country": "HU",
-  "lat": 46.6479,
-  "lon": 20.2451,
-  "category": "landscape-plain",
-  "unit": "HU-also-tisza",
-  "licence": "CC BY-SA 3.0"
- },
- "Novo Cice panorama.jpg": {
-  "country": "HR",
-  "lat": 42.71,
-  "lon": 16.75,
-  "category": "landscape-coast",
-  "unit": "HR-south-islands",
-  "licence": "CC BY-SA 3.0"
- },
- "Orebic - Perma - panoramio.jpg": {
-  "country": "HR",
-  "lat": 42.9755,
-  "lon": 17.1334,
-  "category": "landscape-coast",
-  "unit": "HR-south-islands",
-  "licence": "CC BY 3.0"
- },
- "Pag - widok na ląd - panoramio.jpg": {
-  "country": "HR",
-  "lat": 44.4719,
-  "lon": 15.052,
-  "category": "landscape-coast",
-  "unit": "HR-north-islands",
-  "licence": "CC BY-SA 3.0"
- },
- "Pago - Rijecka Ul - Solana Pag - ponte carrabile - panoramio.jpg": {
-  "country": "HR",
-  "lat": 44.4365,
-  "lon": 15.0564,
-  "category": "landscape-coast",
-  "unit": "HR-north-islands",
-  "licence": "CC BY-SA 3.0"
- },
- "Panorama Vignja4090422.jpg": {
-  "country": "HR",
-  "lat": 42.9887,
-  "lon": 17.0872,
-  "category": "landscape-coast",
-  "unit": "HR-south-islands",
-  "licence": "CC BY-SA 3.0"
- },
- "Pláž - panoramio (3).jpg": {
-  "country": "HR",
-  "lat": 44.498,
-  "lon": 15.0347,
-  "category": "landscape-coast",
-  "unit": "HR-north-islands",
-  "licence": "CC BY 3.0"
- },
- "Pókaszepetk látképe a kemendi szőlőhegyről 2021 01.jpg": {
-  "country": "HU",
-  "lat": 46.9002,
-  "lon": 16.9656,
-  "category": "landscape-upland",
-  "unit": "HU-zalai-dombsag",
-  "licence": "CC BY-SA 4.0"
- },
- "Prepare For The View (200964279).jpeg": {
-  "country": "HR",
-  "lat": 43.8666,
-  "lon": 15.9725,
-  "category": "landscape-upland",
-  "unit": "HR-zagora",
-  "licence": "CC BY-SA 3.0"
- },
- "Szentes 2011, Tisza-ártér, \"Rozsdás-napfényes\" - panoramio.jpg": {
-  "country": "HU",
-  "lat": 46.6764,
-  "lon": 20.224,
-  "category": "landscape-plain",
-  "unit": "HU-also-tisza",
-  "licence": "CC BY-SA 3.0"
- },
- "Szentes 2012, Tisza. Jön a jégár - panoramio.jpg": {
-  "country": "HU",
-  "lat": 46.6724,
-  "lon": 20.2213,
-  "category": "landscape-plain",
-  "unit": "HU-also-tisza",
-  "licence": "CC BY-SA 3.0"
- },
- "Szentes 2012, Tisza. Kanyargós - panoramio.jpg": {
-  "country": "HU",
-  "lat": 46.6735,
-  "lon": 20.2208,
-  "category": "landscape-plain",
-  "unit": "HU-also-tisza",
-  "licence": "CC BY-SA 3.0"
- },
- "Szentes 2012, Tisza. Olvadás - panoramio.jpg": {
-  "country": "HU",
-  "lat": 46.6734,
-  "lon": 20.2207,
-  "category": "landscape-plain",
-  "unit": "HU-also-tisza",
-  "licence": "CC BY-SA 3.0"
- },
- "Szentes 2012, Tisza. Olvadás 2. - panoramio.jpg": {
-  "country": "HU",
-  "lat": 46.6734,
-  "lon": 20.2208,
-  "category": "landscape-plain",
-  "unit": "HU-also-tisza",
-  "licence": "CC BY-SA 3.0"
- },
- "Szentliszló panoramic 2020.jpg": {
-  "country": "HU",
-  "lat": 46.5819,
-  "lon": 16.8183,
-  "category": "landscape-upland",
-  "unit": "HU-zalai-dombsag",
-  "licence": "CC BY-SA 4.0"
- },
- "Szőlőskert a Kis-Tisza Szigetben - panoramio.jpg": {
-  "country": "HU",
-  "lat": 46.6604,
-  "lon": 20.1954,
-  "category": "landscape-plain",
-  "unit": "HU-also-tisza",
-  "licence": "CC BY 3.0"
- },
- "Torak lake, Čikola River, Croatia.jpg": {
-  "country": "HR",
-  "lat": 43.8142,
-  "lon": 16.0128,
-  "category": "landscape-upland",
-  "unit": "HR-zagora",
-  "licence": "CC BY-SA 4.0"
- },
- "Vineyard in Kiskőrös.jpg": {
-  "country": "HU",
-  "lat": 46.6388,
-  "lon": 19.3157,
-  "category": "landscape-plain",
-  "unit": "HU-kiskunsag",
-  "licence": "CC BY-SA 4.0"
- },
- "Vodice from the other side of the bay - panoramio.jpg": {
-  "country": "HR",
-  "lat": 44.4536,
-  "lon": 15.0334,
-  "category": "landscape-coast",
-  "unit": "HR-north-islands",
-  "licence": "CC BY-SA 3.0"
- },
- "Vrba 0204 2010 - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.7216,
-  "lon": 16.4016,
-  "category": "landscape-upland",
-  "unit": "HR-zagora",
-  "licence": "CC BY 3.0"
- },
- "Winding Krka River (200964535).jpeg": {
-  "country": "HR",
-  "lat": 43.8666,
-  "lon": 15.9725,
-  "category": "landscape-upland",
-  "unit": "HR-zagora",
-  "licence": "CC BY-SA 3.0"
- },
- "ZAVALATICA - panoramio.jpg": {
-  "country": "HR",
-  "lat": 42.9152,
-  "lon": 16.9399,
-  "category": "landscape-coast",
-  "unit": "HR-south-islands",
-  "licence": "CC BY 3.0"
- },
- "21300, Makarska, Croatia - panoramio (1).jpg": {
-  "country": "HR",
-  "lat": 43.2906,
-  "lon": 17.0195,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY 3.0"
- },
- "A nice beach of Tučepi (14624665513).jpg": {
-  "country": "HR",
-  "lat": 43.2578,
-  "lon": 17.0607,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 2.0"
- },
- "Alkonyat Podgora beach - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.2386,
-  "lon": 17.0766,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Baška Voda, Croatia - panoramio (3).jpg": {
-  "country": "HR",
-  "lat": 43.3467,
-  "lon": 16.9555,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY 3.0"
- },
- "Baška Voda, Croatia - panoramio (6).jpg": {
-  "country": "HR",
-  "lat": 43.3531,
-  "lon": 16.9501,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Drage wysepka - panoramio - Bożena Radzikowska (… (1).jpg": {
-  "country": "HR",
-  "lat": 43.891,
-  "lon": 15.5237,
-  "category": "landscape-coast",
-  "unit": "HR-north-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Erdőhorváti Tokaj Hegyalja Zemplén.jpg": {
-  "country": "HU",
-  "lat": 48.3082,
-  "lon": 21.4315,
-  "category": "landscape-upland",
-  "unit": "HU-zemplen",
-  "licence": "CC0"
- },
- "Kilátás a szigligeti várból - panoramio.jpg": {
-  "country": "HU",
-  "lat": 46.8042,
-  "lon": 17.4365,
-  "category": "landscape-balaton",
-  "unit": "HU-balaton",
-  "licence": "CC BY-SA 3.0"
- },
- "Köves öböl Podgora 2 - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.2488,
-  "lon": 17.064,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Köves öböl Podgora 4 - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.2487,
-  "lon": 17.064,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Krk vanaf het water - panoramio.jpg": {
-  "country": "HR",
-  "lat": 45.0247,
-  "lon": 14.5771,
-  "category": "landscape-coast",
-  "unit": "HR-kvarner-islands",
-  "licence": "CC BY 3.0"
- },
- "Lokva Rogoznica - panoramio - Karlo Kovacic (1).jpg": {
-  "country": "HR",
-  "lat": 43.4156,
-  "lon": 16.7667,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Makarska - Biokovo - Biokovo moutain - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.301,
-  "lon": 17.0141,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Makarska - panoramio (4).jpg": {
-  "country": "HR",
-  "lat": 43.3004,
-  "lon": 17.0118,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Makarska Beach 1.jpg": {
-  "country": "HR",
-  "lat": 43.2974,
-  "lon": 17.0113,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY 2.0"
- },
- "Makarska rajska plaża - panoramio (1).jpg": {
-  "country": "HR",
-  "lat": 43.3169,
-  "lon": 16.9929,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY 3.0"
- },
- "Makarska seen from the ferry to Sumartin, Croatia (PPL3-Altered) julesvernex2.jpg": {
-  "country": "HR",
-  "lat": 43.2906,
-  "lon": 17.0138,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 4.0"
- },
- "Makarska sunset.jpg": {
-  "country": "HR",
-  "lat": 43.2969,
-  "lon": 17.018,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "NAD OMIŠOM - ABOVE THE OMIS - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.4379,
-  "lon": 16.7082,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Omiš, Croatia - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.446,
-  "lon": 16.6925,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Općina Baška Voda, Croatia - panoramio (2).jpg": {
-  "country": "HR",
-  "lat": 43.3478,
-  "lon": 16.9504,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Općina Baška Voda, Croatia - panoramio (4).jpg": {
-  "country": "HR",
-  "lat": 43.3467,
-  "lon": 16.953,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Otok Prišnjak svjetionik - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.8259,
-  "lon": 15.5572,
-  "category": "landscape-coast",
-  "unit": "HR-north-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Plaža u Krvavici.jpg": {
-  "country": "HR",
-  "lat": 43.2953,
-  "lon": 17.0086,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 4.0"
- },
- "Pliocene Volcanoes near Lake Balaton in Hungary.jpg": {
-  "country": "HU",
-  "lat": 46.8414,
-  "lon": 17.45,
-  "category": "landscape-balaton",
-  "unit": "HU-balaton",
-  "licence": "CC BY 2.0"
- },
- "Podgora - panoramio (3).jpg": {
-  "country": "HR",
-  "lat": 43.2368,
-  "lon": 17.0768,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Podgora az emlékműtől - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.2457,
-  "lon": 17.0705,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Podgora az emlékműtől 2 - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.2457,
-  "lon": 17.0705,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Podgora beach 12 - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.2466,
-  "lon": 17.0627,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Podgora beach 15 - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.2466,
-  "lon": 17.0627,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Podgora beach 8 - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.2422,
-  "lon": 17.0677,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Podgora beach 9 - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.2421,
-  "lon": 17.0678,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Podgora északnyugati part - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.2472,
-  "lon": 17.0667,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "POHĽAD NA CHORVÁTSKE MORE - WIEV ON CROATIAN SEA - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.8718,
-  "lon": 15.5814,
-  "category": "landscape-coast",
-  "unit": "HR-north-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Rab - Panorama - panoramio.jpg": {
-  "country": "HR",
-  "lat": 44.7482,
-  "lon": 14.7577,
-  "category": "landscape-coast",
-  "unit": "HR-kvarner-islands",
-  "licence": "CC BY-SA 3.0"
- },
- "Rab - panoramio (14).jpg": {
-  "country": "HR",
-  "lat": 44.7513,
-  "lon": 14.7625,
-  "category": "landscape-coast",
-  "unit": "HR-kvarner-islands",
-  "licence": "CC BY 3.0"
- },
- "Rejs - panoramio - 1971saper.jpg": {
-  "country": "HR",
-  "lat": 43.2895,
-  "lon": 17.0051,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY 3.0"
- },
- "Šibenik, Croatia - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.7234,
-  "lon": 15.8953,
-  "category": "landscape-coast",
-  "unit": "HR-north-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Sv. Jure 1762 m Sveti Jure - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.3416,
-  "lon": 17.0543,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY 3.0"
- },
- "Tokaj, Hungary - panoramio (64).jpg": {
-  "country": "HU",
-  "lat": 48.1196,
-  "lon": 21.3827,
-  "category": "landscape-upland",
-  "unit": "HU-zemplen",
-  "licence": "CC BY-SA 3.0"
- },
- "Tučepi beach 5 - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.2617,
-  "lon": 17.058,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Večer u Podgori - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.2408,
-  "lon": 17.0766,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "View from Kopasz Hill, Tarcal, Hungary - panoramio (18).jpg": {
-  "country": "HU",
-  "lat": 48.1195,
-  "lon": 21.3818,
-  "category": "landscape-upland",
-  "unit": "HU-zemplen",
-  "licence": "CC BY-SA 3.0"
- },
- "View to Makarska.jpg": {
-  "country": "HR",
-  "lat": 43.2924,
-  "lon": 17.0162,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY 2.0"
- },
- "Widok z cmentarza w Primosten. - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.5844,
-  "lon": 15.9201,
-  "category": "landscape-coast",
-  "unit": "HR-north-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Žirje from hill near Primošten 20200606.jpg": {
-  "country": "HR",
-  "lat": 43.5722,
-  "lon": 15.9272,
-  "category": "landscape-coast",
-  "unit": "HR-north-dalmatia",
-  "licence": "CC BY-SA 4.0"
- },
- "На Макарска - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.3207,
-  "lon": 16.9871,
-  "category": "landscape-coast",
-  "unit": "HR-central-dalmatia",
-  "licence": "CC BY 3.0"
- },
- "Aerial image of Telašćica Nature Park (view from the south).jpg": {
-  "country": "HR",
-  "lat": 43.8736,
-  "lon": 15.1658,
-  "category": "landscape-coast",
-  "unit": "HR-north-islands",
-  "licence": "CC BY-SA 4.0"
- },
- "Cesta 6215 kroz Kućište 029.jpg": {
-  "country": "HR",
-  "lat": 42.9718,
-  "lon": 17.1123,
-  "category": "landscape-coast",
-  "unit": "HR-south-islands",
-  "licence": "CC BY-SA 3.0"
- },
- "Čigrađa - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.8073,
-  "lon": 15.5902,
-  "category": "landscape-coast",
-  "unit": "HR-north-dalmatia",
-  "licence": "CC BY-SA 3.0"
- },
- "Croatie Mljet Sobra 22082008 - panoramio.jpg": {
-  "country": "HR",
-  "lat": 42.7403,
-  "lon": 17.6144,
-  "category": "landscape-coast",
-  "unit": "HR-south-islands",
-  "licence": "CC BY-SA 3.0"
- },
- "Dömös, 2027 Hungary - panoramio (30).jpg": {
-  "country": "HU",
-  "lat": 47.7231,
-  "lon": 18.8913,
-  "category": "landscape-upland",
-  "unit": "HU-budai-hegyseg",
-  "licence": "CC BY 3.0"
- },
- "Dömös, 2027 Hungary - panoramio (7).jpg": {
-  "country": "HU",
-  "lat": 47.7231,
-  "lon": 18.9011,
-  "category": "landscape-upland",
-  "unit": "HU-budai-hegyseg",
-  "licence": "CC BY-SA 3.0"
- },
- "Dugi otok (back), Gornja Aba, Glamoč (back) 20240721 201.jpg": {
-  "country": "HR",
-  "lat": 43.8801,
-  "lon": 15.2318,
-  "category": "landscape-coast",
-  "unit": "HR-north-islands",
-  "licence": "CC BY-SA 4.0"
- },
- "Dugi otok 2008 - panoramio.jpg": {
-  "country": "HR",
-  "lat": 43.9895,
-  "lon": 15.0961,
-  "category": "landscape-coast",
-  "unit": "HR-north-islands",
-  "licence": "CC BY 3.0"
- },
- "Felnémet templom - panoramio.jpg": {
-  "country": "HU",
-  "lat": 47.9351,
-  "lon": 20.3422,
-  "category": "landscape-upland",
-  "unit": "HU-bukkalja",
-  "licence": "CC BY-SA 3.0"
- },
- "Gledam more.jpg": {
-  "country": "HR",
-  "lat": 43.905,
-  "lon": 15.133,
-  "category": "landscape-coast",
-  "unit": "HR-north-islands",
-  "licence": "CC BY-SA 4.0"
- },
- "Gremo na lignje - panoramio.jpg": {
-  "country": "HR",
-  "lat": 44.0311,
-  "lon": 15.1488,
-  "category": "landscape-coast",
-  "unit": "HR-north-islands",
-  "licence": "CC BY 3.0"
- },
- "Isola di Pag - panoramio.jpg": {
-  "country": "HR",
-  "lat": 44.5002,
-  "lon": 15.0233,
-  "category": "landscape-coast",
-  "unit": "HR-north-islands",
-  "licence": "CC BY-SA 3.0"
- },
- "Karoly kilato 08.jpg": {
-  "country": "HU",
-  "lat": 47.6665,
-  "lon": 16.5692,
-  "category": "landscape-upland",
-  "unit": "HU-sopron-koszeg",
-  "licence": "CC BY 3.0"
  },
  "Kilátás a pécsi tévétoronyból (13).jpg": {
   "country": "HU",
@@ -951,6 +399,78 @@
   "unit": "HU-mecsek",
   "licence": "CC BY 4.0"
  },
+ "Kilátás a szigligeti várból - panoramio.jpg": {
+  "country": "HU",
+  "lat": 46.8042,
+  "lon": 17.4365,
+  "category": "landscape-balaton",
+  "unit": "HU-balaton",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Krk vanaf het water - panoramio.jpg": {
+  "country": "HR",
+  "lat": 45.0247,
+  "lon": 14.5771,
+  "category": "landscape-coast",
+  "unit": "HR-kvarner-islands",
+  "licence": "CC BY 3.0"
+ },
+ "Krka - Croatia - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.8666,
+  "lon": 15.9725,
+  "category": "landscape-upland",
+  "unit": "HR-zagora",
+  "licence": "CC BY 3.0"
+ },
+ "Krka - Park Narodowy - panoramio - Artur Terlecki-Semko… (2).jpg": {
+  "country": "HR",
+  "lat": 43.8019,
+  "lon": 15.9728,
+  "category": "landscape-upland",
+  "unit": "HR-zagora",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Krka 2 - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.8076,
+  "lon": 15.9643,
+  "category": "landscape-upland",
+  "unit": "HR-zagora",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Kuciste - ja też tak chcę - panoramio.jpg": {
+  "country": "HR",
+  "lat": 42.9779,
+  "lon": 17.1276,
+  "category": "landscape-coast",
+  "unit": "HR-south-islands",
+  "licence": "CC BY 3.0"
+ },
+ "Köves öböl Podgora 2 - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.2488,
+  "lon": 17.064,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Köves öböl Podgora 4 - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.2487,
+  "lon": 17.064,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Levrnaka Kornati 13 Luglio 2011 - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.8215,
+  "lon": 15.2504,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY-SA 3.0"
+ },
  "Levrnaka from the hill.jpg": {
   "country": "HR",
   "lat": 43.8238,
@@ -959,12 +479,20 @@
   "unit": "HR-north-islands",
   "licence": "CC BY 3.0"
  },
- "Levrnaka Kornati 13 Luglio 2011 - panoramio.jpg": {
+ "Little bay - panoramio.jpg": {
   "country": "HR",
-  "lat": 43.8215,
-  "lon": 15.2504,
+  "lat": 44.4683,
+  "lon": 15.0459,
   "category": "landscape-coast",
   "unit": "HR-north-islands",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Lokva Rogoznica - panoramio - Karlo Kovacic (1).jpg": {
+  "country": "HR",
+  "lat": 43.4156,
+  "lon": 16.7667,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
   "licence": "CC BY-SA 3.0"
  },
  "Lovište 0069 D.jpg": {
@@ -983,6 +511,54 @@
   "unit": "HR-south-islands",
   "licence": "CC BY-SA 3.0"
  },
+ "Makarska - Biokovo - Biokovo moutain - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.301,
+  "lon": 17.0141,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Makarska - panoramio (4).jpg": {
+  "country": "HR",
+  "lat": 43.3004,
+  "lon": 17.0118,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Makarska Beach 1.jpg": {
+  "country": "HR",
+  "lat": 43.2974,
+  "lon": 17.0113,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY 2.0"
+ },
+ "Makarska rajska plaża - panoramio (1).jpg": {
+  "country": "HR",
+  "lat": 43.3169,
+  "lon": 16.9929,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY 3.0"
+ },
+ "Makarska seen from the ferry to Sumartin, Croatia (PPL3-Altered) julesvernex2.jpg": {
+  "country": "HR",
+  "lat": 43.2906,
+  "lon": 17.0138,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 4.0"
+ },
+ "Makarska sunset.jpg": {
+  "country": "HR",
+  "lat": 43.2969,
+  "lon": 17.018,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
  "Mi-24V HuAF Szolnok 1.jpg": {
   "country": "HU",
   "lat": 47.147,
@@ -999,6 +575,14 @@
   "unit": "HR-north-dalmatia",
   "licence": "CC BY-SA 3.0"
  },
+ "NAD OMIŠOM - ABOVE THE OMIS - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.4379,
+  "lon": 16.7082,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
  "NPMljet.jpg": {
   "country": "HR",
   "lat": 42.7794,
@@ -1007,10 +591,98 @@
   "unit": "HR-south-islands",
   "licence": "CC BY-SA 4.0"
  },
+ "Naplemente a város szélén - panoramio.jpg": {
+  "country": "HU",
+  "lat": 46.6479,
+  "lon": 20.2451,
+  "category": "landscape-plain",
+  "unit": "HU-also-tisza",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Novo Cice panorama.jpg": {
+  "country": "HR",
+  "lat": 42.71,
+  "lon": 16.75,
+  "category": "landscape-coast",
+  "unit": "HR-south-islands",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Omiš, Croatia - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.446,
+  "lon": 16.6925,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Općina Baška Voda, Croatia - panoramio (2).jpg": {
+  "country": "HR",
+  "lat": 43.3478,
+  "lon": 16.9504,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Općina Baška Voda, Croatia - panoramio (4).jpg": {
+  "country": "HR",
+  "lat": 43.3467,
+  "lon": 16.953,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Orebic - Perma - panoramio.jpg": {
+  "country": "HR",
+  "lat": 42.9755,
+  "lon": 17.1334,
+  "category": "landscape-coast",
+  "unit": "HR-south-islands",
+  "licence": "CC BY 3.0"
+ },
+ "Otok Prišnjak svjetionik - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.8259,
+  "lon": 15.5572,
+  "category": "landscape-coast",
+  "unit": "HR-north-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "POHĽAD NA CHORVÁTSKE MORE - WIEV ON CROATIAN SEA - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.8718,
+  "lon": 15.5814,
+  "category": "landscape-coast",
+  "unit": "HR-north-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Pag - widok na ląd - panoramio.jpg": {
+  "country": "HR",
+  "lat": 44.4719,
+  "lon": 15.052,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Pago - Rijecka Ul - Solana Pag - ponte carrabile - panoramio.jpg": {
+  "country": "HR",
+  "lat": 44.4365,
+  "lon": 15.0564,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY-SA 3.0"
+ },
  "Panorama Lovišta 1479.jpg": {
   "country": "HR",
   "lat": 43.0667,
   "lon": 17.003,
+  "category": "landscape-coast",
+  "unit": "HR-south-islands",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Panorama Vignja4090422.jpg": {
+  "country": "HR",
+  "lat": 42.9887,
+  "lon": 17.0872,
   "category": "landscape-coast",
   "unit": "HR-south-islands",
   "licence": "CC BY-SA 3.0"
@@ -1023,13 +695,141 @@
   "unit": "HU-budai-hegyseg",
   "licence": "CC BY 3.0"
  },
- "Südlicher Ausläufer des Bükk-Gebirges N Cserépfalu sl3.jpg": {
-  "country": "HU",
-  "lat": 47.9594,
-  "lon": 20.5304,
-  "category": "landscape-upland",
-  "unit": "HU-bukkalja",
+ "Plaža u Krvavici.jpg": {
+  "country": "HR",
+  "lat": 43.2953,
+  "lon": 17.0086,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
   "licence": "CC BY-SA 4.0"
+ },
+ "Pliocene Volcanoes near Lake Balaton in Hungary.jpg": {
+  "country": "HU",
+  "lat": 46.8414,
+  "lon": 17.45,
+  "category": "landscape-balaton",
+  "unit": "HU-balaton",
+  "licence": "CC BY 2.0"
+ },
+ "Pláž - panoramio (3).jpg": {
+  "country": "HR",
+  "lat": 44.498,
+  "lon": 15.0347,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY 3.0"
+ },
+ "Podgora - panoramio (3).jpg": {
+  "country": "HR",
+  "lat": 43.2368,
+  "lon": 17.0768,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Podgora az emlékműtől - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.2457,
+  "lon": 17.0705,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Podgora az emlékműtől 2 - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.2457,
+  "lon": 17.0705,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Podgora beach 12 - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.2466,
+  "lon": 17.0627,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Podgora beach 15 - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.2466,
+  "lon": 17.0627,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Podgora beach 8 - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.2422,
+  "lon": 17.0677,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Podgora beach 9 - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.2421,
+  "lon": 17.0678,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Podgora északnyugati part - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.2472,
+  "lon": 17.0667,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Prepare For The View (200964279).jpeg": {
+  "country": "HR",
+  "lat": 43.8666,
+  "lon": 15.9725,
+  "category": "landscape-upland",
+  "unit": "HR-zagora",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Pókaszepetk látképe a kemendi szőlőhegyről 2021 01.jpg": {
+  "country": "HU",
+  "lat": 46.9002,
+  "lon": 16.9656,
+  "category": "landscape-upland",
+  "unit": "HU-zalai-dombsag",
+  "licence": "CC BY-SA 4.0"
+ },
+ "Rab - Panorama - panoramio.jpg": {
+  "country": "HR",
+  "lat": 44.7482,
+  "lon": 14.7577,
+  "category": "landscape-coast",
+  "unit": "HR-kvarner-islands",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Rab - panoramio (14).jpg": {
+  "country": "HR",
+  "lat": 44.7513,
+  "lon": 14.7625,
+  "category": "landscape-coast",
+  "unit": "HR-kvarner-islands",
+  "licence": "CC BY 3.0"
+ },
+ "Rejs - panoramio - 1971saper.jpg": {
+  "country": "HR",
+  "lat": 43.2895,
+  "lon": 17.0051,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY 3.0"
+ },
+ "Sv. Jure 1762 m Sveti Jure - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.3416,
+  "lon": 17.0543,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY 3.0"
  },
  "Szarvaskő a kilátóból - panoramio.jpg": {
   "country": "HU",
@@ -1055,6 +855,70 @@
   "unit": "HU-bukkalja",
   "licence": "CC BY 3.0"
  },
+ "Szentes 2011, Tisza-ártér, \"Rozsdás-napfényes\" - panoramio.jpg": {
+  "country": "HU",
+  "lat": 46.6764,
+  "lon": 20.224,
+  "category": "landscape-plain",
+  "unit": "HU-also-tisza",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Szentes 2012, Tisza. Jön a jégár - panoramio.jpg": {
+  "country": "HU",
+  "lat": 46.6724,
+  "lon": 20.2213,
+  "category": "landscape-plain",
+  "unit": "HU-also-tisza",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Szentes 2012, Tisza. Kanyargós - panoramio.jpg": {
+  "country": "HU",
+  "lat": 46.6735,
+  "lon": 20.2208,
+  "category": "landscape-plain",
+  "unit": "HU-also-tisza",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Szentes 2012, Tisza. Olvadás - panoramio.jpg": {
+  "country": "HU",
+  "lat": 46.6734,
+  "lon": 20.2207,
+  "category": "landscape-plain",
+  "unit": "HU-also-tisza",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Szentes 2012, Tisza. Olvadás 2. - panoramio.jpg": {
+  "country": "HU",
+  "lat": 46.6734,
+  "lon": 20.2208,
+  "category": "landscape-plain",
+  "unit": "HU-also-tisza",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Szentliszló panoramic 2020.jpg": {
+  "country": "HU",
+  "lat": 46.5819,
+  "lon": 16.8183,
+  "category": "landscape-upland",
+  "unit": "HU-zalai-dombsag",
+  "licence": "CC BY-SA 4.0"
+ },
+ "Szőlőskert a Kis-Tisza Szigetben - panoramio.jpg": {
+  "country": "HU",
+  "lat": 46.6604,
+  "lon": 20.1954,
+  "category": "landscape-plain",
+  "unit": "HU-also-tisza",
+  "licence": "CC BY 3.0"
+ },
+ "Südlicher Ausläufer des Bükk-Gebirges N Cserépfalu sl3.jpg": {
+  "country": "HU",
+  "lat": 47.9594,
+  "lon": 20.5304,
+  "category": "landscape-upland",
+  "unit": "HU-bukkalja",
+  "licence": "CC BY-SA 4.0"
+ },
  "TELAŠČICAT - panoramio.jpg": {
   "country": "HR",
   "lat": 43.8924,
@@ -1071,6 +935,46 @@
   "unit": "HR-north-dalmatia",
   "licence": "CC BY 3.0"
  },
+ "Tokaj, Hungary - panoramio (64).jpg": {
+  "country": "HU",
+  "lat": 48.1196,
+  "lon": 21.3827,
+  "category": "landscape-upland",
+  "unit": "HU-zemplen",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Torak lake, Čikola River, Croatia.jpg": {
+  "country": "HR",
+  "lat": 43.8142,
+  "lon": 16.0128,
+  "category": "landscape-upland",
+  "unit": "HR-zagora",
+  "licence": "CC BY-SA 4.0"
+ },
+ "Tučepi beach 5 - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.2617,
+  "lon": 17.058,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Večer u Podgori - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.2408,
+  "lon": 17.0766,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "View from Kopasz Hill, Tarcal, Hungary - panoramio (18).jpg": {
+  "country": "HU",
+  "lat": 48.1195,
+  "lon": 21.3818,
+  "category": "landscape-upland",
+  "unit": "HU-zemplen",
+  "licence": "CC BY-SA 3.0"
+ },
  "View from Remete Hill.jpg": {
   "country": "HU",
   "lat": 47.5612,
@@ -1079,6 +983,62 @@
   "unit": "HU-budai-hegyseg",
   "licence": "CC BY-SA 3.0"
  },
+ "View to Makarska.jpg": {
+  "country": "HR",
+  "lat": 43.2924,
+  "lon": 17.0162,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY 2.0"
+ },
+ "Vineyard in Kiskőrös.jpg": {
+  "country": "HU",
+  "lat": 46.6388,
+  "lon": 19.3157,
+  "category": "landscape-plain",
+  "unit": "HU-kiskunsag",
+  "licence": "CC BY-SA 4.0"
+ },
+ "Vodice from the other side of the bay - panoramio.jpg": {
+  "country": "HR",
+  "lat": 44.4536,
+  "lon": 15.0334,
+  "category": "landscape-coast",
+  "unit": "HR-north-islands",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Vrba 0204 2010 - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.7216,
+  "lon": 16.4016,
+  "category": "landscape-upland",
+  "unit": "HR-zagora",
+  "licence": "CC BY 3.0"
+ },
+ "Widok z cmentarza w Primosten. - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.5844,
+  "lon": 15.9201,
+  "category": "landscape-coast",
+  "unit": "HR-north-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Winding Krka River (200964535).jpeg": {
+  "country": "HR",
+  "lat": 43.8666,
+  "lon": 15.9725,
+  "category": "landscape-upland",
+  "unit": "HR-zagora",
+  "licence": "CC BY-SA 3.0"
+ },
+ "ZAVALATICA - panoramio.jpg": {
+  "country": "HR",
+  "lat": 42.9152,
+  "lon": 16.9399,
+  "category": "landscape-coast",
+  "unit": "HR-south-islands",
+  "licence": "CC BY 3.0"
+ },
  "ZÁLIV S CAMPINGOM KOSIRINA - GULF WITH THE CAMP KOSIRINA - panoramio.jpg": {
   "country": "HR",
   "lat": 43.7995,
@@ -1086,5 +1046,45 @@
   "category": "landscape-coast",
   "unit": "HR-north-dalmatia",
   "licence": "CC BY-SA 3.0"
+ },
+ "Áradó Tisza - panoramio.jpg": {
+  "country": "HU",
+  "lat": 46.6734,
+  "lon": 20.221,
+  "category": "landscape-plain",
+  "unit": "HU-also-tisza",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Čigrađa - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.8073,
+  "lon": 15.5902,
+  "category": "landscape-coast",
+  "unit": "HR-north-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Šibenik, Croatia - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.7234,
+  "lon": 15.8953,
+  "category": "landscape-coast",
+  "unit": "HR-north-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Žirje from hill near Primošten 20200606.jpg": {
+  "country": "HR",
+  "lat": 43.5722,
+  "lon": 15.9272,
+  "category": "landscape-coast",
+  "unit": "HR-north-dalmatia",
+  "licence": "CC BY-SA 4.0"
+ },
+ "На Макарска - panoramio.jpg": {
+  "country": "HR",
+  "lat": 43.3207,
+  "lon": 16.9871,
+  "category": "landscape-coast",
+  "unit": "HR-central-dalmatia",
+  "licence": "CC BY 3.0"
  }
 }

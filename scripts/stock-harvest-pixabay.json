@@ -1,0 +1,22 @@
+{
+ "pixabay:6712539": {
+  "country": "HR",
+  "lat": 43.586,
+  "lon": 15.923,
+  "category": "landscape-coast",
+  "unit": "HR-north-dalmatia",
+  "place": "primosten",
+  "page": "https://pixabay.com/photos/croatia-island-ocean-town-6712539/",
+  "licence": "Pixabay Content License"
+ },
+ "pixabay:7225104": {
+  "country": "HU",
+  "lat": 46.796,
+  "lon": 17.438,
+  "category": "landscape-balaton",
+  "unit": "HU-balaton",
+  "place": "szigliget",
+  "page": "https://pixabay.com/photos/lake-balaton-lake-szigliget-7225104/",
+  "licence": "Pixabay Content License"
+ }
+}
