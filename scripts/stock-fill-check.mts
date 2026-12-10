@@ -129,10 +129,12 @@ for (const c of ["bedroom-rustic", "bedroom-modern", "bathroom", "kitchen", "liv
 const manifest = JSON.parse(readFileSync("public/assets/stock/manifest.json", "utf8")).images as { file: string; author: string | null; license: string; sourceUrl: string; bytes: number }[];
 // Pexels, or (ADR-0519, the base-hero landscapes) Wikimedia Commons — CC0 / public domain, or (12-05 owner test) CC BY / BY-SA
 // only when marked attributionRequired with its licence link (the page prints the credit; the switch keeps it off prod) — never NC / ND
-check("minden képnek van szerzője, licence és forrás-URL-je (Pexels, vagy Commons CC0 / közkincs, vagy CC BY / BY-SA szerzői-sor jelöléssel)", manifest.every((e) => {
+check("minden képnek van szerzője, licence és forrás-URL-je (Pexels, Pixabay, vagy Commons CC0 / közkincs, vagy CC BY / BY-SA szerzői-sor jelöléssel)", manifest.every((e) => {
   const x = e as { pageUrl?: string; attributionRequired?: boolean; licenseUrl?: string };
   if (!e.author || !e.license) return false;
   if (e.sourceUrl.startsWith("https://images.pexels.com/")) return true;
+  // the Pixabay fallback (12-10, coordinator): a pixabay.com page, the Pixabay Content License, no credit line
+  if (/^https:\/\/pixabay\.com\//.test(x.pageUrl ?? "")) return /^https:\/\/(cdn\.)?pixabay\.com\//.test(e.sourceUrl) && e.license === "Pixabay Content License" && libraryLicence(e.license) === "free" && !x.attributionRequired;
   if (!e.sourceUrl.startsWith("https://upload.wikimedia.org/") || !/^https:\/\/commons\.wikimedia\.org\/wiki\/File:/.test(x.pageUrl ?? "")) return false;
   const kind = libraryLicence(e.license);
   return kind === "free" ? !x.attributionRequired : kind === "attribution" && x.attributionRequired === true && !!x.licenseUrl;

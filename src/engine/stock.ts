@@ -720,6 +720,11 @@ export function shoreRefusal(d: Pick<SiteData, "geo">, e: StockEntry): string | 
  * one; then the lead's own kind (landscapeCategory); then the nearer
  * (BASE_HERO_BAND_KM bands); each band in the lead's own seeded order (two leads in one place take different pictures).
  */
+/** A library picture from the Pixabay fallback (its source page is on pixabay.com). */
+function isPixabayEntry(e: StockEntry): boolean {
+  return /^https:\/\/pixabay\.com\//.test(String((e as { pageUrl?: string }).pageUrl ?? ""));
+}
+
 export function baseHeroPool(d: SiteData, maxKm = BASE_HERO_MAX_KM, opts: { readonly ignoreBan?: boolean; readonly ignoreShore?: boolean } = {}): StockEntry[] {
   const seed = stockSeedOf(d);
   const cat = landscapeCategory(d);
@@ -734,6 +739,8 @@ export function baseHeroPool(d: SiteData, maxKm = BASE_HERO_MAX_KM, opts: { read
     (a, b) =>
       Number(avoid.has(a.file)) - Number(avoid.has(b.file)) ||
       Number(a.category !== cat) - Number(b.category !== cat) ||
+      // a Commons picture that passed goes before a Pixabay one (12-10, coordinator: the fallback only fills)
+      Number(isPixabayEntry(a)) - Number(isPixabayEntry(b)) ||
       band(a) - band(b) ||
       seeded.get(a.file)! - seeded.get(b.file)!,
   );
@@ -759,6 +766,8 @@ export function hasBaseHeroLibrary(): boolean {
 export function libraryLicence(licence: string): "free" | "attribution" | null {
   const l = licence.trim();
   if (/^(CC0|Public domain)/i.test(l)) return "free";
+  // the Pixabay fallback (12-10, coordinator, brief nyitokep-utanpotlas-20261210): the Pixabay Content License owes no credit
+  if (/^Pixabay Content License$/i.test(l)) return "free";
   if (/\b(NC|ND)\b/i.test(l)) return null;
   return /^CC[ -]BY(?:[ -]SA)?(?:[ -]\d(?:\.\d)?)?(?:[ -][a-z]{2,})?$/i.test(l) ? "attribution" : null;
 }

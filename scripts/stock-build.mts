@@ -312,10 +312,27 @@ for (const [title, h] of Object.entries(HARVEST)) {
   PLACES[title] ??= { country: h.country, lat: h.lat, lon: h.lon };
 }
 
-/** The place key of a manifest entry: its Commons title or its Pexels id. */
+// THE PIXABAY FALLBACK (12-10, coordinator — brief nyitokep-utanpotlas-20261210; scripts/stock-harvest-pixabay.mts --picks):
+// Pixabay pictures placed by their own tags (a settlement or landmark of one landscape unit), key „pixabay:<id>”. The API gives
+// 1280 px (the coordinator: enough); the licence is the Pixabay Content License (no credit owed — engine/stock.libraryLicence).
+// Fetched and gated like a Commons file: every picture rule below, the judge, the water rule.
+const PIXABAY_FILE = path.resolve(process.cwd(), "scripts/stock-harvest-pixabay.json");
+const PIXABAY: Record<string, { country: string; lat: number; lon: number; category: string }> = existsSync(PIXABAY_FILE) ? JSON.parse(readFileSync(PIXABAY_FILE, "utf8")) : {};
+/** A Pixabay library picture's original must be at least this wide: the API's large size. */
+const PIXABAY_NATIVE_MIN = 1280;
+for (const [key, h] of Object.entries(PIXABAY)) PLACES[key] ??= { country: h.country, lat: h.lat, lon: h.lon };
+function pixabayKey(): string | null {
+  if (process.env.PIXABAY_KEY) return process.env.PIXABAY_KEY.trim();
+  const f = path.join(process.env.HOME ?? "", ".config/citoviso/pixabay");
+  return existsSync(f) ? (/^api_key:\s*(\S+)/m.exec(readFileSync(f, "utf8"))?.[1] ?? null) : null;
+}
+
+/** The place key of a manifest entry: its Commons title, „pixabay:<id>” or its Pexels id. */
 function placeKeyOf(e: { pageUrl: string }): string {
   const c = /commons\.wikimedia\.org\/wiki\/File:(.+)$/.exec(e.pageUrl);
   if (c) return decodeURIComponent(c[1]!).replace(/_/g, " ");
+  const px = /^https:\/\/pixabay\.com\/.*-(\d+)\/?$/.exec(e.pageUrl);
+  if (px) return `pixabay:${px[1]}`;
   return /-(\d+)\/?$/.exec(e.pageUrl)?.[1] ?? "";
 }
 /** The entry with its place: the source's GPS (kept) or the PLACES table's point, and the unit key computed from it. */
@@ -407,12 +424,12 @@ async function encode(img: sharp.Sharp): Promise<Buffer> {
 }
 
 const entries: StockManifestEntry[] = [];
-const categories = [...new Set([...Object.keys(SELECTION), ...Object.keys(COMMONS_ALL)])];
+const categories = [...new Set([...Object.keys(SELECTION), ...Object.keys(COMMONS_ALL), ...Object.values(PIXABAY).map((h) => h.category).filter((c) => c.startsWith("landscape-"))])];
 for (const category of categories) {
   if (RETIRED_KINDS.has(category as never)) continue;
   // --commons-only: the Pexels files of the category stay as built (no re-download), only the Commons list is (re)built
   const ids = commonsOnly ? [] : SELECTION[category] ?? [];
-  if (commonsOnly && (!only || only === category)) entries.push(...previous.filter((e) => e.category === category && !e.pageUrl.includes("commons.wikimedia.org")));
+  if (commonsOnly && (!only || only === category)) entries.push(...previous.filter((e) => e.category === category && !e.pageUrl.includes("commons.wikimedia.org") && !e.pageUrl.includes("pixabay.com")));
   if (only && only !== category) {
     entries.push(...previous.filter((e) => e.category === category));
     continue;
@@ -558,6 +575,71 @@ for (const category of categories) {
       ...gpsOf(ii.extmetadata),
     });
     console.log(`${file}  ${(out.length / 1024).toFixed(0)} KB  ${author ?? "—"}  (${licence})`);
+  }
+  // the Pixabay fallback's pictures of this category (12-10)
+  const pxKeys = Object.entries(PIXABAY).filter(([, h]) => h.category === category).map(([k]) => k);
+  const pxApiKey = pxKeys.length ? pixabayKey() : null;
+  if (pxKeys.length && !pxApiKey) console.log(`✗ ${category}: ${pxKeys.length} Pixabay-kép kimarad — nincs Pixabay-kulcs`); // i18n-exempt: operator log
+  for (const key of pxApiKey ? pxKeys : []) {
+    const id = key.slice("pixabay:".length);
+    const file = `${category}/${category}-p${id}.jpg`;
+    if (retiredFiles.has(file)) continue;
+    const built = prevByFile.get(file);
+    if (built && !refetch && existsSync(path.join(ROOT, file))) {
+      entries.push(built);
+      continue;
+    }
+    let hit: { pageURL: string; largeImageURL: string; imageWidth: number; imageHeight: number; user: string; user_id: number } | undefined;
+    for (let n = 0; n < 5 && !hit; n++) {
+      const r = await fetch(`https://pixabay.com/api/?key=${pxApiKey}&id=${encodeURIComponent(id)}`).catch(() => null);
+      if (r?.status === 429) {
+        await new Promise((res) => setTimeout(res, 30_000 * (n + 1)));
+        continue;
+      }
+      if (!r?.ok) break;
+      hit = ((await r.json()) as { hits?: (typeof hit)[] }).hits?.[0];
+      break;
+    }
+    if (!hit) {
+      console.log(`✗ ${key} nem kerül a tárba — nincs ilyen kép (Pixabay)`); // i18n-exempt: operator log
+      continue;
+    }
+    if (hit.imageWidth < PIXABAY_NATIVE_MIN || hit.imageWidth < hit.imageHeight * 1.2) {
+      console.log(`✗ ${key} nem kerül a tárba — kicsi vagy nem fekvő (${hit.imageWidth}×${hit.imageHeight})`); // i18n-exempt: operator log
+      continue;
+    }
+    const res = await fetch(hit.largeImageURL).catch(() => null);
+    if (!res?.ok) {
+      console.log(`✗ ${key} nem kerül a tárba — letöltés: ${res?.status ?? "hiba"}`); // i18n-exempt: operator log
+      continue;
+    }
+    await new Promise((r) => setTimeout(r, 700));
+    const src = Buffer.from(await res.arrayBuffer());
+    const framed = await sharp(src).rotate().resize(WIDTH, HEIGHT, { fit: "cover", position: sharp.strategy.attention }).toBuffer();
+    const out = await encode(sharp(framed));
+    const notLandscape = (await notLandscapeWhy(out)) ?? (await closeUpWhy(out)) ?? (await libraryFlawWhy(out));
+    if (notLandscape) {
+      console.log(`✗ ${key} nem kerül a tárba — ${notLandscape}`); // i18n-exempt: operator log
+      continue;
+    }
+    writeFileSync(path.join(ROOT, file), out);
+    entries.push({
+      file,
+      category,
+      sourceUrl: hit.largeImageURL,
+      pageUrl: hit.pageURL,
+      author: hit.user || null,
+      authorUrl: hit.user ? `https://pixabay.com/users/${hit.user}-${hit.user_id}/` : null,
+      license: "Pixabay Content License",
+      licenseUrl: "https://pixabay.com/service/license-summary/",
+      md5: createHash("md5").update(out).digest("hex"),
+      dhash: await dHashFromBuffer(out),
+      sourceDhash: await dHashFromBuffer(framed),
+      bytes: out.length,
+      lat: PIXABAY[key]!.lat,
+      lon: PIXABAY[key]!.lon,
+    });
+    console.log(`${file}  ${(out.length / 1024).toFixed(0)} KB  ${hit.user || "—"}  (Pixabay)`);
   }
 }
 
