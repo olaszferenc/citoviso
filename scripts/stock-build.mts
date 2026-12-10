@@ -596,7 +596,9 @@ for (const category of categories) {
   if (pxKeys.length && !pxApiKey) console.log(`✗ ${category}: ${pxKeys.length} Pixabay-kép kimarad — nincs Pixabay-kulcs`); // i18n-exempt: operator log
   for (const key of pxApiKey ? pxKeys : []) {
     const id = key.slice("pixabay:".length);
-    const file = `${category}/${category}-p${id}.jpg`;
+    // the name ends in hex like every library file (12-10: „-p<id>” missed the library-file pattern in eleven readers —
+    // the cap, the stamp, the refresh, the render gate — so a Pixabay opener was not known as a library picture); „f” + the id
+    const file = `${category}/${category}-f${id}.jpg`;
     if (retiredFiles.has(file)) continue;
     const built = prevByFile.get(file);
     if (built && !refetch && existsSync(path.join(ROOT, file)) && Boolean(built.toneFixed) === Boolean(PIXABAY[key]!.toneFixed)) {
