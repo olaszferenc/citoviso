@@ -44,7 +44,9 @@ if (!outDir || !waitFile) {
 const picksFile = arg("--picks") ?? "scripts/stock-harvest-pixabay.json";
 const maxPerUnit = Number(arg("--max-per-unit") ?? 150);
 const onlyUnits = new Set((arg("--units") ?? "").split(",").filter(Boolean));
-mkdirSync(path.join(outDir, "api"), { recursive: true });
+// --api-cache <dir>: one API cache shared by parallel per-unit runs (12-10, coordinator: every unit at once)
+const apiDir = arg("--api-cache") ?? path.join(outDir, "api");
+mkdirSync(apiDir, { recursive: true });
 
 function pixabayKey(): string {
   if (process.env.PIXABAY_KEY) return process.env.PIXABAY_KEY.trim();
@@ -64,7 +66,7 @@ import { gazetteer, placeOf, type Hit, type Placed } from "./pixabay-place.mjs";
 let lastCall = 0;
 async function search(q: string, page = 1): Promise<{ totalHits: number; hits: Hit[] }> {
   const url = `https://pixabay.com/api/?key=${KEY}&q=${encodeURIComponent(q)}&image_type=photo&orientation=horizontal&min_width=1280&safesearch=true&per_page=200&page=${page}`;
-  const cache = path.join(outDir!, "api", createHash("sha1").update(`${q}|${page}`).digest("hex") + ".json");
+  const cache = path.join(apiDir, createHash("sha1").update(`${q}|${page}`).digest("hex") + ".json");
   if (existsSync(cache) && Date.now() - statSync(cache).mtimeMs < 24 * 3600_000) return JSON.parse(readFileSync(cache, "utf8"));
   for (let n = 0; n < 6; n++) {
     const wait = lastCall + 700 - Date.now();

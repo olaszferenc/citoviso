@@ -135,7 +135,7 @@ const namesFile = arg("--names");
 if (namesFile) {
   const all = JSON.parse(readFileSync(namesFile, "utf8")) as Record<string, Record<string, [number, number]>>;
   for (const [name, [lat, lon]] of Object.entries(all[unit] ?? {})) {
-    const rq = encodeURIComponent(`"${name}" filew:>1599 incategory:Quality_images|Featured_pictures_on_Wikimedia_Commons|Valued_images_sorted_by_promotion_date`);
+    const rq = encodeURIComponent(`"${name}" filew:>1279 incategory:Quality_images|Featured_pictures_on_Wikimedia_Commons|Valued_images_sorted_by_promotion_date`);
     const rj = (await getJson(`${API}?action=query&format=json&list=search&srnamespace=6&srlimit=100&srsearch=${rq}`).catch(() => ({}))) as { query?: { search?: { title: string }[] } };
     for (const h of rj.query?.search ?? []) {
       rated.add(h.title);
@@ -146,7 +146,7 @@ if (namesFile) {
     await new Promise((r) => setTimeout(r, 1000));
     // 12-08: the plain name search gives the town's streets and signs (Alsó-Tisza: 82 „not a landscape”, 49 signs of 200) —
     // the landscape words go first (marked like the rated ones, looked at before the plain hits)
-    const lq = encodeURIComponent(`"${name}" filew:>1599 filetype:bitmap (panorama OR landscape OR sunset OR sunrise OR view OR beach OR coast OR bay OR lake OR river OR hill OR vineyard OR látkép OR panoráma OR táj OR naplemente OR part OR strand OR pogled OR uvala OR plaža OR obala OR zalazak)`);
+    const lq = encodeURIComponent(`"${name}" filew:>1279 filetype:bitmap (panorama OR landscape OR sunset OR sunrise OR view OR beach OR coast OR bay OR lake OR river OR hill OR vineyard OR látkép OR panoráma OR táj OR naplemente OR part OR strand OR pogled OR uvala OR plaža OR obala OR zalazak)`);
     for (const offset of [0, 100]) {
       const lj = (await getJson(`${API}?action=query&format=json&list=search&srnamespace=6&srlimit=100&sroffset=${offset}&srsearch=${lq}`).catch(() => ({}))) as { query?: { search?: { title: string }[] } };
       const lh = lj.query?.search ?? [];
@@ -160,7 +160,7 @@ if (namesFile) {
       if (lh.length < 100) break;
     }
     for (const offset of [0, 100]) {
-      const q = encodeURIComponent(`"${name}" filew:>1599 filetype:bitmap`);
+      const q = encodeURIComponent(`"${name}" filew:>1279 filetype:bitmap`);
       const j = (await getJson(`${API}?action=query&format=json&list=search&srnamespace=6&srlimit=100&sroffset=${offset}&srsearch=${q}`).catch(() => ({}))) as { query?: { search?: { title: string }[] } };
       const hits = j.query?.search ?? [];
       for (const h of hits) {
@@ -181,7 +181,7 @@ if (process.argv.includes("--deepcat")) {
   const tree = arg("--deepcat-category") ?? ({ HU: "Landscapes of Hungary", HR: "Landscapes of Croatia" } as Record<string, string>)[country];
   for (const s of tree ? spots : []) {
     for (const offset of [0, 50, 100, 150, 200, 250]) {
-      const q = encodeURIComponent(`deepcategory:"${tree}" nearcoord:${Math.round(radius / 1000)}km,${s.lat},${s.lon} filew:>1599 filetype:bitmap`);
+      const q = encodeURIComponent(`deepcategory:"${tree}" nearcoord:${Math.round(radius / 1000)}km,${s.lat},${s.lon} filew:>1279 filetype:bitmap`);
       const j = (await getJson(`${API}?action=query&format=json&list=search&srnamespace=6&srlimit=50&sroffset=${offset}&srsearch=${q}`).catch(() => ({}))) as { query?: { search?: { title: string }[] } };
       const hits = j.query?.search ?? [];
       for (const h of hits) {
@@ -270,7 +270,8 @@ for (const batch of batches) {
     }
     if (anyFree ? !FREE_LICENSE.test(c.licence.trim()) : !/^(CC0|Public domain)/i.test(c.licence)) c.why = `${anyFree ? "nem szabad licenc" : "nem CC0 / közkincs"} (${c.licence})`;
     else if (!/\.jpe?g$/i.test(c.title)) c.why = "nem JPEG";
-    else if (ii.width < 1600 || ii.width < ii.height * 1.2) c.why = `kicsi vagy nem fekvő (${ii.width}×${ii.height})`;
+    // ≥ 1280 px (12-10, coordinator: the 1600 px floor was the coordinator's own rule — lifted for Commons as for Pixabay)
+    else if (ii.width < 1280 || ii.width < ii.height * 1.2) c.why = `kicsi vagy nem fekvő (${ii.width}×${ii.height})`;
     else if (BAD_FILE_NAME.test(c.title)) c.why = "fájlnév: tiltott téma";
     else if (historicWorkWhy(cats)) c.why = historicWorkWhy(cats)!;
     else if (landscapeUnitAt(c.lat, c.lon, country)?.key !== unit) c.why = `más tájegység (${landscapeUnitAt(c.lat, c.lon, country)?.key ?? "nincs"})`;

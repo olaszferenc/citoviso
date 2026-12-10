@@ -36,8 +36,10 @@ import { closeUpWhy, historicWorkWhy, libraryFlawWhy, markBarrenLandscapes, mark
 const ROOT = path.resolve(process.cwd(), "public/assets/stock");
 const MANIFEST = path.join(ROOT, "manifest.json");
 const WIDTH = 1600;
-/** A library landscape's original must be at least this wide (12-06): the frame is never filled by upscaling. */
-const LIBRARY_NATIVE_MIN = WIDTH;
+/** A library landscape's original must be at least this wide. */
+// 12-10 (Production coordinator): 1280 px — the 1600 px floor was the coordinator's rule, lifted for Commons as for Pixabay;
+// the frame stays 1600 × 1067
+const LIBRARY_NATIVE_MIN = 1280;
 const HEIGHT = 1067;
 const TARGET_BYTES = 210_000;
 
@@ -523,7 +525,7 @@ for (const category of categories) {
     }
     // NATIVE ≥ 1600 PX (12-06, coordinator: an opener must be excellent on the wide desktop hero too; an upscaled picture is
     // not): a landscape whose original is narrower than the library frame never enters. Measured 12-06: the 143 Commons
-    // landscapes of the library — all ≥ 1600 px.
+    // landscapes of the library — all ≥ 1600 px; 12-10 the floor is 1280 px (coordinator).
     if (category.startsWith("landscape-") && (ii.width ?? 0) < LIBRARY_NATIVE_MIN) {
       console.log(`✗ ${title} nem kerül a tárba — kicsi az eredeti (${ii.width ?? "?"} px < ${LIBRARY_NATIVE_MIN})`); // i18n-exempt: operator log
       continue;
