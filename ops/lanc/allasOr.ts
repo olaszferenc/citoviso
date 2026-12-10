@@ -98,6 +98,11 @@ export function decide(history: readonly Measurement[], now: Date): Alert[] {
   if (good.length >= 3) {
     const [a, b] = good.slice(-3);
     for (const s of last.stations) {
+      // Station 6 is the owner's page: its "stuck" rows are plans waiting for the owner's decision, and rows regated
+      // from the old exhausted pool arrive there with their original (>24 h) queue time, so a filling page reads as a
+      // growing stuck count (2026-12-09/10: 15 → 22 → 29, then 40 → 53 → 63 while the page grew 8 → 64). Nothing
+      // to start there; a page that stops growing is covered by the page alert above.
+      if (s.no === "6") continue;
       const sa = a.stations?.find((x) => x.no === s.no);
       const sb = b.stations?.find((x) => x.no === s.no);
       if (!sa || !sb || !rose(sa.stuck, sb.stuck) || !rose(sb.stuck, s.stuck)) continue;

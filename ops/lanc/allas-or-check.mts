@@ -38,9 +38,8 @@ assert.deepEqual(b.map((x) => x.key), ["stuck:4"]);
 assert.deepEqual(b[0].to, [COORDINATOR, "cit1d37b0be", "cit36a0a5b8"]);
 assert.deepEqual(keys([ok(0, 200, { "4": 50 }), ok(30, 200, { "4": 53 }), ok(60, 200, { "4": 56 })], 60), []);
 assert.deepEqual(keys([ok(0, 200, { "4": 50 }), ok(30, 200, { "4": 60 }), ok(60, 200, { "4": 60 })], 60), []);
-// station 6's stuck rising alerts only the coordinator (its owner is the business owner)
-const s6 = decide([ok(0, 200, { "6": 0 }), ok(30, 200, { "6": 10 }), ok(60, 200, { "6": 20 })], new Date(T0 + 60 * 60_000));
-assert.deepEqual(s6[0].to, [COORDINATOR]);
+// station 6 (the owner's page) never raises a stuck alert: a filling page reads as rising stuck (old queue times)
+assert.deepEqual(keys([ok(0, 200, { "6": 0 }), ok(30, 200, { "6": 10 }), ok(60, 200, { "6": 20 })], 60), []);
 
 // (c) heartbeat: two failed measurements in a row, or no good one for 90 min
 const fail = (min: number): Measurement => ({ at: at(min), ok: false, error: "ssh: timeout" });
