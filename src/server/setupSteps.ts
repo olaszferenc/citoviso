@@ -14,7 +14,7 @@ import { normaliseFeedUrl, SYNC_MSG, syncCalendarLink } from "../booking/sync.js
 import { huArticleLower } from "../hu.js";
 import { T } from "../i18n/mail.js";
 import { currencySign, formatMoney, formatNumber, minorDigits } from "../text/money.js";
-import { currencySymbol } from "../text/currencyName.js";
+import { currencyOptionLabel, currencySymbol } from "../text/currencyName.js";
 import { addCalendarLink, EXPORT_PORTALS, getExportFeedUrl } from "../tenant/availability.js";
 import { AMENITY_CATALOG, composeAmenities } from "../tenant/amenityCatalog.js";
 import { saveTenantContact, saveTenantContent } from "../tenant/editor.js";
@@ -330,6 +330,26 @@ function pricingSteps(env: StepEnv): SetupStep[] {
       },
     };
   });
+  // ADR-0452: a Hungarian lodging may price in forint or euró (the module page always offered
+  // the pair) — the wizard asks it FIRST, so the price questions after it read in the chosen
+  // currency. One currency on offer (any other country) = nothing to ask, no step.
+  if (ctx.siteCurrencies.length > 1) {
+    const anyPrice = units.some((u) => (ctx.unitPrices.get(u.id) ?? []).some((p) => p.isBase));
+    steps.unshift({
+      key: "currency",
+      question: T(lang, "Milyen pénznemben adja meg az árakat?"),
+      lead: T(lang, "A vendég is ebben látja az árat a honlapon és a foglaláskor."),
+      writes: "setSiteModuleConfig",
+      render: () =>
+        ctx.siteCurrencies.map((c) => radio("currency", c, ctx.siteCurrency, currencyOptionLabel(c, lang), "")).join("") +
+        (anyPrice ? `<p class="sw-hint">${T(lang, "Ha vált, a már beírt árakat a következő lépésekben írja át az új pénznemre.")}</p>` : ""),
+      save: async (e, form) => {
+        const cur = String(form.get("currency") ?? "");
+        if (!ctx.siteCurrencies.includes(cur)) return { error: T(lang, "Válassza ki a pénznemet.") };
+        return cur === ctx.siteCurrency && ctx.stored.get("pricing")?.currency === cur ? {} : saveConfig(e, "pricing", { currency: cur });
+      },
+    });
+  }
   // The shortest stay lives on the booking module (no booking → the guest asks by message).
   if (holds(ctx, "booking")) {
     const s = ctx.stored.get("booking") ?? {};

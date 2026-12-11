@@ -15,6 +15,7 @@ import { db } from "../db/client.js";
 import { T } from "../i18n/mail.js";
 import { currencySign, formatMinor, formatNumber } from "../text/money.js";
 import { countryOfSite } from "./siteCountry.js";
+import { offeredCurrencies } from "../text/currencyName.js";
 import { MODULE_CONFIG_REGISTRY } from "../moduleConfig.js";
 import { getCurrency, HU_PRICING_REGION } from "../pricing.js";
 import { MODULE_CATALOG } from "../modules.js";
@@ -60,6 +61,9 @@ export interface SetupCtx {
   /** ADR-0450: ISO 4217 the SITE's room prices are in — the saved pricing currency, else the
    *  lodging country's, else the catalog default (a Hungarian site: HUF, as always). */
   readonly siteCurrency: string;
+  /** ADR-0452: the currencies the owner may price in (offeredCurrencies) — a Hungarian
+   *  lodging: forint + euró, any other: its country's only (+ an earlier saved one). */
+  readonly siteCurrencies: readonly string[];
   readonly units: readonly Unit[];
   readonly unitPrices: ReadonlyMap<string, readonly UnitPrice[]>;
   /** The renderer's own filled content fields (moduleContentFor().data). */
@@ -633,6 +637,10 @@ export async function loadSetupCtx(tenantId: string, siteId: string): Promise<Se
       (storedRows.find((r) => r.module === "pricing")?.config as Record<string, unknown> | null)?.currency ??
         country?.currency ??
         MODULE_CONFIG_REGISTRY.pricing?.defaults.currency,
+    ),
+    siteCurrencies: offeredCurrencies(
+      country?.currency ?? null,
+      String((storedRows.find((r) => r.module === "pricing")?.config as Record<string, unknown> | null)?.currency ?? "") || null,
     ),
     units,
     unitPrices,
