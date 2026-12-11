@@ -57,17 +57,50 @@ export function ourUrl(slug: string | null, customDomain: string | null, customL
   return null;
 }
 
+/** Suffixes an owner's own site normally sits on besides the country's ccTLD. */
+const GENERIC_TLDS = new Set(["com", "net", "org", "eu", "info", "biz", "online", "site", "website", "travel", "holiday", "house", "apartments", "rentals"]);
+
+/**
+ * A CLONE site (owner 2026-12-11: „szerintem cserélje”, paying clients only): a host built from the lodging's name
+ * on a FOREIGN country suffix — `feher-rozsa-apartman.com.es` for a Hungarian lodging (measured 2026-12-11). The
+ * lodging's own country ccTLD and the generic suffixes never count, so the owner's real own site
+ * (`leandervendeghaz.hu`, `feherrozsa.com`) stays untouched.
+ */
+export function isCloneHost(host: string, lodgingName: string, countryCode: string | null | undefined): boolean {
+  const h = hostOf(host);
+  if (!h) return false;
+  const parts = h.split(".");
+  if (parts.length < 2) return false;
+  // the suffix: the last label, or the last two when the second-to-last is a generic second level (com.es, co.uk)
+  const two = parts.length >= 3 && /^(com|co|net|org)$/.test(parts[parts.length - 2]!);
+  const suffix = two ? parts.slice(-2) : parts.slice(-1);
+  const label = parts[parts.length - suffix.length - 1] ?? "";
+  const cc = suffix[suffix.length - 1]!;
+  const own = (countryCode ?? "").toLowerCase();
+  if (!two && (GENERIC_TLDS.has(cc) || cc === own)) return false;
+  if (two && cc === own) return false;
+  const fold = (x: string): string => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const want = fold(lodgingName);
+  return want.length >= 6 && (fold(label) === want || nameSim(label.replace(/-/g, " "), lodgingName) >= 0.8);
+}
+
 /**
  * ② The listing's website field (as shown on the card, host or URL; null = empty) against our hosts.
- * `isPortal` says whether a URL is a portal / booking-aggregator page (src/scraper/qualify.ts isPortalHost).
+ * `isPortal` says whether a URL is a portal / booking-aggregator page (src/scraper/qualify.ts isPortalHost);
+ * `isClone` whether the host is a name-built clone on a foreign suffix (isCloneHost) — both are replaced.
  */
-export function classifyListing(current: string | null, ourHosts: readonly string[], isPortal: (url: string) => boolean): ListingVerdict {
+export function classifyListing(
+  current: string | null,
+  ourHosts: readonly string[],
+  isPortal: (url: string) => boolean,
+  isClone: (host: string) => boolean = () => false,
+): ListingVerdict {
   const h = hostOf(current);
   if (!h) return "suggest";
   const ours = ourHosts.map((x) => hostOf(x)).filter((x): x is string => !!x);
   if (ours.includes(h)) return "ok";
   const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(current ?? "") ? (current as string) : `https://${h}/`;
-  return isPortal(url) ? "suggest" : "own-site";
+  return isPortal(url) || isClone(h) ? "suggest" : "own-site";
 }
 
 const days = (n: number): number => n * 86_400_000;

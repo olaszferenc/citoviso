@@ -28,6 +28,7 @@ import {
   MAX_TRIES,
   classifyListing,
   hostOf,
+  isCloneHost,
   isDue,
   isSameLodging,
   nameSim,
@@ -76,6 +77,15 @@ function selfTest(): number {
   ok(classifyListing("deals.vio.com", ["x.citoviso.com"], portal) === "suggest", "foglalási gyűjtő → javasol");
   ok(classifyListing("booking.com", ["x.citoviso.com"], portal) === "suggest", "portál → javasol");
   ok(classifyListing("leandervendeghaz.hu", ["x.citoviso.com"], portal) === "own-site", "a tulaj másik saját oldala → NEM írjuk felül");
+  const clone = (h: string): boolean => isCloneHost(h, "Fehér Rózsa Apartman", "HU");
+  ok(classifyListing("feher-rozsa-apartman.com.es", ["x.citoviso.com"], portal, clone) === "suggest", "névből gyártott klón idegen végződésen → javasol (tulaj 12-11)");
+  ok(isCloneHost("feher-rozsa-apartman.com.es", "Fehér Rózsa Apartman", "HU"), "klón: .com.es");
+  ok(isCloneHost("feherrozsaapartman.pt", "Fehér Rózsa Apartman", "HU"), "klón: idegen ccTLD, egybeírva");
+  ok(!isCloneHost("feherrozsaapartman.hu", "Fehér Rózsa Apartman", "HU"), "a saját ország végződése → nem klón");
+  ok(!isCloneHost("feher-rozsa-apartman.com", "Fehér Rózsa Apartman", "HU"), "általános végződés (.com) → nem klón");
+  ok(!isCloneHost("feher-rozsa-apartman.com.hr", "Fehér Rózsa Apartman", "HR"), "HR szállás .com.hr-en → nem klón");
+  ok(!isCloneHost("valami-mas.com.es", "Fehér Rózsa Apartman", "HU"), "más nevű idegen oldal → nem klón (nem bizonyítja)");
+  ok(!isCloneHost("vila.es", "Vila", "HU"), "túl rövid név → nem dönt");
   const now = new Date("2026-12-20T10:00:00Z");
   const e = (status: EntryStatus, daysAgo: number, tries = 0): LedgerEntry => ({ status, at: new Date(now.getTime() - daysAgo * 86_400_000).toISOString(), tries, seen: null });
   ok(isDue(undefined, now), "új ügyfél esedékes");
@@ -105,6 +115,7 @@ interface Client {
   name: string;
   town: string | null;
   address: string | null;
+  country: string | null;
   slug: string | null;
   customDomain: string | null;
   customLive: boolean;
@@ -112,7 +123,7 @@ interface Client {
 
 const CLIENT_SQL = `set default_transaction_read_only = on;
 select coalesce(json_agg(x), '[]'::json) from (
-  select s.id as "siteId", coalesce(l.name, t.display_name) as name, l.raw->>'city' as town, l.address,
+  select s.id as "siteId", coalesce(l.name, t.display_name) as name, l.raw->>'city' as town, l.address, upper(coalesce(l.raw->>'country', 'HU')) as country,
          s.slug, s.custom_domain as "customDomain", s.custom_domain_status = 'live' as "customLive"
     from site s
     join tenant t on t.id = s.tenant_id
@@ -362,7 +373,7 @@ async function main(): Promise<number> {
     if (accountStopped()) throw new Error("az sc1-fiók pihen");
     const { ctx, page } = await launch();
     try {
-      const facts = await openCard(page, { siteId: "probe", name, town, address: address || null, slug: null, customDomain: null, customLive: false });
+      const facts = await openCard(page, { siteId: "probe", name, town, address: address || null, country: "HU", slug: null, customDomain: null, customLive: false });
       console.log(`  adatlap: ${facts ? `„${facts.name}” · ${facts.address} · webhely: ${facts.website ?? "üres"}` : `nincs (${lastSeen})`}`);
       if (!facts) return 1;
       const shotDir = path.join(STATE, "shots", `probe-${Date.now()}`);
@@ -420,7 +431,8 @@ async function main(): Promise<number> {
         }
         const ours = [url, c.slug ? `${c.slug}.${PLATFORM}` : ""].filter(Boolean);
         const { isPortalHost } = await import("../src/scraper/qualify.js");
-        const verdict = classifyListing(facts.website, ours, isPortalHost);
+        // a name-built clone on a foreign suffix is replaced too (owner 2026-12-11; paying clients only — this list is)
+        const verdict = classifyListing(facts.website, ours, isPortalHost, (h) => isCloneHost(h, c.name, c.country));
         const seen = hostOf(facts.website);
         const step = nextStep(verdict, prev);
         if (verdict === "ok") set("ok", seen, prev?.tries ?? 0, "az adatlap már a mi oldalunkra mutat");
