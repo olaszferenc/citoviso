@@ -169,6 +169,8 @@ type Row = {
   tried_rule: string | null;
   discover_at: string | null;
   search_at: string | null;
+  handback_email: string | null;
+  handback_at: string | null;
   gallery_settled: boolean;
   gallery_late: boolean;
   photos_ok: boolean;
@@ -197,6 +199,8 @@ const rows = (
            l.raw->'contactEvidenceTried'->>'rule' as tried_rule,
            l.raw->'contactDiscoverTried'->>'at' as discover_at,
            l.raw->'contactSearchTried'->>'at' as search_at,
+           lower(btrim(l.raw->'contactEvidenceTried'->'handback'->>'email')) as handback_email,
+           l.raw->'contactEvidenceTried'->'handback'->>'at' as handback_at,
            ${GALLERY_SETTLED_SQL} as gallery_settled,
            ${GALLERY_LATE_SQL} as gallery_late,
            coalesce(${DISPATCH_PHOTOS_OK_SQL}, false) as photos_ok,
@@ -251,7 +255,13 @@ for (const r of rows) {
   if (held && CHAIN.has(note) && r.has_email && !proven) {
     S2.waiting++;
     // contact-evidence-run retries every 24 h (RETRY_HOURS) — older = nobody looked again
-    if (triedNoProof && isStuck(r.tried_at)) stuckAt(S2, r.lead_id, "nem igazolt, 24 órája nem próbált újra", r.tried_at);
+    // A handed-back address (the gate looked twice without evidence) is not retried by age: it went to the no-e-mail
+    // supply (contact-discover-run). Once that looked after the handback and found no other proven address, the row is
+    // exhausted (12-11: 280 of the 459 „nem próbált újra” rows were these) — its own line, not in the stuck count.
+    const handedBack = !!r.handback_email && r.handback_email === r.email;
+    if (triedNoProof && handedBack && r.discover_at && r.handback_at && r.discover_at >= r.handback_at)
+      bump((S2.exhausted ??= {}), "nem igazolt, visszaküldve, a címkereső sem talált másikat");
+    else if (triedNoProof && isStuck(r.tried_at)) stuckAt(S2, r.lead_id, "nem igazolt, 24 órája nem próbált újra", r.tried_at);
   }
 
   // 3 Képek — the gallery read of the chain's leads

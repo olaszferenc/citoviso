@@ -217,10 +217,12 @@ const staleList = (a: string) =>
               where c->>'kind' = 'email' and c->>'source' = 'own_site' and c->>'sourceUrl' = ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'url') >= 3)`;
 // An own_site / own_domain evidence judged before the own-site tie (OWN_SITE_TIE_RULE: lodging words AND the lead's
 // address, phone or whole name on the site — QA-2 12-05, pannonianyp.hu) is judged again.
+// coalesce: with no contactEvidence the test is NULL, and `not NULL` dropped every row from the retry pass (prod 12-11:
+// „ismétlés: 0 lead” in every run since the rule came in, 459 rows unretried for 2–5 days)
 const staleTie = (a: string) =>
-  sql`(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind' in ('own_site', 'own_domain')
+  sql`coalesce(${sql.ref(`${a}.raw`)}->'contactEvidence'->>'kind' in ('own_site', 'own_domain')
         and ${sql.ref(`${a}.raw`)}->'contactEvidence'->>'email' = lower(btrim(${sql.ref(`${a}.raw`)}->>'email'))
-        and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'tieRule')::int, 0) < ${OWN_SITE_TIE_RULE})`;
+        and coalesce((${sql.ref(`${a}.raw`)}->'contactEvidence'->>'tieRule')::int, 0) < ${OWN_SITE_TIE_RULE}, false)`;
 // The agencies' listing hosts (contactEvidence.agencyLead) for the SQL pre-filter; the JS test decides.
 const AGENCY_SQL_RE = "(interhome|novasol|e-?domizil|belvilla|casamundo|dansommer|atraveo|holidu|hometogo|fewo-direkt|vrbo|homeaway|tuivillas|villaforyou)\\.";
 /** The last portal evidence of this address in the ledger, if a take-back of it followed (HIDDEN_RULE). */
@@ -606,15 +608,17 @@ async function main(): Promise<void> {
     : (
         await sql<Row>`select * from (${waiting}) w
           where coalesce(w.raw->'contactEvidenceTried'->>'email', '') = lower(btrim(w.raw->>'email'))
-            and not ${staleNamed('w')}
-            and not ${staleContra('w')}
-            and not ${staleAddr('w')}
-            and not ${isStalePublic('w')}
-            and not ${staleSource('w')}
-            and not ${staleStamp('w')}
-            and not ${staleList('w')}
-            and not ${staleTie('w')}
-            and not ${staleHidden('w')}
+            and not coalesce(${staleNamed('w')}, false)
+            and not coalesce(${staleContra('w')}, false)
+            and not coalesce(${staleAddr('w')}, false)
+            and not coalesce(${isStalePublic('w')}, false)
+            and not coalesce(${staleSource('w')}, false)
+            and not coalesce(${staleStamp('w')}, false)
+            and not coalesce(${staleList('w')}, false)
+            and not coalesce(${staleTie('w')}, false)
+            and not coalesce(${staleHidden('w')}, false)
+            -- pass 1's rows are left out before the limit, not after it (a limit filled by them would leave this pass empty)
+            and ${freshIds.size ? sql`w.id not in (${sql.join([...freshIds])})` : sql`true`}
             and (
               -- not handed back: due by age, or not searched yet;
               (coalesce(w.raw->'contactEvidenceTried'->'handback'->>'email', '') <> lower(btrim(w.raw->>'email'))
