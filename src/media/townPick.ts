@@ -1339,10 +1339,11 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     for (const a of pool) {
       if (a.verdict?.verdict !== "jó") continue;
       const big = await net.buf(a.c.thumb330.replace(/\/330px-/, `/${JUDGE_SRC_PX}px-`));
-      const d = big ? await defectScan(big) : { flaw: false, what: "", error: "letöltés sikertelen" };
+      const d = big ? await defectScan(big, { town: a.c.proven === true && a.c.tier === "town" }) : { flaw: false, what: "", error: "letöltés sikertelen" };
       if (d.error || d.flaw) {
         a.verdict = { ...a.verdict, verdict: d.error ? "gyenge" : "rossz", reason: d.error ? `hibakereső nem válaszolt: ${d.error}` : `hibakereső: ${d.what}` };
         net.reject(d.error ? "hibakereső: nincs válasz" : "hibakereső: tiltott tárgy");
+        trace(`  hibakereső → ${a.verdict.verdict}: ${a.c.title.slice(5, 70)} — ${a.verdict.reason.slice(0, 120)}`);
       }
     }
     // RULES 9 — THE CROP AS A VARIANT (coordinator 12-06): a picture the judge called „gyenge” for its CROP (the band or the

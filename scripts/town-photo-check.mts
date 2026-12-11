@@ -229,7 +229,7 @@ check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/me
   check("12-es szabály: daru / állvány / nagy felirat bárhol a vágatban „rossz”, nagyobb vágatok a bírónak, a régebbi mércével elfogadott hős újra a bíró elé",
     /JUDGE_VERSION = 8/.test(judgeSrc) && /építési daru, állványzat vagy építkezés BÁRHOL/.test(judgeSrc) && /imageBlock\(c\.crops\.wide, 1152\)/.test(judgeSrc)
       && /const JUDGE_SRC_PX = 1280/.test(pick) && /judgeV: JUDGE_VERSION/.test(pick) && /byTitles\(net, priorOf\("town"\), "town", PRIOR_ORIGIN\)/.test(pick)
-      && /const d = big \? await defectScan\(big\)/.test(pick) && /export async function defectScan/.test(judgeSrc) && /LANDSCAPE_RULE/.test(judgeSrc)
+      && /const d = big \? await defectScan\(big(, \{ town: [^)]*\})?\)/.test(pick) && /DEFECT_RULE_TOWN/.test(judgeSrc) && /export async function defectScan/.test(judgeSrc) && /LANDSCAPE_RULE/.test(judgeSrc)
       && /markJudged\(entries as never, previous as never/.test(src("scripts/stock-build.mts")) && /\{ landscape: true \}/.test(src("scripts/stock-hero-regions.mts"))
       && /rules < 12 && Number\(r\.stale \?\? 0\) > 0/.test(g) && /before\.filter\(\(h\) => Number\(h\.judgeV \?\? 0\) >= JUDGE_VERSION\)/.test(g));
   // rules 10 (12-06, coordinator: the town picture's ceiling — ⌈live leads / 3⌉ excellent heroes; the island rule on the file's GPS)
