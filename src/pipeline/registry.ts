@@ -386,7 +386,7 @@ export const RUNS: readonly RunDef[] = [
 /** deploy/systemd timers that are NOT part of the production line (the gate makes every new timer choose a side). */
 export const NOT_PIPELINE_TIMERS: readonly string[] = [
   "citoviso-backup-dev", "citoviso-billing", "citoviso-booking-maintenance", "citoviso-domain-renewal", "citoviso-domain-resume",
-  "citoviso-events-pending", "citoviso-events", "citoviso-gate-hourly", "citoviso-google-cost-report", "citoviso-messenger-watch",
+  "citoviso-events-pending", "citoviso-events", "citoviso-gate-hourly", "citoviso-google-cost-report", "citoviso-maps-website", "citoviso-messenger-watch",
   "citoviso-mms-relay", "citoviso-multilang-resume", "citoviso-offer-followup", "citoviso-pair-repair", "citoviso-rank-check",
   "citoviso-replies-email", "citoviso-replies-sms", "citoviso-search-console", "citoviso-sms-relay", "citoviso-tenant-tls",
   "citoviso-traffic-mail",

@@ -1,0 +1,22 @@
+[Unit]
+# ADR-XXXX (tulaj 2026-12-11): a fizető ügyfelek Google Maps-adatlapjának „Webhely” mezőjébe a saját oldalukat
+# javasolja („Suggest an edit”), ha üres vagy portálra / foglalási gyűjtőre mutat; a tulaj másik saját oldalát
+# soha nem írja felül. A belépett citoviso.sc1@gmail.com profil (Maps-galéria sc1) a dev gépen él, ezért itt fut,
+# a galéria zárja alatt (egy böngésző egyszerre). Az élesből csak OLVAS (ssh citoprod, csak-olvasó tranzakció).
+Description=Citoviso Maps webhely-javaslat a fizető ügyfeleknek (ADR-XXXX)
+After=network-online.target
+Wants=network-online.target
+# ADR-0276: ha elhasal, a ház levelet kap (citoviso-alert@.service → alert_email).
+OnFailure=citoviso-alert@%n.service
+
+[Service]
+Type=oneshot
+User=citoviso
+# A FŐ FÁBÓL fut (ADR-0052).
+WorkingDirectory=/home/citoviso/citoviso
+Environment=GALERIA_LOCK_HELD=1
+# A galéria zárja (rc-briefs/uj-lanc/felderito/.galeria.lock): legfeljebb 30 percet vár rá; Xvfb alatt, látható módban.
+ExecStart=/usr/bin/flock -w 1800 /home/citoviso/rc-briefs/uj-lanc/felderito/.galeria.lock /usr/bin/xvfb-run -a /home/citoviso/citoviso/node_modules/.bin/tsx scripts/maps-website-suggest.mts --go
+TimeoutStartSec=5400
+StandardOutput=append:/home/citoviso/.claude/citoviso-maps-website.log
+StandardError=inherit

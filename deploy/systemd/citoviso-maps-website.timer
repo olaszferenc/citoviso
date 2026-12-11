@@ -1,0 +1,12 @@
+[Unit]
+Description=Citoviso Maps webhely-javaslat naponta (ADR-XXXX)
+
+[Timer]
+# Naponta egyszer, napközben: ügyfelenként csak az esedékes (új / 7 napja javasolt / 30 napja rendben) kerül sorra,
+# napi legfeljebb 5 javaslat — üres esedékes-lista = egy éles olvasás, böngésző nélkül.
+OnCalendar=*-*-* 10:20
+RandomizedDelaySec=2400
+Persistent=true
+
+[Install]
+WantedBy=timers.target

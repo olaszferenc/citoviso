@@ -161,6 +161,6 @@ is; a kapu ezt tartja egyben. Sorrend és határidő:
 | falusiturizmus.eu szállásjegyzék (FATOSZ) | 2 | forrás-napló (ft) | 168 h | HU: egész ország · éles (12-07: ~870 adatlap címmel és telefonnal; vak 25/0 (igazolt/rossz)) | kontakt-ft |
 | Portál-jelenlét (Google, közös keresősor) | 2 | egység (citoviso-portal-search) | 2 h | HU: egész ország · éles<br>HR: egész ország · éles | citoviso-portal-search |
 
-A lánchoz NEM tartozó éles időzítők: citoviso-backup-dev, citoviso-billing, citoviso-booking-maintenance, citoviso-domain-renewal, citoviso-domain-resume, citoviso-events-pending, citoviso-events, citoviso-gate-hourly, citoviso-google-cost-report, citoviso-messenger-watch, citoviso-mms-relay, citoviso-multilang-resume, citoviso-offer-followup, citoviso-pair-repair, citoviso-rank-check, citoviso-replies-email, citoviso-replies-sms, citoviso-search-console, citoviso-sms-relay, citoviso-tenant-tls, citoviso-traffic-mail.
+A lánchoz NEM tartozó éles időzítők: citoviso-backup-dev, citoviso-billing, citoviso-booking-maintenance, citoviso-domain-renewal, citoviso-domain-resume, citoviso-events-pending, citoviso-events, citoviso-gate-hourly, citoviso-google-cost-report, citoviso-maps-website, citoviso-messenger-watch, citoviso-mms-relay, citoviso-multilang-resume, citoviso-offer-followup, citoviso-pair-repair, citoviso-rank-check, citoviso-replies-email, citoviso-replies-sms, citoviso-search-console, citoviso-sms-relay, citoviso-tenant-tls, citoviso-traffic-mail.
 
 <!-- futoszalag:generalt:vege -->
