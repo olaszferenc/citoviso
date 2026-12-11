@@ -121,9 +121,9 @@ const stuckAt = (s: Station, leadId: string, reason: string, since: Date | strin
   if (STUCK_LIST) (s.stuckItems ??= []).push({ leadId, reason, since: since ? new Date(since).toISOString() : "" });
 };
 
-const S1 = station("1", "Felderítés", "cit09f1d8f0", DAY_TARGET);
-const S2 = station("2", "Kontakt", "cit74042cf5 + cit97b73b2b", DAY_TARGET);
-const S3 = station("3", "Képek", "cit09f1d8f0", DAY_TARGET);
+const S1 = station("1", "Felderítés", "citfbdcee94", DAY_TARGET);
+const S2 = station("2", "Kontakt", "cit97b73b2b", DAY_TARGET);
+const S3 = station("3", "Képek", "citfbdcee94", DAY_TARGET);
 const S4 = station("4", "Terv", "cit617c72bb + citfbdcee94", DAY_TARGET);
 const S5 = station("5", "Gépi kapu", "citfbdcee94", DAY_TARGET);
 const S6 = station("6", "Tulaj (lap)", "a tulaj", DAY_TARGET, "waiting");

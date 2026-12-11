@@ -97,20 +97,20 @@ export const STATIONS: readonly StationDef[] = [
   {
     no: "1", name: "Felderítés", input: "a nyitott piacok (country.launched_at, nem szüneteltetett) területei a szótárból + a főoldali előnézet-kérés (név, település, e-mail: a meglévő leadhez kötve, a beírt cím igazolt kontakt — utána ugyanez a lánc)",
     output: "új szállás-lead (kártya, pont, név, város) élesen, Maps-azonosítóval",
-    owners: ["cit09f1d8f0", "citac9073ad"], metric: "területenként: utolsó futás, lead összesen, lead 24 h (lefedettség)",
+    owners: ["citfbdcee94"], metric: "területenként: utolsó futás, lead összesen, lead 24 h (lefedettség)",
     sendBack: ["—: az első állomás; a captcha / Overpass-hiba a saját sorában ismétlődik"],
   },
   {
     no: "2", name: "Kontakt", input: "a felderített lead (no_site → outdated → modern sorrend)",
     output: "igazolt e-mail (ADR-0539 pozitív bizonyítékkal)",
-    owners: ["cit74042cf5", "cit97b73b2b", "citd679e207", "cita974f8ee", "citd23bfeb2"],
+    owners: ["cit97b73b2b"],
     metric: "vár · ma igazolt · ma visszaküldve szabály szerint · elakadt (nincs e-mail)",
     sendBack: ["igazolás bukott (szabály N) → a kontakt-utánpótlás sorába (handback)", "új kurátor-/Facebook-forrás → vissza a keresésbe (staleSource)"],
   },
   {
     no: "3", name: "Képek", input: "a lánc lapra közeli sorai elöl (a tulaj lapja → gépi kapura vár → új fő tervre vár, a legrégebbi elöl; 12-07), utána az igazolt e-mailes lead",
     output: "a szállás saját fotói (Maps-galéria, 3 fiók)",
-    owners: ["cit09f1d8f0"], metric: "ma galériázott · kép-hiányos félretett · elakadt",
+    owners: ["citfbdcee94"], metric: "ma galériázott · kép-hiányos félretett · elakadt",
     sendBack: ["kevés saját kép → településképes nyitó (cit617c72bb) vagy félretéve okkal"],
   },
   {
