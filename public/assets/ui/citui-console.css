@@ -3331,6 +3331,8 @@ a.rp-cc.on { background: var(--citui-navy-900); border-color: var(--citui-navy-9
 .rp-op__dots i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--citui-link-ink); display: inline-block; box-sizing: border-box; }
 .rp-op__dots i.f { background: var(--citui-link-ink); }
 .rp-op__dots i.paid { background: var(--citui-ok); border-color: var(--citui-ok); }
+.rp-op__dsep { font-weight: 400; color: var(--citui-muted); margin: 0 2px; font-size: 11px; }
+.rp-op__branch { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--citui-muted); margin: 10px 0 2px; }
 .rp-op__tl { list-style: none; margin: 0; padding: 4px 12px 10px; font-size: 12.5px; border-top: 1px solid var(--citui-line); background: var(--citui-surface); border-radius: 0 0 10px 10px; }
 .rp-op__tl li { display: grid; grid-template-columns: 62px 1fr; gap: 8px; padding: 4px 0; border-bottom: 1px dotted var(--citui-line); }
 .rp-op__tl li:last-child { border-bottom: 0; }

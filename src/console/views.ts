@@ -8972,6 +8972,20 @@ export const EVENT_LABEL = (lang = "hu"): Readonly<Record<string, string>> => ({
   trial_send_failed: T(lang, "A próba indítása nem sikerült"),
   trial_close: T(lang, "Bezárta a próba-űrlapot"),
   trial_start: T(lang, "ELINDÍTOTTA AZ INGYENES PRÓBÁT"),
+  // The floating bar + the Citoviso end block (kerdes-inditas / p-lap-vegleges README „Mérés”, since 2026-11-16).
+  ask_q: T(lang, "Kész választ nyitott meg"),
+  ask_free: T(lang, "Saját kérdést írt"),
+  ask_blocked: T(lang, "A kérdése nem ment el"),
+  price_open: T(lang, "Megnézte az árat"),
+  pkg_open: T(lang, "Megnyitotta a csomagokat"),
+  pkg_tier: T(lang, "Csomagot választott"),
+  pkg_module: T(lang, "Modult kapcsolt a csomaglapon"),
+  pkg_reset: T(lang, "Visszaállította a csomagot"),
+  plan_pick: T(lang, "Tervet választott"),
+  plan_view_click: T(lang, "Másik tervet nyitott meg"),
+  launch_edit_contact: T(lang, "Az indító lapon javította az adatait"),
+  launch_go: T(lang, "Megnyomta: Indítsa el"),
+  order_open: T(lang, "Próba nélküli rendelést nyitott"),
   // Multi-plan mocks: which plan tab the visitor was looking at (server-side, /view?plan=N).
   plan_view: T(lang, "Tervet nézett"),
 });
@@ -9052,7 +9066,13 @@ export function eventDetail(type: string, payload: unknown, lang = "hu"): string
     case "order_intent_submitted":
       return `${esc(p.modules)} modul · ${period(p.period)}`;
     case "plan_view":
+    case "plan_pick":
+    case "plan_view_click":
       return typeof p.plan === "number" ? esc(T(lang, "{n}. terv", { n: p.plan })) : "";
+    case "pkg_tier":
+      return esc(p.tier);
+    case "pkg_module":
+      return typeof p.id === "string" ? `${modLabel(p.id)} · ${p.on ? T(lang, "be") : T(lang, "ki")}` : "";
     default:
       return "";
   }

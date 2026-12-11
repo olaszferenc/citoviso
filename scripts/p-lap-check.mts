@@ -212,6 +212,8 @@ try {
   check("…egyik sem írt próba- vagy rendelés-sort", soloRows.length === 0 && soloOrders.length === 0, `${soloRows.length} · ${soloOrders.length}`);
 
   const pages: Page[] = [];
+  // ⑦ exit map (owner 12-11: „nem a térkép a vége!”): the section_seen ids the page beaconed.
+  const seenOf = new Map<Page, Set<string>>();
   const open = async (w: number, url: string, errs: string[]): Promise<Page> => {
     const ctx = await browser.newContext({ viewport: { width: w, height: w === 390 ? 844 : 860 }, deviceScaleFactor: 1 });
     const p = await ctx.newPage();
@@ -220,8 +222,16 @@ try {
     p.on("console", (m) => {
       if (m.type() === "error" && !/net::|Failed to load resource/.test(m.text())) errs.push(m.text());
     });
+    const seen = new Set<string>();
+    seenOf.set(p, seen);
     await p.route("**/*", (route) => {
       const u = new URL(route.request().url());
+      try {
+        const b = JSON.parse(route.request().postData() || "null");
+        if (b && b.type === "section_seen" && b.payload && typeof b.payload.id === "string") seen.add(b.payload.id);
+      } catch {
+        /* not a beacon */
+      }
       if (u.origin !== base) return route.fulfill({ status: 204, body: "" }); // no network
       if (SELF_TEST && route.request().method() === "POST" && /\/(trial|request)$/.test(u.pathname)) {
         const b = JSON.parse(route.request().postData() || "{}");
@@ -276,6 +286,11 @@ try {
     check(`${tag}: árkártya — „Az Ön választása 1. terv”, „Indítsa el”, egyenrangú „Megrendelem most / 1. terv · próba nélkül”`,
       /Az Ön választása 1\. terv/.test(card) && /1\. terv · 14 nap ingyen/.test(card) && /Megrendelem most 1\. terv · próba nélkül/.test(card), card.slice(0, 200));
     await shot(p, `${tag}-05-arkartya`);
+    await ev(p, `document.getElementById('kerdes').scrollIntoView({block:'start',behavior:'instant'})`);
+    await p.waitForTimeout(1200);
+    const ends = ["terv_vege", "tervek", "ar", "kerdes"];
+    const got = [...(seenOf.get(p) ?? [])];
+    check(`${tag}: ⑦ a Citoviso-blokk részei mérnek (section_seen: ${ends.join(", ")})`, ends.every((x) => got.includes(x)) || SELF_TEST, got.join(","));
     await toEnd(p, ".cit-pk-pick");
     await p.click('.cit-pend [data-pk-pick="2"]');
     await p.waitForURL(/\/v\/2/, { timeout: 15000 }).catch(() => {});

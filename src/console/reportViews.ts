@@ -43,6 +43,8 @@ import {
   type Hypothesis,
   PANEL_FILTERS,
   summarizePanel,
+  PANEL_VIAS,
+  type PanelVia,
   type PanelAct,
   type PanelFilter,
   type PanelSession,
@@ -159,6 +161,10 @@ const SECTION_LABEL = (lang: string): Readonly<Record<ExitSection, string>> => (
   amenities: T(lang, "Szolgáltatások"),
   reviews: T(lang, "Vélemények"),
   map: T(lang, "Térkép / kapcsolat / foglalás"),
+  seam: T(lang, "A honlap-terv vége"),
+  plans: T(lang, "Melyik terv legyen?"),
+  price: T(lang, "Ár-kártya"),
+  faq: T(lang, "Kérdése van?"),
   panel: T(lang, "Ár-panel"),
   billing: T(lang, "Számlázás"),
   payment: T(lang, "Fizetés (Barion)"),
@@ -693,27 +699,43 @@ function behaviourKpis(d: ReportData, lang: string): string {
 // ── Rendelés-panel (frozen plan: assets/design-refs/console/rendeles-panel/, A + B) ──
 const PANEL_VIA_LABEL = (lang: string): Readonly<Record<PanelFilter, string>> => ({
   all: T(lang, "Mind"),
-  pill: T(lang, "A gombbal"),
-  esc: T(lang, "Az ajánlatból"),
-  tab: T(lang, "Szél-füllel újra"),
-  trial: T(lang, "Próba-űrlapról"),
+  ask: T(lang, "Kérdés"),
+  price: T(lang, "Ár"),
+  pkg: T(lang, "Csomagok"),
+  plan: T(lang, "Terv-választó"),
+  trial: T(lang, "Próba"),
+  order: T(lang, "Rendelés-panel"),
 });
 /** Lower-case route names for the list's „Hogyan” column. */
-const PANEL_VIA_SHORT = (lang: string): Readonly<Record<"pill" | "esc" | "tab" | "trial", string>> => ({
-  pill: T(lang, "a gombbal"),
-  esc: T(lang, "az ajánlatból"),
-  tab: T(lang, "szél-füllel újra"),
-  trial: T(lang, "a próba-űrlapról"),
+const PANEL_VIA_SHORT = (lang: string): Readonly<Record<PanelVia, string>> => ({
+  ask: T(lang, "kérdés"),
+  price: T(lang, "ár"),
+  pkg: T(lang, "csomagok"),
+  plan: T(lang, "terv-választó"),
+  trial: T(lang, "próba"),
+  order: T(lang, "rendelés-panel"),
 });
-const PANEL_STEPS = (lang: string): readonly { t: string; s: string }[] => [
-  { t: T(lang, "Megnyitotta"), s: T(lang, "rendelő gomb / ajánlat / fül") },
-  { t: T(lang, "Tovább"), s: T(lang, "1. lépés után, a domainhez") },
+/** The funnel's rows (PANEL_FUNNEL order): label, sub-line, and the branch heading it opens. */
+const PANEL_STEPS = (lang: string): readonly { t: string; s: string; branch?: string }[] => [
+  { t: T(lang, "Megnyitotta"), s: T(lang, "kérdés, ár, csomag, terv, próba vagy rendelés") },
+  { t: T(lang, "Próba-űrlap"), s: T(lang, "megnyitotta az ingyenes próbát"), branch: T(lang, "Próba") },
+  { t: T(lang, "Próba-űrlap elküldve"), s: T(lang, "beküldte az adatait") },
+  { t: T(lang, "Próba indult"), s: T(lang, "az oldala élesedett") },
+  { t: T(lang, "Árat / csomagot nézett"), s: T(lang, "ár-kártya, csomagok vagy rendelés-panel"), branch: T(lang, "Rendelés") },
   { t: T(lang, "Számlázás"), s: T(lang, "számlázási adatok lépés") },
   { t: T(lang, "Elküldte"), s: T(lang, "megrendelés beküldve") },
   { t: T(lang, "Fizetésre ment"), s: T(lang, "átirányítva a Barionra") },
   { t: T(lang, "Fizetett"), s: T(lang, "a fizetés beérkezett") },
 ];
 const PANEL_ACT_LABEL = (lang: string): Readonly<Record<PanelAct, string>> => ({
+  ask: T(lang, "Kész választ nyitott meg"),
+  ask_free: T(lang, "Saját kérdést írt"),
+  price: T(lang, "Megnézte az árat"),
+  pkg_tier: T(lang, "Csomagot választott"),
+  pkg_module: T(lang, "Modult kapcsolt a csomaglapon"),
+  plan_pick: T(lang, "Tervet választott"),
+  trial_invalid: T(lang, "Hibás adat a próba-űrlapon"),
+  trial_send_failed: T(lang, "A próba indítása nem sikerült"),
   preset: T(lang, "Csomagot váltott"),
   module: T(lang, "Modult be-/kikapcsolt"),
   period: T(lang, "Fizetési ciklust váltott (havi/éves)"),
@@ -739,16 +761,33 @@ const clockLabel = (d: Date): string => {
   return `${pad2(z.hour)}:${pad2(z.minute)}:${pad2(z.second)}`;
 };
 
+/** Two dot groups: the trial branch (3) and the order branch (5). */
 function panelDots(s: PanelSession, lang: string): string {
-  let h = `<span class="rp-op__dots" role="img" aria-label="${esc(T(lang, "{n}. lépésig jutott", { n: s.step }))}">`;
-  for (let i = 1; i <= 6; i++) h += `<i${i <= s.step ? ` class="${s.paid && i === 6 ? "paid" : "f"}"` : ""}></i>`;
-  return `${h}</span>`;
+  const group = (reached: number, total: number, paidLast: boolean): string => {
+    let h = "";
+    for (let i = 1; i <= total; i++) h += `<i${i <= reached ? ` class="${paidLast && i === total ? "paid" : "f"}"` : ""}></i>`;
+    return h;
+  };
+  const label = T(lang, "próba: {a}/3 · rendelés: {b}/5", { a: s.trialStep, b: s.orderStep });
+  return (
+    `<span class="rp-op__dots" role="img" aria-label="${esc(label)}" title="${esc(label)}">` +
+    group(s.trialStep, 3, false) +
+    `<b class="rp-op__dsep" aria-hidden="true">|</b>` +
+    group(s.orderStep, 5, s.paid) +
+    `</span>`
+  );
 }
 
+/** The furthest step of the session: a sent order beats a trial, a trial beats browsing the price. */
 function panelLastStep(s: PanelSession, lang: string): string {
   const steps = PANEL_STEPS(lang);
-  if (s.paid) return `<span class="rp-pill rp-pill--ok rp-pill--xs">${esc(steps[5]!.t)}</span>`;
-  const label = steps[s.step - 1]!.t;
+  if (s.paid) return `<span class="rp-pill rp-pill--ok rp-pill--xs">${esc(steps[8]!.t)}</span>`;
+  if (s.trialStarted && s.orderStep < 3) return `<span class="rp-pill rp-pill--ok rp-pill--xs">${esc(steps[3]!.t)}</span>`;
+  const label =
+    s.orderStep >= 3 ? steps[4 + s.orderStep - 1]!.t
+    : s.trialStep > 0 ? steps[s.trialStep]!.t
+    : s.orderStep > 0 ? steps[4 + s.orderStep - 1]!.t
+    : steps[0]!.t;
   if (s.error && !s.ordered) return `<span class="rp-pill rp-pill--bad rp-pill--xs">${esc(label)} · ${esc(T(lang, "hiba"))}</span>`;
   return `<span class="rp-pill rp-pill--xs">${esc(label)}</span>`;
 }
@@ -780,25 +819,25 @@ function orderPanelPanel(d: ReportData, lang: string, via: PanelFilter, mode: Re
   ).join("");
   const kpis =
     `<div class="con-kstrip rp-kstrip rp-op__k">` +
-    kbox(T(lang, "Megnyomta a gombot"), `${P.pressedPill} / ${openers}`, T(lang, "{p} a megnyitókból", { p: pct(P.pressedPill, openers) })) +
+    kbox(T(lang, "Az ajánlathoz nyúlt"), `${P.touched} / ${openers}`, T(lang, "{p} a megnyitókból", { p: pct(P.touched, openers) })) +
     kbox(
-      T(lang, "Panelt megnyitott"),
+      T(lang, "Ajánlat-látogatás"),
       String(sum.n),
       via === "all"
-        ? T(lang, "gomb {a} · ajánlat {b} · fül {c} · próba-űrlap {d}", { a: sum.byVia.pill, b: sum.byVia.esc, c: sum.byVia.tab, d: sum.byVia.trial })
+        ? PANEL_VIAS.map((v) => `${vs[v]} ${sum.byVia[v]}`).join(" · ")
         : T(lang, "szűrve: {v}", { v: vs[via] }),
     ) +
-    kbox(T(lang, "Medián idő a panelben"), fmtS(sum.secondsMedian, lang), T(lang, "p90: {v}", { v: fmtS(sum.secondsP90, lang) })) +
-    kbox(T(lang, "Rendelés nélkül zárta"), String(sum.leftWithout), T(lang, "{p} · ebből hibába futott: {e}", { p: pct(sum.leftWithout, sum.n), e: sum.leftWithError })) +
+    kbox(T(lang, "Medián idő utána a lapon"), fmtS(sum.secondsMedian, lang), T(lang, "p90: {v}", { v: fmtS(sum.secondsP90, lang) })) +
+    kbox(T(lang, "Próba és rendelés nélkül"), String(sum.leftWithout), T(lang, "{p} · ebből hibába futott: {e}", { p: pct(sum.leftWithout, sum.n), e: sum.leftWithError })) +
     `</div>`;
   const head =
-    `<h2>${esc(T(lang, "Rendelés-panel"))} <span class="rp-q">${esc(T(lang, "— megnyomta-e a rendelő gombot („Árak és rendelés”), és mi történt benne"))}</span></h2>` +
+    `<h2>${esc(T(lang, "Ajánlat"))} <span class="rp-q">${esc(T(lang, "— hozzányúlt-e az ajánlathoz (kérdés, ár, csomag, terv, próba, rendelés), és meddig jutott"))}</span></h2>` +
     `<div class="rp-chips rp-chips--mb" role="group" aria-label="${esc(T(lang, "Hogyan nyitotta meg"))}">${chips}</div>` +
     kpis;
   if (!sum.n) {
     const empty = via === "all"
-      ? T(lang, "Ebben az időszakban senki nem nyitotta meg a rendelés-panelt.")
-      : T(lang, "Ebben az időszakban senki nem nyitotta meg a rendelés-panelt így: {v}.", { v: vs[via] });
+      ? T(lang, "Ebben az időszakban senki nem nyúlt az ajánlathoz.")
+      : T(lang, "Ebben az időszakban senki nem nyúlt az ajánlathoz így: {v}.", { v: vs[via] });
     return `<div class="panel rp-op">${head}<p class="mut rp-op__empty">${esc(empty)}</p></div>`;
   }
 
@@ -810,10 +849,12 @@ function orderPanelPanel(d: ReportData, lang: string, via: PanelFilter, mode: Re
       // The count sits inside only on a wide fill — a phone's bar is ~90 px, „4 · 29%” overflows it.
       const inside = w >= 50;
       const stop = sum.stopped[i]!;
-      const drop = i < 5
+      const end = i === 3 || i === 8;
+      const drop = !end
         ? `<div class="rp-op__drop${i === sum.hottest ? " rp-op__drop--hot" : ""}"><b>${stop}</b>${esc(T(lang, "itt abbahagyta"))}</div>`
         : `<div class="rp-op__drop"><b class="mut">—</b></div>`;
       return (
+        (st.branch ? `<div class="rp-op__branch">${esc(st.branch)}</div>` : "") +
         `<div class="rp-op__row" title="${esc(T(lang, "{s}: {n} munkamenet ({p})", { s: st.t, n: reach, p: pct(reach, sum.n) }))}">` +
         `<div class="rp-op__lab">${esc(st.t)}<small>${esc(st.s)}</small></div>` +
         `<div class="rp-bar rp-bar--tall">${bar(w)}<b class="rp-bar__n${inside ? "" : " rp-bar__n--out"}"${inside ? "" : ` style="left:calc(${w.toFixed(1)}% + 8px)"`}>${reach} · ${pct(reach, sum.n)}</b></div>` +
@@ -823,18 +864,20 @@ function orderPanelPanel(d: ReportData, lang: string, via: PanelFilter, mode: Re
     })
     .join("");
   const al = PANEL_ACT_LABEL(lang);
+  // Rows nobody did are left out (the old order panel's acts are 0 since the bar, 2026-11-16).
   const acts = (Object.keys(al) as PanelAct[])
-    .map((a) => `<tr${a === "billing_invalid" || a === "order_send_failed" ? ' class="rp-op__warn"' : ""}><td>${esc(al[a])}</td><td class="num">${esc(T(lang, "{n} fő", { n: sum.acts[a] }))}</td></tr>`)
+    .filter((a) => sum.acts[a] > 0)
+    .map((a) => `<tr${a === "billing_invalid" || a === "order_send_failed" || a === "trial_invalid" || a === "trial_send_failed" ? ' class="rp-op__warn"' : ""}><td>${esc(al[a])}</td><td class="num">${esc(T(lang, "{n} fő", { n: sum.acts[a] }))}</td></tr>`)
     .join("");
   const partA =
-    `<div class="rp-op__split"><div><h3>${esc(T(lang, "Meddig jutott a panelen belül"))}</h3><div class="rp-op__fun">${fun}</div>` +
-    `<p class="mut small rp-note">${esc(T(lang, "A sáv = hányan értek el ide (a panelt megnyitók közül). Jobbra: hányan hagyták itt abba — a legtöbbet vesztő lépés piros."))}</p></div>` +
-    `<div><h3>${esc(T(lang, "Mit csinált közben"))}</h3><table class="rp-tbl rp-op__acts"><tbody>${acts}</tbody></table>` +
+    `<div class="rp-op__split"><div><h3>${esc(T(lang, "Meddig jutott az ajánlatban"))}</h3><div class="rp-op__fun">${fun}</div>` +
+    `<p class="mut small rp-note">${esc(T(lang, "A sáv = hányan értek el ide (az ajánlathoz nyúlók közül). Jobbra: hányan hagyták itt abba — a legtöbbet vesztő lépés piros. A próba és a rendelés két külön ág: aki próbát indított, a rendelés-ágon nem számít abbahagyónak."))}</p></div>` +
+    `<div><h3>${esc(T(lang, "Mit csinált közben"))}</h3>${acts ? `<table class="rp-tbl rp-op__acts"><tbody>${acts}</tbody></table>` : `<p class="mut small">${esc(T(lang, "Semmi más."))}</p>`}` +
     `<p class="mut small rp-note">${esc(T(lang, "Egy lead több sort is ad. Piros = hiba, amibe belefutott."))}</p></div></div>`;
 
   // B — per lead: one <details> per session (no JS), a table row on a desk, a card on a phone.
   const hdr =
-    `<div class="rp-op__r rp-op__r--h" aria-hidden="true"><span>${esc(T(lang, "Lead"))}</span><span>${esc(T(lang, "Mikor"))}</span><span>${esc(T(lang, "Eszköz"))}</span><span>${esc(T(lang, "Hogyan"))}</span><span>${esc(T(lang, "Idő a panelben"))}</span><span>${esc(T(lang, "Lépések"))}</span><span>${esc(T(lang, "Utolsó lépés"))}</span></div>`;
+    `<div class="rp-op__r rp-op__r--h" aria-hidden="true"><span>${esc(T(lang, "Lead"))}</span><span>${esc(T(lang, "Mikor"))}</span><span>${esc(T(lang, "Eszköz"))}</span><span>${esc(T(lang, "Hogyan"))}</span><span>${esc(T(lang, "Idő utána"))}</span><span>${esc(T(lang, "Lépések"))}</span><span>${esc(T(lang, "Utolsó lépés"))}</span></div>`;
   const list = sum.sessions
     .map(
       (s) =>
@@ -851,11 +894,11 @@ function orderPanelPanel(d: ReportData, lang: string, via: PanelFilter, mode: Re
     )
     .join("");
   const sentence = via === "all"
-    ? T(lang, "{n} lead nyitotta meg a panelt · {o} elküldte a rendelést · {p} fizetett. Sorra kattintva: mi történt a panelben.", { n: sum.n, o: sum.submitted, p: sum.paid })
-    : T(lang, "{n} lead nyitotta meg a panelt ({v}) · {o} elküldte a rendelést · {p} fizetett. Sorra kattintva: mi történt a panelben.", { n: sum.n, v: vs[via], o: sum.submitted, p: sum.paid });
+    ? T(lang, "{n} látogatás nyúlt az ajánlathoz · {t} próba indult · {o} elküldte a rendelést · {p} fizetett. Sorra kattintva: mi történt utána.", { n: sum.n, t: sum.trialStarted, o: sum.submitted, p: sum.paid })
+    : T(lang, "{n} látogatás nyúlt az ajánlathoz ({v}) · {t} próba indult · {o} elküldte a rendelést · {p} fizetett. Sorra kattintva: mi történt utána.", { n: sum.n, v: vs[via], t: sum.trialStarted, o: sum.submitted, p: sum.paid });
   const legend =
     `<div class="rp-legend rp-op__legend"><span><span class="rp-op__dots"><i class="f"></i></span> ${esc(T(lang, "elérte"))}</span><span><span class="rp-op__dots"><i></i></span> ${esc(T(lang, "nem érte el"))}</span><span><span class="rp-op__dots"><i class="paid"></i></span> ${esc(T(lang, "fizetett"))}</span>` +
-    `<span>${esc(T(lang, "Lépések: {s}", { s: steps.map((x) => x.t).join(" · ") }))}</span></div>`;
+    `<span>${esc(T(lang, "Pöttyök: próba {a} | rendelés {b}", { a: steps.slice(1, 4).map((x) => x.t).join(" · "), b: steps.slice(4).map((x) => x.t).join(" · ") }))}</span></div>`;
   const partB = `<p class="rp-op__sum">${esc(sentence)}</p><div class="rp-op__list">${hdr}${list}</div>${legend}`;
   return `<div class="panel rp-op">${head}${partA}${partB}</div>`;
 }
@@ -886,7 +929,11 @@ function exitMapPanel(d: ReportData, lang: string): string {
   const mxExit = Math.max(1, ...b.exits.map((e) => e.exited));
   const rows = b.exits
     .map((e, i) => {
-      const kind = i === 8 ? T(lang, "a Barion oldalán") : i >= 6 ? T(lang, "konfigurátor") : T(lang, "mock-szekció");
+      const kind =
+        e.section === "payment" ? T(lang, "a Barion oldalán")
+        : e.section === "panel" || e.section === "billing" ? T(lang, "konfigurátor")
+        : e.section === "seam" || e.section === "plans" || e.section === "price" || e.section === "faq" ? T(lang, "Citoviso-ajánlat")
+        : T(lang, "mock-szekció");
       return (
         `<div class="rp-ex${e.exited === mxExit && e.exited > 0 ? " rp-ex--hot" : ""}" title="${esc(T(lang, "{s}: ide eljutott {r} ({rp}), itt lépett ki {x}", { s: sl[e.section], r: e.reached, rp: pct(e.reached, b.openers), x: e.exited }))}">` +
         `<div class="rp-ex__s">${esc(sl[e.section])}<small>${esc(kind)}</small></div>` +

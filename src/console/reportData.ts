@@ -170,6 +170,12 @@ export const EXIT_SECTIONS = [
   "amenities",
   "reviews",
   "map",
+  // The Citoviso block after the plan (p-lap-vegleges „cit-pend”, owner 12-11: „nem a térkép a
+  // vége!”): the seam, the plan picker, the price card, the questions — in the page's order.
+  "seam",
+  "plans",
+  "price",
+  "faq",
   "panel",
   "billing",
   "payment",
@@ -430,22 +436,72 @@ export interface BuyerProfile {
   readonly mobileShare: number;
 }
 
-/** Where the order panel was opened from (`panel_open.via`; legacy, via-less opens = "pill").
- *  "trial" = the order link under the free-trial form (ADR-0342, proba-gomb README Mérés). */
-export type PanelVia = "pill" | "esc" | "tab" | "trial";
-export const PANEL_VIAS: readonly PanelVia[] = ["pill", "esc", "tab", "trial"];
-/** The Rendelés-panel chip filter (`pv` query param). */
+/**
+ * How the visitor first reached the offer in a visit — the „Hogyan” column and the chip filter.
+ * The floating bar and the end block (p-lap-vegleges, kerdes-inditas README „Mérés”) replaced the
+ * order pill on 2026-11-16: since then the offer is a question (ask_*), the price card (price_open),
+ * the packages sheet (pkg_*), the plan picker (plan_*), the free trial (trial_open / launch_go) —
+ * and the old order panel (panel_open, order_open, checkout_step, billing_step_open) only behind them.
+ * The legacy events stay mapped, so the weeks before the bar keep their numbers.
+ */
+export type PanelVia = "ask" | "price" | "pkg" | "plan" | "trial" | "order";
+export const PANEL_VIAS: readonly PanelVia[] = ["ask", "price", "pkg", "plan", "trial", "order"];
+/** The offer block's chip filter (`pv` query param). */
 export type PanelFilter = "all" | PanelVia;
-export const PANEL_FILTERS: readonly PanelFilter[] = ["all", "pill", "esc", "tab", "trial"];
-/** What the visitor did inside the panel — the „Mit csinált közben” rows, in display order. */
-export const PANEL_ACTS = ["preset", "module", "period", "info", "domain", "own_domain", "collapse", "billing_invalid", "order_send_failed"] as const;
+export const PANEL_FILTERS: readonly PanelFilter[] = ["all", ...PANEL_VIAS];
+/** Every mock event that counts as touching the offer, and the route it stands for. */
+export const OFFER_EVENT_VIA: Readonly<Record<string, PanelVia>> = {
+  ask_q: "ask",
+  ask_free: "ask",
+  ask_blocked: "ask",
+  price_open: "price",
+  pkg_open: "pkg",
+  pkg_tier: "pkg",
+  pkg_module: "pkg",
+  pkg_reset: "pkg",
+  plan_pick: "plan",
+  plan_view_click: "plan",
+  trial_open: "trial",
+  trial_submit: "trial",
+  launch_go: "trial",
+  order_open: "order",
+  panel_open: "order",
+  checkout_step: "order",
+  billing_step_open: "order",
+};
+/** What the visitor did meanwhile — the „Mit csinált közben” rows, in display order (new bar first, legacy panel after). */
+export const PANEL_ACTS = [
+  "ask",
+  "ask_free",
+  "price",
+  "pkg_tier",
+  "pkg_module",
+  "plan_pick",
+  "trial_invalid",
+  "trial_send_failed",
+  "preset",
+  "module",
+  "period",
+  "info",
+  "domain",
+  "own_domain",
+  "collapse",
+  "billing_invalid",
+  "order_send_failed",
+] as const;
 export type PanelAct = (typeof PANEL_ACTS)[number];
-/** Error events inside the panel (an error after the last submit means the order did not go out). */
-export const PANEL_ERROR_EVENTS: readonly string[] = ["billing_invalid", "order_send_failed", "module_dependency_unmet"];
+/** Error events of the offer (an error after the last submit means the order did not go out). */
+export const PANEL_ERROR_EVENTS: readonly string[] = ["billing_invalid", "order_send_failed", "module_dependency_unmet", "trial_invalid", "trial_send_failed"];
+/**
+ * The funnel's rows: everybody who touched the offer, then the two branches it splits into —
+ * the free trial (form → sent → started) and the order (price/package → billing → sent → payment → paid).
+ */
+export const PANEL_FUNNEL = ["opened", "trial_form", "trial_sent", "trial_started", "order_offer", "order_billing", "order_sent", "order_payment", "order_paid"] as const;
+export type PanelFunnelRow = (typeof PANEL_FUNNEL)[number];
 
 /**
- * One panel session = one human visit (mock_view) of a SENT prospect in range in which the
- * order panel was opened at least once (README ⑨). A lead who came back gives several rows.
+ * One offer session = one human visit (mock_view) of a SENT prospect in range in which the visitor
+ * touched the offer at least once (any OFFER_EVENT_VIA event). A lead who came back gives several rows.
  */
 export interface PanelSession {
   readonly visitId: string;
@@ -453,22 +509,25 @@ export interface PanelSession {
   readonly leadName: string;
   /** The visit's start. */
   readonly startedAt: Date;
-  /** The first `panel_open` of the visit. */
+  /** The first offer event of the visit. */
   readonly openedAt: Date;
   readonly device: Device;
   readonly vias: readonly PanelVia[];
-  /** Seconds spent with the panel open (sum of the stints). */
+  /** Seconds from the first offer event to the end of the visit. */
   readonly seconds: number;
-  /** Highest step reached: 1 opened · 2 Tovább · 3 Számlázás · 4 Elküldte · 5 Fizetésre ment · 6 Fizetett. */
-  readonly step: 1 | 2 | 3 | 4 | 5 | 6;
+  /** Free-trial branch: 0 not touched · 1 opened the form · 2 sent it · 3 the trial started. */
+  readonly trialStep: 0 | 1 | 2 | 3;
+  /** Order branch: 0 not touched · 1 price / package / order panel · 2 billing · 3 order sent · 4 to payment · 5 paid. */
+  readonly orderStep: 0 | 1 | 2 | 3 | 4 | 5;
   /** The order went out in this session (redirect, or a submit not followed by an error). */
   readonly ordered: boolean;
   readonly paid: boolean;
   readonly paidAt: Date | null;
-  /** Any error event (billing_invalid · order_send_failed · module_dependency_unmet). */
+  readonly trialStarted: boolean;
+  /** Any error event (PANEL_ERROR_EVENTS). */
   readonly error: boolean;
   readonly acts: readonly PanelAct[];
-  /** The visit's events from the first `panel_open` on (the expanded timeline). */
+  /** The visit's events from the first offer event on (the expanded timeline). */
   readonly events: readonly RawEvent[];
 }
 
@@ -476,20 +535,21 @@ export interface PanelSession {
 export interface PanelSummary {
   readonly sessions: readonly PanelSession[];
   readonly n: number;
-  /** Sessions per opening route (a session can count under more than one). */
+  /** Sessions per route (a session can count under more than one). */
   readonly byVia: Readonly<Record<PanelVia, number>>;
   readonly secondsMedian: number;
   readonly secondsP90: number;
-  /** Closed without an order and without paying. */
+  /** Left without a trial, an order or a payment. */
   readonly leftWithout: number;
   readonly leftWithError: number;
-  /** reach[k-1] = sessions that reached step k (k = 1…6). */
+  /** reach[i] = sessions that reached PANEL_FUNNEL[i]. */
   readonly reach: readonly number[];
-  /** stopped[k-1] = sessions whose highest step is k (k < 6; stopped[5] is always 0). */
+  /** stopped[i] = sessions that went no further than PANEL_FUNNEL[i] (0 on the two end rows). */
   readonly stopped: readonly number[];
-  /** Index of the step losing the most sessions; -1 when nobody stopped. */
+  /** Index of the row losing the most sessions; -1 when nobody stopped. */
   readonly hottest: number;
   readonly acts: Readonly<Record<PanelAct, number>>;
+  readonly trialStarted: number;
   readonly submitted: number;
   readonly paid: number;
 }
@@ -571,8 +631,8 @@ export interface ReportData {
     /** The Rendelés-panel (README rendeles-panel ④–⑨): sessions newest first + the pill KPI. */
     readonly panel: {
       readonly sessions: readonly PanelSession[];
-      /** Openers with at least one `panel_open` via the order pill („Árak és rendelés”, until ADR-0408 „Itt rendelheti meg”) — never chip-filtered. */
-      readonly pressedPill: number;
+      /** Openers with at least one offer session (any OFFER_EVENT_VIA event) — never chip-filtered. */
+      readonly touched: number;
     };
   };
   readonly targets: Readonly<Record<Hypothesis["key"], number>>;
@@ -656,6 +716,11 @@ const SECTION_ALIAS: Readonly<Record<string, ExitSection>> = {
   book: "map",
   booking: "map",
   enquiry: "map",
+  // section_seen ids of the Citoviso end block (cit-configurator.js plapMount / the price card).
+  terv_vege: "seam",
+  tervek: "plans",
+  ar: "price",
+  kerdes: "faq",
   panel: "panel",
   billing: "billing",
   payment: "payment",
@@ -694,23 +759,27 @@ function foldVisit(id: string, startedAt: Date, device: Device, events: readonly
       case "module_remove":
         modules++;
         break;
-      case "panel_open":
-        panel = true;
-        last = Math.max(last, sectionIndex("panel"));
-        break;
       case "billing_step_open":
+      case "checkout_step":
+        panel = true;
         last = Math.max(last, sectionIndex("billing"));
         break;
       case "checkout_redirect":
         last = Math.max(last, sectionIndex("payment"));
         break;
       default:
+        // Any touch of the offer (the old order panel or the bar / end block since 11-16) = the
+        // offer row of the exit map.
+        if (OFFER_EVENT_VIA[e.type]) {
+          panel = true;
+          last = Math.max(last, sectionIndex("panel"));
+        }
         break;
     }
   }
   // Without section events (pre-measurement visits) the scroll depth stands in for the
   // section reached: 25 % ≈ gallery, 50 % ≈ rooms/amenities, 75 % ≈ reviews, 100 % ≈ map.
-  if (last < 0 && scroll > 0) last = scroll >= 100 ? 5 : scroll >= 75 ? 4 : scroll >= 50 ? 3 : 1;
+  if (last < 0 && scroll > 0) last = sectionIndex(scroll >= 100 ? "map" : scroll >= 75 ? "reviews" : scroll >= 50 ? "amenities" : "gallery");
   if (last < 0 && events.length) last = 0;
   return {
     id,
@@ -1373,11 +1442,15 @@ function buyerProfile(ps: readonly ProspectFacts[]): BuyerProfile {
 // ── the Rendelés-panel (assets/design-refs/console/rendeles-panel/README.md) ────
 
 const ms = (v: string | Date): number => (v instanceof Date ? v.getTime() : new Date(v).getTime());
-const viaOf = (payload: unknown): PanelVia => {
-  const v = (payload as Record<string, unknown> | null | undefined)?.via;
-  return v === "esc" || v === "tab" || v === "trial" ? v : "pill";
-};
 const ACT_OF: Readonly<Record<string, PanelAct>> = {
+  ask_q: "ask",
+  ask_free: "ask_free",
+  price_open: "price",
+  pkg_tier: "pkg_tier",
+  pkg_module: "pkg_module",
+  plan_pick: "plan_pick",
+  trial_invalid: "trial_invalid",
+  trial_send_failed: "trial_send_failed",
   preset_select: "preset",
   module_add: "module",
   module_remove: "module",
@@ -1391,46 +1464,49 @@ const ACT_OF: Readonly<Record<string, PanelAct>> = {
   billing_invalid: "billing_invalid",
   order_send_failed: "order_send_failed",
 };
-const STEP_OF: Readonly<Record<string, 2 | 3 | 4 | 5>> = {
+/** The order branch's steps (1 = price / package / order panel; 5 = paid comes from the payment table). */
+const ORDER_STEP_OF: Readonly<Record<string, 1 | 2 | 3 | 4>> = {
+  price_open: 1,
+  pkg_open: 1,
+  pkg_tier: 1,
+  pkg_module: 1,
+  order_open: 1,
+  panel_open: 1,
   checkout_step: 2,
-  billing_step_open: 3,
-  order_intent_submitted: 4,
-  checkout_redirect: 5,
+  billing_step_open: 2,
+  order_intent_submitted: 3,
+  checkout_redirect: 4,
+};
+/** The trial branch's steps (3 = started; the free_trial table confirms it in panelSessions). */
+const TRIAL_STEP_OF: Readonly<Record<string, 1 | 2 | 3>> = {
+  trial_open: 1,
+  trial_submit: 2,
+  launch_go: 2,
+  trial_start: 3,
 };
 
-/** Fold one visit into a panel session; null when the panel was never opened in it. */
+/** Fold one visit into an offer session; null when the offer was never touched in it. */
 export function panelSessionOf(p: Pick<ProspectFacts, "id" | "leadName" | "paidAt">, v: Visit): PanelSession | null {
   // Stable sort by time — the DB already orders, synthetic fixtures may not.
   const evs = v.events.map((e, i) => ({ e, t: ms(e.occurredAt), i })).sort((a, b) => a.t - b.t || a.i - b.i);
-  const first = evs.findIndex((x) => x.e.type === "panel_open");
+  const first = evs.findIndex((x) => OFFER_EVENT_VIA[x.e.type] !== undefined);
   if (first < 0) return null;
   const vias = new Set<PanelVia>();
   const acts = new Set<PanelAct>();
-  let step = 1;
-  let seconds = 0;
-  let openAt: number | null = null;
+  let trialStep = 0;
+  let orderStep = 0;
   let error = false;
   let redirected = false;
   let lastSubmit = -1;
   let lastError = -1;
-  const close = (t: number, reported: unknown): void => {
-    if (openAt === null) return;
-    seconds += typeof reported === "number" && Number.isFinite(reported) ? Math.max(0, reported) : Math.max(0, (t - openAt) / 1000);
-    openAt = null;
-  };
   for (let k = first; k < evs.length; k++) {
-    const { e, t } = evs[k]!;
-    const pl = (e.payload ?? {}) as Record<string, unknown>;
-    if (e.type === "panel_open") {
-      vias.add(viaOf(e.payload));
-      if (openAt === null) openAt = t;
-    } else if (e.type === "panel_collapse" || e.type === "panel_close") {
-      close(t, pl.seconds);
-    } else if (e.type === "dwell_end") {
-      close(t, pl.panel_seconds);
-    }
-    const s = STEP_OF[e.type];
-    if (s && s > step) step = s;
+    const { e } = evs[k]!;
+    const via = OFFER_EVENT_VIA[e.type];
+    if (via) vias.add(via);
+    const os = ORDER_STEP_OF[e.type];
+    if (os && os > orderStep) orderStep = os;
+    const ts = TRIAL_STEP_OF[e.type];
+    if (ts && ts > trialStep) trialStep = ts;
     if (e.type === "checkout_redirect") redirected = true;
     if (e.type === "order_intent_submitted") lastSubmit = k;
     if (PANEL_ERROR_EVENTS.includes(e.type)) {
@@ -1440,21 +1516,26 @@ export function panelSessionOf(p: Pick<ProspectFacts, "id" | "leadName" | "paidA
     const a = ACT_OF[e.type];
     if (a) acts.add(a);
   }
-  close(evs[evs.length - 1]!.t, undefined);
   const ordered = redirected || (lastSubmit >= 0 && lastError < lastSubmit);
+  // A sent order is at least „Elküldte”, even when the billing step was never reported.
+  if (ordered && orderStep < 3) orderStep = 3;
+  const openT = evs[first]!.t;
+  const endT = evs[evs.length - 1]!.t;
   return {
     visitId: v.id,
     prospectId: p.id,
     leadName: p.leadName,
     startedAt: v.startedAt,
-    openedAt: new Date(evs[first]!.t),
+    openedAt: new Date(openT),
     device: v.device,
     vias: PANEL_VIAS.filter((x) => vias.has(x)),
-    seconds: Math.round(seconds),
-    step: step as PanelSession["step"],
+    seconds: Math.round(Math.max(0, (endT - openT) / 1000)),
+    trialStep: trialStep as PanelSession["trialStep"],
+    orderStep: orderStep as PanelSession["orderStep"],
     ordered,
     paid: false,
     paidAt: null,
+    trialStarted: trialStep === 3,
     error,
     acts: PANEL_ACTS.filter((x) => acts.has(x)),
     events: evs.slice(first).map((x) => x.e),
@@ -1462,43 +1543,69 @@ export function panelSessionOf(p: Pick<ProspectFacts, "id" | "leadName" | "paidA
 }
 
 /**
- * Every panel session of the given prospects, newest first. „Fizetett” (step 6) comes from
- * the PAYMENT table (ProspectFacts.paidAt): the lead paid at/after the visit started, and
- * that visit reached at least „Elküldte” — the latest such visit before the payment owns it,
- * so one payment never counts twice when a lead submitted in two visits.
+ * Every offer session of the given prospects, newest first. „Fizetett” comes from the PAYMENT
+ * table (ProspectFacts.paidAt): the lead paid at/after the visit started, and that visit reached
+ * at least „Elküldte” — the latest such visit before the payment owns it, so one payment never
+ * counts twice. „Próba indult” likewise from free_trial.started_at (trialedAt) when no visit
+ * carried the trial_start event: the latest visit that touched the trial before the start owns it.
  */
 export function panelSessions(ps: readonly ProspectFacts[]): PanelSession[] {
   const out: PanelSession[] = [];
   for (const p of ps) {
     const own = p.visits.map((v) => panelSessionOf(p, v)).filter((s): s is PanelSession => s !== null);
+    const latestBefore = (at: Date, ok: (s: PanelSession) => boolean): PanelSession | undefined =>
+      own.filter((s) => ok(s) && s.startedAt.getTime() <= at.getTime()).sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())[0];
     const paidAt = p.paidAt;
-    const payer = paidAt
-      ? own.filter((s) => s.step >= 4 && s.startedAt.getTime() <= paidAt.getTime()).sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())[0]
-      : undefined;
-    for (const s of own) out.push(s === payer ? { ...s, step: 6, paid: true, paidAt } : s);
+    const payer = paidAt ? latestBefore(paidAt, (s) => s.orderStep >= 3) : undefined;
+    const trialAt = p.trialedAt;
+    const trialist = trialAt && !own.some((s) => s.trialStarted) ? latestBefore(trialAt, (s) => s.trialStep >= 1) : undefined;
+    for (const s of own) {
+      let x = s;
+      if (x === payer) x = { ...x, orderStep: 5, paid: true, paidAt };
+      if (s === trialist) x = { ...x, trialStep: 3, trialStarted: true };
+      out.push(x);
+    }
   }
   return out.sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime());
 }
 
-/** The panel's numbers for one chip filter — pure, the view computes nothing itself. */
+/** The offer block's numbers for one chip filter — pure, the view computes nothing itself. */
 export function summarizePanel(all: readonly PanelSession[], via: PanelFilter): PanelSummary {
   const sessions = via === "all" ? all : all.filter((s) => s.vias.includes(via));
   const n = sessions.length;
   const secs = sessions.map((s) => s.seconds);
-  const left = sessions.filter((s) => !s.ordered && !s.paid);
-  const reach = [1, 2, 3, 4, 5, 6].map((k) => sessions.filter((s) => s.step >= k).length);
-  const stopped = [1, 2, 3, 4, 5, 6].map((k) => (k < 6 ? sessions.filter((s) => s.step === k).length : 0));
+  const left = sessions.filter((s) => !s.ordered && !s.paid && !s.trialStarted);
+  const count = (f: (s: PanelSession) => boolean): number => sessions.filter(f).length;
+  // A trialist who stopped in the order branch did not stop — and the other way round.
+  const reach = [
+    n,
+    count((s) => s.trialStep >= 1),
+    count((s) => s.trialStep >= 2),
+    count((s) => s.trialStep >= 3),
+    count((s) => s.orderStep >= 1),
+    count((s) => s.orderStep >= 2),
+    count((s) => s.orderStep >= 3),
+    count((s) => s.orderStep >= 4),
+    count((s) => s.orderStep >= 5),
+  ];
+  const stopped = [
+    count((s) => s.trialStep === 0 && s.orderStep === 0),
+    count((s) => s.trialStep === 1 && s.orderStep < 3),
+    count((s) => s.trialStep === 2 && s.orderStep < 3),
+    0,
+    count((s) => s.orderStep === 1 && s.trialStep < 3),
+    count((s) => s.orderStep === 2 && s.trialStep < 3),
+    count((s) => s.orderStep === 3 && s.trialStep < 3),
+    count((s) => s.orderStep === 4 && s.trialStep < 3),
+    0,
+  ];
   const mx = Math.max(0, ...stopped);
   const acts = Object.fromEntries(PANEL_ACTS.map((a) => [a, sessions.filter((s) => s.acts.includes(a)).length])) as Record<PanelAct, number>;
+  const byVia = Object.fromEntries(PANEL_VIAS.map((v) => [v, all.filter((s) => s.vias.includes(v)).length])) as Record<PanelVia, number>;
   return {
     sessions,
     n,
-    byVia: {
-      pill: all.filter((s) => s.vias.includes("pill")).length,
-      esc: all.filter((s) => s.vias.includes("esc")).length,
-      tab: all.filter((s) => s.vias.includes("tab")).length,
-      trial: all.filter((s) => s.vias.includes("trial")).length,
-    },
+    byVia,
     secondsMedian: median(secs),
     secondsP90: median(secs, 0.9),
     leftWithout: left.length,
@@ -1507,8 +1614,9 @@ export function summarizePanel(all: readonly PanelSession[], via: PanelFilter): 
     stopped,
     hottest: mx > 0 ? stopped.indexOf(mx) : -1,
     acts,
-    submitted: sessions.filter((s) => s.step >= 4).length,
-    paid: sessions.filter((s) => s.paid).length,
+    trialStarted: count((s) => s.trialStarted),
+    submitted: count((s) => s.orderStep >= 3),
+    paid: count((s) => s.paid),
   };
 }
 
@@ -1890,6 +1998,7 @@ export function foldReport(
   const timeline: DayPoint[] = [...byDay.entries()].map(([day, c]) => ({ day, ...c }));
 
   // ── behaviour ─────────────────────────────────────────────────────────────
+  const offerSessions = panelSessions(inRange);
   const nonBuyers = openers.filter((p) => !p.paidAt);
   const bestVisit = (p: ProspectFacts, f: (v: Visit) => number): number => Math.max(0, ...p.visits.map(f));
   const dwells = openers.map((p) => bestVisit(p, (v) => v.dwellSeconds));
@@ -1998,8 +2107,8 @@ export function foldReport(
       heatZones: [...heatZones],
       heatBest,
       panel: {
-        sessions: panelSessions(inRange),
-        pressedPill: openers.filter((p) => p.visits.some((v) => v.events.some((e) => e.type === "panel_open" && viaOf(e.payload) === "pill"))).length,
+        sessions: offerSessions,
+        touched: new Set(offerSessions.map((s) => s.prospectId)).size,
       },
     },
     targets,

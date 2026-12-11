@@ -7679,6 +7679,39 @@
     if (!ASK_ON || !askBox) return;
     document.documentElement.classList.add("cit-plap");
     plapMountEnd();
+    // Exit map (owner 12-11: „nem a térkép a vége!”): the Citoviso block's parts after the plan
+    // report themselves like the plan's sections — the seam, the plan picker, the questions
+    // (the price card reports "ar" from its own observer). Indexed after the panel/checkout steps.
+    if (typeof IntersectionObserver === "function") {
+      try {
+        var pendParts = [
+          ["terv_vege", pend.querySelector(".cit-pend__seam"), 4],
+          ["tervek", pend.querySelector(".cit-pk-pick"), 5],
+          ["kerdes", askBox.querySelector(".cit-ask__faq"), 6],
+        ];
+        var pendIo = new IntersectionObserver(
+          function (entries) {
+            entries.forEach(function (en) {
+              if (!en.isIntersecting) return;
+              var n = en.target;
+              sectionSeen(n.getAttribute("data-cit-pend"), SEC_TAIL + Number(n.getAttribute("data-cit-pend-idx")));
+              pendIo.unobserve(n);
+            });
+          },
+          // a tall block (the questions on a phone) never shows half of itself: its top crossing
+          // the lower 40 % of the screen counts
+          { rootMargin: "0px 0px -40% 0px" },
+        );
+        pendParts.forEach(function (x) {
+          if (!x[1]) return;
+          x[1].setAttribute("data-cit-pend", x[0]);
+          x[1].setAttribute("data-cit-pend-idx", String(x[2]));
+          pendIo.observe(x[1]);
+        });
+      } catch (e) {
+        /* measurement must never break the page */
+      }
+    }
     plapMountBar();
     plapDecoratePanel();
     plapDecorateCard();
