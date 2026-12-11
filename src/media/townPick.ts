@@ -61,7 +61,7 @@ export const TOWN_PICK_VERSION = 6;
 // category tree, its Wikipedia articles' pictures, Wikidata P18 — Cand.proven) is not refused for a named building's facade,
 // for not being a wide view or for the building's own lettering (only an advertising banner); the category tree is read up to
 // 500 files, the articles' pictures are a source, the judge goes on longer; a proven hero has no live-plan ceiling
-export const TOWN_PICK_RULES = 13;
+export const TOWN_PICK_RULES = 14;
 /** Rules 8: more passes of 60 town pictures while the town has given no hero. */
 export const TOWN_EXTRA_PASSES = 3;
 /** Rules 9: the most judge calls one tier of one town takes before it gives up (a runaway bound — the candidates run out first). */
@@ -1106,7 +1106,13 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
       // no own category to check against → only a category that IS the town vouches (the title alone never)
       own = townCats.length ? inTownCategory(a.c.cats, townCats) : namesTownInFile("", a.c.cats, t.city);
     }
-    if (own) continue;
+    if (own) {
+      // rules 13 (coordinator 12-10, rule 2): a picture whose own coordinate falls in the town, or whose title / category
+      // names it, IS the town's picture — proven like the category's and the article's (12-11 Siófok: the Sió-canal barge,
+      // „… 2019 Siófok.jpg”, came from the text search and fell on the landmark rule meant for nameless places)
+      if (!a.c.proven) accepted[i] = { ...a, c: { ...a.c, proven: true } };
+      continue;
+    }
     const asLand: Cand = { ...a.c, tier: "land", proven: false };
     const why = a.km !== undefined && a.km > LAND_MAX_KM ? "messze" : townVerdict(a.s, "land", a.km);
     if (why) {
@@ -1429,7 +1435,9 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     // rules 13 (coordinator 12-11): while the tier has fewer than PROVEN_GOOD_MIN good heroes the judge budget grows past
     // TOWN_JUDGE_CALLS_MAX, up to TOWN_JUDGE_CALLS_GROWN calls (the candidates run out first in a small town)
     const budget = (): number => (g.length < PROVEN_GOOD_MIN ? TOWN_JUDGE_CALLS_GROWN : TOWN_JUDGE_CALLS_MAX + Math.ceil(want / 2));
-    for (let calls = 1; calls < budget() && g.length < want; calls++) {
+    // rules 13: a PROVEN hero has no live-plan ceiling, so PROVEN_GOOD_MIN proven heroes serve every lead of the town
+    const enough = (): boolean => g.length >= want || (g.filter((a) => a.c.proven).length >= PROVEN_GOOD_MIN);
+    for (let calls = 1; calls < budget() && !enough(); calls++) {
       if (!unjudgedLeft(tier)) {
         const from = accepted.length;
         if (!deferred.some((c) => c.tier === tier) && !(tier === "town" && (await moreTown()))) break;

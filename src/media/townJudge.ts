@@ -43,7 +43,7 @@ const THUMB_SIDE = 512;
  * crane, scaffolding or a legible big sign ANYWHERE in a crop is „rossz” — measured 12-08 on the rules 11 blind run: 7 of 20
  * accepted heroes were bad on a full-size look, 4 of them with cranes / scaffolding (Budapest), the judge had seen 768 px.
  */
-export const JUDGE_VERSION = 8;
+export const JUDGE_VERSION = 9;
 const TIMEOUT_MS = 240_000;
 
 /** The written criteria — general, never about a named town (§2c). Calibrated on the four blind runs of 2026-11-25. */
@@ -100,10 +100,11 @@ const LANDSCAPE_RULE = `EZ A KÉP A RÉGIÓ TÁJKÉPE (alap-nyitókép, ha a tel
  * town may open its page; the hard flaws stay. General, never a named town.
  */
 const PROVEN_RULE = `EZEK A KÉPEK BIZONYÍTOTTAN A TELEPÜLÉSRŐL KÉSZÜLTEK (a település Commons-kategóriájából, Wikipédia-cikkéből vagy Wikidata-képéből). A vendég a település nevére keres, a nyitókép azt mutatja meg, hová érkezik.
-- „jó” lehet a település NEVEZETES épülete vagy helye közelebbről is: templom, dóm, székesegyház, zsinagóga, vár, kastély, híd, főtér, sétány, rakpart, folyópart, színház, fürdő — ha szép, napos, tiszta, éles, és a vágatokban felismerhető. Erre a „túl közelről, a környezete nélkül” és az „egyetlen homlokzat” NEM ok a gyengére.
+- „jó” lehet a település NEVEZETES épülete vagy helye közelebbről is: templom, dóm, székesegyház, zsinagóga, vár, kastély, híd, főtér, sétány, rakpart, folyópart, színház, fürdő, a település jelképévé vált torony vagy víztorony, kikötő, tó- vagy tengerpart — ha szép, napos, tiszta, éles, és a vágatokban felismerhető. Erre a „túl közelről, a környezete nélkül” és az „egyetlen homlokzat” NEM ok a gyengére.
 - Egy épület SAJÁT neve vagy felirata (a homlokzatba vésett név) nem hiba; reklám, molinó, cégtábla, plakát igen.
 - Változatlanul „rossz”: hivatal, községháza, állomás, jármű, ember a fő téma, szobor vagy emlékmű mint fő téma, temető, ipari épület, építkezés, daru, állványzat, villanyvezeték vagy kábel a vágatban, belső tér, régi fekete-fehér fotó, montázs, keret.
-- Változatlanul „gyenge”: szürke, párás, sötét, alkonyi vagy fakó kép; névtelen, jellegtelen lakóház vagy tető; szinte csak ég, víz vagy növényzet a vágatban.`;
+- Vízparti településen (tó, tenger, folyó) a part a víztükörrel a település jellegzetes képe: ha a part, a sétány vagy a kikötő épületei a vágatokban felismerhetők, a sok víz és ég NEM ok a gyengére.
+- Változatlanul „gyenge”: szürke, párás, sötét, alkonyi vagy fakó kép; névtelen, jellegtelen lakóház vagy tető; szinte csak ég, víz vagy növényzet a vágatban, a part nélkül.`;
 
 /**
  * v7: what is CHARACTERISTIC of a place of this kind (the town's style, picked from its own data: an OSM coastline or a sea

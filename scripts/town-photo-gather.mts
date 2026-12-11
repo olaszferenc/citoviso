@@ -268,9 +268,15 @@ if (upgradeMax > 0) {
       // rules 13 (12-10, owner: a proven picture of the town opens every lead of it): every town with a waiting plan is picked
       // again under the proven-picture rules (its category tree, its articles' pictures)
       if (rules < 13) return true;
+      // rules 14 (12-11 Siófok: 536 candidates, 0 heroes): a picture whose coordinate / title ties it to the town is proven too;
+      // a town still without a hero is picked again
+      if (rules < 14 && heroes === 0) return true;
       return heroes < Math.ceil(Number(r.leads ?? 0) / 3) || (shoreMapLoaded() && islandAt(Number(r.lat), Number(r.lon)) !== null);
     };
     rows.splice(0, rows.length, ...rows.filter(due));
+    // --cities a,b,c (12-11, coordinator: the rules-13 re-pick starts with the big cities): only these towns
+    const only = (val("--cities") ?? "").split(",").map((x) => x.trim().toLocaleLowerCase()).filter(Boolean);
+    if (only.length) rows.splice(0, rows.length, ...rows.filter((r) => only.includes(r.city.toLocaleLowerCase())));
     // --shard i/n (12-11, the rules-13 re-pick of ~600 towns): parallel runs take disjoint towns (a stable hash of the town key)
     const shard = /^(\d+)\/(\d+)$/.exec(val("--shard") ?? "");
     if (shard) {
