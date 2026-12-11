@@ -1422,12 +1422,21 @@ const CHAIN_ROWS = (eb: any) =>
  * The rows the re-judging step works on, in its order: the page's offers first, then the half-done, then the rest, the
  * countries taking turns inside each tier (PAGE_FIRST_ORDER, coordinator 11-29).
  */
+/**
+ * THE NEW OPENING PICTURES FIRST (coordinator 12-11, the rules-13 wave: ~800 plans waiting for the gate while the town re-pick keeps
+ * feeding back the plans with a new town opening — „ezek mennek a lapra”). A main plan made in the last day (the old-stock step's
+ * regeneration of a woken row) or whose town opening was re-picked in the last day (refreshMock, inputs.townRepickAt) is judged
+ * before the other waiting plans; measured on prod 12-11 05:50: ~250 such plans without a current verdict among ~1 100.
+ */
+export const FRESH_PLAN_HOURS = 24;
+const FRESH_PLAN_SQL = sql<boolean>`(greatest(a.generated_at, coalesce((a.inputs->>'townRepickAt')::timestamptz, 'epoch'::timestamptz)) > now() - make_interval(hours => ${FRESH_PLAN_HOURS}))`;
+
 async function regateRows() {
   const rows = await db
     .selectFrom("outreach_dispatch as d")
     .innerJoin("mock_artifact as a", "a.id", "d.artifact_id")
     .innerJoin("lead as l", "l.id", "d.lead_id")
-    .select(["d.id as dispatchId", "d.status as status", "d.note as note", "d.lead_id as leadId", "d.artifact_id as mainId", "a.status as mainStatus"])
+    .select(["d.id as dispatchId", "d.status as status", "d.note as note", "d.lead_id as leadId", "d.artifact_id as mainId", "a.status as mainStatus", sql<boolean>`${FRESH_PLAN_SQL}`.as("fresh")])
     .where("d.status", "in", ["queued", "held"])
     .where(CHAIN_ROWS)
     .where(LEAD_HAS_EMAIL_SQL)
@@ -1473,7 +1482,7 @@ async function exhaustedRejudgeRows(): Promise<{ r: Awaited<ReturnType<typeof re
     .selectFrom("outreach_dispatch as d")
     .innerJoin("mock_artifact as a", "a.id", "d.artifact_id")
     .innerJoin("lead as l", "l.id", "d.lead_id")
-    .select(["d.id as dispatchId", "d.status as status", "d.note as note", "d.lead_id as leadId", "d.artifact_id as mainId", "a.status as mainStatus"])
+    .select(["d.id as dispatchId", "d.status as status", "d.note as note", "d.lead_id as leadId", "d.artifact_id as mainId", "a.status as mainStatus", sql<boolean>`${FRESH_PLAN_SQL}`.as("fresh")])
     .where("d.status", "=", "held")
     .where("d.note", "like", `${GATE_EXHAUSTED_PREFIX}%`)
     .where(LEAD_HAS_EMAIL_SQL)
@@ -1577,7 +1586,9 @@ export async function regateStaleQueue(
   // judged rows' note follow-up (EXHAUSTED_REJUDGE_PER_FIRING)
   const exhausted = await exhaustedRejudgeRows().catch(() => []);
   const altOf = new Map([...pending, ...exhausted].map((x) => [x.r.dispatchId, x.alt] as const));
-  const rows = [...pending.filter((x) => x.todo).map((x) => x.r), ...exhausted.map((x) => x.r), ...pending.filter((x) => !x.todo).map((x) => x.r)];
+  // the waiting plans to judge: the fresh ones (FRESH_PLAN_SQL — a new opening picture) first, in page order within each
+  const todo = pending.filter((x) => x.todo).map((x) => x.r);
+  const rows = [...todo.filter((r) => r.fresh), ...todo.filter((r) => !r.fresh), ...exhausted.map((x) => x.r), ...pending.filter((x) => !x.todo).map((x) => x.r)];
   const toJudge = pending.filter((x) => x.todo).length + exhausted.length;
   // The budget counts from the step's START, the rows' query included (coordinator 11-27: the 10:38 UTC firing after the
   // deploy was killed by systemd at TimeoutStartSec=600 — the budget had started after the query, and a worker could still
@@ -1752,9 +1763,11 @@ export const REGATE_GRACE_MS = 15_000;
 // 19.7 GB available) — the audits wait on the network and the OCR pool, not the CPU: one audit per core.
 // 12-11 (coordinator, the 13-rule wave: ~930 plans waiting, ~550 judged an hour at 8 while the town re-pick feeds ~380 an hour
 // back): measured on prod at 8 the step's browser took ~2.3 of 8 cores, CPU pressure 31 % (some), 14.7 GB available, OCR queue 0
-// — one and a half audits per core, at most REGATE_CONCURRENCY_MAX; a box past REGATE_LOAD_CAP × cores (1-min load) gets one per core.
-export const REGATE_CONCURRENCY_MAX = 12;
-export const REGATE_CONCURRENCY_DEFAULT = Math.max(2, Math.min(REGATE_CONCURRENCY_MAX, Math.floor(os.cpus().length * 1.5)));
+// — tried one and a half audits per core (12): 3 firings judged 60/90/66 (~520 an hour) against ~76 a firing (~560) at 8, an
+// audit 37 → 43 s, CPU pressure 31 → 38–52 %: the box's CPU is the limit, not the step. Back to one per core (at most
+// REGATE_CONCURRENCY_MAX); a box past REGATE_LOAD_CAP × cores (1-min load) gets one per core even when more is set.
+export const REGATE_CONCURRENCY_MAX = 8;
+export const REGATE_CONCURRENCY_DEFAULT = Math.max(2, Math.min(REGATE_CONCURRENCY_MAX, os.cpus().length));
 /** Past this many runnable tasks per core (1-min load average) the step judges one plan per core — the other stations come first. */
 export const REGATE_LOAD_CAP = 2.5;
 /** Below this much available memory (MB) one plan at a time — the dispatcher, the console and the scrapers come first. */

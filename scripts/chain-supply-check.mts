@@ -84,7 +84,7 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   const mrx = read("../src/generator/mockRefresh.ts");
   const regRows = mrx.slice(mrx.indexOf("function regateRows()"), mrx.indexOf("async function plansGeneratedAfter"));
   check("kimerült sor régi szabályú bukása újramérve: a várakozók után, körönként korláttal, a kapu-fék (gateBacklogOver) nem számolja",
-    /const exhausted = await exhaustedRejudgeRows\(\)/.test(mrx) && /\.\.\.pending\.filter\(\(x\) => x\.todo\)\.map\(\(x\) => x\.r\), \.\.\.exhausted\.map\(\(x\) => x\.r\)/.test(mrx)
+    /const exhausted = await exhaustedRejudgeRows\(\)/.test(mrx) && /\.\.\.todo\.filter\(\(r\) => !r\.fresh\), \.\.\.exhausted\.map\(\(x\) => x\.r\)/.test(mrx)
       && /EXHAUSTED_REJUDGE_PER_FIRING = \d+;/.test(mrx) && !/GATE_EXHAUSTED_PREFIX/.test(regRows.slice(0, regRows.indexOf("execute()"))));
   check("…két átment terv után a kimerült sor a lap felé megy (QA_WAIT / jóváhagyásra vár)", /wasExhausted \? QA_WAIT_NOTE : null/.test(mrx) && /\|\| wasExhausted \|\| \(renderedSince/.test(mrx));
 }
@@ -113,8 +113,12 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   check("a párhuzamosság kevés szabad memórián 1", regateConcurrency({}, { freeMb: 100, availMb: REGATE_MIN_FREE_MB - 1 }) === 1);
   check("a párhuzamosság a szabad memóriához igazodik (egy mérés ~350 MB)", regateConcurrency({ RENDER_GATE_CONCURRENCY: "8" }, { freeMb: 0, availMb: REGATE_MIN_FREE_MB + 400 }) === 2);
   const idle = { avg1: 0, cores: 8 };
-  check("a párhuzamosság szabad gépen magonként másfél (2–12; 12-11: élesen 8-nál ~2,3 mag ment 8-ból), a beállítás felülírja", REGATE_CONCURRENCY_DEFAULT === Math.max(2, Math.min(REGATE_CONCURRENCY_MAX, Math.floor(os.cpus().length * 1.5))) && regateConcurrency({}, { freeMb: 40000, availMb: 40000 }, { avg1: 0, cores: os.cpus().length }) === REGATE_CONCURRENCY_DEFAULT && regateConcurrency({ RENDER_GATE_CONCURRENCY: "3" }, { freeMb: 4000, availMb: 4000 }, idle) === 3 && regateConcurrency({ RENDER_GATE_CONCURRENCY: "40" }, { freeMb: 40000, availMb: 40000 }, idle) === REGATE_CONCURRENCY_MAX);
-  check("túlterhelt gépen (1 perces terhelés > 2,5 × mag) magonként egy", regateConcurrency({ RENDER_GATE_CONCURRENCY: "12" }, { freeMb: 40000, availMb: 40000 }, { avg1: 21, cores: 8 }) === 8 && regateConcurrency({ RENDER_GATE_CONCURRENCY: "12" }, { freeMb: 40000, availMb: 40000 }, { avg1: 15.6, cores: 8 }) === 12);
+  check("a párhuzamosság szabad gépen magonként egy (2–8; 12-11: 12-vel nem ítélt többet, a CPU a határ), a beállítás felülírja", REGATE_CONCURRENCY_DEFAULT === Math.max(2, Math.min(REGATE_CONCURRENCY_MAX, os.cpus().length)) && regateConcurrency({}, { freeMb: 40000, availMb: 40000 }, { avg1: 0, cores: os.cpus().length }) === REGATE_CONCURRENCY_DEFAULT && regateConcurrency({ RENDER_GATE_CONCURRENCY: "3" }, { freeMb: 4000, availMb: 4000 }, idle) === 3 && regateConcurrency({ RENDER_GATE_CONCURRENCY: "40" }, { freeMb: 40000, availMb: 40000 }, idle) === REGATE_CONCURRENCY_MAX);
+  {
+    const src = readFileSync(new URL("../src/generator/mockRefresh.ts", import.meta.url), "utf8");
+    check("a kapu sorában elöl a friss (új nyitóképes) tervek: ma generált vagy ma újraválasztott településképű fő terv", /const rows = \[\.\.\.todo\.filter\(\(r\) => r\.fresh\), \.\.\.todo\.filter\(\(r\) => !r\.fresh\)/.test(src) && /greatest\(a\.generated_at, coalesce\(\(a\.inputs->>'townRepickAt'\)/.test(src));
+  }
+  check("túlterhelt gépen (1 perces terhelés > 2,5 × mag) magonként egy", regateConcurrency({ RENDER_GATE_CONCURRENCY: "8" }, { freeMb: 40000, availMb: 40000 }, { avg1: 21, cores: 4 }) === 4 && regateConcurrency({ RENDER_GATE_CONCURRENCY: "8" }, { freeMb: 40000, availMb: 40000 }, { avg1: 15.6, cores: 8 }) === 8);
   {
     // 12-03: the workers queued for the one render slot, each launching its own browser — one worked, seven waited
     const src = readFileSync(new URL("../src/generator/mockRefresh.ts", import.meta.url), "utf8");
@@ -491,7 +495,7 @@ function LIBRARY_RE_OK(cs: string): boolean {
       && landscapeCategory(base({ place: { city: "Siófok", country: "HU" } })) === "landscape-balaton"
       && landscapeCategory(base({ place: { city: "Tiszafüred", country: "HU" } })) === "landscape-plain");
   // the re-judging step takes the rows with a plan to judge first (12-02, coordinator: the owner's page empty)
-  check("kapu-újramérés: az ítélet nélküli sorok előre (a régi szabályú kimerültek utánuk), a már ítéltek jegyzet-követése a végén", /const rows = \[\.\.\.pending\.filter\(\(x\) => x\.todo\)\.map\(\(x\) => x\.r\), \.\.\.exhausted\.map\(\(x\) => x\.r\), \.\.\.pending\.filter\(\(x\) => !x\.todo\)\.map\(\(x\) => x\.r\)\]/.test(read("../src/generator/mockRefresh.ts")));
+  check("kapu-újramérés: az ítélet nélküli sorok előre (a friss, új nyitóképes tervek legelöl; a régi szabályú kimerültek utánuk), a már ítéltek jegyzet-követése a végén", /const todo = pending\.filter\(\(x\) => x\.todo\)\.map\(\(x\) => x\.r\);\s+const rows = \[\.\.\.todo\.filter\(\(r\) => r\.fresh\), \.\.\.todo\.filter\(\(r\) => !r\.fresh\), \.\.\.exhausted\.map\(\(x\) => x\.r\), \.\.\.pending\.filter\(\(x\) => !x\.todo\)\.map\(\(x\) => x\.r\)\]/.test(read("../src/generator/mockRefresh.ts")));
   // spread: many leads of one landscape unit get several different pictures, as far as the unit's usable pool reaches (12-03)
   const { baseHeroPool: poolOf } = await import("../src/engine/stock.js");
   for (const [unit, o] of [["HU-matra", { place: { city: "Mátrafüred", country: "HU" }, geo: { lat: 47.83, lon: 19.96 } }], ["HR-istria", { townStyle: "mediterranean", place: { city: "Rovinj", country: "HR" }, geo: { lat: 45.08, lon: 13.64 } }], ["HU-tisza-to", { place: { city: "Tiszafüred", country: "HU" }, geo: { lat: 47.62, lon: 20.76 } }]] as const) {
