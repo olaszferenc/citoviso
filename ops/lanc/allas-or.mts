@@ -163,7 +163,13 @@ for (const a of alerts.filter((x) => x.supplier)) {
 // dropped silently (12-07…12-10: every stuck:4 line went to two archived sessions) — the coordinator gets it instead.
 const lines = [...alerts.filter((x) => !x.supplier), ...due(toCoord, state.lastAlert, now)];
 // the coordinator named as a station owner too (12-10: stations 4, 5 and ↺ have no other live owner) gets one line, not two
-const pending = lines.flatMap((a) => [...new Map(a.to.map((who) => [who === COORDINATOR ? COORD : who, who] as const))].map(([name, who]) => ({ a, who, name })));
+// the coordinator's pane is read by the business owner too (owner 12-11: „Miért spammeled tele a sessiont?”): a station's
+// growing stuck count is the station owner's line only, and the supply rule acts on its own — the coordinator gets a line
+// only when it must act (a dead owner, an action that did not take, a blind guard, a page that stopped)
+const quiet = (a: Alert, name: string): boolean => name === COORD && a.key.startsWith("stuck:");
+for (const a of lines) for (const who of a.to) if (quiet(a, who === COORDINATOR ? COORD : who)) log(`${stamp} ${a.key} (csak napló): ${a.text}`);
+const pending = lines.flatMap((a) => [...new Map(a.to.map((who) => [who === COORDINATOR ? COORD : who, who] as const))]
+  .filter(([name]) => !quiet(a, name)).map(([name, who]) => ({ a, who, name })));
 for (let i = 0; i < pending.length; i++) {
   const p = pending[i];
   const pane = paneOf(p.name);
