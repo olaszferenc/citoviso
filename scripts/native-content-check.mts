@@ -352,7 +352,7 @@ console.log("\nSzoba-kártyák igazsága (minta-név, darabszám, vízjel):\n");
 // ── ADR-0062 KONVERZIÓS DRAMATURGIA — a fő motiváció kapuja ──────────────────
 // Vágy előbb: a TELJES foglalási felület sosem az első képernyőn (a nyitóképben); fent
 // csak karcsú CTA-sáv, ami odaugrik. Egy funkció léte nem érv az elhelyezésére.
-// ADR-XXXX (tulaj 2026-12-11, „a látogatók min 78%-a nem látta ezt a részt!”): a terven
+// ADR-0603 (tulaj 2026-12-11, „a látogatók min 78%-a nem látta ezt a részt!”): a terven
 // a foglalás a szobák után áll (egy egységnél a nyitókép után), nem a záró zónában — a
 // sorrendet a scripts/section-order-check.mts méri, itt csak az első képernyő tilalma.
 console.log("\nADR-0062 — konverziós dramaturgia (vágy előbb, konverzió a döntési ponton):\n");
@@ -371,7 +371,7 @@ console.log("\nADR-0062 — konverziós dramaturgia (vágy előbb, konverzió a 
     if (mock.includes('href="#cit-enquiry"')) staleAnchor.push(t);
   }
   check(
-    "⭐⭐ a TELJES foglalási felület a nyitókép UTÁN áll — sosem az első képernyőn (ADR-0062, sorrend: ADR-XXXX)",
+    "⭐⭐ a TELJES foglalási felület a nyitókép UTÁN áll — sosem az első képernyőn (ADR-0062, sorrend: ADR-0603)",
     topHeavy.length === 0,
     topHeavy.slice(0, 6),
   );

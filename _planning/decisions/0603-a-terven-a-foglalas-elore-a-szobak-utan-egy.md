@@ -1,4 +1,4 @@
-## ADR-XXXX — A terven a Foglalás előre: a Szobák után (egy egységnél a nyitókép után), a Térkép és a Kapcsolat a végén
+## ADR-0603 — A terven a Foglalás előre: a Szobák után (egy egységnél a nyitókép után), a Térkép és a Kapcsolat a végén
 
 **Dátum:** 2026-12-11 · **Státusz:** elfogadva (tulajdonosi döntés, a Production-koordinátoron át) · **Módosítja:** ADR-0062 3. pontját (a foglalás helye) · **Kapcsolódó:** ADR-0575 (programajánló-szabály mint újrarenderelési minta)
 
