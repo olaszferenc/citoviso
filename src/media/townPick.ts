@@ -66,6 +66,13 @@ export const TOWN_PICK_RULES = 13;
 export const TOWN_EXTRA_PASSES = 3;
 /** Rules 9: the most judge calls one tier of one town takes before it gives up (a runaway bound — the candidates run out first). */
 export const TOWN_JUDGE_CALLS_MAX = 12;
+/** Rules 13: the judge budget while a tier has fewer than PROVEN_GOOD_MIN good heroes (coordinator 12-11: 60 calls, 360 pictures). */
+export const TOWN_JUDGE_CALLS_GROWN = 60;
+export const PROVEN_GOOD_MIN = 3;
+/** Rules 13: a view word in a file title — ranked before the plain pictures for the judge. */
+const VIEW_TITLE = /panoram|látkép|latkep|légifotó|legifoto|aerial|skyline|látvány|view|kilátás|pogled|veduta|ansicht|tisza|duna|danube|dunav|drava|dráva|balaton|part|shore|riva|obala|folyó|river|rijek|tér\b|square|trg|platz|promenad|sétány|setany|harbou?r|luka/i;
+/** Rules 13: CLIP's suspicion under the refusal bar — a sports ground, a grave, a statue, a plaque somewhat likely. */
+const suspicious = (s: TownScores): boolean => s.topBadP >= BAD_MAX / 2 || (s.x.sport ?? 1) < 0.7;
 /** Rules 8: a coordinate-search picture this near the town's centre competes as a picture of the town (own-settlement checked). */
 export const TOWN_CORE_KM = 4;
 /** A town of at least this many people is a CITY: its page opens on a townscape — a library landscape never (render gate). */
@@ -1284,8 +1291,12 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
     if (tier === "town" && pool.some((a) => a.c.proven)) pool = pool.filter((a) => a.c.proven);
     // rules 13 (Szeged trial 12-11: the proven pool led with upright files — the band shows 28 % of them, the frame rule refuses
     // them without a judge, a whole call spent): the landscape-format pictures first, an upright one only when they run out
-    // and the Commons' rated pictures (Quality / Featured / Valued — technically excellent by review) before the rest
-    pool = [...pool.filter((a) => !a.c.upright && a.c.quality), ...pool.filter((a) => !a.c.upright && !a.c.quality), ...pool.filter((a) => a.c.upright)];
+    // and (coordinator 12-11) the order before the judge: the Commons' rated pictures (Quality / Featured / Valued), then the
+    // pictures of the town's Wikipedia articles, then a view word in the title (panorama, skyline, river bank, square), then
+    // the rest; a picture CLIP found suspicious (a sports ground, a grave, a statue, a plaque — under the refusal bar) last
+    const tierKey = (a: (typeof pool)[number]): number =>
+      (a.c.upright ? 8 : 0) + (suspicious(a.s) ? 4 : 0) + (a.c.quality ? 0 : a.c.origin === "Wikipédia-cikk képe" ? 1 : VIEW_TITLE.test(a.c.title) ? 2 : 3);
+    pool = pool.map((a, i) => ({ a, i, k: tierKey(a) })).sort((x, y) => x.k - y.k || x.i - y.i).map((x) => x.a);
     pool = pool.slice(0, 6);
     const provenCall = tier === "town" && pool.length > 0 && pool.every((a) => a.c.proven);
     if (!pool.length) return kept;
@@ -1415,7 +1426,10 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
   };
   const exhaust = async (tier: TownTier): Promise<(typeof accepted)[number][]> => {
     let g = await goodOf(tier);
-    for (let calls = 1; calls < TOWN_JUDGE_CALLS_MAX + Math.ceil(want / 2) && g.length < want; calls++) {
+    // rules 13 (coordinator 12-11): while the tier has fewer than PROVEN_GOOD_MIN good heroes the judge budget grows past
+    // TOWN_JUDGE_CALLS_MAX, up to TOWN_JUDGE_CALLS_GROWN calls (the candidates run out first in a small town)
+    const budget = (): number => (g.length < PROVEN_GOOD_MIN ? TOWN_JUDGE_CALLS_GROWN : TOWN_JUDGE_CALLS_MAX + Math.ceil(want / 2));
+    for (let calls = 1; calls < budget() && g.length < want; calls++) {
       if (!unjudgedLeft(tier)) {
         const from = accepted.length;
         if (!deferred.some((c) => c.tier === tier) && !(tier === "town" && (await moreTown()))) break;

@@ -208,7 +208,7 @@ check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/me
   // passes when the judge refused all, the town core of the coordinate search competes as the town, the upgrade lane re-picks
   // only an empty set with pictures left unscored
   check("8-as szabály: a bíró után újabb városkép-körök, a magban készült kép a település jelöltje, a frissítő az üres készletet választja újra",
-    /TOWN_PICK_RULES = 1[23];/.test(pick) && /calls < TOWN_JUDGE_CALLS_MAX \+ Math\.ceil\(want \/ 2\) && g\.length < want/.test(pick) && /if \(!unjudgedLeft\(tier\)\)/.test(pick) && /good = await exhaust\("land"\)/.test(pick) && /good = await exhaust\("region"\)/.test(pick) && /<= TOWN_CORE_KM \? \{ \.\.\.c, tier: "town" \}/.test(pick)
+    /TOWN_PICK_RULES = 1[23];/.test(pick) && /calls < budget\(\) && g\.length < want/.test(pick) && /g\.length < PROVEN_GOOD_MIN \? TOWN_JUDGE_CALLS_GROWN : TOWN_JUDGE_CALLS_MAX \+ Math\.ceil\(want \/ 2\)/.test(pick) && /if \(!unjudgedLeft\(tier\)\)/.test(pick) && /good = await exhaust\("land"\)/.test(pick) && /good = await exhaust\("region"\)/.test(pick) && /<= TOWN_CORE_KM \? \{ \.\.\.c, tier: "town" \}/.test(pick)
       && /await ownTown\(before\)/.test(pick) && /\(rules < 9 && heroes === 0\)/.test(g));
   // rules 13 (12-10, owner: a proven picture of the town opens every lead of it; Szeged / Debrecen / Siófok had none)
   {
