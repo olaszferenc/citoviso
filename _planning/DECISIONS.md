@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-feladonev-fele-fele-orszag-szemelynev-es-citoviso.md) — Feladónév-mérés: fele az ország személyneve, fele „Citoviso” (2026-12-11)
+- [ADR-0601](decisions/0601-feladonev-meres-fele-az-orszag-szemelyneve-fele.md) — Feladónév-mérés: fele az ország személyneve, fele „Citoviso” (2026-12-11)
 - [ADR-0600](decisions/0600-a-kuldes-kapu-biztos-tartasai-a-lanc-elejen.md) — A küldés-kapu biztos tartásai a lánc elején: küldhetetlen lead nem kap tervet, kaput és átnézést (2026-12-09)
 - [ADR-0599](decisions/0599-a-kimerult-sor-regi-szabalyu-itelete-ujramerve.md) — A kimerült sor régi szabályú ítélete újramérve, a generátor önjavító lépései nem fogynak el (2026-12-09)
 - [ADR-0598](decisions/0598-nem-nyito-ujratervezes-ket-friss-terv-a-tulaj.md) — Nem-nyitó újratervezés: két friss terv a tulaj lapjára, a levél csak a Mehet után (2026-12-09)

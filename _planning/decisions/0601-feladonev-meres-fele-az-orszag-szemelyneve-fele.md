@@ -1,4 +1,4 @@
-## ADR-XXXX — Feladónév-mérés: fele az ország személyneve, fele „Citoviso” (2026-12-11)
+## ADR-0601 — Feladónév-mérés: fele az ország személyneve, fele „Citoviso” (2026-12-11)
 
 **Dátum:** 2026-12-11 · **Státusz:** elfogadva (megvalósítva) · **Kapcsolódó:** ADR-0462 (kísérlet-motor), ADR-0521
 (országonkénti feladónév), ADR-0529 (országos postafiók), a 12-06-i „mindig az ország személyneve” szabály
