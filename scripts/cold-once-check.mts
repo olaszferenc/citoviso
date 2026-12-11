@@ -16,7 +16,7 @@
 import { readFileSync } from "node:fs";
 import { recipientKey } from "../src/email/address.js";
 import { correctedAddress } from "../src/outreach/bounceResend.js";
-import { bounceLetter, COLD_DAY_MS, dayGuardReason, oneResendUsed, type ColdLetter } from "../src/outreach/coldMailLog.js";
+import { bounceLetter, COLD_DAY_MS, dayGuardReason, oneResendUsed, SPAM_MAILBOX_STATUS, type ColdLetter } from "../src/outreach/coldMailLog.js";
 import { originalMessageId, parseBounce } from "../src/replies/bounce.js";
 
 let failures = 0;
@@ -136,6 +136,23 @@ console.log("② napi egy levél leadre és címre");
       /b\.blockKind === "listing"\s*\? await requeueResend\(letter\.leadId, "gép", why, \{ holdNote: listingWaitNote/.test(br)
         && /late\s*\? await requeueResend\(letter\.leadId, "gép", why, \{ holdNote: `TARTVA: újraküldés/.test(br)
         && /export async function releaseListingWaits/.test(br) && /releaseListingWaits\(\)/.test(rd("./outreach-dispatch.mts")));
+  }
+  // ADR-0604 (owner 12-11): a letter from the fresh country box (Gmail spam) is resent the same day from the lane's box.
+  check("friss fiókról ment, spam-jelölt levél: aznap mehet az újraküldés, és nem használja el az egyszerit",
+    dayGuardReason([L("a", "L", "x@gmail.com", 30, { bounceStatus: SPAM_MAILBOX_STATUS })], "L", recipientKey("x@gmail.com"), t0) === null
+      && !oneResendUsed([L("a", "L", "x@gmail.com", 3000, { bounceStatus: SPAM_MAILBOX_STATUS }), L("b", "L", "x@gmail.com", 60, { resend: false })], "L")
+      && dayGuardReason([L("a", "L", "x@gmail.com", 30, { bounceStatus: SPAM_MAILBOX_STATUS }), L("b", "L", "x@gmail.com", 5)], "L", recipientKey("x@gmail.com"), t0) !== null);
+  {
+    // Owner 12-11: the replacement letter is no new send in the report — the replace path writes no stamp.
+    const sb = rd("../src/outreach/sendBatch.ts");
+    const path = sb.slice(sb.indexOf("  if (replace) {\n    try {"), sb.indexOf("// First-touch stamp (H1 funnel base)"));
+    check("a friss fiókos levél pótlása (replaceSpamLetter) nem ír bélyeget: nincs email_sent_at / sent_at / status / ajánlat / variáns, a kiküldési sor érintetlen",
+      path.length > 0 && !/email_sent_at|[^_]sent_at:|[^_]status:|stampOutreachOffer|recordSendVariants|outreach_dispatch/.test(path)
+        && /if \(replace\) \{[\s\S]{0,200}bounce_status: SPAM_MAILBOX_REPLACED/.test(sb)
+        && /if \(p\.emailSentAt && !replace\)/.test(sb));
+    check("…a pótolt levél (spam-mailbox ok) sem tilt napi levelet és nem használja az egyszerit, a pótló resend-sor igen",
+      dayGuardReason([L("a", "L", "x@gmail.com", 30, { bounceStatus: "spam-mailbox ok" })], "L", recipientKey("x@gmail.com"), t0) === null
+        && oneResendUsed([L("a", "L", "x@gmail.com", 30, { bounceStatus: "spam-mailbox ok" }), L("b", "L", "x@gmail.com", 5, { resend: true })], "L"));
   }
   check("…egy resend-jelű levél után elhasználva", oneResendUsed([L("a", "L", "x@a.hu", 60, { resend: true })], "L"));
 }

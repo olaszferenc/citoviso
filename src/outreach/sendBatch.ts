@@ -34,7 +34,7 @@ import { markOwnViewLinks } from "../console/prospectPath.js";
 import { sql } from "kysely";
 import { LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWN_PHOTOS_OK_SQL, MOCK_TOWN_PICK_OK_SQL } from "./mockPhotoGate.js";
 import { recipientKey, recipientKeySql } from "../email/address.js";
-import { alertDayGuard, coldLettersFor, dayGuardReason, dropColdLetter, recordColdLetter, setLetterMessageId } from "./coldMailLog.js";
+import { alertDayGuard, coldLettersFor, dayGuardReason, dropColdLetter, recordColdLetter, setLetterMessageId, SPAM_MAILBOX_REPLACED, SPAM_MAILBOX_STATUS } from "./coldMailLog.js";
 import { db } from "../db/client.js";
 import { sharedContactBlocks } from "./sharedContactGate.js";
 import { DEFAULT_LANG } from "../i18n/lang.js";
@@ -495,8 +495,13 @@ export async function sendOutreachMail(
   // `fixLetter`: THE CORRECTION LETTER (fixLetter.ts, ADR-0508) — the id of an APPROVED fix_letter row whose new
   // prospect this is. Every send-time gate below runs; the letter is the owner's text (fixLetterCopy.ts), no experiment,
   // no offer stamp; the address-level one-shot gives way to the row's own once-per-lead stamp (claimed atomically).
-  opts: { dryRun?: boolean; probe?: boolean; sampleTo?: string; fixLetter?: string } = {},
+  // `replaceSpamLetter`: ADR-0604 (owner 2026-12-11) — the cold_mail_log id of this lead's letter that left from a fresh
+  // country mailbox (Gmail spam). The SAME letter goes again to the same address from the lane's box, and the report
+  // does not see a new send: no stamp is written or lifted (email_sent_at, sent_at, status, dispatch row, offer,
+  // variants stay the original's); only cold_mail_log gets the letter (resend). Every other send-time gate runs.
+  opts: { dryRun?: boolean; probe?: boolean; sampleTo?: string; fixLetter?: string; replaceSpamLetter?: string } = {},
 ): Promise<SendReport> {
+  const replace = opts.replaceSpamLetter ?? null;
   const p = await db
     .selectFrom("prospect")
     .innerJoin("lead", "lead.id", "prospect.lead_id")
@@ -606,7 +611,10 @@ export async function sendOutreachMail(
   // ⚠️ ADR-0082: this is the E-MAIL channel's own stamp, NOT the shared sent_at. Keying it on
   // sent_at made an SMS (or any first touch) close the mail channel forever — measured
   // 2026-08-29 with a placeholder SMS that transmitted nothing yet burned the prospect.
-  if (p.emailSentAt) {
+  if (replace && !p.emailSentAt) {
+    return { ...base, outcome: { kind: "skipped", reason: "a pótolandó levél óta a prospect e-mail-bélyege lekerült (nem kézbesült) — a rendes újraküldés viszi" } }; // i18n-exempt: operátori ok
+  }
+  if (p.emailSentAt && !replace) {
     return { ...base, outcome: { kind: "skipped", reason: "ennek a prospectnek már kiküldtük az E-MAILT (nincs újraküldés)" } };
   }
   if (!p.contactEmail) {
@@ -626,7 +634,7 @@ export async function sendOutreachMail(
   // per-prospect stamp above still holds: one test prospect is mailed once.
   const testLead = isTestLeadName(p.leadName);
   // The correction letter goes to an address that got the faulty cold letter — by design, once (fix_letter row).
-  if (!testLead && !opts.fixLetter && (await emailAlreadyMailed(p.contactEmail))) {
+  if (!testLead && !opts.fixLetter && !replace && (await emailAlreadyMailed(p.contactEmail))) {
     return {
       ...base,
       outcome: {
@@ -1042,7 +1050,7 @@ export async function sendOutreachMail(
       .where("email_sent_at", "is not", null)
       .limit(1)
       .executeTakeFirst();
-    if (already && !testLead && !opts.fixLetter) return { won: false, reason: "address" as const };
+    if (already && !testLead && !opts.fixLetter && !replace) return { won: false, reason: "address" as const };
     // the correction letter's own once-per-lead stamp, in the same transaction as the prospect's
     if (opts.fixLetter) {
       const f = await trx
@@ -1060,13 +1068,25 @@ export async function sendOutreachMail(
     if (!(await planCountStill(trx, prospectId, d.input.planCount))) {
       return { won: false, reason: "plans" as const };
     }
-    const r = await trx
-      .updateTable("prospect")
-      .set({ email_sent_at: now })
-      .where("id", "=", prospectId)
-      .where("email_sent_at", "is", null)
-      .executeTakeFirst();
-    if (!r.numUpdatedRows) return { won: false, reason: "row" as const };
+    if (replace) {
+      // The replacement keeps every stamp; it claims the spam-mailbox letter instead (once: the mark moves on).
+      const m = await trx
+        .updateTable("cold_mail_log")
+        .set({ bounce_status: SPAM_MAILBOX_REPLACED })
+        .where("id", "=", replace)
+        .where("lead_id", "=", p.leadId)
+        .where("bounce_status", "=", SPAM_MAILBOX_STATUS)
+        .executeTakeFirst();
+      if (!m.numUpdatedRows) return { won: false, reason: "row" as const };
+    } else {
+      const r = await trx
+        .updateTable("prospect")
+        .set({ email_sent_at: now })
+        .where("id", "=", prospectId)
+        .where("email_sent_at", "is", null)
+        .executeTakeFirst();
+      if (!r.numUpdatedRows) return { won: false, reason: "row" as const };
+    }
     // The letter counts from here (coldMailLog.ts): a resend when the lead had a letter before.
     const letterId = await recordColdLetter(trx, { leadId: p.leadId, prospectId, addressKey, resend: letters.some((l) => l.leadId === p.leadId), at: now });
     return { won: true, reason: "row" as const, letterId };
@@ -1090,6 +1110,18 @@ export async function sendOutreachMail(
               : "párhuzamos küldés claimelte a prospectet",
       },
     };
+  }
+  if (replace) {
+    try {
+      const result = await getEmailSender().send(msg);
+      if (claimed.letterId) await setLetterMessageId(claimed.letterId, result.id).catch((e) => console.error(`[cold-mail-log] Message-ID nem rögzült: ${(e as Error).message}`));
+      return { ...base, outcome: { kind: "sent", emailId: result.id, provider: result.provider } };
+    } catch (e) {
+      // Not sent: the letter does not count, and the spam-mailbox letter is open for the next try.
+      if (claimed.letterId) await dropColdLetter(claimed.letterId).catch(() => undefined);
+      await db.updateTable("cold_mail_log").set({ bounce_status: SPAM_MAILBOX_STATUS }).where("id", "=", replace).where("bounce_status", "=", SPAM_MAILBOX_REPLACED).execute();
+      throw e;
+    }
   }
   // First-touch stamp (H1 funnel base) — only if no channel got there first (ADR-0082).
   await db

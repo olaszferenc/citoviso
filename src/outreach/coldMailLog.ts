@@ -28,6 +28,14 @@ import { recipientKey } from "../email/address.js";
 export const LISTING_STATUS_PREFIX = "listing";
 /** The window of the one-letter rule: a rolling day. */
 export const COLD_DAY_MS = 24 * 3600_000;
+/**
+ * The bounce_status mark (bounced_at stays NULL) of a letter that left from a fresh country mailbox Gmail put in
+ * spam (ADR-0604, owner 2026-12-11: „A mai spamekkel kezdjük, azokat küldjük ki újra”). Such a letter blocks no
+ * resend: neither the one-letter day rule nor the one-resend rule counts it (like a blocklist refusal, ADR-0555).
+ */
+export const SPAM_MAILBOX_STATUS = "spam-mailbox";
+/** …once its replacement left from the lane's box (sendOutreachMail replaceSpamLetter): claimed, never replaced twice. */
+export const SPAM_MAILBOX_REPLACED = "spam-mailbox ok";
 /** A DSN without the original's Message-ID answers a letter sent at most this long before it arrived. */
 export const BOUNCE_MATCH_MS = 6 * 3600_000;
 /** One house alert per lead within this time (a console click repeated must not become an SMS burst). */
@@ -49,7 +57,7 @@ export interface ColdLetter {
 
 /** Pure: why one more cold letter to this lead / address must not leave now, or null. */
 export function dayGuardReason(letters: readonly ColdLetter[], leadId: string, addressKey: string, now: Date): string | null {
-  const recent = letters.filter((l) => now.getTime() - l.sentAt.getTime() < COLD_DAY_MS && l.sentAt.getTime() <= now.getTime() + 60_000);
+  const recent = letters.filter((l) => !l.bounceStatus?.startsWith(SPAM_MAILBOX_STATUS) && now.getTime() - l.sentAt.getTime() < COLD_DAY_MS && l.sentAt.getTime() <= now.getTime() + 60_000);
   const sameLead = recent.find((l) => l.leadId === leadId);
   if (sameLead) {
     return `ez a lead 24 órán belül már kapott hideg levelet (${sameLead.sentAt.toISOString().slice(0, 16)} UTC) — naponta legfeljebb egy`; // i18n-exempt: operátori ok
@@ -66,7 +74,7 @@ export function oneResendUsed(letters: readonly ColdLetter[], leadId: string): b
   const own = letters.filter((l) => l.leadId === leadId);
   // ADR-0555 (coordinator 12-03): a letter the receiving server refused for our provider's IP (a blocklist) never reached the
   // address and says nothing of it — the daily retry of such a letter spends no resend.
-  const real = own.filter((l) => !l.bounceStatus?.startsWith(LISTING_STATUS_PREFIX));
+  const real = own.filter((l) => !l.bounceStatus?.startsWith(LISTING_STATUS_PREFIX) && !l.bounceStatus?.startsWith(SPAM_MAILBOX_STATUS));
   return real.some((l) => l.resend) || real.length >= 2;
 }
 
