@@ -15,6 +15,22 @@
 import { config } from "../config.js";
 import { countryConfigSync, resolveCountryCode } from "../country.js";
 
+/**
+ * THE SENDER-NAME MEASUREMENT (owner 2026-12-11: „mérjünk: mostantól fele - fele menjen országos egyedi név és
+ * citoviso. Hátha van eltérés”): every cold letter's From NAME is one of two arms, drawn 50/50 once per lead and
+ * recorded (outreach_send_variant, dimension „sender”) so every later letter to that lead wears the same name:
+ *   orszag_nev — the country's person (countrySenderName; the 12-06 rule);
+ *   citoviso   — the brand, BRAND_SENDER_NAME.
+ * The address (the country's mailbox), the signature and the text are the same on both arms.
+ */
+export const SENDER_ARMS = ["orszag_nev", "citoviso"] as const;
+export type SenderArm = (typeof SENDER_ARMS)[number];
+export const BRAND_SENDER_NAME = "Citoviso";
+
+export function isSenderArm(v: unknown): v is SenderArm {
+  return typeof v === "string" && (SENDER_ARMS as readonly string[]).includes(v);
+}
+
 /** The market whose letters the default (the owner's) name signs. */
 export const SENDER_HOME_COUNTRY = "HU";
 

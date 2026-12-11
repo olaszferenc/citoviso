@@ -216,6 +216,7 @@ if (selfTest) {
   process.env.OUTREACH_FOLLOWUP_SENDER_NAME_HR = "Ana Kovačić";
   process.env.OUTREACH_FOLLOWUP_SENDER_NAME_HU = "Teszt Hazai";
   snd.setRecipientCountryResolver(async (a) => (a === "lead-hr@x.test" ? "HR" : a === "tenant-hu@x.test" ? "HU" : null));
+  snd.setRecipientSenderArmResolver(async () => null);
   const plain = { audience: "platform" as const, subject: "s", text: "t", fromName: "Citoviso" };
   const hr = await snd.personalizeMessage({ ...plain, to: "lead-hr@x.test" });
   say(hr.lane === "cold" && hr.country === "HR" && snd.coldDisplayName(hr, true) === "Ana Kovačić", "④ új levéltípus ország nélkül, HR lead címzettel → az ország személyneve, a hideg sáv (a postafiók)", hr);
@@ -255,6 +256,38 @@ if (selfTest) {
     return /from "nodemailer"|implements EmailSender|new (Smtp|Mock)EmailSender\(/.test(t);
   }).map((f) => path.relative(root, f));
   say(!bypass.length, "④ nincs a küldési ponton kívüli levélküldő (nodemailer / saját EmailSender)", bypass);
+}
+
+// ⑤ THE SENDER-NAME MEASUREMENT (owner 2026-12-11: „mostantól fele - fele menjen országos egyedi név és citoviso”):
+// the lead's arm decides the From NAME only; a later letter with no arm of its own takes the lead's recorded arm at
+// the send point; nothing recorded → the country's person, as before.
+{
+  const snd = await import("../src/email/sender.js");
+  process.env.OUTREACH_FOLLOWUP_SENDER_NAME_HR = "Ana Kovačić";
+  snd.setRecipientCountryResolver(async (a) => (a.endsWith("@hr.test") ? "HR" : null));
+  snd.setRecipientSenderArmResolver(async (a) => (a === "b@hr.test" ? "citoviso" : a === "a@hr.test" ? "orszag_nev" : null));
+  const cold = { audience: "platform" as const, subject: "s", text: "t", lane: "cold" as const, country: "HR" };
+  say(snd.coldDisplayName({ ...cold, senderArm: "citoviso" }, true) === "Citoviso", "⑤ „citoviso” ág → a feladó neve Citoviso");
+  say(snd.coldDisplayName({ ...cold, senderArm: "orszag_nev" }, true) === "Ana Kovačić", "⑤ „orszag_nev” ág → az ország személyneve");
+  say(snd.coldDisplayName({ ...cold, fromName: "Citoviso" }, true) === "Ana Kovačić", "⑤ ág nélkül → az ország személyneve (a builder neve nem számít)");
+  const fb = await snd.personalizeMessage({ ...cold, to: "b@hr.test" });
+  say(fb.senderArm === "citoviso" && snd.coldDisplayName(fb, true) === "Citoviso", "⑤ követő levél a B-s leadnek → a rögzített ág, Citoviso", fb);
+  const fa = await snd.personalizeMessage({ ...cold, to: "a@hr.test" });
+  say(snd.coldDisplayName(fa, true) === "Ana Kovačić", "⑤ követő levél az A-s leadnek → az ország személyneve", fa);
+  const plainB = await snd.personalizeMessage({ audience: "platform", subject: "s", text: "t", to: "b@hr.test" });
+  say(plainB.lane === "cold" && snd.coldDisplayName(plainB, true) === "Citoviso", "⑤ ország nélküli platform-levél a B-s leadnek → hideg sáv + Citoviso", plainB);
+  const own = await snd.personalizeMessage({ ...cold, to: "b@hr.test", senderArm: "orszag_nev" });
+  say(own.senderArm === "orszag_nev", "⑤ a levél saját ága (az első levél) nem íródik felül", own);
+  const none = await snd.personalizeMessage({ ...cold, to: "new@hr.test" });
+  say(none.senderArm === undefined && snd.coldDisplayName(none, true) === "Ana Kovačić", "⑤ rögzített ág nélkül → az ország személyneve", none);
+  const house = await snd.personalizeMessage({ ...cold, to: "b@hr.test", party: "house" });
+  say(house.senderArm === undefined, "⑤ házon belüli levél nem kap ágat", house);
+  snd.setRecipientSenderArmResolver(async () => { throw new Error("db down"); });
+  const err = await snd.personalizeMessage({ ...cold, to: "b@hr.test" });
+  say(err.senderArm === undefined && snd.coldDisplayName(err, true) === "Ana Kovačić", "⑤ az ág-olvasás hibája → az ország személyneve, a levél megy", err);
+  snd.setRecipientSenderArmResolver(null);
+  snd.setRecipientCountryResolver(null);
+  delete process.env.OUTREACH_FOLLOWUP_SENDER_NAME_HR;
 }
 
 if (failed) {

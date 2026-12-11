@@ -23,6 +23,7 @@ import {
 import { budapestIsoDay, budapestMidnight, budapestWeekday } from "../text/budapestTime.js";
 import type { ExperimentDimension } from "../db/schema.js";
 import { countryConfig, countryOf } from "../country.js";
+import { SENDER_ARMS } from "../outreach/countrySender.js";
 import { countCountries, inReportCountry, type CountryCount, type ReportCountry } from "./reportData.js";
 
 /** A leader needs at least this many ≥72-hour letters (README ③). */
@@ -106,15 +107,22 @@ export function lastWeek(now: Date): { from: string; to: string } {
   return { from: shift(to, -7), to };
 }
 
+/** The report's dimensions: the split ones, then the sender name (owner 12-11, a fixed 50/50 of its two arms). */
+const REPORT_DIMENSIONS: readonly ExperimentDimension[] = [...DIMENSIONS, "sender"];
+
 function assemble(catalog: readonly CatalogRow[], stats: readonly VariantStats[], shares: Readonly<Record<string, Readonly<Record<string, number>>>> | null): DimensionReport[] {
-  return DIMENSIONS.map((dimension) => {
-    const rows: VariantRow[] = catalog
-      .filter((c) => c.dimension === dimension)
-      .map((c) => ({
-        ...c,
-        stats: stats.find((s) => s.dimension === dimension && s.key === c.key) ?? null,
-        shareToday: c.enabled && shares?.[dimension]?.[c.key] !== undefined ? shares[dimension][c.key] : null,
-      }));
+  return REPORT_DIMENSIONS.map((dimension) => {
+    // The sender dimension shows only today's two arms (the pre-12-06 rows meant other names).
+    const own = catalog.filter((c) => c.dimension === dimension && (dimension !== "sender" || (SENDER_ARMS as readonly string[]).includes(c.key)));
+    const senderOn = dimension === "sender" ? own.filter((c) => c.enabled).length : 0;
+    const rows: VariantRow[] = own.map((c) => ({
+      ...c,
+      stats: stats.find((s) => s.dimension === dimension && s.key === c.key) ?? null,
+      shareToday:
+        dimension === "sender"
+          ? c.enabled && shares ? 1 / Math.max(1, senderOn) : null
+          : c.enabled && shares?.[dimension]?.[c.key] !== undefined ? shares[dimension][c.key] : null,
+    }));
     return { dimension, rows, running: rows.filter((r) => r.enabled).length, verdict: verdictOf(rows) };
   });
 }

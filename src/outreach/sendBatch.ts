@@ -391,6 +391,8 @@ export function outgoingMailOptions(d: BuiltDraft, c: ComposedLetter, fix: boole
     country: d.input.country ?? null,
     ...(c.variants.firstLine ? { firstLine: c.variants.firstLine } : {}),
     ...(c.variants.fromName ? { fromName: c.variants.fromName } : c.owner ? { fromName: c.owner.fromName } : {}),
+    // Owner 12-11: the lead's sender-name arm (50/50, experiment.ts leadSenderArm) — only the From name differs.
+    ...(c.variants.senderArm ? { senderArm: c.variants.senderArm } : {}),
     bodyStyle: fix ? ("fix" as const) : c.variants.bodyStyle,
     ...(c.owner ? { owner: c.owner.layout } : {}),
     noImage: !c.variants.image,

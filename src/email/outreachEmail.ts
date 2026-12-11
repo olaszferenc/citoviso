@@ -25,6 +25,7 @@ import { T } from "../i18n/mail.js";
 import { config } from "../config.js";
 import type { OutreachDraft, OutreachParts } from "../outreach/draft.js";
 import type { EmailAttachment, EmailMessage } from "./sender.js";
+import type { SenderArm } from "../outreach/countrySender.js";
 import { bandBrand } from "./platformLayout.js";
 import { senderSignature, signatureBlock, type SignatureBlock } from "./signature.js";
 import { tagLink, tagLinkInText, type OpenViaTag } from "../outreach/openVia.js";
@@ -468,6 +469,8 @@ export function buildOutreachEmail(
     heroUrl?: string;
     firstLine?: string;
     fromName?: string;
+    /** The sender-name arm (owner 12-11, 50/50): "citoviso" = the From name is „Citoviso”; else the country's person. */
+    senderArm?: SenderArm;
     /** "fix" = the correction letter (fixLetterCopy.ts): the owner's text, no hero / button / price / inbox line. */
     bodyStyle?: "boxed" | "plain" | "personal" | "fix";
     /** THE OWNER'S LETTER (bodyStyle boxed): the boxed design with the owner's text, no inbox line. */
@@ -574,6 +577,7 @@ export function buildOutreachEmail(
     ...(opts.country !== undefined ? { country: opts.country } : {}),
     subject: draft.subject,
     ...(opts.fromName ? { fromName: opts.fromName } : {}),
+    ...(opts.senderArm ? { senderArm: opts.senderArm } : {}),
     text: opts.openVia ? tagLinkInText(draft.body, draft.link, opts.openVia) : draft.body,
     html,
     ...(headers ? { headers } : {}),

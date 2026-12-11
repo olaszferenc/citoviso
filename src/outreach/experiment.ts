@@ -39,11 +39,14 @@ import { budapestIsoDay, budapestMidnight } from "../text/budapestTime.js";
 import type { ExperimentDimension } from "../db/schema.js";
 import { personalSenderName, portalLetterTexts, priceSentence, subjectIsThisYours, type PortalLetter } from "./experimentCopy.js";
 import { T } from "../i18n/mail.js";
+import { isSenderArm, SENDER_ARMS, type SenderArm } from "./countrySender.js";
 import { collectFallbacks } from "../i18n/packs.js";
 
-// Owner 2026-12-06 („Minden ország saját személynév-specifikus feladóként szerepel, és úgy megy ki a levél”): the
-// „sender” dimension is RETIRED — every letter's From is the country's person (email/sender.ts coldDisplayName);
-// its catalog rows and stats stay in the DB for history, nothing assigns or reports them.
+// The „sender” dimension is NOT in the Thompson split. Owner 2026-12-06 retired it (every From = the country's
+// person); owner 2026-12-11 („mérjünk: mostantól fele - fele menjen országos egyedi név és citoviso. Hátha van
+// eltérés”) brought it back as a FIXED 50/50 measurement of two new arms (countrySender.ts SENDER_ARMS, migration
+// 0188): drawn once per lead (leadSenderArm), recorded with the first letter, reported apart (experimentReport.ts).
+// The pre-12-06 rows (control, szemelyes, …) stay in the DB for history, nothing assigns or reports them.
 export const DIMENSIONS: readonly ExperimentDimension[] = ["subject", "first_line", "body_style", "image", "price_line"];
 export const CONTROL_KEY = "control";
 /** The order assignVariants decides the dimensions in (body_style first — the others depend on it). */
@@ -236,6 +239,48 @@ export function pickVariantFor(
     if (u < acc) return k;
   }
   return keys[keys.length - 1];
+}
+
+/** The fixed 50/50 sender-name draw of a lead (owner 12-11): a point in [0, 1) from the lead's id. */
+export function senderArmDraw(leadId: string): SenderArm {
+  return rngOf(seedOf(`${leadId}|sender`))() < 0.5 ? "orszag_nev" : "citoviso";
+}
+
+/**
+ * The sender-name arm of a lead's letter, or null = not measured (the country's person, unrecorded):
+ *   · an arm already recorded for the lead → that one (every later letter wears the same name);
+ *   · the lead got a labelled letter before the measurement (any outreach_send_variant row) → null: it already
+ *     knows the country's person, and a fresh draw would mix a seen name into the comparison;
+ *   · else the 50/50 draw among the ENABLED arms (an arm switched off by hand → the other carries every lead).
+ */
+export function chooseSenderArm(input: {
+  readonly leadId: string;
+  readonly recorded: string | null;
+  readonly earlierLetter: boolean;
+  readonly enabled: readonly string[];
+}): SenderArm | null {
+  if (isSenderArm(input.recorded)) return input.recorded;
+  if (input.earlierLetter) return null;
+  const on = SENDER_ARMS.filter((k) => input.enabled.includes(k));
+  if (on.length === 0) return null;
+  if (on.length === 1) return on[0];
+  return senderArmDraw(input.leadId);
+}
+
+async function leadSenderArm(leadId: string, catalog: readonly CatalogRow[]): Promise<SenderArm | null> {
+  const r = await sql<{ recorded: string | null; earlier: boolean }>`
+    select
+      (select sv.variant_key from outreach_send_variant sv join prospect p on p.id = sv.prospect_id
+        where p.lead_id = ${leadId} and sv.dimension = 'sender' and sv.variant_key in ('orszag_nev', 'citoviso')
+        order by sv.sent_at desc limit 1) as recorded,
+      exists (select 1 from outreach_send_variant sv join prospect p on p.id = sv.prospect_id where p.lead_id = ${leadId}) as earlier
+  `.execute(db);
+  return chooseSenderArm({
+    leadId,
+    recorded: r.rows[0]?.recorded ?? null,
+    earlierLetter: Boolean(r.rows[0]?.earlier),
+    enabled: catalog.filter((v) => v.dimension === "sender" && v.enabled).map((v) => v.key),
+  });
 }
 
 export interface GuardInput {
@@ -452,9 +497,11 @@ async function runGuard(catalog: readonly CatalogRow[], stats: readonly VariantS
     if (!s) continue;
     const ctl = catalog.find((x) => x.dimension === v.dimension && x.isControl);
     const ctlStats = ctl ? stats.find((x) => x.dimension === v.dimension && x.key === ctl.key) ?? null : null;
-    const reason = v.isControl ? controlAlertVerdict(s, cfg) : guardVerdict(s, cfg, ctlStats);
+    // The sender arms are a FIXED 50/50 the owner ordered (12-11): the guard only alerts on them, like on a control.
+    const alertOnly = v.isControl || v.dimension === "sender";
+    const reason = alertOnly ? controlAlertVerdict(s, cfg) : guardVerdict(s, cfg, ctlStats);
     if (!reason) continue;
-    if (v.isControl) {
+    if (alertOnly) {
       const tag = `${v.dimension}:${v.key}:${day}`;
       if (alerted.has(tag)) continue;
       alerted.add(tag);
@@ -536,6 +583,8 @@ export interface LetterVariants {
   readonly firstLine?: string;
   /** From display name; undefined = the lane's own. */
   readonly fromName?: string;
+  /** The sender-name arm (owner 12-11, 50/50); undefined = the country's person, not measured. */
+  readonly senderArm?: SenderArm;
   /** "personal" = the first-person letter (experimentCopy.ts personalParts). */
   readonly bodyStyle: "boxed" | "plain" | "personal";
   readonly image: boolean;
@@ -656,8 +705,13 @@ export async function assignVariants(input: {
         priceLine =
           key === "none" ? "" : key === "mondat" ? priceSentence(input.lang, input.offerPrice ?? "", input.country) : row?.template ? renderTemplate(templateIn(row.template) ?? "{missing}", vars) ?? undefined : undefined;
     }
+    // The sender name: a fixed 50/50 per lead (owner 12-11), not the day's split. Only where the country has its
+    // person (else no letter goes at all) and only for a known lead (the draw and the record are the lead's).
+    const senderArm = input.leadId && personalSenderName(input.country) ? await leadSenderArm(input.leadId, catalog) : null;
+    if (senderArm) keys.sender = senderArm;
     return {
       keys,
+      ...(senderArm ? { senderArm } : {}),
       ...(subject ? { subject } : {}),
       ...(firstLine ? { firstLine } : {}),
       ...(fromName ? { fromName } : {}),
@@ -704,7 +758,10 @@ async function nonParticipantLetter(input: {
 /** The control letter with the same participation — used when a variant fails the §C gate. */
 export function controlOf(v: LetterVariants): LetterVariants {
   if (!Object.keys(v.keys).length) return CONTROL_LETTER;
-  return { ...CONTROL_LETTER, keys: Object.fromEntries(DIMENSIONS.map((d) => [d, CONTROL_KEY])) };
+  // The sender name is not part of the §C text: the lead keeps its arm on the control letter too (owner 12-11).
+  const keys: Partial<Record<ExperimentDimension, string>> = Object.fromEntries(DIMENSIONS.map((d) => [d, CONTROL_KEY]));
+  if (v.senderArm) keys.sender = v.senderArm;
+  return { ...CONTROL_LETTER, keys, ...(v.senderArm ? { senderArm: v.senderArm } : {}) };
 }
 
 /** Write the letter's variants once it left. Never throws (the letter is already out). */

@@ -22,6 +22,7 @@ const DIM_LABEL = (lang: string): Record<ExperimentDimension, string> => ({
 const DIM_NOTE = (lang: string): Partial<Record<ExperimentDimension, string>> => ({
   first_line: T(lang, "csak a dobozos levélen (a személyes levélnek nincs felső sora)"),
   price_line: T(lang, "az ár-mondat csak a személyes levélben"),
+  sender: T(lang, "fix fele-fele leadenként, csak a feladó neve más"),
 });
 
 /** One decimal with a comma; no denominator → „—”. */

@@ -13,7 +13,7 @@ import { config } from "../config.js";
 import { hasTrackedLink, markOwnViewLinks } from "../console/prospectPath.js";
 import { noteDeadKey } from "../console/keyDeath.js";
 import { bareMailbox, countryMailbox, isColdDomainMailbox, mailboxMissingReason, mailboxRequired, mailboxSmtpOptions, noteMailboxFallback } from "../outreach/countryMailbox.js";
-import { countrySenderName, senderMissingReason, SENDER_HOME_COUNTRY } from "../outreach/countrySender.js";
+import { BRAND_SENDER_NAME, countrySenderName, isSenderArm, senderMissingReason, SENDER_HOME_COUNTRY, type SenderArm } from "../outreach/countrySender.js";
 
 export interface EmailAttachment {
   readonly filename: string;
@@ -85,6 +85,13 @@ export interface EmailMessage {
    * booked with the guesthouse, not with us (approved plan, 2026-09-06).
    */
   readonly fromName?: string;
+  /**
+   * The lead's sender-name arm on the cold lane (owner 2026-12-11, 50/50 measurement — countrySender.ts SENDER_ARMS):
+   * "citoviso" → the From name is „Citoviso”; "orszag_nev" or absent → the country's person. The first letter carries
+   * it from the experiment engine; every later letter to the lead gets the recorded arm at the send point
+   * (personalizeMessage).
+   */
+  readonly senderArm?: SenderArm;
   /**
    * Reply-To. For guest booking mail this is the TENANT's notify address, so the
    * guest's "Reply" reaches the host — the body says "válaszoljon erre a levélre",
@@ -318,16 +325,18 @@ export function resolveSendFrom(msg: Pick<EmailMessage, "lane" | "country" | "fr
 }
 
 /**
- * THE display name of a lead letter (owner 2026-12-06: „Minden ország saját személynév-specifikus feladóként
- * szerepel, és úgy megy ki a levél”): every cold-lane letter shows the lead's COUNTRY's person (countrySenderName)
- * — whatever name the builder passed (no experiment variant, no brand, never the owner). With the lane on, a
- * country without a name of its own does not send. Off the cold lane: the builder's name.
+ * THE display name of a lead letter. Owner 2026-12-06 („Minden ország saját személynév-specifikus feladóként
+ * szerepel, és úgy megy ki a levél”) — every cold-lane letter shows the lead's COUNTRY's person (countrySenderName),
+ * whatever name the builder passed (never the owner) — and owner 2026-12-11 („mérjünk: mostantól fele - fele menjen
+ * országos egyedi név és citoviso. Hátha van eltérés”): a lead drawn to the „citoviso” arm (msg.senderArm) gets
+ * „Citoviso” instead. With the lane on, a country without a name of its own does not send on either arm (the
+ * measurement opens no country). Off the cold lane: the builder's name.
  */
-export function coldDisplayName(msg: Pick<EmailMessage, "lane" | "country" | "fromName">, laneOn: boolean): string | undefined {
+export function coldDisplayName(msg: Pick<EmailMessage, "lane" | "country" | "fromName" | "senderArm">, laneOn: boolean): string | undefined {
   if (msg.lane !== "cold") return msg.fromName;
   const cc = msg.country || SENDER_HOME_COUNTRY;
   const name = countrySenderName(cc);
-  if (name) return name;
+  if (name) return msg.senderArm === "citoviso" ? BRAND_SENDER_NAME : name;
   if (laneOn) throw new Error(`[email] hideg levél NEM ment ki: ${senderMissingReason(cc)}`); // i18n-exempt: operátori hiba
   return msg.fromName;
 }
@@ -337,13 +346,13 @@ export function coldDisplayName(msg: Pick<EmailMessage, "lane" | "country" | "fr
 /** Finds the country of a recipient address that belongs to a lead or a customer; null = nobody of ours. */
 export type RecipientCountryResolver = (address: string) => Promise<string | null>;
 
-const dbRecipientCountry: RecipientCountryResolver = async (address) => {
+/** The lead a recipient address belongs to (prospect / trial / tenant user / preview request), or null. */
+async function dbRecipientLead(address: string): Promise<string | null> {
   // A list („a@x, b@y” — the invoice copy) is the first recipient's.
   const key = bareAddress(address.split(",")[0] ?? "").toLowerCase();
   if (!key) return null;
   const { db } = await import("../db/client.js");
   const { sql } = await import("kysely");
-  const { countryOfLead } = await import("../country.js");
   const r = await sql<{ lead_id: string }>`
     select lead_id from (
       select p.lead_id, 1 as o from prospect p where lower(p.contact_email) = ${key}
@@ -351,10 +360,54 @@ const dbRecipientCountry: RecipientCountryResolver = async (address) => {
       union all select t.lead_id, 3 from tenant_user u join tenant t on t.id = u.tenant_id where lower(u.contact_email) = ${key}
       union all select m.lead_id, 4 from mock_request m where lower(m.contact) = ${key} and m.lead_id is not null
     ) x order by o limit 1`.execute(db);
-  const leadId = r.rows[0]?.lead_id;
+  return r.rows[0]?.lead_id ?? null;
+}
+
+const dbRecipientCountry: RecipientCountryResolver = async (address) => {
+  const leadId = await dbRecipientLead(address);
   if (!leadId) return null;
+  const { countryOfLead } = await import("../country.js");
   return (await countryOfLead(leadId)) ?? SENDER_HOME_COUNTRY;
 };
+
+/** Finds the sender-name arm recorded for the lead a recipient address belongs to; null = none recorded. */
+export type RecipientSenderArmResolver = (address: string) => Promise<SenderArm | null>;
+
+const dbRecipientSenderArm: RecipientSenderArmResolver = async (address) => {
+  const leadId = await dbRecipientLead(address);
+  if (!leadId) return null;
+  const { db } = await import("../db/client.js");
+  const { sql } = await import("kysely");
+  const r = await sql<{ variant_key: string }>`
+    select sv.variant_key from outreach_send_variant sv join prospect p on p.id = sv.prospect_id
+     where p.lead_id = ${leadId} and sv.dimension = 'sender' and sv.variant_key in ('orszag_nev', 'citoviso')
+     order by sv.sent_at desc limit 1`.execute(db);
+  const k = r.rows[0]?.variant_key;
+  return isSenderArm(k) ? k : null;
+};
+
+let recipientSenderArm: RecipientSenderArmResolver = dbRecipientSenderArm;
+
+/** Swap the sender-arm lookup (null = the DB one) — the guard runs without a DB. */
+export function setRecipientSenderArmResolver(r: RecipientSenderArmResolver | null): void {
+  recipientSenderArm = r ?? dbRecipientSenderArm;
+}
+
+/**
+ * A cold letter without its arm takes the one recorded for its lead (owner 12-11: the later letters wear the same
+ * name as the first). Nothing recorded (a lead first written before the measurement, a failed lookup) → the
+ * country's person, as before.
+ */
+async function withSenderArm(msg: EmailMessage): Promise<EmailMessage> {
+  if (msg.lane !== "cold" || msg.senderArm) return msg;
+  try {
+    const arm = await recipientSenderArm(msg.to);
+    return arm ? { ...msg, senderArm: arm } : msg;
+  } catch (err) {
+    console.error(`[email] a feladónév-ág nem olvasható (${(err as Error).message}) — az ország személyneve megy`); // i18n-exempt: operátori napló
+    return msg;
+  }
+}
 
 let recipientCountry: RecipientCountryResolver = dbRecipientCountry;
 
@@ -373,7 +426,7 @@ export function setRecipientCountryResolver(r: RecipientCountryResolver | null):
  */
 export async function personalizeMessage(msg: EmailMessage): Promise<EmailMessage> {
   if (msg.audience !== "platform" || msg.party === "house") return msg;
-  if (msg.lane === "cold" && msg.country) return msg;
+  if (msg.lane === "cold" && msg.country) return withSenderArm(msg);
   let cc = msg.country ?? null;
   if (!cc) {
     try {
@@ -384,7 +437,7 @@ export async function personalizeMessage(msg: EmailMessage): Promise<EmailMessag
     }
   }
   if (!cc) return msg;
-  return { ...msg, lane: "cold", country: cc };
+  return withSenderArm({ ...msg, lane: "cold", country: cc });
 }
 
 /** The send point: personalizes, then hands over (wraps every adapter — getEmailSender). */

@@ -3844,6 +3844,7 @@
 "Fiók, jog és üzenetek":"admin",
 "Fiók:":"admin",
 "Fitneszterem":"admin+honlap",
+"fix fele-fele leadenként, csak a feladó neve más":"konzol",
 "Fiz. határidő":"konzol",
 "fizet: {p}":"konzol",
 "Fizetek":"honlap+konzol",

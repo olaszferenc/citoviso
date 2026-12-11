@@ -28,6 +28,8 @@ import {
   thompsonShares,
   DEFAULT_EXPERIMENT,
   COMPLAINT_PATTERN,
+  chooseSenderArm,
+  senderArmDraw,
 } from "../src/outreach/experiment.js";
 import { classifyMailFetch, RE_MAIL_HERO, tooSoonAfterSend } from "../src/outreach/emailOpen.js";
 import { renderDraft } from "../src/outreach/draft.js";
@@ -334,6 +336,24 @@ console.log("⑪ a személyes levél horvátul a §C kapun (HR dev-próba 2026-1
   const hook = parts.hook;
   const noFrame = { ...letter, body: letter.body.replace(hook, "") };
   check("HR: a horog nélkül KERETEZÉS-FLAG (a kapu él)", checkOutreachDraft(noFrame, "Apartmani Tonkita", lang, { country: "HR", approved: true }).reasons.some((r) => r.startsWith("KERETEZÉS")));
+}
+
+// The sender-name measurement (owner 12-11): a FIXED 50/50 per lead, stable, recorded arm wins, a lead written
+// before the measurement stays out, an arm switched off by hand → the other carries every lead.
+{
+  const both = ["orszag_nev", "citoviso"];
+  let b = 0;
+  const N = 20000;
+  for (let i = 0; i < N; i++) if (senderArmDraw(`lead-${i}-${(i * 2654435761) >>> 0}`) === "citoviso") b++;
+  check(`sender: a sorsolás ~50/50 (${b}/${N})`, Math.abs(b / N - 0.5) < 0.015, b);
+  check("sender: ugyanaz a lead mindig ugyanazt az ágat kapja", senderArmDraw("abc") === senderArmDraw("abc"));
+  const id = "11111111-2222-3333-4444-555555555555";
+  check("sender: friss lead → a sorsolás", chooseSenderArm({ leadId: id, recorded: null, earlierLetter: false, enabled: both }) === senderArmDraw(id));
+  check("sender: rögzített ág elsőbbséget kap", chooseSenderArm({ leadId: id, recorded: "citoviso", earlierLetter: true, enabled: ["orszag_nev"] }) === "citoviso");
+  check("sender: régi (nem mért) rögzítés nem ág", chooseSenderArm({ leadId: id, recorded: "control", earlierLetter: true, enabled: both }) === null);
+  check("sender: a mérés előtt már írt lead kimarad (ország személyneve, nem rögzítve)", chooseSenderArm({ leadId: id, recorded: null, earlierLetter: true, enabled: both }) === null);
+  check("sender: kézzel kikapcsolt Citoviso → mindenki az ország nevével", chooseSenderArm({ leadId: id, recorded: null, earlierLetter: false, enabled: ["orszag_nev"] }) === "orszag_nev");
+  check("sender: egyik ág sem él → nincs mérés", chooseSenderArm({ leadId: id, recorded: null, earlierLetter: false, enabled: [] }) === null);
 }
 
 if (failures) {
