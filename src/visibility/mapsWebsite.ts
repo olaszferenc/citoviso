@@ -1,4 +1,4 @@
-// MAPS WEBHELY-JAVASLAT — the pure rules (owner 2026-12-11, ADR-XXXX).
+// MAPS WEBHELY-JAVASLAT — the pure rules (owner 2026-12-11, ADR-0602).
 //
 // For a guest searching „{name} {town}”, the strongest signal for WHICH site belongs to the lodging is the website
 // field of its Google Maps listing. Anyone may suggest an edit to it (no Business Profile access needed), so a robot

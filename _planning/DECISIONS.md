@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-maps-webhely-javaslat-a-fizeto-ugyfeleknek.md) — Maps webhely-javaslat a fizető ügyfeleknek: a robot a Térkép-adatlap „Webhely” mezőjébe a saját oldalukat javasolja
+- [ADR-0602](decisions/0602-maps-webhely-javaslat-a-fizeto-ugyfeleknek-a.md) — Maps webhely-javaslat a fizető ügyfeleknek: a robot a Térkép-adatlap „Webhely” mezőjébe a saját oldalukat javasolja
 - [ADR-0601](decisions/0601-feladonev-meres-fele-az-orszag-szemelyneve-fele.md) — Feladónév-mérés: fele az ország személyneve, fele „Citoviso” (2026-12-11)
 - [ADR-0600](decisions/0600-a-kuldes-kapu-biztos-tartasai-a-lanc-elejen.md) — A küldés-kapu biztos tartásai a lánc elején: küldhetetlen lead nem kap tervet, kaput és átnézést (2026-12-09)
 - [ADR-0599](decisions/0599-a-kimerult-sor-regi-szabalyu-itelete-ujramerve.md) — A kimerült sor régi szabályú ítélete újramérve, a generátor önjavító lépései nem fogynak el (2026-12-09)

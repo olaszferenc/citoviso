@@ -1,5 +1,5 @@
 /**
- * MAPS WEBHELY-JAVASLAT (tulaj 2026-12-11, ADR-XXXX) — a fizető ügyfelek Google Maps-adatlapjának „Webhely” mezőjébe
+ * MAPS WEBHELY-JAVASLAT (tulaj 2026-12-11, ADR-0602) — a fizető ügyfelek Google Maps-adatlapjának „Webhely” mezőjébe
  * a saját oldalukat javasolja („Suggest an edit” → Website → Submit), ha a mező üres vagy portálra / foglalási
  * gyűjtőre mutat. A tulaj MÁSIK saját oldalát soha nem írja felül. A dev gépen fut (citoviso-maps-website.timer),
  * a belépett citoviso.sc1@gmail.com profillal (a Maps-galéria sc1-profilja, ~/.cache/maps-galeria-profile-sc1),

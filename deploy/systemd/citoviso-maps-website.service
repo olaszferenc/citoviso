@@ -1,9 +1,9 @@
 [Unit]
-# ADR-XXXX (tulaj 2026-12-11): a fizető ügyfelek Google Maps-adatlapjának „Webhely” mezőjébe a saját oldalukat
+# ADR-0602 (tulaj 2026-12-11): a fizető ügyfelek Google Maps-adatlapjának „Webhely” mezőjébe a saját oldalukat
 # javasolja („Suggest an edit”), ha üres vagy portálra / foglalási gyűjtőre mutat; a tulaj másik saját oldalát
 # soha nem írja felül. A belépett citoviso.sc1@gmail.com profil (Maps-galéria sc1) a dev gépen él, ezért itt fut,
 # a galéria zárja alatt (egy böngésző egyszerre). Az élesből csak OLVAS (ssh citoprod, csak-olvasó tranzakció).
-Description=Citoviso Maps webhely-javaslat a fizető ügyfeleknek (ADR-XXXX)
+Description=Citoviso Maps webhely-javaslat a fizető ügyfeleknek (ADR-0602)
 After=network-online.target
 Wants=network-online.target
 # ADR-0276: ha elhasal, a ház levelet kap (citoviso-alert@.service → alert_email).

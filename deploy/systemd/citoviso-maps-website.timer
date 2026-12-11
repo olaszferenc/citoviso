@@ -1,5 +1,5 @@
 [Unit]
-Description=Citoviso Maps webhely-javaslat naponta (ADR-XXXX)
+Description=Citoviso Maps webhely-javaslat naponta (ADR-0602)
 
 [Timer]
 # Naponta egyszer, napközben: ügyfelenként csak az esedékes (új / 7 napja javasolt / 30 napja rendben) kerül sorra,

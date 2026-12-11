@@ -1,4 +1,4 @@
-## ADR-XXXX — Maps webhely-javaslat a fizető ügyfeleknek: a robot a Térkép-adatlap „Webhely” mezőjébe a saját oldalukat javasolja
+## ADR-0602 — Maps webhely-javaslat a fizető ügyfeleknek: a robot a Térkép-adatlap „Webhely” mezőjébe a saját oldalukat javasolja
 
 **Dátum:** 2026-12-11 · **Döntött:** a tulaj („igen! mehet!”, fiók: „a” = citoviso.sc1@gmail.com) · **Kód:** `cit80a790bc` · **Kapcsolódik:** ADR-0563 (Google-helyezés heti mérése — a „Nem automatizálható” pontját szűkíti), ADR-0518 (Maps-galéria, bejelentkezett profil), ADR-0107 (GBP külön modul — érintetlen)
 

@@ -62,7 +62,7 @@
     },
     "citoviso-maps-website.timer": {
       "target": "dev",
-      "why": "a belépett Google-fiók (citoviso.sc1, a Maps-galéria sc1-profilja) böngészőprofilja a dev gépen él, a galéria zárjával; az éles IP-t a Google már tiltja (rank-check, 2026-12-10); az élesből csak olvas (ADR-XXXX)"
+      "why": "a belépett Google-fiók (citoviso.sc1, a Maps-galéria sc1-profilja) böngészőprofilja a dev gépen él, a galéria zárjával; az éles IP-t a Google már tiltja (rank-check, 2026-12-10); az élesből csak olvas (ADR-0602)"
     }
   },
   "_services_doc": "Every *.service WITHOUT a timer of its own MUST be listed here (same prod/dev rule). ADR-0276: citoviso-alert@.service is the OnFailure= target of every prod service — a failed tick mails app_setting.alert_email; the template is installed by GATE 6 like any prod unit (not enabled: OnFailure starts it).",
