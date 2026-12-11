@@ -5,7 +5,7 @@
 //   · a várt postafiók: a saját feladónév átírva (ékezet, cirill nélkül) @ a hideg domain; HU saját név nélkül: nincs;
 //   · a hideg levél (a valódi renderelővel: renderDraft → senderParts aláírás) és a küldő From-szabálya
 //     (sender.ts resolveSendFrom — ezzel küld az SMTP-adapter és ír a mock): a hideg levél From-ja = a sáv BEJÁRATOTT
-//     fiókja (ajanlat@), a kijelzett név az ország személye, az aláírás e-mailje is a sáv-fiók (ADR-XXXX, mérve
+//     fiókja (ajanlat@), a kijelzett név az ország személye, az aláírás e-mailje is a sáv-fiók (ADR-0604, mérve
 //     2026-12-11: friss Gmailben a 12-07-i nagy.judit@ → SPAM, ugyanaz a levél az ajanlat@-ról → Elsődleges; a név
 //     nem számít, a postafiók igen); az ország postafiókja a válaszolvasásé; SOHA nem a tulaj személyes postafiókja;
 //   · postafiók nélkül (még nincs létrehozva, átnevezés után, vagy hiányzik a COLD_MAILBOX_* env) a levél NEM áll

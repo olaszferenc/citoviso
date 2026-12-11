@@ -292,7 +292,7 @@ export interface SendFrom {
  * country-mailbox-check guard measures it):
  *   · cold lane, From already a cold-domain mailbox (an answer leaving from where the reply came) → that box;
  *   · cold lane, the lead's country has its own mailbox → the LANE's seasoned box (COLD_OUTREACH_FROM, ajanlat@),
- *     the display name the country's person (coldDisplayName). ADR-XXXX, measured 2026-12-11 on a fresh Gmail with
+ *     the display name the country's person (coldDisplayName). ADR-0604, measured 2026-12-11 on a fresh Gmail with
  *     the same live letter, domain and IP: from nagy.judit@ (created 12-07, no history) → SPAM, text-only and with
  *     the brand name too; from ajanlat@ (live since 11-18) → Primary, with the country person's name too. The
  *     mailbox decides, not the name. The country boxes stay for reading replies and manual mail;

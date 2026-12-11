@@ -1,4 +1,4 @@
-## ADR-XXXX — Minden hideg levél a sáv bejáratott postafiókjáról (ajanlat@) megy, az ország személynevével; az országos fiók nem küld hideg levelet
+## ADR-0604 — Minden hideg levél a sáv bejáratott postafiókjáról (ajanlat@) megy, az ország személynevével; az országos fiók nem küld hideg levelet
 
 **Dátum:** 2026-12-11 · **Döntött:** Production-koordinátor (citfbdcee94), a tulaj Gmail-mérései alapján · **Felülírja részben:**
 ADR-0529 (1. pont: az ország hideg levele a saját postafiókjáról megy), ADR-0580 (1. pont: „a cím = az ország saját postafiókja”).
