@@ -52,6 +52,7 @@ import { curatedTown, townHeroRefusal } from "../media/townCurated.js";
 import { townKey, townName } from "../media/townPhotoSet.js";
 import { renderedHeroUrl } from "../engine/render.js";
 import { baseHeroPool, leadUnit, stockLibrary } from "../engine/stock.js";
+import { landscapeUnitAt } from "../engine/landscapeUnit.js";
 import { baseHeroStamp } from "./baseHeroCap.js";
 import { refusedHeroKeysOf } from "./photoCurate.js";
 import { pictureFileKey } from "../outreach/refusedHero.js";
@@ -317,10 +318,40 @@ export async function heroSourcesSig(leadId: string): Promise<string> {
   const { lead } = await loadLead(leadId);
   const country = await countryOfLead(leadId);
   const town = lead.city && country
-    ? await db.selectFrom("town_photo_set").select(sql<string>`picked_at::text`.as("at")).where("country", "=", country).where("city_key", "=", townKey(lead.city)).executeTakeFirst()
+    ? await db
+        .selectFrom("town_photo_set")
+        // 12-11 (coordinator: 234 rows woke after the rules-13 deploy with no picture and failed the gate): the town's HEROES, not
+        // its pick time — a re-pick that found no hero (or the same ones) is no new source
+        .select(sql<string>`md5(coalesce((select string_agg(coalesce(e->>'pageUrl', e->>'url'), ',' order by n) from jsonb_array_elements(heroes) with ordinality as x(e, n) where coalesce((e->>'heroOk')::boolean, true)), '-'))`.as("at"))
+        .where("country", "=", country)
+        .where("city_key", "=", townKey(lead.city))
+        .executeTakeFirst()
     : undefined;
   // the town's CURATED pictures too (12-08, Leander Vendégház: a Keszthely picture added to townCurated.json reaches prod with
   // a deploy, never as a town_photo_set write — without it a row waiting for a picture never stepped back by itself)
+  const cur = lead.city && country ? curatedTown(country, townKey(lead.city)) : null;
+  const curated = cur ? [...cur.heroes, ...cur.gallery].map((p) => p.url).join(",") : "-";
+  // 12-11: only the OPENABLE landscapes of the lead's OWN landscape unit (a new picture in another unit is no source for it)
+  const unit = lead.lat != null && lead.lon != null ? (landscapeUnitAt(Number(lead.lat), Number(lead.lon), country ?? null)?.key ?? null) : null;
+  const lib = stockLibrary()
+    .filter((e) => e.category.startsWith("landscape-") && !e.heroBarren && (unit === null || e.region === unit))
+    .map((e) => e.file)
+    .sort()
+    .join(",");
+  return createHash("sha1").update([raw?.h ?? "-", town?.at ?? "-", createHash("sha1").update(lib).digest("hex"), lead.lat ?? "-", lead.lon ?? "-", curated].join("|")).digest("hex").slice(0, 12);
+}
+
+/**
+ * The fingerprint's FORMER formula (before 12-11: the town set's pick time and the whole library). Only to carry a row's mark
+ * over to the new formula without waking it (releaseHeroWaits) — never a wake reason by itself.
+ */
+async function heroSourcesSigLegacy(leadId: string): Promise<string> {
+  const raw = await db.selectFrom("lead").select(sql<string>`md5(raw::text)`.as("h")).where("id", "=", leadId).executeTakeFirst();
+  const { lead } = await loadLead(leadId);
+  const country = await countryOfLead(leadId);
+  const town = lead.city && country
+    ? await db.selectFrom("town_photo_set").select(sql<string>`picked_at::text`.as("at")).where("country", "=", country).where("city_key", "=", townKey(lead.city)).executeTakeFirst()
+    : undefined;
   const cur = lead.city && country ? curatedTown(country, townKey(lead.city)) : null;
   const curated = cur ? [...cur.heroes, ...cur.gallery].map((p) => p.url).join(",") : "-";
   const lib = stockLibrary().filter((e) => e.category.startsWith("landscape-")).map((e) => e.file).sort().join(",");
@@ -344,6 +375,12 @@ export async function releaseHeroWaits(limit = 500): Promise<number> {
   for (const r of rows) {
     const sig = await heroSourcesSig(r.lead_id).catch(() => null);
     if (!sig || (r.note ?? "").includes(heroMark(sig))) continue;
+    // 12-11: a mark of the former formula that still holds is carried over to the new one — the formula change wakes no row
+    const old = await heroSourcesSigLegacy(r.lead_id).catch(() => null);
+    if (old && (r.note ?? "").includes(heroMark(old))) {
+      await db.updateTable("outreach_dispatch").set({ note: (r.note ?? "").replace(heroMark(old), heroMark(sig)) }).where("id", "=", r.id).where("note", "=", r.note).execute();
+      continue;
+    }
     const u = await db.updateTable("outreach_dispatch").set({ note: QA_WAIT_NOTE }).where("id", "=", r.id).where("status", "=", "held").where("note", "=", r.note).executeTakeFirst();
     n += Number(u.numUpdatedRows ?? 0);
   }

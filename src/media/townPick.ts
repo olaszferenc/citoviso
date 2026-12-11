@@ -65,7 +65,7 @@ export const TOWN_PICK_RULES = 13;
 /** Rules 8: more passes of 60 town pictures while the town has given no hero. */
 export const TOWN_EXTRA_PASSES = 3;
 /** Rules 9: the most judge calls one tier of one town takes before it gives up (a runaway bound — the candidates run out first). */
-export const TOWN_JUDGE_CALLS_MAX = 30;
+export const TOWN_JUDGE_CALLS_MAX = 12;
 /** Rules 8: a coordinate-search picture this near the town's centre competes as a picture of the town (own-settlement checked). */
 export const TOWN_CORE_KM = 4;
 /** A town of at least this many people is a CITY: its page opens on a townscape — a library landscape never (render gate). */
@@ -497,11 +497,14 @@ export async function judgeTownPicture(
   buf: Buffer,
   tier: TownTier = "town",
   asHero = false,
+  opts: { readonly proven?: boolean } = {},
 ): Promise<{ ok: boolean; reason: string | null; scores: TownScores } | null> {
   const emb = await clipImageEmbedding(await townJudgeInput(buf));
   if (!emb) return null;
   const scores = scoreTownEmbedding(emb);
-  const reason = townVerdict(scores, tier) ?? (asHero && !heroView(scores, tier) ? "a nyitókép-padló alatt (felülnézet, fakó, tető közelről vagy sima vidék)" : null);
+  // rules 13: a proven picture of the town is judged by the same proven rule that picked it (townVerdict / heroView)
+  const proven = opts.proven === true;
+  const reason = townVerdict(scores, tier, undefined, { proven }) ?? (asHero && !heroView(scores, tier, proven) ? "a nyitókép-padló alatt (felülnézet, fakó, tető közelről vagy sima vidék)" : null);
   return { ok: reason === null, reason, scores };
 }
 

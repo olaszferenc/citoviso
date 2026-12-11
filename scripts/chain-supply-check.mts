@@ -291,7 +291,7 @@ function LIBRARY_RE_OK(cs: string): boolean {
   check("előszűrő (12-04): a régi terv újragenerálása a fő terv után a lap nyitóképét a render saját függvényével méri — nincs nyitókép → a második terv nem készül, a sor a képforrások ujjlenyomatával vár, és forrás-változáskor magától visszalép",
     (() => { const ch = read("../src/generator/chainSupply.ts"); return /if \(sd && !renderedHeroUrl\(\{ \.\.\.sd, photos: sd\.photos \?\? \[\] \}\)\) \{[\s\S]{0,400}return \{ leadId, ok: false, note: `\$\{REGEN_NO_HERO\} \$\{heroMark\(await heroSourcesSig\(leadId\)\)\}` \};/.test(ch)
       && ch.indexOf("!renderedHeroUrl(") < ch.indexOf("newAlt = await generatePlan(")
-      && /export async function releaseHeroWaits[\s\S]{0,900}includes\(heroMark\(sig\)\)\) continue;[\s\S]{0,300}set\(\{ note: QA_WAIT_NOTE \}\)/.test(ch)
+      && /export async function releaseHeroWaits[\s\S]{0,900}includes\(heroMark\(sig\)\)\) continue;[\s\S]{0,900}set\(\{ note: QA_WAIT_NOTE \}\)/.test(ch)
       && /\+ \(await releaseHeroWaits\(\)\);/.test(ch)
       && /town_photo_set[\s\S]{0,200}picked_at/.test(ch) && /md5\(raw::text\)/.test(ch)
       // 12-08 (Leander): the curated town library is a picture source too — a deploy that adds a town's curated picture

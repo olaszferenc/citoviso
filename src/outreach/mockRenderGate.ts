@@ -294,6 +294,8 @@ export interface TownUrls {
   readonly lead?: { readonly geo?: { readonly lat: number; readonly lon: number }; readonly country?: string; readonly city?: string };
   /** The town pictures that must not open the page (not the town itself — townCurated.townHeroRefusal): url → why. */
   readonly notTown?: Readonly<Record<string, string>>;
+  /** rules 13: the town pictures PROVEN to be of the town (town_photo_set proven) — judged by the picker's proven rule (sizeless keys). */
+  readonly proven?: ReadonlySet<string>;
 }
 
 /** The town's population from its picture set (town_photo_set.stats.population — the picker stores Wikidata P1082). */
@@ -310,6 +312,24 @@ async function townPopulationOf(country: string | undefined, city: string | unde
   return r?.p != null && Number.isFinite(n) && n > 0 ? { population: n } : null;
 }
 
+/**
+ * rules 13 (coordinator 12-11: after the rules-13 deploy 48 of 65 woken plans failed the gate — the gate re-judged a PROVEN
+ * picture of the town with the plain town rule, the one the picker no longer applies to it): the set's proven pictures, as
+ * sizeless keys, so the gate judges them by the SAME rule that picked them (one rule, never two).
+ */
+async function townProvenOf(country: string | undefined, city: string | undefined): Promise<Set<string>> {
+  if (!country || !city) return new Set();
+  const r = await db
+    .selectFrom("town_photo_set")
+    .select(sql<string[] | null>`(select array_agg(e->>'url') from jsonb_array_elements(heroes || gallery) e where (e->>'proven')::boolean is true)`.as("u"))
+    .where("country", "=", country)
+    .where("city", "=", city)
+    .executeTakeFirst()
+    .catch(() => undefined);
+  return new Set((r?.u ?? []).filter((u): u is string => typeof u === "string").map((u) => sizelessPhotoKey(u)));
+}
+const isProven = (town: TownUrls, u: string): boolean => town.proven?.has(sizelessPhotoKey(u)) === true;
+
 /** A town hero that is a hero in SHARED_HERO_TOWNS or more towns' sets (owner 12-02, ADR-0541): url → why. */
 async function sharedHeroRefusal(p: { url?: string; pageUrl?: string } | undefined): Promise<Record<string, string>> {
   if (typeof p?.url !== "string") return {};
@@ -318,7 +338,8 @@ async function sharedHeroRefusal(p: { url?: string; pageUrl?: string } | undefin
 }
 
 /** The town-picture rule a verdict was judged by: 1 = the hero shows the town (11-29), 2 = the gallery too + people. */
-export const TOWN_RULE_STAMP = 2;
+/** 3 = rules 13 (12-11): a proven picture of the town is judged by the picker's proven rule. */
+export const TOWN_RULE_STAMP = 3;
 
 /** A town picture whose main subject is a person (the people detector, photoKind.peopleMass — coordinator 11-29). */
 async function townPictureShowsPerson(url: string, b: Buffer): Promise<boolean> {
@@ -1276,7 +1297,7 @@ export async function auditMockFile(
       // The TOWN's picture opens the page (plan kepnelkuli-hero, ADR-0479): re-judged with the very rule
       // that picked it (media/townPick.ts) — a vehicle, an interior, a road, a dusk field never opens.
       phase("desktop");
-      const tv = await judgeTownPicture(await townJudgeBytes(heroUrl, heroBytes), town.heroTier ?? "town", true);
+      const tv = await judgeTownPicture(await townJudgeBytes(heroUrl, heroBytes), town.heroTier ?? "town", true, { proven: isProven(town, heroUrl) });
       const marks = await photoOverlayLabels(heroUrl, heroBytes).catch(() => [] as string[]);
       if (marks.length) findings.push({ code: "subject", detail: `feliratos település-nyitókép (${marks.slice(0, 2).join(" ")}): ${fileOf(heroUrl)}`, url: heroUrl });
       else if (!tv) findings.push({ code: "render", detail: "a településkép-szabály nem futtatható — ellenőrizetlen nyitókép nem mehet ki" });
@@ -1285,7 +1306,7 @@ export async function auditMockFile(
       else {
         // BARE ROCK / A MOUNTAIN FACE OVER A TOWN STRIP (brief hero-kopar-szikla-vis, 2026-12-01 — heroRegions.ts): measured
         // in the three views the page shows, from the page's own focus point. The chain's retry takes the next picture.
-        const why = await barrenHeroWhy(heroBytes, (town.heroTier ?? "town") === "town" ? "town" : town.coast ? "coast" : "landscape", town.heroFocus?.fx, town.heroFocus?.fy).catch(() => null);
+        const why = await barrenHeroWhy(heroBytes, (town.heroTier ?? "town") === "town" ? "town" : town.coast ? "coast" : "landscape", town.heroFocus?.fx, town.heroFocus?.fy, { proven: (town.heroTier ?? "town") === "town" && isProven(town, heroUrl) }).catch(() => null);
         if (why) findings.push({ code: "subject", detail: `a település-nyitókép ${why}: ${fileOf(heroUrl)}`, url: heroUrl });
       }
     } else if (heroUrl && stockUrl(heroUrl)) {
@@ -1446,7 +1467,7 @@ export async function auditMockFile(
       if (!b) continue; // not served → the broken-image rule speaks for it
       if (isTown(u)) {
         // A town page's band shows the town's LOCAL picture (templateKit.allotPhotos): the town rule judges it.
-        const tv = await judgeTownPicture(await townJudgeBytes(u, b));
+        const tv = await judgeTownPicture(await townJudgeBytes(u, b), "town", false, { proven: isProven(town, u) });
         const marks = await photoOverlayLabels(u, b).catch(() => [] as string[]);
         if (marks.length) findings.push({ code: "subject", detail: `feliratos helyi kép a sávban (${marks.slice(0, 2).join(" ")}): ${fileOf(u)}`, url: u });
         else if (tv && !tv.ok) findings.push({ code: "subject", detail: `a sávban lévő helyi kép elbukik a településkép-szabályon (${tv.reason}): ${fileOf(u)}`, url: u });
@@ -1479,7 +1500,7 @@ export async function auditMockFile(
           findings.push({ code: "subject", detail: `a helyi kép nem magát a települést mutatja (${notTown}): ${fileOf(u)}`, url: u });
           continue;
         }
-        const tv = await judgeTownPicture(await townJudgeBytes(u, b));
+        const tv = await judgeTownPicture(await townJudgeBytes(u, b), "town", false, { proven: isProven(town, u) });
         const marks = await photoOverlayLabels(u, b).catch(() => [] as string[]);
         if (marks.length) findings.push({ code: "subject", detail: `feliratos helyi kép (${marks.slice(0, 2).join(" ")}): ${fileOf(u)}`, url: u });
         else if (tv && !tv.ok) findings.push({ code: "subject", detail: `a helyi kép elbukik a településkép-szabályon (${tv.reason}): ${fileOf(u)}`, url: u });
@@ -1641,6 +1662,8 @@ export function cachedRenderGate(inputs: unknown, mtime: number, stockOk = true,
   // A pass judged before the town-picture rule (TOWN_RULE_STAMP: the hero 11-29, then the gallery and the person's
   // name) is stale only when the page carries a picture the rule now refuses — no mass re-render of good pages.
   if (g.verdict === "pass" && (g.townHeroRule ?? 0) < TOWN_RULE_STAMP && Object.keys(townHeroRefusalsOf(inputs)).length) return null;
+  // rules 13: a FAIL on the town rule judged before the proven rule (stamp < 3) is judged again — the picture may be proven
+  if (g.verdict === "fail" && (g.townHeroRule ?? 0) < 3 && (g.findings ?? []).some((f) => f.code === "subject" && /településkép-szabályon|település-nyitókép elbukik|település-nyitókép közmű|település-nyitókép műtárgy/.test(f.detail))) return null;
   if (g.version === RENDER_GATE_VERSION) return g;
   return g.verdict === "pass" && g.version >= MIN_ACCEPTED_PASS_VERSION ? g : null;
 }
@@ -1693,6 +1716,7 @@ export async function renderGateFor(artifactId: string, opts: { readonly browser
       ...(sd?.ownHeroBelowBar === true ? { belowBar: true } : {}),
       lead: { ...(sd?.geo && Number.isFinite(sd.geo.lat) && Number.isFinite(sd.geo.lon) ? { geo: { lat: sd.geo.lat, lon: sd.geo.lon } } : {}), country: sd?.place?.country, ...(sd?.place?.city ? { city: sd.place.city } : {}) },
       notTown: { ...townHeroRefusalsOf(a.inputs), ...(await sharedHeroRefusal(sd?.townPhoto)) },
+      proven: await townProvenOf(sd?.place?.country, sd?.place?.city),
     };
     const depthTemplate = config.depthHero === "all" && DEPTH_TEMPLATES.has(planTemplateOf(a.inputs) ?? "");
     const r = await auditMockFile(mockAbs, town, { stockOk, proper, depthTemplate, ...(opts.browser ? { browser: opts.browser } : {}) });

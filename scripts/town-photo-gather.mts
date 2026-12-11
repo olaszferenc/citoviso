@@ -271,6 +271,13 @@ if (upgradeMax > 0) {
       return heroes < Math.ceil(Number(r.leads ?? 0) / 3) || (shoreMapLoaded() && islandAt(Number(r.lat), Number(r.lon)) !== null);
     };
     rows.splice(0, rows.length, ...rows.filter(due));
+    // --shard i/n (12-11, the rules-13 re-pick of ~600 towns): parallel runs take disjoint towns (a stable hash of the town key)
+    const shard = /^(\d+)\/(\d+)$/.exec(val("--shard") ?? "");
+    if (shard) {
+      const [i, n] = [Number(shard[1]), Number(shard[2])];
+      const h = (k: string): number => [...k].reduce((a, c) => (a * 31 + c.codePointAt(0)!) >>> 0, 7);
+      rows.splice(0, rows.length, ...rows.filter((r) => h(`${r.country}:${r.k}`) % n === i));
+    }
     // most waiting plans first, the countries interleaved (a small market is not crowded out by the home market)
     // the towns of owner-approved plans held for an opening picture first, then of owner-approved plans (12-05: their page is
     // the owner's word, it must not wait), then the most plans
