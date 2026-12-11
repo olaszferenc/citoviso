@@ -189,6 +189,16 @@ export const MOCK_ROOMS_STALE_SQL = sql<boolean>`(coalesce(a.inputs->>'roomsRule
 export const MOCK_PROGRAMS_RULE_STAMP = "2026-12-06-programs1";
 export const MOCK_PROGRAMS_STALE_SQL = sql<boolean>`(coalesce(a.inputs->>'programsRuleAt', '') < ${MOCK_PROGRAMS_RULE_STAMP}
   and not ${MOCK_OWNER_KEPT_SQL})`;
+/**
+ * THE SECTION-ORDER RULE (owner 12-11, src/engine/sectionOrder.ts): ~78 % of the visitors left at the map, and the booking
+ * section sat after the map and the contact. A plan rendered before it has the booking last; due plans are re-rendered by
+ * the refresh (refreshMock writes inputs.orderRuleAt; a fresh plan carries it from generateEngine) — the plans on the
+ * owner's page too, those first, like the programs rule („Minden új és újrarenderelt tervre”). The owner's live Mehet
+ * stands (ADR-0549). Alias `a`.
+ */
+export const MOCK_ORDER_RULE_STAMP = "2026-12-11-order1";
+export const MOCK_ORDER_STALE_SQL = sql<boolean>`(coalesce(a.inputs->>'orderRuleAt', '') < ${MOCK_ORDER_RULE_STAMP}
+  and not ${MOCK_OWNER_KEPT_SQL})`;
 /** The plan was rendered full (the teli-demó stamp) — alias `a`. */
 export const MOCK_FULL_DEMO_SQL = sql<boolean>`(coalesce(a.inputs->>'roomsRuleAt', '') >= ${MOCK_ROOMS_RULE_STAMP})`;
 export const MOCK_CURRENT_GENERATOR_SQL = sql<boolean>`(${MOCK_OWNER_KEPT_SQL} or (a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz

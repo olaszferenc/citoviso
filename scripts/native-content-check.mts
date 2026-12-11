@@ -18,6 +18,7 @@
 
 import { MODULE_CATALOG } from "../src/modules.js";
 import { renderSite } from "../src/engine/render.js";
+import { heroSpan } from "../src/engine/sectionOrder.js";
 import { TEMPLATES } from "../src/engine/templates.js";
 import type { Recipe, SiteData } from "../src/engine/recipe.js";
 
@@ -349,9 +350,11 @@ console.log("\nSzoba-kártyák igazsága (minta-név, darabszám, vízjel):\n");
 }
 
 // ── ADR-0062 KONVERZIÓS DRAMATURGIA — a fő motiváció kapuja ──────────────────
-// Vágy előbb, konverzió a döntési ponton: a TELJES foglalási felület a lap alsó
-// zónájában él (a galéria/ajánlat UTÁN a forrás-sorrendben); fent csak karcsú
-// CTA-sáv, ami odaugrik. Egy funkció léte nem érv az elhelyezésére.
+// Vágy előbb: a TELJES foglalási felület sosem az első képernyőn (a nyitóképben); fent
+// csak karcsú CTA-sáv, ami odaugrik. Egy funkció léte nem érv az elhelyezésére.
+// ADR-XXXX (tulaj 2026-12-11, „a látogatók min 78%-a nem látta ezt a részt!”): a terven
+// a foglalás a szobák után áll (egy egységnél a nyitókép után), nem a záró zónában — a
+// sorrendet a scripts/section-order-check.mts méri, itt csak az első képernyő tilalma.
 console.log("\nADR-0062 — konverziós dramaturgia (vágy előbb, konverzió a döntési ponton):\n");
 {
   const topHeavy: string[] = [];
@@ -360,15 +363,15 @@ console.log("\nADR-0062 — konverziós dramaturgia (vágy előbb, konverzió a 
   for (const t of ids) {
     const mock = renderSite(recipe(t), BARE, { phase: "mock" });
     const widgetAt = mock.indexOf('data-cit-variant="request"');
-    const galleryAt = mock.indexOf('data-cit-module="gallery"');
-    if (widgetAt < 0 || (galleryAt >= 0 && widgetAt < galleryAt)) topHeavy.push(t);
+    const hero = heroSpan(mock);
+    if (widgetAt < 0 || (hero && widgetAt < hero.end)) topHeavy.push(t);
     // The template slot must be the slim jump-band, and every Foglalás button must
     // point at the decision-point section, not the band.
     if (!/data-cit-variant="cta"/.test(mock) || !mock.includes('href="#cit-booking"')) noBand.push(t);
     if (mock.includes('href="#cit-enquiry"')) staleAnchor.push(t);
   }
   check(
-    "⭐⭐ a TELJES foglalási felület a galéria/ajánlat UTÁN áll — sosem az első képernyőn",
+    "⭐⭐ a TELJES foglalási felület a nyitókép UTÁN áll — sosem az első képernyőn (ADR-0062, sorrend: ADR-XXXX)",
     topHeavy.length === 0,
     topHeavy.slice(0, 6),
   );

@@ -167,9 +167,13 @@ export const EXIT_SECTIONS = [
   "hero",
   "gallery",
   "rooms",
+  // Owner 2026-12-11: the booking section moved up right after the rooms, the map and the
+  // contact close the plan — and each of the three gets its own row (sectionOrder.ts).
+  "booking",
   "amenities",
   "reviews",
   "map",
+  "contact",
   // The Citoviso block after the plan (p-lap-vegleges „cit-pend”, owner 12-11: „nem a térkép a
   // vége!”): the seam, the plan picker, the price card, the questions — in the page's order.
   "seam",
@@ -712,10 +716,13 @@ const SECTION_ALIAS: Readonly<Record<string, ExitSection>> = {
   reviews: "reviews",
   map: "map",
   location: "map",
-  contact: "map",
-  book: "map",
-  booking: "map",
-  enquiry: "map",
+  contact: "contact",
+  // The full booking section (calendar, portal sync) beacons as `booking-section`; a template's
+  // own booking block as `t-book` / `t-enquiry`. The slim „free dates" bar (`booking`) is the
+  // hero's call to action and sits wherever the template put it — it marks no place on the page.
+  "booking-section": "booking",
+  book: "booking",
+  enquiry: "booking",
   // section_seen ids of the Citoviso end block (cit-configurator.js plapMount / the price card).
   terv_vege: "seam",
   tervek: "plans",

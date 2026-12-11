@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-foglalas-elore-terv-sorrend.md) — A terven a Foglalás előre: a Szobák után (egy egységnél a nyitókép után), a Térkép és a Kapcsolat a végén
 - [ADR-0602](decisions/0602-maps-webhely-javaslat-a-fizeto-ugyfeleknek-a.md) — Maps webhely-javaslat a fizető ügyfeleknek: a robot a Térkép-adatlap „Webhely” mezőjébe a saját oldalukat javasolja
 - [ADR-0601](decisions/0601-feladonev-meres-fele-az-orszag-szemelyneve-fele.md) — Feladónév-mérés: fele az ország személyneve, fele „Citoviso” (2026-12-11)
 - [ADR-0600](decisions/0600-a-kuldes-kapu-biztos-tartasai-a-lanc-elejen.md) — A küldés-kapu biztos tartásai a lánc elején: küldhetetlen lead nem kap tervet, kaput és átnézést (2026-12-09)

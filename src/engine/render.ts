@@ -17,7 +17,8 @@ import { localizeFonts } from "./fontScripts.js";
 import { TEMPLATES } from "./templates.js";
 import { amenityIconSvg } from "./amenityIcon.js";
 import { MODULE_SLOTS, moduleSectionGroups, wholeBandBlock } from "./moduleSections.js";
-import { copyOf, esc, firstSentence, galleryPhotos, hasOwnBedroomPhoto, heroPhoto, fullUnitRooms, mockUnitsUnknown, roomsAreSample, roomsForMock, roomTypeName, sampleRooms, showsSpaces, spaceRooms, T, withSpaceNamedUnits } from "./templateKit.js";
+import { bookingFirstOrder } from "./sectionOrder.js";
+import { bookableUnits, copyOf, esc, firstSentence, galleryPhotos, hasOwnBedroomPhoto, heroPhoto, fullUnitRooms, mockUnitsUnknown, roomsAreSample, roomsForMock, roomTypeName, sampleRooms, showsSpaces, spaceRooms, T, withSpaceNamedUnits } from "./templateKit.js";
 import { isStockPhoto, stockAttributionOf, stockBaseHero, stockGallery, stockHeroBackdrop, stockUrl, styledStockLibrary } from "./stock.js";
 import { addressWithCity, addressWithoutOwnCountry } from "./displayAddress.js";
 import { withoutFilenameAlts } from "./photoCaption.js";
@@ -552,15 +553,18 @@ function withModuleSections(
       data.booking || samples.has("booking")
         ? h.replaceAll('href="#cit-enquiry"', 'href="#cit-booking"')
         : h;
+    // Owner 2026-12-11: on the plan the booking section follows the rooms (one unit: the
+    // hero), the map and the contact close the page, and the menus follow (sectionOrder.ts).
+    const ordered = phase === "mock" ? bookingFirstOrder(jumped, bookableUnits(data).length <= 1) : jumped;
     // Demo render (mock / tenant preview): the template-placed enquiry BAR must
     // not post a real enquiry — mark it so the runtime simulates the send, the
     // same contract the request widget and the other demo forms already follow.
     return (opts.demoForms ?? phase === "mock")
-      ? jumped.replaceAll(
+      ? ordered.replaceAll(
           'data-cit-module="booking" data-cit-variant="bar"',
           'data-cit-module="booking" data-cit-variant="bar" data-cit-demo="1"',
         )
-      : jumped;
+      : ordered;
   };
 
   // Slot path: replace each marker with its group (an unfilled marker disappears).
