@@ -91,6 +91,21 @@ const BILLING_COUNTRIES: readonly { code: string; label: string }[] = [
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RUNTIME_DIR = path.resolve(HERE, "../../assets/runtime");
 
+/** ADR-XXXX: the „Mit kap?” offer video's per-plan facts (cold lead page only; the rest —
+ *  photos, the real booking calendar, the sample price — the video reads off the page itself). */
+export interface OfferVideoEntry {
+  /** The lodging's name as the plan shows it. */
+  readonly name: string;
+  /** The lead's own town — the guest's Booking search and the Google query. */
+  readonly town: string;
+  /** The own address the guest finds on Google: the first suggested domain (suggestDomains). */
+  readonly domain: string;
+  /** The plan's cached opener screenshot (/p/<t>/v/<n>/thumb.jpg), only when it is ready. */
+  readonly thumb: string | null;
+  /** The background music (CC0, public/assets/runtime/cit-offer-video.mp3). */
+  readonly music: string;
+}
+
 let cached: string | null = null;
 
 async function configuratorBlock(): Promise<string> {
@@ -98,6 +113,8 @@ async function configuratorBlock(): Promise<string> {
   const css = await readFile(path.join(RUNTIME_DIR, "cit-configurator.css"), "utf8");
   const money = await readFile(path.join(RUNTIME_DIR, "cit-money.js"), "utf8");
   const js = await readFile(path.join(RUNTIME_DIR, "cit-configurator.js"), "utf8");
+  // ADR-XXXX: the „Mit kap?” offer video — after the configurator, which hands it the bridge.
+  const video = await readFile(path.join(RUNTIME_DIR, "cit-offer-video.js"), "utf8");
   // A Barion Smart Payment Banner a fizetési képernyőn KÖTELEZŐ (elfogadóhely-
   // jóváhagyás feltétele), és BEÁGYAZVA utazik: külső URL-ként egy 404 esetén a
   // törött-kép kitöltő 170px magas blokká alakítaná, ami kitolja a fizetés-gombot.
@@ -118,7 +135,7 @@ async function configuratorBlock(): Promise<string> {
   const phoneNorm = `window.CIT_PHONE_NORM=window.CIT_PHONE_NORM||(function(){${PHONE_NORM_JS};return norm;})();`;
   cached =
     `<style data-cit-configurator-css>\n${css}\n</style>\n` +
-    `<script data-cit-configurator-js>window.CIT_PAY_BANNER=${jsonForScript(banner.trim())};\n${phoneNorm}\n${money}\n${js}\n</script>\n`;
+    `<script data-cit-configurator-js>window.CIT_PAY_BANNER=${jsonForScript(banner.trim())};\n${phoneNorm}\n${money}\n${js}\n${video}\n</script>\n`;
   return cached;
 }
 
@@ -301,6 +318,8 @@ export interface ConfiguratorManifest {
    */
   readonly continuation?: ContinuationInfo;
   readonly ask?: AskEntry;
+  /** ADR-XXXX: the „Mit kap?” offer video (cold lead page only). */
+  readonly offerVideo?: OfferVideoEntry;
   /** p-lap-vegleges: the link's plans (multi-plan cold lead page only) — see PlansEntry. */
   readonly plans?: PlansEntry;
   readonly presets: { readonly id: string; readonly label: string; readonly note: string; readonly modules: string[] }[];
@@ -467,6 +486,8 @@ export interface ConfiguratorOpts {
   readonly continuation?: ContinuationInfo;
   /** ADR-0440: the price card + questions block (cold lead page only). */
   readonly ask?: AskEntry;
+  /** ADR-XXXX: the „Mit kap?” offer video (cold lead page only). */
+  readonly offerVideo?: OfferVideoEntry;
   /** p-lap-vegleges: the link's plans (only with ≥ 2 plans). */
   readonly plans?: PlansEntry;
 }
@@ -641,6 +662,7 @@ export async function buildManifest(
       ? { trial: { ...opts.trial, privacyUrl: withC(opts.trial.privacyUrl) ?? opts.trial.privacyUrl, sub: subHost, clickwrap: lp.t(TRIAL_CLICKWRAP_V1) } }
       : {}),
     ...(opts.ask ? { ask: opts.ask } : {}),
+    ...(opts.ask && opts.offerVideo ? { offerVideo: opts.offerVideo } : {}),
     ...(opts.plans && opts.plans.list.length >= 2 ? { plans: opts.plans } : {}),
     ...(opts.continuation ? { continuation: opts.continuation } : {}),
     // In the page's language (HR dev-próba 2026-11-25: „FOGLALÁSI IGÉNY / ÉRDEKLŐDÉS KÜLDÉSE”

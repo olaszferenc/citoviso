@@ -7621,6 +7621,8 @@
     pbar = el(
       '<div class="cit-pbar cit-pbar--off" role="region" aria-label="' + esc(tr("Indítás és megrendelés")) + '"><div class="cit-pbar__in">' +
         '<span class="cit-pbar__txt">' + esc(tr("Tetszik a terv?")) + "</span>" +
+        // ADR-XXXX: the „Mit kap?” offer video takes this place once cit-offer-video.js accepts the page
+        (CFG.offerVideo ? '<button type="button" class="cit-pbar__vid" data-pbar="vid" hidden></button>' : "") +
         '<button type="button" class="cit-pbar__ask" data-pbar="ask">' + esc(tr("Kérdése van?")) + "</button>" +
         (TRIAL
           ? '<button type="button" class="cit-pbar__b cit-pbar__b--order" data-pbar="order">' + esc(tr("Megrendelem")) +
@@ -7631,10 +7633,28 @@
         "</div></div>",
     );
     document.body.appendChild(pbar);
+    // ADR-XXXX: the bridge the offer video runs on — the page's own beacon, strings and order/trial entries.
+    if (CFG.offerVideo) {
+      window.CIT_VIDEO_HOST = {
+        cfg: CFG.offerVideo,
+        track: track,
+        tr: tr,
+        trn: trn,
+        openOrder: openOrder,
+        openLaunch: openLaunch,
+        trialDays: TRIAL ? TRIAL_DAYS : 0,
+        button: pbar.querySelector('[data-pbar="vid"]'),
+      };
+      if (window.CitOfferVideo) window.CitOfferVideo.init(window.CIT_VIDEO_HOST);
+    }
     pbar.addEventListener("click", function (e) {
       var b = e.target.closest ? e.target.closest("[data-pbar]") : null;
       if (!b) return;
       var a = b.getAttribute("data-pbar");
+      if (a === "vid") {
+        if (window.CitOfferVideo) window.CitOfferVideo.open("button");
+        return;
+      }
       if (a === "go") openLaunch("bar");
       else if (a === "order") {
         // retegek-b: while the offer rides in the bar, its tap is the offer's CTA

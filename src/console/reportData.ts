@@ -186,6 +186,65 @@ export const EXIT_SECTIONS = [
 ] as const;
 export type ExitSection = (typeof EXIT_SECTIONS)[number];
 
+/** ADR-XXXX: the offer video's funnel, one count per lead (not per play). */
+export interface VideoStats {
+  /** Leads who started the video at least once. */
+  readonly opened: number;
+  /** …of them, the FIRST start was the auto-open on scrolling / the „Mit kap?” button. */
+  readonly auto: number;
+  readonly button: number;
+  /** Leads who watched it to the end at least once. */
+  readonly ended: number;
+  /** reached[i] = leads whose deepest scene was ≥ i+1 (6 scenes). */
+  readonly reached: readonly number[];
+  /** stopped[i] = leads who never finished and whose deepest scene was i+1 (where they gave up). */
+  readonly stopped: readonly number[];
+  /** How the non-finishers' LAST close happened (x / backdrop / esc / leave / cta). */
+  readonly closeHow: Readonly<Record<string, number>>;
+  /** Leads who pressed the trial / order button at the video's end. */
+  readonly ctaTrial: number;
+  readonly ctaOrder: number;
+  /** Median seconds watched per lead (the longest play). */
+  readonly secondsMedian: number;
+}
+
+/** ADR-XXXX: fold one lead's offer-video events (all visits, time order) into the funnel. */
+export function videoStatsOf(eventsPerLead: readonly (readonly RawEvent[])[]): VideoStats {
+  const scenes = 6;
+  const reached = Array<number>(scenes).fill(0);
+  const stopped = Array<number>(scenes).fill(0);
+  const closeHow: Record<string, number> = {};
+  const secs: number[] = [];
+  let opened = 0, auto = 0, button = 0, ended = 0, ctaTrial = 0, ctaOrder = 0;
+  const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  for (const evs of eventsPerLead) {
+    const opens = evs.filter((e) => e.type === "video_open");
+    if (!opens.length) continue;
+    opened++;
+    const via = (opens[0]!.payload as { via?: unknown } | null)?.via;
+    if (via === "auto") auto++;
+    else button++;
+    let max = 1, done = false, best = 0, lastHow = "";
+    for (const e of evs) {
+      const p = (e.payload ?? {}) as Record<string, unknown>;
+      if (e.type === "video_scene") max = Math.max(max, Math.min(scenes, num(p.n)));
+      if (e.type === "video_end") { done = true; max = scenes; best = Math.max(best, num(p.s)); }
+      if (e.type === "video_close") { lastHow = String(p.via ?? ""); best = Math.max(best, num(p.t)); if (p.ended === true) done = true; max = Math.max(max, Math.min(scenes, num(p.max))); }
+      if (e.type === "video_cta") { if (p.kind === "trial") ctaTrial++; else ctaOrder++; }
+    }
+    for (let i = 0; i < max; i++) reached[i]!++;
+    if (done) ended++;
+    else {
+      stopped[max - 1]!++;
+      if (lastHow) closeHow[lastHow] = (closeHow[lastHow] ?? 0) + 1;
+    }
+    secs.push(best);
+  }
+  secs.sort((a, b) => a - b);
+  const secondsMedian = secs.length ? secs[Math.floor((secs.length - 1) / 2)]! : 0;
+  return { opened, auto, button, ended, reached, stopped, closeHow, ctaTrial, ctaOrder, secondsMedian };
+}
+
 export interface Visit {
   readonly id: string;
   readonly startedAt: Date;
@@ -632,6 +691,8 @@ export interface ReportData {
     readonly heatZones?: readonly string[];
     /** The busiest local slot PER COUNTRY (more than one country = one suggestion each). */
     readonly heatBest?: readonly { readonly country: string; readonly dow: number; readonly hour: number; readonly n: number }[];
+    /** ADR-XXXX: the „Mit kap?” offer video — per lead (openers), across all their visits. */
+    readonly video: VideoStats;
     /** The Rendelés-panel (README rendeles-panel ④–⑨): sessions newest first + the pill KPI. */
     readonly panel: {
       readonly sessions: readonly PanelSession[];
@@ -2113,6 +2174,7 @@ export function foldReport(
       heat,
       heatZones: [...heatZones],
       heatBest,
+      video: videoStatsOf(openers.map((p) => p.visits.flatMap((v) => v.events))),
       panel: {
         sessions: offerSessions,
         touched: new Set(offerSessions.map((s) => s.prospectId)).size,

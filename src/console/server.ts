@@ -146,7 +146,7 @@ import { validateBuyer, type BuyerInput } from "../billing/buyer.js";
 import { buildBillingPrefill } from "../billing/prefill.js";
 import { payDonePasswordUrl } from "../auth/passwordLink.js";
 import { leadIdOfPayment, retryInvoice } from "../billing/invoiceRetry.js";
-import type { BillingPrefill, PlansEntry } from "../generator/configurator.js";
+import type { BillingPrefill, OfferVideoEntry, PlansEntry } from "../generator/configurator.js";
 import { publicPaymentRef } from "../payment/publicRef.js";
 import { applyWebhookResult, earlierPaidInitialPayment, getActivationSummary, handleWebhook, requestPayment } from "../payment/service.js";
 import { mockCard, MOCK_CARDS } from "../payment/mock.js";
@@ -938,6 +938,34 @@ async function multiPlanLayers(
  * region: the cards say „az ár ugyanaz” only then (§B.17 — the price is module-based, the
  * template does not change it, but the region does).
  */
+/**
+ * ADR-XXXX: the „Mit kap?” offer video's facts for one plan. The town comes from the plan's own
+ * site data (the guest searches it on Booking); the domain is the first own address the domain
+ * step would suggest for this lead's market (the same rule as GET /configure/:id/domains); the
+ * opener is the cached hero shot — never rendered on request. No town → no video (null).
+ */
+async function offerVideoEntry(
+  p: { leadName: string; artifactInputs: unknown },
+  leadId: string,
+  plan: { n: number; artifactId: string },
+  region: string,
+  token: string,
+): Promise<OfferVideoEntry | null> {
+  const town = ((p.artifactInputs ?? {}) as { siteData?: { place?: { city?: string } } }).siteData?.place?.city?.trim() ?? "";
+  if (!town) return null;
+  const country = countryConfigSync(await countryOfLead(leadId));
+  const domain = suggestDomains(p.leadName, endingsForCountry(offeredTlds(region).map((t) => t.tld), country?.ownSiteTlds ?? null), country)[0];
+  if (!domain) return null;
+  const shot = await heroShotState(plan.artifactId);
+  return {
+    name: p.leadName,
+    town,
+    domain,
+    thumb: shot.kind === "ready" ? `/p/${token}/v/${plan.n}/thumb.jpg` : null,
+    music: "/assets/runtime/cit-offer-video.mp3",
+  };
+}
+
 async function plansForPage(
   plans: readonly ProspectPlan[],
   i: { token: string; leadName: string; current: number; ownView: boolean; region: string },
@@ -1705,7 +1733,9 @@ async function handle(
               ? "image/jpeg"
               : path.endsWith(".png")
                 ? "image/png"
-                : "application/octet-stream";
+                : path.endsWith(".mp3")
+                  ? "audio/mpeg"
+                  : "application/octet-stream";
       // Read BEFORE writing the head: a missing file (e.g. a retired stock image an old mock still
       // references) must answer 404, not throw after the 200 head and crash the whole console.
       const bytes = await readFile(file);
@@ -5228,8 +5258,11 @@ async function handle(
       const plansEntry = multi && planRegion
         ? await plansForPage(plans, { token: pMatch[1], leadName: p.leadName, current: plan.n, ownView: tracked && !measured, region: planRegion })
         : undefined;
+      // ADR-XXXX: the „Mit kap?” offer video — this plan's own facts (the rest it reads off the page).
+      const offerVideo = planRegion && pf?.leadId ? await offerVideoEntry(p, pf.leadId, plan, planRegion, pMatch[1]) : null;
       const page = !planRegion ? html : await injectConfigurator(html, plan.artifactId, p.leadName, {
         ...(plansEntry ? { plans: plansEntry } : {}),
+        ...(offerVideo ? { offerVideo } : {}),
         pricingRegion: planRegion,
         // §F.19: the order binds to the plan on screen.
         requestUrl: plan.n === 1 ? `/p/${pMatch[1]}/request` : `/p/${pMatch[1]}/v/${plan.n}/request`,

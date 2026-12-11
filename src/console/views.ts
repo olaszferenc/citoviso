@@ -8988,10 +8988,21 @@ export const EVENT_LABEL = (lang = "hu"): Readonly<Record<string, string>> => ({
   order_open: T(lang, "Próba nélküli rendelést nyitott"),
   // Multi-plan mocks: which plan tab the visitor was looking at (server-side, /view?plan=N).
   plan_view: T(lang, "Tervet nézett"),
+  // ADR-XXXX: the „Mit kap?” offer video (cit-offer-video.js).
+  video_open: T(lang, "Elindította a „Mit kap?” videót"),
+  video_scene: T(lang, "Videó: eljutott egy jelenetig"),
+  video_end: T(lang, "VÉGIGNÉZTE A VIDEÓT"),
+  video_close: T(lang, "Bezárta a videót"),
+  video_pause: T(lang, "Megállította / folytatta a videót"),
+  video_seek: T(lang, "Előre-/visszatekert a videóban"),
+  video_replay: T(lang, "Újraindította a videót"),
+  video_sound: T(lang, "Hangot kapcsolt a videóban"),
+  video_hidden: T(lang, "Videó közben másik lapra váltott"),
+  video_cta: T(lang, "A videó végén gombot nyomott"),
 });
 
 /** Events shown emphasised (the order went out / to payment). */
-export const EVENT_STRONG: readonly string[] = ["order_intent_submitted", "checkout_redirect", "trial_start"];
+export const EVENT_STRONG: readonly string[] = ["order_intent_submitted", "checkout_redirect", "trial_start", "video_end"];
 /** Events shown as an error (red token). */
 export const EVENT_BAD: readonly string[] = ["billing_invalid", "order_send_failed", "module_dependency_unmet", "domain_refused", "price_changed", "client_error", "trial_send_failed"];
 
@@ -9015,6 +9026,27 @@ const BILLING_FIELD = (lang: string): Readonly<Record<string, string>> => ({
   buyer_country: T(lang, "ország"),
   buyer_tax_number: T(lang, "adószám"),
   buyer_eu_vat_number: T(lang, "közösségi adószám"),
+});
+
+/** ADR-XXXX: the offer video's six scenes, by number (1-based) — the timeline and the report. */
+export function videoSceneName(n: number, lang = "hu"): string {
+  const names = [
+    T(lang, "1. Booking-keresés"),
+    T(lang, "2. Google-keresés"),
+    T(lang, "3. Foglalás a saját oldalon"),
+    T(lang, "4. Naptár-szinkron"),
+    T(lang, "5. Jutalék"),
+    T(lang, "6. Próbálja ki!"),
+  ];
+  return names[n - 1] ?? String(n);
+}
+/** How the offer video was closed (video_close.via). */
+const VIDEO_CLOSE_HOW = (lang: string): Readonly<Record<string, string>> => ({
+  x: T(lang, "X gombbal"),
+  backdrop: T(lang, "mellé kattintva"),
+  esc: T(lang, "Esc billentyűvel"),
+  leave: T(lang, "elhagyta az oldalt"),
+  cta: T(lang, "gombot nyomott"),
 });
 
 /** The detail column of one event (escaped HTML) — shared by the Tevékenység page and the report. */
@@ -9073,6 +9105,27 @@ export function eventDetail(type: string, payload: unknown, lang = "hu"): string
       return esc(p.tier);
     case "pkg_module":
       return typeof p.id === "string" ? `${modLabel(p.id)} · ${p.on ? T(lang, "be") : T(lang, "ki")}` : "";
+    case "video_open":
+      return p.via === "auto" ? esc(T(lang, "magától nyílt meg görgetéskor")) : esc(T(lang, "a „Mit kap?” gombbal"));
+    case "video_scene":
+      return typeof p.n === "number" ? esc(videoSceneName(p.n, lang)) : "";
+    case "video_end":
+      return typeof p.s === "number" ? esc(T(lang, "{n} mp alatt", { n: p.s })) : "";
+    case "video_close": {
+      const how = VIDEO_CLOSE_HOW(lang)[String(p.via)] ?? String(p.via ?? "");
+      const where = p.ended === true ? T(lang, "a végén") : typeof p.n === "number" ? `${videoSceneName(p.n, lang)} · ${T(lang, "{n}. mp", { n: Number(p.t) || 0 })}` : "";
+      return esc([how, where].filter(Boolean).join(" · "));
+    }
+    case "video_pause":
+      return esc(p.on === false ? T(lang, "folytatta") : T(lang, "megállította"));
+    case "video_seek":
+      return esc(T(lang, "{a}. mp → {b}. mp", { a: Number(p.from) || 0, b: Number(p.to) || 0 }));
+    case "video_sound":
+      return esc(p.on === true ? T(lang, "be") : T(lang, "ki"));
+    case "video_hidden":
+      return typeof p.n === "number" ? esc(videoSceneName(p.n, lang)) : "";
+    case "video_cta":
+      return esc(p.kind === "trial" ? T(lang, "ingyenes próba") : T(lang, "megrendelés"));
     default:
       return "";
   }

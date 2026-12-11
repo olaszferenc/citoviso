@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terv — „Mit kap?” animáció a terven</title>
+<style>
+  :root{
+    --ink:#0f1720; --ink2:#46525e; --line:#e3e6ea; --bg:#f4f5f7; --card:#fff;
+    --acc:#e07a12; --acc-ink:#fff; --cyan:#1fb8cf; --bk:#003b95; --bk2:#006ce4; --ok:#1c9d5b;
+    --r:14px;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#2a2f36;color:var(--ink)}
+  /* ---------- mock chrome (not part of the design) ---------- */
+  .tb{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:8px;align-items:center;
+      padding:10px 14px;background:#111;color:#ddd;font-size:13px}
+  .tb b{color:#fff;margin-right:6px}
+  .tb .grp{display:flex;gap:4px;background:#222;border-radius:9px;padding:3px}
+  .tb button{border:0;background:transparent;color:#bbb;padding:6px 10px;border-radius:7px;font:inherit;cursor:pointer}
+  .tb button[aria-pressed="true"]{background:#fff;color:#111;font-weight:600}
+  .tb .note{flex-basis:100%;color:#999;font-size:12px}
+  .wrap{display:flex;justify-content:center;padding:18px 0 40px}
+  .dev{width:100%;max-width:1280px;height:calc(100vh - 110px);min-height:620px;background:var(--bg);
+       overflow:auto;position:relative;container-type:inline-size;container-name:dev;border-radius:10px;
+       box-shadow:0 10px 40px rgba(0,0,0,.4)}
+  .dev.m{max-width:390px;height:780px;min-height:0;border-radius:28px;border:10px solid #000}
+  @media (max-width:700px){.tb{position:static}.wrap{padding:8px 0}.dev.m{max-width:100%;height:calc(100dvh - 16px);border:0;border-radius:12px}}
+
+  /* ---------- the lead page (backdrop) ---------- */
+  .nav{position:sticky;top:0;z-index:5;background:#0d1a24;color:#fff;display:flex;align-items:center;
+       justify-content:space-between;padding:14px 22px}
+  .nav b{letter-spacing:.14em;font-size:14px}
+  .nav .bk{background:var(--acc);color:#fff;font-size:12px;letter-spacing:.12em;padding:9px 14px;border-radius:4px;font-weight:700}
+  .hero{position:relative;height:420px;background:#333 center/cover}
+  .hero::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 40%,rgba(0,0,0,.55))}
+  .hero h1{position:absolute;left:22px;bottom:26px;z-index:1;color:#fff;margin:0;font-size:44px;line-height:1;
+           letter-spacing:-.01em;text-shadow:0 2px 12px rgba(0,0,0,.4)}
+  .hero h1 small{display:block;font-size:16px;font-weight:500;margin-top:8px;letter-spacing:.04em}
+  .sec{max-width:1120px;margin:0 auto;padding:48px 22px}
+  .sec h2{font-size:34px;margin:0 0 18px;letter-spacing:-.01em;text-transform:uppercase}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .ph{aspect-ratio:4/3;border-radius:10px;background:#ccc center/cover}
+  .rv{background:#fff;border:1px solid var(--line);border-radius:10px;padding:22px;display:flex;align-items:center;justify-content:space-between}
+  .rv .n{font-size:40px;font-weight:800}
+  .rv .st{color:var(--acc);letter-spacing:3px;font-size:20px}
+  .filler{height:520px}
+  @container dev (max-width:600px){
+    .hero{height:300px}.hero h1{font-size:32px}
+    .grid3{grid-template-columns:1fr 1fr}
+    .sec h2{font-size:26px}
+    .nav .lnk{display:none}
+  }
+
+  /* ---------- floating owner bar (exists today) + the new button ---------- */
+  .bar{position:sticky;bottom:14px;z-index:20;margin:0 14px 0 auto;width:max-content;max-width:calc(100% - 28px);
+       display:flex;align-items:center;gap:10px;background:#0d1a24;color:#fff;border-radius:999px;padding:8px 8px 8px 18px;
+       box-shadow:0 8px 30px rgba(0,0,0,.35);font-size:14px}
+  .bar .q{font-weight:600;white-space:nowrap}
+  .bar .play{display:flex;align-items:center;gap:8px;border:0;background:#fff;color:#0d1a24;border-radius:999px;
+             padding:9px 14px 9px 9px;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}
+  .bar .play i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#fff;font-style:normal}
+  .bar .play i svg{width:12px;height:12px;margin-left:2px}
+  .bar .play em{font-style:normal;font-weight:500;color:var(--ink2);font-size:12px}
+  .bar .b2{border:1px solid rgba(255,255,255,.5);border-radius:999px;padding:9px 14px;white-space:nowrap}
+  .bar .b3{background:var(--cyan);color:#062a30;border-radius:999px;padding:9px 16px;font-weight:700;white-space:nowrap}
+  .bar.pulse .play{animation:pl 1.6s ease-in-out 3}
+  @keyframes pl{50%{box-shadow:0 0 0 8px rgba(224,122,18,.35)}}
+  @container dev (max-width:600px){
+    .bar{left:0;right:0;margin:0 8px;width:auto;max-width:none;border-radius:18px;padding:8px;gap:6px;flex-wrap:wrap;justify-content:center}
+    .bar .q{display:none}
+    .bar .play{flex:1 1 100%;justify-content:center}
+    .bar .b2,.bar .b3{flex:1;text-align:center;font-size:13px;padding:8px}
+  }
+
+  /* ---------- variant B: inline section ---------- */
+  .inl{display:none}
+  .vB .inl{display:block}
+  .inl .sec{padding-top:40px;padding-bottom:20px}
+  .inl h2{text-transform:none;font-size:28px}
+  .inl p.lead{color:var(--ink2);margin:-8px 0 18px;font-size:16px}
+
+  /* ---------- player ---------- */
+  .ovl{position:absolute;inset:0;z-index:40;display:none;align-items:center;justify-content:center;
+       background:rgba(8,14,20,.72);backdrop-filter:blur(3px);padding:24px}
+  .ovl.on{display:flex}
+  .ovl .pwrap{position:sticky;top:24px;width:min(860px,100%)}
+  .x{position:absolute;top:-14px;right:-14px;z-index:3;width:36px;height:36px;border-radius:50%;border:0;background:#fff;
+     font-size:20px;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.3)}
+  .player{position:relative;width:100%;aspect-ratio:16/9;background:#1d2631;border-radius:18px;overflow:hidden;
+          box-shadow:0 20px 60px rgba(0,0,0,.35);user-select:none}
+  @container dev (max-width:600px){
+    .ovl{padding:10px;align-items:stretch}
+    .ovl .pwrap{top:0;height:100%}
+    .x{left:10px;right:auto;top:14px;width:34px;height:34px;font-size:18px}
+    .ovl .pslot{height:100%}
+    .ovl .player{aspect-ratio:auto;height:100%}
+    .inl .player{aspect-ratio:9/15}
+    .bkr .th{flex-basis:72px;height:54px}
+  }
+  .segs{position:absolute;top:4px;left:12px;right:12px;z-index:6;display:flex;gap:4px;padding:6px 0;cursor:pointer}
+  .segs span{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.22);overflow:hidden}
+  .segs:hover span{height:8px;margin-top:-1.5px}
+  .segs span i{display:block;height:100%;width:0;background:#fff}
+  .cap{position:absolute;left:0;right:0;bottom:0;z-index:6;padding:12px 20px 16px;
+       background:#fff;text-align:center}
+  .cap .k{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.12em;color:var(--acc);text-transform:uppercase}
+  .cap .t{font-size:24px;font-weight:800;line-height:1.2;margin-top:2px}
+  .study{position:absolute;left:20px;right:20px;bottom:16px;display:flex;align-items:center;gap:14px;background:#0d1a24;color:#fff;border-radius:12px;padding:12px 16px;
+         box-shadow:0 10px 30px rgba(0,0,0,.25);opacity:0;transform:translateY(12px);transition:all .5s}
+  .study.on{opacity:1;transform:none}
+  .study b{font-size:34px;line-height:1;color:#ffb35c;flex:none}
+  .study span{font-size:14px;line-height:1.35}
+  @container dev (max-width:600px){.study{left:10px;right:10px;bottom:10px;padding:10px 12px;gap:10px}.study b{font-size:26px}.study span{font-size:12.5px}}
+  .ctl{position:absolute;right:12px;top:22px;z-index:7;display:flex;gap:6px}
+  .ctl button{width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,255,255,.9);cursor:pointer;display:grid;place-items:center}
+  .trk{display:flex;gap:4px;align-self:center}
+  .trk button{width:auto!important;padding:0 10px;border-radius:999px!important;font:700 12px/1 system-ui,sans-serif;color:#0f1720}
+  .trk button.on{background:#e07a12!important;color:#fff}
+  @container dev (max-width:600px){.trk button{padding:0 8px;font-size:11px}}
+  .sndhint{display:none;align-self:center;background:#fff;color:#0f1720;font-size:12px;font-weight:700;border-radius:999px;padding:8px 12px;text-decoration:none;white-space:nowrap}
+  .sndhint.on{display:inline-block}
+  .ctl button.off{background:rgba(255,255,255,.6);animation:sndp 1.6s ease-in-out 3}
+  @keyframes sndp{50%{box-shadow:0 0 0 6px rgba(255,255,255,.25)}}
+  .ctl svg{width:14px;height:14px}
+  .scene{position:absolute;inset:0;padding:44px 24px 96px;display:flex;align-items:center;justify-content:center;
+         opacity:0;transform:scale(.98);transition:opacity .5s,transform .5s;pointer-events:none}
+  .scene.on{opacity:1;transform:none}
+  .cur{position:absolute;z-index:8;width:22px;height:22px;left:50%;top:50%;transition:left 1.2s cubic-bezier(.5,0,.2,1),top 1.2s cubic-bezier(.5,0,.2,1),opacity .3s;opacity:0;pointer-events:none}
+  .cur.on{opacity:1}
+  .cur svg{width:22px;height:22px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))}
+  .cur.tap::after{content:"";position:absolute;left:-10px;top:-10px;width:40px;height:40px;border-radius:50%;
+                  border:3px solid var(--acc);animation:tap .5s ease-out}
+  @keyframes tap{from{transform:scale(.3);opacity:1}to{transform:scale(1.2);opacity:0}}
+  @container dev (max-width:600px){
+    .scene{padding:40px 14px 120px}
+    .cap .t{font-size:20px}
+  }
+
+
+  /* ---------- browser frame for scenes 1-3 ---------- */
+  .bw{position:absolute;left:24px;right:24px;top:42px;bottom:calc(var(--caph,92px) + 2px);z-index:2;background:#fff;border-radius:12px;overflow:hidden;
+      box-shadow:0 10px 34px rgba(0,0,0,.16);display:flex;flex-direction:column;opacity:0;transition:opacity .4s}
+  .bw.on{opacity:1}
+  .tabs{display:flex;align-items:flex-end;gap:4px;background:#c9d0d8;padding:6px 8px 0}
+  .tabs::before{content:"";flex:none;width:46px;height:12px;margin:0 6px 9px 4px;background:radial-gradient(circle at 6px 6px,#ff5f57 5px,transparent 5.5px),radial-gradient(circle at 23px 6px,#febc2e 5px,transparent 5.5px),radial-gradient(circle at 40px 6px,#28c840 5px,transparent 5.5px)}
+  .tab{display:flex;align-items:center;gap:6px;max-width:180px;padding:6px 12px;border-radius:8px 8px 0 0;font-size:12px;color:#444;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tab.act{background:#fff;color:#111;font-weight:600}
+  .tab .fv{width:12px;height:12px;border-radius:3px;flex:none}
+  .tab.t2{display:none}.tab.t2.on{display:flex;animation:tabin .35s}
+  @keyframes tabin{from{max-width:0;padding-left:0;padding-right:0}}
+  .tab.nt{font-size:16px;padding:2px 10px;color:#555}
+  .urlb{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #e6e8eb}
+  .urlb span{flex:1;background:#f1f3f4;border-radius:999px;padding:5px 12px;font-size:12px;color:#333;white-space:nowrap;overflow:hidden}
+  .vp{position:relative;flex:1;overflow:hidden}
+  .pg{position:absolute;inset:0;overflow:hidden;background:#fff;visibility:hidden;z-index:1;transition:none}
+  .pg.on{visibility:visible;z-index:2;transition:none}
+  @keyframes pgin{from{opacity:0}}
+  /* booking search */
+  .bkh{background:var(--bk);color:#fff;padding:12px 16px}
+  .bkh .lg{font-weight:800;font-size:17px;margin-bottom:10px}
+  .bks{display:flex;gap:6px}
+  .bks .in{flex:1;background:#fff;color:#111;border:3px solid #ffb700;border-radius:6px;padding:7px 10px;font-size:15px;min-height:38px}
+  .bks .go{background:var(--bk2);border:3px solid #ffb700;border-radius:6px;padding:7px 12px;font-weight:700;font-size:14px}
+  .typ2::after{content:"";display:inline-block;width:2px;height:1em;background:#333;vertical-align:-2px;margin-left:1px;animation:bl 1s steps(1) infinite}
+  .bkl{padding:10px 14px;display:grid;gap:8px}
+  .bkr{display:flex;gap:10px;border:1px solid #e3e6ea;border-radius:8px;padding:8px;opacity:0;transform:translateY(6px);transition:all .35s}
+  .bkl.on .bkr{opacity:1;transform:none}
+  .bkl.on .bkr:nth-child(2){transition-delay:.06s}.bkl.on .bkr:nth-child(3){transition-delay:.12s}.bkl.on .bkr:nth-child(n+4){transition-delay:.18s}
+  .bkr .th{flex:0 0 84px;height:64px;border-radius:6px;background:#cfd5dc center/cover}
+  .bkr .sk{height:10px;border-radius:5px;background:#e3e7ec;margin:6px 0}
+  .bkr h4{margin:2px 0;color:var(--bk2);font-size:15px}
+  .bkr .lo{font-size:12px;color:#555}
+  .bkr .bt{display:inline-block;margin-top:6px;background:var(--bk2);color:#fff;border-radius:5px;padding:3px 8px;font-size:12px;font-weight:600}
+  .bkr.hit{border-color:var(--bk2);background:#eef4ff}
+  /* booking detail */
+  .bdh{display:flex;align-items:center;justify-content:space-between;padding:10px 14px}
+  .bdh h4{margin:0;font-size:18px;color:#111}
+  .bdh .lo{font-size:12px;color:#555}
+  .hrt2{width:36px;height:36px;border-radius:50%;border:1px solid #ddd;display:grid;place-items:center;flex:none}
+  .hrt2 svg{width:18px;height:18px;fill:none;stroke:#333;stroke-width:2;transition:all .3s}
+  .hrt2.on svg{fill:#e0263f;stroke:#e0263f;transform:scale(1.3)}
+  .scrl{transition:transform 2.2s cubic-bezier(.45,0,.25,1);padding-bottom:14px}
+  .scrl.scr{transform:translateY(var(--scr,-260px))}
+  .gal{padding:0 14px;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);grid-auto-rows:110px;gap:6px}
+  .gal div{border-radius:6px;background:#ccc center/cover;min-width:0}
+  .gal div:first-child{grid-row:span 2}
+  .info{padding:12px 14px 0}
+  .info .sk{height:10px;border-radius:5px;background:#e3e7ec;margin:8px 0}
+  /* google */
+  .gg{padding:22px 20px}
+  .gg .lg{font-size:26px;font-weight:700;color:#5f6368;letter-spacing:-.02em;margin-bottom:12px}
+  .gg .box{display:flex;align-items:center;gap:10px;border:1px solid #dfe1e5;border-radius:999px;padding:9px 16px;font-size:16px;box-shadow:0 1px 6px rgba(32,33,36,.18)}
+  .gg .box svg{width:16px;height:16px;flex:none;stroke:#666;fill:none;stroke-width:2}
+  .gg .res{margin-top:14px}
+  .gg .r{padding:8px 10px;background:transparent;border-radius:8px}
+  /* booking calendar (sync) */
+  .bcal{padding:6px 14px}
+  .bcal .mo{font-weight:700;font-size:14px;margin-bottom:8px;text-transform:capitalize}
+  .bdays{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .bdays span{position:relative;text-align:center;padding:14px 0 18px;border-radius:6px;background:#e9f3ea;color:#1c6b33;font-weight:600;font-size:15px;transition:all .35s}
+  .bdays span::after{content:"szabad";position:absolute;left:0;right:0;bottom:3px;font-size:10px;font-weight:500}
+  .bdays span.tk{background:#fde8e8;color:#b42318;transform:scale(1.06)}
+  .bdays span.tk::after{content:"foglalt"}
+  .sync{margin-top:12px;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2);opacity:0;transition:opacity .3s}
+  .sync.on{opacity:1}
+  .sync .sp{width:14px;height:14px;border-radius:50%;border:2px solid var(--bk2);border-top-color:transparent;animation:spin .8s linear infinite}
+  .sync.done .sp{animation:none;border-color:var(--ok);background:var(--ok)}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .nbk{margin-top:14px;display:inline-flex;flex-direction:column;gap:2px;background:var(--bk,#003580);color:#fff;border-radius:10px;padding:10px 14px;font-size:13px;opacity:0;transform:translateY(10px);transition:all .4s}
+  .nbk b{font-size:14px}
+  .nbk.on{opacity:1;transform:none}
+  /* own site */
+  .sn{background:#0d1a24;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;font-size:12px;letter-spacing:.14em;font-weight:700}
+  .sn i{font-style:normal;background:var(--acc);padding:6px 10px;border-radius:4px}
+  .sh{position:relative;height:calc(100% - 38px);background:#888 center/cover}
+  .sh::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 35%,rgba(0,0,0,.55))}
+  .sh .tx{position:absolute;left:16px;bottom:16px;z-index:1;color:#fff}
+  .sh .tx b{display:block;font-size:30px;line-height:1.05}
+  .sh .tx span{font-size:14px}
+  .sh .tx .hb{display:inline-block;margin-top:10px;background:var(--acc);color:#fff;font-weight:700;border-radius:6px;padding:9px 16px;font-size:14px;letter-spacing:.06em}
+  .pan{position:absolute;left:0;right:0;bottom:0;z-index:3;background:#fff;border-radius:14px 14px 0 0;padding:14px;box-shadow:0 -8px 30px rgba(0,0,0,.25);
+       transform:translateY(105%);transition:transform .45s cubic-bezier(.3,.8,.3,1)}
+  .pan.on{transform:none}
+  .pan .lbl{font-size:12px;font-weight:700;letter-spacing:.1em;color:var(--ink2);text-transform:uppercase;margin-bottom:8px}
+  .pan .go2{margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;color:var(--ink2)}
+  .pan .go2 b{color:var(--ink)}
+  .pan .bb{background:var(--acc);color:#fff;font-weight:700;border-radius:8px;padding:9px 16px;transition:transform .15s}
+  .pan .bb.pr{transform:scale(.94)}
+  .pan .ok{display:none;margin-top:10px;background:#e8f6ee;color:#11603a;border-radius:8px;padding:9px 12px;font-weight:600}
+  .pan .ok.on{display:block;animation:pop .4s}
+  @container dev (max-width:600px){
+    .bw{left:10px;right:10px;top:62px}
+    .tab{max-width:110px;padding:6px 8px}
+    
+    .gg .lg{font-size:22px}.gg .box{font-size:13px}
+    .gg .r:nth-child(3){display:none}
+    .sh .tx b{font-size:24px}
+  }
+
+  /* scene 1: portal card */
+  .pc{width:min(560px,100%);background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.12)}
+  .pc .top{background:var(--bk);color:#fff;font-weight:800;padding:10px 14px;font-size:16px;letter-spacing:-.01em}
+  .pc .bd{display:flex;gap:14px;padding:14px}
+  .pc .im{position:relative;flex:0 0 42%;aspect-ratio:1;border-radius:8px;background:#ccc center/cover}
+  .pc .hrt{position:absolute;top:8px;right:8px;width:34px;height:34px;border-radius:50%;background:#fff;display:grid;place-items:center}
+  .pc .hrt svg{width:18px;height:18px;fill:none;stroke:#333;stroke-width:2;transition:all .3s}
+  .pc .hrt.on svg{fill:#e0263f;stroke:#e0263f;transform:scale(1.25)}
+  .pc h3{margin:0 0 4px;color:var(--bk2);font-size:20px}
+  .pc .loc{color:var(--ink2);font-size:14px;margin-bottom:10px}
+  .pc .pr{margin-top:14px;font-size:13px;color:var(--ink2)}
+  .pc .pr b{display:block;font-size:20px;color:var(--ink)}
+  .pc .btn{display:inline-block;margin-top:10px;background:var(--bk2);color:#fff;border-radius:6px;padding:8px 12px;font-weight:600;font-size:14px}
+  @container dev (max-width:600px){.pc .bd{flex-direction:column}.pc .im{flex:none;aspect-ratio:16/10}}
+
+  /* scene 2: search */
+  .se{width:min(620px,100%)}
+  .se .box{display:flex;align-items:center;gap:10px;background:#fff;border-radius:999px;padding:13px 18px;
+           box-shadow:0 4px 20px rgba(0,0,0,.12);font-size:18px}
+  .se .box svg{width:18px;height:18px;flex:none;stroke:#666;fill:none;stroke-width:2}
+  .se .typ{white-space:nowrap;overflow:hidden}
+  .se .typ::after{content:"";display:inline-block;width:2px;height:1.1em;background:#333;vertical-align:-3px;margin-left:1px;animation:bl 1s steps(1) infinite}
+  @keyframes bl{50%{opacity:0}}
+  .res{margin-top:14px;display:grid;gap:8px}
+  .r{background:#fff;border-radius:12px;padding:12px 16px;opacity:0;transform:translateY(8px);transition:all .4s;border:2px solid transparent}
+  .res.on .r{opacity:1;transform:none}
+  .res.on .r:nth-child(2){transition-delay:.15s}.res.on .r:nth-child(3){transition-delay:.3s}
+  .r .u{font-size:12px;color:#4d5156}
+  .r .h{font-size:18px;color:#1a0dab;font-weight:500}
+  .r .d{font-size:13px;color:var(--ink2)}
+  .r.hit{border-color:var(--acc);background:#fff6ec}
+  @container dev (max-width:600px){.se .box{font-size:15px}.r .h{font-size:16px}.r:nth-child(3){display:none}}
+
+  /* scene 3: own site booking */
+  .os{width:min(620px,100%);background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.12)}
+  .os .url{background:#eef0f3;padding:7px 12px;font-size:12px;color:#444;display:flex;gap:6px;align-items:center}
+  .os .url::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--ok)}
+  .os .hh{position:relative;height:120px;background:#999 center/cover}
+  .os .hh b{position:absolute;left:14px;bottom:10px;color:#fff;font-size:22px;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+  .os .bkf{padding:14px}
+  .os .lbl{font-size:12px;font-weight:700;letter-spacing:.1em;color:var(--ink2);text-transform:uppercase;margin-bottom:8px}
+  .days{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+  .days span{text-align:center;padding:8px 0;border-radius:6px;background:#f2f4f6;font-size:14px;transition:all .25s}
+  .days span.sel{background:var(--acc);color:#fff;font-weight:700}
+  .os .go{margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .os .go .sum{font-size:14px;color:var(--ink2)}
+  .os .go .sum b{color:var(--ink)}
+  .os .go .bb{background:var(--acc);color:#fff;font-weight:700;border-radius:8px;padding:10px 16px;transition:transform .15s}
+  .os .go .bb.pr{transform:scale(.94)}
+  .os .ok{display:none;margin-top:12px;background:#e8f6ee;color:#11603a;border-radius:8px;padding:10px 12px;font-weight:600}
+  .os .ok.on{display:block;animation:pop .4s}
+  @keyframes pop{from{transform:scale(.9);opacity:0}}
+
+  /* scene 4: commission */
+  .cm{width:min(640px,100%);display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .cm .c{background:#fff;border-radius:14px;padding:18px;box-shadow:0 8px 30px rgba(0,0,0,.1);opacity:0;transform:translateY(10px);transition:all .5s}
+  .cm.on .c{opacity:1;transform:none}.cm.on .c:nth-child(2){transition-delay:.8s}
+  .cm .who{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}
+  .cm .c:first-child .who{color:var(--bk)}
+  .cm .c:nth-child(2) .who{color:var(--acc)}
+  .cm .ex{font-size:13px;color:var(--ink2);margin:8px 0 10px}
+  .cm .big{font-size:38px;font-weight:800;letter-spacing:-.02em}
+  .cm .c:first-child .big{color:var(--ink2)}
+  .cm .c:nth-child(2) .big{color:var(--ok)}
+  .cm .sm{font-size:13px;color:var(--ink2)}
+  .cm .yr{grid-column:1/-1;text-align:center;font-size:16px;color:#fff;opacity:0;transition:opacity .5s 1.8s}
+  .cm .yr b{color:#5fe09a!important}
+  .cm.on .yr{opacity:1}
+  .cm .yr b{color:var(--ok)}
+  @container dev (max-width:600px){.cm{grid-template-columns:1fr}.cm .big{font-size:30px}}
+
+  /* scene 5: ready */
+  .rd{text-align:center;width:min(620px,100%)}
+  .rd .mini{width:220px;margin:0 auto 18px;border-radius:12px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.18);background:#fff}
+  .rd .mini .hh{height:110px;background:#999 center/cover}
+  .rd .mini .ln{height:8px;background:#e6e9ec;margin:10px 12px;border-radius:4px}
+  .rd .mini .ln.s{width:60%}
+  .rd .chk{display:inline-grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--ok);color:#fff;margin-top:-40px;position:relative;box-shadow:0 4px 12px rgba(0,0,0,.2)}
+  .rd .chk svg{width:22px;height:22px}
+  .ck{list-style:none;margin:0 auto 16px;padding:0;display:grid;gap:10px;text-align:left;width:max-content;max-width:100%}
+  .ck li{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;color:#fff;opacity:0;transform:translateX(-10px);transition:all .45s}
+  .ck li.on{opacity:1;transform:none}
+  .ck i{flex:none;width:26px;height:26px;border-radius:50%;background:var(--ok);position:relative}
+  .ck i::after{content:"";position:absolute;left:9px;top:5px;width:6px;height:11px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg)}
+  @container dev (max-width:600px){.ck li{font-size:16px}.rd .mini{width:180px}.rd .mini .hh{height:80px}}
+  .rd .cta{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:6px;pointer-events:auto}
+  .rd .cta a{border-radius:999px;padding:11px 18px;font-weight:700;text-decoration:none;font-size:15px}
+  .rd .cta .a1{background:var(--cyan);color:#062a30}
+  .rd .cta .a2{background:#0d1a24;color:#fff}
+  .scene.s5.on{pointer-events:auto}
+  .poster{position:absolute;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+          background:#0d1a24;cursor:pointer;border:0;width:100%;font:inherit;color:#fff}
+  .poster .bg{position:absolute;inset:0;background:center/cover;filter:brightness(.7)}
+  .poster i{position:relative;display:grid;place-items:center;width:78px;height:78px;border-radius:50%;background:var(--acc);box-shadow:0 8px 30px rgba(0,0,0,.4)}
+  .poster i svg{width:28px;height:28px;margin-left:5px}
+  .poster b{position:relative;font-size:22px;text-shadow:0 2px 10px rgba(0,0,0,.6)}
+  .player[data-started] .poster{display:none}
+  .inl .pslot{max-width:860px}
+  @container dev (max-width:600px){.scene{padding-top:70px}.ctl{top:18px}}
+</style>
+</head>
+<body>
+<div class="tb">
+  <b>Terv: „Mit kap?” animáció</b>
+  <span>Változat:</span>
+  <div class="grp" id="gV">
+    <button data-v="A" aria-pressed="true">A — gombra felugrik</button>
+    <button data-v="B" aria-pressed="false">B — beágyazva a lapon</button>
+  </div>
+  <span>Méret:</span>
+  <div class="grp" id="gS">
+    <button data-s="m" aria-pressed="false">Mobil 390px</button>
+    <button data-s="d" aria-pressed="true">Asztali</button>
+  </div>
+  <span class="note">A: az alsó sáv „Mit kap? 1 perc” gombja nyitja, és a lap felénél egyszer magától is felugrik. B: a nyitókép alatt saját szakaszban áll, és elindul, amikor odagörget. Adatok: Zója Apartmanház, Nagykanizsa.</span>
+</div>
+
+<div class="wrap">
+<div class="dev" id="dev">
+  <div class="nav"><b>ZÓJA APARTMANHÁZ</b><span class="lnk" style="font-size:12px;letter-spacing:.14em;opacity:.8">SZOLGÁLTATÁSOK &nbsp; GALÉRIA &nbsp; KAPCSOLAT</span><span class="bk">FOGLALÁS</span></div>
+  <div class="hero" style="background-image:url(https://hovamenjek.hu/upload/places/38010_d70baab4924d86dcf9086f13fafe024f/fullHd/nagykanizsa-zoja-apartmanhaz1.jpg)"><h1>Zója Apartmanház<small>Nagykanizsa</small></h1></div>
+
+  <div class="inl"><div class="sec">
+    <h2>Így foglal Önnél a vendég</h2>
+    <p class="lead">1 perc — mit kap ezzel az oldallal.</p>
+    <div class="pslot" id="slotB"></div>
+  </div></div>
+
+  <div class="sec"><h2>Galéria</h2>
+    <div class="grid3">
+      <div class="ph" style="background-image:url(https://hovamenjek.hu/upload/places/38010_d70baab4924d86dcf9086f13fafe024f/fullHd/nagykanizsa-zoja-apartmanhaz3.jpg)"></div>
+      <div class="ph" style="background-image:url(https://hovamenjek.hu/upload/places/38010_d70baab4924d86dcf9086f13fafe024f/fullHd/nagykanizsa-zoja-apartmanhaz4.jpg)"></div>
+      <div class="ph" style="background-image:url(https://hovamenjek.hu/upload/places/38010_d70baab4924d86dcf9086f13fafe024f/fullHd/nagykanizsa-zoja-apartmanhaz5.jpg)"></div>
+    </div>
+  </div>
+  <div class="sec" id="mid"><h2>Vendégek véleménye</h2>
+    <div class="rv"><div><span class="n">5,0</span> <span class="st">★★★★★</span><div style="color:var(--ink2)">4 vendég értékelte a Google-on</div></div></div>
+  </div>
+  <div class="sec"><h2>Érkezés és távozás</h2><div class="filler" style="height:260px;background:#fff;border:1px solid var(--line);border-radius:10px"></div></div>
+  <div class="sec"><h2>Foglalás</h2><div class="filler" style="background:#fff;border:1px solid var(--line);border-radius:10px"></div></div>
+
+  <div class="bar" id="bar">
+    <span class="q">Tetszik a terv?</span>
+    <button class="play" id="openA" type="button"><i><svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg></i>Mit kap? <em>1 perc</em></button>
+    <span class="b2">Megrendelem</span>
+    <span class="b3">Kipróbálom 60 napig ingyen</span>
+  </div>
+
+  <div class="ovl" id="ovl"><div class="pwrap"><button class="x" id="closeA" aria-label="Bezár">×</button><div class="pslot" id="slotA"></div></div></div>
+</div>
+</div>
+
+<template id="tplPlayer">
+  <div class="player" id="player">
+    <div class="segs"><span><i></i></span><span><i></i></span><span><i></i></span><span><i></i></span><span><i></i></span><span><i></i></span></div>
+    <div class="ctl">
+      <button type="button" data-act="pause" aria-label="Szünet"><svg viewBox="0 0 14 14"><rect x="2" y="1" width="3.5" height="12" rx="1"/><rect x="8.5" y="1" width="3.5" height="12" rx="1"/></svg></button>
+      <span class="trk" data-k="trk"></span>
+      <a class="sndhint" data-k="sndhint" target="_blank" rel="noopener">Hanggal: új lapon ↗</a>
+      <button type="button" data-act="snd" aria-label="Hang"><svg viewBox="0 0 14 14"><path d="M1.5 5h2.5l3-2.5v9L4 9H1.5z"/><path d="M9.2 4.6a3.4 3.4 0 0 1 0 4.8M11 3a5.6 5.6 0 0 1 0 8" fill="none" stroke="#000" stroke-width="1.4" stroke-linecap="round"/></svg></button>
+      <button type="button" data-act="replay" aria-label="Újra"><svg viewBox="0 0 14 14" fill="none" stroke="#000" stroke-width="2"><path d="M2 7a5 5 0 1 0 1.5-3.5M2 1v3h3"/></svg></button>
+    </div>
+
+<div class="bw" data-k="bw">
+      <div class="tabs"><span class="tab act" data-k="tab1"><span class="fv" style="background:var(--bk)"></span>Booking.com</span><span class="tab t2" data-k="tab2"><span class="fv" style="background:#9aa0a6"></span><span data-k="tab2t">Új lap</span></span><span class="tab nt" data-k="newtab">+</span></div>
+      <div class="urlb"><span data-k="url">booking.com</span></div>
+      <div class="vp">
+        <div class="pg" data-k="pgBs">
+          <div class="bkh"><div class="lg">Booking.com</div><div class="bks"><span class="in"><span class="typ2" data-k="bq"></span></span><span class="go">Keresés</span></div></div>
+          <div class="bkl" data-k="bkl">
+            <div class="bkr"><span class="th" style="background-image:url(../../../../public/assets/stock/bedroom-modern/bedroom-modern-19836844.jpg)"></span><div><h4>Panzió a központban</h4><div class="lo">Nagykanizsa</div><span class="bt">Szabad helyek</span></div></div>
+            <div class="bkr"><span class="th" style="background-image:url(../../../../public/assets/stock/terrace/terrace-17418139.jpg)"></span><div><h4>Kertes vendégház</h4><div class="lo">Nagykanizsa</div><span class="bt">Szabad helyek</span></div></div>
+            <div class="bkr"><span class="th" style="background-image:url(../../../../public/assets/stock/living/living-28345539.jpg)"></span><div><h4>Belvárosi apartman</h4><div class="lo">Nagykanizsa</div><span class="bt">Szabad helyek</span></div></div>
+            <div class="bkr me" data-k="bkme"><span class="th" style="background-image:url(https://hovamenjek.hu/upload/places/38010_d70baab4924d86dcf9086f13fafe024f/fullHd/nagykanizsa-zoja-apartmanhaz1.jpg)"></span><div><h4>Zója Apartmanház</h4><div class="lo">Nagykanizsa</div><span class="bt">Szabad helyek</span></div></div>
+            <div class="bkr"><span class="th" style="background-image:url(../../../../public/assets/stock/bedroom-rustic/bedroom-rustic-14465274.jpg)"></span><div><h4>Csendes apartman</h4><div class="lo">Nagykanizsa</div><span class="bt">Szabad helyek</span></div></div>
+            <div class="bkr"><span class="th" style="background-image:url(../../../../public/assets/stock/terrace/terrace-26894082.jpg)"></span><div><h4>Családi vendégház</h4><div class="lo">Nagykanizsa</div><span class="bt">Szabad helyek</span></div></div>
+          </div>
+        </div>
+        <div class="pg" data-k="pgBd"><div class="scrl" data-k="scrl">
+          <div class="bdh"><div><h4>Zója Apartmanház</h4><div class="lo">Nagykanizsa</div></div><span class="hrt2" data-k="heart"><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-10-9.3C.4 8.4 2.3 4.5 6 4.5c2.3 0 3.6 1.3 4.5 2.6.9-1.3 2.2-2.6 4.5-2.6 3.7 0 5.6 3.9 4 7.2C19.5 16.4 12 21 12 21z"/></svg></span></div>
+          <div class="gal" data-k="gal">
+            <div style="background-image:url(https://hovamenjek.hu/upload/places/38010_d70baab4924d86dcf9086f13fafe024f/fullHd/nagykanizsa-zoja-apartmanhaz1.jpg)"></div><div style="background-image:url(https://hovamenjek.hu/upload/places/38010_d70baab4924d86dcf9086f13fafe024f/fullHd/nagykanizsa-zoja-apartmanhaz3.jpg)"></div><div style="background-image:url(https://hovamenjek.hu/upload/places/38010_d70baab4924d86dcf9086f13fafe024f/fullHd/nagykanizsa-zoja-apartmanhaz4.jpg)"></div>
+            <div style="background-image:url(https://hovamenjek.hu/upload/places/38010_d70baab4924d86dcf9086f13fafe024f/fullHd/nagykanizsa-zoja-apartmanhaz5.jpg)"></div><div style="background-image:url(https://hovamenjek.hu/upload/places/38010_d70baab4924d86dcf9086f13fafe024f/fullHd/nagykanizsa-zoja-apartmanhaz6.jpg)"></div><div style="background-image:url(https://hovamenjek.hu/upload/places/38010_d70baab4924d86dcf9086f13fafe024f/fullHd/nagykanizsa-zoja-apartmanhaz7.jpg)"></div>
+          </div>
+        <div class="info"><div class="sk" style="width:80%"></div><div class="sk" style="width:65%"></div><div class="sk" style="width:72%"></div><div class="sk" style="width:40%"></div></div></div></div>
+        <div class="pg" data-k="pgG"><div class="gg">
+          <div class="lg">Google</div>
+          <div class="box"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span class="typ2" data-k="gq"></span></div>
+          <div class="res" data-k="res">
+            <div class="r me" data-k="hit"><div class="u">zojaapartmanhaz.hu</div><div class="h">Zója Apartmanház — Nagykanizsa</div><div class="d">Foglaljon közvetlenül a szállásadónál.</div></div>
+            <div class="r"><div class="u">booking.com</div><div class="h">Zója Apartmanház, Nagykanizsa</div><div class="d">Szabad helyek és árak…</div></div>
+          </div>
+          <div class="study" data-k="study"><b>75%</b><span>A Cornell Egyetem kutatása szerint a közvetlenül foglalók 75%-a előtte egy foglalóoldalon nézte meg a szállást.</span>
+          </div>
+        </div></div>
+        <div class="pg" data-k="pgBc">
+          <div class="bdh"><div><h4>Zója Apartmanház</h4><div class="lo">Nagykanizsa · szabad napok</div></div><span class="hrt2 on"><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-10-9.3C.4 8.4 2.3 4.5 6 4.5c2.3 0 3.6 1.3 4.5 2.6.9-1.3 2.2-2.6 4.5-2.6 3.7 0 5.6 3.9 4 7.2C19.5 16.4 12 21 12 21z"/></svg></span></div>
+          <div class="bcal"><div class="mo">december</div>
+            <div class="bdays" data-k="bdays"><span>12</span><span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span></div>
+            <div class="sync" data-k="sync"><span class="sp"></span>Naptár frissítve a saját oldalról</div>
+            <div class="nbk" data-k="nbk"><b>Új foglalás a Bookingon</b>december 12–13 · 2 éj</div>
+          </div>
+        </div>
+        <div class="pg" data-k="pgOc">
+          <div class="sn">ZÓJA APARTMANHÁZ<i>FOGLALÁS</i></div>
+          <div class="bcal"><div class="mo">december</div>
+            <div class="bdays" data-k="odays"><span>12</span><span>13</span><span class="tk">14</span><span class="tk">15</span><span class="tk">16</span><span>17</span><span>18</span></div>
+            <div class="sync" data-k="osync"><span class="sp"></span>Lezárva a Booking-foglalás alapján</div>
+          </div>
+        </div>
+        <div class="pg" data-k="pgS">
+          <div class="sn">ZÓJA APARTMANHÁZ<i>FOGLALÁS</i></div>
+          <div class="sh" style="background-image:url(https://hovamenjek.hu/upload/places/38010_d70baab4924d86dcf9086f13fafe024f/fullHd/nagykanizsa-zoja-apartmanhaz1.jpg)"><div class="tx"><b>Zója Apartmanház</b><span>Nagykanizsa</span><br><span class="hb" data-k="hb">FOGLALÁS</span></div></div>
+          <div class="pan" data-k="pan">
+            <div class="lbl">Válassza ki a napokat</div>
+            <div class="days" data-k="days"><span>12</span><span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span></div>
+            <div class="go2"><span>3 éj · <b>72 000 Ft</b></span><span class="bb" data-k="bb">Foglalás</span></div>
+            <div class="ok" data-k="ok">Foglalás elküldve — a szállásadó visszaigazolja.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="scene s1"></div><div class="scene s2"></div><div class="scene s3"></div><div class="scene s3b"></div>
+    <div class="scene s4">
+      <div class="cm" data-k="cm">
+        <div class="c"><div class="who">Bookingon foglalt</div><div class="ex">3 éj · 72 000 Ft · 15% jutalék: −10 800 Ft</div><div class="sm">Önnél marad</div><div class="big" data-k="n1">0 Ft</div></div>
+        <div class="c"><div class="who">Saját oldalon foglalt</div><div class="ex">3 éj · 72 000 Ft · jutalék nélkül</div><div class="sm">Önnél marad</div><div class="big" data-k="n3">0 Ft</div></div>
+        <div class="yr">Évi 30 ilyen foglalásnál: <b data-k="n2">0 Ft</b> marad Önnél.</div>
+      </div>
+    </div>
+
+    <div class="scene s5">
+      <div class="rd">
+        <div class="mini"><div class="hh" style="background-image:url(https://hovamenjek.hu/upload/places/38010_d70baab4924d86dcf9086f13fafe024f/fullHd/nagykanizsa-zoja-apartmanhaz1.jpg)"></div><div class="ln"></div><div class="ln s"></div></div>
+        <ul class="ck" data-k="ck">
+          <li><i></i>Az oldala kész</li>
+          <li><i></i>Ha módosítana, pár kattintással testre szabhatja</li>
+          <li><i></i>Már a próba alatt feltesszük a Google-találatok közé</li>
+        </ul>
+        <div class="cta"><a class="a1" href="#">Kipróbálom 60 napig ingyen</a><a class="a2" href="#">Megrendelem</a></div>
+      </div>
+    </div>
+
+    <button type="button" class="poster" data-act="play"><span class="bg" style="background-image:url(https://hovamenjek.hu/upload/places/38010_d70baab4924d86dcf9086f13fafe024f/fullHd/nagykanizsa-zoja-apartmanhaz1.jpg)"></span><i><svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z" fill="#fff"/></svg></i><b>Mit kap? · 1 perc</b></button>
+    <div class="cur" data-k="cur"><svg viewBox="0 0 24 24"><path d="M4 2l15 9-7 1.5L9 20z" fill="#fff" stroke="#000" stroke-width="1.5"/></svg></div>
+
+    <div class="cap"><div class="k" data-k="capk"></div><div class="t" data-k="capt"></div></div>
+  </div>
+</template>
+
+<script>
+(() => {
+  const dev = document.getElementById('dev');
+  const ovl = document.getElementById('ovl');
+  const bar = document.getElementById('bar');
+  let variant = 'A', player = null, autoShown = false;
+
+  // ---------- timeline ----------
+  // background music: a real track (window.CITVID_TRACKS = [{name, src}], public-domain files), played as plain <audio>
+  const MUSIC = (() => {
+    const TR = () => window.CITVID_TRACKS || [];
+    let el = null, want = true, idx = 0, fade = null;
+    function ensure() { if (!el && TR().length) { el = new Audio(); el.loop = true; el.preload = 'auto'; el.src = TR()[idx].src; } return el; }
+    function vol(v) { if (el) el.volume = v; }
+    function play() { if (!want || !ensure()) return; clearInterval(fade); vol(0.7); el.play().catch(() => {}); }
+    function pause() { if (el) el.pause(); }
+    return {
+      play, pause,
+      fadeOut() { if (!el || el.paused) return; clearInterval(fade); let v = el.volume; fade = setInterval(() => { v -= 0.05; if (v <= 0) { clearInterval(fade); el.pause(); vol(0.7); } else vol(v); }, 120); },
+      stop() { clearInterval(fade); if (el) { el.pause(); el.currentTime = 0; } },
+      seek(sec) { if (el && isFinite(el.duration) && el.duration > 0) el.currentTime = sec % el.duration; else if (el) el.currentTime = 0; },
+      toggle() { want = !want; if (want) play(); else pause(); return want; },
+      select(i) { idx = i; if (!TR()[i]) return; const was = el && !el.paused, at = el ? el.currentTime : 0; if (el) { el.src = TR()[i].src; el.currentTime = at; } want = true; if (was || !el) play(); else play(); },
+      get idx() { return idx; },
+      get count() { return TR().length; },
+      get audible() { return want && !!el && !el.paused; },
+      get want() { return want; },
+      get blocked() { return want && !!el && el.paused; },
+    };
+  })();
+
+  // ---------- player ----------
+  const SCENES = [
+    { k: '1', t: 'A vendég a Bookingon keres — megtetszik neki a szállása', dur: 10800 },
+    { k: '2', t: 'Új lapon rákeres a nevére, és megtalálja a saját oldalát', dur: 9000 },
+    { k: '3', t: 'A saját oldalán foglal, közvetlenül Önnél', dur: 8500 },
+    { k: '4', t: 'A foglalási portálokon (pl. Booking) is automatikusan lezárulnak a napok', dur: 7000 },
+    { k: '5', t: 'A jutalék Önnél marad', dur: 4600 },
+    { k: '6', t: 'Próbálja ki!', dur: 7500 },
+  ];
+  const SPEED = 1.5;
+  SCENES.forEach((x) => { x.dur *= SPEED; });
+  const TOTAL = SCENES.reduce((a, s) => a + s.dur, 0);
+  const QUERY = 'Zója Apartmanház Nagykanizsa';
+  const fmt = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' Ft';
+
+  function mount(slot) {
+    if (player) player.destroy();
+    const node = document.getElementById('tplPlayer').content.firstElementChild.cloneNode(true);
+    slot.appendChild(node);
+    player = makePlayer(node);
+    return player;
+  }
+
+  function makePlayer(root) {
+    const q = (k) => root.querySelector(`[data-k="${k}"]`);
+    const scenes = [...root.querySelectorAll('.scene')];
+    const segs = [...root.querySelectorAll('.segs i')];
+    const cur = q('cur');
+    let t = 0, last = null, raf = 0, paused = false, done = new Set();
+
+    function at(el, sx, sy) { // move cursor onto an element (fractions inside it)
+      const r = root.getBoundingClientRect(), e = el.getBoundingClientRect(), k = r.width / root.offsetWidth || 1;
+      cur.style.left = (e.left - r.left + e.width * sx) / k + 'px';
+      cur.style.top = (e.top - r.top + e.height * sy) / k + 'px';
+      cur.classList.add('on');
+    }
+    function tap() { cur.classList.remove('tap'); void cur.offsetWidth; cur.classList.add('tap'); }
+
+    // steps: [ms from start, id, fn]
+    const S = []; let base = 0;
+    const add = (ms, fn) => S.push([base + ms * SPEED, S.length, fn]);
+    const page = (k) => { ['pgBs','pgBd','pgG','pgS','pgBc','pgOc'].forEach((x) => q(x).classList.toggle('on', x === k)); };
+    const typeInto = (el, text, t0, per) => { for (let i = 1; i <= text.length; i++) add(t0 + i * per, () => { el.textContent = text.slice(0, i); }); };
+    // scene 1 — Booking: search the town, open the place, flick through, heart
+    add(0, () => { show(0); page('pgBs'); });
+    typeInto(q('bq'), 'Nagykanizsa', 300, 90);
+    add(1400, () => q('bkl').classList.add('on'));
+    add(2000, () => { const vp = q('pgBs').getBoundingClientRect(), row = q('bkme').getBoundingClientRect(), k = q('pgBs').getBoundingClientRect().width / q('pgBs').offsetWidth || 1; const ov = Math.max(0, (row.top - vp.top) / k - q('pgBs').clientHeight * 0.38); [...q('pgBs').children].forEach((c) => { c.style.transition = 'transform 1.3s cubic-bezier(.45,0,.25,1)'; c.style.transform = `translateY(${-ov}px)`; }); });
+    add(3500, () => at(q('bkme'), .3, .5));
+    add(4300, () => { tap(); q('bkme').classList.add('hit'); });
+    add(4900, () => { page('pgBd'); q('url').textContent = 'booking.com/hotel/hu/zoja-apartmanhaz'; cur.classList.remove('on'); });
+    add(5500, () => { const sc = q('scrl'), vp = sc.parentElement; sc.style.setProperty('--scr', -Math.min(Math.max(0, sc.scrollHeight - vp.clientHeight), vp.clientHeight * 0.55) + 'px'); sc.classList.add('scr'); });
+    add(7200, () => q('scrl').classList.remove('scr'));
+    add(8500, () => at(q('heart'), .5, .6));
+    add(9400, () => { tap(); q('heart').classList.add('on'); });
+    base += SCENES[0].dur;
+    // scene 2 — new tab, Google, name + town
+    add(0, () => { show(1); at(q('newtab'), .5, .6); });
+    add(800, () => { tap(); q('tab1').classList.remove('act'); q('tab2').classList.add('on', 'act'); q('url').textContent = 'google.com'; page('pgG'); });
+    typeInto(q('gq'), 'Zója Apartmanház Nagykanizsa', 1100, 55);
+    add(2900, () => q('res').classList.add('on'));
+    add(3500, () => q('study').classList.add('on'));
+    add(6600, () => at(q('hit'), .35, .55));
+    add(7500, () => { tap(); q('hit').classList.add('hit'); });
+    base += SCENES[1].dur;
+    // scene 3 — the real opener of their own page, book there
+    add(0, () => { show(2); page('pgS'); q('tab2t').textContent = 'Zója Apartmanház'; q('url').textContent = 'zojaapartmanhaz.hu'; cur.classList.remove('on'); });
+    add(1900, () => at(q('hb'), .5, .6));
+    add(2900, () => { tap(); q('pan').classList.add('on'); });
+    const days = () => [...q('days').children];
+    add(3700, () => at(days()[2], .5, .6));
+    add(4400, () => { tap(); days()[2].classList.add('sel'); });
+    add(4600, () => days()[3].classList.add('sel'));
+    add(4800, () => days()[4].classList.add('sel'));
+    add(5400, () => at(q('bb'), .5, .6));
+    add(6300, () => { tap(); q('bb').classList.add('pr'); });
+    add(6500, () => { q('bb').classList.remove('pr'); q('ok').classList.add('on'); });
+    base += SCENES[2].dur;
+    // scene 3b — back on the Booking tab: the same nights close by themselves
+    add(0, () => { show(3); cur.classList.remove('on'); });
+    add(400, () => { q('tab2').classList.remove('act'); q('tab1').classList.add('act'); q('url').textContent = 'booking.com/hotel/hu/zoja-apartmanhaz'; page('pgBc'); });
+    add(1100, () => q('sync').classList.add('on'));
+    add(2000, () => { const b = [...q('bdays').children]; [2, 3, 4].forEach((i, n) => setTimeout(() => b[i].classList.add('tk'), n * 180)); });
+    add(2700, () => q('sync').classList.add('done'));
+    // ...and the other way round: a portal booking closes the nights on the own site too
+    add(2900, () => { q('capt').textContent = 'És ha a portálon foglalnak, a saját oldalán is lezárul — nincs dupla adminisztráció'; root.style.setProperty('--caph', q('capt').parentElement.offsetHeight + 'px'); });
+    add(3200, () => { const b = [...q('bdays').children]; [0, 1].forEach((i, n) => setTimeout(() => b[i].classList.add('tk'), n * 180)); q('nbk').classList.add('on'); });
+    add(4400, () => { q('tab1').classList.remove('act'); q('tab2').classList.add('act'); q('url').textContent = 'zojaapartmanhaz.hu'; page('pgOc'); });
+    add(4800, () => q('osync').classList.add('on'));
+    add(5300, () => { const b = [...q('odays').children]; [0, 1].forEach((i, n) => setTimeout(() => b[i].classList.add('tk'), n * 180)); q('osync').classList.add('done'); });
+    base += SCENES[3].dur;
+    // scene 4
+    add(0, () => { show(4); cur.classList.remove('on'); q('cm').classList.add('on'); count(q('n1'), 61200, ''); setTimeout(() => count(q('n3'), 72000, ''), 800); });
+    add(1900, () => count(q('n2'), 324000, ''));
+    base += SCENES[4].dur;
+    // scene 5
+    add(0, () => show(5));
+    [0, 1, 2].forEach((i) => add(700 + i * 1100, () => q('ck').children[i].classList.add('on')));
+    S.sort((a, b) => a[0] - b[0]);
+
+    function count(el, to, pre) {
+      const t0 = performance.now();
+      const step = (now) => { const p = Math.min(1, (now - t0) / 1200); el.textContent = pre + fmt(to * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    }
+    function show(i) {
+      scenes.forEach((s, j) => s.classList.toggle('on', j === i && i >= 4));
+      q('bw').classList.toggle('on', i < 4);
+      q('capk').textContent = SCENES[i].k === '6' ? '' : SCENES[i].k + ' / 5';
+      q('capt').textContent = SCENES[i].t;
+      root.style.setProperty('--caph', q('capt').parentElement.offsetHeight + 'px');
+    }
+    function reset() {
+      t = 0; done.clear();
+      q('heart').classList.remove('on'); q('bq').textContent = ''; q('gq').textContent = '';
+      q('bkl').classList.remove('on'); [...q('pgBs').children].forEach((c) => { c.style.transition = 'none'; c.style.transform = ''; }); q('scrl').classList.remove('scr'); q('bkme').classList.remove('hit');
+      q('res').classList.remove('on'); q('study').classList.remove('on'); q('hit').classList.remove('hit');
+      q('tab1').classList.add('act'); q('tab2').classList.remove('on', 'act'); q('tab2t').textContent = 'Új lap'; q('url').textContent = 'booking.com';
+      q('pan').classList.remove('on'); [...q('ck').children].forEach((c) => c.classList.remove('on')); q('sync').classList.remove('on', 'done'); [...q('bdays').children].forEach((d) => d.classList.remove('tk')); q('nbk').classList.remove('on'); q('osync').classList.remove('on', 'done'); [...q('odays').children].forEach((d, i) => d.classList.toggle('tk', i >= 2 && i <= 4)); days().forEach((d) => d.classList.remove('sel')); q('ok').classList.remove('on');
+      q('cm').classList.remove('on'); q('n1').textContent = '0 Ft'; q('n3').textContent = '0 Ft'; q('n2').textContent = '0 Ft';
+      cur.classList.remove('on');
+    }
+    function frame(now) {
+      if (last == null) last = now;
+      if (!paused) t += now - last;
+      last = now;
+      for (const [ms, id, fn] of S) if (ms <= t && !done.has(id)) { done.add(id); fn(); }
+      let acc = 0;
+      SCENES.forEach((s, i) => { const p = Math.max(0, Math.min(1, (t - acc) / s.dur)); segs[i].style.width = p * 100 + '%'; acc += s.dur; });
+      if (t >= TOTAL && !root.dataset.ended) { paused = true; t = TOTAL; root.dataset.ended = '1'; syncBtn(); MUSIC.fadeOut(); }
+      raf = requestAnimationFrame(frame);
+    }
+    const PAUSE_SVG = '<svg viewBox="0 0 14 14"><rect x="2" y="1" width="3.5" height="12" rx="1"/><rect x="8.5" y="1" width="3.5" height="12" rx="1"/></svg>';
+    const PLAY_SVG = '<svg viewBox="0 0 14 14"><path d="M3 1.5l9.5 5.5L3 12.5z"/></svg>';
+    const SPK_ON = '<svg viewBox="0 0 14 14"><path d="M1.5 5h2.5l3-2.5v9L4 9H1.5z"/><path d="M9.2 4.6a3.4 3.4 0 0 1 0 4.8M11 3a5.6 5.6 0 0 1 0 8" fill="none" stroke="#000" stroke-width="1.4" stroke-linecap="round"/></svg>', SPK_OFF = '<svg viewBox="0 0 14 14"><path d="M1.5 5h2.5l3-2.5v9L4 9H1.5z"/><path d="M9 5l4 4M13 5l-4 4" fill="none" stroke="#000" stroke-width="1.4" stroke-linecap="round"/></svg>';
+    function syncSnd() { const b = root.querySelector('[data-act="snd"]'); const on = MUSIC.audible; b.innerHTML = on ? SPK_ON : SPK_OFF; b.setAttribute('aria-label', on ? 'Hang kikapcsolása' : 'Hang bekapcsolása'); b.classList.toggle('off', !on); }
+    function syncTrk() { const box = q('trk'); if (MUSIC.count < 2) return; if (!box.children.length) box.innerHTML = (window.CITVID_TRACKS || []).map((x, i) => '<button type="button" data-act="trk" data-i="' + i + '" title="' + x.name + '">Zene ' + (i + 1) + '</button>').join(''); [...box.children].forEach((c, i) => c.classList.toggle('on', i === MUSIC.idx)); }
+    function syncBtn() { const b = root.querySelector('[data-act="pause"]'); const p = paused || !!root.dataset.ended; b.innerHTML = p ? PLAY_SVG : PAUSE_SVG; b.setAttribute('aria-label', p ? 'Lejátszás' : 'Szünet'); }
+    function seek(to) { // replay every step up to `to` at once, then continue from there
+      reset(); delete root.dataset.ended; t = Math.max(0, Math.min(TOTAL - 1, to)); MUSIC.seek(t / 1000);
+      for (const [ms, id, fn] of S) if (ms <= t) { done.add(id); fn(); }
+    }
+    root.querySelector('.segs').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const spans = [...root.querySelectorAll('.segs span')]; let acc = 0;
+      for (let i = 0; i < spans.length; i++) {
+        const r = spans[i].getBoundingClientRect();
+        if (e.clientX <= r.right + 2 || i === spans.length - 1) { seek(acc + Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * SCENES[i].dur); syncBtn(); return; }
+        acc += SCENES[i].dur;
+      }
+    });
+    root.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]'); if (!b) return;
+      if (b.dataset.act === 'pause') { if (root.dataset.ended) { seek(0); paused = false; } else paused = !paused; syncBtn(); if (paused) MUSIC.pause(); else MUSIC.play(); setTimeout(syncSnd, 300); }
+      if (b.dataset.act === 'trk') { MUSIC.select(+b.dataset.i); syncTrk(); setTimeout(syncSnd, 300); }
+      if (b.dataset.act === 'snd') {
+        if (MUSIC.audible) MUSIC.toggle(); else if (!MUSIC.want) MUSIC.toggle(); else MUSIC.play();
+        setTimeout(() => { syncSnd(); // inside a frame without sound permission (e.g. a file preview): offer a full tab
+          let framed = false; try { framed = window.top !== window.self; } catch (e) { framed = true; }
+        }, 600);
+      }
+      if (b.dataset.act === 'play') { api.start(); return; }
+      if (b.dataset.act === 'replay') { seek(0); paused = false; syncBtn(); MUSIC.play(); setTimeout(syncSnd, 300); }
+    });
+    reset();
+    { // inside a frame (e.g. a file preview) the browser may keep sound off: offer the same page in a full tab
+      let framed = false; try { framed = window.top !== window.self; } catch (e) { framed = true; }
+      if (framed) { const h = q('sndhint'); h.href = location.href; h.classList.add('on'); }
+    }
+    const api = {
+      start() { root.dataset.started = '1'; reset(); paused = false; last = null; cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); syncTrk(); MUSIC.seek(0); MUSIC.play(); setTimeout(syncSnd, 400); },
+      stop() { paused = true; MUSIC.pause(); },
+      destroy() { cancelAnimationFrame(raf); MUSIC.stop(); root.remove(); },
+      get t() { return t; },
+    };
+    return api;
+  }
+
+  // ---------- variant A: overlay ----------
+  function openA() {
+    if (innerWidth <= 700) dev.scrollIntoView({ block: 'start' });
+    ovl.classList.add('on');
+    ovl.style.top = dev.scrollTop + 'px'; ovl.style.bottom = 'auto'; ovl.style.height = dev.clientHeight + 'px';
+    mount(document.getElementById('slotA')).start();
+    dev.style.overflow = 'hidden';
+  }
+  function closeA() { ovl.classList.remove('on'); if (player) player.destroy(); player = null; dev.style.overflow = 'auto'; }
+  document.getElementById('openA').addEventListener('click', openA);
+  document.getElementById('closeA').addEventListener('click', closeA);
+  ovl.addEventListener('click', (e) => { if (e.target === ovl) closeA(); });
+
+  // auto-open once at half page (A) / start when visible (B)
+  dev.addEventListener('scroll', () => {
+    const half = (dev.scrollHeight - dev.clientHeight) * 0.5;
+    if (variant === 'A' && !autoShown && dev.scrollTop > half) { autoShown = true; openA(); }
+  });
+  let io = null;
+  function setupB() {
+    const slot = document.getElementById('slotB');
+    const p = mount(slot);
+    io = new IntersectionObserver((ents) => { if (ents[0].isIntersecting) { p.start(); io.disconnect(); } }, { root: dev, threshold: .5 });
+    io.observe(slot);
+  }
+
+  function setVariant(v) {
+    variant = v; closeA(); if (io) io.disconnect(); if (player) player.destroy(); player = null; autoShown = false;
+    dev.classList.toggle('vB', v === 'B');
+    bar.querySelector('.play').style.display = v === 'A' ? '' : 'none';
+    bar.classList.toggle('pulse', v === 'A');
+    if (v === 'B') setupB();
+    dev.scrollTop = 0;
+    document.querySelectorAll('#gV button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === v));
+  }
+  function setSize(s) {
+    dev.classList.toggle('m', s === 'm');
+    document.querySelectorAll('#gS button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.s === s));
+    setVariant(variant);
+  }
+  document.getElementById('gV').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setVariant(b.dataset.v); });
+  document.getElementById('gS').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setSize(b.dataset.s); });
+
+  window.__mock = { openA, setVariant, setSize, seek: () => player && player.t };
+  setSize(matchMedia('(max-width:700px)').matches ? 'm' : 'd');
+  bar.classList.add('pulse');
+})();
+</script>
+</body>
+</html>

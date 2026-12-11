@@ -329,6 +329,7 @@ const MIME: Record<string, string> = {
   ".json": "application/json; charset=utf-8",
   ".woff2": "font/woff2",
   ".webm": "video/webm",
+  ".mp3": "audio/mpeg",
 };
 
 /**
@@ -476,7 +477,7 @@ async function serveStatic(res: http.ServerResponse, urlPath: string, range?: st
   if (!abs.startsWith(PUBLIC_DIR)) return send(res, 403, "Forbidden", "text/plain");
   // Video (the portal-calendar tutorial): byte ranges, or the player cannot seek and
   // Safari does not play it at all.
-  if (path.extname(abs) === ".webm") return serveVideo(res, abs, range);
+  if (path.extname(abs) === ".webm" || path.extname(abs) === ".mp3") return serveVideo(res, abs, range);
   try {
     const buf = await readFile(abs);
     send(res, 200, buf, MIME[path.extname(abs)] ?? "application/octet-stream");
@@ -495,7 +496,7 @@ async function serveVideo(res: http.ServerResponse, abs: string, range?: string)
   } catch {
     return send(res, 404, "<h1>404</h1>", "text/html; charset=utf-8");
   }
-  const head = { "Content-Type": "video/webm", "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=86400" };
+  const head = { "Content-Type": MIME[path.extname(abs)] ?? "video/webm", "Accept-Ranges": "bytes", "Cache-Control": "public, max-age=86400" };
   const m = range ? /^bytes=(\d*)-(\d*)$/.exec(range.trim()) : null;
   if (range && !m) {
     res.writeHead(416, { ...head, "Content-Range": `bytes */${size}` });

@@ -79,7 +79,7 @@ export function surfaceOf(rel: string): string {
     rel.startsWith("src/generator/") ||
     rel.startsWith("src/booking/") ||
     /^src\/server\/(?:bookingViews|offerViews|suspendedPage|consent|legalViews|contactViews|edgeRoutes|public)\.ts$/.test(rel) ||
-    /^assets\/runtime\/cit-(?:runtime|configurator)\.js$/.test(rel)
+    /^assets\/runtime\/cit-(?:runtime|configurator|offer-video)\.js$/.test(rel)
   )
     return "honlap";
   if (

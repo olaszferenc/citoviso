@@ -8,7 +8,7 @@
 // everywhere except the device panel (3 classes, direct-labelled). Every chart has its
 // number next to it, so colour never carries meaning alone (dataviz rule + README ⑥).
 
-import { esc, eventDetail, eventLabel, EVENT_BAD, EVENT_STRONG, helpLink, layout } from "./views.js";
+import { esc, eventDetail, eventLabel, EVENT_BAD, EVENT_STRONG, helpLink, layout, videoSceneName } from "./views.js";
 import { APP_TZ, partsIn, todayIn } from "../text/zoneTime.js";
 import { T } from "../i18n/mail.js";
 import type { LeadStock } from "./leadStock.js";
@@ -925,6 +925,48 @@ function devicePanel(d: ReportData, lang: string): string {
   return `<div class="panel"><h2>${esc(T(lang, "Eszköz"))} <span class="rp-q">${esc(T(lang, "— mivel nézik, és melyiken vesznek"))}</span></h2><div class="rp-dev">${rows}</div><p class="mut small rp-note">${esc(note)}</p></div>`;
 }
 
+/** ADR-XXXX: the „Mit kap?” offer video — who starts it, how far they get, where and how they close it. */
+function videoPanel(d: ReportData, lang: string): string {
+  const v = d.behaviour.video;
+  const b = d.behaviour;
+  const how: Record<string, string> = {
+    x: T(lang, "X gombbal"),
+    backdrop: T(lang, "mellé kattintva"),
+    esc: T(lang, "Esc billentyűvel"),
+    leave: T(lang, "elhagyta az oldalt"),
+    cta: T(lang, "gombot nyomott"),
+  };
+  const kpi = (label: string, val: string, sub: string): string =>
+    `<div class="rp-ex"><div class="rp-ex__s">${esc(label)}<small>${esc(sub)}</small></div><div class="rp-ex__p">${esc(val)}</div></div>`;
+  const mxStop = Math.max(1, ...v.stopped);
+  const rows = v.reached
+    .map((r, i) => {
+      const x = v.stopped[i] ?? 0;
+      return (
+        `<div class="rp-ex${x === mxStop && x > 0 ? " rp-ex--hot" : ""}">` +
+        `<div class="rp-ex__s">${esc(videoSceneName(i + 1, lang))}</div>` +
+        `<div class="rp-ex__t"><div class="rp-ex__reach" style="width:${(v.opened ? (r / v.opened) * 100 : 0).toFixed(1)}%"></div><div class="rp-ex__exit" style="width:${(v.opened ? (x / v.opened) * 100 : 0).toFixed(1)}%"></div></div>` +
+        `<div class="rp-ex__p">${pct(x, v.opened)}<small>${esc(T(lang, "{n} ért ide", { n: r }))}</small></div></div>`
+      );
+    })
+    .join("");
+  const closes = Object.entries(v.closeHow)
+    .sort((a, c) => c[1] - a[1])
+    .map(([k, n]) => `${esc(how[k] ?? k)}: ${n}`)
+    .join(" · ");
+  return (
+    `<div class="panel"><h2>${esc(T(lang, "„Mit kap?” videó"))} <span class="rp-q">${esc(T(lang, "— hányan indítják, meddig nézik, hol zárják be"))}</span></h2>` +
+    `<div class="rp-exitmap">` +
+    kpi(T(lang, "Elindította"), `${v.opened}`, T(lang, "{p} a megnyitókból · {a} magától, {g} gombbal", { p: pct(v.opened, b.openers), a: v.auto, g: v.button })) +
+    kpi(T(lang, "Végignézte"), pct(v.ended, v.opened), T(lang, "{n} lead · medián {s} mp", { n: v.ended, s: v.secondsMedian })) +
+    kpi(T(lang, "A végén gombot nyomott"), `${v.ctaTrial + v.ctaOrder}`, T(lang, "próba {t} · megrendelés {o}", { t: v.ctaTrial, o: v.ctaOrder })) +
+    `</div><div class="rp-exitmap">${rows}</div>` +
+    `<div class="rp-legend"><span><i style="background:color-mix(in srgb, var(--citui-link-ink) 22%, var(--citui-panel))"></i>${esc(T(lang, "eljutott ide"))}</span><span><i style="background:var(--citui-link-ink)"></i>${esc(T(lang, "itt zárta be, és nem nézte végig"))}</span></div>` +
+    (closes ? `<p class="rp-q">${esc(T(lang, "Hogyan zárták be:"))} ${closes}</p>` : "") +
+    `</div>`
+  );
+}
+
 function exitMapPanel(d: ReportData, lang: string): string {
   const b = d.behaviour;
   const sl = SECTION_LABEL(lang);
@@ -1079,6 +1121,7 @@ export function reportBehaviourPage(d: ReportData, mode: ReasonMode, via: PanelF
     `<div class="rp-grid2">${devicePanel(d, lang)}${exitMapPanel(d, lang)}</div>` +
     `<div class="rp-grid2">${reasonsPanel(d, lang, mode, via)}${calibrationPanel(d, lang)}</div>` +
     `<div class="rp-grid2">${buyersPanel(d, lang)}${heatPanel(d, lang)}</div>` +
+    videoPanel(d, lang) +
     surveyPreview(lang);
   return shell(d, "/report/behaviour", body, lang);
 }
