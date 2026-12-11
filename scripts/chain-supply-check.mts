@@ -9,7 +9,7 @@ import { collectFallbacks, quietFallbacks, tSync } from "../src/i18n/packs.js";
 import { hungarianOnPage } from "../src/generator/mockLanguage.js";
 import { chainSupplyEnabled, curatedFieldsOf, GATE_RETRY_LEAD_MAX, GATE_RETRY_PHOTO_MAX, retryPlanFor, SECOND_PLAN_TEMPLATES, SELF_FIX_PHOTO_MAX } from "../src/generator/chainSupply.js";
 import os from "node:os";
-import { memoryHasRoom, regateConcurrency, REGATE_CONCURRENCY_DEFAULT, REGATE_MIN_FREE_MB } from "../src/generator/mockRefresh.js";
+import { memoryHasRoom, regateConcurrency, REGATE_CONCURRENCY_DEFAULT, REGATE_CONCURRENCY_MAX, REGATE_MIN_FREE_MB } from "../src/generator/mockRefresh.js";
 import type { RenderFinding } from "../src/outreach/mockRenderGate.js";
 import { renderSkinVars, SKINS } from "../src/engine/skins.js";
 import { headingKey, withJoinedCompounds, withTaglineNotEchoingHeadings, withUniqueSectionHeadings } from "../src/engine/render.js";
@@ -112,7 +112,9 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   check("CHAIN_SUPPLY=off leállítja", !chainSupplyEnabled({ CHAIN_SUPPLY: "off" }) && chainSupplyEnabled({}));
   check("a párhuzamosság kevés szabad memórián 1", regateConcurrency({}, { freeMb: 100, availMb: REGATE_MIN_FREE_MB - 1 }) === 1);
   check("a párhuzamosság a szabad memóriához igazodik (egy mérés ~350 MB)", regateConcurrency({ RENDER_GATE_CONCURRENCY: "8" }, { freeMb: 0, availMb: REGATE_MIN_FREE_MB + 400 }) === 2);
-  check("a párhuzamosság szabad gépen magonként egy (2–8; 12-02: élesen ~1,5 mag ment 8-ból 6 párhuzamossal), a beállítás felülírja", REGATE_CONCURRENCY_DEFAULT === Math.max(2, Math.min(8, os.cpus().length)) && regateConcurrency({}, { freeMb: 40000, availMb: 40000 }) === REGATE_CONCURRENCY_DEFAULT && regateConcurrency({ RENDER_GATE_CONCURRENCY: "3" }, { freeMb: 4000, availMb: 4000 }) === 3);
+  const idle = { avg1: 0, cores: 8 };
+  check("a párhuzamosság szabad gépen magonként másfél (2–12; 12-11: élesen 8-nál ~2,3 mag ment 8-ból), a beállítás felülírja", REGATE_CONCURRENCY_DEFAULT === Math.max(2, Math.min(REGATE_CONCURRENCY_MAX, Math.floor(os.cpus().length * 1.5))) && regateConcurrency({}, { freeMb: 40000, availMb: 40000 }, { avg1: 0, cores: os.cpus().length }) === REGATE_CONCURRENCY_DEFAULT && regateConcurrency({ RENDER_GATE_CONCURRENCY: "3" }, { freeMb: 4000, availMb: 4000 }, idle) === 3 && regateConcurrency({ RENDER_GATE_CONCURRENCY: "40" }, { freeMb: 40000, availMb: 40000 }, idle) === REGATE_CONCURRENCY_MAX);
+  check("túlterhelt gépen (1 perces terhelés > 2,5 × mag) magonként egy", regateConcurrency({ RENDER_GATE_CONCURRENCY: "12" }, { freeMb: 40000, availMb: 40000 }, { avg1: 21, cores: 8 }) === 8 && regateConcurrency({ RENDER_GATE_CONCURRENCY: "12" }, { freeMb: 40000, availMb: 40000 }, { avg1: 15.6, cores: 8 }) === 12);
   {
     // 12-03: the workers queued for the one render slot, each launching its own browser — one worked, seven waited
     const src = readFileSync(new URL("../src/generator/mockRefresh.ts", import.meta.url), "utf8");

@@ -1750,7 +1750,13 @@ export const REGATE_GRACE_MS = 15_000;
 // idled at load 2–6 on 8 cores while 4 audits took ~170 s each). The memory floor below still cuts it.
 // 12-02: measured on prod (18:20–18:38) the step used ~1.5 of 8 cores at concurrency 6 (13.8 CPU-min in a 9-min firing,
 // 19.7 GB available) — the audits wait on the network and the OCR pool, not the CPU: one audit per core.
-export const REGATE_CONCURRENCY_DEFAULT = Math.max(2, Math.min(8, os.cpus().length));
+// 12-11 (coordinator, the 13-rule wave: ~930 plans waiting, ~550 judged an hour at 8 while the town re-pick feeds ~380 an hour
+// back): measured on prod at 8 the step's browser took ~2.3 of 8 cores, CPU pressure 31 % (some), 14.7 GB available, OCR queue 0
+// — one and a half audits per core, at most REGATE_CONCURRENCY_MAX; a box past REGATE_LOAD_CAP × cores (1-min load) gets one per core.
+export const REGATE_CONCURRENCY_MAX = 12;
+export const REGATE_CONCURRENCY_DEFAULT = Math.max(2, Math.min(REGATE_CONCURRENCY_MAX, Math.floor(os.cpus().length * 1.5)));
+/** Past this many runnable tasks per core (1-min load average) the step judges one plan per core — the other stations come first. */
+export const REGATE_LOAD_CAP = 2.5;
 /** Below this much available memory (MB) one plan at a time — the dispatcher, the console and the scrapers come first. */
 export const REGATE_MIN_FREE_MB = 700;
 /** Each extra parallel audit needs about this much (MB): a context with two pages + its image buffers. */
@@ -1762,8 +1768,9 @@ export const REGATE_MB_PER_AUDIT = 350;
  * would keep the step at one forever. The CPU order is the units' job (CPUWeight / Nice: the console, the send and the
  * scrapers come first); a parallel audit only takes the cycles they leave.
  */
-export function regateConcurrency(env: NodeJS.ProcessEnv = process.env, mem = { freeMb: os.freemem() / 1048576, availMb: availableMb() }): number {
-  const wanted = Math.max(1, Math.min(8, Number.parseInt(env.RENDER_GATE_CONCURRENCY ?? "", 10) || REGATE_CONCURRENCY_DEFAULT));
+export function regateConcurrency(env: NodeJS.ProcessEnv = process.env, mem = { freeMb: os.freemem() / 1048576, availMb: availableMb() }, load = { avg1: os.loadavg()[0] ?? 0, cores: os.cpus().length }): number {
+  const asked = Number.parseInt(env.RENDER_GATE_CONCURRENCY ?? "", 10) || REGATE_CONCURRENCY_DEFAULT;
+  const wanted = Math.max(1, Math.min(REGATE_CONCURRENCY_MAX, load.avg1 > REGATE_LOAD_CAP * load.cores ? Math.min(asked, load.cores) : asked));
   const avail = mem.availMb ?? mem.freeMb;
   if (avail < REGATE_MIN_FREE_MB) return 1;
   const byMem = 1 + Math.floor((avail - REGATE_MIN_FREE_MB) / REGATE_MB_PER_AUDIT);
