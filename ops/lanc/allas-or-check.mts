@@ -1,7 +1,7 @@
 // Check of the allas-or decisions (ops/lanc/allasOr.ts) on synthetic histories: npx tsx ops/lanc/allas-or-check.mts
 
 import { strict as assert } from "node:assert";
-import { alertKey, appendHistory, COORDINATOR, decide, due, ownerSessions, paneIdle, paneWedged, reasonCount, supplyNoEffect, type Measurement, type Station } from "./allasOr.js";
+import { alertKey, appendHistory, COORDINATOR, decide, decideDisk, due, ownerSessions, paneIdle, paneWedged, reasonCount, supplyNoEffect, type Measurement, type Station } from "./allasOr.js";
 
 const T0 = Date.parse("2026-12-05T12:00:00Z");
 const at = (min: number) => new Date(T0 + min * 60_000).toISOString();
@@ -88,5 +88,18 @@ assert.equal(supplyNoEffect({ at: at(0), count: 1290 }, new Date(T0 + 120 * 60_0
 assert.equal(paneWedged("∷ API Error: Connection lost mid-response.", 5 * 60_000), true);
 assert.equal(paneWedged("❯ ", 61 * 60_000), true);
 assert.equal(paneWedged("❯ ", 10 * 60_000), false);
+
+// disk (lemez-gc state): below 5 GB after the clean-up → coordinator; a stale state (dead GC) → coordinator; else nothing
+const G = 1024 ** 3;
+const nowD = new Date(T0);
+assert.deepEqual(decideDisk(null, nowD), []);
+assert.deepEqual(decideDisk({ at: at(-30), filesystems: [{ path: "/home/citoviso", free: 12 * G }] }, nowD), []);
+const low = decideDisk({ at: at(-30), filesystems: [{ path: "/home/citoviso", free: 3 * G }, { path: "/mnt/hdd", free: 300 * G }] }, nowD);
+assert.equal(low.length, 1);
+assert.equal(low[0].key, "disk");
+assert.deepEqual(low[0].to, [COORDINATOR]);
+assert.match(low[0].text, /\/home\/citoviso 3\.0 GB szabad/);
+assert.ok(!low[0].text.includes("/mnt/hdd"));
+assert.equal(decideDisk({ at: at(-4 * 60), filesystems: [{ path: "/", free: 50 * G }] }, nowD)[0]?.key, "disk-gc");
 
 console.log("allas-or-check: OK");

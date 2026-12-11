@@ -53,3 +53,5 @@
 47 */2 * * * APPLY_GO=1 /home/citoviso/citoviso/ops/lanc/zart/zart-run.sh >> /home/citoviso/rc-briefs/uj-lanc/zart/out/run.log 2>&1  # megszűnt szállás kiszűrése a kiküldés előtt (Google Maps „Végleg bezárt”; cit97b73b2b), őrök: STOP, flock, LOADMAX/MEMMIN; --go: Production-koordinátor 12-08
 # lanc:kontakt-hr-a
 */30 * * * * APPLY_GO=1 SLICE=A COUNTRY=HR LOADMAX=70 CSERE_FILE=/home/citoviso/rc-briefs/uj-lanc/kontakt-hr-a/lista271-hr.txt /home/citoviso/citoviso/ops/lanc/kontakt-hr-a/forras-run.sh >> /home/citoviso/rc-briefs/uj-lanc/kontakt-hr-a/out/run.log 2>&1
+# lanc:lemez-gc
+23 * * * * cd /home/citoviso/citoviso && /usr/bin/flock -n /home/citoviso/.citoviso/lemez-gc.lock /usr/bin/nice -n 15 /usr/bin/ionice -c3 /usr/bin/npx tsx ops/lanc/lemez-gc.mts >> /home/citoviso/.claude/lemez-gc.log 2>&1  # dev-gép lemez-takarító (Production-koordinátor 12-11: kézi takarítás = kódhiba); STOP: ~/rc-briefs/uj-lanc/STOP-lemez-gc

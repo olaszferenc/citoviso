@@ -263,6 +263,12 @@ export const RUNS: readonly RunDef[] = [
     log: "~/.claude/allas-or.log", maxSilentH: 1, status: "fut", note: "a halott keret15/allas/szivveres helyett (koordinátor 12-05)",
   },
   {
+    id: "lemez-gc", station: "⚙", where: "dev-cron", schedule: "23 * * * *", entry: "ops/lanc/lemez-gc.mts",
+    chain: "lemez-gc.mts: csak bizonyítottan újratölthető adat, kor szerint (szabad hely ≥ 15 GB: 2 nap · < 15 GB: 1 nap) — esetfoto: az átnéző lezárt esetének letöltött fotói + az ok-jel (fetch.py újratölti; az eredmény-JSON marad; a futó kör in.txt-beli leadje és a HDD-re költözött symlinkes eset nem) · jegyzek: kontakt jegyzék-oldal gyorsítótár a 7 napos lejárat után (szűkösnél 2 nap) · pixabay: API-gyorsítótár a 24 órás lejárat után · bongeszo: a lánc Chrome-profiljainak Cache/Code Cache/GPUCache-e, csak ha a profilt semmi nem használja (süti, belépés soha) · naplo: 200 MB (szűkösnél 50 MB) fölötti *.log → <log>.1.gz + az utolsó 5 MB helyben; < 5 GB takarítás után → ~/.citoviso/lemez-gc.json → az allas-or riasztja a koordinátort (allasOr.decideDisk)", inRepo: true,
+    writes: "a dev gép ~/rc-briefs és ~/.cache alatti gyorsítótárai (törlés), ~/.citoviso/lemez-gc.json (élesen semmit)", guards: "flock; nice 15, ionice idle; a futó átnéző-kör leadjei kihagyva; használt böngészőprofil kihagyva; állapotfájl, eredmény, futás-mappa, felderítő-nyersanyag, munkafa, átirat soha", stop: "~/rc-briefs/uj-lanc/STOP-lemez-gc", threads: "1", owner: "citfbdcee94",
+    log: "~/.claude/lemez-gc.log", maxSilentH: 2, status: "fut", note: "12-11: a / 100 %-on, három munkatárs állt; az átnéző esetfotói ~2 GB/nap",
+  },
+  {
     id: "production-heartbeat", station: "⚙", where: "dev-cron", schedule: "17 * * * *", entry: "/home/citoviso/rc-briefs/watch/production-heartbeat.sh",
     chain: "koordinátor-szívverés: óránként egy sor a Production-koordinátor TÉTLEN tmux-paneljébe (mérj, javítsd a legszűkebb pontot, a tulaj döntésére váró sessiont push-értesítésben tedd elé)", inRepo: false,
     writes: "~/rc-briefs/watch/production-heartbeat.log", guards: "csak tétlen panel, flock; cél-panel: ~/rc-briefs/watch/production-pane", stop: "/home/citoviso/rc-briefs/watch/production-heartbeat-STOP", threads: "1", owner: "citfbdcee94",

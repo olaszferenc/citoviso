@@ -10,7 +10,7 @@
 import { execFileSync, execSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
-import { alertKey, appendHistory, COORDINATOR, decide, due, paneIdle, paneWedged, reasonCount, SUPPLY_EFFECT_MS, supplyNoEffect, type Alert, type GuardState, type Measurement, type Station, type Supplier } from "./allasOr.js";
+import { alertKey, appendHistory, COORDINATOR, decide, decideDisk, due, paneIdle, paneWedged, reasonCount, SUPPLY_EFFECT_MS, supplyNoEffect, type Alert, type DiskState, type GuardState, type Measurement, type Station, type Supplier } from "./allasOr.js";
 
 const HOME = process.env.HOME ?? "/home/citoviso";
 const STATE = `${HOME}/.citoviso/allas-or.json`;
@@ -132,7 +132,11 @@ function ensureSupplier(sup: Supplier, why: string, coordSid: string | undefined
 }
 const m = measure();
 const history = appendHistory(state.history, m, now);
-const alerts = due(decide(history, now), state.lastAlert, now);
+// the dev-box disk (ops/lanc/lemez-gc.mts writes it hourly): below 5 GB after the clean-up → the coordinator
+const disk = (() => {
+  try { return JSON.parse(readFileSync(`${HOME}/.citoviso/lemez-gc.json`, "utf8")) as DiskState; } catch { return null; }
+})();
+const alerts = due([...decide(history, now), ...decideDisk(disk, now)], state.lastAlert, now);
 const page = m.stations?.find((s) => s.no === "6")?.waiting;
 console.log(`${stamp} mérés ${m.ok ? `ok, lap ${page}` : `BUKOTT: ${m.error}`} · riasztás ${alerts.length}`);
 

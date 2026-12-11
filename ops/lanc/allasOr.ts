@@ -207,6 +207,33 @@ export function decide(history: readonly Measurement[], now: Date): Alert[] {
   return [...out, ...decideSupply(history, now)];
 }
 
+/**
+ * DISK (2026-12-11, Production coordinator: „< 5G → riasztás a koordinátornak az állás-őr útján”). The dev-box disk GC
+ * (ops/lanc/lemez-gc.mts, hourly) writes ~/.citoviso/lemez-gc.json after every run; a filesystem still below
+ * DISK_ALARM_FREE after its clean-up means the regenerable data is gone and something else fills the disk — the
+ * coordinator must act (the chain's colleagues stop when the disk is full). A state older than DISK_STATE_MAX_MS is
+ * a dead GC: that alerts too.
+ */
+export interface DiskState {
+  readonly at: string;
+  readonly filesystems: readonly { readonly path: string; readonly free: number }[];
+}
+export const DISK_ALARM_FREE = 5 * 1024 ** 3;
+export const DISK_STATE_MAX_MS = 3 * HOUR;
+export function decideDisk(disk: DiskState | null, now: Date): Alert[] {
+  if (!disk) return [];
+  if (now.getTime() - Date.parse(disk.at) > DISK_STATE_MAX_MS) {
+    return [{ key: "disk-gc", to: [COORDINATOR], text: `a lemez-takarító (ops/lanc/lemez-gc.mts) ${disk.at.slice(0, 16).replace("T", " ")} UTC óta nem futott — a lemez telítődését senki nem nézi` }];
+  }
+  const low = disk.filesystems.filter((f) => f.free < DISK_ALARM_FREE);
+  if (!low.length) return [];
+  return [{
+    key: "disk",
+    to: [COORDINATOR],
+    text: `a dev gép lemeze takarítás után is fogy: ${low.map((f) => `${f.path} ${(f.free / 1024 ** 3).toFixed(1)} GB szabad`).join(", ")} (< 5 GB) — a lánc kollégái megállnak, ha betelik; nézd meg, mi nő (du), és tedd a lemez-gc szabályai közé vagy a HDD-re`,
+  }];
+}
+
 /** The rate-limit key of one alert to one recipient. */
 export const alertKey = (key: string, to: string): string => `${key}>${to}`;
 
