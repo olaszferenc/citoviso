@@ -160,7 +160,7 @@ export const RUNS: readonly RunDef[] = [
     log: `${UJ}/felderito/out/osszes.log`, maxSilentH: 2, status: "fut",
   },
   {
-    id: "galeria", station: "3", where: "dev-cron", schedule: "*/20 * * * *", entry: `${UJ}/felderito/galeria.sh`,
+    id: "galeria", station: "3", where: "dev-cron", schedule: "*/5 * * * *", entry: `${UJ}/felderito/galeria.sh`,
     chain: "galeria.sh → galeria_potlas.py tick → galeria.mjs (bejelentkezett böngésző, fiók: fo/sc1/sc2) → repó maps-card-photos.mts --via maps_gallery",
     inRepo: false, writes: "éles lead_places_cache, lead.raw.material.galleryAt",
     guards: "fiók-keret fo 300/nap 30/óra, sc1/sc2 100/nap 15/óra; GALERIA_MEMMIN_MB=1500",
