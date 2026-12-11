@@ -2671,7 +2671,7 @@ if [ -f scripts/fix-mark-auto-check.mts ] && changed_files | grep -qE '^(src/out
   echo "[pre-commit] fix-mark-auto-check (Hibás-jelölés: álló szabállyal gépi újrasorolás)…"
   npx tsx scripts/fix-mark-auto-check.mts >"$GATE_LOG" || gate_failed
 fi
-# The plan's section order (owner 12-11, ADR-XXXX — src/engine/sectionOrder.ts): booking after the rooms (one unit: after the
+# The plan's section order (owner 12-11 — src/engine/sectionOrder.ts): booking after the rooms (one unit: after the
 # hero), map and contact last, menus in page order; rendered on the outreach fixtures. Pure (no DB).
 if [ -f scripts/section-order-check.mts ] && changed_files | grep -qE '^(src/engine/|scripts/section-order-check\.mts|scripts/fixtures/mock-render/)'; then
   echo "[pre-commit] section-order-check (terv: Foglalás előre, Térkép+Kapcsolat a végén)…"
