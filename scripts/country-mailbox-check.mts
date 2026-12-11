@@ -4,8 +4,10 @@
 // MIT MÉR. Az ország-réteg MINDEN sorára (+ egy sor nélküli, név nélküli országra):
 //   · a várt postafiók: a saját feladónév átírva (ékezet, cirill nélkül) @ a hideg domain; HU saját név nélkül: nincs;
 //   · a hideg levél (a valódi renderelővel: renderDraft → senderParts aláírás) és a küldő From-szabálya
-//     (sender.ts resolveSendFrom — ezzel küld az SMTP-adapter és ír a mock): a nem HU levél From-ja = az ország
-//     postafiókja; SOHA nem a tulaj személyes postafiókja, nem a közös ajanlat@, és nincs benne a HU név;
+//     (sender.ts resolveSendFrom — ezzel küld az SMTP-adapter és ír a mock): a hideg levél From-ja = a sáv BEJÁRATOTT
+//     fiókja (ajanlat@), a kijelzett név az ország személye, az aláírás e-mailje is a sáv-fiók (ADR-XXXX, mérve
+//     2026-12-11: friss Gmailben a 12-07-i nagy.judit@ → SPAM, ugyanaz a levél az ajanlat@-ról → Elsődleges; a név
+//     nem számít, a postafiók igen); az ország postafiókja a válaszolvasásé; SOHA nem a tulaj személyes postafiókja;
 //   · postafiók nélkül (még nincs létrehozva, átnevezés után, vagy hiányzik a COLD_MAILBOX_* env) a levél NEM áll
 //     le: a közös hideg fiókról megy (soha nem a tulajéról), a ház országonként naponta EGY riasztást kap, a
 //     készenlét SÁRGA (nem piros), a Kiküldés kerete és a nem-nyitó levél bekapcsolható (koordinátor 2026-11-30);
@@ -98,13 +100,13 @@ const tr: [string, string][] = [
 for (const [name, want] of tr) say(mb.mailboxLocalPart(name) === want, `átírás: „${name}” → ${want}`, mb.mailboxLocalPart(name));
 
 if (selfTest) {
-  // The OLD rule: every cold letter from the shared lane box (what a letter without its own mailbox used to get).
-  const old = LANE;
-  say(coldFrom("HR") !== old || mb.countryMailbox("HR") === null, "régi szabály: a közös ajanlat@ fiók — ezt a kapu HR-nél pirosnak kell lássa");
+  // The OLD rule (2026-12-06..12-11): the cold letter FROM the country's fresh box — the detector must see it red.
   const hr = allCountriesSync().find((c) => c.iso2 === "HR");
   if (hr) {
     simulate("HR", mb.expectedMailbox("HR", hr));
-    say(old !== mb.countryMailbox("HR"), "a detektor megkülönbözteti a közös fiókot az ország fiókjától (piros tud lenni)");
+    const old = mb.countryMailbox("HR");
+    say(old !== null && old !== LANE, "régi szabály (12-06..12-11): From = az ország friss fiókja — a kapu ezt pirosnak látja (From ≠ a sáv-fiók)", old);
+    say(coldFrom("HR") === LANE, "a mostani szabály a sáv-fiókot adja (a detektor zöldje)", coldFrom("HR"));
   }
   say(carriesHomePersonName(process.env.OUTREACH_FROM!), "a detektor elkapja a tulaj nevét a feladóban");
   say(carriesHomePersonName("Citoviso <orszem.hazai@citoviso.com>"), "… a címben is (kijelzett név nélkül)");
@@ -157,23 +159,28 @@ if (selfTest) {
     say(rEnv.items.find((i) => i.key === "channel")?.state === "warn", `${c.iso2} env nélkül: a kiküldési csatorna SÁRGA`);
     say(ansEnv.address === LANE && ansEnv.via === "fallback", `${c.iso2} env nélkül: a válasz a közös hideg fiókról megy (nem bukik el a belépésen)`, ansEnv);
     simulate(c.iso2, null);
-    // Created: ready, From = the country box, the signature names it, never the home name / owner box.
+    // Created: ready, From = the lane's seasoned box, the signature names it too, never the country's fresh box nor the owner's.
     simulate(c.iso2, want);
     const rYes = await countryReadiness(c.iso2, { lang: "hu", draft: draftFromConfig(c) });
     const chYes = rYes.items.find((i) => i.key === "channel");
     say(chYes?.state !== "bad", `${c.iso2} postafiókkal: a kiküldési csatorna nem piros a postafiók miatt`, chYes);
     const from = coldFrom(c.iso2);
-    say(from === want, `${c.iso2}: a hideg levél From-ja = ${want}`, from);
-    say(from !== OWNER_BOX && from !== LANE && !carriesHomePersonName(from ?? ""), `${c.iso2}: a From nem a tulaj és nem a közös fiók`, from);
+    say(from === LANE && from !== want, `${c.iso2}: a hideg levél From-ja = a bejáratott sáv-fiók (${LANE}), nem az ország friss fiókja`, from);
+    let shown = "";
+    try { shown = coldDisplayName({ lane: "cold", country: c.iso2, fromName: "Citoviso" }, true) ?? ""; } catch { /* no name */ }
+    say(Boolean(shown) && shown !== "Citoviso", `${c.iso2}: a kijelzett név az ország személye (${shown})`, shown);
+    say(from !== OWNER_BOX && !carriesHomePersonName(from ?? ""), `${c.iso2}: a From nem a tulaj fiókja`, from);
     const lang = await prepareMailLang(c.defaultLang);
     const d = renderDraft({ leadName: "Őrteszt Apartman", region: "", qualification: null, segment: "nincs_honlap", rating: null, token: "abcdefghijklmnopqrstuvwx", lang, planCount: 1, trialDays: 14, country: c.iso2 } as Parameters<typeof renderDraft>[0]);
-    say(d.parts.sigMail.startsWith(want!), `${c.iso2}: a levél aláírásának válaszcíme = a postafiók`, d.parts.sigMail);
-    say(!d.body.includes(OWNER_BOX) && !d.body.includes(LANE), `${c.iso2}: a levél törzsében nincs más feladó-cím`);
+    say(d.parts.sigMail.startsWith(LANE), `${c.iso2}: a levél aláírásának válaszcíme = a sáv-fiók (a From)`, d.parts.sigMail);
+    say(!d.body.includes(OWNER_BOX) && !d.body.includes(want!), `${c.iso2}: a levél törzsében nincs más feladó-cím (sem a tulajé, sem az ország friss fiókja)`);
     const beh = buildBehaviorMail({ lang, leadName: "Őrteszt", trigger: "price", link: "https://x.test/p", priceList: null, trialDays: null, planCount: 1, to: "a@b.test", trialHost: null, unsubscribeLink: "https://x.test/u", privacyLink: "https://x.test/pr", identity: "Őr Kft.", helperName: null, fromName: "Őr", country: c.iso2 } as never);
-    say(resolveSendFrom(beh.message, true).address === want, `${c.iso2}: a viselkedés-levél is a postafiókról`, resolveSendFrom(beh.message, true));
+    const behFrom = resolveSendFrom(beh.message, true);
+    say(behFrom.address === LANE, `${c.iso2}: a viselkedés-levél is a sáv-fiókról`, behFrom);
     // Owner 2026-12-06 („minden levél” from the country's watched mailbox): the trial helper letter too.
     const helper = buildTrialHelperEmail({ to: "a@b.test", username: "u", setPasswordUrl: "https://x.test/j", loginUrl: "https://x.test/l", siteName: "Őr Ház", contactName: null, daysLive: 6, daysLeft: 8, trialUntilIso: "2026-12-20", heroHeading: null, helperName: "Őr", fromName: "Őr", lang, country: c.iso2 });
-    say(resolveSendFrom(helper, true).address === want && (helper.html ?? "").includes(want!), `${c.iso2}: a próbázói (7. napi) levél is a postafiókról, az aláírás válaszcíme is az`, resolveSendFrom(helper, true));
+    const helperFrom = resolveSendFrom(helper, true);
+    say(helperFrom.address === LANE && (helper.html ?? "").includes(LANE) && !(helper.html ?? "").includes(want!), `${c.iso2}: a próbázói (7. napi) levél is a sáv-fiókról, az aláírás válaszcíme is az`, helperFrom);
     // Rename: a new mailbox is due; until it exists the country is not ready; the old one stays read.
     if (!home) {
       const renamed = { ...c, senderName: "Petra Novak" };

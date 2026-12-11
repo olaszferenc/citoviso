@@ -208,7 +208,7 @@ if (selfTest) {
 }
 
 // ④ THE SEND POINT (owner 2026-12-07: the self-service preview letter left as „Citoviso <info@…>”): every
-// platform mail to a lead or a customer becomes the recipient's country's person from the country's mailbox —
+// platform mail to a lead or a customer becomes the recipient's country's person from the lane's box (ADR-XXXX) —
 // measured on the send function itself (personalizeMessage, wrapped around every adapter), so a NEW letter type
 // with no country of its own is covered too. Mail to us (party: "house") and guest mail stay as they are.
 {
@@ -219,7 +219,7 @@ if (selfTest) {
   snd.setRecipientSenderArmResolver(async () => null);
   const plain = { audience: "platform" as const, subject: "s", text: "t", fromName: "Citoviso" };
   const hr = await snd.personalizeMessage({ ...plain, to: "lead-hr@x.test" });
-  say(hr.lane === "cold" && hr.country === "HR" && snd.coldDisplayName(hr, true) === "Ana Kovačić", "④ új levéltípus ország nélkül, HR lead címzettel → az ország személyneve, a hideg sáv (a postafiók)", hr);
+  say(hr.lane === "cold" && hr.country === "HR" && snd.coldDisplayName(hr, true) === "Ana Kovačić", "④ új levéltípus ország nélkül, HR lead címzettel → az ország személyneve, a hideg sáv (a bejáratott sáv-fiókról, ADR-XXXX)", hr);
   const hu = await snd.personalizeMessage({ ...plain, to: "tenant-hu@x.test" });
   const { countrySenderName: csn } = await import("../src/outreach/countrySender.js");
   say(hu.country === "HU" && !!csn("HU") && snd.coldDisplayName(hu, true) === csn("HU"), "④ vevő (tenant) címzett → ugyanígy, az ország neve", hu);

@@ -291,7 +291,11 @@ export interface SendFrom {
  * THE rule of the From address (the SMTP adapter sends with it, the mock outbox writes it, the
  * country-mailbox-check guard measures it):
  *   · cold lane, From already a cold-domain mailbox (an answer leaving from where the reply came) → that box;
- *   · cold lane, the lead's country has its own mailbox → that box;
+ *   · cold lane, the lead's country has its own mailbox → the LANE's seasoned box (COLD_OUTREACH_FROM, ajanlat@),
+ *     the display name the country's person (coldDisplayName). ADR-XXXX, measured 2026-12-11 on a fresh Gmail with
+ *     the same live letter, domain and IP: from nagy.judit@ (created 12-07, no history) → SPAM, text-only and with
+ *     the brand name too; from ajanlat@ (live since 11-18) → Primary, with the country person's name too. The
+ *     mailbox decides, not the name. The country boxes stay for reading replies and manual mail;
  *   · cold lane, a country (HU too; no country = HU) whose own box is not ready (not created / renamed /
  *     COLD_MAILBOX_* env missing) → NOT SENT: owner 2026-12-06 („Külön generált e-mail-címről, amit figyelünk
  *     megállás nélkül”) — the shared box never stands in. The house is alerted once per country per day and the
@@ -312,7 +316,7 @@ export function resolveSendFrom(msg: Pick<EmailMessage, "lane" | "country" | "fr
     }
     const cc = msg.country || SENDER_HOME_COUNTRY;
     const own = countryMailbox(cc);
-    if (own) return { address: own, via: "country" };
+    if (own) return { address: bareMailbox(config.coldOutreach.from), via: "lane" };
     if (mailboxRequired(cc)) {
       noteMailboxFallback(cc);
       throw new Error(`[email] hideg levél NEM ment ki: ${mailboxMissingReason(cc)}`); // i18n-exempt: operátori hiba

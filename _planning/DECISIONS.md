@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-hideg-level-a-bejaratott-sav-fiokrol.md) — Minden hideg levél a sáv bejáratott postafiókjáról (ajanlat@) megy, az ország személynevével; az országos fiók nem küld hideg levelet
 - [ADR-0603](decisions/0603-a-terven-a-foglalas-elore-a-szobak-utan-egy.md) — A terven a Foglalás előre: a Szobák után (egy egységnél a nyitókép után), a Térkép és a Kapcsolat a végén
 - [ADR-0602](decisions/0602-maps-webhely-javaslat-a-fizeto-ugyfeleknek-a.md) — Maps webhely-javaslat a fizető ügyfeleknek: a robot a Térkép-adatlap „Webhely” mezőjébe a saját oldalukat javasolja
 - [ADR-0601](decisions/0601-feladonev-meres-fele-az-orszag-szemelyneve-fele.md) — Feladónév-mérés: fele az ország személyneve, fele „Citoviso” (2026-12-11)

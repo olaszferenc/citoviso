@@ -44,11 +44,12 @@ export function coldHost(): string {
  * at the main domain — else the configured outreach sender e-mail.
  */
 export function coldSenderEmail(country?: string | null): string {
-  // ADR-0529 (owner 2026-11-30): a country with its own mailbox names THAT box — the letter's reply address
-  // and its From are one (sender.ts resolveSendFrom).
+  // ADR-XXXX (2026-12-11, overrides ADR-0529/0580 here): every cold letter leaves from the lane's seasoned box,
+  // and its identity row names that same box — the country's own box is not on the letter (sender.ts resolveSendFrom).
+  if (coldLaneActive()) return bareAddress(config.coldOutreach.from);
+  // Off the lane (dev boxes without COLD_OUTREACH_*): the country's box, as before.
   const own = country ? countryMailbox(country) : null;
   if (own) return own;
-  if (coldLaneActive()) return bareAddress(config.coldOutreach.from);
   // Never the owner's personal mailbox as the reply address (platformFrom's rule).
   const e = config.outreachSender.email;
   return e && carriesHomePersonName(e) ? config.supportEmail : e;
