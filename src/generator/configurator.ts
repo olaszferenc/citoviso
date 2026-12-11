@@ -91,7 +91,7 @@ const BILLING_COUNTRIES: readonly { code: string; label: string }[] = [
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RUNTIME_DIR = path.resolve(HERE, "../../assets/runtime");
 
-/** ADR-XXXX: the „Mit kap?” offer video's per-plan facts (cold lead page only; the rest —
+/** ADR-0605: the „Mit kap?” offer video's per-plan facts (cold lead page only; the rest —
  *  photos, the real booking calendar, the sample price — the video reads off the page itself). */
 export interface OfferVideoEntry {
   /** The lodging's name as the plan shows it. */
@@ -113,7 +113,7 @@ async function configuratorBlock(): Promise<string> {
   const css = await readFile(path.join(RUNTIME_DIR, "cit-configurator.css"), "utf8");
   const money = await readFile(path.join(RUNTIME_DIR, "cit-money.js"), "utf8");
   const js = await readFile(path.join(RUNTIME_DIR, "cit-configurator.js"), "utf8");
-  // ADR-XXXX: the „Mit kap?” offer video — after the configurator, which hands it the bridge.
+  // ADR-0605: the „Mit kap?” offer video — after the configurator, which hands it the bridge.
   const video = await readFile(path.join(RUNTIME_DIR, "cit-offer-video.js"), "utf8");
   // A Barion Smart Payment Banner a fizetési képernyőn KÖTELEZŐ (elfogadóhely-
   // jóváhagyás feltétele), és BEÁGYAZVA utazik: külső URL-ként egy 404 esetén a
@@ -318,7 +318,7 @@ export interface ConfiguratorManifest {
    */
   readonly continuation?: ContinuationInfo;
   readonly ask?: AskEntry;
-  /** ADR-XXXX: the „Mit kap?” offer video (cold lead page only). */
+  /** ADR-0605: the „Mit kap?” offer video (cold lead page only). */
   readonly offerVideo?: OfferVideoEntry;
   /** p-lap-vegleges: the link's plans (multi-plan cold lead page only) — see PlansEntry. */
   readonly plans?: PlansEntry;
@@ -486,7 +486,7 @@ export interface ConfiguratorOpts {
   readonly continuation?: ContinuationInfo;
   /** ADR-0440: the price card + questions block (cold lead page only). */
   readonly ask?: AskEntry;
-  /** ADR-XXXX: the „Mit kap?” offer video (cold lead page only). */
+  /** ADR-0605: the „Mit kap?” offer video (cold lead page only). */
   readonly offerVideo?: OfferVideoEntry;
   /** p-lap-vegleges: the link's plans (only with ≥ 2 plans). */
   readonly plans?: PlansEntry;

@@ -1,4 +1,4 @@
-/* cit-offer-video.js — the „Mit kap?” animated offer video on the lead's plan page (ADR-XXXX).
+/* cit-offer-video.js — the „Mit kap?” animated offer video on the lead's plan page (ADR-0605).
  *
  * Frozen design: assets/design-refs/console/ajanlat-video/ (owner-approved 2026-12-11). The story
  * is the owner's own (12-10): the guest finds the place on Booking by searching the TOWN, likes it,

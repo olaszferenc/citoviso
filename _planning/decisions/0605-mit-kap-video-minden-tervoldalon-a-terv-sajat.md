@@ -1,4 +1,4 @@
-## ADR-XXXX — „Mit kap?” videó minden tervoldalon, a terv saját adataival, végig mérve (2026-12-11)
+## ADR-0605 — „Mit kap?” videó minden tervoldalon, a terv saját adataival, végig mérve (2026-12-11)
 
 - **Státusz:** elfogadva (tulaj, 2026-12-11: „Igen de úgy, hogy mérni kell, hogy mikor mi történik: a videót hányan nézik végig, úgy zárják be, mikor zárják be, hol zárják be stb.”)
 - **Érinti:** `assets/runtime/cit-offer-video.js` (új), `assets/runtime/cit-configurator.js` (sáv-gomb, `window.CIT_VIDEO_HOST` híd), `assets/runtime/cit-configurator.css` (`.cit-pbar__vid`), `src/generator/configurator.ts` (`OfferVideoEntry`, beillesztés a konfigurátor után), `src/console/server.ts` (`offerVideoEntry`, mp3-típus), `src/server/public.ts` (mp3 bájttartománnyal), `src/console/views.ts` (`video_*` feliratok, `videoSceneName`), `src/console/reportData.ts` (`videoStatsOf`) + `reportViews.ts` („Mit kap?” videó blokk), `scripts/extract-i18n.mts` + `scripts/i18n-sources.mjs` (az új fájl vevő-felület), `public/assets/runtime/cit-offer-video.mp3`

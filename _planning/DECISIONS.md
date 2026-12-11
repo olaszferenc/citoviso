@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-mit-kap-video-a-tervoldalon-merve.md) — „Mit kap?” videó minden tervoldalon, a terv saját adataival, végig mérve (2026-12-11)
+- [ADR-0605](decisions/0605-mit-kap-video-minden-tervoldalon-a-terv-sajat.md) — „Mit kap?” videó minden tervoldalon, a terv saját adataival, végig mérve (2026-12-11)
 - [ADR-0604](decisions/0604-minden-hideg-level-a-sav-bejaratott.md) — Minden hideg levél a sáv bejáratott postafiókjáról (ajanlat@) megy, az ország személynevével; az országos fiók nem küld hideg levelet
 - [ADR-0603](decisions/0603-a-terven-a-foglalas-elore-a-szobak-utan-egy.md) — A terven a Foglalás előre: a Szobák után (egy egységnél a nyitókép után), a Térkép és a Kapcsolat a végén
 - [ADR-0602](decisions/0602-maps-webhely-javaslat-a-fizeto-ugyfeleknek-a.md) — Maps webhely-javaslat a fizető ügyfeleknek: a robot a Térkép-adatlap „Webhely” mezőjébe a saját oldalukat javasolja

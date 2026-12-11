@@ -3,7 +3,7 @@
 **Jóváhagyva:** 2026-12-11, tulajdonosi döntés (§2b terv-kapu), több körben a „Zója Apartmanház” terven.
 A tulaj utolsó szava: „Igen de úgy, hogy mérni kell, hogy mikor mi történik: a videót hányan nézik végig,
 úgy zárják be, mikor zárják be, hol zárják be stb.”
-**Döntés:** ADR-XXXX. **Az ajánlat története:** a tulaj 12-10-i szavai (`MEMORY.md`, „Tények és döntések”).
+**Döntés:** ADR-0605. **Az ajánlat története:** a tulaj 12-10-i szavai (`MEMORY.md`, „Tények és döntések”).
 **Vázlat:** `terv.html` (a történet, a jelenetek, az időzítés és a lejátszó). Az A változat (gombra nyíló,
 magától felugró átfedés) KÖT. A B változatot (beágyazva a lapba) a tulaj elvetette.
 **Megvalósítás:** `assets/runtime/cit-offer-video.js` (a lejátszó) · `assets/runtime/cit-configurator.js`

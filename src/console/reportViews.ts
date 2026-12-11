@@ -925,7 +925,7 @@ function devicePanel(d: ReportData, lang: string): string {
   return `<div class="panel"><h2>${esc(T(lang, "Eszköz"))} <span class="rp-q">${esc(T(lang, "— mivel nézik, és melyiken vesznek"))}</span></h2><div class="rp-dev">${rows}</div><p class="mut small rp-note">${esc(note)}</p></div>`;
 }
 
-/** ADR-XXXX: the „Mit kap?” offer video — who starts it, how far they get, where and how they close it. */
+/** ADR-0605: the „Mit kap?” offer video — who starts it, how far they get, where and how they close it. */
 function videoPanel(d: ReportData, lang: string): string {
   const v = d.behaviour.video;
   const b = d.behaviour;

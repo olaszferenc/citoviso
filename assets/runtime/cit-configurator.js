@@ -7621,7 +7621,7 @@
     pbar = el(
       '<div class="cit-pbar cit-pbar--off" role="region" aria-label="' + esc(tr("Indítás és megrendelés")) + '"><div class="cit-pbar__in">' +
         '<span class="cit-pbar__txt">' + esc(tr("Tetszik a terv?")) + "</span>" +
-        // ADR-XXXX: the „Mit kap?” offer video takes this place once cit-offer-video.js accepts the page
+        // ADR-0605: the „Mit kap?” offer video takes this place once cit-offer-video.js accepts the page
         (CFG.offerVideo ? '<button type="button" class="cit-pbar__vid" data-pbar="vid" hidden></button>' : "") +
         '<button type="button" class="cit-pbar__ask" data-pbar="ask">' + esc(tr("Kérdése van?")) + "</button>" +
         (TRIAL
@@ -7633,7 +7633,7 @@
         "</div></div>",
     );
     document.body.appendChild(pbar);
-    // ADR-XXXX: the bridge the offer video runs on — the page's own beacon, strings and order/trial entries.
+    // ADR-0605: the bridge the offer video runs on — the page's own beacon, strings and order/trial entries.
     if (CFG.offerVideo) {
       window.CIT_VIDEO_HOST = {
         cfg: CFG.offerVideo,

@@ -939,7 +939,7 @@ async function multiPlanLayers(
  * template does not change it, but the region does).
  */
 /**
- * ADR-XXXX: the „Mit kap?” offer video's facts for one plan. The town comes from the plan's own
+ * ADR-0605: the „Mit kap?” offer video's facts for one plan. The town comes from the plan's own
  * site data (the guest searches it on Booking); the domain is the first own address the domain
  * step would suggest for this lead's market (the same rule as GET /configure/:id/domains); the
  * opener is the cached hero shot — never rendered on request. No town → no video (null).
@@ -5258,7 +5258,7 @@ async function handle(
       const plansEntry = multi && planRegion
         ? await plansForPage(plans, { token: pMatch[1], leadName: p.leadName, current: plan.n, ownView: tracked && !measured, region: planRegion })
         : undefined;
-      // ADR-XXXX: the „Mit kap?” offer video — this plan's own facts (the rest it reads off the page).
+      // ADR-0605: the „Mit kap?” offer video — this plan's own facts (the rest it reads off the page).
       const offerVideo = planRegion && pf?.leadId ? await offerVideoEntry(p, pf.leadId, plan, planRegion, pMatch[1]) : null;
       const page = !planRegion ? html : await injectConfigurator(html, plan.artifactId, p.leadName, {
         ...(plansEntry ? { plans: plansEntry } : {}),

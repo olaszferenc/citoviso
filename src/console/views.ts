@@ -8988,7 +8988,7 @@ export const EVENT_LABEL = (lang = "hu"): Readonly<Record<string, string>> => ({
   order_open: T(lang, "Próba nélküli rendelést nyitott"),
   // Multi-plan mocks: which plan tab the visitor was looking at (server-side, /view?plan=N).
   plan_view: T(lang, "Tervet nézett"),
-  // ADR-XXXX: the „Mit kap?” offer video (cit-offer-video.js).
+  // ADR-0605: the „Mit kap?” offer video (cit-offer-video.js).
   video_open: T(lang, "Elindította a „Mit kap?” videót"),
   video_scene: T(lang, "Videó: eljutott egy jelenetig"),
   video_end: T(lang, "VÉGIGNÉZTE A VIDEÓT"),
@@ -9028,7 +9028,7 @@ const BILLING_FIELD = (lang: string): Readonly<Record<string, string>> => ({
   buyer_eu_vat_number: T(lang, "közösségi adószám"),
 });
 
-/** ADR-XXXX: the offer video's six scenes, by number (1-based) — the timeline and the report. */
+/** ADR-0605: the offer video's six scenes, by number (1-based) — the timeline and the report. */
 export function videoSceneName(n: number, lang = "hu"): string {
   const names = [
     T(lang, "1. Booking-keresés"),

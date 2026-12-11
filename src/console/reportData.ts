@@ -186,7 +186,7 @@ export const EXIT_SECTIONS = [
 ] as const;
 export type ExitSection = (typeof EXIT_SECTIONS)[number];
 
-/** ADR-XXXX: the offer video's funnel, one count per lead (not per play). */
+/** ADR-0605: the offer video's funnel, one count per lead (not per play). */
 export interface VideoStats {
   /** Leads who started the video at least once. */
   readonly opened: number;
@@ -208,7 +208,7 @@ export interface VideoStats {
   readonly secondsMedian: number;
 }
 
-/** ADR-XXXX: fold one lead's offer-video events (all visits, time order) into the funnel. */
+/** ADR-0605: fold one lead's offer-video events (all visits, time order) into the funnel. */
 export function videoStatsOf(eventsPerLead: readonly (readonly RawEvent[])[]): VideoStats {
   const scenes = 6;
   const reached = Array<number>(scenes).fill(0);
@@ -691,7 +691,7 @@ export interface ReportData {
     readonly heatZones?: readonly string[];
     /** The busiest local slot PER COUNTRY (more than one country = one suggestion each). */
     readonly heatBest?: readonly { readonly country: string; readonly dow: number; readonly hour: number; readonly n: number }[];
-    /** ADR-XXXX: the „Mit kap?” offer video — per lead (openers), across all their visits. */
+    /** ADR-0605: the „Mit kap?” offer video — per lead (openers), across all their visits. */
     readonly video: VideoStats;
     /** The Rendelés-panel (README rendeles-panel ④–⑨): sessions newest first + the pill KPI. */
     readonly panel: {

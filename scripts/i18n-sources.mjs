@@ -41,7 +41,7 @@ export const I18N_SOURCES = [
   "src/console/planSwitcher.ts",
   "assets/runtime/cit-runtime.js",
   "assets/runtime/cit-configurator.js",
-  // ADR-XXXX: the „Mit kap?” offer video on the lead's plan page (strings via the configurator's tr()).
+  // ADR-0605: the „Mit kap?” offer video on the lead's plan page (strings via the configurator's tr()).
   "assets/runtime/cit-offer-video.js",
   // The citoviso.com homepage's runtime texts (ADR-0473: the page speaks the visitor's
   // browser language; window.CIT_HOME carries the pack, src/server/homepage.ts).
