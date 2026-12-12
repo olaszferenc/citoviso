@@ -24,7 +24,7 @@ import type { Photo, Recipe, SiteData } from "../engine/recipe.js";
 import { gatePhotoOf } from "../engine/templates/gateOpening.js";
 import { classifyPhotoUrl, clipImageEmbedding, ownHeroBarWhy, passesOwnHeroBar, photoFocusX, photoKindAvailable } from "../media/photoKind.js";
 import { SIGNAGE_MAX, signageWhy } from "../media/signage.js";
-import { barrenHeroWhy } from "../media/heroRegions.js";
+import { barrenHeroWhy, FLAW_STRUCTURE_HU } from "../media/heroRegions.js";
 import { ownHeroWhy } from "../media/ownHeroFit.js";
 import { ocrStats } from "../media/photoText.js";
 import { appealRank, appealWhy, heroAppeal } from "../media/heroAppeal.js";
@@ -541,8 +541,27 @@ async function baseHeroFileOf(rel: string | null): Promise<string | null> {
  *     (townRepickDue — the refresh takes the town's next picture, else the base hero).
  * A barren plan gets inputs.barrenHero: no longer current, the refresh re-renders it, the gate judges it again.
  */
+/** Rules 13: the hero is a PROVEN picture of its town in a stored set (the category / article / own-town rule). */
+async function townHeroProven(url: string): Promise<boolean> {
+  const r = await sql<{ p: boolean }>`select exists (select 1 from town_photo_set s, jsonb_array_elements(s.heroes) h
+    where h->>'url' = ${url} and coalesce((h->>'proven')::boolean, false)) as p`.execute(db);
+  return r.rows[0]?.p === true;
+}
+
+/** Rules 13: the structure flaw does not apply to a proven town picture — a mark of it set before the rule is lifted. */
+export async function liftProvenStructureMarks(): Promise<number> {
+  const r = await sql`update town_photo_set set heroes = (
+      select jsonb_agg(case when coalesce((e.h->>'proven')::boolean, false) and e.h->>'barren' like ${FLAW_STRUCTURE_HU + "%"}
+        then e.h - 'barren' else e.h end order by e.n)
+      from jsonb_array_elements(heroes) with ordinality as e(h, n))
+    where exists (select 1 from jsonb_array_elements(heroes) h
+      where coalesce((h->>'proven')::boolean, false) and h->>'barren' like ${FLAW_STRUCTURE_HU + "%"})`.execute(db);
+  return Number(r.numAffectedRows ?? 0);
+}
+
 export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH): Promise<{ looked: number; barren: number }> {
   if (budgetMs <= 0 || !photoKindAvailable()) return { looked: 0, barren: 0 };
+  await liftProvenStructureMarks();
   const rows = await db
     .selectFrom("outreach_dispatch as d")
     .innerJoin("mock_artifact as a", "a.lead_id", "d.lead_id")
@@ -605,7 +624,11 @@ export async function markBarrenHeroPlans(budgetMs: number, limit = BARREN_BATCH
         if (!b) continue; // unreadable now: no claim, looked at again next time
         const fx = r.fx != null ? Number(r.fx) : undefined;
         const fy = r.fy != null ? Number(r.fy) : undefined;
-        memo.set(key, await barrenHeroWhy(b, (r.tier ?? "town") === "town" ? "town" : r.style === "mediterranean" ? "coast" : "landscape", fx, fy).catch(() => null));
+        // rules 13 (12-12, Siófok / Budapest / Gyula: the picker's proven hero was marked barren here under the nameless-place
+        // structure rule, and the town's waiting plans stayed waiting): a PROVEN town picture is measured with the picker's rule
+        const tier = (r.tier ?? "town") === "town" ? "town" : r.style === "mediterranean" ? "coast" : "landscape";
+        const proven = tier === "town" && (await townHeroProven(r.town));
+        memo.set(key, await barrenHeroWhy(b, tier, fx, fy, { proven }).catch(() => null));
       }
       why = memo.get(key) ?? null;
       town = why != null;

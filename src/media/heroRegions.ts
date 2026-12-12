@@ -329,12 +329,14 @@ const VIEW_HU: Record<"wide" | "screen" | "phone", string> = { wide: "asztali s�
 const pct = (x: number): string => `${Math.round(100 * x)}%`;
 
 const WIRE_HU = "vezeték / kábel fut át a képen";
+/** The structure flaw's text (mockRefresh lifts it from a proven town picture's set mark). */
+export const FLAW_STRUCTURE_HU = "műtárgy vagy közmű uralja (víztorony, szobor, oszlop)";
 const FLAW_HU: Record<SceneFlaw, string> = {
   laundry: "teregetett ruha",
   shabby: "elhanyagolt, oldalsó vagy hátsó homlokzat / hátsó sikátor",
   construction: "építkezés / félkész épület",
   clutter: "szemét / lom",
-  structure: "műtárgy vagy közmű uralja (víztorony, szobor, oszlop)",
+  structure: FLAW_STRUCTURE_HU,
 };
 
 /** What the hero may be: a LIBRARY picture (the base hero, `foreign`) is no place's own picture. */

@@ -331,7 +331,9 @@ export async function judgeTownCandidates(
     (i): i is JudgeItem => !!i && typeof i.id === "string" && ["jó", "gyenge", "rossz"].includes(i.verdict as string),
   );
   if (!res || res.is_error || !items.length) {
-    const why = out.stdout.includes("usage_limit_reached") ? "az előfizetés kerete elfogyott" : `a bíró nem adott ítéletet (kód ${out.code})`;
+    // 12-12: the reason in the operator log (75 towns failed with a bare „kód 1” — the CLI's own message says why)
+    const said = String((res as { result?: unknown } | null)?.result ?? out.stderr.trim().split("\n").pop() ?? "").replace(/\s+/g, " ").slice(0, 160);
+    const why = out.stdout.includes("usage_limit_reached") ? "az előfizetés kerete elfogyott" : `a bíró nem adott ítéletet (kód ${out.code}${said ? `: ${said}` : ""})`;
     return { items: [], costUsd, seconds, error: why };
   }
   // diagnostics only (TOWN_JUDGE_LOG=<file>): one JSON line per verdict, with the candidate's title
