@@ -24,10 +24,10 @@ A tulaj ötlete (2026-12-10): „Ha valaki fent van bookingon miért nem mutatju
    **Ha nincs Google-szám, de van Booking-szám,** a Booking a fő szám, címke nélkül.
 7. **i18n és tokenek.** Minden felirat `T(d, "…")`, a színek a `--cit-*` téma-tokenekből jönnek. Emoji nincs, a ↗ inline SVG.
 
-## Adatforrás — NYITOTT (tulaj-döntés, ADR-XXXX)
+## Adatforrás — NYITOTT (tulaj-döntés, ADR-0607)
 
 A Booking-oldalt NEM olvassuk: a booking.com `challenge_protected` (ADR-0298, `src/scraper/sources/portals/registry.ts`), a tilalom áll
-(koordinátor, 2026-12-12). A keresőtalálatos út nem hozza a pontszámot (mérve 2026-12-12, ADR-XXXX). Amíg a tulaj a forrásról nem dönt
+(koordinátor, 2026-12-12). A keresőtalálatos út nem hozza a pontszámot (mérve 2026-12-12, ADR-0607). Amíg a tulaj a forrásról nem dönt
 (Booking partner-/affiliate-feed, vagy az ADR-0298 feloldása), semmi nem írja a `raw.bookingRating`-et, és minden lap pontosan a régi.
 A megjelenítés, a kapu (`src/scraper/bookingRating.ts` → `bookingRatingForSite`) és a frissítő-bélyeg (`MOCK_BOOKING_RATING_STALE_SQL`) kész, és vár.
 

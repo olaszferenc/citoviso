@@ -3,7 +3,7 @@
 //
 // ⛔ THE BOOKING PAGE IS NEVER READ. booking.com stays `challenge_protected` (ADR-0298, registry.ts): we do not pass
 // its bot challenge (coordinator 12-12). The search-result route was measured and does not carry the score
-// (ADR-XXXX). Until the owner decides the source (a Booking partner/affiliate feed, or lifting ADR-0298), nothing writes
+// (ADR-0607). Until the owner decides the source (a Booking partner/affiliate feed, or lifting ADR-0298), nothing writes
 // raw.bookingRating and every page renders exactly as before; the display, the gate and the refresh stamp wait here.
 //
 // IDENTITY (§B.17 — a score is a factual claim about THIS business): a reading counts only for the lead's own stored

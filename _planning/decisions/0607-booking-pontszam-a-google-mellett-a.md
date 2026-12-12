@@ -1,4 +1,4 @@
-## ADR-XXXX — Booking-pontszám a Google mellett: a megjelenítés kész, a forrás nyitott (2026-12-12)
+## ADR-0607 — Booking-pontszám a Google mellett: a megjelenítés kész, a forrás nyitott (2026-12-12)
 
 - **Státusz:** a megjelenítés elfogadva (tulaj, 2026-12-12: „Oké, mehet”, C változat). A forrás tulaj-döntésre vár (koordinátor viszi).
 - **Érinti:** `src/engine/moduleSections.ts` (`reviewsPendingBlock`), `src/engine/recipe.ts` (`SiteData.bookingRating`), `src/engine/render.ts` (mock-küszöb), `src/scraper/bookingRating.ts` (új, kapu), `src/generator/generateEngine.ts` + `src/generator/mockRefresh.ts` (a lead mostani olvasása, `bookingRatingAt`), `src/outreach/mockPhotoGate.ts` (`MOCK_BOOKING_RATING_STALE_SQL`), `src/outreach/secondPlan.ts`, `scripts/booking-rating-check.mts` (új), `scripts/chain-supply-check.mts`
