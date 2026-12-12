@@ -25,6 +25,15 @@ if (!process.argv.includes("--go")) process.exit(drift.missing.length || drift.e
 const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 const onMain = (() => { try { execFileSync("git", ["merge-base", "--is-ancestor", head, "origin/main"]); return true; } catch { return false; } })();
 if (!onMain) { console.error("⛔ a HEAD nincs az origin/main-en — a lánc csak land után változhat"); process.exit(2); }
+// An ANCESTOR of origin/main passes the check above, so a worktree that fell behind would put back an
+// older block: 12-12 01:00 UTC the crontab lost the lemez-gc line (landed 12-11) for 2.5 hours this way.
+// The block installed must be byte for byte origin/main's (fetched now), not just some landed past one.
+try { execFileSync("git", ["fetch", "-q", "origin", "main"], { stdio: "ignore" }); } catch { /* offline: compare with the last fetched */ }
+const mainBlock = execFileSync("git", ["show", "origin/main:ops/lanc/crontab.txt"], { encoding: "utf8" });
+if (readFileSync(join(root, "ops/lanc/crontab.txt"), "utf8") !== mainBlock) {
+  console.error("⛔ ez a fa ops/lanc/crontab.txt-je eltér az origin/main-étől (lemaradt fa) — a telepítés csak a mai main-ről mehet");
+  process.exit(2);
+}
 
 const out: string[] = [];
 let inBlock = false;
