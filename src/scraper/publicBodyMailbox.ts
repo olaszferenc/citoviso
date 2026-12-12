@@ -65,6 +65,9 @@ interface Patterns {
   readonly domain: readonly RegExp[];
   /** A public institution's domain: national park, museum, university, school, church (lexicon `institutionMailDomainRegex`). */
   readonly institution: readonly RegExp[];
+  /** A public figure's or a political body's domain: a politician's own, a party's, parliament (lexicon
+   *  `publicFigureMailDomainRegex`) — 12-12: orbanviktor@orbanviktor.hu on „Orbán Apartman” (Kővágóörs) by its name. */
+  readonly figure: readonly RegExp[];
   readonly lodgingWords: readonly string[];
   /** ccTLD → ISO-2 of the countries that have a lexicon. */
   readonly tldCountry: ReadonlyMap<string, string>;
@@ -84,6 +87,7 @@ function compiled(): Patterns {
   const local: RegExp[] = [];
   const domain: RegExp[] = [];
   const institution: RegExp[] = [];
+  const figure: RegExp[] = [];
   const words = new Set<string>();
   const tldCountry = new Map<string, string>();
   const abbrevs = new Set<string>();
@@ -105,6 +109,8 @@ function compiled(): Patterns {
     if (dr) domain.push(new RegExp(dr, "i"));
     const ir = lexString(l.iso2, "institutionMailDomainRegex");
     if (ir) institution.push(new RegExp(ir, "i"));
+    const fr = lexString(l.iso2, "publicFigureMailDomainRegex");
+    if (fr) figure.push(new RegExp(fr, "i"));
     for (const w of lexList(l.iso2, "lodgingMailboxWords")) words.add(foldWord(w));
     tldCountry.set(l.iso2.toLowerCase(), l.iso2);
   }
@@ -112,6 +118,7 @@ function compiled(): Patterns {
     local,
     domain,
     institution,
+    figure,
     lodgingWords: [...words],
     tldCountry,
     abbrevs: [...abbrevs].filter(Boolean).sort((a, b) => b.length - a.length),
@@ -146,6 +153,8 @@ export function publicBodyDomainOf(domain: string | null | undefined): string | 
   if (!d.includes(".")) return null;
   if (GOV_DOMAIN_RE.test(d) || compiled().domain.some((re) => re.test(d))) return "állami vagy önkormányzati domainen";
   if (officeSubdomainLabel(d)) return "hivatali levelezőszerveren";
+  // A public figure's / a political body's domain: never a lodging's, whatever name it shares (no lodging-word escape).
+  if (compiled().figure.some((re) => re.test(d))) return "közéleti személy vagy politikai szervezet domainjén";
   // A public institution's (coordinator 2026-12-04: tavasbarlang@bfnp.hu — the Bükk National Park's — on
   // „Tapolcai Barlang Apartman”, through the „barlang” name match): national parks, museums, universities,
   // schools, church bodies. Every country's patterns on every address.
@@ -258,6 +267,11 @@ export function publicBodyMailboxReason(email: string | null | undefined, lead?:
   }
   if (GOV_DOMAIN_RE.test(domain) || p.domain.some((re) => re.test(domain))) {
     return `a(z) ${e} állami vagy önkormányzati domainen van (${domain}), nem a szállás saját postafiókja`;
+  }
+  // A public figure's / a political body's domain (lexicon `publicFigureMailDomainRegex`, 12-12: orbanviktor@orbanviktor.hu
+  // on „Orbán Apartman”): never the lodging's, whatever name the address shares with it.
+  if (p.figure.some((re) => re.test(domain))) {
+    return `a(z) ${e} közéleti személy vagy politikai szervezet domainjén van (${domain}), nem a szállás saját postafiókja`;
   }
   // An office subdomain (ph.pecs.hu, pmh.szeged.hu, grad.<x>.hr) is the office's mail server:
   // its addresses are civil servants' work mailboxes, so a personal or lodging-like local part

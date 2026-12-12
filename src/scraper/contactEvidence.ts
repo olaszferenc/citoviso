@@ -320,9 +320,11 @@ function namesForeign(text: string | null | undefined, foreign: string): boolean
  *     is no mark, and an address of another trade (tradeMailboxWord: dental, szerviz, kft …) never goes by its name.
  * 7 = (coordinator 2026-12-05) an address naming another settlement and not the lead's town (mailboxOtherSettlement) and a
  *     country's / region's / island's name as the only mark (isPlaceWord in distinctiveNameWords) go by no name.
+ * 10 = (coordinator 2026-12-12) only a free provider's mailbox goes by its name; a domain of its own needs a page of the
+ *     domain that names the lodging (orbanviktor@orbanviktor.hu on „Orbán Apartman”).
  * A lead held by an older version (raw.contactEvidenceTried.rule) is looked at again by the runner as well.
  */
-export const NAMED_MAILBOX_RULE = 9;
+export const NAMED_MAILBOX_RULE = 10;
 /**
  * 4 = (coordinator 2026-12-04, „Palermo Kert Vendégház” ← aliceroompalermo@) another language's lodging-type word
  * beside a stranger's word never proves (foreignTypeWithStranger), and a known place's name (isPlaceWord) is no
@@ -2017,7 +2019,11 @@ export function namedMailboxEvidence(lead: EvidenceLead, at: string): ContactEvi
   // country it is not the lodging's own (coordinator 2026-12-02: „Apartmani Ljubica” in Baćina, HR ←
   // ljubica@freemail.hu). A worldwide one (gmail, yahoo, hotmail) is in every country's list.
   if (free && lead.country && !freemailRe(lead.country).test(`@${domain}`)) return null;
-  if (!free && !namesTheLodging(label, lead.name, lead.city)) return null;
+  // A domain of its own (not a free provider's) is never evidence by the name it shares (NAMED_MAILBOX_RULE 10, coordinator
+  // 2026-12-12: orbanviktor@orbanviktor.hu — a politician's domain — on „Orbán Apartman”, Kővágóörs, by the „orban” match;
+  // chevrolet@molnar.hu, service@walter-tools.com before it): only a page of that domain naming the lodging ties it
+  // (findEvidence: own_domain / named_site).
+  if (!free) return null;
   // TWO words of the name in the address (its own lodging word counts: pimpovendeghaz@), or one beside the
   // lead's town: a single bare first name or everyday word is anyone's (ljubica@ — coordinator 2026-12-02).
   const text = free ? e.slice(0, i) : `${e.slice(0, i)} ${label}`;

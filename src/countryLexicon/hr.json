@@ -180,6 +180,7 @@
   "portalTownIndexes": ["https://www.apartmanija.hr/apartmani/{town}"],
   "publicBodyMailLocalRegex": "^(opcina|grad|gradonacelni(k|ca)|nacelni(k|ca)|procelni(k|ca)|pisarnica|gradska[._-]?uprava)$|^opcina[._-]",
   "publicBodyMailDomainRegex": "(^|\\.)gov\\.hr$|(^|\\.)opcina[a-z0-9-]*\\.hr$|(^|\\.)grad-[a-z0-9-]+\\.hr$|gradska-uprava|(^|\\.)mup\\.hr$",
+  "publicFigureMailDomainRegex": "(^|\\.)(hdz|sdp|mozemo|domovinskipokret|sabor|predsjednik|vlada)\\.hr$",
   "institutionMailDomainRegex": "(^|\\.)np-[a-z0-9-]+\\.hr$|nacionalni-park|parkprirode|park-prirode|muzej|museum|(^|\\.)edu(\\.[a-z]{2})?$|(^|\\.)skole\\.hr$|(^|\\.)carnet\\.hr$|(^|\\.)uni(zg|st|ri|os|du|pu|zd)\\.hr$|sveuciliste|fakultet|osnovna-skola|srednja-skola|os-[a-z0-9-]+\\.hr$|gimnazija|vrtic|biskupija|nadbiskupija|zupa-sv|(^|\\.)hbk\\.hr$|(^|\\.)ika\\.hr$",
   "placeholderMailLocalParts": ["vasemail", "vasaemail", "vasa.email", "primjer", "email.adresa", "emailadresa", "vasaadresa"],
   "tradeMailboxWords": ["opcina", "opcine", "opc", "gradsko", "turisticka", "stomatolog","stomatologija","zubar","dental","servis","autoservis","autoskola","odvjetnik","odvjetnicki","racunovodstvo","osiguranje","nekretnine","ljekarna","frizer","kozmeticki","gradjevina","gradevina","stolar","vodoinstalater","elektro","mjenjacnica","mjenjac","frizerski","salonljepote","trgovina","market","apoteka","gradnja","knjigovodstvo","ordinacija","poliklinika","veterinar","optika","zlatarna","cvjecarna","mesnica","pekara","vulkanizer","doo","obrt","bravarija"],

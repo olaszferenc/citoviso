@@ -120,6 +120,10 @@ for (const [e, lead] of OFFICE_SUBDOMAIN) {
 
 // 3. The curator's save and the scrape filter.
 const refused = checkLeadContact({ emails: ["jegyzo@kocser.hu"], name: "Kocsér" });
+// A public figure's / a political body's domain (12-12: orbanviktor@orbanviktor.hu on „Orbán Apartman”, Kővágóörs).
+for (const [e, name] of [["orbanviktor@orbanviktor.hu", "Orbán Apartman"], ["info@fidesz.hu", "Fidesz Vendégház"], ["ured@hdz.hr", "Apartmani HDZ"]] as const)
+  if (!foreignMailboxReason(e, { name })) fails.push(`közéleti / politikai domain címe nem lett kizárva: ${e} („${name}”)`);
+if (foreignMailboxReason("orbanapartman@gmail.com", { name: "Orbán Apartman" })) fails.push("a szállás saját gmail-címe (orbanapartman@) közéletinek jelölve");
 if (refused.ok || !refused.problems.some((p) => p.includes("jegyzo@kocser.hu"))) fails.push("a kurátori mentés elfogadta a jegyzo@kocser.hu címet");
 const kept = checkLeadContact({ emails: ["kulcsoshaz@morahalom.hu"], name: "Nagyszéksósi Kulcsosház" });
 if (!kept.ok) fails.push(`a kurátori mentés a város kulcsosházának saját címét utasította el: ${kept.problems.join(" | ")}`);

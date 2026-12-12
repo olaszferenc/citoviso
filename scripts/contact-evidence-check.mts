@@ -280,6 +280,14 @@ const fails: string[] = [];
   if (!m.staleEvidenceWhy("f@gmail.com", { email: "f@gmail.com", kind: "named_mailbox", rule: m.NAMED_MAILBOX_RULE }, "send")) fails.push("a más településű leadekkel össze nem vetett név-alapú bizonyíték kimehet");
   // …held at the send only: the owner's page keeps it (12-07: every unstamped row would have left the page at once).
   if (m.staleEvidenceWhy("f@gmail.com", { email: "f@gmail.com", kind: "named_mailbox", rule: m.NAMED_MAILBOX_RULE })) fails.push("a más-település bélyeg hiánya a tulaj lapjáról is leveszi a sort");
+  // NAMED_MAILBOX_RULE 10 (12-12): a domain of its own never goes by the name it shares; a free provider's still does.
+  {
+    const orban = { name: "Orbán Apartman", city: "Kővágóörs", email: "orbanviktor@orbanviktor.hu", country: "HU" };
+    const at = new Date().toISOString();
+    if (m.namedMailboxEvidence(orban as never, at)) fails.push("saját domain (orbanviktor.hu) a névegyezésből név-alapú bizonyítékot kap");
+    if (m.namedMailboxEvidence({ ...orban, email: "chevrolet@molnar.hu", name: "Molnár Panzió", city: "Kemence" } as never, at)) fails.push("idegen cég domainje (molnar.hu) a névegyezésből név-alapú bizonyítékot kap");
+    if (!m.namedMailboxEvidence({ ...orban, email: "orbanapartman.kovagoors@gmail.com" } as never, at)) fails.push("a szállás nevét viselő gmail-cím nem kap név-alapú bizonyítékot");
+  }
   {
     const sarvar = { name: "Leander Apartman", city: "Sárvár", address: "Markusovszky u. 15", email: "leanderhaz21@gmail.com", country: "HU" };
     const keszthely = { name: "Leander Vendégház", city: "Keszthely", address: "Nyárfa u. 21" };
