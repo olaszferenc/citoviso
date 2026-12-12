@@ -22,3 +22,8 @@
 
 ## Nyitott (Ferenc)
 Lásd MEMORY.md „Tények és döntések” 2026-12-11 Roomy-akcióterv sor: 3 döntés.
+
+## v2 (2026-12-12, tulaj: túl magyar; rangsor; gépi előleg)
+Anyag: `~/rc-briefs/roomy-20261211/akcioterv-v2.html`. Nemzetközi rangsor; a gépi vendégfizetés = Stripe Connect (szállásadó saját fiókja,
+Stripe-hosted KYC, platform-díj 0 a „Stripe handles pricing” modellben, előleg zárolással a kéréskor → elfogadáskor levonás, lemondási
+lépcső szerinti automatikus visszatérítés, 10–15 nap; előfeltétel ADR-0185 felülírása). Részletek: MEMORY.md 2026-12-12 sor.
