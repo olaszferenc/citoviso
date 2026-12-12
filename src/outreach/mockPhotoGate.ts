@@ -199,6 +199,17 @@ export const MOCK_PROGRAMS_STALE_SQL = sql<boolean>`(coalesce(a.inputs->>'progra
 export const MOCK_ORDER_RULE_STAMP = "2026-12-11-order1";
 export const MOCK_ORDER_STALE_SQL = sql<boolean>`(coalesce(a.inputs->>'orderRuleAt', '') < ${MOCK_ORDER_RULE_STAMP}
   and not ${MOCK_OWNER_KEPT_SQL})`;
+/**
+ * THE RATING-LINK RULE (owner 12-10, engine/render.ts): a Google rating the scout stored without its link rendered no
+ * „open the reviews” button; the renderer now links the Maps place card. Only the plans that carry such a rating are due
+ * (no stored url, Google's scale); re-rendered by the refresh like the order rule — the owner's page first, the owner's
+ * live Mehet stands (ADR-0549). Alias `a`.
+ */
+export const MOCK_RATING_LINK_RULE_STAMP = "2026-12-12-ratinglink1";
+export const MOCK_RATING_LINK_STALE_SQL = sql<boolean>`(coalesce(a.inputs->>'ratingLinkRuleAt', '') < ${MOCK_RATING_LINK_RULE_STAMP}
+  and a.inputs->'siteData'->'rating' is not null and coalesce(a.inputs->'siteData'->'rating'->>'url', '') = ''
+  and a.inputs->'siteData'->'rating'->'scale' is null and a.inputs->'siteData'->'googleRating' is null
+  and not ${MOCK_OWNER_KEPT_SQL})`;
 /** The plan was rendered full (the teli-demó stamp) — alias `a`. */
 export const MOCK_FULL_DEMO_SQL = sql<boolean>`(coalesce(a.inputs->>'roomsRuleAt', '') >= ${MOCK_ROOMS_RULE_STAMP})`;
 export const MOCK_CURRENT_GENERATOR_SQL = sql<boolean>`(${MOCK_OWNER_KEPT_SQL} or (a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz

@@ -29,6 +29,7 @@ import { jsonForScript } from "../text/jsonForScript.js";
 import { hungarianBedNote, localRoomName } from "./roomNames.js";
 import { setHighlightSources } from "./copyFields.js";
 import { mockRatingShown } from "./rating.js";
+import { scoutReviewsUrl } from "../reviews/reviewsUrl.js";
 
 /** Templates escape their text, so compare against the escaped form. */
 function escapeForCompare(s: string): string {
@@ -1290,6 +1291,14 @@ export function renderSite(
   // clears them all, and a plain rerender fixes an existing mock.
   if (phase === "mock" && data.rating && !mockRatingShown(data)) {
     data = { ...data, rating: undefined, googleRating: undefined, stats: (data.stats ?? []).filter((s) => s.icon !== "star") };
+  }
+  // Owner 12-10 (Zója: „miért nem nyílik meg a google vélemények?”): the scout stored the Google NUMBER of 8 700 of
+  // 8 780 leads without the link it was read from, and a badge without a link renders no button. Every page with a
+  // Google rating (no `scale` = Google's 1–5) and no link gets the Maps place card by name + address + town — the same
+  // link a live site already gets (tenant/editor.ts scoutReviewsUrlForSite); render-time, so a rerender fixes a stored plan.
+  if (data.rating && !data.rating.url && !data.rating.scale && !data.googleRating) {
+    const url = scoutReviewsUrl({ name: data.name, address: data.contact.streetAddress ?? data.contact.address, city: data.place?.city });
+    if (url) data = { ...data, rating: { ...data.rating, url } };
   }
   // Nemzetközi audit (2026-11-27): a page in another language carries the catalogue's facility
   // labels TRANSLATED („Besplatno parkiralište”), which the catalogue matcher (Hungarian labels +

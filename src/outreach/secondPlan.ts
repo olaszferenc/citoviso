@@ -11,7 +11,7 @@ import path from "node:path";
 import { sql } from "kysely";
 import { db } from "../db/client.js";
 import { DEPTH_TEMPLATES } from "../generator/depthArm.js";
-import { MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, MOCK_ROOMS_STALE_SQL, MOCK_PROGRAMS_STALE_SQL, MOCK_ORDER_STALE_SQL } from "./mockPhotoGate.js";
+import { MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, MOCK_ROOMS_STALE_SQL, MOCK_PROGRAMS_STALE_SQL, MOCK_ORDER_STALE_SQL, MOCK_RATING_LINK_STALE_SQL } from "./mockPhotoGate.js";
 import { cachedRenderGate, stockOkFor } from "./mockRenderGate.js";
 import { qaReviewState, SECOND_PLAN_CHAIN_NOTE_HEAD } from "./mockQaReview.js";
 
@@ -33,7 +33,7 @@ export async function secondPlanOf(leadId: string, mainId: string): Promise<Seco
   const main = await db.selectFrom("mock_artifact").select(sql<string>`inputs->'recipe'->>'template'`.as("t")).where("id", "=", mainId).executeTakeFirst();
   const r = await db
     .selectFrom("mock_artifact as a")
-    .select(["a.id as id", "a.path as path", sql<boolean>`${MOCK_CURRENT_GENERATOR_SQL}`.as("current"), sql<boolean>`((coalesce(a.inputs->>'townRepickDue', '') = 'true' and not ${MOCK_OWNER_KEPT_SQL}) or ${MOCK_ROOMS_STALE_SQL} or ${MOCK_PROGRAMS_STALE_SQL} or ${MOCK_ORDER_STALE_SQL})`.as("due")])
+    .select(["a.id as id", "a.path as path", sql<boolean>`${MOCK_CURRENT_GENERATOR_SQL}`.as("current"), sql<boolean>`((coalesce(a.inputs->>'townRepickDue', '') = 'true' and not ${MOCK_OWNER_KEPT_SQL}) or ${MOCK_ROOMS_STALE_SQL} or ${MOCK_PROGRAMS_STALE_SQL} or ${MOCK_ORDER_STALE_SQL} or ${MOCK_RATING_LINK_STALE_SQL})`.as("due")])
     .where("a.lead_id", "=", leadId)
     .where("a.id", "!=", mainId)
     .where("a.status", "!=", "rejected")

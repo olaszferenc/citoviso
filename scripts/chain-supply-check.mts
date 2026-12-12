@@ -610,8 +610,15 @@ function LIBRARY_RE_OK(cs: string): boolean {
   check("szekció-sorrend szabály a láncban: mindkét render bélyegez, a frissítés (a lapon állókat is) és a pár 2. terve az ez alattiakat veszi, a tulaj Mehet-je marad",
     /MOCK_ORDER_RULE_STAMP = "[^"]+";/.test(pg2) && /orderRuleAt'[\s\S]{0,80}MOCK_ORDER_RULE_STAMP\}\s*and not \$\{MOCK_OWNER_KEPT_SQL\}/.test(pg2)
       && /orderRuleAt: MOCK_ORDER_RULE_STAMP/.test(gen2) && /orderRuleAt: MOCK_ORDER_RULE_STAMP/.test(mr)
-      && /or \$\{MOCK_ORDER_STALE_SQL\}\)`\)/.test(mr) && /MOCK_ORDER_STALE_SQL\}\)`\.as\("due"\)/.test(read("../src/outreach/secondPlan.ts"))
+      && /or \$\{MOCK_ORDER_STALE_SQL\}\s/.test(mr) && /or \$\{MOCK_ORDER_STALE_SQL\}[^`]*\)`\.as\("due"\)/.test(read("../src/outreach/secondPlan.ts"))
       && /bookingFirstOrder\(jumped, bookableUnits\(data\)\.length <= 1\)/.test(read("../src/engine/render.ts")));
+  // Owner 12-10 (Zója, engine/render.ts): a Google rating stored without its link renders the Maps place card link; the
+  // plans that carry such a rating are re-rendered the same way, never by hand; the owner's live Mehet stands
+  check("értékelés-link szabály a láncban: mindkét render bélyegez, a frissítés és a pár 2. terve a link nélküli értékeléses terveket veszi, a tulaj Mehet-je marad",
+    /MOCK_RATING_LINK_RULE_STAMP = "[^"]+";/.test(pg2) && /ratingLinkRuleAt'[\s\S]{0,80}MOCK_RATING_LINK_RULE_STAMP\}[\s\S]{0,400}and not \$\{MOCK_OWNER_KEPT_SQL\}/.test(pg2)
+      && /ratingLinkRuleAt: MOCK_RATING_LINK_RULE_STAMP/.test(gen2) && /ratingLinkRuleAt: MOCK_RATING_LINK_RULE_STAMP/.test(mr)
+      && /or \$\{MOCK_RATING_LINK_STALE_SQL\}\)`\)/.test(mr) && /or \$\{MOCK_RATING_LINK_STALE_SQL\}\)`\.as\("due"\)/.test(read("../src/outreach/secondPlan.ts"))
+      && /scoutReviewsUrl\(\{ name: data\.name/.test(read("../src/engine/render.ts")));
 }
 
 console.log(failed ? `\n✗ chain-supply-check: ${failed} hiba` : "\n✓ chain-supply-check: minden szabály zöld");
