@@ -196,7 +196,7 @@ export const MOCK_PROGRAMS_STALE_SQL = sql<boolean>`(coalesce(a.inputs->>'progra
  * owner's page too, those first, like the programs rule („Minden új és újrarenderelt tervre”). The owner's live Mehet
  * stands (ADR-0549). Alias `a`.
  */
-export const MOCK_ORDER_RULE_STAMP = "2026-12-11-order1";
+export const MOCK_ORDER_RULE_STAMP = "2026-12-12-order2";
 export const MOCK_ORDER_STALE_SQL = sql<boolean>`(coalesce(a.inputs->>'orderRuleAt', '') < ${MOCK_ORDER_RULE_STAMP}
   and not ${MOCK_OWNER_KEPT_SQL})`;
 /**

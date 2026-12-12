@@ -815,12 +815,20 @@ var CitOfferVideo = (function () {
     document.addEventListener("visibilitychange", function () {
       if (player && document.visibilityState === "hidden") track("video_hidden", { n: player.scene, t: pos() });
     });
-    // auto-open once per tab after ~1.2 screens of scrolling (owner 12-11: „78%-nál már ledobbant”)
-    var auto = false;
+    // Auto-open once per tab, AFTER the booking section (owner 12-12: „túl gyorsan jön fel… a foglalási rész után kéne”):
+    // when the booking section's END has reached the upper half of the screen (read through — also when it closes the
+    // page and cannot scroll off), and never in the first 20 s on the page —
+    // by then the visitor has seen the rooms, the prices and the calendar the video explains. The button is there all along.
+    var auto = false, t0 = Date.now();
     try { auto = !sessionStorage.getItem(AUTO_KEY); } catch (e) { auto = true; }
+    var past = function () {
+      var b = document.getElementById("cit-booking");
+      // no booking section on the page: the old reading depth (~1.2 screens) stands in for it
+      return b ? b.getBoundingClientRect().bottom < window.innerHeight * 0.5 : window.scrollY > window.innerHeight * 1.2;
+    };
     if (auto) {
       var onScroll = function () {
-        if (window.scrollY > window.innerHeight * 1.2) {
+        if (Date.now() - t0 >= 20000 && past()) {
           window.removeEventListener("scroll", onScroll);
           try { sessionStorage.setItem(AUTO_KEY, "1"); } catch (e) { /* private mode */ }
           if (!player && !document.documentElement.classList.contains("cit-cfg-is-open")) open("auto");

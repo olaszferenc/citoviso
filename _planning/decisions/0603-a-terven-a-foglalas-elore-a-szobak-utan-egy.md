@@ -27,3 +27,9 @@ hogy ez a jó modul sorrend?” és „a látogatók min 78%-a nem látta ezt a 
 ### Visszafordíthatóság
 
 🔄 Egy hívás a `render.ts`-ben (`bookingFirstOrder`); a bélyeg visszaléptetése nélkül a már újrarenderelt tervek maradnak.
+
+## Módosítás — 2026-12-12 (tulaj)
+- Tulaj: „De így nagyon szét van szabdalva. Most nézem, hogy a foglalás után sokkal vannak az árak, szekciók és szezonok. Ez így jó? Szerintem nem.” — a nyitókép utáni naptár előbb jött, mint hogy a vendég tudta volna, mit és mennyiért foglal (élesen mérve: Foglalás 9–10 %, Árak 47–49 % a lap magasságából).
+- Döntés („Oké, mehet”): a Foglalás az ÁRAK (szezon-táblázat) UTÁN áll, ami a szobák és a felszereltség után jön; ár-szekció nélküli lapon a 12-11-i szabály marad (több egységnél a szobák, egynél a nyitókép után). A Térkép és a Kapcsolat a végén marad, a menük követik.
+- A lapon és a sorban álló tervek a frissítő úton újrarajzolódnak (MOCK_ORDER_RULE_STAMP `2026-12-12-order2`); őr: `scripts/section-order-check.mts`.
+- Vele: a „Mit kap?” videó magától a Foglalás-rész UTÁN nyílik fel (ADR-0605 módosítás).

@@ -1,5 +1,5 @@
 /**
- * Mock section order — booking up front, map and contact at the end (owner 2026-12-11).
+ * Mock section order — booking after the prices, map and contact at the end (owner 2026-12-11, 12-12).
  *
  * Measured on the live behaviour report: ~78 % of the visitors left the plan at the map, and the
  * full booking section (calendar, portal sync, no commission) sat AFTER the map and the contact
@@ -55,8 +55,15 @@ export function heroSpan(html: string): { start: number; end: number } | null {
   return spanOf(html, HERO_TOP_RE) ?? spanOf(html, HERO_CLASS_RE);
 }
 
-/** Where the booking section goes: after the rooms, or after the hero (+ its slim booking bar) for one unit. */
+/**
+ * Where the booking section goes. Owner 2026-12-12 („Most nézem, hogy a foglalás után sokkal vannak az árak… Szerintem
+ * nem”): the calendar right after the hero came before the guest knew what and at what price — so it follows the PRICES
+ * (the seasons table), which follow the rooms and the facilities; a page without a price section keeps the 12-11 rule.
+ */
 function bookingAnchor(html: string, singleUnit: boolean): number {
+  const prices = html.search(/data-cit-module="pricing"/);
+  const priceSec = prices >= 0 ? outermostSection(html, prices) : null;
+  if (priceSec) return priceSec.end;
   const card = html.search(/data-cit-room-name="|data-cit-module="rooms"/);
   if (!singleUnit) {
     const sec = card >= 0 ? outermostSection(html, card) : null;
@@ -114,7 +121,7 @@ export function navInPageOrder(html: string): string {
 }
 
 /**
- * The mock's reading order: booking after the rooms (one unit: after the hero), the map right
+ * The mock's reading order: booking after the prices (no price section: after the rooms, one unit: after the hero), the map right
  * before the contact block, and the menus in page order.
  */
 export function bookingFirstOrder(html: string, singleUnit: boolean): string {

@@ -8,7 +8,7 @@
 A hideg megkeresés tervoldalán a tulaj (a leendő vevő) eddig csak a kész oldalt látta. Azt nem látta, mit nyer vele. Az ajánlat története a tulaj 12-10-i szavaival: a vendég a Bookingon találja meg a szállást, a névre és a településre keres rá, megtalálja a saját oldalt, és ott foglal. A naptár szinkronban van, a jutalék megmarad. Ezt egy egyperces, magától lejátszódó animáció mutatja el, a terv saját adataival.
 
 ### Döntés
-1. **Minden hideg tervoldalon** (`/p/<token>`, a kérdés-blokkos lap) a megrendelő-sáv „Tetszik a terv?” helyén „Mit kap? · 1 perc” gomb áll. A videó ~1,2 képernyőnyi görgetés után egyszer magától is felugrik, munkamenetenként egyszer.
+1. **Minden hideg tervoldalon** (`/p/<token>`, a kérdés-blokkos lap) a megrendelő-sáv „Tetszik a terv?” helyén „Mit kap? · 1 perc” gomb áll. A videó egyszer magától is felugrik, munkamenetenként egyszer: **2026-12-12 óta (tulaj: „túl gyorsan jön fel… a foglalási rész után kéne”) akkor, amikor a Foglalás-rész alja már a képernyő felső felébe ért (végigolvasta), és legkorábban 20 mp után**; Foglalás-rész nélküli lapon a régi ~1,2 képernyő a mérce.
 2. **Csak a terv saját adata, leadenként 0 token.**
    - A szerverről jön (`offerVideoEntry`): a név, a település, a lead piacának első javasolt saját domainje (ugyanaz a szabály, mint a domain-lépésben) és a kész nyitókép-képernyőkép (renderelés kérésre soha).
    - A lapról olvassa a videó: a fotókat, a valódi foglalási naptárat (klónozva, a lap saját stílusával) és a minta-árat a lap pénznemében.

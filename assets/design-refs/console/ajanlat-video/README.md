@@ -37,7 +37,8 @@ magától felugró átfedés) KÖT. A B változatot (beágyazva a lapba) a tulaj
    macOS-szerű böngészőkeret, kattintható és tekerhető folyamatsáv, szünet ↔ lejátszás ikon, hang
    ki/be, újra. Keretben (iframe) a „Hanggal: új lapon ↗” link is megjelenik.
 5. **Nyitás:** a megrendelő-sáv „Tetszik a terv?” helyén áll a „Mit kap? · 1 perc” gomb, és a videó
-   ~1,2 képernyőnyi görgetés után egyszer magától is felugrik (laponként, munkamenetenként egyszer).
+   egyszer magától is felugrik (laponként, munkamenetenként egyszer): 2026-12-12 óta a Foglalás-rész UTÁN (amikor az alja
+   már a képernyő felső felébe ért), legkorábban 20 mp után; Foglalás-rész nélkül ~1,2 képernyő után.
    Bezárás: X, mellé kattintás, Esc.
 6. **Zene:** „City Sunshine” (Kevin MacLeod, FreePD, CC0), a tulaj választása („Zene 2”), 80 mp-re
    vágva, `public/assets/runtime/cit-offer-video.mp3`. Kódból generált zene nem lehet.
