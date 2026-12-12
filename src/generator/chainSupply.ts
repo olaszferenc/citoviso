@@ -322,7 +322,8 @@ export async function heroSourcesSig(leadId: string): Promise<string> {
         .selectFrom("town_photo_set")
         // 12-11 (coordinator: 234 rows woke after the rules-13 deploy with no picture and failed the gate): the town's HEROES, not
         // its pick time — a re-pick that found no hero (or the same ones) is no new source
-        .select(sql<string>`md5(coalesce((select string_agg(coalesce(e->>'pageUrl', e->>'url'), ',' order by n) from jsonb_array_elements(heroes) with ordinality as x(e, n) where coalesce((e->>'heroOk')::boolean, true)), '-'))`.as("at"))
+        // 12-12: a hero's barren mark is part of it — a mark set or lifted (mockRefresh.liftProvenStructureMarks) is a change
+        .select(sql<string>`md5(coalesce((select string_agg(coalesce(e->>'pageUrl', e->>'url') || coalesce('#' || (e->>'barren'), ''), ',' order by n) from jsonb_array_elements(heroes) with ordinality as x(e, n) where coalesce((e->>'heroOk')::boolean, true)), '-'))`.as("at"))
         .where("country", "=", country)
         .where("city_key", "=", townKey(lead.city))
         .executeTakeFirst()
