@@ -7,6 +7,7 @@
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
 - [2026-12-11_roomy-versenytars-akcioterv.md](2026-12-11_roomy-versenytars-akcioterv.md) — 2026-12-11 — Roomy.hu versenytárs: akcióterv és megvalósíthatóság
+- [2026-12-11_google-helyezes-es-maps-webhely-robot.md](2026-12-11_google-helyezes-es-maps-webhely-robot.md) — 2026-12-11 · Google-helyezés a beküldött lapoknál + próbások heti mérése + Maps webhely-javaslat robot
 - [2026-12-09_lap-utanpotlas-kimerult-ujrameres.md](2026-12-09_lap-utanpotlas-kimerult-ujrameres.md) — 2026-12-09 — Lap-utánpótlás: kimerült sorok újramérése + generátor-önjavítás (ADR-0599)
 - [2026-12-09_kuldes-tartas-a-lanc-elejen.md](2026-12-09_kuldes-tartas-a-lanc-elejen.md) — 2026-12-09 — A küldés-kapu biztos tartásai a lánc elején (ADR-0600)
 - [2026-12-08_proba-belepo-a-levelben.md](2026-12-08_proba-belepo-a-levelben.md) — 2026-12-08 — Próba felhasználónévvel és ideiglenes jelszóval a levélben (ADR-0593)
