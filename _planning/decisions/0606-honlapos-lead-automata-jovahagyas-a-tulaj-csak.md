@@ -1,4 +1,4 @@
-## ADR-XXXX — Honlapos lead: automata jóváhagyás, a tulaj csak a honlap nélkülieket nézi
+## ADR-0606 — Honlapos lead: automata jóváhagyás, a tulaj csak a honlap nélkülieket nézi
 
 **Dátum:** 2026-12-12 · **Döntött:** a tulaj („ok” a koordinátor javaslatára)
 
