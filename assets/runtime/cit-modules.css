@@ -337,12 +337,17 @@
 /* 12-03 (coordinator — GATE 1d, gate-opening: the taken days 2.16:1): a day the guest cannot pick is still READ — its number
    stays ≥4.5:1 on every theme (mixed from the text token, not the muted one); it is told apart by the strike-through and the
    tint, never by fading the number away. */
-.cit-book__day:disabled { color: color-mix(in srgb, var(--cit-ink) 72%, var(--cit-bg)); cursor: default; }
+/* 12-12 (Production coordinator — GATE 1d, parallax · Lugas: the taken days 4.42:1 / 3.88:1 after the booking section moved
+   onto another ground): the calendar's own tinted panel and the taken-day tint sit UNDER the number, so a mix toward the
+   page background (--cit-bg) fades it on any ground darker than that background. The number keeps (nearly) the text token
+   on every ground; a taken day is told apart by the strike-through and the tint only. */
+.cit-book__day:disabled { color: color-mix(in srgb, var(--cit-ink) 88%, var(--cit-bg)); cursor: default; }
 .cit-book__day--busy {
   text-decoration: line-through;
   background: color-mix(in srgb, var(--cit-muted) 14%, transparent);
-  color: color-mix(in srgb, var(--cit-ink) 80%, var(--cit-bg));
+  color: var(--cit-ink);
 }
+.cit-book__day--busy:disabled { color: var(--cit-ink); }
 .cit-book__day--sel {
   background: var(--cit-accent);
   color: var(--cit-on-accent, #fff);
