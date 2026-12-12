@@ -16,6 +16,7 @@ import { T } from "../i18n/mail.js";
 import { currencySign, formatMinor, formatNumber } from "../text/money.js";
 import { countryOfSite } from "./siteCountry.js";
 import { offeredCurrencies } from "../text/currencyName.js";
+import { calendarSyncPortals } from "../country.js";
 import { MODULE_CONFIG_REGISTRY } from "../moduleConfig.js";
 import { getCurrency, HU_PRICING_REGION } from "../pricing.js";
 import { MODULE_CATALOG } from "../modules.js";
@@ -64,6 +65,9 @@ export interface SetupCtx {
   /** ADR-0452: the currencies the owner may price in (offeredCurrencies) — a Hungarian
    *  lodging: forint + euró, any other: its country's only (+ an earlier saved one). */
   readonly siteCurrencies: readonly string[];
+  /** NEMZETKÖZI C: the portals whose calendar sync is verified for the lodging's country
+   *  (calendarSyncPortals); null = no country known → every portal (a Hungarian site). */
+  readonly syncPortals: readonly string[] | null;
   readonly units: readonly Unit[];
   readonly unitPrices: ReadonlyMap<string, readonly UnitPrice[]>;
   /** The renderer's own filled content fields (moduleContentFor().data). */
@@ -638,6 +642,7 @@ export async function loadSetupCtx(tenantId: string, siteId: string): Promise<Se
         country?.currency ??
         MODULE_CONFIG_REGISTRY.pricing?.defaults.currency,
     ),
+    syncPortals: country ? calendarSyncPortals(country.iso2) : null,
     siteCurrencies: offeredCurrencies(
       country?.currency ?? null,
       String((storedRows.find((r) => r.module === "pricing")?.config as Record<string, unknown> | null)?.currency ?? "") || null,

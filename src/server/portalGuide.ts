@@ -234,8 +234,9 @@ export function portalGuide(lang: string, only?: readonly string[]): string {
   return (
     `<section class="pguide" id="portal-bemutato" data-pguide>` +
     `<h3>${T(lang, "Így köti össze — videó és leírás")}</h3>` +
-    `<p>${T(lang, "Két linket kell kicserélni: a portálét ide, az Önét a portálra. Válassza ki a portált.")}</p>` +
-    `<div class="pguide__tabs">${tabs}</div>` +
+    // One portal (the setup wizard's portal step): nothing to choose, so no tab and no "Válassza ki".
+    `<p>${portals.length > 1 ? T(lang, "Két linket kell kicserélni: a portálét ide, az Önét a portálra. Válassza ki a portált.") : T(lang, "Két linket kell kicserélni: a portálét ide, az Önét a portálra.")}</p>` +
+    (portals.length > 1 ? `<div class="pguide__tabs">${tabs}</div>` : "") +
     modes +
     panels +
     `<div class="pguide__zoom" role="dialog" aria-label="${esc(T(lang, "Nagyítás"))}" hidden><img alt=""></div>` +

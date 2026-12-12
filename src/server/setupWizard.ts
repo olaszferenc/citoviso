@@ -30,7 +30,7 @@ import {
 } from "../tenant/moduleSetup.js";
 import { getTenantModules } from "../tenant/modules.js";
 import { unitPriceStatus } from "../tenant/prices.js";
-import { exportLinksHtml, STEP_SETS, type SetupStep, type StepEnv } from "./setupSteps.js";
+import { portalExportUrls, portalStepHtml, STEP_SETS, type SetupStep, type StepEnv } from "./setupSteps.js";
 import {
   cartHandoffPage,
   previewHtml,
@@ -189,9 +189,10 @@ async function stepView(
   const i = Math.max(0, Math.min(steps.length - 1, wanted ?? saved));
   const step = steps[i]!;
   let fieldsHtml = step.render(env);
-  if (topicId === "calendar" && step.key === "export") {
-    const portals = Array.isArray(env.draft.portals) ? (env.draft.portals as string[]) : [];
-    fieldsHtml = await exportLinksHtml(ctx, lang, portals, siteUrl);
+  if (topicId === "calendar" && step.key.startsWith("link-")) {
+    // The portal step shows OUR feed addresses, resolved (and created on first view) here.
+    const provider = step.key.slice("link-".length);
+    fieldsHtml = portalStepHtml(ctx, lang, provider, await portalExportUrls(ctx, provider, siteUrl));
   }
   return {
     topicId, topicTitle: item.title, index: i, count: steps.length, question: step.question, lead: step.lead, fieldsHtml, kb: topic.kb, st: item.st,

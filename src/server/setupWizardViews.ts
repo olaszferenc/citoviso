@@ -98,6 +98,10 @@ export const SW_STYLE = `<style>
 .sw-field :is(input,select,textarea):focus,.sw-opt:has(input:focus-visible){outline:none;border-color:var(--citui-cyan-500);box-shadow:0 0 0 3px color-mix(in srgb,var(--citui-cyan-500) 22%,transparent)}
 .sw-field input,.sw-field select,.sw-field textarea{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid var(--citui-line-strong);border-radius:8px;background:var(--citui-field);color:var(--citui-ink);font:inherit;font-size:15px}
 .sw-hint{font-size:12px;color:var(--citui-muted);margin:6px 0}
+.sw-field>.sw-copy{display:flex;gap:8px}.sw-field .sw-copy input{flex:1;min-width:0;width:auto}.sw-copy .sw-btn{flex:none;min-height:44px}
+.sw-room{padding:14px}.sw-room__n{display:block;font-size:16px;margin-bottom:2px}
+.sw-field>span:has(.sw-n){display:flex;align-items:flex-start}
+.sw-n{display:inline-flex;flex:none;width:22px;height:22px;margin-right:8px;border-radius:50%;background:var(--citui-cyan-500);color:var(--citui-accent-ink);font:700 12px/1 inherit;font-style:normal;align-items:center;justify-content:center}
 .sw-ok{color:var(--citui-ok-ink)}.sw-err{color:var(--citui-bad-ink)}
 .sw-msg{border-radius:8px;padding:10px 12px;margin:0 0 12px}
 .sw-msg--err{border:1px solid color-mix(in srgb,var(--citui-bad) 40%,transparent);background:color-mix(in srgb,var(--citui-bad) 8%,transparent);color:var(--citui-bad-ink)}

@@ -32,6 +32,7 @@ import { setBasePrice } from "../tenant/prices.js";
 import { setSiteModuleConfig } from "../tenant/siteModuleConfig.js";
 import { createUnit, deleteUnit, settleHouse, setHouseOnly, setUnitAmenities, setUnitPriceOnRequest, updateUnit } from "../tenant/units.js";
 import { MODULE_CATALOG } from "../modules.js";
+import { PGUIDE_CSS, portalGuide } from "./portalGuide.js";
 
 function esc(s: unknown): string {
   return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -370,23 +371,108 @@ function pricingSteps(env: StepEnv): SetupStep[] {
 }
 
 // ── calendar ────────────────────────────────────────────────────────────────────────
+// Approved plan (tulaj 2026-12-12): assets/design-refs/console/naptar-varazslo/. The owner first
+// ticks the portals, then each ticked portal is ONE step: that portal's own video on top, then a
+// card per room with the two links in the order THAT portal asks for them — Booking takes ours
+// first (Import calendar) and then gives its own; Szállás.hu and Airbnb give theirs first.
 const PORTAL_KEYS = Object.keys(EXPORT_PORTALS);
+
+interface PortalFlow {
+  readonly first: "ours" | "theirs";
+  readonly lead: string;
+  readonly ours: string;
+  readonly theirs: string;
+  readonly placeholder: string;
+}
+function portalFlow(lang: string, key: string): PortalFlow {
+  if (key === "booking")
+    return {
+      first: "ours",
+      lead: T(lang, "A Booking előbb az Ön linkjét kéri, aztán adja a sajátját — ebben a sorrendben."),
+      ours: T(lang, "Ezt másolja ki, és a Bookingon az „Import calendar” mezőbe illessze"),
+      theirs: T(lang, "A Booking „Export calendar” linkjét ide illessze"),
+      placeholder: "https://admin.booking.com/…/ical.html?t=…", // i18n-exempt: URL example
+    };
+  if (key === "szallas")
+    return {
+      first: "theirs",
+      lead: T(lang, "A Szállás.hu előbb a saját linkjét adja, aztán kéri az Önét — ebben a sorrendben."),
+      ours: T(lang, "Ezt másolja ki, és a Szállás.hu „Naptár importálása” ablakába illessze"),
+      theirs: T(lang, "A Szállás.hu „Naptár exportálása” linkjét ide illessze"),
+      placeholder: "https://szallas.hu/…/ical/….ics", // i18n-exempt: URL example
+    };
+  return {
+    first: "theirs",
+    lead: T(lang, "Az Airbnb egy ablakban kéri mindkettőt: előbb a sajátját adja, aztán kéri az Önét."),
+    ours: T(lang, "Ezt másolja ki, és ugyanott a 2. mezőbe illessze, majd „Naptár hozzáadása”"),
+    theirs: T(lang, "Az Airbnb „Csatlakozás egy másik webhelyhez” ablakából a „Másolás” linkjét ide illessze"),
+    placeholder: "https://www.airbnb.com/calendar/ical/….ics?s=…", // i18n-exempt: URL example
+  };
+}
+
+/** The portals this lodging may be told about (NEMZETKÖZI C), as EXPORT_PORTALS keys. */
+function offeredPortalKeys(ctx: SetupCtx): string[] {
+  return PORTAL_KEYS.filter((k) => !ctx.syncPortals || ctx.syncPortals.includes(EXPORT_PORTALS[k]!));
+}
+
+/**
+ * One portal's step: its video (portalGuide, the module page's approved tutorial) and a card per
+ * bookable room. `ours` = our feed address per unit (getExportFeedUrl, created on first view —
+ * the wizard resolves it before rendering); null = not resolved, the field says so.
+ */
+export function portalStepHtml(ctx: SetupCtx, lang: string, provider: string, ours: ReadonlyMap<string, string> | null): string {
+  const key = Object.entries(EXPORT_PORTALS).find(([, v]) => v === provider)?.[0] ?? "";
+  const flow = portalFlow(lang, key);
+  const units = bookableOf(ctx);
+  const copyField = (url: string | undefined): string =>
+    url
+      ? `<span class="sw-copy"><input type="text" readonly value="${esc(url)}" onclick="this.select()">` +
+        `<button class="sw-btn" type="button" data-copy="${esc(url)}" data-done="${esc(T(lang, "Másolva"))}" ` +
+        `onclick="navigator.clipboard&&navigator.clipboard.writeText(this.dataset.copy).catch(function(){});this.textContent=this.dataset.done">${T(lang, "Másolás")}</button></span>`
+      : `<p class="sw-hint">${T(lang, "A link a mentés után itt jelenik meg.")}</p>`;
+  const cards = units
+    .map((u) => {
+      const have = ctx.calendar.find((l) => l.unitId === u.id && l.provider === provider);
+      const theirs =
+        `<input type="url" name="url-${esc(u.id)}" value="" placeholder="${esc(flow.placeholder)}">` +
+        (have ? `<p class="sw-hint ${have.ok ? "sw-ok" : "sw-err"}">${have.ok ? T(lang, "Összekötve · {n} foglalt nap", { n: have.days }) : esc(T(lang, have.error ?? ""))}</p>` : "");
+      const parts = [
+        { label: flow.ours, field: copyField(ours?.get(u.id)) },
+        { label: flow.theirs, field: theirs },
+      ];
+      if (flow.first === "theirs") parts.reverse();
+      return (
+        `<div class="sw-box sw-room">${units.length > 1 ? `<b class="sw-room__n">${esc(u.name)}</b>` : ""}` +
+        parts.map((x, i) => `<label class="sw-field"><span><i class="sw-n">${i + 1}</i>${esc(x.label)}</span>${x.field}</label>`).join("") +
+        `</div>`
+      );
+    })
+    .join("");
+  return (
+    `<style>${PGUIDE_CSS}</style>` +
+    portalGuide(lang, [provider]) +
+    cards +
+    `<p class="sw-hint">${units.length > 1 ? esc(T(lang, "Minden szobát külön kell összekötni a(z) {p} oldalán is. Ha egyszer kész, a naptár magától frissül.", { p: provider })) : T(lang, "Ha egyszer kész, a naptár magától frissül.")}</p>`
+  );
+}
+
 function calendarSteps(env: StepEnv): SetupStep[] {
   const { lang, ctx, draft } = env;
-  const portals = Array.isArray(draft.portals) ? (draft.portals as string[]) : [];
+  const offered = offeredPortalKeys(ctx).map((k) => EXPORT_PORTALS[k]!);
+  const portals = Array.isArray(draft.portals) ? (draft.portals as string[]).filter((p) => offered.includes(p)) : [];
   const none = draft.none === true;
   const units = bookableOf(ctx);
   const steps: SetupStep[] = [
     {
       key: "where",
       question: T(lang, "Hol hirdeti még a szállást?"),
-      lead: T(lang, "Jelölje be mindet. Ha sehol máshol, azt is jelölje — akkor nincs mit összekötni."),
+      lead: T(lang, "Jelölje be mindet. Mindegyikhez külön lépés jön, a portál saját videójával."),
       writes: "none",
       render: () =>
-        PORTAL_KEYS.map((k) => check("portal", EXPORT_PORTALS[k]!, portals.includes(EXPORT_PORTALS[k]!), esc(EXPORT_PORTALS[k]!))).join("") +
+        offered.map((p) => check("portal", p, portals.includes(p), esc(p), T(lang, "Saját videóval vezetjük végig."))).join("") +
         check("none", "1", none, T(lang, "Sehol máshol"), T(lang, "Csak ezen a honlapon foglalnak")),
       save: async (_e, form) => {
-        const ps = form.getAll("portal").filter((p) => Object.values(EXPORT_PORTALS).includes(p));
+        const ps = form.getAll("portal").filter((p) => offered.includes(p));
         const n = form.get("none") === "1";
         if (!ps.length && !n) return { error: T(lang, "Jelöljön be legalább egyet.") };
         return n ? { draft: { portals: [], none: true }, finish: true } : { draft: { portals: ps, none: false } };
@@ -397,18 +483,10 @@ function calendarSteps(env: StepEnv): SetupStep[] {
     for (const p of portals) {
       steps.push({
         key: `link-${p}`,
-        question: T(lang, "Másolja ide {art} {p} naptár-linkjét", { art: huArticleLower(p), p }),
-        lead: T(lang, "Egyszer kell megcsinálni. Utána a rendszer óránként magától frissít."),
+        question: T(lang, "{p} összekötése", { p }),
+        lead: portalFlow(lang, Object.entries(EXPORT_PORTALS).find(([, v]) => v === p)?.[0] ?? "").lead,
         writes: "addCalendarLink+syncCalendarLink",
-        render: () =>
-          `<p class="sw-hint"><a href="/admin?tab=modulok&amp;m=booking" target="_blank" rel="noopener">${T(lang, "Hol találja: a lépések képekkel az Online foglalás lapon")}</a></p>` +
-          units
-            .map((u) => {
-              const have = ctx.calendar.find((l) => l.unitId === u.id && l.provider === p);
-              return textField(`url-${u.id}`, units.length > 1 ? T(lang, "{p} link — {name}", { p, name: u.name }) : T(lang, "{p} naptár-link", { p }), "", { type: "url", placeholder: "https://…" }) +
-                (have ? `<p class="sw-hint ${have.ok ? "sw-ok" : "sw-err"}">${have.ok ? T(lang, "Összekötve · {n} foglalt nap", { n: have.days }) : esc(T(lang, have.error ?? ""))}</p>` : "");
-            })
-            .join(""),
+        render: () => portalStepHtml(ctx, lang, p, null),
         save: async (e, form) => {
           let any = false;
           for (const u of units) {
@@ -426,29 +504,19 @@ function calendarSteps(env: StepEnv): SetupStep[] {
         },
       });
     }
-    steps.push({
-      key: "export",
-      question: T(lang, "Fordítva is: a mi naptárunk a portálba"),
-      lead: T(lang, "Így a honlapon jött foglalás a portálon is lezárja a napot."),
-      writes: "none",
-      render: () => `<div data-sw-export>${T(lang, "A link a mentés után itt jelenik meg.")}</div>`,
-      save: async () => ({}),
-    });
   }
   return steps;
 }
 
-/** The export links for the calendar's last step (created on first view, like the booking screen). */
-export async function exportLinksHtml(ctx: SetupCtx, lang: string, portals: readonly string[], siteUrl: string | null): Promise<string> {
-  const rows: string[] = [];
+/** Our feed address per bookable unit for one portal (created on first view, like the booking screen). */
+export async function portalExportUrls(ctx: SetupCtx, provider: string, siteUrl: string | null): Promise<Map<string, string>> {
+  const key = Object.entries(EXPORT_PORTALS).find(([, v]) => v === provider)?.[0] ?? null;
+  const out = new Map<string, string>();
   for (const u of bookableOf(ctx)) {
-    for (const p of portals) {
-      const key = Object.entries(EXPORT_PORTALS).find(([, v]) => v === p)?.[0] ?? null;
-      const url = await getExportFeedUrl(u.id, siteUrl, key);
-      if (url) rows.push(`<div class="sw-field"><span>${esc(p)}${bookableOf(ctx).length > 1 ? ` — ${esc(u.name)}` : ""}</span><input type="text" readonly value="${esc(url)}" onclick="this.select()"></div>`);
-    }
+    const url = await getExportFeedUrl(u.id, siteUrl, key);
+    if (url) out.set(u.id, url);
   }
-  return rows.join("") + `<p class="sw-hint">${T(lang, "Másolja ki, és illessze be a portál naptár-importjába (például „honlap” névvel).")}</p>`;
+  return out;
 }
 
 // ── page modules ────────────────────────────────────────────────────────────────────
