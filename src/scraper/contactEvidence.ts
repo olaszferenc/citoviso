@@ -1762,6 +1762,33 @@ export function mailboxDefect(email: string | null | undefined): string | null {
   return null;
 }
 
+/** Two-letter TLDs sold worldwide as brands (.io, .me, .tv …) and the EU's: no country's mark. */
+const NEUTRAL_TWO_LETTER_TLDS: ReadonlySet<string> = new Set(["eu", "io", "co", "me", "tv", "cc", "ai", "fm", "ly", "to", "ws", "gg", "la", "nu", "vc", "am"]);
+
+/**
+ * FOREIGN COUNTRY DOMAIN (QA-1 2026-12-12: „West City Apartman”, Budapest ← info@westcity-apartments.gr, a Greek
+ * namesake's site, written by a name-only search hit): an address on ANOTHER country's code TLD than the lead's, on a
+ * domain of its own (a free provider's mailbox is judged by freemailRe), is not the lodging's contact unless a source
+ * ties it (its own site, portal page or Maps card — the caller's evidence — or the lead's stored website on that domain).
+ * Returns the foreign TLD, or null.
+ */
+export function foreignCountryDomain(email: string | null | undefined, country: string | null | undefined, website?: string | null): string | null {
+  const e = normEmail(email);
+  const i = e.lastIndexOf("@");
+  if (i <= 0 || !country || !/^[A-Za-z]{2}$/.test(country)) return null;
+  const domain = e.slice(i + 1);
+  if (FREEMAIL.test(`@${domain}`)) return null;
+  const tld = domain.split(".").pop() ?? "";
+  if (!/^[a-z]{2}$/.test(tld) || NEUTRAL_TWO_LETTER_TLDS.has(tld)) return null;
+  const mine = country.toLowerCase() === "gb" ? "uk" : country.toLowerCase();
+  if (tld === mine) return null;
+  // The lead's own stored website on the same domain is the source that ties it (a German owner's villa-istriana.de
+  // for an Istrian villa; blind sample 12-12: 7 of 22 such addresses were their own site's).
+  const web = hostOf(website ?? "");
+  if (web && siteOf(web) === siteOf(domain)) return null;
+  return tld;
+}
+
 /** A fetched page with this little text is a script shell or a frame set: it vouches for nothing either way. */
 const THIN_PAGE_CHARS = 40;
 

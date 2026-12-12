@@ -35,6 +35,7 @@ import {
   CONTRA_RULE,
   contradictingMailbox,
   evidenceLeadFromRaw,
+  foreignCountryDomain,
   findContactEvidence,
   httpFetcher,
   NAMED_MAILBOX_LOOSENED,
@@ -337,6 +338,10 @@ interface Row {
 
 /** Why no evidence was found — for the supply's discoverer and the operator (Hungarian). */
 function handbackReason(lead: ReturnType<typeof evidenceLeadFromRaw>, searched: boolean): string {
+  // Another country's domain than the lead's (foreignCountryDomain): a personal mailbox abroad may be the owner's, so it
+  // had its looks and its search like any other before it comes here.
+  const foreignTld = foreignCountryDomain(lead.email, lead.country, lead.website);
+  if (foreignTld) return `a cím más ország domainjén van (.${foreignTld}), a szállás ${lead.country ?? "-"}-beli, és ${HANDBACK_AFTER} nézés után sem köti forrás hozzá`;
   const domain = lead.email.slice(lead.email.lastIndexOf("@") + 1);
   const free = FREEMAIL.test(`@${domain}`);
   const site = ownWebsite(lead.website, lead.name);
@@ -418,6 +423,27 @@ async function main(): Promise<void> {
     }
     if (!stalePublic.includes(r.id)) stalePublic.push(r.id);
   }
+  // An address on another country's domain than the lead's (foreignCountryDomain, QA-1 2026-12-12: West City Apartman,
+  // Budapest ← info@westcity-apartments.gr) without a current evidence: judged now (the page holds it meanwhile, sharedContactGate),
+  // handed back after its looks unless a source ties it. One already handed back for this address is not taken again.
+  stalePublic.push(
+    ...(
+      await sql<{ id: string; email: string; country: string | null; website: string | null }>`
+        select distinct l.id, lower(btrim(l.raw->>'email')) as email, l.raw->>'country' as country, l.raw->>'website' as website
+          from outreach_dispatch d
+          join lead l on l.id = d.lead_id
+          join mock_artifact a on a.id = d.artifact_id
+         where ((d.status = 'held' and d.note in (${sql.join(CHAIN_WAIT_NOTES)}))
+                or d.status = 'queued'
+                or (d.status = 'held' and d.note like ${`${CONTACT_HOLD_PREFIX}%`}))
+           and a.status = 'approved'
+           and coalesce(btrim(l.raw->>'email'), '') <> ''
+           and coalesce(l.raw->'contactEvidence'->>'email', '') <> lower(btrim(l.raw->>'email'))
+           and coalesce(lower(l.raw->'contactEvidenceTried'->'handback'->>'email'), '') <> lower(btrim(l.raw->>'email'))`.execute(db)
+    ).rows
+      .filter((r) => !stalePublic.includes(r.id) && foreignCountryDomain(r.email, r.country, r.website))
+      .map((r) => r.id),
+  );
   const isStalePublic = (a: string) =>
     stalePublic.length ? sql`${sql.ref(`${a}.id`)} in (${sql.join(stalePublic)})` : sql`false`;
   // The rows on the owner's page / in the queue whose proven address is on a catalogue site's domain (catalogueSites).

@@ -33,7 +33,7 @@ import { foreignMailboxReason, isReservedTestMailbox } from "../scraper/foreignM
 import { ownSiteSightingIsForeign } from "../scraper/qualify.js";
 import { siteTwinKey } from "../scraper/dedupe.js";
 import { genericNameWords } from "../scraper/genericWords.js";
-import { contradictionHold } from "../scraper/contactEvidence.js";
+import { contradictionHold, foreignCountryDomain } from "../scraper/contactEvidence.js";
 
 /** Leads that no longer receive anything — their contacts cannot collide. */
 export const INACTIVE = ["terminated", "disqualified"] as const;
@@ -224,6 +224,26 @@ export async function emailHoldsFor(
        and lower(btrim(l.raw->'contactEvidence'->>'email')) = lower(btrim(l.raw->>'email'))`.execute(db);
   for (const r of requested.rows) asked.delete(r.id);
   if (!asked.size) return out;
+  // Another country's domain than the lead's (foreignCountryDomain, QA-1 2026-12-12: „West City Apartman”, Budapest ←
+  // info@westcity-apartments.gr): held unless a current evidence ties this very address to the lodging — its own site,
+  // portal page or Maps card (the evidence runner hands such an address back at once).
+  const foreignIds = leads.filter((l) => asked.has(l.leadId) && foreignCountryDomain(asked.get(l.leadId), l.country, l.website)).map((l) => l.leadId);
+  if (foreignIds.length) {
+    const proven = new Set(
+      (
+        await sql<{ id: string }>`
+          select l.id::text as id from lead l
+           where l.id::text in (${sql.join(foreignIds)})
+             and lower(btrim(l.raw->'contactEvidence'->>'email')) = lower(btrim(l.raw->>'email'))`.execute(db)
+      ).rows.map((r) => r.id),
+    );
+    for (const l of leads) {
+      if (!foreignIds.includes(l.leadId) || proven.has(l.leadId)) continue;
+      out.set(l.leadId, `a cím más ország domainjén van (.${foreignCountryDomain(asked.get(l.leadId), l.country, l.website)}), és semmilyen forrás nem köti a szálláshoz`);
+      asked.delete(l.leadId);
+    }
+    if (!asked.size) return out;
+  }
   const keys = [...new Set(asked.values())];
   const holders = await sql<{ key: string; id: string }>`
     select distinct lower(btrim(e.v)) as key, l.id::text as id
