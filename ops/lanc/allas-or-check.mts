@@ -29,6 +29,11 @@ assert.ok(!keys(flat.slice(0, 4), 90).includes("page"));
 assert.ok(!keys([ok(0, 1), ok(30, 1), ok(60, 4), ok(90, 4), ok(120, 4)], 120).includes("page"));
 // at or above the target → no alert
 assert.ok(!keys([ok(0, 160), ok(60, 160), ok(120, 160)], 120).includes("page"));
+// ADR-0606: plans keep leaving a small page (the site auto-approval) → no alert; a flat „tovább” and a flat page → alert
+const mv = (min: number, page: number, moved: number): Measurement => ({ at: at(min), ok: true, dayTarget: 150, stations: st(page).map((x) => (x.no === "6" ? { ...x, movedOnToday: moved } : x)) });
+assert.ok(!keys([mv(0, 4, 300), mv(30, 4, 300), mv(60, 4, 320), mv(90, 4, 320), mv(120, 4, 320)], 120).includes("page"), "page outflow is movement");
+assert.ok(keys([mv(0, 4, 320), mv(30, 4, 320), mv(60, 4, 320), mv(90, 4, 320), mv(120, 4, 320)], 120).includes("page"), "flat outflow still alerts");
+assert.ok(keys([mv(0, 4, 320), mv(30, 4, 320), mv(60, 4, 0), mv(90, 4, 0), mv(120, 4, 0)], 120).includes("page"), "the midnight reset is not movement");
 // the owner emptied the page (165 → 0) and it stays at 0 for 2 h → it is a stall (the page must refill)
 assert.ok(keys([ok(0, 0), ok(60, 0), ok(120, 0)], 120).includes("page"));
 

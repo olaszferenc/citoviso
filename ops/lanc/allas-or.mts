@@ -33,6 +33,7 @@ function measure(): Measurement {
     const j = JSON.parse(out) as { dayTarget?: number; stations: Station[] };
     const stations = j.stations.map((s) => ({
       no: s.no, name: s.name, owner: s.owner, waiting: s.waiting, stuck: s.stuck, target: s.target, belowTarget: s.belowTarget,
+      ...(typeof s.movedOnToday === "number" ? { movedOnToday: s.movedOnToday } : {}),
       ...(s.byCountry ? { byCountry: s.byCountry } : {}),
       ...(s.stuckReasons ? { stuckReasons: s.stuckReasons } : {}),
     }));

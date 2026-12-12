@@ -10,6 +10,8 @@ export interface Station {
   readonly owner?: string;
   readonly waiting: number;
   readonly stuck: number;
+  /** futoszalag.mts: rows the station passed on today (resets at local midnight). */
+  readonly movedOnToday?: number;
   readonly target?: number;
   readonly belowTarget?: boolean;
   readonly byCountry?: Record<string, { readonly waiting: number; readonly target?: number }>;
@@ -163,7 +165,12 @@ export function decide(history: readonly Measurement[], now: Date): Alert[] {
   const base = good.filter((m) => Date.parse(m.at) <= since).pop();
   if (base && page < target) {
     const window = good.filter((m) => Date.parse(m.at) >= Date.parse(base.at));
-    const grew = window.some((m) => (pageOf(m) ?? 0) > (pageOf(base) ?? 0));
+    // ADR-0606 (owner 2026-12-12): a lead with a website is approved straight off the page every 2 minutes, so a page
+    // that stays small is not a stall while plans keep leaving it — any rise of station 6's „tovább” between two
+    // measurements of the window counts as movement (a drop is the midnight reset, never movement).
+    const moved = (m: Measurement): number => m.stations?.find((x) => x.no === "6")?.movedOnToday ?? 0;
+    const flowed = window.some((m, k) => k > 0 && moved(m) > moved(window[k - 1]!));
+    const grew = flowed || window.some((m) => (pageOf(m) ?? 0) > (pageOf(base) ?? 0));
     if (!grew) {
       const narrow = last.stations.filter((s) => ["2", "3", "4", "5"].includes(s.no)).filter((s) => {
         const b = base.stations?.find((x) => x.no === s.no);
