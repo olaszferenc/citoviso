@@ -6296,7 +6296,7 @@
 "minden szobánál saját is":"admin",
 "Minden szobára ugyanez — később szezononként finomíthatja.":"admin",
 "Minden szobát külön kell összekötni — a portálokon is szobánként van naptár.":"admin",
-"Minden szobát külön kell összekötni a(z) {p} oldalán is. Ha egyszer kész, a naptár magától frissül.":"admin",
+"Minden szobát külön kell összekötni {art} {p} oldalán is. Ha egyszer kész, a naptár magától frissül.":"admin",
 "minden szöveg, kép és beállítás":"admin",
 "minden tenant egy sorban; kattints egy sorra a részletért":"konzol",
 "Minden tétel ennek az országnak a saját beállítása; az alapérték a mai valós működés. Mentés előtt összesítő mutatja, mi változik és hány leadet érint.":"konzol",

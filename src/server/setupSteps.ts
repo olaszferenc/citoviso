@@ -452,7 +452,7 @@ export function portalStepHtml(ctx: SetupCtx, lang: string, provider: string, ou
     `<style>${PGUIDE_CSS}</style>` +
     portalGuide(lang, [provider]) +
     cards +
-    `<p class="sw-hint">${units.length > 1 ? esc(T(lang, "Minden szobát külön kell összekötni a(z) {p} oldalán is. Ha egyszer kész, a naptár magától frissül.", { p: provider })) : T(lang, "Ha egyszer kész, a naptár magától frissül.")}</p>`
+    `<p class="sw-hint">${units.length > 1 ? esc(T(lang, "Minden szobát külön kell összekötni {art} {p} oldalán is. Ha egyszer kész, a naptár magától frissül.", { art: huArticleLower(provider), p: provider })) : T(lang, "Ha egyszer kész, a naptár magától frissül.")}</p>`
   );
 }
 
