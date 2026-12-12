@@ -12,7 +12,12 @@ mkdir -p "$OUT"
 exec 9>"$OUT/.run.lock"
 flock -n 9 || { echo "$(date -Is) fut már egy példány"; exit 0; }
 cd "$D/../../.."
-res=$(nice -n 15 timeout 600 npx tsx "$D/stamp.mts" 2>&1 | tail -2)
+# a failed run (ssh/psql error, timeout under load) is logged, never a silent exit (12-12: 02:41 and 03:41 left no line
+# under set -e + pipefail, and the allas-or saw 12 un-stamped rows as stuck); the next hour tries again
+if ! res=$(nice -n 15 timeout 600 npx tsx "$D/stamp.mts" 2>&1 | tail -3); then
+  echo "$(date -Is) HIBA (a következő óra újra próbálja): $res" | tr '\n' ' '; echo
+  exit 0
+fi
 echo "$(date -Is) $res" | tr '\n' ' '; echo
 W=$(echo "$res" | sed -n 's/^writes: //p')
 [[ -n $W && -s $W ]] || exit 0
