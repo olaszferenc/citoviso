@@ -149,6 +149,23 @@ const CSS = `<style data-cit-modsec>
   border:1px solid currentColor}
 /* .cit-btn sets display, which outranks the UA's [hidden] rule. */
 .cit-modsec .cit-rvc__acts .cit-rvc__write[hidden],.cit-modsec .cit-rvc__wr[hidden]{display:none}
+/* Booking next to Google (owner 12-12, design-refs/console/booking-ertekeles, variant C): the source with more
+   reviews is the big number with its own link, the other a small linked pill under it. */
+.cit-rvc__score--multi{flex:1;min-width:0}
+.cit-rvc__src{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1}
+.cit-rvc__row{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.cit-rvc__logo{font-weight:800;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase;color:var(--cit-muted)}
+.cit-rvc__of{font-size:1.1rem;font-weight:600;color:var(--cit-muted)}
+.cit-rvc__src .cit-rvc__count{flex-basis:auto}
+.cit-rvc__link{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--cit-ink);
+  text-decoration:underline;text-underline-offset:3px}
+.cit-rvc__link svg,.cit-rvc__pill svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2}
+.cit-rvc__pill{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--cit-line);
+  border-radius:999px;background:var(--cit-surface);font-size:.95rem;color:var(--cit-ink);text-decoration:none;
+  margin-top:6px;flex-wrap:wrap;align-self:flex-start;max-width:100%}
+.cit-rvc__pv{white-space:nowrap}
+@media (max-width:560px){.cit-rvc__pill{border-radius:16px}}
+.cit-rvc__pill b{font-size:1.05rem}
 .cit-rvc__intro{margin:0 0 12px;font-weight:600;color:var(--cit-ink)}
 .cit-rvc + .cit-rvc__wr{margin-top:24px}
 @media (max-width:560px){.cit-rvc__acts,.cit-rvc__acts .cit-btn{width:100%}}
@@ -1324,6 +1341,7 @@ function reviewsPendingBlock(
   // The template's own review section, right above the trust slot, already states the
   // number with the link (walk-through, gate-opening): never say it twice (ADR-0057 ②).
   const showScore = Boolean(g) && !opts.ratingAlreadyLinked;
+  const bk = d.bookingRating ?? null;
   const form = reviewFormMarkup(d, { demo: opts.demo, sample: opts.sampleForm });
 
   // ⛔ DECISION B (owner, 2026-11-05 — design-refs/tenant-site/reviews-card): the
@@ -1333,7 +1351,7 @@ function reviewsPendingBlock(
   // placeholder nobody finished, the badge could not be clicked, and two tall empty
   // bands framed it. Now: ONE card — the real number with honest stars, "read them on
   // Google", "write one" — and the form opens beneath it in the same section.
-  if (!showScore && !form) {
+  if (!showScore && !bk && !form) {
     // Nothing real to show (no Google number, collection switched off). Keep the anchor
     // a template's "Vélemények" nav link targets, with the plain sentence it always had.
     return (
@@ -1347,15 +1365,19 @@ function reviewsPendingBlock(
   }
 
   let card = "";
-  if (showScore && g) {
-    const value = g.value.toLocaleString(numberLocale(d.lang), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  if (bk || (showScore && g)) {
+    const fmt = (v: number): string =>
+      v.toLocaleString(numberLocale(d.lang), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const gShown = showScore && g ? g : null;
+    const value = gShown ? fmt(gShown.value) : "";
     // §B.17 — the same honest star count every star row on the page uses (4,4 → 4).
-    const on = honestStars({ rating: { value: g.value } });
+    const on = gShown ? honestStars({ rating: { value: gShown.value } }) : 0;
     const stars = [0, 1, 2, 3, 4]
       .map((i) => ICON_STAR.replace("<svg ", `<svg class="${i < on ? "on" : "off"}" `))
       .join("");
     const acts =
-      (url
+      // With a Booking score the Google link lives inside the score (link or pill) — once on the page (rating-once).
+      (url && gShown && !bk
         ? `<a class="cit-btn" href="${esc(url)}" target="_blank" rel="noopener nofollow" data-cit-popup="reviews">` +
           // A non-breaking hyphen: at 390 px the label broke as "GOOGLE- / ON".
           `${T(d, "Vélemények a Google-on").replace(/-/g, "\u2011")}</a>`
@@ -1365,13 +1387,58 @@ function reviewsPendingBlock(
         ? `<button type="button" class="cit-btn cit-rvc__write" data-cit-rev-open="cit-rev-write" hidden>` +
           `${T(d, "Én is írok")}</button>`
         : "");
+    // No Booking score: the card is byte-identical to the Google card it always was.
+    const googleNum =
+      `<span class="cit-rvc__num">${esc(value)}</span>` +
+      `<span class="cit-rvc__stars" role="img" aria-label="${esc(T(d, "{value} / 5 csillag", { value }))}">${stars}</span>`;
+    const googleCount = gShown
+      ? `<p class="cit-rvc__count">${T(d, "{count} vendég értékelte a Google-on", { count: gShown.count ?? 0 })}</p>`
+      : "";
+    let score: string;
+    if (!bk) {
+      score = `<div class="cit-rvc__score">${googleNum}${googleCount}</div>`;
+    } else {
+      // VARIANT C (owner 12-12): the source with MORE reviews is the big number; a tie keeps Google in front (the
+      // card as it was). A template that already states the Google number with its link (ratingAlreadyLinked)
+      // gets the Booking score alone here — the Google number is said once, above.
+      const bkValue = fmt(bk.value);
+      const ext = ICON_EXT.replace("<svg ", `<svg class="cit-rvc__ext" `);
+      const link = (href: string, label: string, popup = ""): string =>
+        `<a class="cit-rvc__link" href="${esc(href)}" target="_blank" rel="noopener nofollow"${popup}>${label}${ext}</a>`;
+      const bkLink = link(bk.url, T(d, "Vélemények a Bookingon"));
+      const bkPill =
+        `<a class="cit-rvc__pill" href="${esc(bk.url)}" target="_blank" rel="noopener nofollow">` +
+        `<span class="cit-rvc__logo">Booking.com</span><span class="cit-rvc__pv"><b>${esc(bkValue)}</b> / 10 · ` +
+        `${T(d, "{count} értékelés", { count: bk.count })}</span>${ext}</a>`;
+      const bookingMain = !gShown || bk.count > (gShown.count ?? 0);
+      if (bookingMain) {
+        const gPill =
+          gShown && url
+            ? `<div><a class="cit-rvc__pill" href="${esc(url)}" target="_blank" rel="noopener nofollow" data-cit-popup="reviews">` +
+              `<span class="cit-rvc__logo">Google</span><span class="cit-rvc__pv"><b>${esc(value)}</b> ★ · ` +
+              `${T(d, "{count} értékelés", { count: gShown.count ?? 0 })}</span>${ext}</a></div>`
+            : "";
+        score =
+          `<div class="cit-rvc__score cit-rvc__score--multi"><div class="cit-rvc__src">` +
+          `<span class="cit-rvc__logo">Booking.com</span>` +
+          `<div class="cit-rvc__row"><span class="cit-rvc__num">${esc(bkValue)}</span><span class="cit-rvc__of">/ 10</span></div>` +
+          `<p class="cit-rvc__count">${T(d, "{count} vendég értékelte a Bookingon", { count: bk.count })} · ${bkLink}</p>` +
+          gPill +
+          `</div></div>`;
+      } else {
+        score =
+          `<div class="cit-rvc__score cit-rvc__score--multi"><div class="cit-rvc__src">` +
+          `<div class="cit-rvc__row">${googleNum}</div>` +
+          `<p class="cit-rvc__count">${T(d, "{count} vendég értékelte a Google-on", { count: gShown.count ?? 0 })}` +
+          (url ? ` · ${link(url, T(d, "Vélemények a Google-on"), ` data-cit-popup="reviews"`)}` : "") +
+          `</p>` +
+          `<div>${bkPill}</div>` +
+          `</div></div>`;
+      }
+    }
     card =
       `<div class="cit-rvc">` +
-      `<div class="cit-rvc__score">` +
-      `<span class="cit-rvc__num">${esc(value)}</span>` +
-      `<span class="cit-rvc__stars" role="img" aria-label="${esc(T(d, "{value} / 5 csillag", { value }))}">${stars}</span>` +
-      `<p class="cit-rvc__count">${T(d, "{count} vendég értékelte a Google-on", { count: g.count })}</p>` +
-      `</div>` +
+      score +
       (acts ? `<div class="cit-rvc__acts">${acts}</div>` : "") +
       `</div>`;
   }

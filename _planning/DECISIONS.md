@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-booking-pontszam-a-google-mellett-forras-nyitott.md) — Booking-pontszám a Google mellett: a megjelenítés kész, a forrás nyitott (2026-12-12)
 - [ADR-0606](decisions/0606-honlapos-lead-automata-jovahagyas-a-tulaj-csak.md) — Honlapos lead: automata jóváhagyás, a tulaj csak a honlap nélkülieket nézi
 - [ADR-0605](decisions/0605-mit-kap-video-minden-tervoldalon-a-terv-sajat.md) — „Mit kap?” videó minden tervoldalon, a terv saját adataival, végig mérve (2026-12-11)
 - [ADR-0604](decisions/0604-minden-hideg-level-a-sav-bejaratott.md) — Minden hideg levél a sáv bejáratott postafiókjáról (ajanlat@) megy, az ország személynevével; az országos fiók nem küld hideg levelet

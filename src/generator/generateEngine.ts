@@ -55,6 +55,7 @@ import { hasBaseHeroLibrary } from "../engine/stock.js";
 import { DEFAULT_MIN_OWN_PHOTOS, MOCK_HEROFIX_STAMP, MOCK_ORDER_RULE_STAMP, MOCK_PROGRAMS_RULE_STAMP, MOCK_RATING_LINK_RULE_STAMP, MOCK_ROOMS_RULE_STAMP, recordUsablePhotos, TOWN_HERO_FALLBACK } from "../outreach/mockPhotoGate.js";
 import { WORDMARK_GROW } from "../engine/templates/wordmarkGrow.js";
 import { isGoogleRatingUrl, reviewsUrlFor } from "../reviews/placeRating.js";
+import { bookingRatingForSite } from "../scraper/bookingRating.js";
 import {
   loadLead,
   mockArtifactPath,
@@ -800,6 +801,12 @@ async function generateEngineMockInner(
           },
         }
       : {}),
+    // Owner 12-12 (design-refs/console/booking-ertekeles, variant C): the lead's Booking score next to the Google
+    // number — only a reading that belongs to the lead's own stored Booking URL (scraper/bookingRating.ts).
+    ...(() => {
+      const bk = bookingRatingForSite(lead as unknown as Record<string, unknown>);
+      return bk ? { bookingRating: bk } : {};
+    })(),
     // §B.6: photo-derived per-property accent — from the AI brief when it carries a HEX, else sampled
     // LOCALLY from the property's own photos (media/photoAccent.ts, $0; owner 2026-11-26: every cold mock
     // wore its skin's stock accent). Persisted so the live re-render reproduces it (mock=live);
@@ -1002,6 +1009,7 @@ async function generateEngineMockInner(
       programsRuleAt: MOCK_PROGRAMS_RULE_STAMP,
       orderRuleAt: MOCK_ORDER_RULE_STAMP,
       ratingLinkRuleAt: MOCK_RATING_LINK_RULE_STAMP,
+      bookingRatingAt: new Date().toISOString(),
       // THE BASE HERO (ADR-0519): the plan went down the whole ladder (no own photo, the town tried, no town picture) — the
       // photo rule's base-hero branch reads this mark (mockPhotoGate.MOCK_TOWN_PICK_OK_SQL), so a photo-less plan that
       // never tried the town route (a lead counted ≥5 at plan time) is re-planned, not sent with a library landscape.

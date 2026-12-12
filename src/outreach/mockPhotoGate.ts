@@ -210,6 +210,18 @@ export const MOCK_RATING_LINK_STALE_SQL = sql<boolean>`(coalesce(a.inputs->>'rat
   and a.inputs->'siteData'->'rating' is not null and coalesce(a.inputs->'siteData'->'rating'->>'url', '') = ''
   and a.inputs->'siteData'->'rating'->'scale' is null and a.inputs->'siteData'->'googleRating' is null
   and not ${MOCK_OWNER_KEPT_SQL})`;
+/**
+ * THE BOOKING SCORE (owner 12-12, design-refs/console/booking-ertekeles, variant C): a plan is due when the lead got a
+ * Booking reading after the plan was rendered (raw.bookingRating.at > inputs.bookingRatingAt) and either the reading
+ * carries a score or the plan shows one (a score to add, change or drop). Re-rendered by the refresh like the rating-link
+ * rule — the owner's page first, the owner's live Mehet stands (ADR-0549). Alias `a`; the lead is read by its id, so the
+ * second-plan query (no lead join) uses it too.
+ */
+export const MOCK_BOOKING_RATING_STALE_SQL = sql<boolean>`(coalesce((select lb.raw->'bookingRating'->>'at' from lead lb where lb.id = a.lead_id), '')
+    > coalesce(a.inputs->>'bookingRatingAt', '')
+  and ((select lb.raw->'bookingRating'->>'value' from lead lb where lb.id = a.lead_id) is not null
+    or a.inputs->'siteData'->'bookingRating' is not null)
+  and not ${MOCK_OWNER_KEPT_SQL})`;
 /** The plan was rendered full (the teli-demó stamp) — alias `a`. */
 export const MOCK_FULL_DEMO_SQL = sql<boolean>`(coalesce(a.inputs->>'roomsRuleAt', '') >= ${MOCK_ROOMS_RULE_STAMP})`;
 export const MOCK_CURRENT_GENERATOR_SQL = sql<boolean>`(${MOCK_OWNER_KEPT_SQL} or (a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz

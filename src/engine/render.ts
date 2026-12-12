@@ -1292,6 +1292,10 @@ export function renderSite(
   if (phase === "mock" && data.rating && !mockRatingShown(data)) {
     data = { ...data, rating: undefined, googleRating: undefined, stats: (data.stats ?? []).filter((s) => s.icon !== "star") };
   }
+  // The Booking score (owner 12-12) obeys the same floor on its own ten-point scale.
+  if (phase === "mock" && data.bookingRating && !mockRatingShown({ rating: { ...data.bookingRating, scale: 10 } })) {
+    data = { ...data, bookingRating: undefined };
+  }
   // Owner 12-10 (Zója: „miért nem nyílik meg a google vélemények?”): the scout stored the Google NUMBER of 8 700 of
   // 8 780 leads without the link it was read from, and a badge without a link renders no button. Every page with a
   // Google rating (no `scale` = Google's 1–5) and no link gets the Maps place card by name + address + town — the same

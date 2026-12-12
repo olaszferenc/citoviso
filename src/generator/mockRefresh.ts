@@ -29,7 +29,7 @@ import { ownHeroWhy } from "../media/ownHeroFit.js";
 import { ocrStats } from "../media/photoText.js";
 import { appealRank, appealWhy, heroAppeal } from "../media/heroAppeal.js";
 import { stockHeroOutOfReach, stockLibrary } from "../engine/stock.js";
-import { DEFAULT_MIN_OWN_PHOTOS, TOWN_HERO_FALLBACK, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, ownerApprovalLiveOf, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT, MOCK_ROOMS_RULE_STAMP, MOCK_ROOMS_STALE_SQL, MOCK_PROGRAMS_RULE_STAMP, MOCK_PROGRAMS_STALE_SQL, MOCK_ORDER_RULE_STAMP, MOCK_ORDER_STALE_SQL, MOCK_RATING_LINK_RULE_STAMP, MOCK_RATING_LINK_STALE_SQL } from "../outreach/mockPhotoGate.js";
+import { DEFAULT_MIN_OWN_PHOTOS, TOWN_HERO_FALLBACK, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, ownerApprovalLiveOf, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT, MOCK_ROOMS_RULE_STAMP, MOCK_ROOMS_STALE_SQL, MOCK_PROGRAMS_RULE_STAMP, MOCK_PROGRAMS_STALE_SQL, MOCK_ORDER_RULE_STAMP, MOCK_ORDER_STALE_SQL, MOCK_RATING_LINK_RULE_STAMP, MOCK_RATING_LINK_STALE_SQL, MOCK_BOOKING_RATING_STALE_SQL } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { GALLERY_LATE_SQL } from "../outreach/galleryGate.js";
 import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, SECOND_PLAN_CHAIN_NOTE_HEAD, OWNER_APPROVAL_KEY, mockFileMtime, ownerApprovalBlock, ownerApprovalOf, ownerKeepsLive, qaReviewState } from "../outreach/mockQaReview.js";
@@ -48,6 +48,7 @@ import { getHeroPin } from "./heroOverride.js";
 import { ownHeroKeepsOpening, townPhotosForMock } from "./townHero.js";
 import { sizelessPhotoKey } from "../engine/samePicture.js";
 import { loadLead } from "./persist.js";
+import { bookingRatingForSite } from "../scraper/bookingRating.js";
 import { countryConfigSync, countryOfLead } from "../country.js";
 import { CITY_POPULATION_MIN, PROVEN_SIGN_EXTRA, TOWN_PICK_VERSION, wikidataPopulation } from "../media/townPick.js";
 import { SHARED_HERO_TOWNS, townsSharingHero } from "../media/townPhotoSet.js";
@@ -247,6 +248,14 @@ export async function refreshMock(
       gateChanged = true;
     }
   }
+  // The Booking score (owner 12-12, variant C): the lead's CURRENT reading, so a re-render adds a new score, refreshes
+  // a changed one, and drops one whose reading no longer passes (scraper/bookingRating.ts) — never the stored copy.
+  {
+    const leadRow = await db.selectFrom("lead").select(["raw"]).where("id", "=", String(row.lead_id)).executeTakeFirst().catch(() => null);
+    const bk = leadRow ? bookingRatingForSite(leadRow.raw as Record<string, unknown>) : null;
+    const { bookingRating: _old, ...noBk } = siteData;
+    siteData = (bk ? { ...noBk, bookingRating: bk } : noBk) as SiteData;
+  }
   // §B.6 (owner 2026-11-26): a mock without its own accent gets one from its photos here, so the waiting
   // stock recolours itself — the skin's accent stays only when the photos carry no colour of their own.
   if (!siteData.palette?.accent && (siteData.photos?.length ?? 0) > 0) {
@@ -285,7 +294,7 @@ export async function refreshMock(
   const carry = swapWhy && approved ? { [OWNER_APPROVAL_KEY]: { ...ownerApprovalOf(inputs)!, mtime: fileMtime }, ownerApprovalCarried: { at: new Date().toISOString(), why: swapWhy } } : {};
   await db
     .updateTable("mock_artifact")
-    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), signageSwap: undefined, crossLeadSwap: undefined, unitsSwap: undefined, ownHeroRestore: undefined, foreignSignSwap: undefined, ...carry, townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, programsRuleAt: MOCK_PROGRAMS_RULE_STAMP, orderRuleAt: MOCK_ORDER_RULE_STAMP, ratingLinkRuleAt: MOCK_RATING_LINK_RULE_STAMP, aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime, ...heroStamp }) } as never)
+    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), signageSwap: undefined, crossLeadSwap: undefined, unitsSwap: undefined, ownHeroRestore: undefined, foreignSignSwap: undefined, ...carry, townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, programsRuleAt: MOCK_PROGRAMS_RULE_STAMP, orderRuleAt: MOCK_ORDER_RULE_STAMP, ratingLinkRuleAt: MOCK_RATING_LINK_RULE_STAMP, bookingRatingAt: new Date().toISOString(), aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime, ...heroStamp }) } as never)
     .where("id", "=", row.id)
     .execute();
   await persistMockLanguage(String(row.id), language);
@@ -1184,7 +1193,9 @@ export async function refreshStaleQueue(
       -- the section-order rule (owner 12-11): the same — on the owner's page too, the page's offers first
       or ${MOCK_ORDER_STALE_SQL}
       -- the rating-link rule (owner 12-10): the same — only the plans whose Google rating has no stored link
-      or ${MOCK_RATING_LINK_STALE_SQL})`)
+      or ${MOCK_RATING_LINK_STALE_SQL}
+      -- the Booking score (owner 12-12): the same — a plan whose lead got a Booking reading since it was rendered
+      or ${MOCK_BOOKING_RATING_STALE_SQL})`)
     .$if(page, (q) => q.where(sql<boolean>`(${TOWN_PICK_STALE_SQL} or ${OFFER_PROGRESS_SQL} >= 1 or ${ROOMS_HELD_SQL})`))
     // The page's offers first, a town re-pick with them (coordinator 11-29), then the half-done, then the rest — the
     // countries taking turns inside each tier (PAGE_FIRST_ORDER; HR approval chain 2026-11-27: by queue age alone a new

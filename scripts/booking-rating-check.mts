@@ -1,0 +1,91 @@
+// ŐR: a Booking-pontszám a „Vendégek véleménye” kártyában — a jóváhagyott C változat szerint, mind a sablonon.
+//
+// A TERV (tulaj 2026-12-12, assets/design-refs/console/booking-ertekeles/): a Booking-pontszám a Google-szám mellé,
+// UGYANABBA a kártyába; amelyiknek több értékelése van, az a fő szám, a másik egy kis linkes címke. Mindkét link új
+// lapon, rel="noopener nofollow"; szöveges minősítés nincs, csak a szám.
+//
+// Amit ítél, minden sablonon (mock fázis):
+//   ① Booking több értékeléssel → a Booking a fő szám („/ 10” + „vendég értékelte a Bookingon”), a Google a címkében;
+//   ② Google több értékeléssel → a Google a fő szám, a Booking a címkében („Booking.com” + „/ 10”);
+//   ③ mindkét esetben: a Booking-link PONTOSAN egyszer, a Google-vélemény link PONTOSAN egyszer (rating-once, ADR-0057 ②),
+//      minden Booking-link target="_blank" + rel="noopener nofollow";
+//   ④ a mock-küszöb alatti Booking-szám (7,6 / 10) NEM jelenik meg;
+//   ⑤ Booking-szám nélkül a kártya bájtra a régi (a Google-kártya nem változott).
+//
+//   npx tsx scripts/booking-rating-check.mts              # zöld futás
+//   npx tsx scripts/booking-rating-check.mts --self-test  # PIROS kontroll: a Booking-link kétszer a lapon
+
+import type { Recipe, SiteData } from "../src/engine/recipe.js";
+import { renderSite } from "../src/engine/render.js";
+import { TEMPLATES } from "../src/engine/templates.js";
+
+const SELF_TEST = process.argv.includes("--self-test");
+
+const G_URL = "https://search.google.com/local/reviews?placeid=ChIJbooking-rating-check";
+const B_URL = "https://www.booking.com/hotel/hu/nyugalom-vendeghaz.html";
+const PHOTO = (i: number) => ({ url: `https://booking-rating.test/p${i}.png`, alt: `fotó ${i}`, provenance: "owner" as const });
+
+const base: SiteData = {
+  name: "Nyugalom Vendégház",
+  tagline: "Csend a domb alatt",
+  intro: "Csendes utca végén álló vendégház, saját udvarral és árnyas kerttel.",
+  highlights: ["Saját parkoló az udvarban"],
+  photos: [0, 1, 2, 3, 4, 5].map(PHOTO),
+  stats: [{ value: "4,6", label: "Google-értékelés · 12 vélemény", icon: "star" }],
+  rating: { value: 4.6, count: 12, url: G_URL },
+  contact: { email: "a@b.hu", phone: "+36 30 111 2222", address: "Fő utca 12." },
+} as SiteData;
+
+const SUBJECTS = [
+  { key: "booking-fő", d: { ...base, bookingRating: { value: 9.4, count: 46, url: B_URL } } as SiteData, bookingMain: true },
+  // A template whose own section already states the Google number with its link (walk-through, gate-opening) gets the
+  // Booking score alone in the card — the big number there, whatever the counts (the Google number is said once, above).
+  { key: "google-fő", d: { ...base, bookingRating: { value: 9.4, count: 5, url: B_URL } } as SiteData, bookingMain: false },
+];
+const LOW = { ...base, bookingRating: { value: 7.6, count: 46, url: B_URL } } as SiteData;
+
+const recipe = (t: string): Recipe => ({ template: t, skin: "", archetype: "", sections: [] });
+const noScripts = (html: string): string => html.replace(/<script[\s\S]*?<\/script>/gi, " ");
+const hrefs = (html: string, url: string): number => noScripts(html).split(`href="${url.replace(/&/g, "&amp;")}"`).length - 1;
+const card = (html: string): string => /<section[^>]*data-cit-module="reviews-pending"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
+
+const fails: string[] = [];
+for (const t of Object.keys(TEMPLATES)) {
+  for (const s of SUBJECTS) {
+    let html = renderSite(recipe(t), s.d, { phase: "mock" });
+    if (SELF_TEST) html = html.replace("</body>", `<a href="${B_URL}">x</a></body>`);
+    const c = card(html);
+    const nb = hrefs(html, B_URL);
+    const ng = hrefs(html, G_URL);
+    if (nb !== 1) fails.push(`${t} (${s.key}): ${nb}× a Booking-link — pontosan 1 kell`);
+    if (ng !== 1) fails.push(`${t} (${s.key}): ${ng}× a Google-vélemény link — pontosan 1 kell`);
+    if (!c.includes(`href="${B_URL}"`)) fails.push(`${t} (${s.key}): a Booking-link nem a „Vendégek véleménye” kártyában áll`);
+    for (const a of noScripts(html).match(new RegExp(`<a [^>]*href="${B_URL.replace(/[.?]/g, "\\$&")}"[^>]*>`, "g")) ?? []) {
+      if (!a.includes(`target="_blank"`) || !a.includes(`rel="noopener nofollow"`)) fails.push(`${t} (${s.key}): Booking-link új lap / noopener nofollow nélkül`);
+    }
+    const bookingBig = /class="cit-rvc__num">9,4<\/span><span class="cit-rvc__of">\/ 10/.test(c);
+    const googleInCard = c.includes(`href="${G_URL}"`);
+    if (!googleInCard && !bookingBig) fails.push(`${t} (${s.key}): a Google-szám a sablon saját szakaszában áll, a Booking nem fő szám a kártyában`);
+    if (googleInCard && s.bookingMain !== bookingBig) fails.push(`${t} (${s.key}): a fő szám nem a több értékelésű forrás`);
+    if (googleInCard && !s.bookingMain && !/class="cit-rvc__pill" href="https:\/\/www\.booking\.com/.test(c)) fails.push(`${t} (${s.key}): a Booking-címke hiányzik`);
+    // the score only (the review form below rates with its own labelled options)
+    const score = /class="cit-rvc__score[\s\S]*?(?=class="cit-rvc__acts"|class="cit-rvc__wr"|<\/section>)/.exec(c)?.[0] ?? "";
+    if (/Kiváló|Fantasztikus|Superb|Exceptional/i.test(score)) fails.push(`${t} (${s.key}): szöveges minősítés a kártyában`);
+  }
+  const low = renderSite(recipe(t), LOW, { phase: "mock" });
+  if (hrefs(low, B_URL) !== 0) fails.push(`${t}: a küszöb alatti Booking-szám (7,6 / 10) megjelent a mockon`);
+  if (card(low) !== card(renderSite(recipe(t), base, { phase: "mock" }))) fails.push(`${t}: Booking-szám nélkül a kártya megváltozott`);
+}
+
+if (SELF_TEST) {
+  const caught = fails.filter((f) => f.includes("Booking-link —")).length;
+  const ok = caught === Object.keys(TEMPLATES).length * SUBJECTS.length;
+  console.log(ok ? `✅ PIROS KONTROLL: a kétszeres Booking-linket mind a ${caught} esetben elkapta` : `⛔ PIROS KONTROLL: csak ${caught} bukás`);
+  process.exit(ok ? 0 : 1);
+}
+if (fails.length) {
+  console.log(`⛔ ${fails.length} hiba:\n  ` + fails.join("\n  "));
+  process.exit(1);
+}
+console.log(`✅ Booking-pontszám a C változat szerint: ${Object.keys(TEMPLATES).length} sablon × ${SUBJECTS.length + 1} alany`);
+process.exit(0);

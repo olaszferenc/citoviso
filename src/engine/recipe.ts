@@ -453,6 +453,15 @@ export interface SiteData {
     readonly count: number;
     readonly url: string;
   };
+  /** The lead's Booking.com score (owner 12-12, design-refs/console/booking-ertekeles, variant C): shown in the
+   *  „Vendégek véleménye” card next to the Google number — the source with MORE reviews is the big number, the
+   *  other a small linked pill. Set only when the stored reading proved it is THIS property (the lead's own
+   *  stored Booking URL, name + town match — scraper/bookingRating.ts). Ten-point scale, never turned into stars. */
+  readonly bookingRating?: {
+    readonly value: number;
+    readonly count: number;
+    readonly url: string;
+  };
   /** ADR-0046 — present when the owner collects guest reviews; renders the form. The
    *  units let a guest say which apartment they stayed in. */
   readonly reviewForm?: {

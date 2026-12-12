@@ -1105,6 +1105,16 @@ if [ -f scripts/rating-once-check.mts ] && \
   npx tsx scripts/rating-once-check.mts --self-test >"$GATE_LOG" || gate_failed
   npx tsx scripts/rating-once-check.mts >"$GATE_LOG" || gate_failed
 fi
+# BOOKING-PONTSZÁM A GOOGLE MELLETT (tulaj 2026-12-12, C változat, design-refs/console/booking-ertekeles): a
+# „Vendégek véleménye” kártyában a több értékelésű forrás a fő szám, a másik linkes címke; a Booking- és a Google-link
+# pontosan egyszer, a küszöb alatti szám nem látszik, Booking nélkül a kártya bájtra a régi. 21 sablon × 3 alany.
+# ⚠️ ÖN-TRIGGER: a minta az ŐR SAJÁT fájlját is tartalmazza (guard-wiring-check ②).
+if [ -f scripts/booking-rating-check.mts ] && \
+   changed_files | grep -qE '^src/engine/templates/.*\.ts$|^src/engine/(templateKit|render|moduleSections|recipe)\.ts$|^src/scraper/bookingRating\.ts$|^scripts/booking-rating-check\.mts$'; then
+  echo "[pre-commit] booking-rating-check (Booking-pontszám a C változat szerint)…"
+  npx tsx scripts/booking-rating-check.mts --self-test >"$GATE_LOG" || gate_failed
+  npx tsx scripts/booking-rating-check.mts >"$GATE_LOG" || gate_failed
+fi
 # SAJÁT BOT-UA A KÉPERNYŐKÉPEN (M4, 2026-10-02): a lake-balaton.com a „HeadlessChrome” UA-ra 429-et
 # ad → az alap-UA-s headless kép (siteShot, qaAiriness, Elek-futó) élő fotót mutatott töröttnek.
 # Statikus: minden newPage/newContext a hatókörben `userAgent: PORTAL_USER_AGENT`-tel. <1 mp.
