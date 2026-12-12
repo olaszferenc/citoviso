@@ -7,7 +7,8 @@ import { once } from "node:events";
 import path from "node:path";
 import { mkdir, rename, readdir, writeFile } from "node:fs/promises";
 // @ts-ignore
-import { clip } from "./voice.mjs";
+import { clip, LANG } from "./voice.mjs";
+import { execFileSync } from "node:child_process";
 
 // Run from the repo root (dev machine, local DB): see README.md here.
 const R = process.cwd();
@@ -21,6 +22,9 @@ const URLS: Record<string, string> = {
   "Airbnb": "https://www.airbnb.hu/calendar/ical/55128734.ics?s=3f9a1c7e5b2d4e6f8a0c",
 };
 const KEY = ({"Booking.com":"booking","Szállás.hu":"szallas","Airbnb":"airbnb"} as any)[PORTAL];
+// Output names: the Hungarian video keeps its names (booking-m.webm …); another language adds
+// its code (booking-hr-m.webm …) — src/server/portalGuide.ts picks the reader's.
+const SUF = LANG === "hu" ? "" : `-${LANG}`;
 const FAKE_HOSTS = ["ical.booking.com", "szallas.hu", "www.airbnb.hu"];
 function ics(): string {
   const d = (off: number) => { const x = new Date(); x.setUTCDate(x.getUTCDate() + off); return x.toISOString().slice(0, 10).replace(/-/g, ""); };
@@ -41,6 +45,19 @@ const realGet = https.get;
 
 process.chdir(R);
 process.env.PUBLIC_PORT = "0";
+// Another language: record from a SCRATCH copy of the dev DB, where the demo tenant's site
+// speaks LANG (the admin's language is the site's: langForTenant → mock_artifact.inputs.siteData.lang).
+// The shared dev DB is never touched; the copy is dropped on any exit.
+if (LANG !== "hu") {
+  const { registerScratchDrop, scratchDbName } = await import(R + "/scripts/lib/scratch-db.mts");
+  const PG = { host: process.env.PGHOST ?? "/tmp", port: Number(process.env.PGPORT ?? 5433), user: process.env.PGUSER ?? "postgres" };
+  const SCRATCH = scratchDbName("citoviso_portal_video");
+  registerScratchDrop(PG, SCRATCH);
+  const pgArgs = ["-h", PG.host, "-p", String(PG.port), "-U", PG.user];
+  execFileSync("createdb", [...pgArgs, SCRATCH]);
+  execFileSync("bash", ["-c", `pg_dump ${pgArgs.join(" ")} --no-owner citoviso_dev | psql -q ${pgArgs.join(" ")} ${SCRATCH} >/dev/null`]);
+  process.env.PGDATABASE = SCRATCH;
+}
 const { config } = await import(R + "/src/config.js");
 (config as any).publicSiteUrl = "https://citoviso.com";
 const { server } = (await import(R + "/src/server/public.js")) as any;
@@ -48,14 +65,24 @@ if (!server.listening) await once(server, "listening");
 const port = server.address().port;
 const { mintTenantCookieValue } = await import(R + "/src/auth/tenantAuth.js");
 const { db } = await import(R + "/src/db/client.js");
+if (LANG !== "hu") {
+  const { sql } = await import("kysely");
+  await sql`update mock_artifact set inputs = jsonb_set(inputs, '{siteData,lang}', to_jsonb(${LANG}::text), true)
+    where id in (select s.source_artifact_id from site s join tenant t on t.id = s.tenant_id where t.display_name like '%Myrna%')`.execute(db);
+}
+const { T } = await import(R + "/src/i18n/mail.js");
+const { prepareRenderLang } = await import(R + "/src/i18n/mail.js");
+await prepareRenderLang(LANG);
+const { portalVideoPlan, portalVideoLabels } = await import(R + "/src/server/portalVideoPlan.js");
+const PLAN = portalVideoPlan(LANG)[PORTAL] as any[];
+const LBL = portalVideoLabels(LANG);
 const tu = await db.selectFrom("tenant_user").innerJoin("tenant", "tenant.id", "tenant_user.tenant_id").select(["tenant_user.id as id", "tenant.id as tid"]).where("tenant.display_name", "like", "%Myrna%").executeTakeFirstOrThrow();
 const unit = await db.selectFrom("site_unit").innerJoin("site", "site.id", "site_unit.site_id").select("site_unit.id").where("site.tenant_id", "=", tu.tid).where("site_unit.name", "=", UNIT_NAME).executeTakeFirstOrThrow();
 // clean start: no import link for this unit/portal
 { const { deleteCalendarLink } = await import(R + "/src/tenant/availability.js"); const site = await db.selectFrom("site_unit").select("site_id").where("id", "=", unit.id).executeTakeFirstOrThrow(); for (const l of await db.selectFrom("calendar_link").select("id").where("unit_id", "=", unit.id).where("direction", "=", "import").execute()) await deleteCalendarLink(site.site_id, l.id); }
 
 // synthesize every narration clip BEFORE recording, so no dead air while Piper runs
-{ const pl = (await import(process.env.PLAN ?? path.join(HERE, "plan.mjs"))).default[PORTAL] as any[];
-  for (const st of pl) { if (st.k === "t") clip(st.h + ". " + (st.say ?? st.path ?? st.s ?? "")); else { clip(st.cap); for (const f of st.foci ?? []) clip(f.t); } } }
+{ for (const st of PLAN) { if (st.k === "t") clip(st.h + ". " + (st.say ?? st.path ?? st.s ?? "")); else { clip(st.cap); for (const f of st.foci ?? []) clip(f.t); } } }
 const { chromium } = await import(R + "/node_modules/playwright-core/index.mjs");
 const browser = await chromium.launch({ executablePath: config.chromiumPath });
 const SIZES = (process.env.SIZES ?? "d,m").split(",");
@@ -89,12 +116,12 @@ for (const sz of SIZES) {
     await page.waitForTimeout(1500);
   };
   const card = () => page.locator(".psync__card").filter({ has: page.locator(".psync__top strong", { hasText: new RegExp("^" + PORTAL.replace(".", "\\.") + "$") }) });
-  const shot = async (name: string) => { await page.evaluate(() => { document.querySelectorAll<HTMLElement>("[data-cit-toc]").forEach((e) => e.style.visibility = "hidden"); const k = document.getElementById("demo-cur"); if (k) k.style.visibility = "hidden"; const c = document.getElementById("demo-cap"); if (c) c.style.visibility = "hidden"; }); await card().screenshot({ path: path.join(OUT, `${KEY}-${sz}-${name}.png`) }); await page.evaluate(() => { document.querySelectorAll<HTMLElement>("[data-cit-toc]").forEach((e) => e.style.visibility = ""); const k = document.getElementById("demo-cur"); if (k) k.style.visibility = ""; const c = document.getElementById("demo-cap"); if (c) c.style.visibility = ""; }); };
+  const shot = async (name: string) => { await page.evaluate(() => { document.querySelectorAll<HTMLElement>("[data-cit-toc]").forEach((e) => e.style.visibility = "hidden"); const k = document.getElementById("demo-cur"); if (k) k.style.visibility = "hidden"; const c = document.getElementById("demo-cap"); if (c) c.style.visibility = "hidden"; }); await card().screenshot({ path: path.join(OUT, `${KEY}${SUF}-${sz}-${name}.png`) }); await page.evaluate(() => { document.querySelectorAll<HTMLElement>("[data-cit-toc]").forEach((e) => e.style.visibility = ""); const k = document.getElementById("demo-cur"); if (k) k.style.visibility = ""; const c = document.getElementById("demo-cap"); if (c) c.style.visibility = ""; }); };
 
   const STILL = "file://" + path.join(HERE, "still.html");
   const TITLE = "file://" + path.join(HERE, "title.html");
   const IMG = "file://" + path.join(R, "public/assets/help/portal-naptar") + "/";
-  const plan = (await import(process.env.PLAN ?? path.join(HERE, "plan.mjs"))).default[PORTAL] as any[];
+  const plan = PLAN;
   const MOVE = 1300;
   let onAdmin = false; let n = 0;
   for (const st of plan) {
@@ -113,7 +140,7 @@ for (const sz of SIZES) {
       const ci = clip(st.cap);
       const intro = Math.max(3500, ci.ms + 900);
       const holds = (st.foci ?? []).map((f: any) => Math.max(5500, clip(f.t).ms + 900 - MOVE));
-      const q = new URLSearchParams({ img: IMG + st.img, portal: PORTAL, step: `${n}. lépés`, src: st.src, cap: st.cap, foci: JSON.stringify(st.foci ?? []), intro: String(intro), holds: JSON.stringify(holds) });
+      const q = new URLSearchParams({ img: IMG + st.img, portal: PORTAL, step: LBL.step(n), tag: LBL.onPortal(PORTAL), src: st.src ? LBL.imgSource(st.src) : "", cap: st.cap, foci: JSON.stringify(st.foci ?? []), intro: String(intro), holds: JSON.stringify(holds) });
       await page.goto(STILL + "?" + q.toString()); onAdmin = false;
       await page.waitForFunction(() => (window as any).__t0);
       const ts = Number(await page.evaluate(() => (window as any).__t0));
@@ -124,13 +151,13 @@ for (const sz of SIZES) {
       await page.waitForTimeout(Math.max(0, ts + dur + 300 - Date.now()));
       continue;
     }
-    if (!onAdmin) { await page.goto(base, { waitUntil: "networkidle" }); const cb = page.getByRole("button", { name: "Csak a szükségeseket" }); if (await cb.isVisible().catch(() => false)) { await cb.click(); await page.waitForTimeout(300); } await overlay(); onAdmin = true; await page.waitForTimeout(500); }
+    if (!onAdmin) { await page.goto(base, { waitUntil: "networkidle" }); const cb = page.getByRole("button", { name: T(LANG, "Csak a szükségeseket") }); if (await cb.isVisible().catch(() => false)) { await cb.click(); await page.waitForTimeout(300); } await overlay(); onAdmin = true; await page.waitForTimeout(500); }
     say(st.cap);
     await cap(st.cap, 1800);
-    if (st.act === "open") { await point(page.locator("h2", { hasText: "Hirdeti máshol is?" })); await point(card().locator(".psync__top")); await shot("01-kartya"); }
-    if (st.act === "copy") { const b = card().locator("button", { hasText: "Másolás" }); await point(b); await b.click(); await shot("02-masolas"); }
+    if (st.act === "open") { await point(page.locator("h2", { hasText: T(LANG, "Hirdeti máshol is?") })); await point(card().locator(".psync__top")); await shot("01-kartya"); }
+    if (st.act === "copy") { const b = card().locator("button", { hasText: T(LANG, "Másolás") }); await point(b); await b.click(); await shot("02-masolas"); }
     if (st.act === "paste") { const inp = card().locator('input[name="url"]'); await point(inp); await inp.click(); await inp.pressSequentially(URLS[PORTAL], { delay: 28 }); await shot("03-beillesztve");
-      const btn = card().locator("button", { hasText: "Összekötés" }); await point(btn); await waitFree(-1200);
+      const btn = card().locator("button", { hasText: T(LANG, "Összekötés") }); await point(btn); await waitFree(-1200);
       await Promise.all([page.waitForLoadState("networkidle"), btn.click()]); await page.waitForTimeout(400); await overlay(); await cap(st.cap, 0); await waitFree(1200); continue; }
     if (st.act === "done") { await point(card().locator(".psync__top")); await shot("04-osszekotve"); }
     await waitFree(st.act === "done" ? 1500 : 600);
@@ -140,8 +167,8 @@ for (const sz of SIZES) {
   const v = page.video();
   await ctx.close();
   const p = await v.path();
-  await rename(p, path.join(OUT, `${sz}-${KEY}.raw.webm`));
-  await writeFile(path.join(OUT, `${sz}-${KEY}.events.json`), JSON.stringify(events));
+  await rename(p, path.join(OUT, `${sz}-${KEY}${SUF}.raw.webm`));
+  await writeFile(path.join(OUT, `${sz}-${KEY}${SUF}.events.json`), JSON.stringify(events));
   // reset for next size
   { const { deleteCalendarLink } = await import(R + "/src/tenant/availability.js"); const site = await db.selectFrom("site_unit").select("site_id").where("id", "=", unit.id).executeTakeFirstOrThrow(); for (const l of await db.selectFrom("calendar_link").select("id").where("unit_id", "=", unit.id).where("direction", "=", "import").execute()) await deleteCalendarLink(site.site_id, l.id); }
 }

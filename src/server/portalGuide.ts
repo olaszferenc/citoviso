@@ -5,6 +5,8 @@
 // <portal>-<m|d>-<shot>.webp (recorded from the real admin), portal shots <portal>-<name>.webp.
 // The recorder that produces them: scripts/portal-guide/ (README there).
 
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { T } from "../i18n/mail.js";
 
 /** Bump when any file under public/assets/help/portal-naptar/ changes (the CDN caches /assets). */
@@ -175,12 +177,41 @@ function guidePortals(lang: string): GuidePortal[] {
 
 const url = (file: string): string => `${BASE}${file}?v=${GUIDE_V}`;
 
+/** A Citoviso-admin shot in the reader's language when recorded (<portal>-<lang>-<m|d>-<shot>.webp), else the Hungarian one. */
+function adminShot(key: string, lang: string, size: "m" | "d", shot: string): string {
+  const own = `${key}-${lang}-${size}-${shot}.webp`;
+  if (lang !== "hu") {
+    let ok = videoSeen.get(own);
+    if (ok === undefined) videoSeen.set(own, (ok = existsSync(path.join(DISK, own))));
+    if (ok) return own;
+  }
+  return `${key}-${size}-${shot}.webp`;
+}
+
+/**
+ * The narrated video in the reader's language (tulaj 2026-12-12: „minden országra megfelelő
+ * hang”). Hungarian: <portal>-<m|d>.webm (Piper voice); any other language whose recording
+ * exists: <portal>-<lang>-<m|d>.webm (scripts/portal-guide, Microsoft neural voice). No file in
+ * the reader's language = no video, the illustrated steps only — never a Hungarian voice to a
+ * foreign owner. Checked once per portal + language (the files ship with the deploy).
+ */
+const DISK = path.join(process.cwd(), "public", BASE);
+const videoSeen = new Map<string, boolean>();
+function videoFile(key: string, lang: string, size: "m" | "d"): string | null {
+  const name = lang === "hu" ? `${key}-${size}.webm` : `${key}-${lang}-${size}.webm`;
+  let ok = videoSeen.get(name);
+  if (ok === undefined) videoSeen.set(name, (ok = existsSync(path.join(DISK, name))));
+  return ok ? name : null;
+}
+
 /** The narrated videos are Hungarian (voice and burned-in captions): other languages get the steps only. */
 export function portalGuide(lang: string, only?: readonly string[]): string {
   // NEMZETKÖZI C: only the portals whose sync we verified for the lodging's country
   // (country.ts calendarSyncPortals); absent = every portal (a Hungarian / country-less site).
   const portals = guidePortals(lang).filter((p) => !only || only.includes(p.provider));
-  const withVideo = (lang || "hu") === "hu";
+  const L = lang || "hu";
+  const vids = new Map(portals.map((p) => [p.key, { m: videoFile(p.key, L, "m"), d: videoFile(p.key, L, "d") }] as const));
+  const withVideo = portals.some((p) => vids.get(p.key)!.m && vids.get(p.key)!.d);
   const tabs = portals
     .map((p, i) => `<button class="pguide__tab" type="button" data-k="${p.key}" aria-pressed="${i === 0}">${esc(p.provider)}</button>`)
     .join("");
@@ -191,11 +222,17 @@ export function portalGuide(lang: string, only?: readonly string[]): string {
     : "";
   const panels = portals
     .map((p, i) => {
-      const video = withVideo
-        ? `<div class="pguide__vid" data-mode="video"><video controls playsinline preload="none" ` +
-          `data-m="${url(`${p.key}-m.webm`)}" data-d="${url(`${p.key}-d.webm`)}"></video></div>` +
-          `<p class="pguide__note" data-mode="video">${esc(T(lang, "{portal} összekötése, magyar hanggal és felirattal. Bármikor megállíthatja, és közben a lenti kártyán maga is csinálhatja.", { portal: p.provider }))}</p>`
-        : "";
+      const v = vids.get(p.key)!;
+      const video =
+        withVideo && v.m && v.d
+          ? `<div class="pguide__vid" data-mode="video"><video controls playsinline preload="none" ` +
+            `data-m="${url(v.m)}" data-d="${url(v.d)}"></video></div>` +
+            `<p class="pguide__note" data-mode="video">${esc(
+              L === "hu"
+                ? T(lang, "{portal} összekötése, magyar hanggal és felirattal. Bármikor megállíthatja, és közben a lenti kártyán maga is csinálhatja.", { portal: p.provider })
+                : T(lang, "{portal} összekötése, hanggal és felirattal. Bármikor megállíthatja, és közben a lenti kártyán maga is csinálhatja.", { portal: p.provider }),
+            )}</p>`
+          : "";
       const steps = p.steps
         .map((st, j) => {
           const alt = esc(T(lang, "{n}. lépés képe", { n: j + 1 }));
@@ -203,8 +240,8 @@ export function portalGuide(lang: string, only?: readonly string[]): string {
           let list = "";
           if (st.side === "c") {
             fig =
-              `<figure class="pguide__img"><picture><source media="(max-width: 699px)" srcset="${url(`${p.key}-m-${st.img}.webp`)}">` +
-              `<img src="${url(`${p.key}-d-${st.img}.webp`)}" alt="${alt}" loading="lazy"></picture></figure>`;
+              `<figure class="pguide__img"><picture><source media="(max-width: 699px)" srcset="${url(adminShot(p.key, L, "m", st.img))}">` +
+              `<img src="${url(adminShot(p.key, L, "d", st.img))}" alt="${alt}" loading="lazy"></picture></figure>`;
           } else {
             const boxes = st.foci
               .map((f, n) => `<span class="pguide__box" style="left:${f.box[0]}%;top:${f.box[1]}%;width:${f.box[2]}%;height:${f.box[3]}%"><b>${n + 1}</b></span>`)
@@ -227,7 +264,8 @@ export function portalGuide(lang: string, only?: readonly string[]): string {
       return (
         `<div class="pguide__p" data-k="${p.key}"${i === 0 ? "" : " hidden"}>` +
         video +
-        `<ol class="pguide__steps" data-mode="text"${withVideo ? " hidden" : ""}>${steps}</ol></div>`
+        // A portal without a video in this language shows its steps in either mode.
+        `<ol class="pguide__steps"${v.m && v.d ? ` data-mode="text" hidden` : ""}>${steps}</ol></div>`
       );
     })
     .join("");

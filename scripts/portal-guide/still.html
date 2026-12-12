@@ -26,9 +26,9 @@ const foci = JSON.parse(q.get("foci") || "[]");
 const INTRO = +(q.get("intro") || 3500), HOLD = +(q.get("hold") || 5500), MOVE = 1300, OUTRO = 2200;
 const holds = JSON.parse(q.get("holds") || "[]"); // per-focus hold (ms), long enough for the narration
 const hold = (i) => holds[i] ?? HOLD;
-document.getElementById("tag").textContent = q.get("portal") + " oldalán";
+document.getElementById("tag").textContent = q.get("tag") || q.get("portal") + " oldalán";
 document.getElementById("t").textContent = q.get("step") || "";
-document.getElementById("src").textContent = q.get("src") ? "kép: " + q.get("src") : "";
+document.getElementById("src").textContent = q.get("src") || "";
 const im = document.getElementById("im"), wrap = document.getElementById("wrap"), ring = document.getElementById("ring"), stage = document.getElementById("stage");
 const setCap = (k, t) => { document.getElementById("capk").textContent = k || ""; document.getElementById("capt").textContent = t; requestAnimationFrame(() => document.documentElement.style.setProperty("--capH", (document.getElementById("cap").offsetHeight + 24) + "px")); };
 window.__dur = INTRO + foci.reduce((a, _, i) => a + MOVE + hold(i), 0) + OUTRO;
