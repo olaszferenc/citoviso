@@ -94,6 +94,8 @@ console.log("④ az automata jóváhagyás a repóban, kapcsoló mögött");
 const aa = src("src/outreach/autoApprove.ts");
 const ad = src("src/outreach/autoDispatch.ts");
 check("a tick csak outreach_auto.autoApprove mellett hívja", /if \(settings\.autoApprove\) \{[\s\S]{0,200}autoApproveIfDue\(now\)/.test(ad));
+check("a honlapos automata csak outreach_auto.siteAuto mellett fut (tulaj 2026-12-12)", /if \(settings\.siteAuto\) \{[\s\S]{0,200}siteAutoApprove\(now\)/.test(ad));
+check("a honlapos automata csak outdated/modern leadet hagy jóvá, a tulaj lapjáról", /new Set\(\["outdated", "modern"\]\)/.test(aa) && /runSiteAutoApprove[\s\S]{0,200}listPendingApprovals\(\)/.test(aa));
 check("'owner' mód nem dönt", /d\.approval !== "auto"[\s\S]{0,80}ownerLeft\+\+/.test(aa));
 check("az „ellenőrizve” jel a DB-ből (nem fájlból)", /contact_checked_at/.test(aa) && !/checked-ids\.txt"\s*\)/.test(code(aa)) && !/readFileSync/.test(aa));
 check("a mentés a konzolon át (POST /contact-checked)", /path === "\/contact-checked"/.test(src("src/console/server.ts")));

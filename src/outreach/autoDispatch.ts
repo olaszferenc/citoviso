@@ -115,6 +115,12 @@ export interface AutoDispatchSettings {
    */
   readonly autoApprove?: boolean;
   /**
+   * Owner 2026-12-12 („kétszázat átnézni úgy, hogy van honlapjuk, és jó is, teljesen felesleges”): a lead
+   * that HAS a website (qualification outdated | modern) is approved automatically once it is on the owner's
+   * page — i.e. after every machine gate; the owner reviews only the leads without a website. Any country.
+   */
+  readonly siteAuto?: boolean;
+  /**
    * The cold lane's ramp (coldRamp.ts, owner 2026-11-18): while set, the day's TOTAL (all countries)
    * is bounded by the ramp's cap, the home country's cap is lifted to it, each timer firing sends
    * only its even share of the remainder, and the brake judges yesterday before the first send.
@@ -135,6 +141,7 @@ export async function getAutoDispatchSettings(): Promise<AutoDispatchSettings> {
   return {
     enabled: parsed.enabled === true,
     ...(parsed.autoApprove === true ? { autoApprove: true } : {}),
+    ...(parsed.siteAuto === true ? { siteAuto: true } : {}),
     ...(ramp ? { ramp } : {}),
   };
 }
@@ -571,6 +578,11 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
   if (settings.autoApprove) {
     const { autoApproveIfDue } = await import("./autoApprove.js");
     await autoApproveIfDue(now).catch((e) => console.error(`[auto-approve] hiba: ${(e as Error).message}`)); // i18n-exempt: operátori napló
+  }
+  // Owner 2026-12-12: a lead with a website does not wait for the owner's „Mehet” (autoApprove.ts runSiteAutoApprove).
+  if (settings.siteAuto) {
+    const { siteAutoApprove } = await import("./autoApprove.js");
+    await siteAutoApprove(now).catch((e) => console.error(`[site-auto-approve] hiba: ${(e as Error).message}`)); // i18n-exempt: operátori napló
   }
   if (!settings.enabled && !opts.force) return { kind: "off" };
   // Owner 2026-11-30: the day's total is the open countries' quotas summed (HU 100 + HR 50 = 150).

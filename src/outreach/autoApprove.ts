@@ -162,6 +162,36 @@ export async function autoApproveIfDue(now: Date): Promise<AutoApproveRun | null
   return run;
 }
 
+/** The website states that count as „has a website” (country.ts DISPATCH_SITES): an unclassified lead stays with the owner. */
+export const SITE_AUTO_QUALIFICATIONS: ReadonlySet<string> = new Set(["outdated", "modern"]);
+export const SITE_AUTO_NOTE = "automata jóváhagyás: honlapos lead — tulaj 2026-12-12"; // i18n-exempt: operátori jegyzet, sosem éri el a leadet
+
+/** Pure: which of the owner's page items the site rule approves. */
+export function siteAutoPicks(items: readonly PendingApproval[]): PendingApproval[] {
+  return items.filter((i) => SITE_AUTO_QUALIFICATIONS.has(i.qualification));
+}
+
+/**
+ * Owner 2026-12-12: every lead on the owner's page that HAS a website is approved automatically. The page
+ * list (listPendingApprovals) already carries every machine gate (contact, photos, render verdict, current
+ * generator, own-site read), and decideApproval puts the yes through the contact gate like the owner's
+ * click — so this is exactly the owner's „Mehet”, minus the owner. Runs on every dispatch tick; idempotent.
+ */
+export async function runSiteAutoApprove(opts: { readonly go: boolean }): Promise<{ pending: number; picks: number; approved: number }> {
+  const all = await listPendingApprovals();
+  const picks = siteAutoPicks(all);
+  let approved = 0;
+  if (opts.go) for (const i of picks) if (await decideApproval(i.leadId, true, SITE_AUTO_NOTE)) approved++;
+  return { pending: all.length, picks: picks.length, approved };
+}
+
+export async function siteAutoApprove(now: Date): Promise<void> {
+  const r = await runSiteAutoApprove({ go: true });
+  if (!r.picks) return;
+  const stamp = now.toLocaleString("hu-HU", { timeZone: "Europe/Budapest" });
+  console.log(`[site-auto-approve] ${stamp} pending=${r.pending} pick=${r.picks} approved=${r.approved}`); // i18n-exempt: operátori napló
+}
+
 /** Mark leads as „contact chain checked” (POST /contact-checked, scripts/contact-checked-import.mts). Idempotent. */
 export async function markContactChecked(leadIds: readonly string[], at: Date = new Date()): Promise<number> {
   const ids = [...new Set(leadIds.filter((x) => /^[0-9a-f-]{36}$/i.test(x)))];
