@@ -68,7 +68,7 @@ export function clip(text) {
   const f = path.join(CLIPS, createHash("sha1").update(VOICE + "|" + say).digest("hex").slice(0, 16) + ".wav");
   if (!existsSync(f) && LANG !== "hu") {
     const mp3 = f.replace(/\.wav$/, ".mp3");
-    execFileSync(path.join(TTS, "edge-venv", "bin", "edge-tts"), ["--voice", VOICE, "--rate", process.env.TTS_RATE || "-4%", "--text", say, "--write-media", mp3], { stdio: "ignore" });
+    execFileSync(path.join(TTS, "edge-venv", "bin", "edge-tts"), ["--voice", VOICE, `--rate=${process.env.TTS_RATE || "-4%"}`, "--text", say, "--write-media", mp3], { stdio: "ignore" });
     // the same PCM shape as Piper's (22050 Hz mono 16-bit), so the duration rule below holds
     execFileSync(path.join(TTS, "ffmpeg"), ["-y", "-loglevel", "error", "-i", mp3, "-ar", "22050", "-ac", "1", "-c:a", "pcm_s16le", "-map_metadata", "-1", "-fflags", "+bitexact", f]);
   }

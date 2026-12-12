@@ -151,7 +151,7 @@ for (const sz of SIZES) {
       await page.waitForTimeout(Math.max(0, ts + dur + 300 - Date.now()));
       continue;
     }
-    if (!onAdmin) { await page.goto(base, { waitUntil: "networkidle" }); const cb = page.getByRole("button", { name: T(LANG, "Csak a szükségeseket") }); if (await cb.isVisible().catch(() => false)) { await cb.click(); await page.waitForTimeout(300); } await overlay(); onAdmin = true; await page.waitForTimeout(500); }
+    if (!onAdmin) { await page.goto(base, { waitUntil: "networkidle", timeout: 180000 }); const cb = page.getByRole("button", { name: T(LANG, "Csak a szükségeseket") }); if (await cb.isVisible().catch(() => false)) { await cb.click(); await page.waitForTimeout(300); } await overlay(); onAdmin = true; await page.waitForTimeout(500); }
     say(st.cap);
     await cap(st.cap, 1800);
     if (st.act === "open") { await point(page.locator("h2", { hasText: T(LANG, "Hirdeti máshol is?") })); await point(card().locator(".psync__top")); await shot("01-kartya"); }
