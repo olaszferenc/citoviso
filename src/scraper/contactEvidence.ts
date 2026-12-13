@@ -441,9 +441,12 @@ export function institutionMailbox(email: string | null | undefined, lead: { rea
  *       „izrada”, „készítette”, „Webdesign”), or
  *   (b) its mailbox or its domain matches the page's meta author / generator, when that is a maker's brand (a domain,
  *       a web / studio word) and not a person's name — the owner often signs the own site himself.
+ *   (c) it stands right after a copyright mark („© 2015 Sobol & <a href="mailto:marko@crospot.net">CroSpot</a>”,
+ *       QA-1 12-13: a Croatian IT agency's credit in the footer) and its domain is neither the page's site nor a
+ *       freemail one — the agency's own domain (needs pageUrl).
  * An address that carries the lodging's own name is never the maker's.
  */
-export function webmakerAddress(html: string, email: string, lead: { readonly name: string; readonly city?: string | null }): boolean {
+export function webmakerAddress(html: string, email: string, lead: { readonly name: string; readonly city?: string | null }, pageUrl?: string): boolean {
   const e = normEmail(email);
   const at = e.lastIndexOf("@");
   if (at <= 0 || !html) return false;
@@ -474,6 +477,11 @@ export function webmakerAddress(html: string, email: string, lead: { readonly na
   for (let i = low.indexOf(e); i >= 0; i = low.indexOf(e, i + e.length)) {
     const before = strip(html.slice(Math.max(0, i - 400), i)).replace(/<[^>]*$/, "").slice(-48);
     if (words.some((w) => new RegExp(`(?:^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:[^a-z0-9]|$)`).test(before))) return true;
+    // (c) a copyright credit: the agency's own domain right after „©”
+    if (pageUrl && !FREEMAIL.test(`@${domain}`) && !onPageSite(e, pageUrl) && !namedDomainOf(e, lead)) {
+      const raw = html.slice(Math.max(0, i - 400), i).replace(/&copy;|&#169;|&#xa9;/gi, "©").replace(/<[^>]*>/g, " ").replace(/<[^>]*$/, "").replace(/&nbsp;/gi, " ").replace(/\s+/g, " ").slice(-60);
+      if (/©|\(c\)|\bcopyright\b/i.test(raw)) return true;
+    }
   }
   return false;
 }
@@ -789,8 +797,8 @@ export const ADDRESS_HOLD_RULE = 6;
  * showing ANOTHER address is the lodging's word against a name match.
  */
 export const NAMED_SITE_RULE = 1;
-/** OWN_SITE_TIE_RULE (ownSiteIsLodgings; 8: webmakerAddress; 9: whole name = every non-type word): own_site / own_domain evidence stamped below it is judged again. */
-export const OWN_SITE_TIE_RULE = 9;
+/** OWN_SITE_TIE_RULE (ownSiteIsLodgings; 8: webmakerAddress; 9: whole name = every non-type word; 10: copyright credit): own_site / own_domain evidence stamped below it is judged again. */
+export const OWN_SITE_TIE_RULE = 10;
 
 let streetReCache: { hu: RegExp; other: RegExp } | null = null;
 function streetRes(): { hu: RegExp; other: RegExp } {
@@ -2702,7 +2710,7 @@ async function findEvidence(
     if (home && base && (townNamed || (!onNamedSite && lodgingNamed && hasLodgingWord(homeText)))) {
       // (an own page listing other businesses' addresses — a restaurant / programme guide — shows no contact of its own)
       const listed = (html: string, url: string): boolean => foreignAddressList(html, url) && !onPageSite(e, url);
-      if (homeTie && emailsOnPage(home).includes(e) && !listed(home, base.href) && !webmakerAddress(home, e, lead)) return { email: e, kind: "own_site", url: base.href, at };
+      if (homeTie && emailsOnPage(home).includes(e) && !listed(home, base.href) && !webmakerAddress(home, e, lead, base.href)) return { email: e, kind: "own_site", url: base.href, at };
       const siteKey = siteOf(base.hostname.replace(/^www\./, ""));
       const onOwnDomain = (html: string): string[] => emailsOnPage(html).filter((x) => siteOf(x.slice(x.lastIndexOf("@") + 1)) === siteKey && !placeholderMailbox(x));
       ownSiteMail ??= onOwnDomain(home)[0] ? { url: base.href, email: onOwnDomain(home)[0]! } : null;
@@ -2721,7 +2729,7 @@ async function findEvidence(
             // a host's role address (domain@gweb.hu on lover.hu) or a defective one (czanekne@gmail.hu) is nobody's word
             !/^(?:domain|webmaster|hostmaster|postmaster|admin|abuse|no-?reply)@/.test(x) &&
             !mailboxDefect(x) &&
-            !webmakerAddress(html, x, lead) &&
+            !webmakerAddress(html, x, lead, url) &&
             !listed(html, url) &&
             !publicDomainOf(x),
         ) ?? null;
@@ -2735,7 +2743,7 @@ async function findEvidence(
         }
         const tie = homeTie || (!!page && ownSiteIsLodgings(`${homeText} ${pageText(page)}`, lead));
         anyTie ||= tie;
-        if (page && tie && !(pub && onPublicSite(link)) && emailsOnPage(page).includes(e) && !listed(page, link) && !webmakerAddress(page, e, lead) && !webmakerAddress(home, e, lead)) return { email: e, kind: "own_site", url: link, at };
+        if (page && tie && !(pub && onPublicSite(link)) && emailsOnPage(page).includes(e) && !listed(page, link) && !webmakerAddress(page, e, lead, link) && !webmakerAddress(home, e, lead, base.href)) return { email: e, kind: "own_site", url: link, at };
         if (page && !ownSiteMail && onOwnDomain(page)[0]) ownSiteMail = { url: link, email: onOwnDomain(page)[0]! };
         if (page && tie && !siteOther && shownOther(page, link)) siteOther = { url: link, email: shownOther(page, link)! };
       }
