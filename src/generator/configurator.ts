@@ -75,7 +75,7 @@ import { NATIONAL_ID_EXAMPLE } from "../billing/taxId.js";
  */
 const COUNTRY_LABELS: Readonly<Record<string, string>> = {
   HU: "Magyarország", AT: "Ausztria", BE: "Belgium", BG: "Bulgária", CY: "Ciprus",
-  CZ: "Csehország", DE: "Németország", DK: "Dánia", EE: "Észtország", EL: "Görögország",
+  CZ: "Csehország", DE: "Németország", DK: "Dánia", EE: "Észtország", GR: "Görögország",
   ES: "Spanyolország", FI: "Finnország", FR: "Franciaország", HR: "Horvátország",
   IE: "Írország", IT: "Olaszország", LT: "Litvánia", LU: "Luxemburg", LV: "Lettország",
   MT: "Málta", NL: "Hollandia", PL: "Lengyelország", PT: "Portugália", RO: "Románia",
@@ -85,6 +85,8 @@ const COUNTRY_LABELS: Readonly<Record<string, string>> = {
 const BILLING_COUNTRIES: readonly { code: string; label: string }[] = [
   { code: "HU", label: COUNTRY_LABELS.HU! },
   ...EU_VAT_COUNTRIES.filter((c) => c !== "HU")
+    // VIES writes Greece as EL; the buyer's country is the ISO code (GR) every country table keys on.
+    .map((c) => (c === "EL" ? "GR" : c))
     .map((c) => ({ code: c, label: COUNTRY_LABELS[c] ?? c }))
     .sort((a, b) => a.label.localeCompare(b.label, "hu")),
 ];

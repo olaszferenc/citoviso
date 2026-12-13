@@ -161,7 +161,7 @@ export function hrOibProblem(raw: string, lang = "hu"): string | null {
 }
 
 /** The offline national tax-id checks a country's legal schema can name (legal.ts taxIdCheck). */
-export type NationalTaxIdCheck = "hr_oib" | "it_piva_cf" | "es_nif" | "pt_nif" | "fr_siren" | "bg_eik";
+export type NationalTaxIdCheck = "hr_oib" | "it_piva_cf" | "es_nif" | "pt_nif" | "fr_siren" | "bg_eik" | "gr_afm";
 
 /** Luhn over a digit string (FR SIREN/SIRET, the IT Partita IVA). */
 function luhnOk(digits: string): boolean {
@@ -242,10 +242,18 @@ function bgEikOk(n: string): boolean {
   return pass(n.slice(8), [2, 7, 3, 5], [4, 9, 5, 7]) === Number(n[12]);
 }
 
+/** GR ΑΦΜ: 9 digits, the AADE mod-11 check (weights 2^8 … 2^1, remainder mod 10); all-zero is not a number. */
+function grAfmOk(n: string): boolean {
+  if (!/^\d{9}$/.test(n) || /^0+$/.test(n)) return false;
+  let sum = 0;
+  for (let i = 0; i < 8; i++) sum += Number(n[i]) * 2 ** (8 - i);
+  return (sum % 11) % 10 === Number(n[8]);
+}
+
 /** A national tax id as typed → its stored form (upper case, no separators, no VAT prefix). */
 export function normalizeNationalTaxId(check: NationalTaxIdCheck, raw: string): string {
   const prefix: Record<NationalTaxIdCheck, RegExp> = {
-    hr_oib: /^HR/, it_piva_cf: /^IT/, es_nif: /^ES/, pt_nif: /^PT/, fr_siren: /^FR/, bg_eik: /^BG/,
+    hr_oib: /^HR/, it_piva_cf: /^IT/, es_nif: /^ES/, pt_nif: /^PT/, fr_siren: /^FR/, bg_eik: /^BG/, gr_afm: /^(?:EL|GR)/,
   };
   const s = (raw ?? "").trim().toUpperCase().replace(/[\s.\-/]/g, "");
   // The VAT prefix is stripped only where what follows still has the id's own shape (an ES NIF
@@ -268,6 +276,8 @@ export function nationalTaxIdOk(check: NationalTaxIdCheck, id: string): boolean 
       return /^\d{9}$|^\d{14}$/.test(id) && luhnOk(id);
     case "bg_eik":
       return bgEikOk(id);
+    case "gr_afm":
+      return grAfmOk(id);
   }
 }
 
@@ -278,6 +288,7 @@ const NATIONAL_ID_SHAPE: Record<Exclude<NationalTaxIdCheck, "hr_oib">, RegExp> =
   pt_nif: /^\d{9}$/,
   fr_siren: /^(?:\d{9}|\d{14})$/,
   bg_eik: /^(?:\d{9}|\d{13})$/,
+  gr_afm: /^\d{9}$/,
 };
 
 /**
@@ -306,6 +317,7 @@ export const NATIONAL_ID_EXAMPLE: Readonly<Record<NationalTaxIdCheck, string>> =
   pt_nif: "123456789",
   fr_siren: "732829320",
   bg_eik: "121759222",
+  gr_afm: "094019245",
 };
 
 export interface ParsedEuVat {

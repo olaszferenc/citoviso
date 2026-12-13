@@ -516,7 +516,8 @@ const PLAIN =
 /**
  * The lead's landscape: the town's own style first (town_photo_set.style — the sea coast, the mountains: townPick.townStyleOf,
  * Wikidata coast / elevation), then the Hungarian town lists (Balaton / hills / plain), then the country's coast by the
- * map (a Croatian lead with no style yet), else the general countryside (village).
+ * map (a Croatian lead with no style yet: the Adriatic rule; any other foreign country: its coast landscape units), else
+ * the general countryside (village).
  */
 export function landscapeCategory(d: SiteData): StockCategory {
   const city = fold(d.place?.city).replace(/[^a-z]/g, "");
@@ -528,6 +529,11 @@ export function landscapeCategory(d: SiteData): StockCategory {
   if (HILLS.test(city)) return "landscape-upland";
   if (PLAIN.test(city)) return "landscape-plain";
   if (countryOf(d) === "HR" && d.geo && adriaticSide(d.geo.lat, d.geo.lon)) return "landscape-coast";
+  // Any other foreign country (GR first, 2026-12-13): its coast by the map is its landscape units of the coast kind —
+  // a Cretan or Cycladic lead with no town style yet opens on the sea, an inland Thessaly or Zagori lead does not.
+  // (HU keeps its town lists, HR its Adriatic rule above — both byte for byte the old.)
+  const cc = countryOf(d);
+  if (cc !== "HU" && cc !== "HR" && d.geo && landscapeUnitAt(d.geo.lat, d.geo.lon, cc)?.kind === "coast") return "landscape-coast";
   return "landscape-village";
 }
 

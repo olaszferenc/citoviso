@@ -218,7 +218,7 @@ async function fromCommonsGeo(city: string, at: GeoPoint): Promise<TownPhoto | n
 
 /** The Wikipedia language editions to ask for a town in `country` (ISO-2). */
 function wikiLangs(country: string | undefined): string[] {
-  const own: Record<string, string> = { HU: "hu", AT: "de", DE: "de", SK: "sk", RO: "ro", HR: "hr", SI: "sl", PL: "pl", CZ: "cs", IT: "it" };
+  const own: Record<string, string> = { HU: "hu", AT: "de", DE: "de", SK: "sk", RO: "ro", HR: "hr", SI: "sl", PL: "pl", CZ: "cs", IT: "it", GR: "el" };
   const cc = (country ?? "HU").toUpperCase();
   // ORSZÁG-RÉTEG 3/6: the country layer names the language (a Bulgarian town is asked of bgwiki —
   // until 2026-11-17 BG had no entry and only enwiki was asked, by a Cyrillic title it rarely has).
@@ -238,8 +238,8 @@ function englishRegionName(iso2: string): string | undefined {
 /** Article titles to try in `wikiLang`: the bare name, then the namesake-proof forms
  * („Gyula (Magyarország)” on huwiki, „Gyula, Hungary” on enwiki). */
 function titlesFor(city: string, wikiLang: string, country: string): string[] {
-  const hu: Record<string, string> = { HU: "Magyarország", AT: "Ausztria", SK: "Szlovákia", RO: "Románia", HR: "Horvátország", SI: "Szlovénia" };
-  const en: Record<string, string> = { HU: "Hungary", AT: "Austria", DE: "Germany", SK: "Slovakia", RO: "Romania", HR: "Croatia", SI: "Slovenia", PL: "Poland", CZ: "Czech Republic", IT: "Italy" };
+  const hu: Record<string, string> = { HU: "Magyarország", AT: "Ausztria", SK: "Szlovákia", RO: "Románia", HR: "Horvátország", SI: "Szlovénia", GR: "Görögország" };
+  const en: Record<string, string> = { HU: "Hungary", AT: "Austria", DE: "Germany", SK: "Slovakia", RO: "Romania", HR: "Croatia", SI: "Slovenia", PL: "Poland", CZ: "Czech Republic", IT: "Italy", GR: "Greece" };
   const out = [city];
   if (wikiLang === "hu" && hu[country]) out.push(`${city} (${hu[country]})`, `${city} (település)`);
   // ORSZÁG-RÉTEG 3/6: a country outside the table still gets its namesake-proof enwiki form, from

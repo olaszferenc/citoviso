@@ -823,6 +823,14 @@ if [ -f scripts/check-preview-label.mts ]; then
 fi
 # GR alap (2026-12-13): the Greek ELOT 743 transliteration and its ASCII comparison sites (Booking slug, name
 # tokens, bare settlement name, buyer name, mailbox local part) — Latin / Cyrillic stay byte for byte the old.
+# GR alap (2026-12-13): Greece end to end on a scratch DB — the 0190 row, the lexicon, the gazetteer, the Greek mock,
+# the ΑΦΜ / ΑΜΑ legal schema, HU byte-identical. Only on the Greek start's own files (it renders a mock: ~1 min).
+if [ -f scripts/country-gr-e2e.mts ] && \
+   changed_files | grep -qE '^migrations/0190_country_gr\.sql$|^src/countryLexicon/(gr\.json|settlements/gr\.json)$|^src/engine/landscapeUnit\.ts$|^src/legal\.ts$|^src/billing/(taxId|buyer)\.ts$|^scripts/country-gr-e2e\.mts$'; then
+  echo "[pre-commit] country-gr-e2e (Görögország végig, scratch DB)…"
+  npx tsx scripts/country-gr-e2e.mts >"$GATE_LOG" || gate_failed
+fi
+
 if [ -f scripts/greek-translit-check.mts ] && \
    changed_files | grep -qE '^src/text/translit\.ts$|^src/outreach/countryMailbox\.ts$|^src/scraper/(portalPresence|qualify|lodgingMatch)\.ts$|^src/billing/buyer\.ts$|^scripts/greek-translit-check\.mts$'; then
   echo "[pre-commit] greek-translit-check (görög átírás ELOT 743)…"

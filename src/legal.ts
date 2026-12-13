@@ -1142,7 +1142,7 @@ export interface CountryLegalLocal {
   /** 3/10: the offline check digit of the tax id (billing/taxId.ts nationalTaxIdProblem). NEMZETKÖZI C:
    *  a country with a check also lets a BUSINESS buyer order with this id instead of an EU VAT
    *  number (owner 2026-11-22) — billing/buyer.ts reads it from here, the configurator shows the field. */
-  readonly taxIdCheck?: "hr_oib" | "it_piva_cf" | "es_nif" | "pt_nif" | "fr_siren" | "bg_eik";
+  readonly taxIdCheck?: "hr_oib" | "it_piva_cf" | "es_nif" | "pt_nif" | "fr_siren" | "bg_eik" | "gr_afm";
   /** false = the HU NTAK row is not offered (it is a Hungarian register). Unset = HU behaviour. */
   readonly ntak?: boolean;
   readonly fields: readonly LocalLegalField[];
@@ -1226,6 +1226,18 @@ export const LEGAL_LOCAL: Readonly<Record<string, CountryLegalLocal>> = {
     ntak: false,
     fields: [
       { id: "hr_cat", label: "Kategorizálási határozat száma", required: "always", where: ["imprint", "strip"], kind: "text" }, // i18n-exempt: legal pack (§H.22)
+    ],
+  },
+  // GR (GR alap 2026-12-13): the ΑΦΜ (every host has one — the AADE register of short-term lets and the ΕΟΤ/ΜΗΤΕ
+  // hotel register both key on it) and the lodging's own registry number on every listing: ΑΜΑ for a short-term let
+  // (ν. 4446/2016 άρθ. 111, the number every platform shows), ΜΗΤΕ for a hotel / rooms-to-let business (ΕΟΤ).
+  GR: {
+    taxIdLabel: "Görög adóazonosító szám (ΑΦΜ)", // i18n-exempt: legal pack (§H.22)
+    taxIdRequired: "always",
+    taxIdCheck: "gr_afm",
+    ntak: false,
+    fields: [
+      { id: "gr_ama", label: "Szálláshely nyilvántartási száma (ΑΜΑ / ΜΗΤΕ)", required: "always", where: ["imprint", "strip"], kind: "text" }, // i18n-exempt: legal pack (§H.22)
     ],
   },
 };

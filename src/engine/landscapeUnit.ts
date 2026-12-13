@@ -7,7 +7,8 @@
 // Hungary: the middle / small landscape units (középtáj / kistáj level — Tisza mente, Borsodi-Mezőség, Bükkalja, Mátra,
 // Balaton-felvidék, Őrség, Mecsek, Duna–Tisza köze…). Croatia: Istria, the Kvarner coast and its islands, the northern /
 // central / southern Dalmatian coast and their islands apart, Lika–Velebit, Gorski kotar, the Dalmatian hinterland and the
-// continental regions. Each unit is drawn by one or more anchor points; a point belongs to the unit of its nearest anchor in
+// continental regions. Greece: the island groups, the coasts by their gulfs, the mountain lodging country and the plains.
+// Each unit is drawn by one or more anchor points; a point belongs to the unit of its nearest anchor in
 // its own country, within UNIT_MAX_KM (farther: no unit — the base hero then needs a picture very near, see stock.ts).
 
 export type UnitKind = "plain" | "hill" | "lake" | "coast" | "mountain";
@@ -90,6 +91,41 @@ export const LANDSCAPE_UNITS: Readonly<Record<string, readonly LandscapeUnit[]>>
     U("HR-zagreb", "Zágráb és környéke", "hill", [45.8, 15.95]),
     U("HR-zagorje", "Hrvatsko zagorje és Međimurje", "hill", [46.05, 15.9], [46.35, 16.45]),
     U("HR-slavonia", "Szlavónia", "plain", [45.4, 18.0], [45.55, 18.7], [45.6, 17.2]),
+  ],
+  // Greece (GR alap 2026-12-13): the islands by their groups, the coasts by their gulfs, the mountain lodging country (Zagori,
+  // Parnassos, Arcadia, Western Macedonia) and the plains apart — a Cretan beach never opens a Pelion or Meteora page.
+  GR: [
+    U("GR-crete-west", "Nyugat-Kréta (Chania, Rethymno)", "coast", [35.51, 24.02], [35.37, 24.47], [35.24, 23.68], [35.49, 23.65], [35.2, 24.08]),
+    U("GR-crete-east", "Közép- és Kelet-Kréta (Heraklion, Lasithi)", "coast", [35.34, 25.13], [35.19, 25.72], [35.01, 25.74], [35.2, 26.1], [35.0, 24.8], [35.32, 25.4]),
+    U("GR-cyclades", "Kükládok", "coast", [36.42, 25.43], [37.45, 25.33], [37.1, 25.38], [37.08, 25.15], [36.73, 24.42], [37.44, 24.94], [37.54, 25.16], [36.73, 25.28], [36.83, 25.9], [37.84, 24.94], [36.97, 24.71]),
+    U("GR-dodecanese", "Dodekanészosz (Rodosz, Kósz, Kárpathosz)", "coast", [36.43, 28.22], [36.09, 28.09], [36.89, 27.29], [36.95, 26.98], [35.5, 27.21], [37.32, 26.55], [37.15, 26.85], [36.61, 27.84]),
+    U("GR-north-aegean", "Észak-égei szigetek (Leszbosz, Hiosz, Szamosz, Ikaria, Limnosz)", "coast", [39.1, 26.55], [39.37, 26.17], [38.37, 26.13], [37.75, 26.98], [37.6, 26.2], [39.87, 25.06]),
+    U("GR-ionian-north", "Korfu és Paxi", "coast", [39.62, 19.92], [39.75, 19.73], [39.45, 20.0], [39.2, 20.18]),
+    U("GR-ionian-south", "Déli Jón-szigetek (Lefkada, Kefalonia, Ithaka, Zakynthosz)", "coast", [38.83, 20.71], [38.71, 20.71], [38.18, 20.49], [38.37, 20.72], [37.78, 20.9], [37.65, 20.85]),
+    U("GR-sporades", "Szporádok (Szkiathosz, Szkopelosz, Alonniszosz, Szkirosz)", "coast", [39.16, 23.49], [39.12, 23.73], [39.15, 23.86], [38.9, 24.56]),
+    U("GR-pelion", "Pélion és Volosz", "coast", [39.36, 22.94], [39.4, 23.05], [39.38, 23.17], [39.15, 23.25]),
+    U("GR-halkidiki", "Halkidiki (Kassandra, Sithonia)", "coast", [40.0, 23.42], [39.95, 23.53], [40.24, 23.28], [40.03, 23.82], [40.09, 23.98], [40.33, 23.98]),
+    U("GR-thessaloniki", "Szaloniki és környéke", "coast", [40.64, 22.94], [40.55, 22.98]),
+    U("GR-olympus-pieria", "Olümposz és a pieriai part", "coast", [40.27, 22.6], [40.1, 22.5], [40.17, 22.55]),
+    U("GR-kavala-thrace-coast", "Kavala, Thászosz és a trák part", "coast", [40.94, 24.41], [40.78, 24.71], [40.72, 24.6], [40.86, 24.7], [40.85, 25.87], [40.47, 25.52]),
+    U("GR-attica", "Athén és az attikai part", "coast", [37.98, 23.73], [37.82, 23.77], [37.65, 24.02], [38.02, 24.0]),
+    U("GR-saronic", "Szaróni-szigetek (Égina, Hidra, Porosz, Szpéce)", "coast", [37.75, 23.43], [37.35, 23.47], [37.5, 23.45], [37.27, 23.15]),
+    U("GR-argolida", "Argolisz (Nafplio, Tolo, Ermioni)", "coast", [37.57, 22.8], [37.52, 22.86], [37.38, 23.25]),
+    U("GR-messinia-mani", "Messzénia és Mani (Kalamata, Pilosz, Sztupa)", "coast", [37.04, 22.11], [36.91, 21.7], [36.85, 22.26], [36.67, 22.38], [37.25, 21.67]),
+    U("GR-laconia", "Lakónia (Monemvaszia, Githio, Elafonisszosz)", "coast", [36.69, 23.06], [36.76, 22.57], [36.47, 22.97], [37.07, 22.43]),
+    U("GR-arcadia", "Arkádia hegyvidéke", "mountain", [37.51, 22.37], [37.6, 22.04], [37.4, 22.0]),
+    U("GR-corinth-achaea", "Korinthoszi-öböl déli partja (Korinthosz, Patra, Kalavrita)", "coast", [37.94, 22.93], [38.25, 21.74], [38.08, 22.63], [38.02, 22.11]),
+    U("GR-elis", "Élisz partja (Olümpia, Killini)", "coast", [37.64, 21.63], [37.89, 21.12], [37.67, 21.44]),
+    U("GR-aetolia", "Etólia–Akarnania (Nafpaktosz, Meszolongi)", "coast", [38.39, 21.83], [38.37, 21.43], [38.53, 21.08]),
+    U("GR-epirus-coast", "Epiruszi part (Parga, Szivota, Preveza)", "coast", [39.29, 20.4], [39.42, 20.24], [38.96, 20.75], [39.18, 20.48]),
+    U("GR-zagori", "Zagori, Ioannina és Mecovo", "mountain", [39.67, 20.85], [39.87, 20.75], [39.97, 20.72], [39.75, 21.18]),
+    U("GR-thessaly-meteora", "Thesszália síkja és a Meteorák", "plain", [39.72, 21.63], [39.64, 22.42], [39.36, 21.92], [39.55, 21.77], [39.25, 21.75]),
+    U("GR-parnassos", "Parnasszosz és Delphoi (Arahova)", "mountain", [38.48, 22.58], [38.48, 22.5], [38.53, 22.6]),
+    U("GR-evia", "Euboia", "coast", [38.46, 23.6], [38.94, 23.05], [38.77, 23.32], [38.02, 24.42]),
+    U("GR-central-greece", "Közép-Görögország belseje (Lamia, Karpeníszi)", "mountain", [38.9, 22.43], [38.91, 21.79]),
+    U("GR-west-macedonia", "Nyugat-Makedónia (Kasztoria, Preszpa, Florina)", "mountain", [40.52, 21.27], [40.78, 21.41], [40.78, 21.08], [40.3, 21.79]),
+    U("GR-central-macedonia", "Közép-Makedónia belseje (Edessza, Naousza, Kerkini)", "hill", [40.8, 22.05], [40.63, 22.07], [41.2, 23.13], [40.99, 22.87]),
+    U("GR-thrace-rhodope", "Rodope és Trákia belseje", "hill", [41.12, 25.4], [41.14, 24.89], [41.2, 26.3]),
   ],
 };
 

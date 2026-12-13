@@ -153,6 +153,7 @@ const VAT_EXAMPLE: Readonly<Record<string, string>> = {
   PT: "PT123456789",
   FR: "FR40303265045",
   BG: "BG121759222",
+  GR: "EL094019245",
 };
 
 /**
@@ -185,7 +186,9 @@ export async function validateBuyer(
   }
 
   // NEMZETKÖZI C: a missing country is an error, never a silent "HU" (the form always sends one).
-  const buyerCountry = str(raw.buyer_country, 2).toUpperCase();
+  // VIES writes Greece as EL; the country column (and the legal schema, the country row) is ISO GR.
+  const buyerCountryRaw = str(raw.buyer_country, 2).toUpperCase();
+  const buyerCountry = buyerCountryRaw === "EL" ? "GR" : buyerCountryRaw;
   if (!/^[A-Z]{2}$/.test(buyerCountry)) errors.buyer_country = T(lang, "Válasszon országot.");
 
   const buyerZip = str(raw.buyer_zip, 16);
