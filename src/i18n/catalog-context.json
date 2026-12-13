@@ -693,6 +693,7 @@
 "← Minden téma":"admin",
 "← Vissza a belépéshez":"admin+konzol",
 "+ {n} évhez kötött vagy dátumos ár — ezeket az Árak képernyőn látja és szerkeszti:":"admin",
+"+ {n} további terv ugyanezzel a nyitóképpel":"konzol",
 "+ az egész ház egyben (árajánlat)":"admin",
 "+ külön":"admin",
 "+ Megírom, miért (nem kötelező)":"honlap",

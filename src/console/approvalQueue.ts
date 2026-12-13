@@ -950,7 +950,7 @@ export function approvalPage(
     readonly marks?: readonly FixMarkView[];
     readonly fixed?: ReadonlyMap<string, { readonly categories: readonly FixMarkCategory[]; readonly rule: string | null }>;
     readonly photos?: { readonly hero: string | null; readonly photos: readonly string[] };
-    readonly undo?: { readonly id: string; readonly name: string } | null;
+    readonly undo?: { readonly id: string; readonly name: string; readonly also?: number } | null;
     readonly markErr?: string;
     /** The „Kiküldési sor” tab's count (approved, not yet sent); -1 / absent = tab hidden. */
     readonly queued?: number;

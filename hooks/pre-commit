@@ -2687,6 +2687,12 @@ if [ -f scripts/fix-mark-auto-check.mts ] && changed_files | grep -qE '^(src/out
   echo "[pre-commit] fix-mark-auto-check (Hibás-jelölés: álló szabállyal gépi újrasorolás)…"
   npx tsx scripts/fix-mark-auto-check.mts >"$GATE_LOG" || gate_failed
 fi
+# One refused shared opening picture takes every plan on it (owner 12-13): the waiting leads go with the mark, the render
+# gate drops it for the rest (fixMark.markSharedHeroFollowers, refusedHero.ownerRefusedSharedHeroes). Pure.
+if [ -f scripts/shared-hero-mark-check.mts ] && changed_files | grep -qE '^(src/outreach/(fixMark|refusedHero|mockRenderGate)\.ts|src/console/server\.ts|scripts/shared-hero-mark-check\.mts)'; then
+  echo "[pre-commit] shared-hero-mark-check (közös nyitókép: egy jelölés minden tervet visz)…"
+  npx tsx scripts/shared-hero-mark-check.mts >"$GATE_LOG" || gate_failed
+fi
 # The plan's section order (owner 12-11 — src/engine/sectionOrder.ts): booking after the rooms (one unit: after the
 # hero), map and contact last, menus in page order; rendered on the outreach fixtures. Pure (no DB).
 if [ -f scripts/section-order-check.mts ] && changed_files | grep -qE '^(src/engine/|scripts/section-order-check\.mts|scripts/fixtures/mock-render/)'; then

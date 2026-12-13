@@ -28,9 +28,9 @@ const NO_HERO_HOLD_PREFIX = "lánc-utánpótlás: nyitóképre vár";
 /** The retry ladder's rule set a „no new way” look was made under (chainSupply stamps it; settleStuckFixMarks trusts only this one). */
 export const LADDER_RULE_STAMP = "2026-12-09-refused-hero";
 import { secondPlanOf } from "./secondPlan.js";
-import { CROP_TAG, isCropOnly, ownerRefusedHeroes, pageOpening, pictureFileKey, planHeroUrl, readPage } from "./refusedHero.js";
+import { CROP_TAG, SHARED_HERO_REASONS, isCropOnly, ownerRefusedHeroes, pageOpening, pictureFileKey, planHeroUrl, readPage } from "./refusedHero.js";
 
-export { CROP_TAG, isCropOnly, ownerRefusedHeroes, pageOpening, pictureFileKey, planHeroUrl };
+export { CROP_TAG, SHARED_HERO_REASONS, isCropOnly, ownerRefusedHeroes, pageOpening, pictureFileKey, planHeroUrl };
 
 /** The dispatch note of a lead the owner marked „Hibás” (off the approval page, waiting for the fixer). */
 export const FIX_MARK_HOLD_NOTE = "HIBÁSNAK JELÖLVE (jóváhagyó lap) — a javító session szabályt ír, utána újratervezés";
@@ -242,8 +242,104 @@ export async function createFixMark(leadId: string, mark: Extract<FixMarkCheck, 
       })
       .returning("id")
       .executeTakeFirstOrThrow();
+    await markSharedHeroFollowers(tx, leadId, ins.id, mark.categories, by);
     return ins.id;
   });
+}
+
+// ── One refused picture, every plan that opens on it (owner 12-13, ADR-XXXX) ──
+//
+// „ha egy képre (99% nyitókép), amit több helyen is más leadeknél használunk … visszaküldöm javításra, ne kelljen már minden
+// egyes leadnél megtenni, hanem az összes többi terv is menjen javításra.” A town picture or a library landscape opens the
+// plans of many leads. When the owner marks one plan's opening picture „Hibás” with a reason about the picture itself, every
+// other lead still waiting for his decision whose plan opens on the same picture leaves the page with him: it gets its own
+// mark (the same „Főkép” part, the same ticked picture), so the standing rule re-plans it (autoRouteFixMarks) and the picture
+// never opens that lead again (ownerRefusedHeroes). The followers are undone with the owner's mark. The leads not on the page
+// yet meet the same picture in the render gate (refusedHero.ownerRefusedSharedHeroes).
+
+/** The marker of a follower mark in its free text: it names the owner's mark it went with (the undo finds it by this). */
+export function followerNote(markId: string, name: string): string {
+  return `Közös nyitókép: „${name}” jelölésével együtt ment javításra (jelölés ${markId}).`;
+}
+
+/** The „Főkép” part a mark carries to the other plans of its picture, or null (no picture reason, no picture ticked). */
+export function sharedHeroPart(cats: readonly FixMarkCategory[]): FixMarkCategory | null {
+  const h = cats.find((c) => c.k === "hero");
+  if (!h?.reasons?.some((r) => SHARED_HERO_REASONS.has(r))) return null;
+  const items = h.items.filter((it) => /^(https?:|\/)/.test(it));
+  if (!items.length) return null;
+  const reasons = h.reasons.filter((r) => SHARED_HERO_REASONS.has(r));
+  return { k: "hero", tags: reasons.map((r) => fixReason(r)?.label ?? r), reasons, note: "", items };
+}
+
+/** The opening picture of a stored plan as the panel shows it (planPhotos): the town picture, the first photo, the library one. */
+export function planOpeningUrl(p: { readonly town: string | null; readonly photo: string | null; readonly baseHero: string | null }): string | null {
+  return p.town || p.photo || (p.baseHero ? `/assets/stock/${p.baseHero}` : null);
+}
+
+type Tx = Parameters<Parameters<ReturnType<typeof db.transaction>["execute"]>[0]>[0];
+
+/** Gives every other waiting lead whose plan opens on the refused picture its own mark (see above). Returns how many. */
+async function markSharedHeroFollowers(tx: Tx, leadId: string, markId: string, cats: readonly FixMarkCategory[], by: string): Promise<number> {
+  const part = sharedHeroPart(cats);
+  if (!part) return 0;
+  const keys = new Set(part.items.map(pictureFileKey));
+  const plans = await tx
+    .selectFrom("outreach_dispatch as d")
+    .innerJoin("mock_artifact as a", "a.lead_id", "d.lead_id")
+    .select([
+      "d.id as row_id",
+      "d.lead_id",
+      "d.note",
+      "d.artifact_id",
+      "a.id as plan_id",
+      sql<string | null>`a.inputs->'siteData'->'townPhoto'->>'url'`.as("town"),
+      sql<string | null>`a.inputs->'siteData'->'photos'->0->>'url'`.as("photo"),
+      sql<string | null>`a.inputs->>'baseHeroFile'`.as("baseHero"),
+    ])
+    .where("d.status", "=", "held")
+    .where("d.note", "in", [...CHAIN_WAIT_NOTES])
+    .where("d.lead_id", "<>", leadId)
+    .where("a.status", "<>", "rejected")
+    .execute();
+  const hit = new Map<string, { rowId: string; note: string | null; main: string | null; seen: Set<"plan1" | "plan2">; url: string }>();
+  for (const p of plans) {
+    const url = planOpeningUrl(p);
+    if (!url || !keys.has(pictureFileKey(url))) continue;
+    const h = hit.get(p.lead_id) ?? { rowId: p.row_id, note: p.note, main: p.artifact_id, seen: new Set(), url };
+    h.seen.add(p.plan_id === p.artifact_id ? "plan1" : "plan2");
+    hit.set(p.lead_id, h);
+  }
+  if (!hit.size) return 0;
+  const name = (await tx.selectFrom("lead").select("name").where("id", "=", leadId).executeTakeFirst())?.name ?? "";
+  let n = 0;
+  for (const [other, h] of hit) {
+    // the row is taken only while it still waits on the page (a Mehet / another mark in between keeps it)
+    const u = await tx.updateTable("outreach_dispatch").set({ note: FIX_MARK_HOLD_NOTE }).where("id", "=", h.rowId).where("status", "=", "held").where("note", "=", h.note).executeTakeFirst();
+    if (!Number(u.numUpdatedRows ?? 0)) continue;
+    const alt = h.main ? await secondPlanOf(other, h.main).catch(() => null) : null;
+    await tx
+      .insertInto("fix_mark")
+      .values({
+        lead_id: other,
+        artifact_id: h.main,
+        alt_artifact_id: alt?.id ?? null,
+        seen_in: h.seen.size > 1 ? "both" : [...h.seen][0]!,
+        categories: JSON.stringify([{ ...part, items: [h.url] }]),
+        free_text: followerNote(markId, name),
+        marked_by: `${by} · közös kép`,
+        prev_note: h.note,
+      })
+      .execute();
+    n++;
+  }
+  return n;
+}
+
+/** The other leads that went to the fixer with the owner's mark (the page drops them, the toast counts them). */
+export async function sharedHeroFollowers(markId: string): Promise<string[]> {
+  const r = await db.selectFrom("fix_mark").select("lead_id").where("free_text", "like", `%(jelölés ${markId}).`).execute();
+  return r.map((x) => x.lead_id);
 }
 
 /** The owner takes a fresh mark back: the row returns to the page with its old note and the mark is gone. */
@@ -267,6 +363,24 @@ export async function undoFixMark(id: string): Promise<{ leadId: string } | null
       .executeTakeFirst();
     if (!Number(u.numUpdatedRows ?? 0)) return null;
     await tx.deleteFrom("fix_mark").where("id", "=", id).execute();
+    // the other plans of the same picture (markSharedHeroFollowers) come back with it — those the machine has not taken yet
+    const followers = await tx
+      .selectFrom("fix_mark")
+      .select(["id", "lead_id", "prev_note"])
+      .where("free_text", "like", `%(jelölés ${id}).`)
+      .where("status", "=", "waiting")
+      .forUpdate()
+      .execute();
+    for (const f of followers) {
+      await tx
+        .updateTable("outreach_dispatch")
+        .set({ note: f.prev_note ?? CHAIN_WAIT_NOTES[0]! })
+        .where("lead_id", "=", f.lead_id)
+        .where("status", "=", "held")
+        .where("note", "=", FIX_MARK_HOLD_NOTE)
+        .execute();
+      await tx.deleteFrom("fix_mark").where("id", "=", f.id).execute();
+    }
     return { leadId: m.lead_id };
   });
 }

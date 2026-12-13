@@ -2208,6 +2208,7 @@ async function handle(
     ]);
     const hb = url.searchParams.get("hb");
     const undoMark = hb ? marks.find((m) => m.id === hb && m.status === "waiting") : undefined;
+    const undoAlso = undoMark ? (await (await import("../outreach/fixMark.js")).sharedHeroFollowers(undoMark.id).catch(() => [])).length : 0;
     const hberr = url.searchParams.get("hberr");
     if (cur) {
       const shown = filteredApprovals(items, filter);
@@ -2226,7 +2227,7 @@ async function handle(
         marks,
         fixed,
         photos,
-        undo: undoMark ? { id: undoMark.id, name: undoMark.name } : null,
+        undo: undoMark ? { id: undoMark.id, name: undoMark.name, also: undoAlso } : null,
         markErr: hberr && /^(?:none|other|reason:[a-z]+)$/.test(hberr) ? hberr : "",
         queued,
         nonopener,
@@ -2422,9 +2423,14 @@ async function handle(
       const id = await createFixMark(m[1]!, chk, op.displayName || op.username);
       if (!id) return redirect(res, `/jovahagyas?${fq}ok=${encodeURIComponent(T(consoleLang(), "Ez a lead már nem vár jóváhagyásra."))}`);
       dropFromPending(m[1]!);
+      // owner 12-13: the other waiting plans of the same refused picture went with it (fixMark.markSharedHeroFollowers)
+      const { sharedHeroFollowers } = await import("../outreach/fixMark.js");
+      const gone = new Set([m[1]!, ...(await sharedHeroFollowers(id).catch(() => [] as string[]))]);
+      for (const l of gone) dropFromPending(l);
       const shown = filteredApprovals(before, filter);
       const at = shown.findIndex((i) => i.leadId === m[1]);
-      const next = shown.filter((i) => i.leadId !== m[1])[Math.max(0, at)] ?? null;
+      // the next lead after the marked one that stays on the page
+      const next = shown.slice(Math.max(0, at)).find((i) => !gone.has(i.leadId)) ?? null;
       return redirect(res, `/jovahagyas?${fq}${next ? `lead=${next.leadId}&` : ""}hb=${id}`);
     }
   }

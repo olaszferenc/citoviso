@@ -1747,9 +1747,16 @@ async function getRefusedLibrary(read: () => Promise<Map<string, string>>): Prom
   return refusedLibraryCache.map;
 }
 
+/** The owner's refused shared pictures, read at most once a minute per process (like the library ones). */
+let refusedSharedCache: { at: number; map: Map<string, string> } | null = null;
+async function getRefusedShared(read: () => Promise<Map<string, string>>): Promise<Map<string, string>> {
+  if (!refusedSharedCache || Date.now() - refusedSharedCache.at > 60_000) refusedSharedCache = { at: Date.now(), map: await read() };
+  return refusedSharedCache.map;
+}
+
 /** The finding of a plan that opens with a picture the owner refused for its lead (null = it does not). */
 async function refusedHeroFinding(leadId: string, inputs: unknown, mockAbs: string): Promise<RenderFinding | null> {
-  const { ownerRefusedHeroes, ownerRefusedLibraryHeroes, libraryFileIn, planHeroUrl, pictureFileKey, pageOpening } = await import("./refusedHero.js");
+  const { ownerRefusedHeroes, ownerRefusedLibraryHeroes, ownerRefusedSharedHeroes, libraryFileIn, planHeroUrl, pictureFileKey, pageOpening } = await import("./refusedHero.js");
   const html = await readFile(mockAbs, "utf8").catch(() => "");
   // THE OWNER'S REFUSED LIBRARY PICTURE, FOR EVERY LEAD (owner 12-06, refusedHero.ownerRefusedLibraryHeroes): a plan opening on
   // a library landscape the owner refused on any lead fails — the chain re-renders it with the next picture of its unit, or it
@@ -1763,10 +1770,19 @@ async function refusedHeroFinding(leadId: string, inputs: unknown, mockAbs: stri
     const why = (await getRefusedLibrary(ownerRefusedLibraryHeroes)).get(lib);
     if (why) return { code: "subject", detail: `nyitókép: ${why} (${lib})`, url: `/assets/stock/${lib}` };
   }
-  const refused = await ownerRefusedHeroes(leadId);
-  if (!refused.size) return null;
   const heroUrl = planHeroUrl(inputs);
   const pageHero = pageOpening(html).hero;
+  // THE OWNER'S REFUSED SHARED PICTURE (owner 12-13, refusedHero.ownerRefusedSharedHeroes): a town picture refused on one lead
+  // opens no other lead's plan either; the owner's live Mehet on this plan stands
+  if (!kept) {
+    const shared = await getRefusedShared(ownerRefusedSharedHeroes);
+    for (const u of [heroUrl, pageHero]) {
+      const why = u ? shared.get(pictureFileKey(u)) : undefined;
+      if (why) return { code: "subject", detail: `nyitókép: ${why} (${pictureFileKey(u!)})`, ...(heroUrl ? { url: heroUrl } : {}) };
+    }
+  }
+  const refused = await ownerRefusedHeroes(leadId);
+  if (!refused.size) return null;
   for (const u of [heroUrl, pageHero]) {
     const why = u ? refused.get(pictureFileKey(u)) : undefined;
     if (why) return { code: "subject", detail: `nyitókép: ${why} — ennél a leadnél többé nem nyithat (${pictureFileKey(u!)})`, ...(heroUrl ? { url: heroUrl } : {}) };

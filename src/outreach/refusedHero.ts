@@ -190,3 +190,30 @@ export function refusedLibraryFromMarks(marks: readonly LibraryMarkRow[], plans:
   }
   return out;
 }
+
+/** The „Főkép” reasons about the picture itself (the crop and the title's contrast are about the page, not the picture). */
+export const SHARED_HERO_REASONS: ReadonlySet<string> = new Set(["hero.appeal", "hero.region", "hero.dark", "hero.motion", "hero.text_person"]);
+
+/**
+ * THE OWNER'S REFUSED OPENING PICTURES, FOR EVERY LEAD (owner 12-13, ADR-XXXX: „az összes többi terv is menjen javításra”).
+ * A town picture is shared by the leads of its town like a library landscape by many: a picture the owner ticked in a „Főkép”
+ * mark with a reason about the picture itself (SHARED_HERO_REASONS) opens no lead's plan any more — the leads waiting on the
+ * page went to the fixer with the mark (fixMark.markSharedHeroFollowers), the others meet it here, in the render gate.
+ * An own photo is one lead's: refusing its file everywhere touches only that lead. Map: file key (pictureFileKey) → why.
+ */
+export async function ownerRefusedSharedHeroes(): Promise<Map<string, string>> {
+  const marks = await db.selectFrom("fix_mark").select(["categories", "created_at"]).execute();
+  return refusedSharedFromMarks(marks as unknown as { categories: unknown; created_at: Date | string }[]);
+}
+
+/** The pure reading of ownerRefusedSharedHeroes (the self-test feeds it rows). */
+export function refusedSharedFromMarks(marks: readonly { readonly categories: unknown; readonly created_at: Date | string }[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const m of marks) {
+    const c = parseCats(m.categories).find((x) => x.k === "hero" && (x.reasons ?? []).some((r) => SHARED_HERO_REASONS.has(r)));
+    if (!c) continue;
+    const why = `a tulaj „Rossz főkép”-nek jelölte (${new Date(m.created_at).toISOString().slice(0, 10)}) — közös kép, minden leadnél kiesik`;
+    for (const it of c.items) if (/^(https?:|\/)/.test(it)) out.set(pictureFileKey(it), why);
+  }
+  return out;
+}

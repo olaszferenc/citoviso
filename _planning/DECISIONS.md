@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-kozos-nyitokep-elutasitasa-minden-tervet-visz.md) — Egy közös nyitókép elutasítása minden tervet visz: a lapon várók a jelöléssel együtt javításra mennek, a többinél a render-kapu ejti (2026-12-13)
 - [ADR-0608](decisions/0608-meglevo-domain-bekotese-harmadik-domain-opcio-a.md) — Meglévő domain bekötése: harmadik domain-opció, a digitális kolléga viszi végig (az ADR-0020 `own` ága)
 - [ADR-0607](decisions/0607-booking-pontszam-a-google-mellett-a.md) — Booking-pontszám a Google mellett: a megjelenítés kész, a forrás nyitott (2026-12-12)
 - [ADR-0606](decisions/0606-honlapos-lead-automata-jovahagyas-a-tulaj-csak.md) — Honlapos lead: automata jóváhagyás, a tulaj csak a honlap nélkülieket nézi

@@ -367,10 +367,12 @@ export function fixList(lang: string, marks: readonly FixMarkView[]): string {
 }
 
 /** The toast after a mark: „javításra küldve”, with an undo for a few seconds. */
-export function fixToast(lang: string, undo: { readonly id: string; readonly name: string } | null): string {
+export function fixToast(lang: string, undo: { readonly id: string; readonly name: string; readonly also?: number } | null): string {
   if (!undo) return "";
+  // owner 12-13: the other waiting plans that open on the same refused picture went with it (fixMark.markSharedHeroFollowers)
+  const also = undo.also ? ` ${T(lang, "+ {n} további terv ugyanezzel a nyitóképpel", { n: String(undo.also) })}` : "";
   return (
-    `<div class="hb-toast" role="status" data-hb-toast="8"><span>${esc(T(lang, "„{name}” javításra küldve", { name: undo.name }))}</span><span class="t" data-hb-n>8 ${esc(T(lang, "mp"))}</span>` +
+    `<div class="hb-toast" role="status" data-hb-toast="8"><span>${esc(T(lang, "„{name}” javításra küldve", { name: undo.name }) + also)}</span><span class="t" data-hb-n>8 ${esc(T(lang, "mp"))}</span>` +
     `<form method="post" action="/jovahagyas/hibas/${esc(undo.id)}/vissza"><button>${esc(T(lang, "Visszavonás"))}</button></form></div>`
   );
 }
