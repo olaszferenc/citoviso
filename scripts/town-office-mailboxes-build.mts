@@ -6,12 +6,13 @@
 // leads' plans; a curator had typed them in, so no sighting of ours recorded where they came from).
 //
 // Source: Wikidata "official website" (P856) of every settlement of the country —
-//   HU: items with a KSH settlement code (P939); HR: municipalities, towns and the City of Zagreb.
+//   HU: items with a KSH settlement code (P939); HR: municipalities, towns and the City of Zagreb;
+//   GR: the municipalities of Greece (Q1349648).
 // Pages read per site: the home page and at most MAX_LINKS same-site links whose address or text is
 // a contact / office word (CONTACT_WORDS) — never the tourism or lodging pages, where a town lists
 // the village's guesthouses with their owners' addresses.
 //
-// Usage: npx tsx scripts/town-office-mailboxes-build.mts HU|HR [--concurrency 24]
+// Usage: npx tsx scripts/town-office-mailboxes-build.mts HU|HR|GR [--concurrency 24]
 // Network only (Wikidata + the town sites, GET); writes the one data file. Re-run to refresh.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -22,7 +23,7 @@ const UA = "Mozilla/5.0 (X11; Linux x86_64) citoviso-town-office-mailboxes/1.0";
 const MAX_LINKS = 4;
 const TIMEOUT_MS = 12_000;
 const CONTACT_WORDS =
-  /kapcsolat|elerhetoseg|elérhetőség|impresszum|hivatal|onkormanyzat|önkormányzat|polgarmester|polgármester|kontakt|contact|uprava|opcin|općin|ured|gradonacel|načelnik|nacelnik/i;
+  /kapcsolat|elerhetoseg|elérhetőség|impresszum|hivatal|onkormanyzat|önkormányzat|polgarmester|polgármester|kontakt|contact|uprava|opcin|općin|ured|gradonacel|načelnik|nacelnik|επικοινων|epikoinon|δημαρχ|dimarx|dimarch|γραμματεία|grammateia|πρωτόκολλο|protokollo/i;
 
 const QUERIES: Record<string, string> = {
   HU: `SELECT ?item ?label ?site WHERE { ?item wdt:P939 ?ksh; wdt:P856 ?site.
@@ -30,6 +31,10 @@ const QUERIES: Record<string, string> = {
   HR: `SELECT ?item ?label ?site WHERE { VALUES ?t { wd:Q15105893 wd:Q15832 wd:Q57058 }
        ?item wdt:P31 ?t; wdt:P17 wd:Q224; wdt:P856 ?site.
        ?item rdfs:label ?label FILTER(lang(?label)="hr") }`,
+  // GR (2026-12-13): the municipalities of Greece (Kallikratis / Kleisthenis) that publish a site.
+  GR: `SELECT ?item ?label ?site WHERE { VALUES ?t { wd:Q1349648 }
+       ?item wdt:P31 ?t; wdt:P17 wd:Q41; wdt:P856 ?site.
+       ?item rdfs:label ?label FILTER(lang(?label)="el") }`,
 };
 
 const EMAIL_RE = /[a-z0-9][a-z0-9._%+-]{0,63}@[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?(?:\.[a-z0-9-]{1,63})*\.[a-z]{2,24}/gi;

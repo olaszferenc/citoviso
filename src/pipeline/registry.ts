@@ -395,7 +395,8 @@ export const NOT_PIPELINE_TIMERS: readonly string[] = [
 export const SOURCES: readonly SourceDef[] = [
   {
     id: "maps-bejaras", station: "1", label: "Google Maps bejárás (Magellan, API nélkül)", measure: { kind: "scraper", key: "magellan" }, maxAgeH: 24,
-    countries: { HU: { areas: "lexicon", live: true }, HR: { areas: "lexicon", live: true, note: "12-05: 21 megyéből 5 járt (13, 15, 17, 19, 18 indult)" } },
+    countries: { HU: { areas: "lexicon", live: true }, HR: { areas: "lexicon", live: true, note: "12-05: 21 megyéből 5 járt (13, 15, 17, 19, 18 indult)" },
+      GR: { areas: "lexicon", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át; 13 régió, Kréta elöl (M L F J B K…)" } },
     runBy: ["felderites-orzo", "citoviso-worker"],
   },
   {
@@ -403,6 +404,7 @@ export const SOURCES: readonly SourceDef[] = [
     countries: {
       HU: { areas: "lexicon", live: true, note: "12-05 óta a lánc OSM-menete: minden bejárt megye (HE, JN, NO is), 30 naponta újra; előtte egyetlen futás 10-08" },
       HR: { areas: "lexicon", live: true, note: "12-05 óta a lánc OSM-menete: minden bejárt terület (a bejárás után), 30 naponta újra" },
+      GR: { areas: "lexicon", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át; a bejárás után indul, mint HR-en" },
     },
     runBy: ["felderites-orzo"],
   },
@@ -413,19 +415,19 @@ export const SOURCES: readonly SourceDef[] = [
   },
   {
     id: "maps-galeria", station: "3", label: "Maps-galéria (bejelentkezett fiókok)", measure: { kind: "gallery" }, maxAgeH: 24,
-    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true } }, runBy: ["galeria"],
+    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true }, GR: { areas: "country", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át" } }, runBy: ["galeria"],
   },
   {
     id: "google-email", station: "2", label: "Google e-mail-kereső", measure: { kind: "forras", key: "google-email" }, maxAgeH: 24,
-    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: false, note: "HR-re nem fut" } }, runBy: ["eg-pool"],
+    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: false, note: "HR-re nem fut" }, GR: { areas: "country", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át; a GR szótár contactSearchEngines = google (12-13 mérve: Startpage felfüggesztve, Qwant 403, Yandex captcha, Mojeek 403, DDG blokk)" } }, runBy: ["eg-pool"],
   },
   {
     id: "bing", station: "2", label: "Bing", measure: { kind: "forras", key: "bing" }, maxAgeH: 24,
-    countries: { HU: { areas: "country", live: true } }, runBy: ["kontakt-tomeges", "kontakt-futtato"],
+    countries: { HU: { areas: "country", live: true }, GR: { areas: "country", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át; a lánc Bing + Brave útja" } }, runBy: ["kontakt-tomeges", "kontakt-futtato"],
   },
   {
     id: "brave", station: "2", label: "Brave", measure: { kind: "forras", key: "brave" }, maxAgeH: 24,
-    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true } }, runBy: ["kontakt-tomeges", "kontakt-futtato", "honlapcheck"],
+    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true }, GR: { areas: "country", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át; GR chainKontaktSearchEngines üres = a lánc Bing + Brave útja (12-13: a Startpage/Yandex/Qwant tiltott)" } }, runBy: ["kontakt-tomeges", "kontakt-futtato", "honlapcheck"],
   },
   {
     id: "brave-html", station: "2", label: "Brave (HTML)", measure: { kind: "forras", key: "brave-html" }, maxAgeH: 24,
@@ -463,7 +465,7 @@ export const SOURCES: readonly SourceDef[] = [
   },
   {
     id: "portal-jelenlet", station: "2", label: "Portál-jelenlét (Google, közös keresősor)", measure: { kind: "timer", unit: "citoviso-portal-search" }, maxAgeH: 2,
-    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true } }, runBy: ["citoviso-portal-search"],
+    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true }, GR: { areas: "country", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át" } }, runBy: ["citoviso-portal-search"],
   },
 ];
 

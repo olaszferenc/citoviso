@@ -52,7 +52,9 @@ const cache = new Map<string, CountryLexicon | null>();
 
 /** "Szállás-Hely" → "szallas-hely": lower case, diacritics stripped (the matchers' fold). */
 export function foldWord(s: string): string {
-  return s.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
+  // Greek final sigma folds to σ (GR, 2026-12-13): „ξενώνας” in a list and „ΞΕΝΩΝΑΣ” lower-cased mid-text
+  // („ξενωνασ…” after a split) compare equal. Latin / Cyrillic are unaffected.
+  return s.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase().replace(/ς/g, "σ");
 }
 
 /** The lexicon of a country (ISO-2, any case); null = no file → fail closed. */

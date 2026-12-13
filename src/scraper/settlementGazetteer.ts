@@ -20,6 +20,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { transliterate } from "../text/translit.js";
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "countryLexicon", "settlements");
 
@@ -38,9 +39,11 @@ const cache = new Map<string, Gazetteer | null>();
  * The comparison key of a place word: folded (lower case, diacritics stripped, đ → d) and every
  * non-letter/digit dropped — "Biograd na Moru" → "biogradnamoru", "Nagy-börzsöny" → "nagyborzsony".
  * A domain label is keyed the same way ("biogradnamoru.hr", "nagy-borzsony.hu").
+ * A Greek / Cyrillic name is transliterated first (ELOT 743 / BDS: "Χανιά" → "chania", the key of the
+ * domain chania.gr too); a Latin name's key is byte for byte the old one.
  */
 export function placeKey(s: string): string {
-  return s
+  return transliterate(s)
     .normalize("NFD")
     .replace(/\p{M}+/gu, "")
     .toLowerCase()
