@@ -151,7 +151,8 @@ for (const sz of SIZES) {
       await page.waitForTimeout(Math.max(0, ts + dur + 300 - Date.now()));
       continue;
     }
-    if (!onAdmin) { await page.goto(base, { waitUntil: "networkidle", timeout: 180000 }); const cb = page.getByRole("button", { name: T(LANG, "Csak a szükségeseket") }); if (await cb.isVisible().catch(() => false)) { await cb.click(); await page.waitForTimeout(300); } await overlay(); onAdmin = true; await page.waitForTimeout(500); }
+    if (!onAdmin) { await page.goto(base, { waitUntil: "networkidle", timeout: 180000 }); const cb = page.locator(`button[data-c="necessary"]`); // the banner can appear late on a loaded machine: wait for it, else it covers the captions
+    if (await cb.waitFor({ state: "visible", timeout: 15000 }).then(() => true, () => false)) { await cb.click(); await page.waitForTimeout(300); } await overlay(); onAdmin = true; await page.waitForTimeout(500); }
     say(st.cap);
     await cap(st.cap, 1800);
     if (st.act === "open") { await point(page.locator("h2", { hasText: T(LANG, "Hirdeti máshol is?") })); await point(card().locator(".psync__top")); await shot("01-kartya"); }
