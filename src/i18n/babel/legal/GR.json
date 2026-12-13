@@ -177,7 +177,6 @@
   "Székhely": "Έδρα",
   "Adószám": "ΑΦΜ",
   "Nyilvántartási szám": "Αριθμός μητρώου",
-  "Szálláshely-azonosító (NTAK)": "Αριθμός μητρώου καταλύματος (NTAK)",
   "E-mail": "E-mail",
   "Telefon": "Τηλέφωνο",
   "Honlap": "Ιστοσελίδα",
@@ -228,6 +227,8 @@
   "adathordozhatóság, valamint tiltakozás a jogos érdeken alapuló adatkezelés ellen;": "φορητότητα των δεδομένων, καθώς και εναντίωση στην επεξεργασία που βασίζεται σε έννομο συμφέρον·",
   "hozzájáruláson alapuló adatkezelésnél a hozzájárulás bármikor visszavonható (a visszavonás a korábbi kezelés jogszerűségét nem érinti).": "στην επεξεργασία που βασίζεται σε συγκατάθεση, η συγκατάθεση μπορεί να ανακληθεί ανά πάσα στιγμή (η ανάκληση δεν θίγει τη νομιμότητα της προηγούμενης επεξεργασίας).",
   "Kérését a fenti elérhetőségeken jelezheti; legkésőbb 30 napon belül válaszolunk. Panasszal a Nemzeti Adatvédelmi és Információszabadság Hatósághoz (NAIH) fordulhat (1055 Budapest, Falk Miksa utca 9-11., ugyfelszolgalat@naih.hu, naih.hu), illetve bírósághoz.": "Μπορείτε να υποβάλετε το αίτημά σας στα παραπάνω στοιχεία επικοινωνίας· απαντάμε το αργότερο εντός 30 ημερών. Μπορείτε να υποβάλετε καταγγελία στην ουγγρική Εθνική Αρχή Προστασίας Δεδομένων και Ελευθερίας της Πληροφόρησης (NAIH) (1055 Budapest, Falk Miksa utca 9-11., ugyfelszolgalat@naih.hu, naih.hu) ή να προσφύγετε στο δικαστήριο.",
-  "— nincs megadva —": "— δεν έχει οριστεί —"
+  "— nincs megadva —": "— δεν έχει οριστεί —",
+  "Görög adóazonosító szám (ΑΦΜ)": "Αριθμός Φορολογικού Μητρώου (ΑΦΜ)",
+  "Szálláshely nyilvántartási száma (ΑΜΑ / ΜΗΤΕ)": "Αριθμός μητρώου καταλύματος (ΑΜΑ / ΜΗΤΕ)"
  }
 }
