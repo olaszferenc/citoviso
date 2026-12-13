@@ -398,7 +398,8 @@
   "contactSearchEngines": [
     "google"
   ],
-  "chainKontaktSearchEngines": [],
+  "chainKontaktSearchEngines": ["startpage"],
+  "chainKontaktSearchUnquotedLatin": true,
   "chainKontaktAggregatorRegex": "(^|\\.)(greeka\\.com|travelling\\.gr|xo\\.gr|vrisko\\.gr|xe\\.gr|spitogatos\\.gr|greekhotels\\.gr|booking\\.com|airbnb\\.[a-z.]+|trip\\.com|mapcarta\\.com|waze\\.com|visitgreece\\.gr|discovergreece\\.com|increte\\.gr|interkriti\\.org)$",
   "chainKontaktFillWebsite": true,
   "chainFelderitoStart": {

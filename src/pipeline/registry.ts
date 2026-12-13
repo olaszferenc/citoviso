@@ -423,11 +423,11 @@ export const SOURCES: readonly SourceDef[] = [
   },
   {
     id: "bing", station: "2", label: "Bing", measure: { kind: "forras", key: "bing" }, maxAgeH: 24,
-    countries: { HU: { areas: "country", live: true }, GR: { areas: "country", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át; a lánc Bing + Brave útja" } }, runBy: ["kontakt-tomeges", "kontakt-futtato"],
+    countries: { HU: { areas: "country", live: true }, GR: { areas: "country", live: false, note: "12-13 GR: a kontakt-keresés a Startpage (szótár); a Bing 12-13-án minden országra captchát adott" } }, runBy: ["kontakt-tomeges", "kontakt-futtato"],
   },
   {
     id: "brave", station: "2", label: "Brave", measure: { kind: "forras", key: "brave" }, maxAgeH: 24,
-    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true }, GR: { areas: "country", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át; GR chainKontaktSearchEngines üres = a lánc Bing + Brave útja (12-13: a Startpage/Yandex/Qwant tiltott)" } }, runBy: ["kontakt-tomeges", "kontakt-futtato", "honlapcheck"],
+    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true }, GR: { areas: "country", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át; 12-13 2. próba óta a GR kontakt-keresés a Startpage (szótár), a Brave itt nem fut" } }, runBy: ["kontakt-tomeges", "kontakt-futtato", "honlapcheck"],
   },
   {
     id: "brave-html", station: "2", label: "Brave (HTML)", measure: { kind: "forras", key: "brave-html" }, maxAgeH: 24,
@@ -435,7 +435,7 @@ export const SOURCES: readonly SourceDef[] = [
   },
   {
     id: "startpage", station: "2", label: "Startpage", measure: { kind: "forras", key: "startpage" }, maxAgeH: 24,
-    countries: { HR: { areas: "country", live: true } }, runBy: ["kontakt-tomeges", "honlapcheck"],
+    countries: { HR: { areas: "country", live: true }, GR: { areas: "country", live: false, note: "12-13 GR 2. próba: a GR szótár kontakt-motorja (chainKontaktSearchEngines), névvel idézőjel nélkül + latin településsel (chainKontaktSearchUnquotedLatin) — mérve 7/7 lead releváns találat; Bing captcha, Yandex/Qwant blokkol; a piac nincs elindítva" } }, runBy: ["kontakt-tomeges", "honlapcheck"],
   },
   {
     id: "yandex", station: "2", label: "Yandex", measure: { kind: "forras", key: "yandex" }, maxAgeH: 24,
