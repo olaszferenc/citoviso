@@ -4,6 +4,7 @@
 // Kept as plain service functions so a future web layer / job runner can call
 // them directly; the CLI (run.ts) is just a thin wrapper.
 
+import { tidyMixedScriptAddress } from "../text/addressScript.js";
 import { randomUUID } from "node:crypto";
 
 import { sql } from "kysely";
@@ -51,7 +52,10 @@ export async function loadLead(idOrName?: string): Promise<LoadedLead> {
   // A town / category list stored as a profile (before the URL rule knew its shape) is
   // another house's material — every generator reader goes through here (usableProfiles).
   const raw = stored.portalProfiles ? { ...stored, portalProfiles: usableProfiles(stored.portalProfiles) } : stored;
-  return { id: row.id, lead: row.name?.trim() ? { ...raw, name: row.name.trim() } : raw };
+  // GR 2. dev-próba (12-13): a Latin repeat of a native-script address is dropped for every generator step (addressScript.ts)
+  const tidy = typeof raw.address === "string" ? tidyMixedScriptAddress(raw.address) : raw.address;
+  const addressed = tidy === raw.address ? raw : { ...raw, address: tidy };
+  return { id: row.id, lead: row.name?.trim() ? { ...addressed, name: row.name.trim() } : addressed };
 }
 
 /**

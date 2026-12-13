@@ -8,6 +8,7 @@
 // the lead. This function makes NO network/AI/DB call: it is a plain transform, so the same
 // inputs always yield the same SiteData — a precondition of the mock=live guarantee.
 
+import { tidyMixedScriptAddress } from "../text/addressScript.js";
 import { guestVisibleContact } from "../scraper/contactLedger.js";
 import type { Industry, QualifiedLead } from "../scraper/types.js";
 import { isNonCaption, neutralAlt } from "./photoCaption.js";
@@ -102,7 +103,8 @@ export function leadToSiteData(
     contact.email = clean(lead.email);
   if (clean(lead.phone) && guestVisibleContact(lead.contacts, "phone", clean(lead.phone)))
     contact.phone = onePhoneIn(clean(lead.phone), countryConfigSync(clean(lead.country)));
-  if (clean(lead.address)) contact.address = clean(lead.address);
+  // GR 2. dev-próba (12-13): a Latin repeat of the native-script address is dropped (addressScript.ts)
+  if (clean(lead.address)) contact.address = tidyMixedScriptAddress(clean(lead.address));
 
   // ADR-0041 locality facets (ADR-0038/0040 fills them on the lead) — NAP fields for the
   // JSON-LD PostalAddress + the localized <title>. Only real values, never fabricated.

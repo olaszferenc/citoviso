@@ -18,6 +18,7 @@
 //
 //   npx tsx scripts/country-gr-e2e.mts
 import pg from "pg";
+import { tidyMixedScriptAddress } from "../src/text/addressScript.js";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -149,6 +150,18 @@ const areas = discoveryAreas("GR");
 check("felderítés: 13 régió, Kréta az első", areas.length === 13 && areas[0]?.code === "M", areas.map((a) => a.code).join(","));
 const lex = countryLexicon("GR");
 check("szótár: görög hónapnév birtokos esetben (15 Αυγούστου)", !!lex && JSON.stringify(lex.eventMonthWords).includes("αυγούστου"));
+// the address written twice (GR 2. dev-próba 12-13, addressScript.ts): only the Latin REPEAT goes; one script = unchanged
+const addrCases: [string, string][] = [
+  ["Platia Mitropoleos - Kalinikou, Καλλινίκου Σαρπάκη", "Platia Mitropoleos, Καλλινίκου Σαρπάκη"],
+  ["7 Nick. Karafa str, Chania, 731 34, Χανιά 731 34, Ελλάδα", "7 Nick. Karafa str, Χανιά 731 34, Ελλάδα"],
+  ["Θεοτοκόπουλου 60, Χανιά 731 31", "Θεοτοκόπουλου 60, Χανιά 731 31"],
+  ["Antoniou Gampa 33, Chania 731 31, Greece", "Antoniou Gampa 33, Chania 731 31, Greece"],
+  ["Gabor Aron utca 45 дом, Gábor Áron u. 45", "Gabor Aron utca 45 дом, Gábor Áron u. 45"],
+  ["Odos Kondylaki 12, Σαρπάκη 4", "Odos Kondylaki 12, Σαρπάκη 4"],
+  ["Agios Prokopios, Άγιος Προκόπιος Νάξου, Αγ. Προκόπιος 843 00, Ελλάδα", "Άγιος Προκόπιος Νάξου, Αγ. Προκόπιος 843 00, Ελλάδα"],
+  ["Naxos island Saint george beach, Νάξος και Μικρές Κυκλάδες 843 00, Ελλάδα", "Naxos island Saint george beach, Νάξος και Μικρές Κυκλάδες 843 00, Ελλάδα"],
+];
+for (const [a, want] of addrCases) check(`cím: ${a}`, tidyMixedScriptAddress(a) === want, tidyMixedScriptAddress(a));
 
 // ── ⑤ the mock ───────────────────────────────────────────────────────────────────────────
 console.log("⑤ GR lead → görög mock");
