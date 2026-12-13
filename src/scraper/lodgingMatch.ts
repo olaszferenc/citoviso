@@ -26,8 +26,9 @@
 // pin — village names are everyday words and first names (Liget, Szarvas, Marina, Balaton): 1 891
 // hits, nearly all real lodgings; a town in the address text — Croatian addresses name the
 // neighbourhood (Bilo, Varoš, Dolac), a namesake of a village 150 km away.
-import { foldWord, lexList, wordSet } from "../countryLexicon.js";
+import { lexList, wordSet } from "../countryLexicon.js";
 import { nearestKm, placeKey, settlementByKey } from "./settlementGazetteer.js";
+import { asciiFold } from "../text/translit.js";
 
 export const CITY_PIN_MAX_KM = 40;
 
@@ -43,8 +44,10 @@ export interface LodgingMatchLead {
 /** ① The settlement the name is nothing but (display name), or null. Pure. */
 export function bareSettlementName(name: string | null | undefined, country: string | null | undefined): string | null {
   if (!name || !country) return null;
-  const admin = new Set(lexList(country, "bareTownAdminWords").map(foldWord));
-  const words = foldWord(name)
+  // Compared in Latin: a Greek name and its Greek admin / lodging words are transliterated alike (ELOT 743),
+  // so the [^a-z0-9] split keeps their letters; a Latin name folds exactly as foldWord did.
+  const admin = new Set(lexList(country, "bareTownAdminWords").map(asciiFold));
+  const words = asciiFold(name)
     .replace(/đ/g, "d")
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
@@ -52,7 +55,7 @@ export function bareSettlementName(name: string | null | undefined, country: str
   if (!rest.length) return null;
   // A lodging word anywhere makes it a lodging's name, whatever town it names.
   // (typeWords + lodgingMailboxWords: chainTypeWordsGeneric would not do — it lists town names too.)
-  const lodging = new Set([...wordSet(country, "typeWords"), ...lexList(country, "lodgingMailboxWords").map(foldWord)]);
+  const lodging = new Set([...[...wordSet(country, "typeWords")].map(asciiFold), ...lexList(country, "lodgingMailboxWords").map(asciiFold)]);
   if (rest.some((w) => lodging.has(w))) return null;
   const s = settlementByKey(country, placeKey(rest.join("")));
   return s ? s.name : null;

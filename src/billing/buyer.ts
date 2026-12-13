@@ -24,6 +24,7 @@ import {
   type ViesStatus,
 } from "./taxId.js";
 import { legalLocalFor } from "../legal.js";
+import { asciiFold } from "../text/translit.js";
 
 /** Raw, untrusted payload as it arrives from the configurator. */
 export interface BuyerInput {
@@ -132,12 +133,11 @@ function parseBillingEmails(
 
 /** Compare legal names loosely — casing, accents and company-form noise differ. */
 function nameRoughlyMatches(a: string, b: string): boolean {
+  // Greek (VIES writes Greek names in Greek capitals) / Cyrillic in Latin first, so the [^a-z0-9] strip
+  // below keeps the letters; the Greek company forms (ΙΚΕ, ΑΕ, ΕΠΕ, ΟΕ, ΕΕ) are noise like Kft.
   const norm = (s: string) =>
-    s
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/\b(kft|bt|zrt|nyrt|kkt|ev|e\.v|gmbh|sp z o o|s r o|ltd|inc)\b/g, "")
+    asciiFold(s)
+      .replace(/\b(kft|bt|zrt|nyrt|kkt|ev|e\.v|gmbh|sp z o o|s r o|ltd|inc|ike|ae|epe|oe|ee)\b/g, "")
       .replace(/[^a-z0-9]/g, "");
   const x = norm(a);
   const y = norm(b);

@@ -26,6 +26,7 @@ import { config } from "../config.js";
 import { allCountriesSync, countryConfigSync, refreshCountries, resolveCountryCode, type CountryConfig } from "../country.js";
 import { envSenderName, sameSenderName, SENDER_HOME_COUNTRY } from "./countrySender.js";
 import { budapestIsoDay } from "../text/budapestTime.js";
+import { transliterate } from "../text/translit.js";
 
 /** Local parts the machine never creates (role boxes, the lane's own box). */
 export const RESERVED_MAILBOX_LOCALS: ReadonlySet<string> = new Set([
@@ -72,7 +73,10 @@ const TRANSLIT: Readonly<Record<string, string>> = {
  */
 export function mailboxLocalPart(name: string | null | undefined): string {
   // Bulgarian Streamlined System: a word-final „-ия” is „-ia” (Мария → Maria), not „-iya”.
-  const lower = norm(name).toLowerCase().replace(/ия(?=$|[^\p{L}])/gu, "ia");
+  const lower0 = norm(name).toLowerCase().replace(/ия(?=$|[^\p{L}])/gu, "ia");
+  // Greek goes through the ONE ELOT 743 transliteration (digraphs: Παπαδοπούλου → papadopoulou,
+  // not the letter-by-letter papadopoyloy); Cyrillic and Latin are unchanged by it here.
+  const lower = /[\u0370-\u03ff]/.test(lower0) ? transliterate(lower0).toLowerCase() : lower0;
   let out = "";
   for (const ch of lower) out += TRANSLIT[ch] ?? ch;
   out = out.normalize("NFD").replace(/\p{M}/gu, "");

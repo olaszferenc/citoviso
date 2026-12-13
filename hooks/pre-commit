@@ -821,6 +821,13 @@ if [ -f scripts/check-preview-label.mts ]; then
   echo "[pre-commit] check-preview-label (a lead saját aldomain-linkje)…"
   npx tsx scripts/check-preview-label.mts
 fi
+# GR alap (2026-12-13): the Greek ELOT 743 transliteration and its ASCII comparison sites (Booking slug, name
+# tokens, bare settlement name, buyer name, mailbox local part) — Latin / Cyrillic stay byte for byte the old.
+if [ -f scripts/greek-translit-check.mts ] && \
+   changed_files | grep -qE '^src/text/translit\.ts$|^src/outreach/countryMailbox\.ts$|^src/scraper/(portalPresence|qualify|lodgingMatch)\.ts$|^src/billing/buyer\.ts$|^scripts/greek-translit-check\.mts$'; then
+  echo "[pre-commit] greek-translit-check (görög átírás ELOT 743)…"
+  npx tsx scripts/greek-translit-check.mts >"$GATE_LOG" || gate_failed
+fi
 # decisions/*-lead-link-kitalalhatatlan-koddal.md (owner 2026-12-06): no send path may emit a lead link without the unguessable code —
 # the bare <label>.citoviso.com was guessable from the business name. Land-blocking content gate.
 if [ -f scripts/lead-link-code-check.mts ]; then

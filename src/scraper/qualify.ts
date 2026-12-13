@@ -1,6 +1,7 @@
 import type { WebsiteStatus } from "./types.js";
 import { countryPortalDomains } from "../country.js";
 import { lexListAll, wordSetAll } from "../countryLexicon.js";
+import { asciiFold } from "../text/translit.js";
 
 /** The whole catalogue: the global list ∪ every country row's own portal hosts (ADR-0437).
  *  Every row, not just the lead's: a Hungarian listing site is a portal for any lead. */
@@ -314,10 +315,8 @@ let genericNameWords: ReadonlySet<string> | null = null;
 function nameTokens(name: string): string[] {
   genericNameWords ??= wordSetAll("foreignLinkGenericWords");
   const generic = genericNameWords;
-  return name
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+  // A Greek / Cyrillic name in Latin first: hosts are ASCII, and the split would drop every letter.
+  return asciiFold(name)
     .split(/[^a-z0-9]+/)
     .filter((t) => t.length >= 2 && !generic.has(t));
 }

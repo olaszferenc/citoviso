@@ -18,6 +18,7 @@
 // Measured 2026-12-02 (hu-language files, 77 files, ~3 min): 20 224 HU + 84 979 HR URLs; against
 // the 1 680 leads whose Booking URL we already knew, an exact-name hit was the same URL in 89 %
 // (1217/1367), a name+town hit in 97 % (303/313).
+import { transliterate } from "../text/translit.js";
 
 /** The big portals the letter strategy cares about (the cross-border ones + the HU giant). */
 export const BIG_PORTALS = ["booking", "szallas", "airbnb"] as const;
@@ -126,7 +127,8 @@ export function onBigPortal(raw: Record<string, unknown> | null | undefined): bo
 
 /** The slug Booking builds from a name: lower case, accents off, non-alnum runs → "-". */
 export function bookingSlug(s: string): string {
-  return s
+  // A Greek / Cyrillic name first in Latin (ELOT 743 / BDS) — the [^a-z0-9] run below would delete it.
+  return transliterate(s)
     .toLowerCase()
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
