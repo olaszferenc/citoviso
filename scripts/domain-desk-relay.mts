@@ -1,4 +1,4 @@
-// Domain-ügyintézés relé Neónak (ADR-XXXX — meglévő domain bekötése). The dev-box side of the
+// Domain-ügyintézés relé Neónak (ADR-0608 — meglévő domain bekötése). The dev-box side of the
 // thread: the live server knows which own-domain threads have news for the colleague (the tenant
 // gave a login, a code, a message, or asked for a transfer); Neo lives here, in his RC session.
 // Cron, every 2 minutes, from the main tree:

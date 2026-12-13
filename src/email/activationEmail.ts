@@ -29,7 +29,7 @@ export interface OwnerDomainView {
   readonly domain: string;
   /** true = the site already answers on it; false = ordered, being registered / set up. */
   readonly live: boolean;
-  /** ADR-XXXX: the buyer's EXISTING domain is being connected (no purchase, a support thread). */
+  /** ADR-0608: the buyer's EXISTING domain is being connected (no purchase, a support thread). */
   readonly connect?: boolean;
 }
 

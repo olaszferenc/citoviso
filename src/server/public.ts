@@ -2147,7 +2147,7 @@ async function serveAdmin(
       ...(q.get("payerror") === "1" ? { payError: true } : {}),
       ...(q.get("uj") === "1" ? { restart: true } : {}),
     };
-    // ADR-XXXX: an OPEN connection of an existing domain takes the tab; otherwise, with no
+    // ADR-0608: an OPEN connection of an existing domain takes the tab; otherwise, with no
     // own address bought or running, the „connect my existing domain” entry sits under the buy flow.
     const own = await import("../domains/ownDomain.js");
     const oc = await own.connectionForTenant(session.tenantId);
@@ -3461,7 +3461,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   // A multilang (0036) útját követi: order_intent → pay-link → webhook. A domain
   // VÁSÁRLÁSA itt nem történik meg — azt a fizetés utáni webhook indítja (ADR-0071),
   // mert fizetés előtt venni idegen pénzen vásárlás lenne.
-  // ADR-XXXX: connecting the tenant's EXISTING domain — the Webcím tab's forms. Each answers with
+  // ADR-0608: connecting the tenant's EXISTING domain — the Webcím tab's forms. Each answers with
   // a redirect back to the tab (a flash code says what happened); the login is sealed at rest.
   if (req.method === "POST" && pathname.startsWith("/admin/domain/connect/")) {
     const session = await currentTenant(req);
@@ -4737,7 +4737,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   // mailbox, both read-only) posts candidates here; the server matches them to a lead
   // and drops every sender we never reached. Same bearer secret as the SMS relay —
   // the console has no bearer route, and the DB is shared, so the public host takes it.
-  // ADR-XXXX: the dev box's Neo relay (scripts/domain-desk-relay.mts) asks which own-domain
+  // ADR-0608: the dev box's Neo relay (scripts/domain-desk-relay.mts) asks which own-domain
   // threads have news for the colleague, and marks them handed. Same bearer as the reply collector.
   if (req.method === "POST" && pathname === "/api/domain-desk/pending") {
     if (!smsRelayAuthorized(req)) return send(res, 404, "Not found");
@@ -5314,7 +5314,7 @@ async function ownerAmount(siteId: string | null, raw: string, stripGroups: bool
   return Number(stripGroups ? String(raw).replace(/[\s.\u00a0]/g, "") : raw);
 }
 
-/** ADR-XXXX: the „connect my existing domain” entry's refusal, in the tenant's language. */
+/** ADR-0608: the „connect my existing domain” entry's refusal, in the tenant's language. */
 function ownStartError(code: string | null, lang: string): string | null {
   if (!code) return null;
   if (code.startsWith("invalid:")) return T(lang, code.slice("invalid:".length));

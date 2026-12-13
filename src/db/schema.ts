@@ -1418,7 +1418,7 @@ export interface PricingConfigTable {
   /** ADR-0360 ②: the domain counts as package content (no monthly fee) where a package
    *  carries it AND the TLD is marked free-in-package. Off = the ADR-0109 behaviour. */
   domain_free_in_package: Generated<boolean>;
-  /** 0171: the market offers „connect your existing domain” (ADR-XXXX). */
+  /** 0171: the market offers „connect your existing domain” (ADR-0608). */
   own_domain_offered: Generated<boolean>;
   /** 0135: false = a row written before 0135, in MAJOR units (the loader scales it). */
   minor_units: Generated<boolean>;
@@ -2435,7 +2435,7 @@ export interface MultilangGenerationTable {
 /** ADR-0071 (0038): append-only domain beszerzés lifecycle — one row per purchase
  *  attempt; order_intent (kind='initial'|'domain_upgrade') is the money truth, this
  *  is the beszerzés (INWX + Cloudflare) truth. */
-/** 0171 (ADR-XXXX): connecting the buyer's EXISTING domain — a support thread, not a purchase. */
+/** 0171 (ADR-0608): connecting the buyer's EXISTING domain — a support thread, not a purchase. */
 export type DomainConnectionStatus =
   | "awaiting_access"
   | "access_given"

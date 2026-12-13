@@ -5108,7 +5108,7 @@ function domainFeeLine(d: DomainAdminData, lang: string, fee: number | null, lis
 }
 
 /**
- * ADR-XXXX (frozen plan design-refs/console/meglevo-domain, owner 2026-12-01): connecting the
+ * ADR-0608 (frozen plan design-refs/console/meglevo-domain, owner 2026-12-01): connecting the
  * tenant's EXISTING domain — the Webcím tab while the thread is open. One sentence on top, four
  * phases, the step list, the ONE thing the tenant may do now (login / code / nothing), and the
  * question-answer thread (the same thread goes by e-mail). The provider login is asked HERE only.
@@ -7588,9 +7588,9 @@ export interface AdminOpts {
   readonly domain?: DomainAdminData | null;
   /** ADR-0078: melyik lépésnél tartunk a Webcím fülön (választott név / csekk-eredmény). */
   readonly domainView?: DomainViewState;
-  /** ADR-XXXX: an OPEN connection of the tenant's existing domain — replaces the buy flow. */
+  /** ADR-0608: an OPEN connection of the tenant's existing domain — replaces the buy flow. */
   readonly ownConnect?: OwnConnectView | null;
-  /** ADR-XXXX: the „connect my existing domain” entry under the buy flow (null = not offered). */
+  /** ADR-0608: the „connect my existing domain” entry under the buy flow (null = not offered). */
   readonly ownConnectEntry?: { readonly error: string | null; readonly value: string } | null;
   /** ADR-0108: a „Forgalom" fül adata (látogatók, megkeresés, forrás-bontás). */
   readonly traffic?: TrafficReport | null;

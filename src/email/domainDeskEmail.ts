@@ -1,4 +1,4 @@
-// Meglévő domain bekötése — a szál e-mailes oldala (ADR-XXXX, terv: design-refs/console/meglevo-domain).
+// Meglévő domain bekötése — a szál e-mailes oldala (ADR-0608, terv: design-refs/console/meglevo-domain).
 //
 // Every letter of one connection carries the same subject tag `[DC-xxxxxxxx]` (the connection
 // id's first 8 hex), so a reply finds its thread whatever address it comes from (ingestReplies

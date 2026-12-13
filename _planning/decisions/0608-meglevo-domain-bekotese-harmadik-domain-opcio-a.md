@@ -1,4 +1,4 @@
-## ADR-XXXX — Meglévő domain bekötése: harmadik domain-opció, a digitális kolléga viszi végig (az ADR-0020 `own` ága)
+## ADR-0608 — Meglévő domain bekötése: harmadik domain-opció, a digitális kolléga viszi végig (az ADR-0020 `own` ága)
 
 **Dátum:** 2026-12-01 · **Döntött:** tulaj („Oké, mehet!” a briefre; a terv után „Domain: ok mehet”, a koordinátor cit96bd8170
 javaslatára) · **Folytatja:** ADR-0020 (③ meglévő saját domain = támogatott eset), ADR-0395 (Cím lépés), ADR-0372/0394

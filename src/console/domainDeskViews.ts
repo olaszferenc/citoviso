@@ -1,4 +1,4 @@
-// Domain-ügyintézés — the console desk of „connect an existing domain” (ADR-XXXX).
+// Domain-ügyintézés — the console desk of „connect an existing domain” (ADR-0608).
 //
 // The digital colleague (Neo, his own console account in his own Chrome) — or any operator —
 // works the threads here: the list, one thread with its recognition data, the sealed login

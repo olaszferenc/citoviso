@@ -1,4 +1,4 @@
-// Sealing a short secret at rest (ADR-XXXX: the buyer's DNS-provider login for connecting an
+// Sealing a short secret at rest (ADR-0608: the buyer's DNS-provider login for connecting an
 // existing domain). AES-256-GCM with a random 12-byte nonce; the output is one printable string
 // `v1.<nonce>.<tag>.<ciphertext>` (base64url). The key comes from config (DOMAIN_CRED_KEY) and
 // is never derived from anything stored next to the data.

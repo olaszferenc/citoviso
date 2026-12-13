@@ -271,9 +271,9 @@ export interface ConfiguratorManifest {
     readonly suggestUrl: string;
     /** Endpoint checking a domain the buyer TYPED (none of the suggestions fit). */
     readonly checkUrl: string;
-    /** ADR-XXXX: recognising the buyer's EXISTING domain (who keeps it, mail, old site). */
+    /** ADR-0608: recognising the buyer's EXISTING domain (who keeps it, mail, old site). */
     readonly ownCheckUrl: string;
-    /** ADR-XXXX: the market offers the third option („átkötném”), free and without commitment. */
+    /** ADR-0608: the market offers the third option („átkötném”), free and without commitment. */
     readonly ownOffered: boolean;
     /** ADR-0109 ①: MONTHLY price of a custom domain through us (operator-set). */
     readonly customMonthly: number;

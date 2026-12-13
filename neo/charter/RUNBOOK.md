@@ -116,7 +116,7 @@ A végén: hány lead, hány generálás, mi akadt el, mit tanultam ma.
 - Képernyőképet csak akkor készíts és olvass be, ha a döntéshez kell; a lap szerkezetét
   inkább szöveges pillanatképből olvasd (az olcsóbb).
 
-## 11. Domain-ügyintézés — meglévő domain átkötése (ADR-XXXX, tulaj 2026-12-01)
+## 11. Domain-ügyintézés — meglévő domain átkötése (ADR-0608, tulaj 2026-12-01)
 
 Állandó feladat, a relé (`scripts/domain-desk-relay.mts`, 2 perc) adja: jegy a `~/neo/beerkezo/domain-<domain>-<id8>.md`
 fájlban + jelzés a sessionödbe. A vevő a saját, meglévő domainjét köti az új honlapjára; te viszed végig.

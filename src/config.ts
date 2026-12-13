@@ -546,7 +546,7 @@ export const config = {
     /** Public IPv4 a megvett domain apex A-rekordja mögé (a kiszolgáló szerver). */
     serverIp: env("DOMAIN_TARGET_IP"),
     /**
-     * ADR-XXXX (meglévő domain bekötése): the desk's own sender address. A verified ALIAS of the
+     * ADR-0608 (meglévő domain bekötése): the desk's own sender address. A verified ALIAS of the
      * platform SMTP account (Zoho, citoviso.com) — until the alias exists this stays empty and the
      * desk letters go from the platform sender (support address), never failing at SMTP.
      */

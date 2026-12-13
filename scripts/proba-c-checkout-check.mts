@@ -188,7 +188,7 @@ try {
     await p.locator(".cit-cfg-next").click();
     await p.waitForSelector(".cit-cfg-panel--addr");
     await p.waitForSelector(".cit-cfg-next:not([disabled])", { timeout: 15_000 });
-    // ADR-XXXX: the platform-address row of the three-option list (the own name may be pre-selected).
+    // ADR-0608: the platform-address row of the three-option list (the own name may be pre-selected).
     const subRow = p.locator('.cit-cfg-aopt[data-o="sub"] .cit-cfg-aopt__h');
     if (await subRow.count()) await subRow.click();
     await p.locator(".cit-cfg-ren__open").scrollIntoViewIfNeeded();

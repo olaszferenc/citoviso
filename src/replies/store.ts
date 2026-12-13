@@ -358,7 +358,7 @@ export async function ingestReplies(items: readonly IncomingReply[], checked?: r
       dropped++;
       continue;
     }
-    // ADR-XXXX: a letter in an own-domain connection thread (its subject carries [DC-xxxxxxxx])
+    // ADR-0608: a letter in an own-domain connection thread (its subject carries [DC-xxxxxxxx])
     // joins THAT thread — whoever sends it; a password in it is hidden before storing.
     if (r.channel === "email") {
       const { deskTagOf } = await import("../email/domainDeskEmail.js");

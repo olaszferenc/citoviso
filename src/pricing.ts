@@ -95,7 +95,7 @@ export interface PricingSnapshot {
   readonly pricingConfirmed: boolean;
   /** ADR-0360 ②: the domain may be package content (no monthly fee) on this market. */
   readonly domainFreeInPackage: boolean;
-  /** ADR-XXXX: the market offers „connect your existing domain” (free, no commitment). */
+  /** ADR-0608: the market offers „connect your existing domain” (free, no commitment). */
   readonly ownDomainOffered: boolean;
   /** ADR-0360 ③: the domain endings of this market, `sort` order. */
   readonly tlds: readonly TldRow[];
@@ -414,7 +414,7 @@ export function currentPresets(): Preset[] {
   return presetsFrom(packageAssignment);
 }
 
-/** ADR-XXXX: does this market offer connecting an existing domain? (unknown region = no) */
+/** ADR-0608: does this market offer connecting an existing domain? (unknown region = no) */
 export function getOwnDomainOffered(region: string): boolean {
   try {
     return snap(region).ownDomainOffered;
@@ -688,7 +688,7 @@ export interface PricingInput {
   readonly pricingConfirmed: boolean;
   /** ADR-0360 ②: omitted = keep the stored value. */
   readonly domainFreeInPackage?: boolean;
-  /** ADR-XXXX: omitted = keep the stored value. */
+  /** ADR-0608: omitted = keep the stored value. */
   readonly ownDomainOffered?: boolean;
   /** module id -> monthly add-on price (MINOR units of the region's currency); catalog ids
    *  only, spine ignored. */

@@ -1,4 +1,4 @@
-// Pure text helper of the own-domain thread (ADR-XXXX) — no DB, so views can import it.
+// Pure text helper of the own-domain thread (ADR-0608) — no DB, so views can import it.
 
 /** Render a stored thread body for the reader: automatic lines translated, free text as typed. */
 export function threadText(body: string, tr: (hu: string, vars?: Record<string, string>) => string): string {

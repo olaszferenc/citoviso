@@ -1,4 +1,4 @@
-// Meglévő domain bekötése (ADR-XXXX — az ADR-0020 `own` ágának megvalósítása; terv:
+// Meglévő domain bekötése (ADR-0608 — az ADR-0020 `own` ágának megvalósítása; terv:
 // assets/design-refs/console/meglevo-domain/, tulaj 2026-12-01 „Domain: ok mehet”).
 //
 // The buyer already owns a domain (and often runs an old site and mail on it). We do NOT buy

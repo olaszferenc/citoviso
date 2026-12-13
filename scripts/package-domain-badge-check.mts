@@ -16,7 +16,7 @@
 //   ① FREE (pirula a középső csomagtól, .hu ingyen): jelvény a lefedő csomagokon, a többin nincs;
 //      a rendelés-pirulán címke; a lefedő csomagot választva a cím-lépés (ADR-0395) EGY előre
 //      kijelölt szabad nevet ad „benne a csomagban · 0 Ft”-tal, választó nélkül, a citoviso-s cím
-//      fix sor; a nem lefedő csomagon díjas név a „Új saját cím” sorban (ADR-XXXX: három lehetőség)
+//      fix sor; a nem lefedő csomagon díjas név a „Új saját cím” sorban (ADR-0608: három lehetőség)
 //   ② NOFREE (a tulaj mai esete: pirula mind a 3-ban, nincs ingyenes végződés): SEHOL nincs jelvény,
 //      címke, vezető sor, „benne”
 //   ③ OFF (kapcsoló KI: pkgModules = null): ugyanígy semmi
@@ -155,7 +155,7 @@ async function buyerSide(browser: Browser, vp: { tag: string; size: { width: num
     // ADR-0395: ONE pre-selected free name, „benne a csomagban · 0 Ft”, no radio pair, a fixed platform line.
     check(/saját \.hu cím jár/.test(s.lead), `① ${label}: lefedő csomagnál vezető sor (${s.lead || "NINCS"})`);
     check(s.name === "hotel-pelda.hu" && /benne a csomagban · 0 Ft/.test(s.st), `① ${label}: egy előre kijelölt szabad név, „benne a csomagban · 0 Ft” (${s.name} · ${s.st})`);
-    // ADR-XXXX (owner 2026-12-01 „A”): three options in a list; the covering package pre-selects the own name.
+    // ADR-0608 (owner 2026-12-01 „A”): three options in a list; the covering package pre-selects the own name.
     check(s.want && s.radios === 3, `① ${label}: három lehetőség, a saját cím kijelölve (kijelölve: ${s.want}, sorok: ${s.radios})`);
     check(/Mindig megmarad a citoviso-s cím is: .+ — a saját címre irányít\./.test(s.line), `① ${label}: a citoviso-s cím fix sor (${s.line})`);
     if (SHOT_DIR) {

@@ -42,7 +42,7 @@ export async function ownerDomainState(tenantId: string, orderIntentId?: string 
     .orderBy("created_at", "desc")
     .executeTakeFirst();
   if (running) return { domain: running.domain, live: false };
-  // ADR-XXXX: an existing domain being connected (the thread opens right after activation).
+  // ADR-0608: an existing domain being connected (the thread opens right after activation).
   const connecting = await db
     .selectFrom("domain_connection")
     .select("domain")

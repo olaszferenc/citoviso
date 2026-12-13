@@ -4206,7 +4206,7 @@
 }
 .cit-cfg-dsubline b { color: #e7ebf1; overflow-wrap: anywhere; }
 
-/* ADR-XXXX (frozen plan design-refs/console/meglevo-domain, „A”): the three-option address list —
+/* ADR-0608 (frozen plan design-refs/console/meglevo-domain, „A”): the three-option address list —
    the chosen row opens, the others stay one line. */
 .cit-cfg-atop { margin: 0 0 12px; color: #9aa4b2; font-size: 14px; }
 .cit-cfg-aopts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }

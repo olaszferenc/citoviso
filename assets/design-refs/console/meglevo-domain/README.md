@@ -1,4 +1,4 @@
-# Meglévő domain bekötése — JÓVÁHAGYOTT TERV (ADR-XXXX)
+# Meglévő domain bekötése — JÓVÁHAGYOTT TERV (ADR-0608)
 
 **Tulajdonosi döntés, 2026-12-01** („Domain: ok mehet”, a koordinátor cit96bd8170 javaslatára):
 (1) a Cím lépésen az **A elrendezés** (lista, a kiválasztott sor kinyílik); (2) a meglévő domain bekötése

@@ -25,7 +25,7 @@ const live = await db
   .where("custom_domain", "is not", null)
   .execute();
 
-// ADR-XXXX: an existing domain being connected, once its A record points here.
+// ADR-0608: an existing domain being connected, once its A record points here.
 const connecting = await db
   .selectFrom("domain_connection")
   .select(sql<string>`lower(domain)`.as("domain"))

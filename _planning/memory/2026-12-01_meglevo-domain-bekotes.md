@@ -1,6 +1,6 @@
 # 2026-12-01 — Meglévő domain bekötése: harmadik domain-opció (citb27f0115)
 
-**Brief:** `~/rc-briefs/meglevo-domain-bekotes-20261201.md` · koordinátor cit96bd8170 · ADR-XXXX · terv `assets/design-refs/console/meglevo-domain/`.
+**Brief:** `~/rc-briefs/meglevo-domain-bekotes-20261201.md` · koordinátor cit96bd8170 · ADR-0608 · terv `assets/design-refs/console/meglevo-domain/`.
 
 ## Elvégezve
 - Terv-kör (§2b): egy mock-fájl, 4 képernyő, A/B elrendezés, mobil/asztali; tulaj: A, 0 Ft hűség nélkül, a hozzáférés-sorrend jó, a `domain@` postafiók mehet.

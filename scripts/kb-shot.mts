@@ -1355,7 +1355,7 @@ async function shoot(
   clickFirst?: { click: string; mustShow: string },
   /** ADR-0251: the Webcím tab's view state (the review step is shot from this). */
   domainView?: import("../src/server/adminViews.js").DomainViewState,
-  /** ADR-XXXX: an open connection of an existing domain (the Webcím tab then shows the thread). */
+  /** ADR-0608: an open connection of an existing domain (the Webcím tab then shows the thread). */
   ownConnect?: import("../src/server/adminViews.js").OwnConnectView,
 ): Promise<void> {
   let html = adminDashboard(session, content, {
@@ -1655,7 +1655,7 @@ await shoot(
   undefined, undefined, undefined, undefined, undefined, undefined,
   { picked: "nyugalomvendeghaz.hu", pickedAvailability: "free" },
 );
-// ADR-XXXX: connecting an existing domain — the thread waiting for the provider login (the
+// ADR-0608: connecting an existing domain — the thread waiting for the provider login (the
 // entry's „Ha már van saját domainem” part walks through exactly this card).
 {
   const at = new Date("2026-12-01T09:12:00Z");

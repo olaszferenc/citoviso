@@ -1,5 +1,5 @@
 // gate-runner: land-blocking
-// Meglévő domain bekötése (ADR-XXXX) — the guard of the whole thread, on its own scratch DB.
+// Meglévő domain bekötése (ADR-0608) — the guard of the whole thread, on its own scratch DB.
 //
 //   ① the provider login is sealed at rest (AES-GCM): round trip, tamper → error, no key → refusal
 //   ② a password typed into a message is hidden before it is stored (several languages/forms)

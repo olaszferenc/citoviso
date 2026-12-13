@@ -1911,7 +1911,7 @@
   var addrWantTouched = false; // the buyer flipped the switch or typed a name — never overridden
   var addrEditing = false;
   var addrLoading = false;
-  // ADR-XXXX (frozen plan design-refs/console/meglevo-domain, owner 2026-12-01 „A”): the address
+  // ADR-0608 (frozen plan design-refs/console/meglevo-domain, owner 2026-12-01 „A”): the address
   // step is a list of THREE options — platform address · new own name · „I already have a domain
   // / site — connect it”. null = not chosen by the buyer: follows the package (own name when it
   // is package content). The third option carries the recognised EXISTING domain.
@@ -2060,7 +2060,7 @@
     if (ren) ren.hidden = reg || own;
     line.hidden = !!ren && !reg && !own;
   }
-  /** ADR-XXXX: the third option's result — what the machine recognised about the existing domain. */
+  /** ADR-0608: the third option's result — what the machine recognised about the existing domain. */
   function paintOwnOut() {
     var out = panel.querySelector(".cit-cfg-oown__out");
     if (!out) return;
@@ -3683,7 +3683,7 @@
       }
       if (t === dpop || t.closest(".cit-cfg-dpop__ok")) dpop.hidden = true;
     });
-    // ADR-XXXX: the three-option list. A row's head picks it (click / Enter / Space).
+    // ADR-0608: the three-option list. A row's head picks it (click / Enter / Space).
     function pickMode(o) {
       if (o === "reg" && !domainEligible()) return;
       addrMode = o;

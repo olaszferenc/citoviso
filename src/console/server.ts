@@ -1351,7 +1351,7 @@ async function handleOrderRequest(
         : `[console] saját domain ELUTASÍTVA: a(z) ${domainName ?? "—"} végződését ezen a piacon nem kínáljuk (ADR-0360 ③) — a rendelés ELUTASÍTVA, a vevő újra dönt (ADR-0366)`,
     );
   }
-  // ADR-XXXX: „Van már domainem / honlapom — átkötném” — free, no commitment, no fee. The name
+  // ADR-0608: „Van már domainem / honlapom — átkötném” — free, no commitment, no fee. The name
   // must be a real, held domain (recognised again here: a forged POST must not open a thread for
   // a name nobody holds) on a market that offers the option. Refused = no order (ADR-0366).
   let ownDomain: string | null = null;
@@ -1451,7 +1451,7 @@ async function handleOrderRequest(
   // requestPayment's pending-reuse) instead of a second one being opened. A DIFFERENT order
   // (the buyer changed the basket) still opens its own: handing back the old link would charge
   // an amount the screen no longer shows (ADR-0032).
-  // ADR-XXXX: an own (existing) domain carries its recognised name (dropTestDomain is registered-only).
+  // ADR-0608: an own (existing) domain carries its recognised name (dropTestDomain is registered-only).
   const storedDomainName = dropTestDomain ? null : (ownDomain ?? (domainEligible || domainType === "citoviso_sub" ? domainName : null));
   const storedPlatformLabel = domainEligible || ownDomain ? platformLabel : null;
   const lockLead = await db.selectFrom("mock_artifact").select("lead_id").where("id", "=", artifactId).executeTakeFirst();
@@ -1489,7 +1489,7 @@ async function handleOrderRequest(
     domainName: storedDomainName,
     // Elek B5: next to the custom domain, the chosen platform address.
     platformLabel: domainEligible ? platformLabel : null,
-    // ADR-XXXX: next to an own (existing) domain the chosen platform address is kept the same way.
+    // ADR-0608: next to an own (existing) domain the chosen platform address is kept the same way.
     ...(ownDomain ? { platformLabel } : {}),
     commitmentMonths,
     committedMinMonthly,
@@ -3237,7 +3237,7 @@ async function handle(
   }
   // GET /domains — the domain registry (SUB-E, approved hybrid 2026-11-04): every name we
   // bought and hold, its life path, expiry and cover. Read-only; `?open=<id>` deep-links the drawer.
-  // ADR-XXXX: Domain-ügyintézés — the desk of „connect an existing domain” (Neo or any operator).
+  // ADR-0608: Domain-ügyintézés — the desk of „connect an existing domain” (Neo or any operator).
   if (path === "/domain-desk" || path.startsWith("/domain-desk/")) {
     const own = await import("../domains/ownDomain.js");
     const views = await import("./domainDeskViews.js");
@@ -4693,7 +4693,7 @@ async function handle(
       "application/json",
     );
   }
-  // GET /configure/:artifactId/own-domain-check?name=... — ADR-XXXX: the buyer's EXISTING domain.
+  // GET /configure/:artifactId/own-domain-check?name=... — ADR-0608: the buyer's EXISTING domain.
   // Recognition only (NS / MX / A / registry): who keeps the name, where the mail is, is there an
   // old site. A name nobody holds cannot be connected — the client offers to buy it instead.
   const cfgOwnCheckMatch = /^\/configure\/([0-9a-f-]{36})\/own-domain-check$/i.exec(path);

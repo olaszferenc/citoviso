@@ -1,4 +1,4 @@
--- 0189 MEGLÉVŐ DOMAIN BEKÖTÉSE (ADR-XXXX, az ADR-0020 `own` ágának megvalósítása; tulaj 2026-12-01
+-- 0189 MEGLÉVŐ DOMAIN BEKÖTÉSE (ADR-0608, az ADR-0020 `own` ágának megvalósítása; tulaj 2026-12-01
 -- „Domain: ok mehet”): a vevő a SAJÁT, már meglévő domainjét köti az új honlapjára. Díjmentes,
 -- hűség nélkül. Nincs regisztráció és nincs pénz: a folyamat egy ügyintézési szál, amit a digitális
 -- kolléga (Neo) visz végig — a vevő a Webcím fülön (és e-mailben) a szolgáltatói belépést adja meg,
