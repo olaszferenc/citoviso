@@ -10,7 +10,7 @@
 // No CLI on the box, a refused or broken answer → no verdict → no hero (fail closed: no letter without a judged hero).
 
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import sharp from "sharp";
@@ -153,6 +153,40 @@ async function imageBlock(buf: Buffer, side = THUMB_SIDE): Promise<{ type: "imag
   return { type: "image", source: { type: "base64", media_type: "image/jpeg", data: jpg.toString("base64") } };
 }
 
+/**
+ * 12-13: THE SUBSCRIPTION, NEVER API CREDIT. The judge inherited ANTHROPIC_API_KEY from .env, so `claude -p` billed the API
+ * key (owner: API-token use is forbidden) until its credit ran out on 12-11 — from then every town failed with „Credit balance
+ * is too low”. The key is removed, and the call runs on the account with more room left (the session manager's quota sample,
+ * ~/.claude/rc-keret.json, as the RC watchdog's own headless calls do): this machine's own config (~/.claude) or the other
+ * account's (~/.claude-alt). Without a fresh sample (≤ 6 h) the machine's own account.
+ */
+export function judgeEnv(now = Date.now()): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  delete env.ANTHROPIC_API_KEY;
+  delete env.ANTHROPIC_AUTH_TOKEN;
+  delete env.CLAUDE_CONFIG_DIR;
+  const home = os.homedir();
+  try {
+    const own = String(JSON.parse(readFileSync(path.join(home, ".config/rc-watchdog.json"), "utf8"))?.account ?? "");
+    const k = JSON.parse(readFileSync(path.join(home, ".claude/rc-keret.json"), "utf8")) as { accts?: Record<string, { at?: number; pct?: number; resets_at?: string }> };
+    const room = (a: string): number | null => {
+      const v = k.accts?.[a];
+      if (!v || typeof v.pct !== "number" || !v.at || now / 1000 - v.at > 6 * 3600) return null;
+      const hours = Math.max(1, (Date.parse(v.resets_at ?? "") - now) / 3_600_000 || 1);
+      return (100 - v.pct) / hours;
+    };
+    const other = Object.keys(k.accts ?? {}).find((a) => a !== own);
+    const mine = room(own);
+    const theirs = other ? room(other) : null;
+    const altDir = path.join(home, ".claude-alt");
+    if (other && theirs !== null && (mine === null ? false : theirs > mine) && existsSync(path.join(altDir, ".credentials.json"))) env.CLAUDE_CONFIG_DIR = altDir;
+    if (other && mine !== null && mine <= 0 && theirs !== null && theirs > 0 && existsSync(path.join(altDir, ".credentials.json"))) env.CLAUDE_CONFIG_DIR = altDir;
+  } catch {
+    // no watchdog config / no quota sample: the machine's own account
+  }
+  return env;
+}
+
 /** One tool-less subscription call (stream-json in, the structured result in stdout). Never throws. */
 async function runJudgeCall(parts: unknown[], schema: string): Promise<{ code: number | null; stdout: string; stderr: string }> {
   const msg = JSON.stringify({ type: "user", message: { role: "user", content: parts } }) + "\n";
@@ -176,7 +210,7 @@ async function runJudgeCall(parts: unknown[], schema: string): Promise<{ code: n
     let stderr = "";
     let child;
     try {
-      child = spawn(CLI, args, { cwd, stdio: ["pipe", "pipe", "pipe"] });
+      child = spawn(CLI, args, { cwd, env: judgeEnv(), stdio: ["pipe", "pipe", "pipe"] });
     } catch (e) {
       resolve({ code: -1, stdout: "", stderr: (e as Error).message });
       return;
@@ -332,7 +366,7 @@ export async function judgeTownCandidates(
   );
   if (!res || res.is_error || !items.length) {
     // 12-12: the reason in the operator log (75 towns failed with a bare „kód 1” — the CLI's own message says why)
-    const said = String((res as { result?: unknown } | null)?.result ?? out.stderr.trim().split("\n").pop() ?? "").replace(/\s+/g, " ").slice(0, 160);
+    const said = String((res as { result?: unknown } | null)?.result ?? (out.stderr.trim().split("\n").pop() || out.stdout.trim().slice(-160)) ?? "").replace(/\s+/g, " ").slice(0, 160);
     const why = out.stdout.includes("usage_limit_reached") ? "az előfizetés kerete elfogyott" : `a bíró nem adott ítéletet (kód ${out.code}${said ? `: ${said}` : ""})`;
     return { items: [], costUsd, seconds, error: why };
   }

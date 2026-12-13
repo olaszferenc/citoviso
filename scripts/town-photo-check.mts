@@ -210,6 +210,9 @@ check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/me
   check("8-as szabály: a bíró után újabb városkép-körök, a magban készült kép a település jelöltje, a frissítő az üres készletet választja újra",
     /TOWN_PICK_RULES = 1[234];/.test(pick) && /calls < budget\(\) && !enough\(\)/.test(pick) && /g\.length < PROVEN_GOOD_MIN \? TOWN_JUDGE_CALLS_GROWN : TOWN_JUDGE_CALLS_MAX \+ Math\.ceil\(want \/ 2\)/.test(pick) && /if \(!unjudgedLeft\(tier\)\)/.test(pick) && /good = await exhaust\("land"\)/.test(pick) && /good = await exhaust\("region"\)/.test(pick) && /<= TOWN_CORE_KM \? \{ \.\.\.c, tier: "town" \}/.test(pick)
       && /await ownTown\(before\)/.test(pick) && /\(rules < 9 && heroes === 0\)/.test(g));
+  // 12-13: the judge runs on the subscription, never on API credit (ANTHROPIC_API_KEY billed it until „Credit balance is too low”)
+  check("bíró: előfizetésből fut, az API-kulcs kikerül a hívás környezetéből",
+    /delete env\.ANTHROPIC_API_KEY;/.test(src("src/media/townJudge.ts")) && /spawn\(CLI, args, \{ cwd, env: judgeEnv\(\)/.test(src("src/media/townJudge.ts")));
   // rules 13 (12-10, owner: a proven picture of the town opens every lead of it; Szeged / Debrecen / Siófok had none)
   {
     const sc = { sign: 0, topKind: "ok", top: "a historic town center", people: 0, topBadP: 0, topBad: "", land: 0.1, town: 0.6, q: 0.8, bucket: "town", x: { sky: 1, view: 0.1, sport: 1, wide: 1, day: 1, facade: 0.2, house: 1, aerial: 0.1, roof: 1, bright: 0.5 } } as unknown as Parameters<typeof townVerdict>[0];
