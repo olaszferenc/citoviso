@@ -698,6 +698,11 @@ if (await findContactEvidence({ name: "Hostel Bánki", email: "info@rozsahostel.
 if ((await findContactEvidence({ name: "Hostel Bánki", email: "info@rozsahostel.hu", city: "Budapest", country: "HU", address: "Bánki Donát u. 3", website: kb }, pages({ [kb]: "<h1>Rózsa Hostel</h1> Olcsó szállás, hostel szobák, foglalás online, reggeli — Budapest, Bánki Donát u. 3" }), null, now))?.kind !== "own_domain") {
   fails.push("a honlap domainjén álló cím a szállásról szóló honlap mellett nem igazolt");
 }
+// (OWN_SITE_TIE_RULE 9, QA-1 12-13: a whole name is every non-type word of it — „Tisza Hotel” is not „Tisza Kuckó”)
+const th = "https://tiszahotel.hu/";
+if (await findContactEvidence({ name: "Tisza Kuckó", email: "szobak@tiszahotel.hu", city: "Szeged", country: "HU" }, pages({ [th]: "<h1>Tisza Hotel</h1> Szálloda Szeged belvárosában, szobák, foglalás online, reggeli" }), null, now)) {
+  fails.push("a névrokon szálloda domainje (Tisza Hotel ← Tisza Kuckó) igazolt");
+}
 //   · the address's own domain read as the site: names the lodging AND the town → own_domain;
 const cv = "https://centralvendeghaz.hu/";
 // (one everyday word — „Central” — needs the lead's own street there: ADDRESS_RULE 2)

@@ -789,8 +789,8 @@ export const ADDRESS_HOLD_RULE = 6;
  * showing ANOTHER address is the lodging's word against a name match.
  */
 export const NAMED_SITE_RULE = 1;
-/** OWN_SITE_TIE_RULE (ownSiteIsLodgings; 8: webmakerAddress): own_site / own_domain evidence stamped below it is judged again. */
-export const OWN_SITE_TIE_RULE = 8;
+/** OWN_SITE_TIE_RULE (ownSiteIsLodgings; 8: webmakerAddress; 9: whole name = every non-type word): own_site / own_domain evidence stamped below it is judged again. */
+export const OWN_SITE_TIE_RULE = 9;
 
 let streetReCache: { hu: RegExp; other: RegExp } | null = null;
 function streetRes(): { hu: RegExp; other: RegExp } {
@@ -1177,6 +1177,11 @@ function wholeNameOn(text: string, name: string): boolean {
   const types = nameTypeWordSet();
   const words = distinctiveNameWords(bare);
   const toks = flat.trim().split(" ").map(placeKey);
+  // Every other word of the name is on the page too: only the lodging-type word may differ (QA-1 12-13: „Tisza Kuckó”,
+  // Szeged, was tied to tiszahotel.hu by „Tisza Hotel” — the name's own „Kuckó” nowhere on it).
+  const have = new Set(toks);
+  const rest = foldWord(bare).split(/[^a-z0-9]+/).map(placeKey).filter((w) => w.length >= 2 && !types.has(w) && !isTypeCompound(w, types) && !/^[0-9]+$/.test(w));
+  if (!rest.every((w) => have.has(w))) return false;
   return toks.some((w, i) => words.includes(w) && ((i > 0 && types.has(toks[i - 1]!)) || (i + 1 < toks.length && types.has(toks[i + 1]!))));
 }
 
