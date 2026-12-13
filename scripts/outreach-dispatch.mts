@@ -141,6 +141,13 @@ async function main(): Promise<void> {
         const lr = await repairLabelledEmails();
         if (lr.leads || lr.prospects || lr.resent || lr.typoFixed) console.log(`címkés e-mail-címek javítva: ${JSON.stringify(lr)}`);
       }
+      // Production coordinator 12-13: a town field the Maps postcode got glued to („Bol 21420”) loses it, when the rest is
+      // exactly one known settlement of the country (scraper/cityPostcodeRepair.ts) — SQL pre-filter + one TypeScript rule.
+      {
+        const { repairCityPostcodes } = await import("../src/scraper/cityPostcodeRepair.js");
+        const cp = await repairCityPostcodes().catch((e) => (console.error(`[település-irányítószám] ${(e as Error).message}`), null));
+        if (cp && cp.fixed) console.log(`település-mező irányítószáma levéve: ${cp.fixed} (${cp.changes.slice(0, 5).map((c) => `${c.from} → ${c.to}`).join("; ")})`);
+      }
       // ADR-0552: a row taken off the owner's page gets the moment of its take-down, so only a plan re-rendered since returns.
       {
         const { stampTakedownHolds } = await import("../src/generator/mockRefresh.js");
