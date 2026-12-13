@@ -236,7 +236,8 @@ if (upgradeMax > 0) {
                count(distinct a.lead_id) as leads, jsonb_array_length(tps.heroes) as heroes, coalesce((tps.stats->>'rules')::int, 0) as rules,
                (select count(*) from jsonb_array_elements(coalesce(tps.heroes, '[]'::jsonb)) h where coalesce((h->>'judgeV')::int, 0) < ${JUDGE_VERSION}) as stale,
                count(distinct a.id) filter (where a.inputs ? 'ownerApproval') as approved,
-               count(distinct a.id) filter (where a.inputs ? 'ownerApproval' and exists (select 1 from outreach_dispatch d2
+               -- 12-13 (coordinator): every plan whose row waits for a picture counts, not only the owner-approved ones
+               count(distinct a.id) filter (where exists (select 1 from outreach_dispatch d2
                  where d2.lead_id = a.lead_id and d2.status = 'held' and d2.note like '%nyitóképre vár%')) as blocked
           from town_photo_set tps
           -- …or a base-hero page of the town (brief hero-kopar-szikla-vis, 12-01: its barren town hero left — mockRefresh.markBarrenHeroPlans)
@@ -288,7 +289,8 @@ if (upgradeMax > 0) {
     // the towns of owner-approved plans held for an opening picture first, then of owner-approved plans (12-05: their page is
     // the owner's word, it must not wait), then the most plans
     const ranked = rows.sort((a, b) => Number(b.blocked ?? 0) - Number(a.blocked ?? 0) || Number(b.approved ?? 0) - Number(a.approved ?? 0) || b.plans - a.plans || a.city.localeCompare(b.city)).map((r, i) => ({ ...r, first: i }));
-    upgrades = fairOrder(ranked).slice(0, upgradeMax);
+    // 12-13 (coordinator): strictly by waiting rows — the country round-robin put an 8-plan Croatian town before an 80-plan one
+    upgrades = ranked.slice(0, upgradeMax);
   } catch (e) {
     console.warn(`a frissítendő települések nem olvashatók: ${(e as Error).message.slice(0, 160)}`); // i18n-exempt: operator log
   }

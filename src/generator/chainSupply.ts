@@ -364,13 +364,14 @@ async function heroSourcesSigLegacy(leadId: string): Promise<string> {
  * (own photos, the town's set, the landscape library) its note goes back to the waiting note and the next firing
  * regenerates it. Same fingerprint → it stays, never regenerated every five minutes.
  */
-export async function releaseHeroWaits(limit = 500): Promise<number> {
+export async function releaseHeroWaits(): Promise<number> {
+  // 12-13 (measured on prod: 1773 waiting rows, 91 with a new source, all past the first 500): the former unordered
+  // .limit(500) read the same 500 rows every round, so a row outside that window never woke. Every row is read (7 s on prod).
   const rows = await db
     .selectFrom("outreach_dispatch")
     .select(["id", "lead_id", "note"])
     .where("status", "=", "held")
     .where("note", "like", `${REGEN_NO_HERO_NOTE}%`)
-    .limit(limit)
     .execute();
   let n = 0;
   for (const r of rows) {
