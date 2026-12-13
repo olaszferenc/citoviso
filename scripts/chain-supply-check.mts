@@ -629,5 +629,17 @@ function LIBRARY_RE_OK(cs: string): boolean {
       && /or \$\{MOCK_BOOKING_RATING_STALE_SQL\}\)`\)/.test(mr) && /or \$\{MOCK_BOOKING_RATING_STALE_SQL\}\)`\.as\("due"\)/.test(read("../src/outreach/secondPlan.ts")));
 }
 
+// Production coordinator 12-13 („gépi kapura vár” 149 → 179): a waiting row the send gate surely holds is left out of the gate,
+// so its note must say so (and come back when the hold goes); the refresh never takes a plan refreshMock refuses (the owner's Mehet)
+{
+  const sh = read("../src/pipeline/sendHolds.ts");
+  const mr = read("../src/generator/mockRefresh.ts");
+  check("küldés-tartás a láncban: a kapura váró sor a tartás okával félreáll, a tartás megszűntével vissza a kapura (minden karbantartó körben)",
+    /export async function syncChainSendHolds\(/.test(sh) && /if \(why\) want = sendHoldChainNote\(why\);\s+else if \(parked\) want = QA_WAIT_NOTE;/.test(sh)
+      && /chainSendHolds\(rows\.map/.test(sh) && /syncChainSendHolds\(\)/.test(read("./outreach-dispatch.mts")));
+  check("mock-frissítés: a tulaj élő Mehet-es (újra nem renderelhető) terve nem foglal helyet a kör elején",
+    /if \(await ownerKeepsLive\(r\.inputs, r\.path\)\) continue;/.test(mr));
+}
+
 console.log(failed ? `\n✗ chain-supply-check: ${failed} hiba` : "\n✓ chain-supply-check: minden szabály zöld");
 process.exit(failed ? 1 : 0);

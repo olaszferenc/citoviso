@@ -92,6 +92,14 @@ export const REPLAN_NOTE = "új fő tervre vár — a mock nem a lead képeivel 
  * (mockRefresh.replanUnfitQueue, ADR-0518).
  */
 export const GATE_EXHAUSTED_PREFIX = "render-kapu: az automata újrapróba kimerült —";
+/**
+ * THE SEND GATE'S HOLD ON A WAITING ROW (Production coordinator 12-13): a chain row whose lead the send gate would surely hold
+ * (pipeline/sendHolds.chainSendHolds — a twin, an agency's number, a doubtful lodging match …) is left out of the refresh and
+ * the render gate (12-09), so under its waiting note it waited for a verdict that never came — measured on prod 12-13: 141 of
+ * the 157 rows „24 órája nincs ítélet” were such. The row carries this prefix + the hold's reason instead
+ * (sendHolds.syncChainSendHolds, every maintenance firing), and goes back to QA_WAIT_NOTE the firing its reason goes.
+ */
+export const SEND_HOLD_CHAIN_PREFIX = "TARTVA (küldés-tartás):";
 /** A re-planned lead whose NEW plan again cannot carry the photos: set aside with the reason, not re-planned again. */
 export const PHOTO_SETASIDE_PREFIX = "TARTVA (képkapu):";
 /** `mock_artifact.inputs` key holding the colleague's non-blocking findings (fault kinds → rule candidates). */

@@ -97,6 +97,8 @@ type Station = {
   /** Waiting rows no effort drains — every source already tried (a new source does): shown on their own line, never
    *  counted in `stuck` (the stall guard alerts on a rising stuck count). */
   exhausted?: Record<string, number>;
+  /** Rows moved on with a reason that is not this station's work (12-13: the send gate's hold on a chain row) — own line, not stuck. */
+  parked?: Record<string, number>;
 };
 
 const station = (no: string, name: string, owner: string, target: number, targetOn: Station["targetOn"] = "movedOnToday"): Station => ({
@@ -306,6 +308,8 @@ for (const r of rows) {
   }
   if (held && note.startsWith(Q.GATE_HOLD_PREFIX) && isStuck(s)) stuckAt(S5, r.lead_id, "gépi kapu megfogta, 24 órája nem tervezték újra", s);
   if (held && note.startsWith(Q.GATE_EXHAUSTED_PREFIX)) stuckAt(S5, r.lead_id, reasonOf(note), s);
+  // 12-13: a chain row the send gate surely holds (sendHolds.syncChainSendHolds) — moved on with its reason, not stuck at the gate
+  if (held && note.startsWith(Q.SEND_HOLD_CHAIN_PREFIX)) bump((S5.parked ??= {}), reasonOf(note.slice(Q.SEND_HOLD_CHAIN_PREFIX.length)));
 
   // 6 Tulaj — moved on: the owner's „Mehet” today (stamped on the plan)
   if (isToday(r.owner_at)) S6.movedOnToday++;
@@ -442,6 +446,7 @@ if (JSON_ONLY) {
     if (s.sentBackToday) console.log(`     vissza: ${top(s.sentBackReasons)}`);
     if (s.stuck) console.log(`     elakadt: ${top(s.stuckReasons)}`);
     if (s.exhausted && Object.keys(s.exhausted).length) console.log(`     kimerült (nem elakadt, csak új forrás fogyasztja): ${top(s.exhausted)}`);
+    if (s.parked && Object.keys(s.parked).length) console.log(`     küldés-tartás miatt félretéve ${Object.values(s.parked).reduce((a, b) => a + b, 0)} (nem elakadt; a tartás megszűntével vissza a kapura): ${top(s.parked)}`);
     const off = (s as Station & { offPage?: Record<string, number> }).offPage;
     if (off && Object.keys(off).length) console.log(`     a jegyzet ellenére NINCS a lapon ${Object.values(off).reduce((a, b) => a + b, 0)}: ${top(off, 7)}`);
     if (s.byCountry) console.log(`     ország: ${Object.entries(s.byCountry).map(([c, e]) => `${c} ${s.no === "6" ? e.waiting : e.movedOnToday}/${e.target}${s.no === "7" ? ` (sor ${e.waiting})` : ""}`).join(" · ")}`);

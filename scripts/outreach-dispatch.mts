@@ -188,6 +188,13 @@ async function main(): Promise<void> {
         const tw = await releaseStaleTwinHolds();
         if (tw.released) console.log(`iker-tartás újramérve, vissza a láncba: ${JSON.stringify(tw)}`);
       }
+      // 12-13 (Production coordinator): a waiting row the send gate surely holds says so (no verdict is coming for it), and goes
+      // back to the gate the firing its reason goes (pipeline/sendHolds.syncChainSendHolds).
+      {
+        const { syncChainSendHolds } = await import("../src/pipeline/sendHolds.js");
+        const sh = await syncChainSendHolds().catch((e) => ({ held: 0, released: 0, updated: 0, error: (e as Error).message }));
+        if (sh.held || sh.released || sh.updated || sh.error) console.log(`küldés-tartás a láncban: ${JSON.stringify(sh)}`);
+      }
       // ADR-0551 (owner 2026-12-03): a resend held for the owner's decision goes to his page as a fresh offer, or is ruled out with its reason.
       {
         const { releaseResendDecisionHolds } = await import("../src/outreach/autoDispatch.js");

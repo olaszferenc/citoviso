@@ -1205,7 +1205,19 @@ export async function refreshStaleQueue(
     .limit(limit * SEND_HOLD_READ_FACTOR)
     .execute()
     // 12-09: no re-render for a row the send gate would surely hold (pipeline/sendHolds.ts); it returns when the hold goes
-    .then(async (rows) => (await withoutSendHolds(rows, (r) => String(r.lead_id))).kept.slice(0, limit));
+    .then(async (rows) => (await withoutSendHolds(rows, (r) => String(r.lead_id))).kept)
+    // 12-13 (Production coordinator, „gépi kapura vár” 149 → 179): a plan refreshMock refuses (the owner's live Mehet, no broken
+    // picture) is not taken — measured on prod 12-13: the same 7 such plans failed at the head of every firing, a third of
+    // the batch, while the marked waiting rows (deadPhotos / barrenHero) behind them were not reached for days.
+    .then(async (rows) => {
+      const out: typeof rows = [];
+      for (const r of rows) {
+        if (out.length >= limit) break;
+        if (await ownerKeepsLive(r.inputs, r.path)) continue;
+        out.push(r);
+      }
+      return out;
+    });
   const started = Date.now();
   let refreshed = 0;
   let failed = 0;

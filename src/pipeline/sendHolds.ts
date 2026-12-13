@@ -23,6 +23,7 @@ import { countryOf } from "../country.js";
 import { emailHoldsFor, lodgingTwinHoldsFor, phoneHoldsFor } from "../outreach/sharedContactGate.js";
 import { isTestLeadName } from "../outreach/ownerTestPhone.js";
 import { lodgingMatchHold } from "../scraper/lodgingMatch.js";
+import { GATE_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, SECOND_PLAN_CHAIN_NOTE_HEAD, SEND_HOLD_CHAIN_PREFIX } from "../outreach/mockQaReview.js";
 
 /** Leads read per query (the id list goes into one `in (…)`). */
 const CHUNK = 500;
@@ -96,4 +97,67 @@ export async function withoutSendHolds<T>(rows: readonly T[], leadOf: (r: T) => 
   if (!holds.size) return { kept: [...rows], held: 0 };
   const kept = rows.filter((r) => !holds.has(leadOf(r)));
   return { kept, held: rows.length - kept.length };
+}
+
+/** The note of a chain row held by the send gate (mockQaReview.SEND_HOLD_CHAIN_PREFIX + the hold's reason). */
+export function sendHoldChainNote(why: string): string {
+  return `${SEND_HOLD_CHAIN_PREFIX} ${why}`.slice(0, 1000);
+}
+
+/**
+ * THE NOTE FOLLOWS THE SEND HOLD (Production coordinator 12-13, „egyik se ragadjon ott”). The refresh and the render gate leave
+ * out a row whose lead the send gate would surely hold (withoutSendHolds above), but nothing told the row so: it kept its
+ * waiting note („gépi kapura vár”) and waited for a verdict that never came — measured on prod 12-13 10:30 UTC: 141 of the
+ * 157 rows „24 órája nincs ítélet” (twins 105, an agency's number 7, a lead named for its town / a doubtful match 24, …).
+ * Every maintenance firing, with the same verdicts (chainSendHolds):
+ *   · a held row waiting for the gate (QA_WAIT_NOTE / legacy, a gate hold, the dispatcher's second-plan hold) whose lead is
+ *     held → SEND_HOLD_CHAIN_PREFIX + the reason (moves on, with its reason);
+ *   · a row under that prefix whose hold is gone → QA_WAIT_NOTE (back to the gate; its verdicts decide the rest);
+ *     its reason changed → the note follows.
+ * The owner's page rows (APPROVAL_PENDING_NOTE) and the queued rows are not touched: the page and the sender hold them
+ * themselves. A gate error writes nothing (fail closed on writes, the chain's filter stays as it was).
+ */
+export async function syncChainSendHolds(): Promise<{ held: number; released: number; updated: number; error?: string }> {
+  const rows = await db
+    .selectFrom("outreach_dispatch")
+    .select(["id", "lead_id", "note"])
+    .where("status", "=", "held")
+    .where((eb) =>
+      eb.or([
+        eb("note", "in", [QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY]),
+        eb("note", "like", `${GATE_HOLD_PREFIX}%`),
+        eb("note", "like", `${SECOND_PLAN_CHAIN_NOTE_HEAD}%`),
+        eb("note", "like", `${SEND_HOLD_CHAIN_PREFIX}%`),
+      ]),
+    )
+    .execute();
+  const out = { held: 0, released: 0, updated: 0 };
+  if (!rows.length) return out;
+  let holds: Map<string, string>;
+  try {
+    holds = await chainSendHolds(rows.map((r) => String(r.lead_id)));
+  } catch (e) {
+    return { ...out, error: (e as Error).message };
+  }
+  for (const r of rows) {
+    const note = r.note ?? "";
+    const why = holds.get(String(r.lead_id));
+    const parked = note.startsWith(SEND_HOLD_CHAIN_PREFIX);
+    let want: string | null = null;
+    if (why) want = sendHoldChainNote(why);
+    else if (parked) want = QA_WAIT_NOTE;
+    if (!want || want === note) continue;
+    const u = await db
+      .updateTable("outreach_dispatch")
+      .set({ note: want })
+      .where("id", "=", r.id)
+      .where("status", "=", "held")
+      .where("note", "=", note)
+      .executeTakeFirst();
+    const n = Number(u.numUpdatedRows ?? 0);
+    if (!why) out.released += n;
+    else if (parked) out.updated += n;
+    else out.held += n;
+  }
+  return out;
 }
