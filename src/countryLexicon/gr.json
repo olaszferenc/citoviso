@@ -2622,5 +2622,6 @@
     "poli",
     "kentro",
     "perifereia"
-  ]
+  ],
+  "chainFelderitoCityPostcodeAfter": true
 }
