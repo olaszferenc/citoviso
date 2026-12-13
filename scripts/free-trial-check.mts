@@ -52,6 +52,7 @@ import { mintRenewalForTenant } from "../src/payment/billing.js";
 import {
   FREE_TRIAL_CONFIG_DEFAULT,
   overrideFreeTrialConfigInProcess,
+  trialDaysForLead,
   trialUntilFrom,
   parseFreeTrialSetting,
 } from "../src/trial/config.js";
@@ -191,8 +192,11 @@ try {
   const days = (new Date(trials[0]!.trial_until as unknown as string).getTime() - t0) / 86_400_000;
   // IT 5. kör A3: 9 CALENDAR days at the same Budapest wall time (trialUntilFrom) — across a DST
   // switch that is 9 ± 1/24 days of milliseconds, so the ms count alone is not the rule.
-  const wantUntil = trialUntilFrom(new Date(trials[0]!.started_at as unknown as string), 9).getTime();
-  check("trial_until = a beállított 9 naptári nap", new Date(trials[0]!.trial_until as unknown as string).getTime() === wantUntil && Math.abs(days - 9) < 0.05, days.toFixed(3));
+  // ADR-0593: the lead's COUNTRY trial length wins (country.trial_days, default 60); the global
+  // /pricing number (9 here) is only the fallback of a country without a row.
+  const wantDays = await trialDaysForLead(a.leadId);
+  const wantUntil = trialUntilFrom(new Date(trials[0]!.started_at as unknown as string), wantDays).getTime();
+  check(`trial_until = a lead országának próbaideje (${wantDays} naptári nap)`, new Date(trials[0]!.trial_until as unknown as string).getTime() === wantUntil && Math.abs(days - wantDays) < 0.05, days.toFixed(3));
 
   if (SELF_TEST) {
     await db
@@ -454,7 +458,8 @@ try {
   const hAfter = await db.selectFrom("free_trial").select(["status", "started_at", "trial_until", "tenant_id"]).where("id", "=", h.trialId).executeTakeFirst();
   const hUntil = hAfter ? new Date(hAfter.trial_until as unknown as string).getTime() : 0;
   check("az újraküldés elindítja a próbát (nem trial_used)", rh.ok && !rh.existing && !!hAfter?.tenant_id, JSON.stringify(rh));
-  check("…friss órával: started_at most, trial_until = most + 9 nap", !!hAfter && new Date(hAfter.started_at as unknown as string).getTime() >= before - 1000 && Math.abs(hUntil - trialUntilFrom(new Date(before), 9).getTime()) < 60_000, `${hAfter?.started_at} → ${hAfter?.trial_until}`);
+  const hDays = await trialDaysForLead(h.leadId);
+  check(`…friss órával: started_at most, trial_until = most + ${hDays} nap`, !!hAfter && new Date(hAfter.started_at as unknown as string).getTime() >= before - 1000 && Math.abs(hUntil - trialUntilFrom(new Date(before), hDays).getTime()) < 60_000, `${hAfter?.started_at} → ${hAfter?.trial_until}`);
   const i = await claim("i", "lapsed");
   const ri = await startTrial(i.token, FORM);
   tenants.push(...(await db.selectFrom("tenant").select("id").where("lead_id", "=", i.leadId).execute()).map((t) => t.id));
