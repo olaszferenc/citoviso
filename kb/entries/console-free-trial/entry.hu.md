@@ -4,7 +4,7 @@ title: Ingyenes próba — a teljes út az indulástól a folytatásig, a törl�
 audience: operator
 category: lead-path
 anchors: console.free_trial
-updated: 2026-11-05
+updated: 2026-12-13
 ---
 
 Az ingyenes próba a **rendelés alternatívája**: a kiküldött tervet megnyitó lead kártya és fizetés
@@ -58,8 +58,9 @@ listában. A kupon százalékát (alapból 25%) az Árazás súgója írja le.
   **„Megrendeli-e?”** mellett — ugyanarra a nevezőre mér, hogy a két út egymás mellett olvasható
   legyen. A **„Bontás”** táblában a **„Próba”**, a **„Kohorsz”** táblában a **„Próba 14 n.”** oszlop.
   Egy próba akkor számít, ha az oldala tényleg elindult (a félbemaradt indítás nem).
-- **Riport → „Viselkedés” → Rendelés-panel**: a **„Próba-űrlapról”** szűrő azokat a rendelés-panel
-  megnyitásokat mutatja, amelyeket a lead a próba-űrlap alján lévő rendelés-linkről nyitott.
+- **Riport → „Viselkedés” → Ajánlat**: a **„Próba”** szűrő a próbához nyúló látogatásokat mutatja,
+  a lépcső **„Próba”** ága pedig azt, meddig jutottak: **„Próba-űrlap”** → **„Próba-űrlap elküldve”**
+  → **„Próba indult”**.
 - **A lead Tevékenység-lapja**: a próba lépései saját sorokként, a látogatás idővonalán:
   **„Megnyomta az ingyenes próba gombját”**, **„Hibás adat a próba-űrlapon”**,
   **„Elküldte a próba-űrlapot”**, **„Bezárta a próba-űrlapot”**, piros sorként
