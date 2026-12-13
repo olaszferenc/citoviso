@@ -96,6 +96,8 @@ import {
 import { marketPaymentGaps } from "../src/payment/providers.js";
 import { invoiceLanguageFor } from "../src/payment/service.js";
 import { db } from "../src/db/client.js";
+import { sql } from "kysely";
+import { marketGate } from "../src/markets.js";
 import { classifyWebsite } from "../src/scraper/qualify.js";
 
 let fails = 0;
@@ -400,6 +402,17 @@ console.log("⑤ a pénz útja (ADR-0443)");
 await loadPricing(true);
 for (const c of allCountriesSync()) {
   const gaps = regionPriceGaps(c.pricingRegion);
+  // A market IN PREPARATION: never launched, not approved, and its region's sheet still EMPTY (no base fee, not one
+  // module price) — the start puts the price in as its last step (GR, owner 2026-12-13: „az ár az utolsó lépés”).
+  // countryReadiness's price item holds such a market shut, so nothing can be priced or sold there; the sheet is
+  // checked in full the moment any price lands or the market opens. A PARTIAL sheet is never exempt.
+  const ownModulePrices = Number((await sql<{ n: string }>`select count(*) as n from module_price_region where region = ${c.pricingRegion}`.execute(db)).rows[0]?.n ?? 0);
+  const gate = gaps.length ? await marketGate(c.iso2) : null;
+  if (gate && gaps.includes("nincs alapdíj") && ownModulePrices === 0 && !c.launchedAt && !gate.approved) {
+    console.log(`  · ${c.iso2}: a(z) „${c.pricingRegion}” ársor még üres — előkészítés alatti piac, a teljesség ársor-tétele zárva tartja`);
+    check(`${c.iso2}: az előkészítés alatti piac zárva (ársor nélkül nem nyitható)`, !gate.open, gate.reasons.join(" · "));
+    continue;
+  }
   check(`${c.iso2}: a(z) „${c.pricingRegion}” ár-régiónak teljes ársora van`, gaps.length === 0, gaps.join("; "));
   if (!gaps.length) {
     check(`${c.iso2}: az ország pénzneme = a régióé (${c.currency})`, getCurrency(c.pricingRegion) === c.currency, getCurrency(c.pricingRegion));
