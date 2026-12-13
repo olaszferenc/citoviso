@@ -1613,7 +1613,7 @@ export function namedDomainOf(
 }
 
 /** Another trade's words, every language's (the lexicons' `tradeMailboxWords` add their own). */
-const EN_TRADE_WORDS = ["dental", "dent", "clinic", "auto", "autoservice", "garage", "service", "law", "lawyer", "legal", "insurance", "realestate", "realty", "plumber", "electric", "pharma", "pharmacy", "beauty", "fitness", "consulting", "building", "construction", "project", "invest", "holding", "property", "management", "ltd", "llc", "gmbh"];
+const EN_TRADE_WORDS = ["parking", "antenna", "dental", "dent", "clinic", "auto", "autoservice", "garage", "service", "law", "lawyer", "legal", "insurance", "realestate", "realty", "plumber", "electric", "pharma", "pharmacy", "beauty", "fitness", "consulting", "building", "construction", "project", "invest", "holding", "property", "management", "ltd", "llc", "gmbh"];
 
 /** Company forms (every language's): the lodging's own company may carry them (tradeMailboxWord's exception). */
 const COMPANY_FORMS: ReadonlySet<string> = new Set(["bt", "kft", "zrt", "nyrt", "doo", "obrt", "ltd", "llc", "gmbh"]);
@@ -1649,8 +1649,11 @@ export function tradeMailboxWord(email: string | null | undefined, lead: { reado
   const given = givenNameSet();
   const ownCompany =
     !label && distinctiveNameWords(lead.name, lead.city).some((w) => !given.has(w) && !isPlaceWord(w) && localKey.includes(w));
+  // The lead's own town inside the address is no trade (QA-1 12-13 sample: apartmannyiregyhaza@ held as „egyhaz”).
+  const townKey = lead.city ? placeKey(lead.city) : "";
   for (const w of tradeCache) {
     if (nameKey.includes(w)) continue;
+    if (townKey.length >= 4 && townKey.includes(w) && joined.includes(townKey)) continue;
     if (ownCompany && COMPANY_FORMS.has(w) && localKey.includes(w)) continue;
     // A short word (auto, doo, law) only as a word of its own; a vowel-less company form (bt, kft, ltd, gmbh) as the
     // address's ending too (kovacsbt@): „abtour”, „lawn” are not it.

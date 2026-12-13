@@ -239,6 +239,10 @@ const fails: string[] = [];
   if (!m.nameOnlyTownPart("Meggyes Vendégház", "Nyírmeggyes") || m.nameOnlyTownPart("Klára Vendégház", "Somlóvásárhely")) fails.push("a település nevének részét viselő név rosszul ismerve");
   if (m.mailboxNamesLodging("meggyesvendeghaz@gmail.com", { name: "Meggyes Vendégház", city: "Nyírmeggyes" })) fails.push("a település-részt viselő postafiók név alapján köt");
   if (!m.tradeMailboxWord("ph.meggyes@gmail.com", { name: "Meggyes Vendégház", city: "Nyírmeggyes" })) fails.push("a hivatali (ph.) postafiók nem más tevékenységű");
+  // (QA-1 12-13: a parking company's and an aerial fitter's mailbox; the lead's own town is no trade word)
+  if (m.tradeMailboxWord("zalakarosparkolas@gmail.com", { name: "Klára Apartmanház", city: "Hajdúszoboszló" }) !== "parkolas") fails.push("a parkoló-cég címe (zalakarosparkolas@) nem más tevékenységű");
+  if (m.tradeMailboxWord("antennaszoboszlo@gmail.com", { name: "MIMI Apartments", city: "Hajdúszoboszló" }) !== "antenna") fails.push("az antennás cím (antennaszoboszlo@) nem más tevékenységű");
+  if (m.tradeMailboxWord("apartmannyiregyhaza@gmail.com", { name: "Silk Apartman", city: "Nyíregyháza" })) fails.push("a lead saját településének neve (Nyíregyháza ⊃ egyház) más tevékenységnek számít");
 }
 {
   // QA-3 12-06: „Sástó” (Budapest, Mészáros u. 18) ← sastohotel.hu, „3200 Gyöngyös-Sástó, Farkas u. 4.”
