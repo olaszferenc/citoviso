@@ -559,9 +559,11 @@ export function topicViews(ctx: SetupCtx, lang: string): TopicView[] {
   });
 }
 
-/** Passed = settled, or an optional topic the owner chose to skip. */
+/** Passed = settled, or an optional topic the owner skipped or answered (an answered optional topic may stay "opt",
+ *  e.g. the e-mail forward before the own domain is live — without this the walk returned to it forever). */
 export function topicPassed(ctx: SetupCtx, v: TopicView): boolean {
-  return isSettledState(v.status.st) || (v.status.st === "opt" && !!ctx.progress.get(v.topic.id)?.skipped);
+  const p = ctx.progress.get(v.topic.id);
+  return isSettledState(v.status.st) || (v.status.st === "opt" && !!(p?.skipped || p?.completed));
 }
 
 /** Open topics the reminder may name (registry `remind`, default: booking group or missing). */
