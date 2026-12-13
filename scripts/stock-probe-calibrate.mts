@@ -16,7 +16,7 @@ import { LANDSCAPE_UNITS } from "../src/engine/landscapeUnit.js";
 import { barrenHeroWhy } from "../src/media/heroRegions.js";
 import { clipImageEmbedding } from "../src/media/photoKind.js";
 import { placeOf, type Hit } from "./pixabay-place.mjs";
-import { closeUpWhy, dullLandscapeWhy, excellenceOfEmbedding, libraryFlawWhy, nearestSettlement, notLandscapeWhy, TONE_FIX_WHY, toneFix, townscapeMass } from "./stock-hero-regions.mjs";
+import { closeUpWhy, dullLandscapeWhy, excellenceOfEmbedding, excellenceProbeFor, libraryFlawWhy, nearestSettlement, notLandscapeWhy, TONE_FIX_WHY, toneFix, townscapeMass } from "./stock-hero-regions.mjs";
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(name);
@@ -126,7 +126,7 @@ for (const c of sample) {
     r.pre = pre;
     if (!pre) {
       const emb = await clipImageEmbedding(buf).catch(() => null);
-      r.score = emb ? Number(excellenceOfEmbedding(emb).toFixed(4)) : undefined;
+      r.score = emb ? Number(excellenceOfEmbedding(emb, excellenceProbeFor(c.cc) ?? undefined).toFixed(4)) : undefined;
     }
   } else if (known.toned) raw = await toneFix(raw0);
   if (!r.pre && r.score != null && r.score >= LOW) {

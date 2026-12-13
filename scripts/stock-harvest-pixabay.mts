@@ -179,7 +179,7 @@ async function chainWhy(raw: Buffer, h: Hit, p: Placed, category: string, def: {
     (await closeUpWhy(buf)) ??
     (await libraryFlawWhy(buf)) ??
     (await dullLandscapeWhy(buf)) ??
-    (await notExcellentWhy(buf)) ??
+    (await notExcellentWhy(buf, cc)) ??
     (await barrenHeroWhy(buf, "landscape", undefined, undefined, { foreign: true }).catch(() => null)) ??
     null;
   if (!why && unitLeads.length) {

@@ -429,6 +429,13 @@ if [ -f scripts/stock-attribution-check.mts ] && \
   echo "[pre-commit] stock-attribution-check (szerzői soros régiótár-kép: kapcsoló, licenc-kapu, szerzői sor, hibás-látvány kapu)…"
   npx tsx scripts/stock-attribution-check.mts >"$GATE_LOG" || gate_failed
 fi
+# Országonkénti kiválóság-szonda (koordinátor 12-13, GR tájkép-tár): a HU/HR/SI szonda és küszöb bájtra azonos marad, a tár
+# tájképei ugyanazt az ítéletet kapják, kalibrálatlan ország képe vár. ⚠️ ÖN-TRIGGER: a minta az őr saját fájlját is tartalmazza.
+if [ -f scripts/excellence-probe-country-check.mts ] && \
+   changed_files | grep -qE '^scripts/(stock-hero-regions|excellence-calibrate|excellence-probe-country-check)\.mts$|^src/media/libraryExcellenceProbe\.json$|^src/media/excellenceProbes/'; then
+  echo "[pre-commit] excellence-probe-country-check (országonkénti kiválóság-szonda, HU/HR változatlan)…"
+  npx tsx scripts/excellence-probe-country-check.mts >"$GATE_LOG" || gate_failed
+fi
 # M3 · H-2 (Elek 2026-10-01; terv: design-refs/console/mock-cards-fact-list): a „Tényhűség: megjelölve” jelvény nem mondta meg, MIT jelölt meg.
 # A jelvény a leletek számát viseli, és a kártyán nyitja a tárolt listát (valódi stíluslap, Chromium).
 # ⚠️ ÖN-TRIGGER: a minta az ŐR SAJÁT fájlját is tartalmazza (guard-wiring-check ②).

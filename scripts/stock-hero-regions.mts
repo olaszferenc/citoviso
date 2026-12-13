@@ -14,7 +14,7 @@
 // Exit 2 when the CLIP model is missing (nothing can be measured).
 import { SIGNAGE_MAX } from "../src/media/signage.js";
 import { LANDSCAPE_UNITS, landscapeUnitAt } from "../src/engine/landscapeUnit.js";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { classifyPhotoBuffer, clipImageEmbedding, photoKindAvailable } from "../src/media/photoKind.js";
 import PHOTO_KIND_LABELS from "../src/media/photoKindLabels.json" with { type: "json" };
@@ -338,22 +338,54 @@ export async function markDuplicateViews(entries: Entry[], log: (s: string) => v
 // image embedding (src/media/libraryExcellenceProbe.json), trained on the library's 74 openers judged blind and checked blind
 // on 24 unseen candidates: above the threshold 6 excellent, 0 weak, 0 bad (AUC 0.89). Brightness, saturation, sharpness and
 // the aesthetic head did not separate (AUC 0.45–0.61). Recall is ~60 %: an excellent picture may stay out — never a weak one in.
-export const EXCELLENCE_PROBE = EXCELLENCE as { threshold: number; bias: number; weights: number[] };
+export const EXCELLENCE_PROBE = EXCELLENCE as ExcellenceProbe;
+export interface ExcellenceProbe {
+  readonly threshold: number;
+  readonly bias: number;
+  readonly weights: readonly number[];
+  readonly country?: string;
+  readonly trainedOn?: string;
+  readonly blind?: string;
+}
+
+// THE PROBE IS PER COUNTRY (12-13, coordinator „a kiválóság-szonda országonként kalibrált legyen” — GR-crete-west: the 12-06
+// probe, trained on 74 HU/HR openers, scored Crete's coast -0.8…-1.8 („The coast near Chania” -1.34); 0 of 160 judged passed).
+// A country's own calibration lives in src/media/excellenceProbes/<cc>.json (scripts/excellence-calibrate.mts: the library
+// judge — subscription, never the API — labels a blind sample of ≥ 24 of the country's candidates, the probe and its threshold
+// are fitted on part of it and checked on the rest). HU and HR keep the 12-06 probe and threshold byte for byte
+// (scripts/excellence-probe-country-check.mts measures it). Any other country without its file has NO probe: its pictures wait
+// („nincs kalibráció”) — a probe of another country's landscapes is not a measurement there.
+export const PROBE_DIR = path.resolve(process.cwd(), "src/media/excellenceProbes");
+// the 12-06 library's own countries (HU, HR, and its 3 „SI-x” landscapes, all three already barred): the old probe
+const LEGACY_PROBE_COUNTRIES = new Set(["HU", "HR", "SI"]);
+const probeCache = new Map<string, ExcellenceProbe | null>();
+/** The excellence probe of a picture's country; HU / HR / unknown country → the 12-06 probe; an uncalibrated country → null. */
+export function excellenceProbeFor(country?: string | null): ExcellenceProbe | null {
+  const cc = String(country ?? "").trim().toUpperCase();
+  if (!cc || LEGACY_PROBE_COUNTRIES.has(cc)) return EXCELLENCE_PROBE;
+  if (probeCache.has(cc)) return probeCache.get(cc)!;
+  const f = path.join(PROBE_DIR, `${cc.toLowerCase()}.json`);
+  const probe = existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as ExcellenceProbe) : null;
+  probeCache.set(cc, probe);
+  return probe;
+}
 /** The probe's score of a picture's embedding (raw, before normalising — the probe normalises). */
-export function excellenceOfEmbedding(emb: ArrayLike<number>): number {
+export function excellenceOfEmbedding(emb: ArrayLike<number>, probe: ExcellenceProbe = EXCELLENCE_PROBE): number {
   let n = 0;
   for (let i = 0; i < emb.length; i++) n += emb[i]! * emb[i]!;
   n = Math.sqrt(n) || 1;
-  let z = EXCELLENCE_PROBE.bias;
-  for (let i = 0; i < emb.length; i++) z += EXCELLENCE_PROBE.weights[i]! * (emb[i]! / n);
+  let z = probe.bias;
+  for (let i = 0; i < emb.length; i++) z += probe.weights[i]! * (emb[i]! / n);
   return z;
 }
-/** Why a library landscape is not excellent (below the probe's threshold), or null; null too without the model. */
-export async function notExcellentWhy(buf: Buffer): Promise<string | null> {
+/** Why a library landscape is not excellent (below its country's probe threshold), or null; null too without the model. */
+export async function notExcellentWhy(buf: Buffer, country?: string | null): Promise<string | null> {
+  const probe = excellenceProbeFor(country);
+  if (!probe) return `nincs ${String(country).toUpperCase()} kiválóság-kalibráció (npx tsx scripts/excellence-calibrate.mts --country ${String(country).toUpperCase()})`;
   const emb = await clipImageEmbedding(buf).catch(() => null);
   if (!emb) return null;
-  const s = excellenceOfEmbedding(emb);
-  return s < EXCELLENCE_PROBE.threshold ? `nem kiváló (kiválóság ${s.toFixed(2)} < ${EXCELLENCE_PROBE.threshold})` : null;
+  const s = excellenceOfEmbedding(emb, probe);
+  return s < probe.threshold ? `nem kiváló (kiválóság ${s.toFixed(2)} < ${probe.threshold})` : null;
 }
 
 /** Marks every opening library landscape below the probe's threshold (heroBarren „nem kiváló …”); the build runs it. */
@@ -363,7 +395,7 @@ export async function markNotExcellent(entries: Entry[], log: (s: string) => voi
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i]!;
     if (!e.category.startsWith("landscape-") || e.heroBarren) continue;
-    const why = await notExcellentWhy(readFileSync(path.join(ROOT, e.file)));
+    const why = await notExcellentWhy(readFileSync(path.join(ROOT, e.file)), String(e.country ?? e.region ?? "").slice(0, 2) || null);
     if (!why) continue;
     out[i] = { ...e, heroBarren: why };
     marked++;

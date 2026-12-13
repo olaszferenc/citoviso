@@ -15,7 +15,7 @@
 //   nearest settlement are reported (a townscape binds to its settlement: the build's `town` field). The depth-smear rule
 //   (the heaviest model) is left to the build, which runs it on every new library picture.
 //
-//   nice npx tsx scripts/stock-harvest-unit.mts --unit HU-hajdusag [--country HU] [--points "47.45,21.39;47.53,21.62"]
+//   nice npx tsx scripts/stock-harvest-unit.mts --unit HU-hajdusag [--country HU] [--deepcat] [--rated-near] [--points "47.45,21.39;47.53,21.62"]
 //        [--names <unit-settlements.json>] [--leads <wait-units.json>] [--radius 10000] [--max 120] [--want n] [--licence free] [--picks scripts/stock-harvest.json] --out <dir>
 //
 // Writes <dir>/candidates.json (every candidate with its verdict) and <dir>/sheet-<n>.jpg (the survivors, numbered). Reads
@@ -178,13 +178,34 @@ if (namesFile) {
 // own GPS (checked in ②) — the unit rule below decides as for any file
 const byDeep = new Set<string>();
 if (process.argv.includes("--deepcat")) {
-  const tree = arg("--deepcat-category") ?? ({ HU: "Landscapes of Hungary", HR: "Landscapes of Croatia" } as Record<string, string>)[country];
+  const tree = arg("--deepcat-category") ?? ({ HU: "Landscapes of Hungary", HR: "Landscapes of Croatia", GR: "Landscapes of Greece" } as Record<string, string>)[country];
   for (const s of tree ? spots : []) {
     for (const offset of [0, 50, 100, 150, 200, 250]) {
       const q = encodeURIComponent(`deepcategory:"${tree}" nearcoord:${Math.round(radius / 1000)}km,${s.lat},${s.lon} filew:>1279 filetype:bitmap`);
       const j = (await getJson(`${API}?action=query&format=json&list=search&srnamespace=6&srlimit=50&sroffset=${offset}&srsearch=${q}`).catch(() => ({}))) as { query?: { search?: { title: string }[] } };
       const hits = j.query?.search ?? [];
       for (const h of hits) {
+        if (found.has(h.title)) continue;
+        found.set(h.title, { lat: s.lat, lon: s.lon });
+        byDeep.add(h.title);
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+      if (hits.length < 50) break;
+    }
+  }
+}
+// ①d THE RATED PICTURES AROUND EVERY SPOT (12-13, GR-crete-west: 1 366 geosearch files, the first 60 judged were town streets,
+// shop rows and yards — 0 passed in 30 min): --rated-near searches Quality / Featured / Valued images (reviewed by people for
+// technique) by coordinate (nearcoord), with no settlement list; such a file must carry its own GPS (checked in ②, as the
+// category tree's) and is looked at first. Country-free: the unit rule below still decides.
+if (process.argv.includes("--rated-near")) {
+  for (const s of spots) {
+    for (const offset of [0, 50, 100]) {
+      const q = encodeURIComponent(`nearcoord:${Math.round(radius / 1000)}km,${s.lat},${s.lon} filew:>1279 filetype:bitmap incategory:Quality_images|Featured_pictures_on_Wikimedia_Commons|Valued_images_sorted_by_promotion_date`);
+      const j = (await getJson(`${API}?action=query&format=json&list=search&srnamespace=6&srlimit=50&sroffset=${offset}&srsearch=${q}`).catch(() => ({}))) as { query?: { search?: { title: string }[] } };
+      const hits = j.query?.search ?? [];
+      for (const h of hits) {
+        rated.add(h.title);
         if (found.has(h.title)) continue;
         found.set(h.title, { lat: s.lat, lon: s.lon });
         byDeep.add(h.title);
@@ -281,8 +302,8 @@ for (const batch of batches) {
 // THE LOOK ORDER (12-05, Alsó-Tisza: 0 of the first 50 — the files nearest the leads are the towns' streets, stations and
 // building sites): the titles that name a landscape are judged first, the ones that name a town thing last. Only the
 // order changes; every picture is still judged by the same rules.
-const LAND_WORD = /l[aá]tk[eé]p|panor[aá]m|t[aá]j|mez[oő]|r[eé]t\b|erd[oő]|foly[oó]|\bt[oó]\b|t[oó]part|holt[aá]g|[aá]rt[eé]r|naplemente|napfelkelte|sz[oő]l[oő]|domb|hegy|kil[aá]t[aá]s|landscape|panorama|view|field|meadow|forest|river|lake|sunset|sunrise|vineyard|hill|valley|landschaft|pogled|uvala|pla[zž]a|otok|polje|[sš]uma|rijeka|jezero|zalazak|more\b|bay|coast|beach/i;
-const TOWN_WORD = /utca|\bt[eé]r\b|street|square|station|[aá]llom[aá]s|building|[eé]p[uü]let|h[aá]z\b|house|hotel|bus|tram|car\b|aut[oó]|road|\b[uú]t\b|bridge|h[ií]d|stadion|stadium|interior|museum|m[uú]zeum|plaque|t[aá]bla|monument|szobor|statue/i;
+const LAND_WORD = /l[aá]tk[eé]p|panor[aá]m|t[aá]j|mez[oő]|r[eé]t\b|erd[oő]|foly[oó]|\bt[oó]\b|t[oó]part|holt[aá]g|[aá]rt[eé]r|naplemente|napfelkelte|sz[oő]l[oő]|domb|hegy|kil[aá]t[aá]s|landscape|panorama|view|field|meadow|forest|river|lake|sunset|sunrise|vineyard|hill|valley|landschaft|pogled|uvala|pla[zž]a|otok|polje|[sš]uma|rijeka|jezero|zalazak|more\b|bay|coast|beach|gorge|canyon|cove|cape|island|islet|mountain|peak|lagoon|seaside|shore|cliff|olive|παραλ[ιί]|θ[αά]λασσ|κ[οό]λπ|βουν|φαρ[αά]γγ|ηλιοβασ[ιί]λ|θ[εέ]α\b|ν[ηή]σ|λ[ιί]μν|ακτ[ηή]|ελι[εέ]ς|τοπ[ιί]ο|πανορ[αά]μ/i;
+const TOWN_WORD = /utca|\bt[eé]r\b|street|square|station|[aá]llom[aá]s|building|[eé]p[uü]let|h[aá]z\b|house|hotel|bus|tram|car\b|aut[oó]|road|\b[uú]t\b|bridge|h[ií]d|stadion|stadium|interior|museum|m[uú]zeum|plaque|t[aá]bla|monument|szobor|statue|shop|market|church|chapel|monastery|harbou?r|port\b|οδ[οό]ς|πλατε[ιί]α|εκκλησ|να[οό]ς|μοναστ|μουσε[ιί]|σταθμ|κτ[ιί]ριο|ξενοδοχ|λιμ[αά]ν/i;
 const lookRank = (c: Cand): number => (rated.has(`File:${c.title}`) ? -4 : 0) + (byDeep.has(`File:${c.title}`) ? -2 : 0) + (LAND_WORD.test(c.title) ? 0 : 1) + (TOWN_WORD.test(c.title) ? 2 : 0);
 const open = cands.filter((c) => !c.why).sort((a, b) => lookRank(a) - lookRank(b));
 console.log(`${unit}: ${open.length} jelölt a licenc-, név- és helyszűrő után`); // i18n-exempt: operator log
@@ -347,7 +368,7 @@ async function evalWhy(c: Cand, raw: Buffer): Promise<string | undefined | "retr
     (await closeUpWhy(buf)) ??
     (await libraryFlawWhy(buf)) ??
     (await dullLandscapeWhy(buf)) ??
-    (await notExcellentWhy(buf)) ??
+    (await notExcellentWhy(buf, country)) ??
     (await barrenHeroWhy(buf, "landscape", undefined, undefined, { foreign: true }).catch(() => null)) ??
     undefined;
   // THE WATER RULE (12-06, engine/stock.shoreRefusal — a sea picture only ≤ 2 km from the sea, a lake picture only on its own
@@ -406,6 +427,10 @@ for (const c of open) {
     if (!res) buf = await sharp(fixed).resize(1280, 853, { fit: "cover", position: sharp.strategy.attention }).jpeg({ quality: 85 }).toBuffer();
   }
   c.why = res ?? undefined;
+  // an UNCALIBRATED country (stock-hero-regions.excellenceProbeFor → null): the picture passed every rule before the probe —
+  // it is the calibration sample (scripts/excellence-calibrate.mts reads it from candidates.json), and the refusal is NOT
+  // cached: once the country's probe exists the next run judges it again
+  if (c.why && /kiválóság-kalibráció/.test(c.why)) continue;
   if (!c.why) {
     kept.push({ c, buf });
     process.stdout.write(`✓ ${c.title}\n`);
