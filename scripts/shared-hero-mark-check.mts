@@ -1,4 +1,4 @@
-// One refused picture, every plan that opens on it (owner 12-13, ADR-XXXX — src/outreach/fixMark.ts markSharedHeroFollowers,
+// One refused picture, every plan that opens on it (owner 12-13, ADR-0609 — src/outreach/fixMark.ts markSharedHeroFollowers,
 // src/outreach/refusedHero.ts ownerRefusedSharedHeroes): which „Főkép” marks carry to the other plans of the picture, how a
 // stored plan's opening is read, and that the render gate and the undo are wired. Pure, no DB.
 import { readFileSync } from "node:fs";

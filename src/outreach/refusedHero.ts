@@ -195,7 +195,7 @@ export function refusedLibraryFromMarks(marks: readonly LibraryMarkRow[], plans:
 export const SHARED_HERO_REASONS: ReadonlySet<string> = new Set(["hero.appeal", "hero.region", "hero.dark", "hero.motion", "hero.text_person"]);
 
 /**
- * THE OWNER'S REFUSED OPENING PICTURES, FOR EVERY LEAD (owner 12-13, ADR-XXXX: „az összes többi terv is menjen javításra”).
+ * THE OWNER'S REFUSED OPENING PICTURES, FOR EVERY LEAD (owner 12-13, ADR-0609: „az összes többi terv is menjen javításra”).
  * A town picture is shared by the leads of its town like a library landscape by many: a picture the owner ticked in a „Főkép”
  * mark with a reason about the picture itself (SHARED_HERO_REASONS) opens no lead's plan any more — the leads waiting on the
  * page went to the fixer with the mark (fixMark.markSharedHeroFollowers), the others meet it here, in the render gate.

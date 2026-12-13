@@ -247,7 +247,7 @@ export async function createFixMark(leadId: string, mark: Extract<FixMarkCheck, 
   });
 }
 
-// ── One refused picture, every plan that opens on it (owner 12-13, ADR-XXXX) ──
+// ── One refused picture, every plan that opens on it (owner 12-13, ADR-0609) ──
 //
 // „ha egy képre (99% nyitókép), amit több helyen is más leadeknél használunk … visszaküldöm javításra, ne kelljen már minden
 // egyes leadnél megtenni, hanem az összes többi terv is menjen javításra.” A town picture or a library landscape opens the

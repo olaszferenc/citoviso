@@ -1,4 +1,4 @@
-## ADR-XXXX — Egy közös nyitókép elutasítása minden tervet visz: a lapon várók a jelöléssel együtt javításra mennek, a többinél a render-kapu ejti (2026-12-13)
+## ADR-0609 — Egy közös nyitókép elutasítása minden tervet visz: a lapon várók a jelöléssel együtt javításra mennek, a többinél a render-kapu ejti (2026-12-13)
 
 - **Státusz:** elfogadva (a tulaj kérése, `~/rc-briefs/jav-t-sok-20261213-154716.md`: „ha egy képre (99% nyitókép), amit több helyen is más leadeknél használunk és visszaküldöm javításra, ne kelljen már minden egyes leadnél megtenni, hanem az összes többi terv is menjen javításra. Ezzel a javítást is lehetne gyorsítani”)
 - **Érinti:** `src/outreach/fixMark.ts` (`markSharedHeroFollowers`, `sharedHeroPart`, `planOpeningUrl`, `followerNote`, `sharedHeroFollowers`, `createFixMark`, `undoFixMark`), `src/outreach/refusedHero.ts` (`SHARED_HERO_REASONS`, `ownerRefusedSharedHeroes`, `refusedSharedFromMarks`), `src/outreach/mockRenderGate.ts` (`refusedHeroFinding`), `src/console/server.ts` (`POST /jovahagyas/:lead/hibas`, a toast száma), `src/console/fixMarkViews.ts` (`fixToast`); őr: `scripts/shared-hero-mark-check.mts`
