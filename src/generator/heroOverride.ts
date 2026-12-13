@@ -32,6 +32,7 @@ import {
 } from "./heroPick.js";
 import { withDepthArm } from "./depthArm.js";
 import { secureMockPhotos } from "./photoTransport.js";
+import { loadPack } from "../i18n/packs.js";
 import { isAttachedAsAlternative } from "../outreach/planSet.js";
 
 /** A lead operátori nyitókép-választása, ha van. */
@@ -162,6 +163,10 @@ export async function rerenderArtifactWithHero(
     ? await withDepthArm({ ...withoutDepth, photos: nextPhotos }, { leadId: row.lead_id, artifactId, template: recipe.template })
     : null;
   const nextData: SiteData = depth ? depth.siteData : { ...siteData, photos: nextPhotos };
+  // GR dev-próba 2026-12-13: renderSite's T() reads the pack CACHE only — a cold process (rerender-mock --rehero, a
+  // freshly started console before its first foreign render) rendered a Greek plan's chrome in Hungarian („Foglalás”,
+  // „A ház”). The pack is loaded first, as renderMockMeasured does; Hungarian needs none.
+  if (nextData.lang && nextData.lang !== "hu") await loadPack(nextData.lang).catch(() => null);
   const html = await injectRuntime(
     renderSite(recipe, nextData, { sampleDeny: sampleDenyKeys(await getDisabledModules()) }),
     nextData.lang,

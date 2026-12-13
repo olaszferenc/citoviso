@@ -186,6 +186,12 @@ try {
   const sug = suggestDomains("Ξενώνας Ελένη", endingsForCountry(GR!.ownSiteTlds.map((t) => `.${t}`), GR!.ownSiteTlds));
   check("domain-javaslat ELOT-átírással (xenonaseleni…), ASCII, nincs .hu", sug.includes("xenonaseleni.com") && sug.every((d) => /^[a-z0-9.-]+$/.test(d) && !d.endsWith(".hu")), sug.join(", "));
   check("a mock fájlneve ASCII", /^[\x20-\x7e]+$/.test(art.path ?? ""), String(art.path));
+  // GR dev-próba 12-13: a re-render in a FRESH process (cold pack cache — the dev tool, a hero repoint) kept the Greek
+  // copy but rendered the chrome in Hungarian („Foglalás”, „A ház”). Measured in a child process, as it runs.
+  execFileSync("npx", ["tsx", join(REPO, "scripts/rerender-mock.mts"), r.artifactId, "--rehero"], { cwd: OUT, env: { ...process.env, PGDATABASE: SCRATCH, DATABASE_URL: "" }, stdio: "pipe" });
+  const re = visibleText(readFileSync(join(OUT, art.path!), "utf8"));
+  const reLeft = huLeftIn(re);
+  check("újrarenderelés külön folyamatban (hideg csomag): a keret is görög, nincs magyar felirat", reLeft.length === 0 && !/\bFoglalás\b|\bA szállás\b/.test(re) && re.includes("Ξενώνας Ελένη"), reLeft.slice(0, 4).join(" | "));
 
   // ── ⑥ legal ────────────────────────────────────────────────────────────────────────────
   console.log("⑥ jogi séma: ΑΦΜ + ΑΜΑ / ΜΗΤΕ");
