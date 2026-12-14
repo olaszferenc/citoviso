@@ -87,7 +87,7 @@ kontraktus: kb/entries/console-leads/entry.hu.md
   kézi: a lista NEM ugorhat vissza az alapértelmezett szűrésre — a szűrő-mentes állapotnak
         meg kell maradnia (ha visszajönne, a tölcsérek újra ciánok lennének, és ott állna a kiút)
 
-## Lapozás — egy lapon legfeljebb 100 sor (ADR-XXXX)
+## Lapozás — egy lapon legfeljebb 100 sor
 
 - [ ] A lista lapoz, és kimondja, hányadik sortól hányadikig látszik
   várd: darab "tbody tr" >= 1

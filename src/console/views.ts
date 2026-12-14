@@ -2236,7 +2236,7 @@ const LEAD_FILTER_JS = `<script>
     }
     event.stopPropagation();
   }
-  // ADR-XXXX: a long option list (e.g. 6 582 settlements) is not in the page — fetched on the first
+  // A long option list (e.g. 6 582 settlements) is not in the page — fetched on the first
   // open, for the same query. The ticked values are on the page already, so the form never loses them.
   function citCfLoad(pop, btn) {
     var list = pop.querySelector('.cf-list[data-cf-lazy]');
