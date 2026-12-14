@@ -74,12 +74,13 @@ export function tidyMixedScriptAddress(address: string): string {
   const nativeWords = native.flatMap(words);
   // Only the Latin parts that THEMSELVES repeat a native part go (blind measurement 12-13: dropping every Latin part took
   // the street off „7 Nick. Karafa str, Chania, 731 34, Χανιά 731 34” — only „Chania” repeats „Χανιά”).
-  // …and a part repeats only when at least HALF of its words are native words transliterated (blind GR sample 12-13: „Naxos
-  // island Saint george beach, Νάξος …” shares one word with the town — it is a description, the beach would be lost)
+  // …and a part repeats only when MORE THAN HALF of its words are native words transliterated (blind GR sample 12-13: „Naxos
+  // island Saint george beach, Νάξος …” shares one word with the town — it is a description, the beach would be lost;
+  // fresh blind sample 12-14: „Anthousas Parga, Πάργα …” is the village + the town — half is not a repeat, the village stays)
   const repeat = (p: string): boolean => {
     const ws = words(p);
     const hit = ws.filter((w) => nativeWords.some((n) => same(w, n))).length;
-    return hit > 0 && hit * 2 >= ws.length;
+    return hit > 0 && hit * 2 > ws.length;
   };
   if (!latin.some(repeat)) return address;
   const kept = parts.filter((p) => !(scriptOf(p) === "latin" && repeat(p)));

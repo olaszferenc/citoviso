@@ -160,6 +160,7 @@ const addrCases: [string, string][] = [
   ["Odos Kondylaki 12, Σαρπάκη 4", "Odos Kondylaki 12, Σαρπάκη 4"],
   ["Agios Prokopios, Άγιος Προκόπιος Νάξου, Αγ. Προκόπιος 843 00, Ελλάδα", "Άγιος Προκόπιος Νάξου, Αγ. Προκόπιος 843 00, Ελλάδα"],
   ["Naxos island Saint george beach, Νάξος και Μικρές Κυκλάδες 843 00, Ελλάδα", "Naxos island Saint george beach, Νάξος και Μικρές Κυκλάδες 843 00, Ελλάδα"],
+  ["Anthousas Parga, Πάργα 480 60, Ελλάδα", "Anthousas Parga, Πάργα 480 60, Ελλάδα"],
 ];
 for (const [a, want] of addrCases) check(`cím: ${a}`, tidyMixedScriptAddress(a) === want, tidyMixedScriptAddress(a));
 
