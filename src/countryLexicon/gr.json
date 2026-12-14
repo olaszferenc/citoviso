@@ -178,7 +178,7 @@
     "μοτελ"
   ],
   "chainKontaktFreemailRegex": "@(gmail|googlemail|yahoo|hotmail|outlook|live|windowslive|icloud|me|gmx|otenet|in|freemail|hol|forthnet|[a-z]{3}\\.forthnet|cosmotemail|tee|aol)\\.",
-  "chainKontaktEmailDenyRegex": "(@(?:example|sentry|wixpress|sentry-next|domain|email|yourdomain|greeka|travelling|booking|facebook|google|w3|schema|dpa|xo|vrisko)\\.|\\.(?:png|jpe?g|gif|webp|svg)$|^(?:noreply|no-reply|webmaster|privacy|gdpr|dpo|abuse|hostmaster|prostasia-dedomenon)@|@(?:[a-z0-9-]+\\.)?gov\\.gr$)",
+  "chainKontaktEmailDenyRegex": "(@(?:example|sentry|wixpress|sentry-next|domain|email|yourdomain|greeka|travelling|booking|vio|bluepillow|freecancellations|facebook|google|w3|schema|dpa|xo|vrisko)\\.|\\.(?:png|jpe?g|gif|webp|svg)$|^(?:noreply|no-reply|webmaster|privacy|gdpr|dpo|abuse|hostmaster|prostasia-dedomenon)@|@(?:[a-z0-9-]+\\.)?gov\\.gr$)",
   "chainKontaktObfuscationAt": [
     "at",
     "παπάκι",
@@ -205,7 +205,7 @@
     "plateia"
   ],
   "chainKontaktUpperClass": "A-ZΑ-ΩΆΈΉΊΌΎΏ",
-  "chainKontaktSkipHostRegex": "(^|\\.)(booking\\.com|trip\\.com|instagram\\.com|tripadvisor\\.|airbnb\\.|google\\.|youtube\\.com|wikipedia\\.org|trivago\\.|expedia\\.|hotels\\.com|agoda\\.|kayak\\.|tiktok\\.com|x\\.com|twitter\\.com|linkedin\\.com|bing\\.com|microsoft\\.com|maps\\.apple|waze\\.com|holidaycheck|hometogo\\.|cozycozy\\.|vrbo\\.com|fewo-direkt\\.|bluepillow\\.|planetofhotels\\.|ostrovok\\.|worldota\\.|hotellook\\.|momondo\\.|skyscanner\\.|linktr\\.ee|businessregistry\\.gr|ypes\\.gr|vrisko\\.gr|xo\\.gr|11888\\.gr|cybo\\.com|infobel\\.|companieshouse)",
+  "chainKontaktSkipHostRegex": "(^|\\.)(vio\\.com|bluepillow\\.com|freecancellations\\.com|booking\\.com|trip\\.com|instagram\\.com|tripadvisor\\.|airbnb\\.|google\\.|youtube\\.com|wikipedia\\.org|trivago\\.|expedia\\.|hotels\\.com|agoda\\.|kayak\\.|tiktok\\.com|x\\.com|twitter\\.com|linkedin\\.com|bing\\.com|microsoft\\.com|maps\\.apple|waze\\.com|holidaycheck|hometogo\\.|cozycozy\\.|vrbo\\.com|fewo-direkt\\.|bluepillow\\.|planetofhotels\\.|ostrovok\\.|worldota\\.|hotellook\\.|momondo\\.|skyscanner\\.|linktr\\.ee|businessregistry\\.gr|ypes\\.gr|vrisko\\.gr|xo\\.gr|11888\\.gr|cybo\\.com|infobel\\.|companieshouse)",
   "chainKontaktPortalHostRegex": "(greeka|travelling\\.gr|xo\\.gr|vrisko\\.gr|visitgreece|greekhotels\\.gr|crete\\.gr|xe\\.gr|spitogatos|increte|explorecrete|cretanbeaches|interkriti|kriti\\.net|chania\\.gr|santorini\\.net|mykonos\\.gr|halkidiki\\.com|pelion\\.gr|discovergreece|greek-islands|holidays-in-greece|greekislands|ellada|in2life|athinorama|e-kriti|kythira\\.info|naxos\\.gr|paros\\.gr|travelinfo\\.gr|airtickets|rentals|holiday|travel)",
   "chainKontaktMuniHostRegex": "(^|\\.)(dimos|d-)[a-z-]*\\.|\\.gov\\.gr$",
   "chainKontaktContactLinkRegex": "(epikoinonia|επικοινωνία|epikoinoniste|contact|about-us|about|kratisi|κράτηση|booking|impressum)",
@@ -400,7 +400,7 @@
   ],
   "chainKontaktSearchEngines": ["startpage"],
   "chainKontaktSearchUnquotedLatin": true,
-  "chainKontaktAggregatorRegex": "(^|\\.)(greeka\\.com|travelling\\.gr|xo\\.gr|vrisko\\.gr|xe\\.gr|spitogatos\\.gr|greekhotels\\.gr|booking\\.com|airbnb\\.[a-z.]+|trip\\.com|mapcarta\\.com|waze\\.com|visitgreece\\.gr|discovergreece\\.com|increte\\.gr|interkriti\\.org)$",
+  "chainKontaktAggregatorRegex": "(^|\\.)(vio\\.com|bluepillow\\.com|freecancellations\\.com|greeka\\.com|travelling\\.gr|xo\\.gr|vrisko\\.gr|xe\\.gr|spitogatos\\.gr|greekhotels\\.gr|booking\\.com|airbnb\\.[a-z.]+|trip\\.com|mapcarta\\.com|waze\\.com|visitgreece\\.gr|discovergreece\\.com|increte\\.gr|interkriti\\.org)$",
   "chainKontaktFillWebsite": true,
   "chainFelderitoStart": {
     "lat": 35.5138,

@@ -450,7 +450,7 @@ export const SOURCES: readonly SourceDef[] = [
   },
   {
     id: "startpage", station: "2", label: "Startpage", measure: { kind: "forras", key: "startpage" }, maxAgeH: 24,
-    countries: { HR: { areas: "country", live: true }, GR: { areas: "country", live: false, note: "12-13 GR 2. próba: a GR szótár kontakt-motorja (chainKontaktSearchEngines), névvel idézőjel nélkül + latin településsel (chainKontaktSearchUnquotedLatin) — mérve 7/7 lead releváns találat; Bing captcha, Yandex/Qwant blokkol; a piac nincs elindítva" } }, runBy: ["kontakt-tomeges", "honlapcheck"],
+    countries: { HR: { areas: "country", live: true }, GR: { areas: "country", live: true, note: "12-14 élesítve (koordinátor; GR piac 10:03 óta nyitott): a GR szótár kontakt-motorja a kontakt-tomeges és a kontakt-futtato láncban, a honlap nélküli GR lead elöl (valaszt.mjs új-piac-elöl + országonkénti forgás); a dev box minden Startpage-kérése EGY közös zárral és kihátrálással (kereso.mjs, .kereso/startpage.json). Vak mérés 12-14 (61 honlap nélküli GR, 7 új régió, a landolt kapu ítél — ops/lanc/kontakt-gr/gr-kontakt-judge.mts): 7 jó · 11 gyenge · 0 rossz · 32 nincs · 11 keresetlen (közös kihátrálás); a jók a szállás saját Facebook-oldaláról / saját lapjáról. A Google Hotels-ajánló linkje (vio.com, bluepillow, freecancellations) nem a szállás honlapja (szótár: skip/aggregátor/e-mail-tiltás)" } }, runBy: ["kontakt-tomeges", "kontakt-futtato", "honlapcheck"],
   },
   {
     id: "yandex", station: "2", label: "Yandex", measure: { kind: "forras", key: "yandex" }, maxAgeH: 24,
