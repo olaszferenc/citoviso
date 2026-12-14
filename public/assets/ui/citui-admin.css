@@ -236,6 +236,7 @@ html{scroll-padding-bottom:calc(var(--citui-consent-bottom,0px) + var(--citui-co
 .adm-wc__v{font-size:1.5em;font-weight:600;letter-spacing:-.01em;display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .adm-wc__s{font-size:.82em;color:var(--citui-muted);margin-top:2px;overflow-wrap:anywhere}
 .adm-wc__s a{color:var(--citui-muted)}
+.adm-wc .adm-wc__go{margin-top:12px;width:100%;color:var(--citui-accent-ink);text-decoration:none}
 .adm-spark{display:flex;align-items:flex-end;gap:2px;height:28px;margin-top:8px}
 .adm-spark i{flex:1;background:var(--citui-cyan-500);border-radius:2px 2px 0 0;min-height:2px;opacity:.85}
 .adm-spark i.z{background:var(--citui-line)}

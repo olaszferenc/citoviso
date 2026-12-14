@@ -6212,7 +6212,12 @@ function overviewSection(
     `<div class="adm-wc" data-widget="status"><div class="adm-wc__h">${ic("dot", 12)}${T(lang, "Állapot")}` +
     `<a class="adm-ib" href="/admin?tab=webcim" title="${T(lang, "Webcím")}">${ic("moreh", 14)}</a></div>` +
     `<div class="adm-wc__v"><span class="adm-tag ${statusTag}"><i></i>${esc(statusText)}</span></div>` +
-    `<div class="adm-wc__s">${addr}</div></div>`;
+    `<div class="adm-wc__s">${addr}</div>` +
+    // Owner 2026-12-14: opening the own page must be obvious, not just the grey address line.
+    (siteUrl || previewUrl
+      ? `<a class="adm-btn adm-btn--p adm-wc__go" href="${esc((siteUrl ?? previewUrl)!)}" target="_blank" rel="noopener">${ic("external", 14)}${T(lang, "Megnézem az oldalt")}</a>`
+      : "") +
+    `</div>`;
   const series = ov?.visitsByDay ?? [];
   const max = Math.max(1, ...series);
   const spark = series.length
