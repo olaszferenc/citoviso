@@ -11,6 +11,7 @@ import type { Transporter } from "nodemailer";
 import type SMTPTransport from "nodemailer/lib/smtp-transport/index.js";
 import { config } from "../config.js";
 import { hasTrackedLink, markOwnViewLinks } from "../console/prospectPath.js";
+import { hostBrandImages } from "./hostedBrandImages.js";
 import { noteDeadKey } from "../console/keyDeath.js";
 import { bareMailbox, countryMailbox, isColdDomainMailbox, mailboxMissingReason, mailboxRequired, mailboxSmtpOptions, noteMailboxFallback } from "../outreach/countryMailbox.js";
 import { BRAND_SENDER_NAME, countrySenderName, isSenderArm, senderMissingReason, SENDER_HOME_COUNTRY, type SenderArm } from "../outreach/countrySender.js";
@@ -571,7 +572,9 @@ class SmtpEmailSender implements EmailSender {
     return t;
   }
 
-  async send(msg: EmailMessage): Promise<SendResult> {
+  async send(original: EmailMessage): Promise<SendResult> {
+    // Cold lane: the brand pictures as hosted images, no inline image part (Gmail spam, measured 2026-12-14 — hostedBrandImages.ts).
+    const msg = hostBrandImages(original, config.coldOutreach.baseUrl || config.publicBaseUrl);
     const bcc = pilotBcc(msg);
     // ADR-0529: THE From rule (resolveSendFrom) — a country's own mailbox sends over its own login.
     const displayName = coldDisplayName(msg, Boolean(this.cold));

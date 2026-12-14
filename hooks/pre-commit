@@ -4410,6 +4410,19 @@ if [ -f scripts/country-mailbox-check.mts ] && \
   echo "[pre-commit] country-mailbox-check (nem HU hideg levél csak az ország saját postafiókjáról; semleges platform-feladó)…"
   EMAIL_PROVIDER=mock SMS_PROVIDER=mock npx tsx scripts/country-mailbox-check.mts >"$GATE_LOG" || gate_failed
 fi
+# cold-hosted-images-check (ADR: _planning/decisions/*-hideg-level-beagyazott-kep-nelkul*, mérve 2026-12-14): a hideg levél
+#     arculati képei (logó, aláírás-jel) a nyilvános szerverről mennek, beágyazott CID-csatolmány nélkül (friss Gmailben a
+#     két CID-képpel SPAM 4/4, nélkülük Beérkezett). Statikus + tiszta függvény, DB nélkül. ~1 mp.
+#     ⚠️ ÖN-TRIGGER: a minta az ŐR SAJÁT fájlját is tartalmazza (guard-wiring-check ②).
+if [ -f scripts/cold-hosted-images-check.mts ] && \
+   changed_files | grep -qE '^src/email/(sender|hostedBrandImages|platformLayout|signature)\.ts$|^public/assets/brand/|^assets/brand/|^scripts/cold-hosted-images-check\.mts$'; then
+  if changed_files | grep -qE '^scripts/cold-hosted-images-check\.mts$'; then
+    echo "[pre-commit] cold-hosted-images-check --self-test (az őr pirosra tud-e menni)…"
+    npx tsx scripts/cold-hosted-images-check.mts --self-test >"$GATE_LOG" || gate_failed
+  fi
+  echo "[pre-commit] cold-hosted-images-check (hideg levél beágyazott kép nélkül)…"
+  npx tsx scripts/cold-hosted-images-check.mts >"$GATE_LOG" || gate_failed
+fi
 # retired-template-send-check (ADR-0423, tulaj 2026-11-26): kivezetett sablonú mock nem mehet ki újra és nem
 #     épülhet belőle próba-oldal — a döntés (csak parallax · gate-opening · wordmark-grow) és a bekötés
 #     (artifactBlocks, mobileOutreachGates, autoDispatch sor + enqueue, startTrial). Statikus, DB nélkül. ~1 mp.
