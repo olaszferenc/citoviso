@@ -612,7 +612,7 @@ export async function moduleContentFor(
         };
       }
     }
-    // Owner 12-14 (design-refs/console/vendeg-idezetek, ADR-XXXX): a subscriber's page carries the guests' REAL words
+    // Owner 12-14 (design-refs/console/vendeg-idezetek, ADR-0614): a subscriber's page carries the guests' REAL words
     // in the card's swipe row — stored readings only (Google under the 30-day rule, Booking / Airbnb when the reader
     // stored them); the outreach plan shows marked samples instead and never reaches this branch.
     const quotes = await guestQuotesForSite(siteId);

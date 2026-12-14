@@ -1,4 +1,4 @@
-// GUEST QUOTES on a SUBSCRIBER'S page (owner 12-14, design-refs/console/vendeg-idezetek, ADR-XXXX).
+// GUEST QUOTES on a SUBSCRIBER'S page (owner 12-14, design-refs/console/vendeg-idezetek, ADR-0614).
 //
 // ⛔ ONLY for a subscriber's site. The outreach plan (mock) never reads or shows a real review — it renders marked
 // samples (engine/guestQuotes.ts). Owner 12-14: „addig ne terheljünk valós adattal és annak beszerzésével semmit
@@ -7,7 +7,7 @@
 // Sources, all stored on the lead (site → mock_artifact → lead.raw), nothing fetched at render time:
 //   · Google  — raw.guestReviews (the guest-voice pass, ADR-0106), under the 30-day freshness rule: a stale set is
 //               DROPPED, never shown stale; maintainGuestQuotes() below re-fetches it for live subscriber sites
-//               before it lapses and re-renders the page. ADR-XXXX lifts ADR-0106's „never verbatim” for this case.
+//               before it lapses and re-renders the page. ADR-0614 lifts ADR-0106's „never verbatim” for this case.
 //   · Booking — raw.bookingReviews, Airbnb — raw.airbnbReviews (GuestReview[]), when the portal reader stores them;
 //               shown only while the same lead's score reading proves the listing is this property
 //               (bookingRatingForSite / airbnbRatingForSite: listing key + name + town, fresh).

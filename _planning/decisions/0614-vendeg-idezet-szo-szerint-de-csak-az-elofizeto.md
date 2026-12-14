@@ -1,4 +1,4 @@
-## ADR-XXXX — Vendég-idézet szó szerint, de csak az előfizető oldalán; a megkeresés tervén minta (2026-12-14)
+## ADR-0614 — Vendég-idézet szó szerint, de csak az előfizető oldalán; a megkeresés tervén minta (2026-12-14)
 
 **Kontextus:** a tulaj 12-14-én jóváhagyta a „Vendégek véleménye” kártya lapozható vendég-idézeteit (3. kör: B lapozós sor
 + Kártya kiemelés, vegyes forrás — Google, Booking, Airbnb). A mock-körökben a valódi szövegek beszerzése (Booking-oldal

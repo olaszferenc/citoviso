@@ -15,7 +15,7 @@ A vázlatban minden idézet MINTA, ugyanazokkal a minta-szövegekkel, amiket a m
    - a szöveg általános, egyetlen szállásról sem szól, és nem a szállás valódi véleménye;
    - a tervhez semmit nem olvasunk be (se Booking, se Airbnb, se Google szöveg);
    - csak annak a forrásnak van minta-kártyája, amelynek a száma a kártyán áll (Google, Booking, Airbnb).
-2. **Valódi idézet CSAK az előfizető élő oldalán** (ADR-XXXX, az ADR-0106 tilalmát erre feloldja):
+2. **Valódi idézet CSAK az előfizető élő oldalán** (ADR-0614, az ADR-0106 tilalmát erre feloldja):
    - Google: a tárolt `lead.raw.guestReviews`, 30 napos frissességgel. A régebbi készlet nem jelenik meg; az óránkénti
      `booking-maintenance` a lejárat előtt újraolvassa, és az oldalt újrarendereli.
    - Booking / Airbnb: a tárolt `lead.raw.bookingReviews` / `airbnbReviews`, ha az olvasó hozza; csak igazolt, friss
