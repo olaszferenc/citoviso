@@ -166,9 +166,33 @@ export async function autoApproveIfDue(now: Date): Promise<AutoApproveRun | null
 export const SITE_AUTO_QUALIFICATIONS: ReadonlySet<string> = new Set(["outdated", "modern"]);
 export const SITE_AUTO_NOTE = "automata jóváhagyás: honlapos lead — tulaj 2026-12-12"; // i18n-exempt: operátori jegyzet, sosem éri el a leadet
 
-/** Pure: which of the owner's page items the site rule approves. */
-export function siteAutoPicks(items: readonly PendingApproval[]): PendingApproval[] {
-  return items.filter((i) => SITE_AUTO_QUALIFICATIONS.has(i.qualification));
+/** app_setting: how many of a country's plans the owner HIMSELF ruled on at the approval page (server POST /jovahagyas;
+ *  never an automatic yes). A durable count: the dispatch note that says so is replaced when the letter is sent. */
+export const ownerRuledKey = (country: string): string => `owner_ruled:${country.toUpperCase()}`;
+
+/** The owner's own ruling on one of a country's plans (yes or no) — counted for country.site_auto_after. */
+export async function recordOwnerRuling(country: string | null | undefined): Promise<void> {
+  if (!country) return;
+  const n = Number((await getSetting(ownerRuledKey(country))) ?? 0);
+  await setSetting(ownerRuledKey(country), String((Number.isFinite(n) ? n : 0) + 1));
+}
+
+/** The countries whose plans still wait for the owner: country.site_auto_after (0193) above the owner's own rulings. */
+export async function siteAutoWaiting(countries: Iterable<string>): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (const cc of new Set(countries)) {
+    const after = cc ? (countryConfigSync(cc)?.siteAutoAfter ?? 0) : 0;
+    if (after <= 0) continue;
+    const ruled = Number((await getSetting(ownerRuledKey(cc))) ?? 0);
+    if (!(ruled >= after)) out.add(cc);
+  }
+  return out;
+}
+
+/** Pure: which of the owner's page items the site rule approves. A country still in its owner-look window
+ *  (siteAutoWaiting — owner 2026-12-14: „az első 30 GR tervet Ferenc egyszer megnézi”) keeps its plans on the page. */
+export function siteAutoPicks(items: readonly PendingApproval[], waiting: ReadonlySet<string> = new Set()): PendingApproval[] {
+  return items.filter((i) => SITE_AUTO_QUALIFICATIONS.has(i.qualification) && !waiting.has(i.country));
 }
 
 /**
@@ -179,7 +203,7 @@ export function siteAutoPicks(items: readonly PendingApproval[]): PendingApprova
  */
 export async function runSiteAutoApprove(opts: { readonly go: boolean }): Promise<{ pending: number; picks: number; approved: number }> {
   const all = await listPendingApprovals();
-  const picks = siteAutoPicks(all);
+  const picks = siteAutoPicks(all, await siteAutoWaiting(all.map((i) => i.country)));
   let approved = 0;
   if (opts.go) for (const i of picks) if (await decideApproval(i.leadId, true, SITE_AUTO_NOTE)) approved++;
   return { pending: all.length, picks: picks.length, approved };

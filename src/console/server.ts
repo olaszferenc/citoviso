@@ -2493,6 +2493,9 @@ async function handle(
       if (done) {
         const { closeFixMarks } = await import("../outreach/fixMark.js");
         await closeFixMarks(m[1]!).catch(() => undefined);
+        // the owner's own ruling counts towards the country's site_auto_after (0193): the site rule waits until then
+        const { recordOwnerRuling } = await import("../outreach/autoApprove.js");
+        await recordOwnerRuling(before[idx]?.country).catch(() => undefined);
       }
       // The page's filter came with the form (owner 2026-11-29): it stays, and the next lead is the filtered list's next.
       const filter = approvalFilterOf(form);

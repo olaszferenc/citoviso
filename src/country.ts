@@ -71,6 +71,9 @@ export interface CountryConfig {
   // Feladó (0166, tulaj 2026-11-30): the personal letter's sender in this country — null = none of its own
   // (HU then signs with the configured default, every other country sends no personal letter). experimentCopy.ts reads it.
   readonly senderName: string | null;
+  /** 0193 (owner 2026-12-14): the site rule (autoApprove.siteAutoApprove) approves this country's plans only after the
+   *  owner himself ruled on this many of them on the approval page; 0 = from the first plan. */
+  readonly siteAutoAfter?: number;
   // Postafiók (0169, ADR-0529): the country's own cold mailbox, as created by the provisioning (null = none),
   // and the mailboxes of its earlier names (still read for replies). countryMailbox.ts reads them.
   readonly senderMailbox: string | null;
@@ -232,6 +235,7 @@ function toConfig(r: Row): CountryConfig {
     touristTaxModel: r.tourist_tax_model === "hu" ? "hu" : "none",
     publicHolidays: strList(r.public_holidays).filter((d) => /^(?:\d{4}-)?\d{2}-\d{2}$/.test(d)),
     dispatch: dispatchOf(r as Record<string, unknown>),
+    siteAutoAfter: nonNegInt((r as Record<string, unknown>).site_auto_after),
     launchedAt: dateOf((r as Record<string, unknown>).launched_at),
     pausedAt: dateOf((r as Record<string, unknown>).paused_at),
     pausedBy: typeof (r as Record<string, unknown>).paused_by === "string" ? ((r as Record<string, unknown>).paused_by as string) : null,

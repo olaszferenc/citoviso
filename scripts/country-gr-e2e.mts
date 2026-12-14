@@ -119,7 +119,17 @@ const r0 = await countryReadiness("GR", { now: new Date("2026-12-14T10:00:00Z") 
 const st0 = Object.fromEntries(r0.items.map((i) => [i.key, i.state]));
 check("adatok · ünnep · csatorna zöld", ["data", "holidays", "channel"].every((k) => st0[k] === "ok"), JSON.stringify(r0.items.map((i) => `${i.key}:${i.state}:${i.detail}`)));
 check("a gyűjtő-lánc szótára zöld (13 terület)", st0.lexicon === "ok" && /13/.test(r0.items.find((i) => i.key === "lexicon")?.detail ?? ""), r0.items.find((i) => i.key === "lexicon")?.detail);
-check("az ársor a nyitott tétel (üres gr régió)", st0.prices !== "ok" && pricing.pricingRegions().some((s) => s.region === "gr" && s.currency === "EUR"), r0.items.find((i) => i.key === "prices")?.detail);
+// 0192 (owner 12-14): the GR price layer = the HR layer one to one → the price item is green
+check("ársor zöld: a gr régió a horvát réteg egy az egyben (0192)", st0.prices === "ok" && pricing.pricingRegions().some((s) => s.region === "gr" && s.currency === "EUR"), r0.items.find((i) => i.key === "prices")?.detail);
+{
+  const { sql: ksql } = await import("kysely");
+  const one = async (q: string): Promise<string> => JSON.stringify((await ksql.raw(q).execute(db)).rows);
+  const cols = "currency,base_monthly,annual_free_months,custom_domain_monthly,pricing_confirmed,domain_max_price_eur,domain_min_commitment_months,domain_min_package_monthly,domain_buyout_price,domain_free_in_package,minor_units";
+  check("ár: gr = hr (alapdíj, feltételek)", (await one(`select ${cols} from pricing_config where region='gr'`)) === (await one(`select ${cols} from pricing_config where region='hr'`)));
+  check("ár: gr modulárak = hr", (await one("select module_id, price_monthly from module_price_region where region='gr' order by 1")) === (await one("select module_id, price_monthly from module_price_region where region='hr' order by 1")));
+  check("ár: gr saját domain = hr (.com, 4899 HUF)", (await one("select tld,offered,cost_net,cost_currency,max_cost,monthly_fee,free_in_package from domain_tld where region='gr'")) === (await one("select tld,offered,cost_net,cost_currency,max_cost,monthly_fee,free_in_package from domain_tld where region='hr'")));
+  check("tulaj-ablak: GR első 30 terve a tulajé, HU nem vár (0193)", (await one("select iso2, site_auto_after from country where iso2 in ('GR','HU') order by 1")) === JSON.stringify([{ iso2: "GR", site_auto_after: 30 }, { iso2: "HU", site_auto_after: 0 }]));
+}
 check("a piac-kapu zárva", !(await isMarketApproved("GR")) && !r0.open && !(await marketGate("GR")).open);
 console.log(`   (jog: ${st0.legal} — ${r0.items.find((i) => i.key === "legal")?.detail}; nyelv: ${st0.babel} — ${r0.items.find((i) => i.key === "babel")?.detail})`);
 
@@ -163,6 +173,16 @@ const addrCases: [string, string][] = [
   ["Anthousas Parga, Πάργα 480 60, Ελλάδα", "Anthousas Parga, Πάργα 480 60, Ελλάδα"],
 ];
 for (const [a, want] of addrCases) check(`cím: ${a}`, tidyMixedScriptAddress(a) === want, tidyMixedScriptAddress(a));
+// the owner looks at a new country's first plans (0193 site_auto_after, owner 12-14): while GR waits, the site rule leaves
+// every GR plan on the owner's page and still approves the other countries' site plans
+{
+  const { siteAutoPicks } = await import("../src/outreach/autoApprove.js");
+  const item = (leadId: string, country: string, qualification: string) => ({ leadId, country, qualification }) as never;
+  const items = [item("gr-site", "GR", "outdated"), item("hu-site", "HU", "modern"), item("gr-nosite", "GR", "no_site")];
+  const ids = (xs: { leadId: string }[]) => xs.map((x) => x.leadId).join(",");
+  check("tulaj-ablak: GR vár → a GR honlapos terv a lapon marad, a HU megy", ids(siteAutoPicks(items, new Set(["GR"]))) === "hu-site", ids(siteAutoPicks(items, new Set(["GR"]))));
+  check("tulaj-ablak lejárt → a GR honlapos is megy", ids(siteAutoPicks(items, new Set())) === "gr-site,hu-site", ids(siteAutoPicks(items)));
+}
 
 // ── ⑤ the mock ───────────────────────────────────────────────────────────────────────────
 console.log("⑤ GR lead → görög mock");

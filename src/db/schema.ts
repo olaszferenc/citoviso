@@ -1089,6 +1089,8 @@ export interface CountryTable {
   nonopener_count: Generated<number>;
   nonopener_daily_cap: Generated<number>;
   escalation_followup: Generated<boolean>;
+  /** 0193: the site auto-approval waits until the owner ruled on this many of the country's plans (0 = never waits). */
+  site_auto_after: Generated<number>;
   /** 0157 („Országok / Árazás” 2. fázis): the lifecycle — Indulás time, Szünetel time and who paused. */
   launched_at: Generated<Date | null>;
   paused_at: Generated<Date | null>;
