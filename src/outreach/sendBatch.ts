@@ -676,7 +676,7 @@ export async function sendOutreachMail(
   // of this address → the letter does not leave; every bounce costs the sending domain's reputation
   // (addressDeliverable.ts). After the address/lead gates, so their reasons come first. The owner's sample goes to his own address, not this one.
   if (!opts.sampleTo) {
-    const undeliverable = await undeliverableReason(p.contactEmail);
+    const undeliverable = await undeliverableReason(p.contactEmail, p.leadId);
     if (undeliverable) return { ...base, outcome: { kind: "skipped", reason: undeliverable } };
   }
 
