@@ -346,6 +346,8 @@ export interface ExcellenceProbe {
   readonly country?: string;
   readonly trainedOn?: string;
   readonly blind?: string;
+  /** 12-14: the calibration showed the CLIP probe does not separate in this country — the library judge decides alone. */
+  readonly judgeOnly?: boolean;
 }
 
 // THE PROBE IS PER COUNTRY (12-13, coordinator „a kiválóság-szonda országonként kalibrált legyen” — GR-crete-west: the 12-06
@@ -359,15 +361,27 @@ export const PROBE_DIR = path.resolve(process.cwd(), "src/media/excellenceProbes
 // the 12-06 library's own countries (HU, HR, and its 3 „SI-x” landscapes, all three already barred): the old probe
 const LEGACY_PROBE_COUNTRIES = new Set(["HU", "HR", "SI"]);
 const probeCache = new Map<string, ExcellenceProbe | null>();
-/** The excellence probe of a picture's country; HU / HR / unknown country → the 12-06 probe; an uncalibrated country → null. */
-export function excellenceProbeFor(country?: string | null): ExcellenceProbe | null {
-  const cc = String(country ?? "").trim().toUpperCase();
-  if (!cc || LEGACY_PROBE_COUNTRIES.has(cc)) return EXCELLENCE_PROBE;
+function probeFile(cc: string): ExcellenceProbe | null {
   if (probeCache.has(cc)) return probeCache.get(cc)!;
   const f = path.join(PROBE_DIR, `${cc.toLowerCase()}.json`);
   const probe = existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as ExcellenceProbe) : null;
   probeCache.set(cc, probe);
   return probe;
+}
+/** The excellence probe of a picture's country; HU / HR / unknown country → the 12-06 probe; an uncalibrated or judge-only
+ *  country → null. */
+export function excellenceProbeFor(country?: string | null): ExcellenceProbe | null {
+  const cc = String(country ?? "").trim().toUpperCase();
+  if (!cc || LEGACY_PROBE_COUNTRIES.has(cc)) return EXCELLENCE_PROBE;
+  const p = probeFile(cc);
+  return p && !p.judgeOnly ? p : null;
+}
+/** A country whose calibration found the probe does not separate (scripts/excellence-calibrate.mts ⑥): no probe, the library
+ *  judge + the defect scan decide every picture. Never HU / HR / SI. */
+export function excellenceJudgeOnly(country?: string | null): boolean {
+  const cc = String(country ?? "").trim().toUpperCase();
+  if (!cc || LEGACY_PROBE_COUNTRIES.has(cc)) return false;
+  return probeFile(cc)?.judgeOnly === true;
 }
 /** The probe's score of a picture's embedding (raw, before normalising — the probe normalises). */
 export function excellenceOfEmbedding(emb: ArrayLike<number>, probe: ExcellenceProbe = EXCELLENCE_PROBE): number {
@@ -380,6 +394,7 @@ export function excellenceOfEmbedding(emb: ArrayLike<number>, probe: ExcellenceP
 }
 /** Why a library landscape is not excellent (below its country's probe threshold), or null; null too without the model. */
 export async function notExcellentWhy(buf: Buffer, country?: string | null): Promise<string | null> {
+  if (excellenceJudgeOnly(country)) return null; // the library judge (harvest judgeWhy, markJudged) is the whole bar there
   const probe = excellenceProbeFor(country);
   if (!probe) return `nincs ${String(country).toUpperCase()} kiválóság-kalibráció (npx tsx scripts/excellence-calibrate.mts --country ${String(country).toUpperCase()})`;
   const emb = await clipImageEmbedding(buf).catch(() => null);

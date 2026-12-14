@@ -13,7 +13,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import LEGACY from "../src/media/libraryExcellenceProbe.json" with { type: "json" };
 import { photoKindAvailable } from "../src/media/photoKind.js";
-import { EXCELLENCE_PROBE, excellenceProbeFor, notExcellentWhy, PROBE_DIR } from "./stock-hero-regions.mjs";
+import { EXCELLENCE_PROBE, excellenceJudgeOnly, excellenceProbeFor, notExcellentWhy, PROBE_DIR } from "./stock-hero-regions.mjs";
 
 let bad = 0;
 const check = (name: string, ok: boolean, detail = ""): void => {
@@ -33,8 +33,11 @@ check("③  kalibrálatlan ország: nincs szonda, a kép vár", excellenceProbeF
 // ④
 for (const f of existsSync(PROBE_DIR) ? readdirSync(PROBE_DIR).filter((x) => x.endsWith(".json")) : []) {
   const cc = f.slice(0, -5).toUpperCase();
-  const p = JSON.parse(readFileSync(path.join(PROBE_DIR, f), "utf8")) as { country?: string; threshold?: number; bias?: number; weights?: number[]; blind?: string };
-  check(`④  ${f}: teljes ${cc}-szonda, vak sorral`, p.country === cc && Number.isFinite(p.threshold) && Number.isFinite(p.bias) && p.weights?.length === legacy.weights.length && !!p.blind && excellenceProbeFor(cc)?.threshold === p.threshold);
+  const p = JSON.parse(readFileSync(path.join(PROBE_DIR, f), "utf8")) as { country?: string; threshold?: number; bias?: number; weights?: number[]; blind?: string; trainedOn?: string; judgeOnly?: boolean };
+  if (p.judgeOnly) {
+    // ⑥ judge-only: the calibration's measured line, no probe, the probe step lets the picture on to the judge
+    check(`④  ${f}: ${cc} csak bíró, mért sorral`, p.country === cc && !!p.blind && !!p.trainedOn && excellenceProbeFor(cc) === null && excellenceJudgeOnly(cc) && (await notExcellentWhy(Buffer.alloc(0), cc)) === null);
+  } else check(`④  ${f}: teljes ${cc}-szonda, vak sorral`, p.country === cc && Number.isFinite(p.threshold) && Number.isFinite(p.bias) && p.weights?.length === legacy.weights.length && !!p.blind && excellenceProbeFor(cc)?.threshold === p.threshold);
   check(`④  ${f}: nem HU / HR / SI`, !["HU", "HR", "SI"].includes(cc));
 }
 

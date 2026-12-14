@@ -19,6 +19,11 @@
 //   ⑤ the blind check: the probe scores the blind part — above the threshold there must be ≥ 1 „jó” and NO gyenge / rossz
 //      (the 12-06 bar: „never a weak one in”). Only then is src/media/excellenceProbes/<cc>.json written; otherwise the
 //      report says why and nothing is written (exit 3).
+//   ⑥ JUDGE-ONLY (12-14, GR: 120 judged, 11 jó, blind AUC 0.64 — the CLIP probe does not tell a good Greek opener from a weak
+//      one): when the sample was big enough but the probe does NOT SEPARATE (④/⑤ fail), --write records the country as
+//      judge-only ({ judgeOnly: true } in the same file): the harvest skips the probe and the library judge + the defect scan
+//      (the bar every picture meets anyway) decide every candidate. Slower (one subscription judge call per picture), never
+//      laxer: a picture enters only as „jó” without a defect. Too small a sample is not that — it still writes nothing.
 //
 //   nice npx tsx scripts/excellence-calibrate.mts --country GR --runs <harvest out dir>[,<dir>…] [--blind 24] [--cache <dir>]
 //        [--write]   (without --write: the report only)
@@ -131,9 +136,18 @@ console.log(`megítélve: ${rows.length} (${count(rows)})`); // i18n-exempt: ope
 // ③ the split — the blind part first, by the same fixed order
 const blind = rows.slice(0, BLIND);
 const train = rows.slice(BLIND);
-const fail = (why: string): never => {
+const fail = (why: string, noSeparation = false): never => {
   console.log(`⛔ ${country}: nincs szonda — ${why}`); // i18n-exempt: operator log
   writeFileSync(path.join(cacheDir, "report.json"), JSON.stringify({ country, ok: false, why, blind: count(blind), train: count(train) }, null, 1));
+  // ⑥ the probe does not separate on an adequate sample → the country is judged by the library judge alone
+  if (noSeparation && write) {
+    mkdirSync(PROBE_DIR, { recursive: true });
+    const f = path.join(PROBE_DIR, `${country.toLowerCase()}.json`);
+    const day = new Date().toISOString().slice(0, 10);
+    writeFileSync(f, JSON.stringify({ country, judgeOnly: true, blind: `${day}: ${why}`, trainedOn: `${day}: ${rows.length} ${country} candidates labelled by the library judge (${count(rows)}) — the CLIP probe does not separate, the judge decides every picture` }) + "\n");
+    console.log(`✓ ${country}: ${f} (csak bíró)`); // i18n-exempt: operator log
+    process.exit(0);
+  }
   process.exit(3);
 };
 if (blind.length < BLIND) fail(`kevés megítélt kép a vak részhez (${blind.length} < ${BLIND})`);
@@ -180,7 +194,7 @@ for (let k = 0; k < 5; k++) {
 const negMax = Math.max(...train.filter((r) => r.label !== "jó").map((r) => oof.get(r)!));
 const threshold = Number((negMax + 1e-4).toFixed(4));
 const posAbove = train.filter((r) => r.label === "jó" && oof.get(r)! >= threshold).length;
-if (!posAbove) fail(`a tanító részen egy „jó” sem kerül a küszöb fölé (${threshold}) — a szonda nem választ el`);
+if (!posAbove) fail(`a tanító részen egy „jó” sem kerül a küszöb fölé (${threshold}) — a szonda nem választ el`, true);
 const probe = fit(train);
 
 // ⑤ the blind check
@@ -196,8 +210,8 @@ const auc = (() => {
 })();
 const blindLine = `${new Date().toISOString().slice(0, 10)}: ${blind.length} nem látott ${country}-jelölt (${new Set(blind.map((r) => r.item.unit)).size} tájegység; ${count(blind)}) — a küszöb fölött ${above.length}: ${count(above)}; AUC ${Number.isFinite(auc) ? auc.toFixed(2) : "–"}`;
 console.log(`vak: ${blindLine}`); // i18n-exempt: operator log
-if (!above.some((r) => r.label === "jó")) fail(`a vak részen egy „jó” sem kerül a küszöb fölé — ${blindLine}`);
-if (above.some((r) => r.label !== "jó")) fail(`a vak részen gyenge / rossz kerülne a küszöb fölé — ${blindLine}`);
+if (!above.some((r) => r.label === "jó")) fail(`a vak részen egy „jó” sem kerül a küszöb fölé — ${blindLine}`, true);
+if (above.some((r) => r.label !== "jó")) fail(`a vak részen gyenge / rossz kerülne a küszöb fölé — ${blindLine}`, true);
 
 const out: ExcellenceProbe & Record<string, unknown> = {
   model: "clip-vit-b32-vision-q8 (models/clip-vit-b32-vision-q8.onnx), L2-normalised image embedding",
