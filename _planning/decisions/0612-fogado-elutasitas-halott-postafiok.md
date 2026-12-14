@@ -1,4 +1,4 @@
-## ADR-XXXX — Küldés előtt kiesik a relénket elutasító fogadó és a mért halott-postafiókos domain nem igazolt címe
+## ADR-0612 — Küldés előtt kiesik a relénket elutasító fogadó és a mért halott-postafiókos domain nem igazolt címe
 
 **Dátum:** 2026-12-14 · **Döntött:** Production-koordinátor kérésére a megnyitás-zuhanás SUB (`cit62527e9c`), mérés alapján ·
 **Kiegészíti:** a 12-09-i címszűrést (`addressDeliverable.ts`: MX + korábbi végleges visszapattanás).
