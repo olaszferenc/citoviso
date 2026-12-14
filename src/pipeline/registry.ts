@@ -396,7 +396,7 @@ export const SOURCES: readonly SourceDef[] = [
   {
     id: "maps-bejaras", station: "1", label: "Google Maps bejárás (Magellan, API nélkül)", measure: { kind: "scraper", key: "magellan" }, maxAgeH: 24,
     countries: { HU: { areas: "lexicon", live: true }, HR: { areas: "lexicon", live: true, note: "12-05: 21 megyéből 5 járt (13, 15, 17, 19, 18 indult)" },
-      GR: { areas: "lexicon", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át; 13 régió, Kréta elöl (M L F J B K…)" } },
+      GR: { areas: "lexicon", live: true, note: "12-14 GR piac élesítve (38acd7f40, 10:03); az első sáv (Kréta, GR-M) 10:36-tól jár — futoszalag.mts 11:16: GR-M lefutott, 13 régió, Kréta elöl (M L F J B K…)" } },
     runBy: ["felderites-orzo", "citoviso-worker"],
   },
   {
@@ -404,7 +404,7 @@ export const SOURCES: readonly SourceDef[] = [
     countries: {
       HU: { areas: "lexicon", live: true, note: "12-05 óta a lánc OSM-menete: minden bejárt megye (HE, JN, NO is), 30 naponta újra; előtte egyetlen futás 10-08" },
       HR: { areas: "lexicon", live: true, note: "12-05 óta a lánc OSM-menete: minden bejárt terület (a bejárás után), 30 naponta újra" },
-      GR: { areas: "lexicon", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át; a bejárás után indul, mint HR-en" },
+      GR: { areas: "lexicon", live: true, note: "12-14 GR piac élesítve; az első OSM-menet (Kréta, GR-M) 11:06-kor élesen lefutott — futoszalag.mts 11:16: 146 GR lead, 20 e-maillel" },
     },
     runBy: ["felderites-orzo"],
   },
@@ -465,7 +465,7 @@ export const SOURCES: readonly SourceDef[] = [
   },
   {
     id: "portal-jelenlet", station: "2", label: "Portál-jelenlét (Google, közös keresősor)", measure: { kind: "timer", unit: "citoviso-portal-search" }, maxAgeH: 2,
-    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true }, GR: { areas: "country", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át" } }, runBy: ["citoviso-portal-search"],
+    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true }, GR: { areas: "country", live: true, note: "12-14 GR piac élesítve — futoszalag.mts 11:16: a GR sor élesen fut (10:05)" } }, runBy: ["citoviso-portal-search"],
   },
 ];
 
