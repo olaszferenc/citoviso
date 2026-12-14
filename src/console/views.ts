@@ -1349,7 +1349,9 @@ function qs(q: LeadQuery, over: Record<string, string | number | boolean | undef
   // `defaulted` is a RENDER flag, not a filter — echoing it back would let a reload
   // claim "default filter" over a hand-picked query. `all` IS carried: that is what
   // keeps a cleared list cleared across a view switch.
-  const { defaulted: _defaulted, ...rest } = q;
+  // `page` travels only when the caller names it (the pager): a sort, a filter, a view switch
+  // or a chip starts from page 1 of its new match set (ADR-XXXX).
+  const { defaulted: _defaulted, page: _page, ...rest } = q;
   const merged: Record<string, unknown> = { ...rest, ...over };
   if (merged.all === true) merged.all = "1";
   if (merged.all === false || merged.all == null) delete merged.all;
@@ -1549,22 +1551,14 @@ function colFilter(
   selected: string[] = [],
   /** The active filter's own sentence (`<Oszlop>: <feltétel>`), empty when idle. */
   summary = "",
+  /** ADR-XXXX: past LEAD_FACET_INLINE_MAX options the list is fetched when the popup opens (this URL);
+   *  the page carries only the ticked ones, so the form still submits them. */
+  lazyHref = "",
 ): string {
   const lang = consoleLang();
   const on = selected.length;
-  const items = options
-    .map((o) => {
-      const checked = selected.includes(o.value) ? " checked" : "";
-      return (
-        `<label class="cf-opt" data-label="${esc(o.label.toLowerCase())}">` +
-        `<input type="checkbox" name="${esc(name)}" value="${esc(o.value)}"${checked} ` +
-        `onchange="this.form.submit()">` +
-        `<span>${esc(o.label)}</span>` +
-        (o.count !== undefined ? `<span class="cf-count">${o.count}</span>` : "") +
-        `</label>`
-      );
-    })
-    .join("");
+  const shown = lazyHref ? options.filter((o) => selected.includes(o.value)) : options;
+  const items = colFilterItems(name, shown, selected);
   // ⛔ KÉT JELENTÉS = KÉT ALAK (jóváhagyott terv ⑦). Ez a jelvény azt mondja, HÁNY értéket
   // pipált ki az operátor — kerek, kitöltött cián pötty. A `minFilter` küszöb-jelvénye
   // szögletes és `≥` jelet visel; eddig a kettő pixelre ugyanúgy nézett ki, vagyis az
@@ -1578,10 +1572,33 @@ function colFilter(
     </button>
     <span class="cf-pop" hidden>
       ${options.length > 6 ? `<input type="text" class="cf-search" placeholder="${T(lang, "keresés…")}" oninput="citCfSearch(this)" onclick="event.stopPropagation()">` : ""}
-      <span class="cf-list">${items}</span>
+      <span class="cf-list"${lazyHref ? ` data-cf-lazy="${esc(lazyHref)}" data-cf-err="${T(lang, "A lista nem töltődött be — nyisd meg újra.")}"` : ""}>${items}${
+        lazyHref ? `<span class="cf-loading mut small">${T(lang, "Betöltés…")}</span>` : ""
+      }</span>
       <span class="cf-hint mut small">${T(lang, "A kerek, cián jelvény azt mutatja, hány értéket pipáltál ki.")}</span>
     </span>
   </span>`;
+}
+
+/** The checkbox rows of one header filter — the popup's list, inline or fetched (ADR-XXXX). */
+function colFilterItems(
+  name: string,
+  options: { value: string; label: string; count?: number }[],
+  selected: string[],
+): string {
+  return options
+    .map((o) => {
+      const checked = selected.includes(o.value) ? " checked" : "";
+      return (
+        `<label class="cf-opt" data-label="${esc(o.label.toLowerCase())}">` +
+        `<input type="checkbox" name="${esc(name)}" value="${esc(o.value)}"${checked} ` +
+        `onchange="this.form.submit()">` +
+        `<span>${esc(o.label)}</span>` +
+        (o.count !== undefined ? `<span class="cf-count">${o.count}</span>` : "") +
+        `</label>`
+      );
+    })
+    .join("");
 }
 
 /**
@@ -1680,14 +1697,32 @@ function mockBreakdownTitle(byStatus: Readonly<Record<string, number>> | undefin
   return ` title="${esc(T(lang, "{n} mockból: {list}", { n: total, list: parts }))}"`;
 }
 
-export function leadsPage(result: LeadListResult, q: LeadQuery = {}): string {
-  const lang = consoleLang();
-  const { rows: listRows, matched, counts } = result;
-  const disqView = q.disqualified === "1";
-  // Since ADR-0188 the two are the same set (there is no page window any more), but the
-  // option counts keep reading `matched` on purpose: they describe what the FILTER would
-  // match, which is a different question from what the table happens to render.
-  const rows = matched;
+// One collator each, built once: `localeCompare` builds a new one per call — sorting 16 000
+// settlement options took ~0,5 s of every page (ADR-XXXX). Same order by definition (ECMA-402).
+const FACET_HU = new Intl.Collator("hu");
+const FACET_DEFAULT = new Intl.Collator();
+/** A header filter's options: value, the label the cell prints, and the live count over the match set. */
+type FacetOpt = { value: string; label: string; count?: number };
+/** The multi-select header filters (their options are built from the whole match set). */
+export type LeadFacetKey = "region" | "country" | "city" | "qualification" | "contact" | "mock";
+export const LEAD_FACET_KEYS: readonly LeadFacetKey[] = ["region", "country", "city", "qualification", "contact", "mock"];
+/**
+ * ADR-XXXX: a filter with more options than this does not ship them in the page — measured
+ * 2026-12-14 in production: 6 582 settlements ≈ 1,1 MB of checkbox rows on every page of the list.
+ * The popup fetches them (`/leads/options`) when it opens; the ticked ones stay on the page.
+ */
+export const LEAD_FACET_INLINE_MAX = 300;
+/** Name-search suggestions shipped in the page (the search itself is server-side, over every lead). */
+const LEAD_NAME_SUGGEST_MAX = 500;
+
+/** Every header filter's options with live counts over `matched` — ONE builder for the page and `/leads/options`. */
+function leadFacets(
+  matched: LeadListRow[],
+  lang: string,
+  textRank?: LeadListResult["textRank"],
+): { regionLabels: Map<string, string>; opts: Record<LeadFacetKey, FacetOpt[]> } {
+  // The option counts read the whole MATCH SET, not the page (ADR-XXXX): they describe what
+  // the filter would match across the stock, not what one page happens to render.
   // Keyed by the column's OWN cell value (not the row field): an unregistered area's
   // cell is the empty bucket, so an entry under its raw key would be unreachable —
   // and the guard reads the same `cell()` when it checks the summary against the rows.
@@ -1700,7 +1735,7 @@ export function leadsPage(result: LeadListResult, q: LeadQuery = {}): string {
   // where it is closed (qualification/contact/mock) — with live counts either way.
   const countBy = (pick: (r: LeadListRow) => string) => {
     const m = new Map<string, number>();
-    for (const r of rows) m.set(pick(r), (m.get(pick(r)) ?? 0) + 1);
+    for (const r of matched) m.set(pick(r), (m.get(pick(r)) ?? 0) + 1);
     return m;
   };
   const regionCounts = countBy((r) => String(LEAD_COLUMNS.region.cell(r)));
@@ -1711,12 +1746,7 @@ export function leadsPage(result: LeadListResult, q: LeadQuery = {}): string {
   // Counted over every mark the MOCK cell prints (state + „✓ kiküldve”), the same set
   // its filter tests — a sent lead counts under its state AND under „kiküldve”.
   const mockCounts = new Map<string, number>();
-  for (const r of rows) for (const t of LEAD_COLUMNS.mock.tags!(r)) mockCounts.set(t, (mockCounts.get(t) ?? 0) + 1);
-  const opt = (
-    values: [string, string][],
-    counts: Map<string, number>,
-  ): { value: string; label: string; count?: number }[] =>
-    values.map(([value, label]) => ({ value, label, count: counts.get(value) ?? 0 }));
+  for (const r of matched) for (const t of LEAD_COLUMNS.mock.tags!(r)) mockCounts.set(t, (mockCounts.get(t) ?? 0) + 1);
 
   // Area OPTIONS carry the human area name, the VALUE stays the id (that is what the
   // filter and the guard compare) — the column used to print four shapes of the same
@@ -1724,7 +1754,7 @@ export function leadsPage(result: LeadListResult, q: LeadQuery = {}): string {
   // "ismeretlen" option of country/city.
   const regionOpts = [...regionCounts.keys()]
     .sort((a, b) =>
-      a === "" ? 1 : b === "" ? -1 : (regionLabels.get(a) ?? a).localeCompare(regionLabels.get(b) ?? b, "hu"),
+      a === "" ? 1 : b === "" ? -1 : FACET_HU.compare(regionLabels.get(a) ?? a, regionLabels.get(b) ?? b),
     )
     .map((v) => ({
       value: v,
@@ -1734,16 +1764,58 @@ export function leadsPage(result: LeadListResult, q: LeadQuery = {}): string {
 
   // country/city option sets are OPEN (they grow with every scrape) → build from data.
   // The empty-string bucket = leads whose scrape carried no country/city yet.
-  const facetOpts = (counts: Map<string, number>) =>
+  // ADR-XXXX: ordered through the snapshot's cached collation rank when there is one (the column's
+  // own Hungarian order; 16 000 settlements sorted per request were ~0,15 s), else by a collator.
+  const facetOpts = (counts: Map<string, number>, rank?: ReadonlyMap<string, number>) =>
     [...counts.keys()]
-      .sort((a, b) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b)))
+      .sort((a, b) =>
+        a === "" ? 1 : b === "" ? -1 : rank ? (rank.get(a) ?? 0) - (rank.get(b) ?? 0) : FACET_DEFAULT.compare(a, b),
+      )
       .map((v) => ({ value: v, label: v === "" ? T(lang, "ismeretlen") : v, count: counts.get(v) }));
-  const countryOpts = facetOpts(countryCounts);
-  const cityOpts = facetOpts(cityCounts);
+  const countryOpts = facetOpts(countryCounts, textRank?.("country"));
+  const cityOpts = facetOpts(cityCounts, textRank?.("city"));
+  const opt = (values: [string, string][], counts: Map<string, number>): FacetOpt[] =>
+    values.map(([value, label]) => ({ value, label, count: counts.get(value) ?? 0 }));
+  return {
+    regionLabels,
+    opts: {
+      region: regionOpts,
+      country: countryOpts,
+      city: cityOpts,
+      qualification: opt(
+        [["no_site", T(lang, "nincs honlap")], ["outdated", T(lang, "elavult")], ["modern", T(lang, "modern")], ["unknown", T(lang, "ismeretlen")]],
+        qualCounts,
+      ),
+      contact: opt([["email", T(lang, "e-mail")], ["sms", "SMS"], ["voice", T(lang, "telefon")], ["none", T(lang, "nincs")]], contactCounts),
+      // ⛔ A felirat a REGISZTERBŐL jön, nem kézzel újraírt listából: a szűrő így
+      // szerkezetileg nem tud olyan állapotot megnevezni, amit a cella másképp ír.
+      mock: opt(MOCK_FILTER_OPTIONS.map((s) => [s, mockOptionLabel(s, lang)] as [string, string]), mockCounts),
+    },
+  };
+}
+
+/** `/leads/options?col=<facet>&<the list's query>` — the full checkbox list of one header filter (ADR-XXXX). */
+export function leadFacetOptionsHtml(result: LeadListResult, q: LeadQuery, col: LeadFacetKey): string {
+  const lang = consoleLang();
+  const selected = ((q as Record<string, unknown>)[col] as string[] | undefined) ?? [];
+  return colFilterItems(col, leadFacets(result.matched, lang, result.textRank).opts[col], selected);
+}
+
+export function leadsPage(result: LeadListResult, q: LeadQuery = {}): string {
+  const lang = consoleLang();
+  const { rows: listRows, matched, counts, paging } = result;
+  const disqView = q.disqualified === "1";
+  const { regionLabels, opts: facet } = leadFacets(matched, lang, result.textRank);
+  // ADR-XXXX: a long option list is fetched by the popup, with the same query the page has.
+  const lazy = (col: LeadFacetKey) => {
+    if (facet[col].length <= LEAD_FACET_INLINE_MAX) return "";
+    const rest = qs(q, {});
+    return `/leads/options?col=${col}${rest.startsWith("?") ? `&${rest.slice(1)}` : ""}`;
+  };
 
   // The whole table lives in ONE GET form: every header control submits it, so
-  // filters combine instead of replacing each other. There is nothing paging-shaped
-  // left to carry (ADR-0188): the form travels sort, `all` and the view switch only.
+  // filters combine instead of replacing each other. The form travels sort, `all` and the
+  // view switch — NOT the page: a changed filter starts from page 1 of its new match set (ADR-XXXX).
   const hidden =
     (q.sort ? `<input type="hidden" name="sort" value="${esc(q.sort)}">` : "") +
     (q.dir ? `<input type="hidden" name="dir" value="${esc(q.dir)}">` : "") +
@@ -1806,25 +1878,62 @@ export function leadsPage(result: LeadListResult, q: LeadQuery = {}): string {
     }</a>
   </span>`;
 
-  // ── Hány sorból hány, EGY sorban, a tábla ALATT ─────────────────────────────
-  // ⛔ A leszűkített lista nem látszhat a teljes készletnek: a `/leads` alapból SZŰR
-  // (260 a 596-ból), és ha semmi nem mondja ki, az operátor 260-at hisz összesnek. Ez a
-  // sor tehát nem díszítés — ez az egyetlen hely, ahol a MEDENCE mérete elhangzik, és
-  // ezért a szűrt számmal EGYÜTT áll, nem külön mondatban (`feedback_two_divisors…`).
+  // ── Hány sorból hány, EGY sorban, a tábla ALATT — és a lapozó (ADR-XXXX) ─────────
+  // ⛔ A leszűkített lista nem látszhat a teljes készletnek: a `/leads` alapból SZŰR,
+  // és ha semmi nem mondja ki, az operátor a szűrtet hiszi összesnek. Ez a sor tehát nem
+  // díszítés — ez az egyetlen hely, ahol a MEDENCE mérete elhangzik, és ezért a szűrt
+  // számmal EGYÜTT áll, nem külön mondatban (`feedback_two_divisors…`).
+  // ADR-XXXX (tulaj 2026-12-14 „így használhatatlan”): a lap egyszerre LEAD_PAGE_SIZE sort küld;
+  // a mondat azt is kimondja, hányadiktól hányadikig látszik. A lapozó a konzol meglévő
+  // `ctbl-pager` mintája (Bizonylatok): sima linkek, JS nélkül is működik, az URL őrzi a lapot.
   const poolSize = disqView ? counts.disqualified : counts.active;
-  const countsLine = `<p class="mut small con-leadcount" data-lead-counts>${
-    activeFilters.length
-      ? disqView
-        ? T(lang, "{n} sor a {total} diszkvalifikáltból — nincs lapozás, mind itt van.", {
-            n: counts.matching,
-            total: poolSize,
-          })
-        : T(lang, "{n} sor a {total} aktív leadből — nincs lapozás, mind itt van.", {
-            n: counts.matching,
-            total: poolSize,
-          })
-      : T(lang, "{n} sor — nincs lapozás, mind itt van.", { n: counts.matching })
-  }</p>`;
+  const firstShown = counts.matching === 0 ? 0 : (paging.page - 1) * paging.pageSize + 1;
+  const lastShown = Math.min(paging.page * paging.pageSize, counts.matching);
+  const range = { from: firstShown, to: lastShown, n: counts.matching, total: poolSize };
+  const countsText = counts.matching === 0
+    ? disqView
+      ? T(lang, "0 találat — {total} diszkvalifikált közül.", range)
+      : T(lang, "0 találat — {total} aktív lead közül.", range)
+    : activeFilters.length
+    ? disqView
+      ? T(lang, "{from}–{to}. sor a {n} találatból — {total} diszkvalifikált közül.", range)
+      : T(lang, "{from}–{to}. sor a {n} találatból — {total} aktív lead közül.", range)
+    : T(lang, "{from}–{to}. sor, összesen {n}.", range);
+  const pageHref = (n: number) => esc(qs(q, { page: n > 1 ? n : undefined }));
+  const nums: (number | "…")[] = [];
+  if (paging.pageCount <= 9) {
+    for (let i = 1; i <= paging.pageCount; i++) nums.push(i);
+  } else {
+    const lo = Math.max(2, paging.page - 2);
+    const hi = Math.min(paging.pageCount - 1, paging.page + 2);
+    nums.push(1);
+    if (lo > 2) nums.push("…");
+    for (let i = lo; i <= hi; i++) nums.push(i);
+    if (hi < paging.pageCount - 1) nums.push("…");
+    nums.push(paging.pageCount);
+  }
+  const pagerNav =
+    paging.pageCount <= 1
+      ? ""
+      : `<span class="ctbl-pager__nav">${
+          paging.page > 1
+            ? `<a href="${pageHref(paging.page - 1)}" rel="prev">◀ ${T(lang, "Előző")}</a>`
+            : `<span class="off">◀ ${T(lang, "Előző")}</span>`
+        }${nums
+          .map((n) =>
+            n === "…"
+              ? `<span class="gap">…</span>`
+              : n === paging.page
+                ? `<span class="cur" aria-current="page">${n}</span>`
+                : `<a href="${pageHref(n)}">${n}</a>`,
+          )
+          .join("")}${
+          paging.page < paging.pageCount
+            ? `<a href="${pageHref(paging.page + 1)}" rel="next">${T(lang, "Következő")} ▶</a>`
+            : `<span class="off">${T(lang, "Következő")} ▶</span>`
+        }</span>`;
+  const countsLine = `<nav class="ctbl-pager con-leadpager" aria-label="${T(lang, "Lapozás")}">
+    <span class="ctbl-pager__cnt con-leadcount" data-lead-counts>${countsText}</span>${pagerNav}</nav>`;
 
   // ── EGYSOROS FEJLÉC (ADR-0188) ──────────────────────────────────────────────
   // ⛔ A 11 fejléc-„?" gomb MEGSZŰNT (tulajdonosi döntés 2026-09-19: „minek ennyi
@@ -1858,19 +1967,17 @@ export function leadsPage(result: LeadListResult, q: LeadQuery = {}): string {
       </span>`,
     )}
     ${th("surveyed", sortHead(columnLabel("surveyed", lang), "surveyed", q))}
-    ${th("region", `${sortHead(columnLabel("region", lang), "region", q)} ${colFilter("region", regionOpts, q.region ?? [], sum("region"))}`)}
-    ${th("country", `${sortHead(columnLabel("country", lang), "country", q)} ${colFilter("country", countryOpts, q.country ?? [], sum("country"))}`)}
-    ${th("city", `${sortHead(columnLabel("city", lang), "city", q)} ${colFilter("city", cityOpts, q.city ?? [], sum("city"))}`)}
+    ${th("region", `${sortHead(columnLabel("region", lang), "region", q)} ${colFilter("region", facet.region, q.region ?? [], sum("region"), lazy("region"))}`)}
+    ${th("country", `${sortHead(columnLabel("country", lang), "country", q)} ${colFilter("country", facet.country, q.country ?? [], sum("country"), lazy("country"))}`)}
+    ${th("city", `${sortHead(columnLabel("city", lang), "city", q)} ${colFilter("city", facet.city, q.city ?? [], sum("city"), lazy("city"))}`)}
     ${th(
       "qualification",
       `${sortHead(columnLabel("qualification", lang), "qualification", q)} ${colFilter(
         "qualification",
-        opt(
-          [["no_site", T(lang, "nincs honlap")], ["outdated", T(lang, "elavult")], ["modern", T(lang, "modern")], ["unknown", T(lang, "ismeretlen")]],
-          qualCounts,
-        ),
+        facet.qualification,
         q.qualification ?? [],
         sum("qualification"),
+        lazy("qualification"),
       )}`,
     )}
     ${th("photos", `${sortHead(columnLabel("photos", lang), "photos", q)} ${minFilter("minPhotos", q.minPhotos, { summary: sum("photos") })}`)}
@@ -1891,23 +1998,20 @@ export function leadsPage(result: LeadListResult, q: LeadQuery = {}): string {
       "contact",
       `${sortHead(columnLabel("contact", lang), "contact", q)} ${colFilter(
         "contact",
-        opt([["email", T(lang, "e-mail")], ["sms", "SMS"], ["voice", T(lang, "telefon")], ["none", T(lang, "nincs")]], contactCounts),
+        facet.contact,
         q.contact ?? [],
         sum("contact"),
+        lazy("contact"),
       )}`,
     )}
     ${th(
       "mock",
       `${sortHead(columnLabel("mock", lang), "mock", q)} ${colFilter(
         "mock",
-        // ⛔ A felirat a REGISZTERBŐL jön, nem kézzel újraírt listából: a szűrő így
-        // szerkezetileg nem tud olyan állapotot megnevezni, amit a cella másképp ír.
-        opt(
-          MOCK_FILTER_OPTIONS.map((s) => [s, mockOptionLabel(s, lang)] as [string, string]),
-          mockCounts,
-        ),
+        facet.mock,
         q.mock ?? [],
         sum("mock"),
+        lazy("mock"),
       )}`,
     )}
   </tr></thead>`;
@@ -1959,10 +2063,14 @@ export function leadsPage(result: LeadListResult, q: LeadQuery = {}): string {
     : `<tr><td colspan="${Object.keys(LEAD_COLUMNS).length}" class="mut" style="padding:24px">${T(lang, "Nincs a szűrőnek megfelelő lead.")}
         <a href="${clearHref}">${T(lang, "Szűrők törlése")}</a></td></tr>`;
 
-  // Autocomplete source for the name search (the whole match set, not just this page).
-  const nameList = `<datalist id="leadNames">${matched
-    .map((r) => `<option value="${esc(r.name)}">`)
-    .join("")}</datalist>`;
+  // Autocomplete source for the name search: names of the match set, capped (ADR-XXXX) — the
+  // search itself runs over the whole stock on the server; 90 000 <option>s were ~3 MB of every page.
+  const suggest = new Set<string>();
+  for (const r of matched) {
+    if (suggest.size >= LEAD_NAME_SUGGEST_MAX) break;
+    suggest.add(r.name);
+  }
+  const nameList = `<datalist id="leadNames">${[...suggest].map((n) => `<option value="${esc(n)}">`).join("")}</datalist>`;
 
   const title = disqView ? T(lang, "Diszkvalifikált leadek") : T(lang, "Aktív leadek");
 
@@ -2124,8 +2232,29 @@ const LEAD_FILTER_JS = `<script>
       citCfPlace(pop, btn);
       var s = pop.querySelector('input');
       if (s) s.focus();
+      citCfLoad(pop, btn);
     }
     event.stopPropagation();
+  }
+  // ADR-XXXX: a long option list (e.g. 6 582 settlements) is not in the page — fetched on the first
+  // open, for the same query. The ticked values are on the page already, so the form never loses them.
+  function citCfLoad(pop, btn) {
+    var list = pop.querySelector('.cf-list[data-cf-lazy]');
+    if (!list || list.dataset.cfLoaded) return;
+    list.dataset.cfLoaded = '1';
+    fetch(list.dataset.cfLazy, { credentials: 'same-origin' })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(function (html) {
+        list.innerHTML = html;
+        var s = pop.querySelector('.cf-search');
+        if (s && s.value) citCfSearch(s);
+        if (citCfOpen && citCfOpen.pop === pop) citCfPlace(pop, btn);
+      })
+      .catch(function () {
+        delete list.dataset.cfLoaded;
+        var l = list.querySelector('.cf-loading');
+        if (l) l.textContent = list.dataset.cfErr || '';
+      });
   }
   function citCfSearch(input) {
     var q = input.value.trim().toLowerCase();

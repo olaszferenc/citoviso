@@ -447,11 +447,10 @@ await assertSummaryMatchesCells("kézi szűrő: Match ≥ 0.8");
     `Match-szűrőnél a portál-találat nélküli sorok KIESNEK (maradt: ${dashes})`,
   );
   // …and they are genuinely there when nothing filters them out, or the assertion
-  // above would be measuring an empty set. (ADR-0188 óta nincs lapozás, tehát a
-  // fixture VÉGÉN ülő találat-nélküli sorok mindig kirenderelődnek — korábban ehhez
-  // külön `pageSize: 0` kellett, különben egy lapozott nézet úgy „bizonyította” a
-  // hiányukat, hogy soha nem ért el odáig.)
-  await open(render({ all: true }));
+  // above would be measuring an empty set. (ADR-XXXX óta a lista újra lapoz: egy lapozott
+  // nézet úgy „bizonyítaná” a hiányukat, hogy soha nem ér el odáig — ezért a Match szerint
+  // NÖVEKVŐEN rendezett 1. lapot nézzük, ahol a találat nélküli (-1) sorok elöl állnak.)
+  await open(render({ all: true, sort: "match", dir: "asc" }));
   const dashesUnfiltered = await page.$$eval('tbody td[data-col="match"]', (tds) =>
     tds.filter((td) => Number(td.getAttribute("data-v")) < 0).length,
   );
@@ -482,9 +481,10 @@ await assertSummaryMatchesCells("kézi szűrő: Match ≥ 0.8");
     counts.includes(`${expected.counts.active} aktív lead`),
     `…és a medencét is, amiből szűrt (${expected.counts.active}) — „${counts}”`,
   );
+  // ADR-XXXX: a lista lapoz — a mondat kimondja, hányadik sortól hányadikig látszik.
   check(
-    /nincs lapozás/.test(counts),
-    `…és kimondja, hogy nincs lapozás — „${counts}”`,
+    counts.includes(`1–${expected.rows.length}.`),
+    `…és kimondja, hányadik sortól hányadikig látszik (1–${expected.rows.length}) — „${counts}”`,
   );
 }
 
@@ -757,7 +757,7 @@ for (const [label, q] of [
   const clear = await page.$$eval("[data-clear-filters]", (els) => els.length);
   const counts = (await page.textContent("[data-lead-counts]"))?.replace(/\s+/g, " ") ?? "";
   check(
-    summary === "" && clear === 0 && !/a \d+ aktív leadből|a \d+ diszkvalifikáltból/.test(counts),
+    summary === "" && clear === 0 && !/\d+ aktív lead közül|\d+ diszkvalifikált közül/.test(counts),
     `${label}: szűrő nélkül SEM jelvény, SEM kiút, SEM „ebből szűrtem” állítás (mondat: „${summary}”, kiút: ${clear}, sor: „${counts}”)`,
   );
 }
@@ -769,7 +769,7 @@ for (const [label, q] of [
   const clear = await page.$$eval("[data-clear-filters]", (els) => els.length);
   const counts = (await page.textContent("[data-lead-counts]"))?.replace(/\s+/g, " ") ?? "";
   check(
-    summary !== "" && clear === 1 && /a \d+ aktív leadből/.test(counts),
+    summary !== "" && clear === 1 && /\d+ aktív lead közül/.test(counts),
     `szűrt lapon VISZONT ott a jelvény-mondat, a kiút és a medence-szám (mondat: „${summary}”, kiút: ${clear}, sor: „${counts}”)`,
   );
 }
@@ -797,10 +797,15 @@ for (const [label, q] of [
 
 // The accent case, stated as its own assertion so a regression names itself.
 {
-  await open(render({ all: true, sort: "city", dir: "asc" }));
-  const cities = await page.$$eval('tbody td[data-col="city"]', (tds) =>
-    tds.map((td) => (td.textContent ?? "").trim()),
-  );
+  // ADR-XXXX: the list pages — the order is read across EVERY page, in page order.
+  const cities: string[] = [];
+  const pages = buildLeadListResult(FIXTURE, { all: true, sort: "city", dir: "asc" }).paging.pageCount;
+  for (let n = 1; n <= pages; n++) {
+    await open(render({ all: true, sort: "city", dir: "asc", page: n }));
+    cities.push(
+      ...(await page.$$eval('tbody td[data-col="city"]', (tds) => tds.map((td) => (td.textContent ?? "").trim()))),
+    );
+  }
   const abra = cities.indexOf("Ábrahámhegy");
   const zanka = cities.indexOf("Zánka");
   check(

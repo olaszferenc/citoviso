@@ -41,7 +41,21 @@ mondott nemet, az is dokumentálva legyen.
   magával a horgonyt: a `kb-check --coverage` azt méri, hogy a kézikönyvbe vezető út kint
   van-e a képernyőn.
 
-### ②′ NINCS LAPOZÁS — minden rekord egy lapon
+### ②″ SZERVER-OLDALI LAPOZÁS (ADR-XXXX, 2026-12-14 — felülírja ②′-t)
+
+> Tulaj, 2026-12-14: *„javítsd azt is mert így használhatatlan.”* — ~90 000 lead egy lapon 26 MB
+> HTML volt. A ②′ maga mondta: *„ha több száz vagy ezer lesz akkor azt majd kezelni kell”*.
+
+- **Egy lapon `LEAD_PAGE_SIZE` (100) sor**; a szűrők, a név-keresés és a rendezés a szerveren,
+  az EGÉSZ állományon futnak. Az URL őrzi a lapot (`?page=N`) és a szűrőt.
+- **A lapozó a tábla ALATT**, a darabszám-mondattal egy sávban, a konzol meglévő `ctbl-pager`
+  mintája (Bizonylatok): `◀ Előző` · lapszámok · `Következő ▶`, sima linkek (JS nélkül is megy).
+- A darabszám-mondat: „1–100. sor a N találatból — M aktív lead közül.”
+- Szűrő/rendezés/nézetváltás → 1. lap; túl nagy lapszám → az utolsó lap.
+- `LEAD_FACET_INLINE_MAX` (300) fölötti opciószámú szűrő (pl. Település, élesen 6 582) a
+  felugró megnyitásakor tölti a listát (`/leads/options`); a kipipáltak a lapon maradnak.
+
+### ②′ NINCS LAPOZÁS — minden rekord egy lapon (FELÜLÍRVA: ②″)
 
 - **Se felső, se alsó lapozó.** Megszűnt a `‹ Előző` / `Következő ›` / `Mind a N egy lapon` /
   `Lapozva`, a `?page=` és a `?pageSize=` paraméter, és a `LEAD_PAGE_SIZE` konstans.

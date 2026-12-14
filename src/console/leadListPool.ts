@@ -15,12 +15,14 @@ import { LEAD_ROWS_SNAPSHOT_KEY, listLeadPage, type LeadQuery } from "./data.js"
 import { swrForget } from "./swrCache.js";
 import { consoleAi, consoleLang, consoleNav } from "./i18nCtx.js";
 import type { NavNumbers } from "./nav.js";
-import { leadsPage } from "./views.js";
+import { leadFacetOptionsHtml, leadsPage, type LeadFacetKey } from "./views.js";
 
 /** What the worker needs to render the page as this request would: the query and the request context. */
 export interface LeadListJob {
   readonly id: number;
   readonly q: LeadQuery;
+  /** ADR-XXXX: set → the reply is this header filter's option list (`/leads/options`), not the page. */
+  readonly facet?: LeadFacetKey;
   readonly ctx: { readonly lang: string; readonly nav: NavNumbers | null; readonly ai: MockSpendToday | null };
 }
 /** A console write happened: the worker drops its lead-row snapshot (data.ts LEAD_ROWS_SNAPSHOT_KEY); `warm`: load it now (boot). */
@@ -71,10 +73,10 @@ function startWorker(): Worker {
   return w;
 }
 
-function viaWorker(q: LeadQuery): Promise<string> {
+function viaWorker(q: LeadQuery, facet?: LeadFacetKey): Promise<string> {
   worker ??= startWorker();
   const id = nextId++;
-  const job: LeadListJob = { id, q, ctx: { lang: consoleLang(), nav: consoleNav(), ai: consoleAi() } };
+  const job: LeadListJob = { id, q, ...(facet ? { facet } : {}), ctx: { lang: consoleLang(), nav: consoleNav(), ai: consoleAi() } };
   return new Promise<string>((resolve, reject) => {
     waiting.set(id, { resolve, reject });
     worker!.ref();
@@ -92,6 +94,18 @@ export async function renderLeadsPage(q: LeadQuery): Promise<string> {
     }
   }
   return leadsPage(await listLeadPage(q, { snapshot: true }), q);
+}
+
+/** One header filter's full option list for `q` (ADR-XXXX) — same thread rules as the page. */
+export async function renderLeadFacet(q: LeadQuery, facet: LeadFacetKey): Promise<string> {
+  if (workerEnabled()) {
+    try {
+      return await viaWorker(q, facet);
+    } catch (err) {
+      console.error(`[leads-worker] a szűrő-lista a konzol szálán épül: ${(err as Error).message}`);
+    }
+  }
+  return leadFacetOptionsHtml(await listLeadPage(q, { snapshot: true }), q, facet);
 }
 
 /**

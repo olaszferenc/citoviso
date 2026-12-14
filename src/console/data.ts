@@ -222,7 +222,16 @@ export interface LeadQuery {
   stock?: string;
   /** The card's period chip the number was read in (today | 7 | 30 | 0). */
   stockDays?: string;
+  /** 1-based page of the match set (ADR-XXXX): the page holds LEAD_PAGE_SIZE rows; past the end → the last page. */
+  page?: number;
 }
+
+/**
+ * Rows per /leads page (ADR-XXXX, owner 2026-12-14 „javítsd azt is mert így használhatatlan”):
+ * with ~90 000 leads the one-page list was a 26 MB document the browser could not open. Filters,
+ * search and sort still run over the WHOLE stock on the server; only the rows sent are one page.
+ */
+export const LEAD_PAGE_SIZE = 100;
 
 /**
  * The DEFAULT filter of a bare `/leads` (owner decree): the ACTIONABLE leads — no or
@@ -280,10 +289,15 @@ export interface LeadCounts {
 
 export interface LeadListResult {
   /**
-   * EVERY matching row. There is no paging (ADR-0188, owner decree 2026-09-19): the list
-   * hands over the whole match set and the screen shows all of it.
+   * The rows of the asked page (ADR-XXXX overrides ADR-0188 ①): at most LEAD_PAGE_SIZE rows of
+   * the sorted match set.
    */
   readonly rows: LeadListRow[];
+  /** ADR-XXXX: the Hungarian collation rank of every distinct value of a text column over the whole
+   *  row set (cached per snapshot) — the header filter's option list is ordered through it. */
+  readonly textRank?: (key: string) => ReadonlyMap<string, number>;
+  /** The page the rows are (1-based, clamped into 1..pageCount), its size and the page count (≥ 1). */
+  readonly paging: { readonly page: number; readonly pageSize: number; readonly pageCount: number };
   /** Every matching row — the header filters build their live option counts on this. */
   readonly matched: LeadListRow[];
   readonly counts: LeadCounts;
@@ -513,6 +527,23 @@ export async function countMockQueues(): Promise<{ awaitingApproval: number; app
  * szűrő-linkben utazott. A lista a TELJES találati halmazt adja vissza; a képernyőn a
  * fejléc tapad, nem a lapozó szervezi a görgetést.
  */
+/** Per row-set (the snapshot array) and column: every distinct text sort key → its collation rank. */
+const TEXT_RANKS = new WeakMap<LeadListRow[], Map<string, Map<string, number>>>();
+function textRanks(all: LeadListRow[], key: string): Map<string, number> {
+  let byCol = TEXT_RANKS.get(all);
+  if (!byCol) TEXT_RANKS.set(all, (byCol = new Map()));
+  let rank = byCol.get(key);
+  if (!rank) {
+    const uniq = [...new Set(all.map((r) => String(sortCell(r, key))))].sort(compareSortKeys);
+    rank = new Map();
+    for (let i = 0; i < uniq.length; i++) {
+      rank.set(uniq[i], i > 0 && compareSortKeys(uniq[i - 1], uniq[i]) === 0 ? rank.get(uniq[i - 1])! : i);
+    }
+    byCol.set(key, rank);
+  }
+  return rank;
+}
+
 export function buildLeadListResult(all: LeadListRow[], q: LeadQuery = {}): LeadListResult {
   // Disqualified leads are hidden from the working list by default — they are
   // ruled out, not deleted, and stay reachable behind the filter.
@@ -542,11 +573,33 @@ export function buildLeadListResult(all: LeadListRow[], q: LeadQuery = {}): Lead
   {
     const s = effectiveLeadSort(q);
     const d = s.dir === "asc" ? 1 : -1;
-    rows = [...rows].sort((a, b) => d * compareSortKeys(sortCell(a, s.key), sortCell(b, s.key)));
+    // ADR-XXXX: the sort runs on every page request over the whole stock (~90 000 rows). Each row's
+    // key is read once; a TEXT column is ordered through the rank of its value among the DISTINCT
+    // values of the whole snapshot (`textRanks`, computed once per snapshot and column): Hungarian
+    // collation of 16 000 settlements is ~0,3 s, and ~1,6 million collator compares per request
+    // were ~1 s. Values the collator calls equal share a rank, so the order is compareSortKeys'.
+    const dec = rows.map((r, i) => ({ r, i, k: sortCell(r, s.key) }));
+    if (dec.length && dec.every((x) => typeof x.k === "string")) {
+      const rank = textRanks(all, s.key);
+      const nk = dec.map((x) => ({ r: x.r, i: x.i, k: rank.get(x.k as string) ?? 0 }));
+      nk.sort((a, b) => d * (a.k - b.k) || a.i - b.i);
+      rows = nk.map((x) => x.r);
+    } else {
+      dec.sort((a, b) => d * compareSortKeys(a.k, b.k) || a.i - b.i);
+      rows = dec.map((x) => x.r);
+    }
   }
 
+  // ADR-XXXX: one page of the sorted match set goes out; a page past the end shows the last one.
+  const pageSize = LEAD_PAGE_SIZE;
+  const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
+  const asked = Number.isFinite(q.page) && (q.page as number) >= 1 ? Math.floor(q.page as number) : 1;
+  const page = Math.min(asked, pageCount);
+
   return {
-    rows,
+    rows: rows.slice((page - 1) * pageSize, page * pageSize),
+    paging: { page, pageSize, pageCount },
+    textRank: (key) => textRanks(all, key),
     matched: rows,
     clientCounts,
     counts: {

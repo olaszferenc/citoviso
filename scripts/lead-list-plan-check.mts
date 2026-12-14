@@ -1,7 +1,8 @@
 // A LEAD-LISTA JÓVÁHAGYOTT TERVÉNEK ŐRE — `assets/design-refs/console/lead-list/`
 // („A — Tábla, ragadó NÉV oszloppal”, tulajdonosi döntés 2026-09-14,
-//  **2026-09-19-én ADR-0188 szerint módosítva**: nincs lapozás, nincs jelmagyarázat-sáv,
-//  egysoros fejléc, és a cím alatti két szöveg-blokk kikerült).
+//  **2026-09-19-én ADR-0188 szerint módosítva**: nincs jelmagyarázat-sáv, egysoros fejléc,
+//  és a cím alatti két szöveg-blokk kikerült; **2026-12-14-én ADR-XXXX szerint** a lista
+//  szerver-oldalon lapoz — LEAD_PAGE_SIZE sor egy lapon, a lapozó a tábla ALATT).
 //
 // ⚠️⚠️ A LEGFONTOSABB ÁLLÍTÁS, ÉS AMIÉRT KÜLÖN KIKÖTÉS SZÜLETETT RÁ:
 // **a ragadást VALÓDI GÖRGETÉSSEL mérjük, nem a DOM-ból következtetve.**
@@ -33,7 +34,7 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 
 import { config } from "../src/config.js";
-import { buildLeadListResult, type LeadListRow, type LeadQuery } from "../src/console/data.js";
+import { buildLeadListResult, LEAD_PAGE_SIZE, type LeadListRow, type LeadQuery } from "../src/console/data.js";
 import { runWithConsoleLang } from "../src/console/i18nCtx.js";
 import { MOCK_STATUSES, mockStatusLabel, PLACES_PHOTO_CAP } from "../src/console/leadFilters.js";
 import { leadsPage } from "../src/console/views.js";
@@ -99,7 +100,7 @@ const FIXTURE: LeadListRow[] = [
   row(501, { name: "Rövid", material: 9 }),
   // ⚠️ TÖLTELÉK a FÜGGŐLEGES GÖRGETÉSHEZ (ADR-0188): a tapadó fejléc állítása üres
   // halmazon mérne, ha a lista kiférne a görgető-dobozba — 70+ sor biztosan nem fér ki.
-  // A régi szerepe (több lapot adni a lapozónak) megszűnt: lapozó nincs.
+  // ADR-XXXX óta ismét több lapot is ad: a fixture > LEAD_PAGE_SIZE, tehát a 2. lap létezik.
   ...Array.from({ length: 70 }, (_, i) => row(1000 + i, { material: 4 })),
 ];
 
@@ -294,28 +295,28 @@ await open(render(Q), 1280);
   );
 }
 
-// ═══ 3. ② NINCS LAPOZÁS — MINDEN REKORD EGY LAPON ═══════════════════════════════
-// ⛔ A 2026-09-14-i kontraktus ② pontja FELSŐ lapozót írt elő. ADR-0188 ezt felülírja:
-// a tulaj szava „ne lapok legyenek, hanem minden rekord”. Az őr NEGATÍV állítást mér (a
-// lapozó SEHOL nincs) ÉS pozitívat (a fixture minden sora kint van) — a kettő együtt
-// zárja ki, hogy egy üres lista is „lapozó-mentesnek” látsszon.
+// ═══ 3. ② SZERVER-OLDALI LAPOZÁS (ADR-XXXX, felülírja ADR-0188 ①-et) ══════════════
+// ⛔ Tulaj 2026-12-14: „javítsd azt is mert így használhatatlan” — ~90 000 lead egy lapon
+// 26 MB HTML volt. Az őr mindkét irányt méri: az 1. lap PONTOSAN egy lapnyi sort ad (nem
+// többet — különben a méret visszanő), a 2. lap a MARADÉKOT (nem vész el sor a határon),
+// és a lapozó a tábla alatt valódi linkkel visz a 2. lapra.
 {
   const p = await page.evaluate(() => ({
-    pagerNodes: document.querySelectorAll("[data-pager], .con-pager").length,
     rendered: document.querySelectorAll("tbody tr").length,
-    text: document.body.innerText,
+    next: document.querySelector<HTMLAnchorElement>(".con-leadpager a[rel=next]")?.getAttribute("href") ?? "",
+    cur: document.querySelector(".con-leadpager [aria-current=page]")?.textContent ?? "",
   }));
-  ok("② a fixture ELÉG NAGY ahhoz, hogy a régi lapozó lapozott volna", FIXTURE.length > 50, `${FIXTURE.length} sor`);
-  ok("② SEMMILYEN lapozó-elem nincs a lapon", p.pagerNodes === 0, `${p.pagerNodes} db`);
-  ok(
-    "② a lapozó FELIRATAI sem (‹ Előző · Következő › · Mind a N egy lapon · Lapozva)",
-    !/‹ Előző|Következő ›|Mind a \d+ egy lapon|Lapozva/.test(p.text),
-  );
-  ok(
-    "②⭐ MINDEN rekord ki van renderelve (nem csak egy ablak)",
-    p.rendered === FIXTURE.length,
-    `${p.rendered} / ${FIXTURE.length}`,
-  );
+  ok("② a fixture TÖBB egy lapnál", FIXTURE.length > LEAD_PAGE_SIZE, `${FIXTURE.length} sor, lap=${LEAD_PAGE_SIZE}`);
+  ok("②⭐ az 1. lap PONTOSAN egy lapnyi sort ad", p.rendered === LEAD_PAGE_SIZE, `${p.rendered} / ${LEAD_PAGE_SIZE}`);
+  ok("② a lapozó az 1. lapot jelöli aktuálisnak", p.cur === "1", p.cur);
+  ok("② a „Következő” link a 2. lapra visz, a lekérdezést megtartva", /[?&]page=2(&|$)/.test(p.next) && /all=1/.test(p.next), p.next);
+  await open(render({ ...Q, page: 2 }), 1280);
+  const p2 = await page.evaluate(() => document.querySelectorAll("tbody tr").length);
+  ok("②⭐ a 2. lap a MARADÉKOT adja (egy sor sem vész el a határon)", p2 === FIXTURE.length - LEAD_PAGE_SIZE, `${p2} / ${FIXTURE.length - LEAD_PAGE_SIZE}`);
+  await open(render({ ...Q, page: 999 }), 1280);
+  const p9 = await page.evaluate(() => document.querySelectorAll("tbody tr").length);
+  ok("② a túl nagy lapszám az UTOLSÓ lapot adja, nem üres táblát", p9 === FIXTURE.length - LEAD_PAGE_SIZE, `${p9}`);
+  await open(render(Q), 1280);
 }
 
 // ═══ 3b. ⓫ A DARABSZÁM-SOR MEGNEVEZI A MEDENCÉT (a tábla ALATT, egy sorban) ══════
@@ -342,7 +343,7 @@ await open(render(Q), 1280);
     c.text.includes(String(shown.matching)) && c.text.includes(String(shown.active)) && c.lines === 1,
     `„${c.text}” (szűrt=${shown.matching}, medence=${shown.active})`,
   );
-  ok("⓫ és kimondja, hogy nincs lapozás", /nincs lapozás/.test(c.text), c.text);
+  ok("⓫ és kimondja, hányadik sortól hányadikig látszik", /1–\d+\./.test(c.text), c.text);
   ok("⓫ aktív szűrőnél ott a „Szűrők törlése” kiút", c.clear === 1, `${c.clear} db`);
   // NEGATÍV KONTROLL: szűrő nélkül nincs mit törölni — a link nem lehet ott örökre.
   await open(render(Q), 1280);

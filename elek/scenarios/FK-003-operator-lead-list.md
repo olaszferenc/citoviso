@@ -23,8 +23,8 @@ kontraktus: kb/entries/console-leads/entry.hu.md
 
 - [ ] Ki van írva, hány sor látszik ÉS mekkora készletből (egy sor a tábla alatt)
   várd: darab "[data-lead-counts]" >= 1
-  várd: látható "aktív leadből"
-  várd: látható "nincs lapozás"
+  várd: látható "aktív lead közül"
+  várd: látható "1–"
   kézi: a leszűkített lista NEM látszhat a teljes készletnek — a sornak MINDKÉT számot ki
         kell mondania (hány sor / mekkora medencéből), mert a lista alapból szűr
 
@@ -87,21 +87,15 @@ kontraktus: kb/entries/console-leads/entry.hu.md
   kézi: a lista NEM ugorhat vissza az alapértelmezett szűrésre — a szűrő-mentes állapotnak
         meg kell maradnia (ha visszajönne, a tölcsérek újra ciánok lennének, és ott állna a kiút)
 
-## Nincs lapozás — minden rekord egy lapon
+## Lapozás — egy lapon legfeljebb 100 sor (ADR-XXXX)
 
-- [ ] A lista NEM darabolja a döntési készletet, és ezt ki is mondja
-  várd: darab "[data-pager]" == 0
-  várd: nem látható "Következő ›"
-  várd: nem látható "‹ Előző"
-  várd: látható "nincs lapozás"
+- [ ] A lista lapoz, és kimondja, hányadik sortól hányadikig látszik
   várd: darab "tbody tr" >= 1
-  kézi: a sorok száma a tábla alatti mondatban álló számmal EGYEZZEN — ha eltér, a lista
-        mégis ablakot mutat, miközben az ellenkezőjét állítja
-
-- [ ] Lefelé görgetve is tudni lehet, melyik oszlopot nézzük (tapadó fejléc)
-  kézi: görgess a lista közepére, és nézd meg, hogy az oszlopnevek sora a helyén maradt-e.
-        ⚠️ Ezt KÉPRŐL nem lehet megítélni: a teljes-lapos felvétel a tapadó elemet a
-        végleges helyére festi, tehát egy sosem tapadó fejléc is jónak látszana
+  várd: darab "tbody tr" <= 100
+  várd: látható "1–"
+  kézi: a sorok száma a tábla alatti mondat két első száma közti különbség + 1 — ha eltér,
+        a lista mást mutat, mint amit állít
+  kézi: a „Következő ▶” a 2. lapra visz, a szűrő megmarad; a böngésző vissza-gombja az 1. lapra hoz
 
 ## Összkép
 

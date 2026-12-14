@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-lead-lista-szerver-oldali-lapozas.md) — A lead-lista szerver-oldalon lapoz: 100 sor egy lapon, a szűrés az egész állományon (2026-12-14)
 - [ADR-0612](decisions/0612-fogado-elutasitas-halott-postafiok.md) — Küldés előtt kiesik a relénket elutasító fogadó és a mért halott-postafiókos domain nem igazolt címe
 - [ADR-0611](decisions/0611-a-hideg-level-beagyazott-cid-kep-nelkul-megy-az.md) — A hideg levél beágyazott (CID) kép nélkül megy: az arculati képek a nyilvános szerverről
 - [ADR-0610](decisions/0610-a-booking-es-az-airbnb-hirdetes-olvasasa.md) — A Booking- és az Airbnb-hirdetés olvasása feloldva: pontszám és a szállás saját képei a tervbe (2026-12-14)

@@ -16,13 +16,15 @@ vagy — a cím mondja ki, nem egy apró vissza-link.
 ## Hány sort látsz, és mihez képest?
 
 A táblázat **ALATT** egyetlen sor áll, és az mondja meg mindkét számot:
-„260 sor a 596 aktív leadből — nincs lapozás, mind itt van.”
+„1–100. sor a 260 találatból — 596 aktív lead közül.”
 
-- Az **első szám** a most látható sorok száma.
-- A **második** az a készlet, amiből szűrtél: az aktív (nem diszkvalifikált) leadek.
+- Az **első két szám** azt mondja meg, hányadik sortól hányadikig látod most a találatokat
+  (egy lapon legfeljebb 100 sor van).
+- A **második** a szűrő összes találata — az egész állományban, nem csak ezen a lapon.
+- A **harmadik** az a készlet, amiből szűrtél: az aktív (nem diszkvalifikált) leadek.
   Erre azért van szükség, mert a lista **alapból szűr** — enélkül a 260 úgy nézne ki,
   mintha ennyi lead lenne összesen.
-- Ha **nincs** aktív szűrő, a sor rövidebb: „596 sor — nincs lapozás, mind itt van.”
+- Ha **nincs** aktív szűrő, a sor rövidebb: „1–100. sor, összesen 596.”
   Ilyenkor nincs mihez viszonyítani.
 
 Az irányítópult **„kvalifikált lead”** jelzője ugyanezt a szűrést számolja, mint amit a rákattintva
@@ -103,8 +105,8 @@ táblázat fölött: **„Oldalra görgetve jön a többi oszlop — a Név oszl
 látod, melyik szállásról szól. Telefonon ez mindig így van; számítógépen csak akkor, ha tényleg
 nem fér ki minden oszlop — széles képernyőn se ragadás, se ez a mondat nincs.
 
-⚠️ **A fejléc-sor a helyén marad lefelé görgetve is.** Mivel nincs lapozás, a lista akár több száz
-soros is lehet — a 100. sornál is látod, melyik oszlopot nézed.
+⚠️ **A fejléc-sor a helyén marad lefelé görgetve is.** Egy lapon 100 sor van — a lap alján
+is látod, melyik oszlopot nézed.
 
 ## Mit jelentenek az oszlopok és a jelölések?
 
@@ -201,13 +203,21 @@ is csak „jóváhagyva” állt).
 
 A részleteket (napok, élő oldal, foglalások táblázata) a lead-lapon az ügyfél-kártya mutatja.
 
-## Nincs lapozás
+## Lapozás
 
-**A lista minden rekordot egyben mutat** (tulajdonosi döntés, 2026-09-19). Nincs
-„‹ Előző” / „Következő ›”, nincs lapszám és nincs „mind egy lapon” kapcsoló: amit a szűrő
-kiválaszt, az mind ott van egyetlen görgethető táblázatban, a fejléce pedig a helyén marad.
+**Egy lapon legfeljebb 100 sor van** (tulajdonosi döntés, 2026-12-14 — több tízezer lead egy
+lapon a böngészőt megfogta). A táblázat alatt, a darabszám-sor mellett áll a lapozó:
+**„◀ Előző”**, a lapszámok és **„Következő ▶”**.
 
-Ha sok a sor, **ne lapozz — szűrj vagy rendezz**: a fejléc tölcsére és az oszlopnév erre való.
+- A **szűrők, a név-keresés és a rendezés az egész állományban** dolgoznak, nem csak a látható
+  lapon: amit a szűrő kiválaszt, az mind a találatok között van, csak lapokra osztva.
+- Szűrő vagy rendezés változtatásakor a lista az **1. lapra** ugrik.
+- A lap száma a címsorban (URL) is ott van: a böngésző **vissza** gombja ugyanoda hoz vissza,
+  és a link elküldhető — ugyanazt a lapot, ugyanazzal a szűrővel nyitja meg.
+- A sok értékű szűrő (pl. **Település**) listája a tölcsér megnyitásakor töltődik be: egy
+  pillanatig **„Betöltés…”** állhat a helyén.
+
+Ha sok a lap, **szűrj vagy rendezz**: a fejléc tölcsére és az oszlopnév erre való.
 
 ## A lead-lapra
 

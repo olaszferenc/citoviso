@@ -16,7 +16,7 @@ import { loadPack } from "../i18n/packs.js";
 import { DEFAULT_LANG } from "../i18n/lang.js";
 import { listLeadPage, type LeadQuery } from "./data.js";
 import { runWithConsoleLang } from "./i18nCtx.js";
-import { leadsPage } from "./views.js";
+import { leadFacetOptionsHtml, leadsPage } from "./views.js";
 import type { LeadListForget, LeadListJob, LeadListReply } from "./leadListPool.js";
 import { startSnapshotRefresher, swrForget } from "./swrCache.js";
 import { LEAD_ROWS_SNAPSHOT_KEY } from "./data.js";
@@ -47,7 +47,8 @@ port.on("message", (msg: LeadListJob | LeadListForget) => {
       // here the pack is only LOADED into this thread's memory — no translation request is filed twice.
       if (ctx.lang !== DEFAULT_LANG) await loadPack(ctx.lang);
       const q = job.q as LeadQuery;
-      const html = leadsPage(await listLeadPage(q, { snapshot: true }), q);
+      const result = await listLeadPage(q, { snapshot: true });
+      const html = job.facet ? leadFacetOptionsHtml(result, q, job.facet) : leadsPage(result, q);
       const reply: LeadListReply = { id: job.id, html };
       port.postMessage(reply);
     } catch (err) {

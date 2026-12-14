@@ -180,6 +180,8 @@ import {
   payLinkUnavailablePage,
   payLinkRenewPage,
   payAlreadyOwnedPage,
+  LEAD_FACET_KEYS,
+  type LeadFacetKey,
 } from "./views.js";
 import { checkSubdomainAvailable, convertLead, plannedSiteSlug } from "../conversion/provision.js";
 import { continuableTrialForLead, ownedSiteForArtifact, ownedSiteForLead, ownedSiteForProspectToken, trialRunningArtifactForLead } from "../conversion/owned.js";
@@ -406,7 +408,7 @@ import { curatePage, layout, leadPage, tenantAdminPage, scrapePage, type Generat
 import type { PhotoGateView } from "./views.js";
 import { dashboardPage, modulePage, operatorLoginPage, operatorLoginHelpPage, settingsPage, type HubData, type ReplyNotice } from "./views.js";
 import { getTreeFreshness } from "./treeFreshness.js";
-import { invalidateLeadRows, renderLeadsPage, warmLeadListWorker } from "./leadListPool.js";
+import { invalidateLeadRows, renderLeadFacet, renderLeadsPage, warmLeadListWorker } from "./leadListPool.js";
 import { pricingBody, pricingPage, mapPage, regionsPage } from "./views.js";
 import type { PricingEmbed } from "./pricingPage.js";
 import { duplicatesPage, helpPage } from "./views.js";
@@ -3191,8 +3193,9 @@ async function handle(
       );
     }
   }
-  // GET /leads (with optional filter/sort query params)
-  if (method === "GET" && path === "/leads") {
+  // GET /leads (with optional filter/sort/page query params) · GET /leads/options?col=<facet>&… —
+  // one header filter's full option list for the same query (ADR-XXXX: a long list is fetched by the popup).
+  if (method === "GET" && (path === "/leads" || path === "/leads/options")) {
     const sp = url.searchParams;
     const dir = sp.get("dir");
     const q: LeadQuery = {
@@ -3216,9 +3219,8 @@ async function handle(
       // so the view can carry it through a disqualified/active switch. Without that,
       // the cleared list silently snapped back to the default (Elek FK-003).
       all: sp.get("all") === "1",
-      // ⛔ NINCS `page` / `pageSize` (ADR-0188): a lista minden rekordot egyben ad. A két
-      // paramétert szándékosan NEM olvassuk ki — egy régi könyvjelző így nem tud egy
-      // olyan állapotot felidézni, amit a felület már nem tud megmutatni.
+      // ADR-XXXX: the page lives in the URL (back button, shareable link); the size is fixed (LEAD_PAGE_SIZE).
+      page: Number(sp.get("page")) >= 1 ? Math.floor(Number(sp.get("page"))) : undefined,
     };
     // DEFAULT FILTER (owner decree): a fresh /leads shows the ACTIONABLE leads — no or
     // outdated website with at least one gathered image — not all 590. It applies ONLY
@@ -3238,6 +3240,11 @@ async function handle(
     }
     // Built on the lead-list worker thread (leadListPool.ts): the same page, but the 5 s it takes
     // no longer holds up every other click on the console (owner 2026-11-29 „igen kérem!”).
+    if (path === "/leads/options") {
+      const col = url.searchParams.get("col") ?? "";
+      if (!(LEAD_FACET_KEYS as readonly string[]).includes(col)) return send(res, 400, "unknown col", "text/plain; charset=utf-8");
+      return send(res, 200, await renderLeadFacet(q, col as LeadFacetKey), "text/html; charset=utf-8", { "cache-control": "no-store" });
+    }
     return send(res, 200, await renderLeadsPage(q));
   }
   // GET /partners — partner registry list (PARTNER-UI-SPEC.md: the financial/CRM
