@@ -4410,7 +4410,7 @@ if [ -f scripts/country-mailbox-check.mts ] && \
   echo "[pre-commit] country-mailbox-check (nem HU hideg levél csak az ország saját postafiókjáról; semleges platform-feladó)…"
   EMAIL_PROVIDER=mock SMS_PROVIDER=mock npx tsx scripts/country-mailbox-check.mts >"$GATE_LOG" || gate_failed
 fi
-# cold-hosted-images-check (ADR: _planning/decisions/*-hideg-level-beagyazott-kep-nelkul*, mérve 2026-12-14): a hideg levél
+# cold-hosted-images-check (ADR: _planning/decisions/*-hideg-level-beagyazott-*, mérve 2026-12-14): a hideg levél
 #     arculati képei (logó, aláírás-jel) a nyilvános szerverről mennek, beágyazott CID-csatolmány nélkül (friss Gmailben a
 #     két CID-képpel SPAM 4/4, nélkülük Beérkezett). Statikus + tiszta függvény, DB nélkül. ~1 mp.
 #     ⚠️ ÖN-TRIGGER: a minta az ŐR SAJÁT fájlját is tartalmazza (guard-wiring-check ②).
