@@ -1,5 +1,5 @@
 [Unit]
-# ADR-XXXX (tulaj 2026-12-14: „oldjuk fel. sőt! … ha ott megtaláljuk a szállást annál erősebb nem is lenne szerintem mint
+# ADR-0610 (tulaj 2026-12-14: „oldjuk fel. sőt! … ha ott megtaláljuk a szállást annál erősebb nem is lenne szerintem mint
 # az ott használt képeit raknánk be a tervbe”; ugyanaznap az Airbnb is): a lead SAJÁT tárolt Booking- / Airbnb-hirdetését
 # olvassa, és igazolt azonosságnál (tétel-kulcs + név + település) a pontszámot (raw.bookingRating / raw.airbnbRating) és
 # a szállás saját képeit (raw.portalProfiles) írja. A küldési sor és a tulaj lapja elöl. Egy böngésző, sorosan, ≥ 5 s köz;

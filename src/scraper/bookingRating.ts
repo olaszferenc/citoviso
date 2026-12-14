@@ -1,7 +1,7 @@
 // BOOKING SCORE next to the Google number (owner 12-10 idea, 12-12 „Oké, mehet”, variant C —
 // assets/design-refs/console/booking-ertekeles/). PURE part: the gate a stored reading must pass before a page shows it.
 //
-// THE SOURCE (owner 2026-12-14, ADR-XXXX — ADR-0298 point 3 lifted for this reader only): scripts/portal-page-read.mts
+// THE SOURCE (owner 2026-12-14, ADR-0610 — ADR-0298 point 3 lifted for this reader only): scripts/portal-page-read.mts
 // reads the lead's OWN stored Booking page once (src/scraper/portalPageRead.ts) and writes raw.bookingRating together with
 // the property's own photos. The portal reader still skips booking.com (registry.ts `challenge_protected`).
 //
@@ -41,7 +41,7 @@ export function bookingPropertyKey(url: string | null | undefined): string | nul
   }
 }
 
-/** Booking's property page opens its guest-reviews tab on this fragment (measured live, ADR-XXXX). */
+/** Booking's property page opens its guest-reviews tab on this fragment (measured live, ADR-0610). */
 export const BOOKING_REVIEWS_ANCHOR = "#tab-reviews";
 /** The link the page gives the visitor: the property's canonical page, on its reviews. */
 export function bookingReviewsUrl(key: string): string {

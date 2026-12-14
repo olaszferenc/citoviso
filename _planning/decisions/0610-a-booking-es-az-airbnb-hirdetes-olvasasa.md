@@ -1,4 +1,4 @@
-## ADR-XXXX — A Booking- és az Airbnb-hirdetés olvasása feloldva: pontszám és a szállás saját képei a tervbe (2026-12-14)
+## ADR-0610 — A Booking- és az Airbnb-hirdetés olvasása feloldva: pontszám és a szállás saját képei a tervbe (2026-12-14)
 
 - **Státusz:** elfogadva (tulaj, 2026-12-14, a koordinátoron át). Felülírja az ADR-0298 3. pontját (booking.com = `challenge_protected`) az itt leírt, KÜLÖN pontszám- és képolvasóra; kiegészíti az ADR-0607-et (a forrás eldőlt).
 - **Érinti:** `src/scraper/portalPageRead.ts` (új, tiszta rész), `scripts/portal-page-read.mts` (új, futtató), `src/scraper/bookingRating.ts` (vélemény-link), `src/engine/moduleSections.ts` (mobil vélemény-horgony), `src/scraper/portalPhotos.ts` (`galleryOrder`), `src/scraper/sources/portals/photoQuality.ts` (a portál saját képtárhelye), `src/outreach/galleryGate.ts` (`PAGE_PHOTOS_LATE_SQL`), `src/generator/mockRefresh.ts` (újraterv), `src/pipeline/registry.ts`, `deploy/systemd/citoviso-portal-page-read.{service,timer}`, `scripts/portal-page-read-check.mts` (új őr), `scripts/booking-rating-check.mts`, `hooks/pre-commit`

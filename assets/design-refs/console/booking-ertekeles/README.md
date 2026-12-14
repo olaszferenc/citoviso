@@ -24,7 +24,7 @@ A tulaj ötlete (2026-12-10): „Ha valaki fent van bookingon miért nem mutatju
    **Ha nincs Google-szám, de van Booking-szám,** a Booking a fő szám, címke nélkül.
 7. **i18n és tokenek.** Minden felirat `T(d, "…")`, a színek a `--cit-*` téma-tokenekből jönnek. Emoji nincs, a ↗ inline SVG.
 
-## Adatforrás — ELDŐLT (tulaj 2026-12-14, ADR-XXXX)
+## Adatforrás — ELDŐLT (tulaj 2026-12-14, ADR-0610)
 
 A tulaj feloldotta a Booking-oldal olvasását: a `scripts/portal-page-read.mts` a lead SAJÁT tárolt Booking- (és Airbnb-)
 hirdetését olvassa, igazolt azonossággal (tétel-kulcs + név + település), és a `raw.bookingRating`-et (és a `raw.airbnbRating`-et)

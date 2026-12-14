@@ -1,4 +1,4 @@
-// ŐR: a Booking / Airbnb oldal-olvasó tiszta része (ADR-XXXX, tulaj 2026-12-14: a Booking-oldal olvasása feloldva, a
+// ŐR: a Booking / Airbnb oldal-olvasó tiszta része (ADR-0610, tulaj 2026-12-14: a Booking-oldal olvasása feloldva, a
 // szállás saját képei a terv elsődleges forrása; az Airbnb is). Hermetikus: kitalált, minimális lapokon méri a szabályt.
 //
 //   ① Booking-lap: JSON-LD pontszám (10-es skála) + a `hotelPhotos` galéria `highres_url`-je (max1280x900), méret a doboz szerint;

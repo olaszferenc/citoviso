@@ -1,4 +1,4 @@
-// PORTÁL-OLDAL OLVASÓ (ADR-XXXX, tulaj 2026-12-14: a Booking-oldal olvasása feloldva, „sőt! … az ott használt képeit
+// PORTÁL-OLDAL OLVASÓ (ADR-0610, tulaj 2026-12-14: a Booking-oldal olvasása feloldva, „sőt! … az ott használt képeit
 // raknánk be a tervbe”; ugyanaznap az Airbnb is). A lead SAJÁT tárolt hirdetését olvassa (Booking /hotel/<cc>/<slug>,
 // Airbnb /rooms/<id>), és egy olvasásból írja:
 //   · raw.bookingRating / raw.airbnbRating — a pontszám (src/scraper/portalPageRead.ts storedReading),

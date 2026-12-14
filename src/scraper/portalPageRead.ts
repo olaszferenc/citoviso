@@ -1,4 +1,4 @@
-// BIG-PORTAL PAGE READER — the PURE part (owner 2026-12-14, ADR-XXXX: „oldjuk fel. sőt! … ha ott megtaláljuk a
+// BIG-PORTAL PAGE READER — the PURE part (owner 2026-12-14, ADR-0610: „oldjuk fel. sőt! … ha ott megtaláljuk a
 // szállást annál erősebb nem is lenne szerintem mint az ott használt képeit raknánk be a tervbe”; the same day for
 // Airbnb: „van arra mód, hogy a booking / airbnb értékelést is berakjuk a mockba?”).
 //
@@ -332,7 +332,7 @@ export function readingDue(portal: PagePortal, raw: Record<string, unknown> | nu
 }
 
 /** Airbnb opens the listing's reviews (desktop: the review dialog, phone: the review page) on /rooms/<id>/reviews —
- *  measured live 12-14 (ADR-XXXX; owner: „ha rákattint: tud nyitni mint a google értékelés?”). */
+ *  measured live 12-14 (ADR-0610; owner: „ha rákattint: tud nyitni mint a google értékelés?”). */
 export function airbnbReviewsUrl(key: string): string {
   return `https://www.airbnb.com${key}/reviews`;
 }

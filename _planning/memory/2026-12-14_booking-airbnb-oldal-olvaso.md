@@ -1,4 +1,4 @@
-# 2026-12-14 — Booking- és Airbnb-oldal olvasó: pontszám + a szállás saját képei (ADR-XXXX)
+# 2026-12-14 — Booking- és Airbnb-oldal olvasó: pontszám + a szállás saját képei (ADR-0610)
 
 **Brief:** `~/rc-briefs/booking-ertekeles-olvaso.md` (+ két kiegészítés: Airbnb is; a link a véleményekre nyíljon). Tulaj-döntés: ADR-0298 3. pontja feloldva.
 

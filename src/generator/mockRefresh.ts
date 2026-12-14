@@ -1879,7 +1879,7 @@ export const REPLAN_BATCH = 40;
  * gallery wrote at 18:20 / 23:53) were rejected and re-planned — the owner's approval was lost. A lead with any live
  * owner-approved plan keeps it; the photo rule (DISPATCH_PHOTOS_OK) still re-plans a plan that cannot go out at all.
  */
-// …and the lead's own Booking / Airbnb page photos read after the plan (PAGE_PHOTOS_LATE_SQL, ADR-XXXX) — the same new
+// …and the lead's own Booking / Airbnb page photos read after the plan (PAGE_PHOTOS_LATE_SQL, ADR-0610) — the same new
 // evidence, the same rule: once per read (replan.gallery = the read's time), never over the owner's Mehet.
 const GALLERY_REPLAN_SQL = sql<boolean>`((${GALLERY_LATE_SQL} or ${PAGE_PHOTOS_LATE_SQL}) and not exists (
   select 1 from mock_artifact oa where oa.lead_id = d.lead_id and oa.status <> 'rejected'

@@ -66,7 +66,7 @@ export const GALLERY_LATE_SQL = sql<boolean>`coalesce(${GALLERY_ANSWER_SQL}
   and ${LEAD_OWN_PHOTOS_SQL} >= ${LEAD_MIN_OWN_PHOTOS_SQL}, false)`;
 
 /**
- * THE LEAD'S OWN BOOKING / AIRBNB PAGE BROUGHT ITS PHOTOS AFTER THIS PLAN (owner 2026-12-14, ADR-XXXX: „annál erősebb nem
+ * THE LEAD'S OWN BOOKING / AIRBNB PAGE BROUGHT ITS PHOTOS AFTER THIS PLAN (owner 2026-12-14, ADR-0610: „annál erősebb nem
  * is lenne … mint az ott használt képeit raknánk be a tervbe”): a proven page profile (scripts/portal-page-read.mts —
  * key + name + town, high band) with photos, read after the plan, and the plan shows none of that portal's photos. New
  * evidence like the gallery's: the re-plan takes the plan back (mockRefresh GALLERY_REPLAN_SQL — never over the owner's

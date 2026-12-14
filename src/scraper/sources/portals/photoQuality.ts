@@ -162,7 +162,7 @@ export function isSiteBuilderMedia(host: string): boolean {
 
 /**
  * A big portal's OWN image CDN — the listing's gallery is served from there, not from the portal's host
- * (portalPageRead.ts, ADR-XXXX): Booking → bstatic.com, Airbnb (any airbnb.<tld>) → muscache.com. Data, not a code path.
+ * (portalPageRead.ts, ADR-0610): Booking → bstatic.com, Airbnb (any airbnb.<tld>) → muscache.com. Data, not a code path.
  */
 const PORTAL_IMAGE_CDN: readonly { readonly portal: RegExp; readonly cdn: string }[] = [
   { portal: /(?:^|\.)booking\.com$/, cdn: "bstatic.com" },

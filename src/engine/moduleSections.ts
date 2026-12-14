@@ -1417,7 +1417,7 @@ function reviewsPendingBlock(
         `<a class="cit-rvc__link" href="${esc(href)}" target="_blank" rel="noopener nofollow"${popup}>${label}${ext}</a>`;
       // THE LINK OPENS THE REVIEWS (owner 12-14, „tud nyitni mint a google értékelés?”): the desktop page opens its review
       // panel on #tab-reviews, the mobile page (Booking serves it by user agent) scrolls to #reviews-block-mobile —
-      // measured live 12-14 (ADR-XXXX). The phone gets its own anchor from the small script below.
+      // measured live 12-14 (ADR-0610). The phone gets its own anchor from the small script below.
       const bkMobile = ` data-cit-mobile-href="${esc(bookingMobileReviewsUrl(bk.url))}"`;
       const bkLink = link(bk.url, T(d, "Vélemények a Bookingon"), bkMobile);
       const bkPill =

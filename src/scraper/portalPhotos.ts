@@ -61,7 +61,7 @@ export function withoutNeighbourFolders<T extends { url: string; sourceUrl?: str
 }
 
 /**
- * THE BIG PORTAL'S OWN PAGE LEADS THE GALLERY (owner 2026-12-14, ADR-XXXX: „annál erősebb nem is lenne … mint az ott
+ * THE BIG PORTAL'S OWN PAGE LEADS THE GALLERY (owner 2026-12-14, ADR-0610: „annál erősebb nem is lenne … mint az ott
  * használt képeit raknánk be a tervbe”): a listing read off the lead's own stored Booking / Airbnb page whose identity
  * was proven (portalPageRead.ts — key + name + town → high band, never needsReview) comes before every other portal
  * profile, Booking before Airbnb; the rest keep their stored order. The order only sets the BASE: the hero rules
