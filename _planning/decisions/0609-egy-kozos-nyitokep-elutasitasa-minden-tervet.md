@@ -18,3 +18,7 @@
 
 ### Miért
 Egy településkép vagy könyvtári tájkép sok lead tervét nyitja. Eddig a tulajnak minden leadnél külön kellett ugyanazt a képet visszaküldenie, mert az elutasítás csak az adott leadre szólt (a településkép a többi lead tervén a lapon maradt). Így a kép egy jelöléssel mindenhonnan lekerül, és a javítás egy körben indul az összes érintett leadre.
+
+**Kiegészítés (2026-12-14, tulaj):** „rákattintottam, hogy rossz kép, és újra jóvá kell egy másikat hagynom ugyanezzel a képpel” — a
+csak „rossz kivágás” okú jelölés is viszi a lapon váró, ugyanazon a képen nyitó terveket, csak kivágás-jelölésként: a kép a tárban
+marad (a render-kapu nem ejti), a tervek mobil-kivágása változik.

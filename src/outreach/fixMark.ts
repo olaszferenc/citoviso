@@ -262,13 +262,20 @@ export function followerNote(markId: string, name: string): string {
   return `Közös nyitókép: „${name}” jelölésével együtt ment javításra (jelölés ${markId}).`;
 }
 
-/** The „Főkép” part a mark carries to the other plans of its picture, or null (no picture reason, no picture ticked). */
+/**
+ * The reasons a mark carries to the other waiting plans of its picture: the picture reasons, and the crop (owner 12-14: „rákattintottam,
+ * hogy rossz kép, és újra jóvá kell egy másikat hagynom ugyanezzel a képpel”). A crop-only follower keeps the picture and gets re-cropped
+ * (isCropOnly); only the picture reasons take the picture out of the library (refusedHero.ownerRefusedSharedHeroes).
+ */
+const FOLLOWER_HERO_REASONS: ReadonlySet<string> = new Set([...SHARED_HERO_REASONS, "hero.crop"]);
+
+/** The „Főkép” part a mark carries to the other plans of its picture, or null (no picture/crop reason, no picture ticked). */
 export function sharedHeroPart(cats: readonly FixMarkCategory[]): FixMarkCategory | null {
   const h = cats.find((c) => c.k === "hero");
-  if (!h?.reasons?.some((r) => SHARED_HERO_REASONS.has(r))) return null;
+  if (!h?.reasons?.some((r) => FOLLOWER_HERO_REASONS.has(r))) return null;
   const items = h.items.filter((it) => /^(https?:|\/)/.test(it));
   if (!items.length) return null;
-  const reasons = h.reasons.filter((r) => SHARED_HERO_REASONS.has(r));
+  const reasons = h.reasons.filter((r) => FOLLOWER_HERO_REASONS.has(r));
   return { k: "hero", tags: reasons.map((r) => fixReason(r)?.label ?? r), reasons, note: "", items };
 }
 

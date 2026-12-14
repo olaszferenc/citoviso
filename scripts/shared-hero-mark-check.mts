@@ -18,13 +18,13 @@ const LIB = "/assets/stock/landscape-upland/landscape-upland-0a1b2c3d.jpg";
 console.log("① melyik jelölés visz magával más terveket"); // i18n-exempt: check output
 ok("gagyi településkép → visz", sharedHeroPart([hero(["hero.appeal"], [TOWN])])?.items[0] === TOWN);
 ok("nem ez a hely + könyvtári kép → visz", sharedHeroPart([hero(["hero.region"], [LIB])])?.items[0] === LIB);
-ok("csak kivágás → nem visz (a kép jó)", sharedHeroPart([hero(["hero.crop"], [TOWN])]) === null);
+ok("csak kivágás → visz, csak kivágásként (a kép marad)", sharedHeroPart([hero(["hero.crop"], [TOWN])])?.reasons?.join() === "hero.crop");
 ok("csak olvashatatlan cím → nem visz (a lap hibája)", sharedHeroPart([hero(["hero.contrast"], [TOWN])]) === null);
 ok("kép nincs bejelölve → nem visz", sharedHeroPart([hero(["hero.appeal"], [])]) === null);
 ok("régi, ok nélküli jelölés → nem visz", sharedHeroPart([hero(undefined, [TOWN])]) === null);
 ok("más rész (szöveg) → nem visz", sharedHeroPart([{ k: "text", tags: [], reasons: ["text.overclaim"], note: "", items: [] } as FixMarkCategory]) === null);
 const mixed = sharedHeroPart([hero(["hero.crop", "hero.dark"], [TOWN])]);
-ok("vegyes okból csak a képre szólók mennek tovább", !!mixed && mixed.reasons?.join() === "hero.dark");
+ok("vegyes okból a képre és a kivágásra szólók mennek tovább", !!mixed && mixed.reasons?.join() === "hero.crop,hero.dark");
 
 console.log("② egy tárolt terv nyitóképe (mint a panelen)"); // i18n-exempt: check output
 ok("településkép elöl", planOpeningUrl({ town: TOWN, photo: "https://x/own.jpg", baseHero: "landscape-upland/landscape-upland-0a1b2c3d.jpg" }) === TOWN);
