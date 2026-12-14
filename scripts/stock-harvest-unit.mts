@@ -15,7 +15,7 @@
 //   nearest settlement are reported (a townscape binds to its settlement: the build's `town` field). The depth-smear rule
 //   (the heaviest model) is left to the build, which runs it on every new library picture.
 //
-//   nice npx tsx scripts/stock-harvest-unit.mts --unit HU-hajdusag [--country HU] [--deepcat] [--rated-near] [--points "47.45,21.39;47.53,21.62"]
+//   nice npx tsx scripts/stock-harvest-unit.mts --unit HU-hajdusag [--country HU] [--deepcat] [--rated-near] [--nature-near] [--points "47.45,21.39;47.53,21.62"]
 //        [--names <unit-settlements.json>] [--leads <wait-units.json>] [--radius 10000] [--max 120] [--want n] [--licence free] [--picks scripts/stock-harvest.json] --out <dir>
 //
 // Writes <dir>/candidates.json (every candidate with its verdict) and <dir>/sheet-<n>.jpg (the survivors, numbered). Reads
@@ -215,6 +215,37 @@ if (process.argv.includes("--rated-near")) {
     }
   }
 }
+// ①e THE SETTLEMENT-FREE LANDSCAPE AROUND EVERY SPOT (12-14, coordinator: „a gyűjtést tereld település nélküli tájra: tengerpart,
+// öböl, hegy, szurdok, olajliget, szőlő, tó, rom” — GR-arcadia: 0 of 40, 18 refused because a village shows; the townscape rule
+// stays, the SEARCH changes): --nature-near searches files that name such a landscape (in the country's language and in
+// English) by coordinate, with no settlement name; such a file must carry its own GPS (checked in ②) and is looked at right
+// after the rated ones. Every picture still meets every rule — only what is looked at first changes.
+const NATURE_TERMS: Record<string, string[]> = {
+  "": ["beach", "bay", "cove", "coast", "gorge", "canyon", "mountain", "olive grove", "vineyard", "lake", "ruins", "archaeological site"],
+  GR: ["παραλία", "όρμος", "ακτή", "φαράγγι", "βουνό", "ελαιώνας", "αμπέλι", "λίμνη", "αρχαιολογικός χώρος", "ερείπια"],
+  HR: ["plaža", "uvala", "obala", "kanjon", "planina", "maslinik", "vinograd", "jezero", "ruševine"],
+  HU: ["strand", "öböl", "szurdok", "hegy", "olajfa", "szőlő", "tó", "rom"],
+};
+const byNature = new Set<string>();
+// a settlement-free landscape lies away from the towns: the circle is wider (the unit rule in ② still drops what lies outside)
+const NATURE_RADIUS_KM = Math.max(30, Math.round(radius / 1000));
+if (process.argv.includes("--nature-near")) {
+  const terms = [...NATURE_TERMS[""]!, ...(NATURE_TERMS[country] ?? [])];
+  for (const s of spots) {
+    for (const t of terms) {
+      const q = encodeURIComponent(`"${t}" nearcoord:${NATURE_RADIUS_KM}km,${s.lat},${s.lon} filew:>1279 filetype:bitmap`);
+      const j = (await getJson(`${API}?action=query&format=json&list=search&srnamespace=6&srlimit=50&srsearch=${q}`).catch(() => ({}))) as { query?: { search?: { title: string }[] } };
+      for (const h of j.query?.search ?? []) {
+        byNature.add(h.title);
+        if (found.has(h.title)) continue;
+        found.set(h.title, { lat: s.lat, lon: s.lon });
+        byDeep.add(h.title);
+      }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+  console.log(`${unit}: ${byNature.size} táj-szavas fájl a pontok körül`); // i18n-exempt: operator log
+}
 console.log(`${unit}: ${spots.length} pont, ${found.size} fájl a közelben (kategória-fa ${byDeep.size}, ${byName.size} településnévvel, ${rated.size} minősített)`); // i18n-exempt: operator log
 
 interface Cand {
@@ -304,7 +335,7 @@ for (const batch of batches) {
 // order changes; every picture is still judged by the same rules.
 const LAND_WORD = /l[aá]tk[eé]p|panor[aá]m|t[aá]j|mez[oő]|r[eé]t\b|erd[oő]|foly[oó]|\bt[oó]\b|t[oó]part|holt[aá]g|[aá]rt[eé]r|naplemente|napfelkelte|sz[oő]l[oő]|domb|hegy|kil[aá]t[aá]s|landscape|panorama|view|field|meadow|forest|river|lake|sunset|sunrise|vineyard|hill|valley|landschaft|pogled|uvala|pla[zž]a|otok|polje|[sš]uma|rijeka|jezero|zalazak|more\b|bay|coast|beach|gorge|canyon|cove|cape|island|islet|mountain|peak|lagoon|seaside|shore|cliff|olive|παραλ[ιί]|θ[αά]λασσ|κ[οό]λπ|βουν|φαρ[αά]γγ|ηλιοβασ[ιί]λ|θ[εέ]α\b|ν[ηή]σ|λ[ιί]μν|ακτ[ηή]|ελι[εέ]ς|τοπ[ιί]ο|πανορ[αά]μ/i;
 const TOWN_WORD = /utca|\bt[eé]r\b|street|square|station|[aá]llom[aá]s|building|[eé]p[uü]let|h[aá]z\b|house|hotel|bus|tram|car\b|aut[oó]|road|\b[uú]t\b|bridge|h[ií]d|stadion|stadium|interior|museum|m[uú]zeum|plaque|t[aá]bla|monument|szobor|statue|shop|market|church|chapel|monastery|harbou?r|port\b|οδ[οό]ς|πλατε[ιί]α|εκκλησ|να[οό]ς|μοναστ|μουσε[ιί]|σταθμ|κτ[ιί]ριο|ξενοδοχ|λιμ[αά]ν/i;
-const lookRank = (c: Cand): number => (rated.has(`File:${c.title}`) ? -4 : 0) + (byDeep.has(`File:${c.title}`) ? -2 : 0) + (LAND_WORD.test(c.title) ? 0 : 1) + (TOWN_WORD.test(c.title) ? 2 : 0);
+const lookRank = (c: Cand): number => (rated.has(`File:${c.title}`) ? -4 : 0) + (byNature.has(`File:${c.title}`) ? -3 : 0) + (byDeep.has(`File:${c.title}`) ? -2 : 0) + (LAND_WORD.test(c.title) ? 0 : 1) + (TOWN_WORD.test(c.title) ? 2 : 0);
 const open = cands.filter((c) => !c.why).sort((a, b) => lookRank(a) - lookRank(b));
 console.log(`${unit}: ${open.length} jelölt a licenc-, név- és helyszűrő után`); // i18n-exempt: operator log
 if (!(await photoKindAvailable())) {

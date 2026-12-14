@@ -23,6 +23,14 @@
   "unit": "HR-central-dalmatia",
   "licence": "CC BY-SA 2.0"
  },
+ "Acheron Coast , Preveza Greece.jpg": {
+  "country": "GR",
+  "lat": 39.2403,
+  "lon": 20.4794,
+  "category": "landscape-coast",
+  "unit": "GR-epirus-coast",
+  "licence": "CC BY-SA 4.0"
+ },
  "Aerial image of Telašćica Nature Park (view from the south).jpg": {
   "country": "HR",
   "lat": 43.8736,
@@ -86,6 +94,14 @@
   "category": "landscape-coast",
   "unit": "HR-south-islands",
   "licence": "CC BY-SA 3.0"
+ },
+ "Chaîne Mont Ida Phaïstos.jpg": {
+  "country": "GR",
+  "lat": 35.0518,
+  "lon": 24.814,
+  "category": "landscape-coast",
+  "unit": "GR-crete-east",
+  "licence": "CC0"
  },
  "Chorwacja - windsurfing - panoramio.jpg": {
   "country": "HR",
@@ -407,6 +423,14 @@
   "unit": "HU-balaton",
   "licence": "CC BY-SA 3.0"
  },
+ "Komos site baie Crète.jpg": {
+  "country": "GR",
+  "lat": 35.0115,
+  "lon": 24.7615,
+  "category": "landscape-coast",
+  "unit": "GR-crete-east",
+  "licence": "CC0"
+ },
  "Krk vanaf het water - panoramio.jpg": {
   "country": "HR",
   "lat": 45.0247,
@@ -462,6 +486,14 @@
   "category": "landscape-coast",
   "unit": "HR-central-dalmatia",
   "licence": "CC BY-SA 3.0"
+ },
+ "Landscape mountains Phaistos.jpg": {
+  "country": "GR",
+  "lat": 35.0518,
+  "lon": 24.814,
+  "category": "landscape-coast",
+  "unit": "GR-crete-east",
+  "licence": "CC0"
  },
  "Levrnaka Kornati 13 Luglio 2011 - panoramio.jpg": {
   "country": "HR",
@@ -557,6 +589,22 @@
   "lon": 17.018,
   "category": "landscape-coast",
   "unit": "HR-central-dalmatia",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Mati BW 2017-10-11 10-01-44.jpg": {
+  "country": "GR",
+  "lat": 38.0482,
+  "lon": 23.9976,
+  "category": "landscape-coast",
+  "unit": "GR-attica",
+  "licence": "CC BY-SA 3.0"
+ },
+ "Mati BW 2017-10-11 11-02-40.jpg": {
+  "country": "GR",
+  "lat": 38.0413,
+  "lon": 24.002,
+  "category": "landscape-coast",
+  "unit": "GR-attica",
   "licence": "CC BY-SA 3.0"
  },
  "Mi-24V HuAF Szolnok 1.jpg": {
@@ -927,6 +975,14 @@
   "unit": "HR-north-islands",
   "licence": "CC BY 3.0"
  },
+ "The coast near Chania. Crete, Greece.jpg": {
+  "country": "GR",
+  "lat": 35.515,
+  "lon": 23.9774,
+  "category": "landscape-coast",
+  "unit": "GR-crete-west",
+  "licence": "CC BY-SA 3.0"
+ },
  "Tisno - panoramio - pepanos (4).jpg": {
   "country": "HR",
   "lat": 43.7961,
@@ -1077,6 +1133,30 @@
   "lon": 15.9272,
   "category": "landscape-coast",
   "unit": "HR-north-dalmatia",
+  "licence": "CC BY-SA 4.0"
+ },
+ "Βιότοπος Στροφυλιάς 061.jpg": {
+  "country": "GR",
+  "lat": 38.1559,
+  "lon": 21.3832,
+  "category": "landscape-coast",
+  "unit": "GR-aetolia",
+  "licence": "CC BY-SA 4.0"
+ },
+ "Βιότοπος Στροφυλιάς 081.jpg": {
+  "country": "GR",
+  "lat": 38.156,
+  "lon": 21.3832,
+  "category": "landscape-coast",
+  "unit": "GR-aetolia",
+  "licence": "CC BY-SA 4.0"
+ },
+ "Λίμνη Αγιάς 1503.jpg": {
+  "country": "GR",
+  "lat": 35.4771,
+  "lon": 23.9317,
+  "category": "landscape-coast",
+  "unit": "GR-crete-west",
   "licence": "CC BY-SA 4.0"
  },
  "На Макарска - panoramio.jpg": {

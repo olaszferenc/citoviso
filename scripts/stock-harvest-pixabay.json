@@ -1,4 +1,14 @@
 {
+ "pixabay:3873091": {
+  "country": "GR",
+  "lat": 38.02,
+  "lon": 24.007,
+  "category": "landscape-coast",
+  "unit": "GR-attica",
+  "place": "rafina",
+  "page": "https://pixabay.com/photos/winter-sea-greece-rafina-coast-3873091/",
+  "licence": "Pixabay Content License"
+ },
  "pixabay:6712539": {
   "country": "HR",
   "lat": 43.586,
@@ -7,6 +17,16 @@
   "unit": "HR-north-dalmatia",
   "place": "primosten",
   "page": "https://pixabay.com/photos/croatia-island-ocean-town-6712539/",
+  "licence": "Pixabay Content License"
+ },
+ "pixabay:7176882": {
+  "country": "GR",
+  "lat": 38.63,
+  "lon": 21.564,
+  "category": "landscape-coast",
+  "unit": "GR-aetolia",
+  "place": "palaiokarya",
+  "page": "https://pixabay.com/photos/river-rocks-forest-trees-stream-7176882/",
   "licence": "Pixabay Content License"
  },
  "pixabay:7225104": {
