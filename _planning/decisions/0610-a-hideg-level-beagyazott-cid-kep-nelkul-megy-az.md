@@ -1,4 +1,4 @@
-## ADR-XXXX — A hideg levél beágyazott (CID) kép nélkül megy: az arculati képek a nyilvános szerverről
+## ADR-0610 — A hideg levél beágyazott (CID) kép nélkül megy: az arculati képek a nyilvános szerverről
 
 **Dátum:** 2026-12-14 · **Döntött:** a megnyitás-zuhanás SUB (`cit62527e9c`, brief `megnyitas-zuhanas-20261214`), mérés alapján · **Kiegészíti:** ADR-0604.
 
