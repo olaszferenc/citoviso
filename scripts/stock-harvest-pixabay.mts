@@ -107,6 +107,16 @@ const leads: { u: string; lat: number; lon: number }[] = leadsFile
   ? (JSON.parse(readFileSync(leadsFile, "utf8")) as { u: string; lat: number | null; lon: number | null }[]).filter((r) => r.lat != null && r.lon != null).map((r) => ({ u: r.u, lat: Number(r.lat), lon: Number(r.lon) }))
   : [];
 
+// Scene words per unit kind (Pixabay tags are mostly English); SCENES_ANY for every unit (spa towns, parks, a town panorama).
+const SCENES: Record<string, readonly string[]> = {
+  lake: ["lake", "lakeshore", "pier", "reeds", "sailboat", "beach", "panorama"],
+  coast: ["sea", "bay", "harbor", "coast", "old town", "beach", "panorama"],
+  hill: ["hills", "vineyard", "valley", "panorama"],
+  mountain: ["mountains", "valley", "panorama"],
+  plain: ["river", "field", "panorama"],
+};
+const SCENES_ANY: readonly string[] = ["thermal bath", "spa", "park", "aerial"];
+
 // ① search: per unit its landmarks, its name and its settlements; every hit is placed by its own tags (a hit found under one
 // unit's query may belong to another — it joins that unit's pool)
 const pool = new Map<string, Map<number, { h: Hit; p: Placed }>>();
@@ -119,6 +129,11 @@ for (const [unit] of units) {
   const queries = new Set<string>();
   for (const [n, at] of g) if (landscapeUnitAt(at[0], at[1], cc)?.key === unit) queries.add(n);
   if (def) queries.add(fold(def.name));
+  // 12-13 (Production: widen the pool, never the bar): every settlement and the unit's name ALSO with the scene words of the
+  // unit's kind (a lakeside unit: shore panorama, pier, reeds, a sailboat from afar; a spa town: the bath from outside, a park).
+  // The tags still place each hit (placeOf) — a scene word only surfaces more pictures of the same places.
+  const scenes = [...(SCENES[def?.kind ?? ""] ?? []), ...SCENES_ANY];
+  for (const n of [...queries]) for (const w of scenes) queries.add(`${n} ${w}`);
   for (const q of queries) {
     for (let page = 1; page <= 3; page++) {
       const r = await search(q, page);
