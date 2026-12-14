@@ -2296,7 +2296,7 @@ function roomsEditor(
   const pops = units.map((u) => roomPopup(u, units, library, ctx, view, lang)).join("");
   // ADR-0397: the screen's map — the house card, the grid, the add form, the rules.
   const toc: TocItem[] = [];
-  if (house) toc.push({ id: "egesz-haz", label: T(lang, "Az egész ház") });
+  if (house && units.length > 1) toc.push({ id: "egesz-haz", label: T(lang, "Az egész ház") });
   toc.push({ id: "szobak", label: T(lang, "A szobái") });
   toc.push({ id: "uj-szoba", label: T(lang, "Új szoba felvétele") });
   if (hasRules) toc.push({ zone: T(lang, "Az egész szállásra") }, { id: "szabalyok", label: T(lang, "Szabályok") });
@@ -4413,7 +4413,8 @@ export function moduleSettingsSection(moduleId: string, opts: ModuleSettingsOpts
           // képernyő marad: ott nincs mit „átlátni", és saját aloldal sem születik
           // (a szoba-oldal feltétele több egység), tehát a rács állapot-jelvénye
           // olyat állítana, ami egy egységnél nem igaz.
-          opts.units.length > 1
+          // Owner 2026-12-14: one unit too — otherwise its photos and amenities had nowhere to be set.
+          opts.units.length >= 1
           ? roomsNote(lang, opts.newUnit) +
             roomsEditor(
               opts.units,

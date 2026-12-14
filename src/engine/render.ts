@@ -1051,6 +1051,9 @@ function withBaseHero(data: SiteData): SiteData {
 function withTownHero(data: SiteData): SiteData {
   const t = data.townPhoto;
   if (!t || data.photos.some((p) => p.url === t.url)) return data;
+  // Owner 2026-12-14 („nem lehet beállítani semmi képet”): once the owner has uploaded own photos, the page opens on
+  // the owner's chosen first photo — the stored town picture of the mock never goes in front of it.
+  if (data.photos.some((p) => p.provenance === "owner")) return data;
   // Plan kepnelkuli-hero ⑨ (ADR-0479): a few-photo lead whose own first photo does not show the lodging
   // from outside opens on the town too — the own photos follow, each once. (Before 2026-11-25 the
   // generator stored a town photo only for a lead with no own photo, so an older mock is unchanged.)
