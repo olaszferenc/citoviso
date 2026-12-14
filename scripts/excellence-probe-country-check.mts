@@ -46,7 +46,10 @@ if (!photoKindAvailable()) {
   console.log("  – ② kihagyva: nincs CLIP-modell"); // i18n-exempt: operator log
 } else {
   const man = JSON.parse(readFileSync("public/assets/stock/manifest.json", "utf8")) as { images: { file: string; category: string; region?: string | null; country?: string | null }[] };
-  let land = man.images.filter((e) => e.category.startsWith("landscape-"));
+  // ② is about the 12-06 library's own countries (header): HU / HR / SI / country-less. A country with its own calibration —
+  // or a judge-only one (GR, 12-14) — gets a different verdict with its country BY DESIGN; ③ / ④ cover those.
+  const legacyCc = new Set(["", "HU", "HR", "SI"]);
+  let land = man.images.filter((e) => e.category.startsWith("landscape-") && legacyCc.has(String(e.country ?? e.region ?? "").slice(0, 2).toUpperCase()));
   if (process.argv.includes("--quick")) land = land.filter((_, i) => i % Math.max(1, Math.floor(land.length / 40)) === 0);
   let same = 0;
   const diff: string[] = [];

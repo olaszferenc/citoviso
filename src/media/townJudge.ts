@@ -44,6 +44,15 @@ const THUMB_SIDE = 512;
  * accepted heroes were bad on a full-size look, 4 of them with cranes / scaffolding (Budapest), the judge had seen 768 px.
  */
 export const JUDGE_VERSION = 9;
+/**
+ * The version of the criteria a LIBRARY LANDSCAPE is judged by (judgeTownCandidates with { landscape: true } — LANDSCAPE_RULE —
+ * and defectScan without { town }). A stored library verdict is reused while THIS version stays: a change to a rule the
+ * landscape never sees (v9, 12-11: PROVEN_RULE / DEFECT_RULE_TOWN, town pictures only) must not send the library back to the
+ * judge. Measured 12-14: the v9 bump re-judged the library's 57 v8 landscapes under byte-identical landscape criteria; two
+ * re-runs gave 2 and 3 „jó” against v8's 6, disagreeing with each other on 13 of 57 — the re-judge only re-rolled the
+ * borderline verdicts and took 4 openers (14 live plans) away. Bump it only with LANDSCAPE_RULE, DEFECT_RULE or the crops.
+ */
+export const LANDSCAPE_JUDGE_VERSION = 8;
 const TIMEOUT_MS = 240_000;
 
 /** The written criteria — general, never about a named town (§2c). Calibrated on the four blind runs of 2026-11-25. */

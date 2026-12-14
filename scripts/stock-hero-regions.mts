@@ -442,7 +442,7 @@ export async function markForeignSigns(entries: Entry[], log: (s: string) => voi
 
 /**
  * THE JUDGE ON THE LIBRARY (rules 12, 12-08): a library landscape may open a page only if the hero judge (media/townJudge.ts,
- * the criteria of JUDGE_VERSION — a crane / scaffolding / sign / cable / industry / grey light is „rossz”) calls its hero crops
+ * the criteria of LANDSCAPE_JUDGE_VERSION — a crane / scaffolding / sign / cable / industry / grey light is „rossz”) calls its hero crops
  * „jó”. Measured 12-08: of 41 new harvested pictures the CLIP gates let through, a full-size look found 9 good, 13 weak, 19 bad
  * (transmitter masts, open-pit mines, a military helicopter, a tower crane, a campsite of cars). The verdict is stored on the
  * entry (judge / judgeV) and reused while the file (md5) and the criteria version stay; a judge that does not answer leaves the
@@ -450,7 +450,7 @@ export async function markForeignSigns(entries: Entry[], log: (s: string) => voi
  * (their stored verdict); entries already in it without any verdict (the library before rules 12) are judged only with `all`.
  */
 export async function markJudged(entries: Entry[], prior: readonly Entry[], opts: { all?: boolean } = {}, log: (s: string) => void = () => undefined): Promise<{ entries: Entry[]; judged: number; refused: number }> {
-  const { JUDGE_VERSION, defectScan, judgeTownCandidates } = await import("../src/media/townJudge.js");
+  const { LANDSCAPE_JUDGE_VERSION: JUDGE_VERSION, defectScan, judgeTownCandidates } = await import("../src/media/townJudge.js"); // the landscape criteria's own version
   const { heroCrops, heroFocus } = await import("../src/media/heroCrop.js");
   const byMd5 = new Map(prior.map((e) => [String(e.md5 ?? ""), e]));
   const out = [...entries];
