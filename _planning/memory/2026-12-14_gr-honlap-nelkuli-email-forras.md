@@ -1,4 +1,4 @@
-# 2026-12-14 — GR honlap nélküli szállás: nincs e-mail-forrás, GR csak honlaposnak e-mailen (SUB cit36c7da0a)
+# 2026-12-14 — GR honlap nélküli szállás e-mail-forrása: felmérés, nincs nyilvános jegyzék (SUB cit36c7da0a)
 
 **Brief:** `~/rc-briefs/gr-inditas/B-gorog-email-forras.md` (koordinátor: „CIT ➕ Új ország (EUR)”, rc-65c551bb).
 
@@ -17,7 +17,7 @@
 - A 12-13-i országmérés „0/43”-a részben műtermék: a GR email-google futás a 3. leadnél leállt, mert minden kereső blokkolt. A 0/8 szerint a cím valóban nincs fent: ezek a szállások Bookingon, Airbnb-n és telefonon érhetők el.
 
 ## Döntés (Ferenc, 2026-12-14, a koordinátoron át)
-GR csak e-mailen, csak honlapos (modern/elavult) szállásokhoz. Viber/WhatsApp nincs.
+Viber/WhatsApp nincs. A délelőtti „GR csak honlapos” VISSZAVONVA: a honlap nélküli GR szállásokat is e-mailen kell elérni; a feladat folytatódik (bármilyen ingyenes, nyilvános út, vak mérés ≥20 szálláson).
 
 ## Módosított fájlok
 - `MEMORY.md` (Tények és döntések: egy sor)
