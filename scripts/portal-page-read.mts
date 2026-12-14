@@ -7,7 +7,9 @@
 // és a korábbi profilja is lekerül. Ugyanaz a hirdetés MÁSIK leaden is → miss: "identity" (melyiké? nem tudjuk).
 //
 // TISZTESSÉG: egy böngésző, sorosan, oldalak között ≥ 5 s; fal (bot-kihívás) / 403 / 429 → a FUTÁS leáll, nem kerüljük
-// meg (a feloldás az olvasásra szól). Fék: STOP-fájl, LOADMAX (1 perces terhelés), MEMMIN (szabad MB), --budget-min.
+// meg (a feloldás az olvasásra szól). Fék: STOP-fájl és --budget-min = leáll; LOADMAX (1 perces terhelés, alapból 2×mag)
+// és MEMMIN (elérhető MB) fölött VÁR (percenként újranéz), nem áll le — egy nice-19-es, egy böngészős olvasó (koordinátor
+// 12-14: a fix LOADMAX=6 a 8 magos éles gépen minden óránkénti futást az első oldal előtt leállított).
 // Sorrend: a küldési sor (queued), a tulaj lapja (held, volt a lapon), a többi tartott sor, végül a többi lead.
 //
 //   npx tsx scripts/portal-page-read.mts                         # száraz: olvas, kiírja, nem ír
@@ -17,7 +19,7 @@
 //   opciók: --portal booking|airbnb|both (alap both) · --budget-min 50 · --gap-ms 5000
 
 import { existsSync, readFileSync, appendFileSync } from "node:fs";
-import { freemem, homedir, loadavg } from "node:os";
+import { availableParallelism, freemem, homedir, loadavg } from "node:os";
 import { sql } from "kysely";
 import { chromium, type Browser } from "playwright-core";
 import { config } from "../src/config.js";
@@ -31,6 +33,8 @@ import {
   profileOfPage,
   RATING_FIELD,
   readingDue,
+  memAvailableMb,
+  pageReadLoadMax,
   storedReading,
   unitPage,
   type PagePortal,
@@ -54,7 +58,8 @@ const PORTALS: PagePortal[] = (() => {
   return p === "both" ? ["booking", "airbnb"] : [p as PagePortal];
 })();
 const STOP_FILE = `${homedir()}/portal-page-read.STOP`;
-const LOADMAX = Number(process.env.LOADMAX ?? 6);
+const LOADMAX = pageReadLoadMax(process.env.LOADMAX, availableParallelism());
+const HOLD_STEP_MS = 60_000;
 const MEMMIN = Number(process.env.MEMMIN ?? 1500);
 const PAGE_TIMEOUT_MS = 40_000;
 
@@ -66,13 +71,38 @@ interface LeadRow {
 
 const log = (s: string): void => console.log(`${new Date().toISOString().slice(11, 19)} ${s}`);
 
-/** Why the run must stop now, or null. */
+/** Why the run must stop now, or null (STOP file, time budget). */
 function brake(started: number): string | null {
   if (existsSync(STOP_FILE)) return `STOP-fájl (${STOP_FILE})`;
   if (Date.now() - started > BUDGET_MS) return "idő-keret letelt";
-  if (loadavg()[0]! > LOADMAX) return `terhelés ${loadavg()[0]!.toFixed(1)} > LOADMAX ${LOADMAX}`;
-  if (freemem() / 1_048_576 < MEMMIN) return `szabad memória ${Math.round(freemem() / 1_048_576)} MB < MEMMIN ${MEMMIN}`;
   return null;
+}
+
+function availMb(): number {
+  try {
+    return memAvailableMb(readFileSync("/proc/meminfo", "utf8")) ?? Math.round(freemem() / 1_048_576);
+  } catch {
+    return Math.round(freemem() / 1_048_576);
+  }
+}
+
+/** Why the machine is too busy for the next page right now, or null. */
+function busy(): string | null {
+  if (loadavg()[0]! > LOADMAX) return `terhelés ${loadavg()[0]!.toFixed(1)} > LOADMAX ${LOADMAX}`;
+  if (availMb() < MEMMIN) return `elérhető memória ${availMb()} MB < MEMMIN ${MEMMIN}`;
+  return null;
+}
+
+/** Wait while the machine is busy — the run is not stopped by load, only by the STOP file or the time budget. */
+async function waitIdle(started: number): Promise<string | null> {
+  for (let why = busy(); why; why = busy()) {
+    const stop = brake(started);
+    if (stop) return `${stop} (várt: ${why})`;
+    log(`  … vár: ${why}`);
+    tally.waited++;
+    await new Promise((r) => setTimeout(r, HOLD_STEP_MS));
+  }
+  return brake(started);
 }
 
 async function loadLeads(): Promise<LeadRow[]> {
@@ -160,17 +190,17 @@ for (const lead of leads) {
   }
 }
 const todo = work.slice(0, LIMIT);
-log(`portál-oldal olvasó · ${GO ? "ÍR" : "száraz"} · ${todo.length} oldal (${leads.length} lead) · köz ${GAP_MS / 1000} s`);
+log(`portál-oldal olvasó · ${GO ? "ÍR" : "száraz"} · ${todo.length} oldal (${leads.length} lead) · köz ${GAP_MS / 1000} s · fék: terhelés > ${LOADMAX} vagy < ${MEMMIN} MB → vár`);
 
 const GONE_TITLE = /oldal nem tal[aá]lhat[oó]|page not found|stranica nije prona[dđ]ena|seite nicht gefunden/i;
-const tally = { score: 0, photos: 0, unit: 0, identity: 0, noScore: 0, notFound: 0, shared: 0, failed: 0 };
+const tally = { waited: 0, score: 0, photos: 0, unit: 0, identity: 0, noScore: 0, notFound: 0, shared: 0, failed: 0 };
 let stop: string | null = null;
 let failStreak = 0;
 let browser: Browser | null = null;
 try {
   browser = await chromium.launch({ executablePath: config.chromiumPath });
   for (const [i, w] of todo.entries()) {
-    stop = brake(started);
+    stop = await waitIdle(started);
     if (stop) break;
     if (i > 0) await new Promise((r) => setTimeout(r, GAP_MS));
     const city = typeof w.lead.raw.city === "string" ? w.lead.raw.city : null;
@@ -216,7 +246,7 @@ try {
 }
 log(
   `kész: pontszám ${tally.score} · kép ${tally.photos} · azonosság-bukás ${tally.identity} (ebből másik leadé ${tally.shared}) · ` +
-    `egység-oldal (kép igen, pont nem) ${tally.unit} · pont nélkül ${tally.noScore} · nincs hirdetés ${tally.notFound} · betöltési hiba ${tally.failed}${stop ? ` · LEÁLLT: ${stop}` : ""}`,
+    `egység-oldal (kép igen, pont nem) ${tally.unit} · terhelés-várakozás ${tally.waited} perc · pont nélkül ${tally.noScore} · nincs hirdetés ${tally.notFound} · betöltési hiba ${tally.failed}${stop ? ` · LEÁLLT: ${stop}` : ""}`,
 );
 if (!FROM_JSON) {
   const { db } = await import("../src/db/client.js");

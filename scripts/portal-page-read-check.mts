@@ -27,6 +27,8 @@ import {
   parseBookingPage,
   profileOfPage,
   readingDue,
+  memAvailableMb,
+  pageReadLoadMax,
   storedReading,
   townNamed,
   unitPage,
@@ -127,6 +129,14 @@ expect(
 expect(townNamed("Zemunik Gornji", "ulica V 62, 23222 Gornji Zemunik, Croatia"), "③b fordított szórendű település bukott");
 expect(!townNamed("Škabrnja", "Prožurska luka 15a, 20224 Prožura, Croatia"), "③b más település (Prožura ≠ Škabrnja) átment");
 expect(!townNamed("Okrug Gornji", "Ante Starčevića 4 D, 21220 Trogir, Croatia"), "③b szomszéd település átment");
+
+// ⑨ the load ceiling scales with the cores (coordinator 12-14: a fixed 6 stopped every run on the 8-core prod box)
+expect(pageReadLoadMax(undefined, 8) === 16, `⑨ 8 magon a plafon ${pageReadLoadMax(undefined, 8)} ≠ 16`);
+expect(pageReadLoadMax("", 4) === 8, "⑨ üres LOADMAX nem a 2×mag");
+expect(pageReadLoadMax("abc", 4) === 8 && pageReadLoadMax("0", 4) === 8, "⑨ hibás LOADMAX nem a 2×mag");
+expect(pageReadLoadMax("30", 8) === 30, "⑨ a kifejezett LOADMAX nem érvényesült");
+expect(memAvailableMb("MemTotal:       24000000 kB\nMemFree:  1000000 kB\nMemAvailable:   15569380 kB\n") === 15204, "⑨ MemAvailable rosszul olvasva");
+expect(memAvailableMb("MemFree: 1 kB") === null, "⑨ MemAvailable nélkül nem null");
 
 // ④ wall
 expect(parseBookingPage("<html><body>challenge</body></html>", B_URL).challenge, "④ a kis fal-lap nem minősült falnak");

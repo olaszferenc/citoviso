@@ -356,3 +356,21 @@ export function airbnbRatingForSite(
   if (!Number.isFinite(at) || now.getTime() - at > BOOKING_RATING_SHOW_DAYS * 86_400_000) return null;
   return { value: r.value, count: r.count, url: airbnbReviewsUrl(key) };
 }
+
+/**
+ * The reader's load ceiling (coordinator 12-14: on the 8-core prod box the fixed LOADMAX=6 stopped every hourly run
+ * before its first page — the box sits at 7–9). Like the other chain brakes it scales with the cores: 2 × cores by
+ * default; an explicit positive LOADMAX overrides. Pure.
+ */
+export function pageReadLoadMax(env: string | undefined, cores: number): number {
+  const v = Number(env);
+  if (env !== undefined && env.trim() !== "" && Number.isFinite(v) && v > 0) return v;
+  return 2 * Math.max(1, cores);
+}
+
+/** MemAvailable from a /proc/meminfo text in MB (free + reclaimable cache), or null — MemFree alone undercounts. Pure. */
+export function memAvailableMb(meminfo: string): number | null {
+  const m = /^MemAvailable:\s+(\d+)\s*kB/m.exec(meminfo);
+  return m ? Math.round(Number(m[1]) / 1024) : null;
+}
+

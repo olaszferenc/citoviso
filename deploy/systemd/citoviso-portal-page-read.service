@@ -13,8 +13,8 @@ OnFailure=citoviso-alert@%n.service
 Type=oneshot
 User=citoviso
 WorkingDirectory=/home/citoviso/citoviso
-# A gép terhelése / szabad memóriája fölött a futás magától kilép (a következő óra folytatja).
-Environment=LOADMAX=6
+# Terhelés (alapból 2 × mag) / elérhető memória fölött a futás VÁR, nem lép ki; csak a STOP-fájl és az idő-keret állítja meg
+# (koordinátor 12-14: a fix LOADMAX=6 a 8 magos éles gépen minden futást az első oldal előtt leállított).
 Environment=MEMMIN=1500
 ExecStart=/home/citoviso/citoviso/node_modules/.bin/tsx scripts/portal-page-read.mts --go --limit 300 --budget-min 45
 TimeoutStartSec=3300
