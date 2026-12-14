@@ -148,6 +148,11 @@ if (hu) {
       check(`HU.${k} (próba hossza: üres = a globális szám)`, v === null || (Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 90), JSON.stringify(v));
       continue;
     }
+    // 0194 (owner 2026-12-14): null = no narrowing (HU plans for every qualification); a list = the qualifications planned.
+    if (k === "planQualifications") {
+      check(`HU.${k} (üres = minden minősítés)`, v === null || (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === "string")), JSON.stringify(v));
+      continue;
+    }
     // 0155: the dispatch rules are one object of mixed values (numbers, booleans, lists) — read from the row.
     if (k === "dispatch") {
       const dsp = v as { minOwnPhotos?: unknown; sites?: unknown; channels?: unknown } | null;

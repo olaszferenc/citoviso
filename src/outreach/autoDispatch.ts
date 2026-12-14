@@ -38,7 +38,7 @@ import { emailLabelSuspect, leadEmails, outreachPrefill } from "../email/leadEma
 import { ownSiteSightingIsForeign } from "../scraper/qualify.js";
 import { ownCopySuspect } from "./ownCopyViews.js";
 import { typoVerdict } from "../email/typoDomain.js";
-import { contactedLeads, emailHoldsFor, phoneHoldsFor, sharedContactBlocks, twinAlreadyContacted } from "./sharedContactGate.js";
+import { contactedLeads, emailHoldsFor, OWNER_APPROVED_NOTE, phoneHoldsFor, sharedContactBlocks, twinAlreadyContacted } from "./sharedContactGate.js";
 import { cleanEmailAddress, contradictionHold, hasContactEvidence, staleEvidenceWhy, validEmailSyntax } from "../scraper/contactEvidence.js";
 import { contactMailtoWhy, preCacheFail } from "./mockRenderGate.js";
 import { contactHoldNote, contactSendHold, type ContactHoldRow } from "./contactHold.js";
@@ -47,7 +47,7 @@ import { lodgingMatchHold } from "../scraper/lodgingMatch.js";
 import { isAllowlistedTestNumber } from "./sendOutreachSms.js";
 import { isTestLeadName, ownerTestPhoneExempt } from "./ownerTestPhone.js";
 import { normalizePhoneIn } from "../text/phoneCountry.js";
-import { allCountriesSync, countryConfigSync, countryOf, countryOfLeads, type CountryConfig } from "../country.js";
+import { allCountriesSync, countryConfigSync, countryOf, countryOfLeads, planQualificationOk, type CountryConfig } from "../country.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { listMarkets } from "../markets.js";
 import type { QualifiedLead } from "../scraper/types.js";
@@ -103,6 +103,11 @@ export const AUTO_SETTING_KEY = "outreach_auto";
  * ceiling (dailyCapFor). „Országok / Árazás” 4. fázis (0155): every country's cap is its row's
  * daily_quota — the old outreach_auto.dailyCap / .countryCaps were written into the rows and are not read.
  */
+/** 0194: the owner's OWN „Mehet” on his page — not the site auto-approval, which writes the same prefix with its
+ *  „automata jóváhagyás” signature (autoApprove.SITE_AUTO_NOTE as decideApproval's `by`). */
+export const ownerOwnYes = (note: string | null | undefined): boolean =>
+  String(note ?? "").startsWith(OWNER_APPROVED_NOTE) && !String(note ?? "").includes("automata jóváhagyás"); // i18n-exempt: operátori jegyzet-minta
+
 export const DISPATCH_HOME_COUNTRY = "HU";
 
 export interface AutoDispatchSettings {
@@ -620,6 +625,7 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
       .selectFrom("outreach_dispatch")
       .select(["id", "lead_id", "artifact_id", "note"])
       .select(sql<string>`(select name from lead where lead.id = outreach_dispatch.lead_id)`.as("lead_name"))
+      .select(sql<string | null>`(select qualification from lead where lead.id = outreach_dispatch.lead_id)`.as("lead_q"))
       .where("status", "=", "queued")
       // Owner 2026-11-23: only leads with at least their country's minimum own photos (0155) go out, and the
       // mock that goes out actually shows them (2026-11-24); since 2026-11-25 (ADR-0479) a lead with
@@ -656,6 +662,9 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
       const known = iso ? countryConfigSync(iso) : null;
       // ADR-0498: a test lead goes whatever its country's window / cap; with everything closed, only it.
       if (!isTestLeadName(cand.lead_name) && (closed || (known && !open.has(known.iso2)))) continue;
+      // 0194 (owner 2026-12-14): a qualification the lead's country does not plan for (country.plan_qualifications) goes
+      // only with the OWNER's own yes on his page; an automatic approval of it stays queued, untouched.
+      if (!isTestLeadName(cand.lead_name) && !planQualificationOk(iso, cand.lead_q) && !ownerOwnYes(cand.note)) continue;
       const row = await trx
         .selectFrom("outreach_dispatch")
         .select(["id", "lead_id", "artifact_id", "note"])

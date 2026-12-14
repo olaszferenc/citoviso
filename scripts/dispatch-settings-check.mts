@@ -128,5 +128,16 @@ check("a Kiküldés fül menti őket", days.every((c) => new RegExp(`${c}: d\\.l
 const hub = src("src/console/countryHub.ts");
 check("a Kiküldés fülön levéltípusonként szerkeszthetők", /LETTER_ROWS/.test(hub) && /days_\$\{r\.k\}/.test(hub) && /name="weekdays"|"weekdays", T\(lang, "Hideg első levél"\)/.test(hub));
 
+// 0194 (owner 2026-12-14 „honlapos szállásnak ne tervezzünk”): country.plan_qualifications — the owner's page and the
+// send honour it; the owner's own yes still goes; GR = no_site only.
+{
+  const m194 = src("migrations/0194_country_plan_qualifications.sql");
+  check("a 0194 létrehozza a plan_qualifications oszlopot, GR = no_site", /ADD COLUMN IF NOT EXISTS plan_qualifications jsonb/.test(m194) && /'\["no_site"\]'::jsonb WHERE iso2 = 'GR'/.test(m194));
+  check("az ország-konfig olvassa (planQualificationOk, üres lista = nincs szűkítés)", /plan_qualifications/.test(ct) && /export function planQualificationOk\([\s\S]{0,300}return !list \|\| list\.includes/.test(ct));
+  const aq = src("src/console/approvalQueue.ts");
+  check("a tulaj lapja (és így a honlapos automata) csak az ország minősítéseit kínálja", /planQualificationOk\(countryOf\(\{ country: r\.country \}, r\.area_country\), r\.qualification\)/.test(aq));
+  const ad2 = src("src/outreach/autoDispatch.ts");
+  check("a kiküldés a nem tervezett minősítést csak a tulaj saját Mehet-jével viszi", /!planQualificationOk\(iso, cand\.lead_q\) && !ownerOwnYes\(cand\.note\)\) continue;/.test(ad2) && /includes\("automata jóváhagyás"\)/.test(ad2));
+}
 console.log(fails ? `\n⛔ dispatch-settings-check: ${fails} hiba` : "\n✅ dispatch-settings-check: a kiküldési szabályok az ország során élnek");
 process.exit(fails ? 1 : 0);

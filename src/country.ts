@@ -74,6 +74,9 @@ export interface CountryConfig {
   /** 0193 (owner 2026-12-14): the site rule (autoApprove.siteAutoApprove) approves this country's plans only after the
    *  owner himself ruled on this many of them on the approval page; 0 = from the first plan. */
   readonly siteAutoAfter?: number;
+  /** 0194 (owner 2026-12-14 „honlapos szállásnak ne tervezzünk”): the lead qualifications (no_site / outdated / modern)
+   *  whose plans reach the owner's page and go out without the owner's own yes; null = every one (planQualificationOk). */
+  readonly planQualifications?: readonly string[] | null;
   // Postafiók (0169, ADR-0529): the country's own cold mailbox, as created by the provisioning (null = none),
   // and the mailboxes of its earlier names (still read for replies). countryMailbox.ts reads them.
   readonly senderMailbox: string | null;
@@ -236,6 +239,9 @@ function toConfig(r: Row): CountryConfig {
     publicHolidays: strList(r.public_holidays).filter((d) => /^(?:\d{4}-)?\d{2}-\d{2}$/.test(d)),
     dispatch: dispatchOf(r as Record<string, unknown>),
     siteAutoAfter: nonNegInt((r as Record<string, unknown>).site_auto_after),
+    planQualifications: Array.isArray((r as Record<string, unknown>).plan_qualifications)
+      ? ((r as Record<string, unknown>).plan_qualifications as unknown[]).filter((x): x is string => typeof x === "string")
+      : null,
     launchedAt: dateOf((r as Record<string, unknown>).launched_at),
     pausedAt: dateOf((r as Record<string, unknown>).paused_at),
     pausedBy: typeof (r as Record<string, unknown>).paused_by === "string" ? ((r as Record<string, unknown>).paused_by as string) : null,
@@ -320,6 +326,13 @@ export function resolveCountryCode(raw: string | null | undefined): string | nul
 }
 
 /** The row of a country, from the loaded snapshot; null = no row (fail closed). */
+/** 0194: may a lead of this qualification have its plan on the owner's page / go out without his own yes in country `iso`?
+ *  No row or no list (a DB before 0194) = yes — the column only narrows. */
+export function planQualificationOk(iso: string | null | undefined, qualification: string | null | undefined): boolean {
+  const list = countryConfigSync(iso)?.planQualifications;
+  return !list || list.includes(String(qualification ?? ""));
+}
+
 export function countryConfigSync(iso: string | null | undefined): CountryConfig | null {
   const cc = resolveCountryCode(iso);
   return cc ? (byIso.get(cc) ?? null) : null;
