@@ -24,14 +24,20 @@ A tulaj ötlete (2026-12-10): „Ha valaki fent van bookingon miért nem mutatju
    **Ha nincs Google-szám, de van Booking-szám,** a Booking a fő szám, címke nélkül.
 7. **i18n és tokenek.** Minden felirat `T(d, "…")`, a színek a `--cit-*` téma-tokenekből jönnek. Emoji nincs, a ↗ inline SVG.
 
-## Adatforrás — NYITOTT (tulaj-döntés, ADR-0607)
+## Adatforrás — ELDŐLT (tulaj 2026-12-14, ADR-XXXX)
 
-A Booking-oldalt NEM olvassuk: a booking.com `challenge_protected` (ADR-0298, `src/scraper/sources/portals/registry.ts`), a tilalom áll
-(koordinátor, 2026-12-12). A keresőtalálatos út nem hozza a pontszámot (mérve 2026-12-12, ADR-0607). Amíg a tulaj a forrásról nem dönt
-(Booking partner-/affiliate-feed, vagy az ADR-0298 feloldása), semmi nem írja a `raw.bookingRating`-et, és minden lap pontosan a régi.
-A megjelenítés, a kapu (`src/scraper/bookingRating.ts` → `bookingRatingForSite`) és a frissítő-bélyeg (`MOCK_BOOKING_RATING_STALE_SQL`) kész, és vár.
+A tulaj feloldotta a Booking-oldal olvasását: a `scripts/portal-page-read.mts` a lead SAJÁT tárolt Booking- (és Airbnb-)
+hirdetését olvassa, igazolt azonossággal (tétel-kulcs + név + település), és a `raw.bookingRating`-et (és a `raw.airbnbRating`-et)
+írja. Ugyanebből az olvasásból jönnek a szállás saját képei is.
+
+**A link a véleményekre nyílik** (tulaj 12-14, élőben mérve mobilon és asztalin): a Booking asztali horgonya `#tab-reviews` (ez a
+vélemény-panel), a mobil lapé `#reviews-block-mobile` (`data-cit-mobile-href` + kis szkript a kártyában). Az Airbnb-é `/rooms/<id>/reviews`.
+
+**Az Airbnb-pontszám** még nem jelenik meg: harmadik forrásként megváltoztatná ezt a kártyát, ezért előbb mock megy a tulajnak a
+koordinátoron át.
 
 ## Őrök
-- `scripts/booking-rating-check.mts` — a C változat mind a 21 sablonon (fő szám, címke, linkek egyszer, küszöb, változatlan kártya Booking nélkül); `--self-test` = piros kontroll.
+- `scripts/booking-rating-check.mts` — a C változat mind a 21 sablonon (fő szám, címke, linkek egyszer, küszöb, változatlan kártya Booking nélkül, a link a vélemény-horgonyra mutat és viszi a mobil horgonyt); `--self-test` = piros kontroll.
+- `scripts/portal-page-read-check.mts` — az olvasó: elemzés, azonosság, fal, képsorrend, a portál képtárhelye, vélemény-linkek.
 - `scripts/rating-once-check.mts` — a Google-vélemény link egyszer a lapon (Booking-szám mellett is).
 - `scripts/chain-supply-check.mts` „Booking-pontszám szabály a láncban”.

@@ -60,12 +60,32 @@ export function withoutNeighbourFolders<T extends { url: string; sourceUrl?: str
   });
 }
 
-/** Distinct photos of the accepted portal profiles, first occurrence kept (profile order);
+/**
+ * THE BIG PORTAL'S OWN PAGE LEADS THE GALLERY (owner 2026-12-14, ADR-XXXX: „annál erősebb nem is lenne … mint az ott
+ * használt képeit raknánk be a tervbe”): a listing read off the lead's own stored Booking / Airbnb page whose identity
+ * was proven (portalPageRead.ts — key + name + town → high band, never needsReview) comes before every other portal
+ * profile, Booking before Airbnb; the rest keep their stored order. The order only sets the BASE: the hero rules
+ * (vision score, kinds, the opening bar, the render gate) judge these photos exactly like any other.
+ */
+export const GALLERY_FIRST_PORTALS: readonly string[] = ["booking_com", "airbnb"];
+export function galleryOrder<P extends { readonly portal?: string; readonly matchBand?: string; readonly needsReview?: boolean }>(
+  profiles: readonly P[],
+): P[] {
+  const rank = (p: P): number => {
+    const i = GALLERY_FIRST_PORTALS.indexOf(p.portal ?? "");
+    return i >= 0 && p.matchBand === "high" && !p.needsReview ? i : GALLERY_FIRST_PORTALS.length;
+  };
+  return profiles.map((p, i) => ({ p, i, r: rank(p) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.p);
+}
+
+/** Distinct photos of the accepted portal profiles, first occurrence kept (profile order — galleryOrder);
  *  dead comma-cut srcset pieces (srcset.isCutSrcsetUrl) and neighbours' thumbnails
  *  (withoutNeighbourFolders) are left out. */
 export function distinctPortalPhotos<T extends { url: string }>(
   profiles: readonly {
     readonly photos: readonly T[];
+    readonly portal?: string;
+    readonly matchBand?: string;
     readonly needsReview?: boolean;
     readonly url?: string;
     readonly title?: string;
@@ -74,7 +94,7 @@ export function distinctPortalPhotos<T extends { url: string }>(
 ): T[] {
   const out: T[] = [];
   const seen = new Set<string>();
-  for (const profile of profiles) {
+  for (const profile of galleryOrder(profiles)) {
     if (profile.needsReview) continue;
     // A town/category list stored as a profile before the URL rule knew it (usableProfiles).
     if (profile.url && !looksLikeListingUrl(profile.url)) continue;
@@ -113,9 +133,9 @@ export function profilesAwaitingApproval(
  * photos each; lake-balaton.com/…-hotels-<id>/type/… on 40+) — dropped on read, no DB write.
  */
 export function usableProfiles<
-  P extends { readonly url: string; readonly title?: string; readonly amenities?: readonly string[] },
+  P extends { readonly url: string; readonly title?: string; readonly amenities?: readonly string[]; readonly portal?: string; readonly matchBand?: string; readonly needsReview?: boolean },
 >(profiles: readonly P[] | undefined): P[] {
-  return (profiles ?? []).filter((p) => looksLikeListingUrl(p.url) && !multiPropertyPage(p));
+  return galleryOrder((profiles ?? []).filter((p) => looksLikeListingUrl(p.url) && !multiPropertyPage(p)));
 }
 
 /**

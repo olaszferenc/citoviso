@@ -65,6 +65,24 @@ export const GALLERY_LATE_SQL = sql<boolean>`coalesce(${GALLERY_ANSWER_SQL}
   and (l.raw->'material'->>'placesPhotosAt')::timestamptz > a.generated_at
   and ${LEAD_OWN_PHOTOS_SQL} >= ${LEAD_MIN_OWN_PHOTOS_SQL}, false)`;
 
+/**
+ * THE LEAD'S OWN BOOKING / AIRBNB PAGE BROUGHT ITS PHOTOS AFTER THIS PLAN (owner 2026-12-14, ADR-XXXX: „annál erősebb nem
+ * is lenne … mint az ott használt képeit raknánk be a tervbe”): a proven page profile (scripts/portal-page-read.mts —
+ * key + name + town, high band) with photos, read after the plan, and the plan shows none of that portal's photos. New
+ * evidence like the gallery's: the re-plan takes the plan back (mockRefresh GALLERY_REPLAN_SQL — never over the owner's
+ * Mehet). A 30-day re-read of a plan that already carries them is not late. Aliases `l` = lead, `a` = mock_artifact.
+ */
+export const PAGE_PHOTOS_LATE_SQL = sql<boolean>`coalesce(exists (select 1 from jsonb_array_elements(
+    case when jsonb_typeof(l.raw->'portalProfiles') = 'array' then l.raw->'portalProfiles' else '[]'::jsonb end) pp
+  where pp->>'portal' in ('booking_com', 'airbnb') and pp->>'matchBand' = 'high'
+    and jsonb_typeof(pp->'photos') = 'array' and jsonb_array_length(pp->'photos') > 0
+    and (pp->>'fetchedAt')::timestamptz > a.generated_at)
+  and coalesce((a.inputs->'siteData'->'photos')::text, '') !~ 'bstatic\.com|muscache\.com', false)`;
+/** When the lead's page photos were read (the latest proven page profile), as ISO text, or null. Alias `l`. */
+export const PAGE_PHOTOS_AT_SQL = sql<string | null>`(select max(pp->>'fetchedAt') from jsonb_array_elements(
+    case when jsonb_typeof(l.raw->'portalProfiles') = 'array' then l.raw->'portalProfiles' else '[]'::jsonb end) pp
+  where pp->>'portal' in ('booking_com', 'airbnb') and pp->>'matchBand' = 'high')`;
+
 /** The gallery is not this lead's step (it never queues it — chain galeria_potlas.py PLAN_SQL). Alias `l` = lead. */
 export const GALLERY_NOT_APPLICABLE_SQL = sql<boolean>`coalesce(l.qualification not in ('no_site', 'outdated')
   or exists (select 1 from lead_places_cache pc where pc.lead_id = l.id and pc.result->>'via' in ('details', 'text_search'))

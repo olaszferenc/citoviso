@@ -199,7 +199,9 @@ export const PORTAL_ADAPTERS: readonly PortalAdapter[] = [
       "AWS WAF-kihívás fogadja a gépi klienst (HTTP 202, ~4 KB 'challenge' oldal, adat " +
       "nélkül) — mérve 2026-10-01: 6/6 minta, 2026-10-02: 2/2. Teljes körben ~426 jelölt-URL " +
       "~10 perc haszontalan olvasás volt (ADR-0294 melléklet a). NEM kerüljük meg; nincs " +
-      "nyílt iker-domain. A jogtiszta út a Booking partner-API (tulaj-döntés, ADR-0298).",
+      "nyílt iker-domain. A PORTÁL-OLVASÓ ezért továbbra sem nyúl hozzá. 2026-12-14 óta (tulaj, ADR-XXXX) egy KÜLÖN " +
+      "olvasó a lead SAJÁT tárolt hirdetését olvassa (pontszám + a szállás saját képei, igazolt azonossággal): " +
+      "scripts/portal-page-read.mts, src/scraper/portalPageRead.ts.",
   },
   {
     id: "kali_hu",

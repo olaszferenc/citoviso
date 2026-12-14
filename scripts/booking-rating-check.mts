@@ -10,19 +10,26 @@
 //   ③ mindkét esetben: a Booking-link PONTOSAN egyszer, a Google-vélemény link PONTOSAN egyszer (rating-once, ADR-0057 ②),
 //      minden Booking-link target="_blank" + rel="noopener nofollow";
 //   ④ a mock-küszöb alatti Booking-szám (7,6 / 10) NEM jelenik meg;
-//   ⑤ Booking-szám nélkül a kártya bájtra a régi (a Google-kártya nem változott).
+//   ⑤ Booking-szám nélkül a kártya bájtra a régi (a Google-kártya nem változott);
+//   ⑥ A LINK A VÉLEMÉNYEKRE NYÍLIK (tulaj 12-14: „ha rákattint: tud nyitni mint a google értékelés?”, élőben mérve):
+//      a kapu (bookingRatingForSite) a property-lap `#tab-reviews` horgonyát adja (asztali vélemény-panel), és minden
+//      Booking-link `data-cit-mobile-href`-ben viszi a mobil lap `#reviews-block-mobile` horgonyát, a kártyában a cserélő
+//      szkripttel (a Booking a mobil lapot böngésző-azonosító szerint adja).
 //
 //   npx tsx scripts/booking-rating-check.mts              # zöld futás
 //   npx tsx scripts/booking-rating-check.mts --self-test  # PIROS kontroll: a Booking-link kétszer a lapon
 
+import { bookingMobileReviewsUrl } from "../src/engine/moduleSections.js";
 import type { Recipe, SiteData } from "../src/engine/recipe.js";
+import { bookingRatingForSite } from "../src/scraper/bookingRating.js";
 import { renderSite } from "../src/engine/render.js";
 import { TEMPLATES } from "../src/engine/templates.js";
 
 const SELF_TEST = process.argv.includes("--self-test");
 
 const G_URL = "https://search.google.com/local/reviews?placeid=ChIJbooking-rating-check";
-const B_URL = "https://www.booking.com/hotel/hu/nyugalom-vendeghaz.html";
+const B_URL = "https://www.booking.com/hotel/hu/nyugalom-vendeghaz.html#tab-reviews";
+const B_MOBILE = "https://www.booking.com/hotel/hu/nyugalom-vendeghaz.html#reviews-block-mobile";
 const PHOTO = (i: number) => ({ url: `https://booking-rating.test/p${i}.png`, alt: `fotó ${i}`, provenance: "owner" as const });
 
 const base: SiteData = {
@@ -63,6 +70,11 @@ for (const t of Object.keys(TEMPLATES)) {
     for (const a of noScripts(html).match(new RegExp(`<a [^>]*href="${B_URL.replace(/[.?]/g, "\\$&")}"[^>]*>`, "g")) ?? []) {
       if (!a.includes(`target="_blank"`) || !a.includes(`rel="noopener nofollow"`)) fails.push(`${t} (${s.key}): Booking-link új lap / noopener nofollow nélkül`);
     }
+    // ⑥ the phone's anchor on every Booking link, and the script that swaps it in
+    for (const a of noScripts(html).match(/<a [^>]*href="https:\/\/www\.booking\.com[^"]*"[^>]*>/g) ?? []) {
+      if (!a.includes(`data-cit-mobile-href="${B_MOBILE}"`)) fails.push(`${t} (${s.key}): Booking-link mobil vélemény-horgony nélkül`);
+    }
+    if (!c.includes("<script data-cit-mobile-href>")) fails.push(`${t} (${s.key}): a mobil-horgony szkript hiányzik a kártyából`);
     const bookingBig = /class="cit-rvc__num">9,4<\/span><span class="cit-rvc__of">\/ 10/.test(c);
     const googleInCard = c.includes(`href="${G_URL}"`);
     if (!googleInCard && !bookingBig) fails.push(`${t} (${s.key}): a Google-szám a sablon saját szakaszában áll, a Booking nem fő szám a kártyában`);
@@ -75,6 +87,18 @@ for (const t of Object.keys(TEMPLATES)) {
   const low = renderSite(recipe(t), LOW, { phase: "mock" });
   if (hrefs(low, B_URL) !== 0) fails.push(`${t}: a küszöb alatti Booking-szám (7,6 / 10) megjelent a mockon`);
   if (card(low) !== card(renderSite(recipe(t), base, { phase: "mock" }))) fails.push(`${t}: Booking-szám nélkül a kártya megváltozott`);
+}
+
+// ⑥ the gate gives the reviews anchor, whatever language suffix / fragment the stored URL had
+{
+  const now = new Date();
+  const raw = {
+    portalPresence: { booking: { url: "https://www.booking.com/hotel/hu/nyugalom-vendeghaz.hu.html", band: "high" } },
+    bookingRating: { value: 9.4, count: 46, scale: 10, url: "https://www.booking.com/hotel/hu/nyugalom-vendeghaz.html", at: now.toISOString(), via: "page" },
+  };
+  const g = bookingRatingForSite(raw, now);
+  if (g?.url !== B_URL) fails.push(`kapu: a Booking-link nem a vélemény-horgony (${g?.url ?? "nincs"} ≠ ${B_URL})`);
+  if (bookingMobileReviewsUrl(B_URL) !== B_MOBILE) fails.push(`mobil horgony: ${bookingMobileReviewsUrl(B_URL)} ≠ ${B_MOBILE}`);
 }
 
 if (SELF_TEST) {

@@ -1,0 +1,224 @@
+// PORTÁL-OLDAL OLVASÓ (ADR-XXXX, tulaj 2026-12-14: a Booking-oldal olvasása feloldva, „sőt! … az ott használt képeit
+// raknánk be a tervbe”; ugyanaznap az Airbnb is). A lead SAJÁT tárolt hirdetését olvassa (Booking /hotel/<cc>/<slug>,
+// Airbnb /rooms/<id>), és egy olvasásból írja:
+//   · raw.bookingRating / raw.airbnbRating — a pontszám (src/scraper/portalPageRead.ts storedReading),
+//   · raw.portalProfiles[] — egy booking_com / airbnb profil a szállás saját képeivel (provenance portal, high sáv).
+// AZONOSSÁG (§B.17) írás előtt: tétel-kulcs + név-fedés ≥ 0,8 + település; bukásnál miss: "identity", se szám, se kép,
+// és a korábbi profilja is lekerül. Ugyanaz a hirdetés MÁSIK leaden is → miss: "identity" (melyiké? nem tudjuk).
+//
+// TISZTESSÉG: egy böngésző, sorosan, oldalak között ≥ 5 s; fal (bot-kihívás) / 403 / 429 → a FUTÁS leáll, nem kerüljük
+// meg (a feloldás az olvasásra szól). Fék: STOP-fájl, LOADMAX (1 perces terhelés), MEMMIN (szabad MB), --budget-min.
+// Sorrend: a küldési sor (queued), a tulaj lapja (held, volt a lapon), a többi tartott sor, végül a többi lead.
+//
+//   npx tsx scripts/portal-page-read.mts                         # száraz: olvas, kiírja, nem ír
+//   npx tsx scripts/portal-page-read.mts --go --limit 200        # ír (dev / éles DB a .env szerint)
+//   npx tsx scripts/portal-page-read.mts --from-json minta.json --out eredmeny.jsonl   # vak mérés: DB nélkül
+//   npx tsx scripts/portal-page-read.mts --go --ids <id>,<id>   # célzottan ezek (esedékességtől függetlenül)
+//   opciók: --portal booking|airbnb|both (alap both) · --budget-min 50 · --gap-ms 5000
+
+import { existsSync, readFileSync, appendFileSync } from "node:fs";
+import { freemem, homedir, loadavg } from "node:os";
+import { sql } from "kysely";
+import { chromium, type Browser } from "playwright-core";
+import { config } from "../src/config.js";
+import { PORTAL_USER_AGENT } from "../src/scraper/sources/portals/politeness.js";
+import {
+  canonicalListingUrl,
+  judgePageIdentity,
+  leadListingUrl,
+  PAGE_PORTAL_ID,
+  parseListingPage,
+  profileOfPage,
+  RATING_FIELD,
+  readingDue,
+  storedReading,
+  unitPage,
+  type PagePortal,
+  type PageReading,
+} from "../src/scraper/portalPageRead.js";
+
+const arg = (k: string): string | undefined => {
+  const i = process.argv.indexOf(k);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+};
+const GO = process.argv.includes("--go");
+const FROM_JSON = arg("--from-json");
+const OUT = arg("--out");
+/** Only these leads (comma-separated ids), whether due or not — a targeted re-read. */
+const IDS = (arg("--ids") ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+const LIMIT = Number(arg("--limit") ?? 200);
+const BUDGET_MS = Number(arg("--budget-min") ?? 50) * 60_000;
+const GAP_MS = Math.max(5_000, Number(arg("--gap-ms") ?? 5_000));
+const PORTALS: PagePortal[] = (() => {
+  const p = arg("--portal") ?? "both";
+  return p === "both" ? ["booking", "airbnb"] : [p as PagePortal];
+})();
+const STOP_FILE = `${homedir()}/portal-page-read.STOP`;
+const LOADMAX = Number(process.env.LOADMAX ?? 6);
+const MEMMIN = Number(process.env.MEMMIN ?? 1500);
+const PAGE_TIMEOUT_MS = 40_000;
+
+interface LeadRow {
+  readonly id: string;
+  readonly name: string;
+  readonly raw: Record<string, unknown>;
+}
+
+const log = (s: string): void => console.log(`${new Date().toISOString().slice(11, 19)} ${s}`);
+
+/** Why the run must stop now, or null. */
+function brake(started: number): string | null {
+  if (existsSync(STOP_FILE)) return `STOP-fájl (${STOP_FILE})`;
+  if (Date.now() - started > BUDGET_MS) return "idő-keret letelt";
+  if (loadavg()[0]! > LOADMAX) return `terhelés ${loadavg()[0]!.toFixed(1)} > LOADMAX ${LOADMAX}`;
+  if (freemem() / 1_048_576 < MEMMIN) return `szabad memória ${Math.round(freemem() / 1_048_576)} MB < MEMMIN ${MEMMIN}`;
+  return null;
+}
+
+async function loadLeads(): Promise<LeadRow[]> {
+  if (FROM_JSON) return JSON.parse(readFileSync(FROM_JSON, "utf8")) as LeadRow[];
+  const { db } = await import("../src/db/client.js");
+  // Coarse SQL filter (a stored Booking sitemap hit or an Airbnb /rooms/ URL anywhere, reading older than 30 days);
+  // the exact rule is readingDue below.
+  const r = await sql<LeadRow & { prio: number }>`
+    select l.id, l.name, l.raw,
+      case when exists (select 1 from outreach_dispatch d where d.lead_id = l.id and d.status = 'queued') then 0
+           when exists (select 1 from outreach_dispatch d join mock_artifact hm on hm.lead_id = d.lead_id
+                        where d.lead_id = l.id and d.status = 'held' and hm.status <> 'rejected'
+                          and hm.inputs->'renderGate'->>'verdict' = 'pass') then 1
+           when exists (select 1 from outreach_dispatch d where d.lead_id = l.id and d.status = 'held') then 2
+           else 3 end as prio
+    from lead l
+    where (l.raw->'portalPresence'->'booking'->>'band' in ('high', 'medium') or l.raw::text ~ 'airbnb\\.[a-z.]+/rooms/[0-9]')
+      and (${IDS.length > 0} or coalesce(l.raw->'bookingRating'->>'at', '') < (now() - interval '30 days')::text
+           or coalesce(l.raw->'airbnbRating'->>'at', '') < (now() - interval '30 days')::text)
+      and (${IDS.length === 0} or l.id = any(${IDS}::uuid[]))
+    order by prio, l.id
+    limit ${LIMIT * 4}`.execute(db);
+  return r.rows;
+}
+
+/**
+ * One page, the house's identified bot UA (PORTAL_USER_AGENT — the same the portal reader sends). Booking answers every
+ * first request with its AWS WAF check (HTTP 202), which a browser completes by itself and reloads the page; when the
+ * read lands on that intermediate page, we wait ONCE (≤ 12 s) for the browser's own reload. Still a wall → the caller
+ * stops the run: nothing is solved, retried or disguised.
+ */
+async function readPage(browser: Browser, portal: PagePortal, url: string): Promise<{ page: PageReading; status: number; size: number } | null> {
+  const ctx = await browser.newContext({ locale: "hu-HU", userAgent: PORTAL_USER_AGENT });
+  try {
+    const p = await ctx.newPage();
+    const res = await p.goto(url, { waitUntil: "domcontentloaded", timeout: PAGE_TIMEOUT_MS });
+    await p.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+    let html = await p.content();
+    let page = parseListingPage(portal, html, p.url());
+    if (page.challenge) {
+      await p.waitForNavigation({ timeout: 12_000 }).catch(() => {});
+      await p.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
+      html = await p.content();
+      page = parseListingPage(portal, html, p.url());
+    }
+    return { page, status: res?.status() ?? 0, size: html.length };
+  } catch {
+    return null;
+  } finally {
+    await ctx.close().catch(() => {});
+  }
+}
+
+/** Another lead already holds this listing as its own proven profile → this lead's claim is doubtful. */
+async function heldByOther(leadId: string, portal: PagePortal, url: string): Promise<boolean> {
+  if (FROM_JSON) return false;
+  const { db } = await import("../src/db/client.js");
+  const r = await sql<{ n: number }>`select count(*)::int n from lead where id <> ${leadId}
+    and raw->'portalProfiles' @> ${JSON.stringify([{ portal: PAGE_PORTAL_ID[portal], url }])}::jsonb`.execute(db);
+  return (r.rows[0]?.n ?? 0) > 0;
+}
+
+async function write(leadId: string, portal: PagePortal, reading: unknown, profile: unknown | null): Promise<void> {
+  const { db } = await import("../src/db/client.js");
+  const field = RATING_FIELD[portal];
+  const pid = PAGE_PORTAL_ID[portal];
+  // One statement: the reading merged in, this portal's earlier page profile out, the new one (if any) in. Other fields untouched.
+  await sql`update lead set raw = coalesce(raw, '{}'::jsonb) || jsonb_build_object(
+      ${field}::text, ${JSON.stringify(reading)}::jsonb,
+      'portalProfiles', coalesce((select jsonb_agg(e) from jsonb_array_elements(coalesce(raw->'portalProfiles', '[]'::jsonb)) e
+                                  where coalesce(e->>'portal', '') <> ${pid}), '[]'::jsonb)
+                        || ${JSON.stringify(profile ? [profile] : [])}::jsonb)
+    where id = ${leadId}`.execute(db);
+}
+
+const started = Date.now();
+const leads = await loadLeads();
+const work: { lead: LeadRow; portal: PagePortal; url: string }[] = [];
+for (const lead of leads) {
+  for (const portal of PORTALS) {
+    const url = leadListingUrl(portal, lead.raw);
+    if (!url) continue;
+    if (!FROM_JSON && !IDS.length && !readingDue(portal, lead.raw)) continue;
+    work.push({ lead, portal, url });
+  }
+}
+const todo = work.slice(0, LIMIT);
+log(`portál-oldal olvasó · ${GO ? "ÍR" : "száraz"} · ${todo.length} oldal (${leads.length} lead) · köz ${GAP_MS / 1000} s`);
+
+const GONE_TITLE = /oldal nem tal[aá]lhat[oó]|page not found|stranica nije prona[dđ]ena|seite nicht gefunden/i;
+const tally = { score: 0, photos: 0, unit: 0, identity: 0, noScore: 0, notFound: 0, shared: 0, failed: 0 };
+let stop: string | null = null;
+let failStreak = 0;
+let browser: Browser | null = null;
+try {
+  browser = await chromium.launch({ executablePath: config.chromiumPath });
+  for (const [i, w] of todo.entries()) {
+    stop = brake(started);
+    if (stop) break;
+    if (i > 0) await new Promise((r) => setTimeout(r, GAP_MS));
+    const city = typeof w.lead.raw.city === "string" ? w.lead.raw.city : null;
+    const country = typeof w.lead.raw.country === "string" ? w.lead.raw.country : null;
+    const got = await readPage(browser, w.portal, w.url);
+    if (!got) {
+      tally.failed++;
+      log(`  ✗ ${w.portal} ${w.lead.name} — nem töltött be`);
+      if (++failStreak >= 3) { stop = "3 egymás utáni betöltési hiba"; break; }
+      continue;
+    }
+    failStreak = 0;
+    if (got.status === 403 || got.status === 429) { stop = `HTTP ${got.status} (${w.portal}) — leállunk, nem kerüljük meg`; break; }
+    const page: PageReading = got.page;
+    if (page.challenge) { stop = `bot-fal (${w.portal}, HTTP ${got.status}, ${got.size} bájt, ${w.lead.name}) — leállunk, nem kerüljük meg`; break; }
+    const at = new Date();
+    // a removed listing (HTTP 404/410, or the portal's own "page not found" title) is not-found, not an identity miss
+    const gone = got.status === 404 || got.status === 410 || (!page.name && GONE_TITLE.test(page.placeText));
+    const found = !gone && (!!page.key || !!page.name);
+    const verdict = found ? judgePageIdentity({ name: w.lead.name, city, country }, page, w.url) : null;
+    let ok = !!verdict?.ok;
+    const canon = page.key ? canonicalListingUrl(w.portal, page.key) : null;
+    let why = verdict && !verdict.ok ? verdict.why : found ? "" : "a hirdetés nem létezik (lista / kezdőlap)";
+    if (ok && canon && (await heldByOther(w.lead.id, w.portal, canon))) { ok = false; why = "ugyanez a hirdetés másik lead saját profilja"; tally.shared++; }
+    const unit = ok && unitPage(w.lead.name, city, page.name);
+    if (unit) why = "egység-oldal: a képek a szállásé, a pontszám csak egy egységé — nem vesszük át";
+    const reading = storedReading(w.portal, w.url, found ? page : null, found ? { ok, unit } : null, at);
+    const profile = ok && verdict?.ok ? profileOfPage(w.portal, page, verdict.coverage, at) : null;
+    if (!found) tally.notFound++;
+    else if (!ok) tally.identity++;
+    else if (unit) tally.unit++;
+    else if (!page.rating) tally.noScore++;
+    else tally.score++;
+    if (profile) tally.photos++;
+    log(`  ${ok ? "✓" : "–"} ${w.portal} ${w.lead.name} (${city ?? "—"}) · ${page.rating ? `${page.rating.value}/${w.portal === "booking" ? 10 : 5} · ${page.rating.count}` : "pont nincs"} · ${profile ? `${page.photos.length} kép` : "kép nem"}${why ? ` · ${why}` : ""}`);
+    if (OUT) {
+      appendFileSync(OUT, JSON.stringify({ id: w.lead.id, name: w.lead.name, city, country, portal: w.portal, url: w.url, ok, why, pageName: page.name, pagePlace: page.placeText.slice(0, 200), key: page.key, rating: page.rating, photos: profile ? page.photos.map((p) => p.url) : [], unit, miss: (reading as { miss?: string }).miss ?? null }) + "\n");
+    }
+    if (GO && !FROM_JSON) await write(w.lead.id, w.portal, reading, profile);
+  }
+} finally {
+  await browser?.close().catch(() => {});
+}
+log(
+  `kész: pontszám ${tally.score} · kép ${tally.photos} · azonosság-bukás ${tally.identity} (ebből másik leadé ${tally.shared}) · ` +
+    `egység-oldal (kép igen, pont nem) ${tally.unit} · pont nélkül ${tally.noScore} · nincs hirdetés ${tally.notFound} · betöltési hiba ${tally.failed}${stop ? ` · LEÁLLT: ${stop}` : ""}`,
+);
+if (!FROM_JSON) {
+  const { db } = await import("../src/db/client.js");
+  await db.destroy();
+}

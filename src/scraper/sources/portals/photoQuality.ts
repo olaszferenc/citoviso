@@ -160,6 +160,21 @@ export function isSiteBuilderMedia(host: string): boolean {
   return SITE_BUILDER_MEDIA.some((b) => h === b || h.endsWith(`.${b}`)) || WEBNODE_CDN.test(h);
 }
 
+/**
+ * A big portal's OWN image CDN — the listing's gallery is served from there, not from the portal's host
+ * (portalPageRead.ts, ADR-XXXX): Booking → bstatic.com, Airbnb (any airbnb.<tld>) → muscache.com. Data, not a code path.
+ */
+const PORTAL_IMAGE_CDN: readonly { readonly portal: RegExp; readonly cdn: string }[] = [
+  { portal: /(?:^|\.)booking\.com$/, cdn: "bstatic.com" },
+  { portal: /(?:^|\.)airbnb\.[a-z.]+$/, cdn: "muscache.com" },
+];
+
+/** Is `imgSite` the portal's own image CDN? */
+export function isPortalImageCdn(portalHost: string, imgSite: string): boolean {
+  const h = portalHost.toLowerCase();
+  return PORTAL_IMAGE_CDN.some((c) => c.portal.test(h) && imgSite === c.cdn);
+}
+
 /** Registrable-site approximation (last two labels — fine for .hu portals). */
 function site2(host: string): string {
   return host.toLowerCase().split(".").slice(-2).join(".");
@@ -195,7 +210,7 @@ export function judgePhoto(p: PhotoLike): PhotoVerdict {
       const imgHost = new URL(p.url).hostname;
       const imgSite = site2(imgHost);
       const builderOwn = p.provenance === "website" && isSiteBuilderMedia(imgHost);
-      if (imgSite !== site2(p.portalHost) && !builderOwn) {
+      if (imgSite !== site2(p.portalHost) && !builderOwn && !isPortalImageCdn(p.portalHost, imgSite)) {
         return { usable: false, why: `idegen domain képe a galériában (${imgSite}) — hirdetés/widget, nem a szállásé` };
       }
     } catch {

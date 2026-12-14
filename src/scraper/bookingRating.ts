@@ -1,10 +1,9 @@
 // BOOKING SCORE next to the Google number (owner 12-10 idea, 12-12 „Oké, mehet”, variant C —
 // assets/design-refs/console/booking-ertekeles/). PURE part: the gate a stored reading must pass before a page shows it.
 //
-// ⛔ THE BOOKING PAGE IS NEVER READ. booking.com stays `challenge_protected` (ADR-0298, registry.ts): we do not pass
-// its bot challenge (coordinator 12-12). The search-result route was measured and does not carry the score
-// (ADR-0607). Until the owner decides the source (a Booking partner/affiliate feed, or lifting ADR-0298), nothing writes
-// raw.bookingRating and every page renders exactly as before; the display, the gate and the refresh stamp wait here.
+// THE SOURCE (owner 2026-12-14, ADR-XXXX — ADR-0298 point 3 lifted for this reader only): scripts/portal-page-read.mts
+// reads the lead's OWN stored Booking page once (src/scraper/portalPageRead.ts) and writes raw.bookingRating together with
+// the property's own photos. The portal reader still skips booking.com (registry.ts `challenge_protected`).
 //
 // IDENTITY (§B.17 — a score is a factual claim about THIS business): a reading counts only for the lead's own stored
 // Booking URL (raw.portalPresence.booking, band high|medium — the ambiguous band never), compared on the property path.
@@ -42,6 +41,13 @@ export function bookingPropertyKey(url: string | null | undefined): string | nul
   }
 }
 
+/** Booking's property page opens its guest-reviews tab on this fragment (measured live, ADR-XXXX). */
+export const BOOKING_REVIEWS_ANCHOR = "#tab-reviews";
+/** The link the page gives the visitor: the property's canonical page, on its reviews. */
+export function bookingReviewsUrl(key: string): string {
+  return `https://www.booking.com${key}.html${BOOKING_REVIEWS_ANCHOR}`;
+}
+
 /** The lead's own Booking URL, when its stored sitemap match is trusted enough to carry a score (high | medium). */
 export function leadBookingUrl(raw: Record<string, unknown> | null | undefined): string | null {
   const pp = raw?.portalPresence as Record<string, unknown> | undefined;
@@ -66,7 +72,8 @@ export function bookingRatingForSite(
   if (!(r.value > 0 && r.value <= 10) || r.count < 1) return null;
   const at = Date.parse(String(r.at ?? ""));
   if (!Number.isFinite(at) || now.getTime() - at > BOOKING_RATING_SHOW_DAYS * 86_400_000) return null;
-  // the canonical property page, no language suffix: the visitor's Booking picks the language
+  // the canonical property page, no language suffix (the visitor's Booking picks the language), opened ON ITS REVIEWS
+  // (owner 12-14: „ha rákattint: tud nyitni mint a google értékelés?” — BOOKING_REVIEWS_ANCHOR)
   const key = bookingPropertyKey(url)!;
-  return { value: r.value, count: r.count, url: `https://www.booking.com${key}.html` };
+  return { value: r.value, count: r.count, url: bookingReviewsUrl(key) };
 }

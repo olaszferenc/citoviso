@@ -1328,6 +1328,16 @@ export function slotMarker(slot: ModuleSlot): string {
  * (§B.17). What replaces it is stronger anyway: the owner's ACTUAL Google rating,
  * plus a plain sentence about what the section will hold.
  */
+/** Booking's MOBILE page shows its reviews in this block (measured live 12-14; the desktop panel is #tab-reviews). */
+export const BOOKING_MOBILE_REVIEWS_ANCHOR = "#reviews-block-mobile";
+export function bookingMobileReviewsUrl(url: string): string {
+  return `${url.split("#")[0]}${BOOKING_MOBILE_REVIEWS_ANCHOR}`;
+}
+/** A phone's browser gets the mobile anchor of a portal link (data-cit-mobile-href); without JS the desktop one stays. */
+const MOBILE_HREF_JS =
+  `<script data-cit-mobile-href>(function(){if(!/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent))return;` +
+  `document.querySelectorAll('a[data-cit-mobile-href]').forEach(function(a){a.href=a.getAttribute('data-cit-mobile-href')})})()</script>`;
+
 function reviewsPendingBlock(
   d: SiteData,
   opts: { ratingAlreadyLinked?: boolean; demo?: boolean; sampleForm?: boolean } = {},
@@ -1405,9 +1415,13 @@ function reviewsPendingBlock(
       const ext = ICON_EXT.replace("<svg ", `<svg class="cit-rvc__ext" `);
       const link = (href: string, label: string, popup = ""): string =>
         `<a class="cit-rvc__link" href="${esc(href)}" target="_blank" rel="noopener nofollow"${popup}>${label}${ext}</a>`;
-      const bkLink = link(bk.url, T(d, "Vélemények a Bookingon"));
+      // THE LINK OPENS THE REVIEWS (owner 12-14, „tud nyitni mint a google értékelés?”): the desktop page opens its review
+      // panel on #tab-reviews, the mobile page (Booking serves it by user agent) scrolls to #reviews-block-mobile —
+      // measured live 12-14 (ADR-XXXX). The phone gets its own anchor from the small script below.
+      const bkMobile = ` data-cit-mobile-href="${esc(bookingMobileReviewsUrl(bk.url))}"`;
+      const bkLink = link(bk.url, T(d, "Vélemények a Bookingon"), bkMobile);
       const bkPill =
-        `<a class="cit-rvc__pill" href="${esc(bk.url)}" target="_blank" rel="noopener nofollow">` +
+        `<a class="cit-rvc__pill" href="${esc(bk.url)}" target="_blank" rel="noopener nofollow"${bkMobile}>` +
         `<span class="cit-rvc__logo">Booking.com</span><span class="cit-rvc__pv"><b>${esc(bkValue)}</b> / 10 · ` +
         `${T(d, "{count} értékelés", { count: bk.count })}</span>${ext}</a>`;
       const bookingMain = !gShown || bk.count > (gShown.count ?? 0);
@@ -1439,6 +1453,7 @@ function reviewsPendingBlock(
     card =
       `<div class="cit-rvc">` +
       score +
+      (bk ? MOBILE_HREF_JS : "") +
       (acts ? `<div class="cit-rvc__acts">${acts}</div>` : "") +
       `</div>`;
   }

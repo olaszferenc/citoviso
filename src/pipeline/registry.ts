@@ -322,6 +322,14 @@ export const RUNS: readonly RunDef[] = [
     log: null, maxSilentH: 2, status: "fut",
   },
   {
+    id: "citoviso-portal-page-read", station: "4", where: "prod-timer", schedule: "*-*-* *:35:00", entry: "scripts/portal-page-read.mts",
+    chain: "portal-page-read.mts --go --limit 300 --budget-min 45: a lead saját Booking- / Airbnb-hirdetése → pontszám (raw.bookingRating / airbnbRating) + a szállás saját képei (raw.portalProfiles booking_com / airbnb, high sáv) igazolt azonosságnál (tétel-kulcs + név ≥ 0,8 + település; ADR-XXXX); a később jött képek a galéria-újratervvel kerülnek a tervbe (PAGE_PHOTOS_LATE_SQL, a tulaj Mehet-je marad)",
+    inRepo: true, writes: "éles lead.raw.bookingRating / airbnbRating / portalProfiles",
+    guards: "egy böngésző, sorosan, ≥ 5 s köz; bot-fal / 403 / 429 → a futás leáll; LOADMAX=6, MEMMIN=1500, Nice=19, CPUWeight=5",
+    stop: "~/portal-page-read.STOP", threads: "1", owner: "cita10b26d8", log: null, maxSilentH: 2, status: "csendes",
+    note: "12-14: kód kész, élesen még nem fut (a koordinátor élesíti a land után; gazda: a koordinátor dönti)",
+  },
+  {
     id: "citoviso-behavior-message", station: "7", where: "prod-timer", schedule: "*:0/10", entry: "scripts/behavior-message.mts",
     chain: "viselkedés-üzenet (ADR-0439)", inRepo: true, writes: "levél a visszatérőknek", guards: "főkapcsoló (11-18 óta KI)",
     stop: "app_setting", threads: "1", owner: "cite84a26a8", log: null, maxSilentH: 1, status: "fut",
@@ -469,6 +477,15 @@ export const SOURCES: readonly SourceDef[] = [
     id: "falusiturizmus", station: "2", label: "falusiturizmus.eu szállásjegyzék (FATOSZ)", measure: { kind: "forras", key: "ft" }, maxAgeH: 24 * 7,
     countries: { HU: { areas: "country", live: true, note: "12-07: ~870 adatlap címmel és telefonnal; vak 25/0 (igazolt/rossz)" } },
     runBy: ["kontakt-ft"],
+  },
+  {
+    id: "portal-oldal", station: "4", label: "Booking / Airbnb hirdetés-oldal (pontszám + saját képek)", measure: { kind: "timer", unit: "citoviso-portal-page-read" }, maxAgeH: 2,
+    countries: {
+      HU: { areas: "country", live: false, note: "12-14: kód kész, élesítés a koordinátoron át" },
+      HR: { areas: "country", live: false, note: "12-14: kód kész, élesítés a koordinátoron át" },
+      GR: { areas: "country", live: false, note: "12-14: a GR leadeknek még nincs tárolt Booking-URL-je (a sitemap-egyeztetés HU/HR)" },
+    },
+    runBy: ["citoviso-portal-page-read"],
   },
   {
     id: "portal-jelenlet", station: "2", label: "Portál-jelenlét (Google, közös keresősor)", measure: { kind: "timer", unit: "citoviso-portal-search" }, maxAgeH: 2,

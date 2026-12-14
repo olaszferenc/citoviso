@@ -31,7 +31,7 @@ import { appealRank, appealWhy, heroAppeal } from "../media/heroAppeal.js";
 import { stockHeroOutOfReach, stockLibrary } from "../engine/stock.js";
 import { DEFAULT_MIN_OWN_PHOTOS, TOWN_HERO_FALLBACK, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, ownerApprovalLiveOf, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT, MOCK_ROOMS_RULE_STAMP, MOCK_ROOMS_STALE_SQL, MOCK_PROGRAMS_RULE_STAMP, MOCK_PROGRAMS_STALE_SQL, MOCK_ORDER_RULE_STAMP, MOCK_ORDER_STALE_SQL, MOCK_RATING_LINK_RULE_STAMP, MOCK_RATING_LINK_STALE_SQL, MOCK_BOOKING_RATING_STALE_SQL } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
-import { GALLERY_LATE_SQL } from "../outreach/galleryGate.js";
+import { GALLERY_LATE_SQL, PAGE_PHOTOS_AT_SQL, PAGE_PHOTOS_LATE_SQL } from "../outreach/galleryGate.js";
 import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, SECOND_PLAN_CHAIN_NOTE_HEAD, OWNER_APPROVAL_KEY, mockFileMtime, ownerApprovalBlock, ownerApprovalOf, ownerKeepsLive, qaReviewState } from "../outreach/mockQaReview.js";
 import { planChainPassed, secondPlanOf } from "../outreach/secondPlan.js";
 import { auditPhaseStats, cachedRenderGate, missingLocalAssetsInHtml, preCacheFail, RENDER_GATE_VERSION, renderGateFor, stockOkFor, type RenderGateResult } from "../outreach/mockRenderGate.js";
@@ -1879,7 +1879,9 @@ export const REPLAN_BATCH = 40;
  * gallery wrote at 18:20 / 23:53) were rejected and re-planned — the owner's approval was lost. A lead with any live
  * owner-approved plan keeps it; the photo rule (DISPATCH_PHOTOS_OK) still re-plans a plan that cannot go out at all.
  */
-const GALLERY_REPLAN_SQL = sql<boolean>`(${GALLERY_LATE_SQL} and not exists (
+// …and the lead's own Booking / Airbnb page photos read after the plan (PAGE_PHOTOS_LATE_SQL, ADR-XXXX) — the same new
+// evidence, the same rule: once per read (replan.gallery = the read's time), never over the owner's Mehet.
+const GALLERY_REPLAN_SQL = sql<boolean>`((${GALLERY_LATE_SQL} or ${PAGE_PHOTOS_LATE_SQL}) and not exists (
   select 1 from mock_artifact oa where oa.lead_id = d.lead_id and oa.status <> 'rejected'
     and ${ownerApprovalLiveOf("oa")}))`;
 
@@ -1913,7 +1915,8 @@ export async function replanUnfitQueue(limit = REPLAN_BATCH): Promise<{ replanne
       // waits for the new plan: galleryGate.ts), when the render gate's re-tries are used up, or when the lead was
       // re-planned on this way before. Once per gallery write (replan.gallery = its placesPhotosAt).
       sql<boolean>`${GALLERY_REPLAN_SQL}`.as("galleryLate"),
-      sql<string | null>`l.raw->'material'->>'placesPhotosAt'`.as("galleryAt"),
+      // the newer of the two evidence times (a Maps gallery write, a proven Booking / Airbnb page read)
+      sql<string | null>`(select max(t) from (values (l.raw->'material'->>'placesPhotosAt'), (${PAGE_PHOTOS_AT_SQL})) v(t))`.as("galleryAt"),
     ])
     .where("d.status", "=", "held")
     .where((eb) =>

@@ -6,6 +6,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [2026-12-14_booking-airbnb-oldal-olvaso.md](2026-12-14_booking-airbnb-oldal-olvaso.md) — 2026-12-14 — Booking- és Airbnb-oldal olvasó: pontszám + a szállás saját képei (ADR-XXXX)
 - [2026-12-12_booking-pontszam-alvo.md](2026-12-12_booking-pontszam-alvo.md) — 2026-12-12 — Booking-pontszám a Google mellett: megjelenítés kész, forrás nyitott (SUB cit0d79bb7d)
 - [2026-12-11_roomy-versenytars-akcioterv.md](2026-12-11_roomy-versenytars-akcioterv.md) — 2026-12-11 — Roomy.hu versenytárs: akcióterv és megvalósíthatóság
 - [2026-12-11_google-helyezes-es-maps-webhely-robot.md](2026-12-11_google-helyezes-es-maps-webhely-robot.md) — 2026-12-11 · Google-helyezés a beküldött lapoknál + próbások heti mérése + Maps webhely-javaslat robot

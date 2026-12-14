@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-booking-airbnb-oldal-olvasas-pontszam-es-sajat-kepek.md) — A Booking- és az Airbnb-hirdetés olvasása feloldva: pontszám és a szállás saját képei a tervbe (2026-12-14)
 - [ADR-0609](decisions/0609-egy-kozos-nyitokep-elutasitasa-minden-tervet.md) — Egy közös nyitókép elutasítása minden tervet visz: a lapon várók a jelöléssel együtt javításra mennek, a többinél a render-kapu ejti (2026-12-13)
 - [ADR-0608](decisions/0608-meglevo-domain-bekotese-harmadik-domain-opcio-a.md) — Meglévő domain bekötése: harmadik domain-opció, a digitális kolléga viszi végig (az ADR-0020 `own` ága)
 - [ADR-0607](decisions/0607-booking-pontszam-a-google-mellett-a.md) — Booking-pontszám a Google mellett: a megjelenítés kész, a forrás nyitott (2026-12-12)

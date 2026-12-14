@@ -1,0 +1,174 @@
+// ŐR: a Booking / Airbnb oldal-olvasó tiszta része (ADR-XXXX, tulaj 2026-12-14: a Booking-oldal olvasása feloldva, a
+// szállás saját képei a terv elsődleges forrása; az Airbnb is). Hermetikus: kitalált, minimális lapokon méri a szabályt.
+//
+//   ① Booking-lap: JSON-LD pontszám (10-es skála) + a `hotelPhotos` galéria `highres_url`-je (max1280x900), méret a doboz szerint;
+//   ② Airbnb-lap: JSON-LD pontszám (5-ös skála, ratingCount), CSAK a saját Hosting-<id> képek, im_w=1200, más hirdetésé soha;
+//   ③ AZONOSSÁG (§B.17): tétel-kulcs + név-fedés ≥ 0,8 + település — bármelyik bukik → nincs se pont, se kép (miss: identity);
+//      a Booking JSON-LD-je az utcát az addressLocality-be teszi, a település a streetAddress-ben / címben is elfogadott;
+//   ③b egység-oldal („… 2”, „… IV.”, „(2. szoba)”): képek igen, pontszám nem (miss: unit); a lead nevében álló település
+//      nem számít a név-fedésbe (a települést külön igazoljuk) — vak minta 12-14;
+//   ④ fal: kis / WAF-jelölős lap = fal (a futás leáll); hirdetés nélküli nagy lap (törölt szállás) NEM fal;
+//   ⑤ képsorrend: az igazolt Booking-profil a portál-profilok élén, utána az Airbnb, a kurátorra váró soha nem előre;
+//   ⑥ a portál saját képtárhelye (bstatic.com / muscache.com) nem „idegen domain”, más CDN továbbra is az;
+//   ⑦ a vélemény-linkek: Booking `#tab-reviews` (+ mobil `#reviews-block-mobile`), Airbnb `/rooms/<id>/reviews`;
+//   ⑧ esedékesség: nincs olvasás / más hirdetésé / 30 napnál régebbi → esedékes; friss → nem.
+//
+//   npx tsx scripts/portal-page-read-check.mts              # zöld futás
+//   npx tsx scripts/portal-page-read-check.mts --self-test  # PIROS kontroll: idegen tétel-kulcsú lap → az azonosságnak bukni kell
+
+import { judgePhoto } from "../src/scraper/sources/portals/photoQuality.js";
+import { bookingRatingForSite } from "../src/scraper/bookingRating.js";
+import { galleryOrder } from "../src/scraper/portalPhotos.js";
+import {
+  airbnbRatingForSite,
+  brandWithoutTown,
+  judgePageIdentity,
+  parseAirbnbPage,
+  parseBookingPage,
+  profileOfPage,
+  readingDue,
+  storedReading,
+  townNamed,
+  unitPage,
+} from "../src/scraper/portalPageRead.js";
+
+const SELF_TEST = process.argv.includes("--self-test");
+const fails: string[] = [];
+const expect = (cond: boolean, what: string): void => {
+  if (!cond) fails.push(what);
+};
+const pad = "<!-- " + "x".repeat(40_000) + " -->";
+
+// ① Booking
+const B_URL = "https://www.booking.com/hotel/hu/ica-vendeghaz-sutto.html";
+const bookingHtml = (url: string, name: string, street: string) =>
+  `<html><head><title>${name}, Süttő (updated prices 2027)</title>` +
+  `<script type="application/ld+json">${JSON.stringify({
+    "@type": "Hotel", name, url,
+    address: { "@type": "PostalAddress", addressLocality: "Rákóczi út 59", streetAddress: street },
+    aggregateRating: { "@type": "AggregateRating", ratingValue: 9.6, bestRating: 10, reviewCount: 49 },
+  })}</script></head><body>${pad}<script>var x = { hotelPhotos: [
+{
+id: '309136994',
+large_url: 'https://cf.bstatic.com/xdata/images/hotel/max1024x768/309136994.jpg?k=a&o=&hp=1',
+highres_url: 'https://cf.bstatic.com/xdata/images/hotel/max1280x900/309136994.jpg?k=a&o=&hp=1'
+,grid: { photo_width: 4032, photo_height: 3024, }
+}
+,
+{
+id: '337529597',
+large_url: 'https://cf.bstatic.com/xdata/images/hotel/max1024x768/337529597.jpg?k=b&o=&hp=1',
+highres_url: 'https://cf.bstatic.com/xdata/images/hotel/max1280x900/337529597.jpg?k=b&o=&hp=1'
+,grid: { photo_width: 3024, photo_height: 4032, }
+}
+] };</script></body></html>`;
+const bk = parseBookingPage(bookingHtml(B_URL, "Ica Vendégház", "2543 Süttő, Rákóczi út 59, Hungary"), `${B_URL}?label=x`);
+expect(!bk.challenge, "① Booking: a valódi lap falnak minősült");
+expect(bk.key === "/hotel/hu/ica-vendeghaz-sutto", `① Booking: tétel-kulcs ${bk.key}`);
+expect(bk.rating?.value === 9.6 && bk.rating.count === 49, `① Booking: pontszám ${JSON.stringify(bk.rating)}`);
+expect(bk.photos.length === 2 && bk.photos.every((p) => p.url.includes("/max1280x900/")), "① Booking: a galéria nem a highres (max1280x900) képekből áll");
+expect(bk.photos[0]?.width === 1200 && bk.photos[0]?.height === 900, `① Booking: fekvő kép mérete ${bk.photos[0]?.width}×${bk.photos[0]?.height} (1200×900 kell)`);
+expect(bk.photos[1]?.width === 675 && bk.photos[1]?.height === 900, `① Booking: álló kép mérete ${bk.photos[1]?.width}×${bk.photos[1]?.height} (675×900 kell)`);
+
+// ② Airbnb
+const A_URL = "https://www.airbnb.com/rooms/1535984305315759107";
+const abHtml = `<html><head><title>Airbnb</title><script type="application/ld+json">${JSON.stringify({
+  "@type": "VacationRental", name: "BorászPorta KisHáz a villányi szőlőhegyen",
+  image: ["https://a0.muscache.com/im/pictures/hosting/Hosting-1535984305315759107/original/aaa-1.jpeg"],
+  address: { addressLocality: "Villány" },
+  aggregateRating: { "@type": "AggregateRating", ratingValue: 4.93, ratingCount: "8" },
+})}</script></head><body>${pad}
+"https://a0.muscache.com/im/pictures/hosting/Hosting-1535984305315759107/original/bbb-2.jpeg"
+"https://a0.muscache.com/im/pictures/hosting/Hosting-999999999/original/foreign-3.jpeg"
+"https://a0.muscache.com/im/pictures/AirbnbPlatformAssets/AirbnbPlatformAssets-x/original/icon.png"
+</body></html>`;
+const ab = parseAirbnbPage(abHtml, `https://www.airbnb.hu/rooms/1535984305315759107?source=x`);
+expect(ab.key === "/rooms/1535984305315759107", `② Airbnb: tétel-kulcs ${ab.key}`);
+expect(ab.rating?.value === 4.9 && ab.rating.count === 8, `② Airbnb: pontszám ${JSON.stringify(ab.rating)}`);
+expect(ab.photos.length === 2 && ab.photos.every((p) => p.url.includes("Hosting-1535984305315759107") && p.url.endsWith("?im_w=1200")), `② Airbnb: képek ${JSON.stringify(ab.photos.map((p) => p.url))}`);
+
+// ③ identity
+const lead = { name: "Ica Vendégház", city: "Süttő", country: "HU" };
+expect(judgePageIdentity(lead, bk, B_URL).ok, "③ a saját lap azonossága bukott");
+const foreignKey = parseBookingPage(bookingHtml("https://www.booking.com/hotel/hu/ica-vendeghaz-masik.html", "Ica Vendégház", "2543 Süttő"), "https://www.booking.com/hotel/hu/ica-vendeghaz-masik.html");
+const fk = judgePageIdentity(lead, foreignKey, B_URL);
+if (SELF_TEST) expect(fk.ok, "③ PIROS KONTROLL: idegen tétel-kulcs");
+else expect(!fk.ok, "③ idegen tétel-kulcsú lap átment az azonosságon");
+expect(!judgePageIdentity(lead, parseBookingPage(bookingHtml(B_URL, "Rózsa Apartman", "2543 Süttő"), B_URL), B_URL).ok, "③ más nevű lap átment");
+expect(!judgePageIdentity({ ...lead, city: "Tata" }, bk, B_URL).ok, "③ más település átment");
+expect(!judgePageIdentity({ name: "BorászPorta", city: "Siklós", country: "HU" }, ab, A_URL).ok, "③ Airbnb: más település átment");
+expect(judgePageIdentity({ name: "BorászPorta KisHáz", city: "Villány", country: "HU" }, ab, A_URL).ok, "③ Airbnb: a saját hirdetés bukott");
+const at = new Date("2026-12-14T10:00:00Z");
+const miss = storedReading("booking", B_URL, foreignKey, { ok: false }, at) as { value: unknown; miss?: string };
+expect(miss.value === null && miss.miss === "identity", "③ azonosság-bukás nem miss: identity");
+expect(profileOfPage("booking", bk, 1, at)?.matchBand === "high", "③ az igazolt profil nem high sávú");
+
+// ③b unit pages and the town inside the lead's name
+expect(unitPage("Apartmani Rosanda", "Petrčane", "Apartmani Rosanda 2"), "③b „Apartmani Rosanda 2” nem egység-oldal");
+expect(unitPage("Matild Apartmanház", "Siófok", "Matild Apartmanház IV."), "③b „Matild Apartmanház IV.” nem egység-oldal");
+expect(unitPage("Habermayer Vendégház", "Kaposvár", "Habermayer Vendégház (2. szoba)"), "③b „(2. szoba)” nem egység-oldal");
+expect(!unitPage("VRG 2 Exkluzív Apartman", "Debrecen", "VRG 2 Exkluzív Apartman"), "③b a lead saját nevében álló szám egység-oldalnak látszott");
+expect(!unitPage("Valéria Vendégház", "Balatonboglár", "Valéria Vendégház Balatonboglár (8 fő)"), "③b „(8 fő)” egység-oldalnak látszott");
+expect(!unitPage("Villa Sun Garden", "Milna", "Villa Sun Garden - 4 csillagos villa medencével"), "③b „4 csillagos” egység-oldalnak látszott");
+expect(unitPage("Apartments Arbanasic", "Hvar", "Apartment S. Arbanasic  HVAR 1"), "③b „… HVAR 1” nem egység-oldal");
+expect(unitPage("Villa Nina Makarska", "Makarska", "Villa Nina 1 Makarska"), "③b „Villa Nina 1 Makarska” nem egység-oldal");
+expect(!unitPage("Villa Vitrenik", "Cista Velika", "Villa Vitrenik, Cista Velika, Makarska-Imotski"), "③b a régió-név egység-oldalnak látszott");
+const unitMiss = storedReading("booking", B_URL, bk, { ok: true, unit: true }, at) as { value: unknown; miss?: string };
+expect(unitMiss.value === null && unitMiss.miss === "unit", "③b egység-oldal pontszáma átment");
+expect(brandWithoutTown("Viktória Vendégház Eplény", "Eplény") === "Viktória Vendégház", `③b település a névben: ${brandWithoutTown("Viktória Vendégház Eplény", "Eplény")}`);
+expect(brandWithoutTown("Eplény", "Eplény") === "Eplény", "③b a csak-település név elfogyott");
+expect(
+  judgePageIdentity({ name: "Viktória Vendégház Eplény", city: "Eplény", country: "HU" },
+    parseBookingPage(bookingHtml("https://www.booking.com/hotel/hu/viktoria.html", "Viktória Vendégház", "8413 Eplény, Fő u. 1"), "https://www.booking.com/hotel/hu/viktoria.html"),
+    "https://www.booking.com/hotel/hu/viktoria.html").ok,
+  "③b „Viktória Vendégház Eplény” a saját lapján bukott",
+);
+
+expect(townNamed("Zemunik Gornji", "ulica V 62, 23222 Gornji Zemunik, Croatia"), "③b fordított szórendű település bukott");
+expect(!townNamed("Škabrnja", "Prožurska luka 15a, 20224 Prožura, Croatia"), "③b más település (Prožura ≠ Škabrnja) átment");
+expect(!townNamed("Okrug Gornji", "Ante Starčevića 4 D, 21220 Trogir, Croatia"), "③b szomszéd település átment");
+
+// ④ wall
+expect(parseBookingPage("<html><body>challenge</body></html>", B_URL).challenge, "④ a kis fal-lap nem minősült falnak");
+expect(!parseBookingPage(`<html><head><title>Search</title></head><body>${pad}</body></html>`, "https://www.booking.com/searchresults.html").challenge, "④ a hirdetés nélküli nagy lap falnak minősült");
+
+// ⑤ gallery order
+const order = galleryOrder([
+  { portal: "hovamenjek", matchBand: "high", needsReview: false, url: "h" },
+  { portal: "airbnb", matchBand: "high", needsReview: false, url: "a" },
+  { portal: "booking_com", matchBand: "medium", needsReview: true, url: "bm" },
+  { portal: "booking_com", matchBand: "high", needsReview: false, url: "b" },
+]).map((p) => p.url).join(",");
+expect(order === "b,a,h,bm", `⑤ képsorrend: ${order} (b,a,h,bm kell)`);
+
+// ⑥ CDN
+expect(judgePhoto({ url: bk.photos[0]!.url, portalHost: "booking.com", width: 1200, height: 900, vouched: true, provenance: "portal" }).usable, "⑥ a bstatic.com kép idegen domainnek minősült");
+expect(judgePhoto({ url: ab.photos[0]!.url, portalHost: "airbnb.com", vouched: true, provenance: "portal" }).usable, "⑥ a muscache.com kép idegen domainnek minősült");
+expect(!judgePhoto({ url: "https://ads.example.net/banner-photo.jpg", portalHost: "booking.com", provenance: "portal" }).usable, "⑥ idegen CDN képe átment");
+
+// ⑦ review links
+const now = new Date();
+const raw = {
+  portalPresence: { booking: { url: B_URL, band: "high" } },
+  website: A_URL,
+  bookingRating: { value: 9.6, count: 49, scale: 10, url: B_URL, at: now.toISOString(), via: "page" },
+  airbnbRating: { value: 4.9, count: 8, scale: 5, url: A_URL, at: now.toISOString(), via: "page" },
+};
+expect(bookingRatingForSite(raw, now)?.url === `${B_URL}#tab-reviews`, `⑦ Booking-link: ${bookingRatingForSite(raw, now)?.url}`);
+expect(airbnbRatingForSite(raw, now)?.url === `${A_URL}/reviews`, `⑦ Airbnb-link: ${airbnbRatingForSite(raw, now)?.url}`);
+
+// ⑧ due
+expect(!readingDue("booking", raw, now), "⑧ friss olvasás esedékesnek látszik");
+expect(readingDue("booking", { ...raw, bookingRating: { ...raw.bookingRating, at: "2026-01-01T00:00:00Z" } }, now), "⑧ régi olvasás nem esedékes");
+expect(readingDue("booking", { ...raw, bookingRating: { ...raw.bookingRating, url: "https://www.booking.com/hotel/hu/masik.html" } }, now), "⑧ más hirdetés olvasása nem esedékes");
+
+if (SELF_TEST) {
+  const caught = fails.some((f) => f.includes("PIROS KONTROLL"));
+  console.log(caught ? "✅ PIROS KONTROLL: az idegen tétel-kulcsú lapot az azonosság elutasította" : "⛔ PIROS KONTROLL: az idegen lap átment");
+  process.exit(caught ? 0 : 1);
+}
+if (fails.length) {
+  console.log(`⛔ ${fails.length} hiba:\n  ` + fails.join("\n  "));
+  process.exit(1);
+}
+console.log("✅ portál-oldal olvasó: elemzés, azonosság, fal, képsorrend, CDN, vélemény-linkek, esedékesség");

@@ -1,0 +1,11 @@
+[Unit]
+Description=Citoviso Booking / Airbnb oldal-olvasó óránként (ADR-XXXX)
+
+[Timer]
+# Óránként; egy futás legfeljebb 45 percig olvas (egy böngésző, sorosan, oldalanként ≥ 5 s köz ≈ 150–200 oldal).
+OnCalendar=*-*-* *:35:00
+RandomizedDelaySec=120
+Persistent=true
+
+[Install]
+WantedBy=timers.target

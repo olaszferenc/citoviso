@@ -1137,6 +1137,16 @@ if [ -f scripts/booking-rating-check.mts ] && \
   npx tsx scripts/booking-rating-check.mts --self-test >"$GATE_LOG" || gate_failed
   npx tsx scripts/booking-rating-check.mts >"$GATE_LOG" || gate_failed
 fi
+# BOOKING / AIRBNB OLDAL-OLVASÓ (tulaj 2026-12-14, ADR: _planning/decisions/*-booking-airbnb-oldal-olvasas-*): a lead saját hirdetéséből pontszám + a szállás saját
+# képei, CSAK igazolt azonossággal (tétel-kulcs + név + település); az igazolt profil a képsor élén; a portál saját
+# képtárhelye nem idegen domain; a vélemény-linkek a vélemény-részre nyílnak. Hermetikus, <2 mp.
+# ⚠️ ÖN-TRIGGER: a minta az ŐR SAJÁT fájlját is tartalmazza (guard-wiring-check ②).
+if [ -f scripts/portal-page-read-check.mts ] && \
+   changed_files | grep -qE '^src/scraper/(portalPageRead|bookingRating|portalPhotos|portalPresence)\.ts$|^src/scraper/sources/portals/photoQuality\.ts$|^scripts/portal-page-read-check\.mts$'; then
+  echo "[pre-commit] portal-page-read-check (Booking / Airbnb oldal-olvasó: azonosság, képek, linkek)…"
+  npx tsx scripts/portal-page-read-check.mts --self-test >"$GATE_LOG" || gate_failed
+  npx tsx scripts/portal-page-read-check.mts >"$GATE_LOG" || gate_failed
+fi
 # SAJÁT BOT-UA A KÉPERNYŐKÉPEN (M4, 2026-10-02): a lake-balaton.com a „HeadlessChrome” UA-ra 429-et
 # ad → az alap-UA-s headless kép (siteShot, qaAiriness, Elek-futó) élő fotót mutatott töröttnek.
 # Statikus: minden newPage/newContext a hatókörben `userAgent: PORTAL_USER_AGENT`-tel. <1 mp.
