@@ -1,0 +1,10 @@
+[Unit]
+Description=Citoviso terv-kártyák mintaképe, 10 percenként (12-14)
+
+[Timer]
+# Egy futás legfeljebb ~7 perc; a oneshot egység alatt a következő indítás nem fut rá az előzőre.
+OnCalendar=*:4/10
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

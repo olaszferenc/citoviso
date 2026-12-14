@@ -293,6 +293,13 @@ export const RUNS: readonly RunDef[] = [
     guards: "Nice=10", stop: null, threads: "1", owner: "cit1d37b0be", log: null, maxSilentH: 1, status: "fut",
   },
   {
+    id: "citoviso-plan-shots", station: "7", where: "prod-timer", schedule: "*:4/10", entry: "scripts/plan-shots.mts tick",
+    chain: "plan-shots.mts tick → outreach/planShots.fillPlanShots: a kiküldött (90 nap) és a sorban álló linkek minden tervének hiányzó nyitókép-pillanatképe a heroShot-úton (a lap terv-kártyáinak és a váltó gombjainak mintaképe; a sor elöl, majd a legfrissebb kiküldött); a bukott render 24 óráig nem próbálkozik újra ugyanarra a mock-fájlra (Production 12-14)",
+    inRepo: true, writes: "éles sites/_outreach-shots (csak kép, DB-írás nincs)",
+    guards: "CPUWeight=10, Nice=15; egyszerre egy Chromium (heroShot render-sorompó); futásonként 6 perc", stop: "PLAN_SHOTS=off (.env)", threads: "1",
+    owner: "cit7476b273", log: null, maxSilentH: 1, status: "fut",
+  },
+  {
     id: "citoviso-outreach-dispatch", station: "7", where: "prod-timer", schedule: "*:0/2", entry: "scripts/outreach-dispatch.mts tick",
     chain: "outreach-dispatch.mts tick (ADR-0405): a sor kiküldése a napi keretig, hétköznap 8–17", inRepo: true,
     writes: "levél + éles outreach_dispatch", guards: "napi keret országonként; küldési ablak", stop: "app_setting outreach_auto", threads: "1",
