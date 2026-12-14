@@ -51,6 +51,7 @@ import { CLIENT_FILTERS, isClientFilter, loadLeadClients, passesClientFilter, tr
 import { isEngineArtifact } from "../conversion/provision.js";
 import type { OpenVia } from "../outreach/openVia.js";
 import { sizelessPhotoKey } from "../engine/samePicture.js";
+import { swr } from "./swrCache.js";
 
 /** timestamptz comes back as a Date at runtime; normalize to ISO for the views. */
 function toIso(v: unknown): string {
@@ -300,7 +301,28 @@ export async function listLeads(q: LeadQuery = {}): Promise<LeadListRow[]> {
 }
 
 /** The lead list WITH its named counts. */
-export async function listLeadPage(q: LeadQuery = {}): Promise<LeadListResult> {
+export async function listLeadPage(q: LeadQuery = {}, opts: { readonly snapshot?: boolean } = {}): Promise<LeadListResult> {
+  const all = opts.snapshot ? await swr(LEAD_ROWS_SNAPSHOT_KEY, LEAD_ROWS_TTL_MS, allLeadRows) : await allLeadRows();
+  if (q.stock) {
+    const ids = await leadStockIds(q.stock, q.stockDays ?? "0");
+    if (ids) return buildLeadListResult(all.filter((r) => ids.has(r.id)), q);
+  }
+  return buildLeadListResult(all, q);
+}
+
+/**
+ * The /leads page reads its rows from a background snapshot (`snapshot: true`; owner 2026-12-14
+ * „strukturálisan szar valami”): reading every lead (15 000 rows) took 3,2 s in production on every
+ * list click. The list's thread keeps the rows ≤ LEAD_ROWS_TTL_MS old (swrCache.ts refresher), and any
+ * console WRITE drops them (leadListPool.invalidateLeadRows) — the list after an action is read fresh,
+ * so an operator never sees a lead in the state it had before their own click. The filter, the sort
+ * and the stock selection run on every request.
+ */
+export const LEAD_ROWS_SNAPSHOT_KEY = "leads.rows";
+const LEAD_ROWS_TTL_MS = 60_000;
+
+/** Every lead as a list row (read-only, query-independent). */
+async function allLeadRows(): Promise<LeadListRow[]> {
   const leads = await db
     .selectFrom("lead")
     .innerJoin("scrape_run", "scrape_run.id", "lead.scrape_run_id")
@@ -438,12 +460,7 @@ export async function listLeadPage(q: LeadQuery = {}): Promise<LeadListResult> {
       })(),
     };
   });
-
-  if (q.stock) {
-    const ids = await leadStockIds(q.stock, q.stockDays ?? "0");
-    if (ids) return buildLeadListResult(all.filter((r) => ids.has(r.id)), q);
-  }
-  return buildLeadListResult(all, q);
+  return all;
 }
 
 /**

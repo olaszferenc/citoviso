@@ -150,26 +150,56 @@ export interface DispatchCount {
  * render and quality gates filter on top (the tab says so).
  */
 export async function countEligible(iso: string, d: Pick<DispatchDraft, "minOwnPhotos" | "photoMode" | "sites">): Promise<DispatchCount> {
-  const sites = d.sites.length ? d.sites : ["__none__"];
-  const r = await sql<{ own: string; few: string }>`
-    select count(*) filter (where ${LEAD_OWN_PHOTOS_SQL} >= ${d.minOwnPhotos}) as own,
-           count(*) filter (where ${LEAD_OWN_PHOTOS_SQL} < ${d.minOwnPhotos}) as few
-      from lead l
-     where ${LEAD_COUNTRY_SQL} = ${iso}
-       and l.contact_block_at is null
-       and l.lifecycle_status not in ('disqualified','terminated')
-       and (btrim(coalesce(l.raw->>'email','')) <> ''
-            or (jsonb_typeof(l.raw->'otherEmails') = 'array'
-                and exists (select 1 from jsonb_array_elements_text(l.raw->'otherEmails') e where btrim(e) <> '')))
-       and (case
-             when l.qualification = 'no_site' or l.raw->>'websiteStatus' in ('none', 'portal_only') then 'no_site'
-             when l.qualification = 'outdated' then 'outdated'
-             when l.qualification = 'modern' then 'modern'
-             else 'unclassified' end) in (${sql.join(sites.map((s) => sql`${s}`))})
-       and not exists (select 1 from prospect p where p.lead_id = l.id
-             and (p.email_sent_at is not null or p.sms_sent_at is not null or p.mms_sent_at is not null))`.execute(db);
-  const own = Number(r.rows[0]?.own ?? 0);
-  const town = d.photoMode === "own_town" ? Number(r.rows[0]?.few ?? 0) : 0;
+  return countFromHistogram(await eligibleHistogram(iso), d);
+}
+
+/** One cell of the eligible histogram: the leads of one site class with exactly `own` own photos. */
+export interface EligibleCell {
+  readonly site: string;
+  readonly own: number;
+  readonly n: number;
+}
+
+/**
+ * The emailed, not blocked, not yet contacted leads of a country, counted per site class × own photo
+ * count — EVERY draft's count folds from it (countFromHistogram), so the console counts the country ONCE
+ * (a full pass over `lead`, 1,5–4 s in production, 2026-12-14) in its background snapshot, and the live
+ * check of the „Kiküldés” form answers any minimum / photo mode / site set at once.
+ */
+export async function eligibleHistogram(iso: string): Promise<EligibleCell[]> {
+  const r = await sql<{ site: string; own: number | null; n: string }>`
+    select x.site, x.own, count(*) as n from (
+      select (case
+               when l.qualification = 'no_site' or l.raw->>'websiteStatus' in ('none', 'portal_only') then 'no_site'
+               when l.qualification = 'outdated' then 'outdated'
+               when l.qualification = 'modern' then 'modern'
+               else 'unclassified' end) as site,
+             ${LEAD_OWN_PHOTOS_SQL} as own
+        from lead l
+       where ${LEAD_COUNTRY_SQL} = ${iso}
+         and l.contact_block_at is null
+         and l.lifecycle_status not in ('disqualified','terminated')
+         and (btrim(coalesce(l.raw->>'email','')) <> ''
+              or (jsonb_typeof(l.raw->'otherEmails') = 'array'
+                  and exists (select 1 from jsonb_array_elements_text(l.raw->'otherEmails') e where btrim(e) <> '')))
+         and not exists (select 1 from prospect p where p.lead_id = l.id
+               and (p.email_sent_at is not null or p.sms_sent_at is not null or p.mms_sent_at is not null))
+    ) x group by x.site, x.own`.execute(db);
+  // A NULL photo count is neither >= nor < any minimum in SQL — it never counted; it does not here either.
+  return r.rows.filter((x) => x.own != null).map((x) => ({ site: x.site, own: Number(x.own), n: Number(x.n) }));
+}
+
+/** A draft's count from the histogram (the same claim as the per-draft query it replaces). */
+export function countFromHistogram(h: readonly EligibleCell[], d: Pick<DispatchDraft, "minOwnPhotos" | "photoMode" | "sites">): DispatchCount {
+  const sites = new Set(d.sites);
+  let own = 0;
+  let few = 0;
+  for (const c of h) {
+    if (!sites.has(c.site as (typeof d.sites)[number])) continue;
+    if (c.own >= d.minOwnPhotos) own += c.n;
+    else few += c.n;
+  }
+  const town = d.photoMode === "own_town" ? few : 0;
   return { own, town, total: own + town };
 }
 

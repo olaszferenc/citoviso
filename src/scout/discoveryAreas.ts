@@ -27,7 +27,7 @@ import { db } from "../db/client.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { countryLexicon } from "../countryLexicon.js";
 import { countryConfig } from "../country.js";
-import { marketGate } from "../markets.js";
+import { marketGate, type MarketGateVerdict } from "../markets.js";
 import { subdivisionRegionId } from "../scraper/regions.js";
 import { OVERPASS_ENDPOINTS } from "../scraper/sources/osm.js";
 import { scoutKeywords } from "./rules.js";
@@ -122,30 +122,37 @@ export interface CountryVerdict {
 
 /** Every country the layer or the market table knows, with whether discovery walks it and why not. */
 export async function discoveryCountries(): Promise<CountryVerdict[]> {
+  const out: CountryVerdict[] = [];
+  for (const iso2 of await knownCountries()) out.push(await countryVerdict(iso2));
+  return out;
+}
+
+/** The ISO codes of the country ∪ market tables (HU first, then alphabetically). */
+async function knownCountries(): Promise<string[]> {
   const rows = await db
     .selectFrom("country")
     .select("iso2 as c")
     .union(db.selectFrom("market").select("country as c"))
     .execute();
-  const isos = [...new Set(rows.map((r) => r.c.trim().toUpperCase()))].sort((a, b) =>
+  return [...new Set(rows.map((r) => r.c.trim().toUpperCase()))].sort((a, b) =>
     a === "HU" ? -1 : b === "HU" ? 1 : a.localeCompare(b),
   );
-  const out: CountryVerdict[] = [];
-  for (const iso2 of isos) {
-    const reasons: string[] = [];
-    // „Országok / Árazás” 2. fázis (0157; README ⑧): discovery walks a LAUNCHED (approved) country that is not
-    // paused — the SEND waits for completeness (the market gate), the collection chain does not.
-    const gate = await marketGate(iso2);
-    const paused = !!(await countryConfig(iso2))?.pausedAt && iso2 !== "HU";
-    if (!gate.approved) reasons.push("a piac nincs elindítva (Indulás)"); // i18n-exempt: operátori napló
-    if (paused) reasons.push("az ország szüneteltetve"); // i18n-exempt: operátori napló
-    if (!countryLexicon(iso2)) reasons.push(`nincs országszótár (src/countryLexicon/${iso2.toLowerCase()}.json)`); // i18n-exempt: operátori napló
-    else if (!discoveryAreas(iso2).length) reasons.push("a szótárban nincs terület (subdivisions)"); // i18n-exempt: operátori napló
-    await countryConfig(iso2); // loads the snapshot scoutKeywords reads
-    if (!scoutKeywords(iso2).length) reasons.push("az ország-sorban nincs szállás-keresőszó"); // i18n-exempt: operátori napló
-    out.push({ iso2, open: reasons.length === 0, reasons });
-  }
-  return out;
+}
+
+/** Whether discovery walks ONE known country and why not (`gate`: an already computed market gate). */
+async function countryVerdict(iso2: string, gate?: MarketGateVerdict): Promise<CountryVerdict> {
+  const reasons: string[] = [];
+  // „Országok / Árazás” 2. fázis (0157; README ⑧): discovery walks a LAUNCHED (approved) country that is not
+  // paused — the SEND waits for completeness (the market gate), the collection chain does not.
+  const g = gate ?? (await marketGate(iso2));
+  const paused = !!(await countryConfig(iso2))?.pausedAt && iso2 !== "HU";
+  if (!g.approved) reasons.push("a piac nincs elindítva (Indulás)"); // i18n-exempt: operátori napló
+  if (paused) reasons.push("az ország szüneteltetve"); // i18n-exempt: operátori napló
+  if (!countryLexicon(iso2)) reasons.push(`nincs országszótár (src/countryLexicon/${iso2.toLowerCase()}.json)`); // i18n-exempt: operátori napló
+  else if (!discoveryAreas(iso2).length) reasons.push("a szótárban nincs terület (subdivisions)"); // i18n-exempt: operátori napló
+  await countryConfig(iso2); // loads the snapshot scoutKeywords reads
+  if (!scoutKeywords(iso2).length) reasons.push("az ország-sorban nincs szállás-keresőszó"); // i18n-exempt: operátori napló
+  return { iso2, open: reasons.length === 0, reasons };
 }
 
 /** The bounding box [S, W, N, E] of an ISO 3166-2 boundary from public Overpass ($0); null = not found. */
@@ -290,16 +297,26 @@ export interface LaunchStatus {
 // A lead's country: its own raw.country, else its scrape area's (src/db/leadCountrySql.ts).
 export const LEAD_CC = LEAD_COUNTRY_SQL;
 
-/** The launch status of one country (read-only). */
-export async function marketLaunchStatus(iso: string): Promise<LaunchStatus> {
+/** The chain numbers of one country's launch (regions, tiles, walk, leads → sent): DB counts only. */
+export interface LaunchCounts {
+  readonly areas: number;
+  readonly regions: number;
+  readonly tiledAreas: number;
+  readonly tiles: number;
+  readonly closed: number;
+  readonly leads: number;
+  readonly contact: number;
+  readonly mock: number;
+  readonly sent: number;
+}
+
+/**
+ * Count them (read-only). The lead count is a full pass over `lead` (its country is an expression with a
+ * per-row subquery, ~1–6 s a country in production, 2026-12-14): a console page does not call this on a
+ * click — it reads the background snapshot (src/console/countryData.ts) and passes it as `counts`.
+ */
+export async function launchCounts(iso: string): Promise<LaunchCounts> {
   const iso2 = iso.trim().toUpperCase();
-  const verdict = (await discoveryCountries()).find((v) => v.iso2 === iso2) ?? {
-    iso2,
-    open: false,
-    reasons: ["nincs ország-sor"], // i18n-exempt: operátori napló
-  };
-  const gate = await marketGate(iso2);
-  const launched = gate.approved && !(await countryConfig(iso2))?.pausedAt;
   const areas = discoveryAreas(iso2);
   const ids = areas.map((a) => a.region);
   const regions = ids.length
@@ -313,8 +330,6 @@ export async function marketLaunchStatus(iso: string): Promise<LaunchStatus> {
         .where("parent_id", "is", null)
         .execute()
     : [];
-  const tiledAreas = new Set(tiles.map((t) => t.region)).size;
-  const closed = tiles.filter((t) => t.state === "done" || t.state === "out").length;
   const c = await sql<{ leads: string; contact: string; mock: string; sent: string }>`
     select count(*) as leads,
            count(*) filter (where coalesce(l.raw->>'email','') <> '') as contact,
@@ -322,18 +337,46 @@ export async function marketLaunchStatus(iso: string): Promise<LaunchStatus> {
            count(*) filter (where exists (select 1 from prospect p where p.lead_id = l.id and ${touchDeliveredSql("p")})) as sent
       from lead l where ${LEAD_CC} = ${iso2}`.execute(db);
   const n = c.rows[0] ?? { leads: "0", contact: "0", mock: "0", sent: "0" };
+  return {
+    areas: areas.length,
+    regions,
+    tiledAreas: new Set(tiles.map((t) => t.region)).size,
+    tiles: tiles.length,
+    closed: tiles.filter((t) => t.state === "done" || t.state === "out").length,
+    leads: Number(n.leads),
+    contact: Number(n.contact),
+    mock: Number(n.mock),
+    sent: Number(n.sent),
+  };
+}
+
+export interface LaunchStatusOpts {
+  /** The country's market gate when the caller already has it (the overview: from the row's readiness). */
+  readonly gate?: MarketGateVerdict;
+  /** The chain numbers when the caller already has them (the console: its background snapshot); default: counted now. */
+  readonly counts?: LaunchCounts;
+}
+
+/** The launch status of one country (read-only). */
+export async function marketLaunchStatus(iso: string, opts: LaunchStatusOpts = {}): Promise<LaunchStatus> {
+  const iso2 = iso.trim().toUpperCase();
+  const gate = opts.gate ?? (await marketGate(iso2));
+  const verdict = (await knownCountries()).includes(iso2)
+    ? await countryVerdict(iso2, gate)
+    : { iso2, open: false, reasons: ["nincs ország-sor"] }; // i18n-exempt: operátori napló
+  const launched = gate.approved && !(await countryConfig(iso2))?.pausedAt;
+  const k = opts.counts ?? (await launchCounts(iso2));
   const st = (done: number, total: number | null, started: boolean): LaunchStepState =>
     total != null && total > 0 && done >= total ? "ok" : started ? "run" : "wait";
-  const leads = Number(n.leads);
   const steps: LaunchStep[] = [
     { key: "open", state: launched ? "ok" : "wait", done: launched ? 1 : 0, total: 1 },
-    { key: "areas", state: st(regions, areas.length, regions > 0), done: regions, total: areas.length },
-    { key: "tiles", state: st(tiledAreas, areas.length, tiledAreas > 0), done: tiledAreas, total: areas.length },
-    { key: "walk", state: st(closed, tiles.length || null, closed > 0), done: closed, total: tiles.length },
-    { key: "leads", state: leads > 0 ? "run" : "wait", done: leads, total: null },
-    { key: "contact", state: Number(n.contact) > 0 ? "run" : "wait", done: Number(n.contact), total: leads },
-    { key: "mock", state: Number(n.mock) > 0 ? "run" : "wait", done: Number(n.mock), total: leads },
-    { key: "sent", state: Number(n.sent) > 0 ? "run" : "wait", done: Number(n.sent), total: leads },
+    { key: "areas", state: st(k.regions, k.areas, k.regions > 0), done: k.regions, total: k.areas },
+    { key: "tiles", state: st(k.tiledAreas, k.areas, k.tiledAreas > 0), done: k.tiledAreas, total: k.areas },
+    { key: "walk", state: st(k.closed, k.tiles || null, k.closed > 0), done: k.closed, total: k.tiles },
+    { key: "leads", state: k.leads > 0 ? "run" : "wait", done: k.leads, total: null },
+    { key: "contact", state: k.contact > 0 ? "run" : "wait", done: k.contact, total: k.leads },
+    { key: "mock", state: k.mock > 0 ? "run" : "wait", done: k.mock, total: k.leads },
+    { key: "sent", state: k.sent > 0 ? "run" : "wait", done: k.sent, total: k.leads },
   ];
   return { iso2, open: gate.open, launched, reasons: verdict.reasons, start: discoveryStart(iso2), steps };
 }

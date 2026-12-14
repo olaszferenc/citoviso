@@ -406,7 +406,7 @@ import { curatePage, layout, leadPage, tenantAdminPage, scrapePage, type Generat
 import type { PhotoGateView } from "./views.js";
 import { dashboardPage, modulePage, operatorLoginPage, operatorLoginHelpPage, settingsPage, type HubData, type ReplyNotice } from "./views.js";
 import { getTreeFreshness } from "./treeFreshness.js";
-import { renderLeadsPage, warmLeadListWorker } from "./leadListPool.js";
+import { invalidateLeadRows, renderLeadsPage, warmLeadListWorker } from "./leadListPool.js";
 import { pricingBody, pricingPage, mapPage, regionsPage } from "./views.js";
 import type { PricingEmbed } from "./pricingPage.js";
 import { duplicatesPage, helpPage } from "./views.js";
@@ -420,7 +420,7 @@ import { filterKbEntries, kbAssetPath, loadKbEntries, pickKbEntry, renderKbBody 
 import { getScrapeJob, startScrapeJob } from "./scrapeJob.js";
 import { handleScoutRoute } from "./scoutRoutes.js";
 import { getFunnelReport, getScrapeRuns } from "./data.js";
-import { swr } from "./swrCache.js";
+import { startSnapshotRefresher, swr, swrRefresh } from "./swrCache.js";
 
 /** How old the dashboard's heavy aggregates may be (swrCache.ts) — a click never waits for them. */
 const HUB_CACHE_TTL_MS = 60_000;
@@ -1860,6 +1860,9 @@ async function handle(
     const op = await currentOperator(req);
     if (op?.role === "qa") return send(res, 403, JSON.stringify({ ok: false, error: "qa_only" }), "application/json");
   }
+  // A console WRITE may change a lead the /leads list shows: once it is answered, the list's row
+  // snapshot is dropped, so the next list is read fresh (data.ts LEAD_ROWS_SNAPSHOT_KEY, 2026-12-14).
+  if (method !== "GET" && method !== "HEAD") res.once("finish", invalidateLeadRows);
   // The sidebar's counts (nav.ts marks) — one cached read per operator request, so
   // every screen's frame shows the same numbers the module dashboards do.
   if (!isPublicPath) setConsoleNav(await getNavNumbers());
@@ -2049,7 +2052,8 @@ async function handle(
       swr("hub.openChannels", HUB_CACHE_TTL_MS, () => import("./openChannels.js").then((m) => m.getOpenChannels())),
       // Lead-állomány + the period chip (owner, 2026-11-12): default „Összes”, like the CRM card it replaces.
       getLeadStock(stockPeriod),
-      outreachInPeriod(stockPeriod),
+      // The period's outreach numbers (6,3 s in production, 2026-12-14): a background snapshot per period chip.
+      swr(`hub.outreachP.${stockDays}`, HUB_CACHE_TTL_MS, () => outreachInPeriod(reportPeriod(stockDays, null, null, new Date(), "0"))),
     ]);
     const data: HubData = {
       r,
@@ -2324,6 +2328,7 @@ async function handle(
       const { setBehaviorEnabled } = await import("../outreach/behaviorMessage.js");
       const on = form.get("on") === "1";
       await setBehaviorEnabled(on, op.displayName || op.username);
+      swrRefresh("behavior.page"); // the lap's snapshot shows the new switch's candidates
       return redirect(res, `/viselkedes-uzenetek?ok=${on ? "be" : "ki"}`);
     }
     if (method === "GET" && path === "/viselkedes-uzenetek") {
@@ -2741,15 +2746,16 @@ async function handle(
     const lang = consoleLang();
     const form = await readBody(req);
     const iso = (form.get("iso") ?? "").trim().toUpperCase();
-    const { storedDispatch, draftFromDispatchForm, validateDispatch, countEligible, dispatchChanges, saveDispatch } = await import("../countryDispatch.js");
+    const { storedDispatch, draftFromDispatchForm, validateDispatch, dispatchChanges, saveDispatch } = await import("../countryDispatch.js");
     const stored = /^[A-Z]{2}$/.test(iso) ? await storedDispatch(iso) : null;
     if (!stored) return path.endsWith("/check") ? send(res, 404, JSON.stringify({ error: "country" }), "application/json") : redirect(res, "/countries");
     const draft = draftFromDispatchForm(form, stored.draft);
     const errors = validateDispatch(draft, stored.cfg, lang);
     const back = (msg: string): void => redirect(res, `/countries?iso=${encodeURIComponent(iso)}&tab=out&mk=${encodeURIComponent(msg)}`);
     if (path.endsWith("/check")) {
-      const { firstSendDay, letterNextDays } = await import("./countryData.js");
-      const [count, countNow] = await Promise.all([countEligible(iso, draft), countEligible(iso, stored.draft)]);
+      const { eligibleCount, firstSendDay, letterNextDays } = await import("./countryData.js");
+      // Both counts fold from the country's background histogram (countryData.eligibleCount) — no recount per keystroke.
+      const [count, countNow] = await Promise.all([eligibleCount(iso, draft), eligibleCount(iso, stored.draft)]);
       const { dispatchStatus } = await import("../outreach/autoDispatch.js");
       const ds = await dispatchStatus();
       const home = iso === "HU";
@@ -3850,7 +3856,9 @@ async function handle(
   // GET /report/experiments — the Kísérletek tab: the cold letter's variants per dimension, the
   // Monday line, today's split (frozen plan: design-refs/console/kiserletek/, „C”, ADR-0462).
   if (method === "GET" && path === "/report/experiments") {
-    return send(res, 200, reportExperimentsPage(await getExperimentReport(new Date(), reportCtry)));
+    // 1,7–2 s in production (2026-12-14) → a background snapshot per country filter.
+    const exp = await swr(`report.experiments.${reportCtry}`, HUB_CACHE_TTL_MS, () => getExperimentReport(new Date(), reportCtry));
+    return send(res, 200, reportExperimentsPage(exp));
   }
   if (method === "GET" && path === "/report/tenants") {
     const fRaw = url.searchParams.get("f") ?? "active";
@@ -6822,12 +6830,41 @@ export const server = http.createServer((req, res) => {
 cacheProspectFacts(HUB_CACHE_TTL_MS);
 server.listen(PORT, () => {
   console.log(`Citoviso operátor-konzol → http://localhost:${PORT}`);
+  // From now on a page only READS its heavy numbers; the refresher recomputes them (swrCache.ts, 2026-12-14).
+  startSnapshotRefresher();
   // The approval list's snapshot is built once at boot (read only), so the first page after a
   // deploy does not wait the 4,5–6,4 s it takes (approvalQueue.ts, measured 2026-11-28).
   void cachedPendingApprovals().catch(() => undefined);
   // The lead list's worker thread loads its modules now, not on the first /leads (leadListPool.ts).
   warmLeadListWorker();
+  void warmConsoleSnapshots();
 });
+
+/**
+ * The heavy snapshots of the console's pages are computed now, ONE AFTER THE OTHER (read only), so the
+ * first click after a deploy only reads (2026-12-14, measured in production: „Országok” ~20 s, a country
+ * ~25 s, the behaviour lap ~30 s, the dashboard 5–8 s). The keys and computations are the pages' own
+ * (the same swr() calls), so what is warmed is exactly what the pages read. A failure only logs.
+ */
+async function warmConsoleSnapshots(): Promise<void> {
+  const step = async (name: string, f: () => Promise<unknown>): Promise<void> => {
+    try {
+      await f();
+    } catch (err) {
+      console.error(`[snapshot] előmelegítés ${name} hiba:`, err); // i18n-exempt: operátori napló
+    }
+  };
+  await step("countries", async () => {
+    const ov = await countryOverview("hu");
+    for (const r of ov.rows) await outreachInfo(r.entry.iso);
+  });
+  await step("hub.funnel", () => swr("hub.funnel", HUB_CACHE_TTL_MS, getFunnelReport));
+  await step("hub.openChannels", () => swr("hub.openChannels", HUB_CACHE_TTL_MS, () => import("./openChannels.js").then((m) => m.getOpenChannels())));
+  await step("hub.outreachP", () => swr("hub.outreachP.0", HUB_CACHE_TTL_MS, () => outreachInPeriod(reportPeriod("0", null, null, new Date(), "0"))));
+  await step("leadStock", () => getLeadStock(reportPeriod("0", null, null, new Date(), "0")));
+  await step("behavior", async () => (await import("./behaviorMessagePage.js")).getBehaviorPage("all", null));
+  await step("duplicates", () => swr("duplicates.candidates", DUP_CACHE_TTL_MS, () => findDuplicateCandidates(300)));
+}
 
 // ADR-0036 boot-time sync: a deploy+restart applies Bábel's committed packs (the deployed
 // version) to every known language and reports what still falls back to Hungarian. It never

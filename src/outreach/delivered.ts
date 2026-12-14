@@ -64,14 +64,24 @@ export function isTouchDelivered(p: {
 const LIKE_UNDELIVERED = `${UNDELIVERED_NOTE_PREFIX}%`;
 const LIKE_UNDELIVERED_RESEND = `${UNDELIVERED_RESEND_NOTE_PREFIX}%`;
 
-/** SQL: the prospect (alias `p`) has a 'sent' dispatch row noted as not delivered (the retroactive half). */
+/**
+ * SQL: the prospect (alias `p`) has a 'sent' dispatch row noted as not delivered (the retroactive half).
+ *
+ * UNCORRELATED on purpose (2026-12-14, the „Országok” lap stood ~20 s): the correlated form
+ * `exists (… where prospect_id = p.id or (prospect_id is null and lead_id = p.lead_id) …)` has no index
+ * to use for the OR, so Postgres re-read the whole outreach_dispatch table once PER PROSPECT — measured in
+ * production 3.9 s for one count over 6.5k prospects × 12k dispatch rows, and every sent-count on the
+ * console (dashboard, country lap, reports) paid it. As two `in (…)` sets each subquery runs ONCE and is
+ * hashed: the same count took 6 ms, same result. coalesce: a NULL lead_id answers false, like the old form.
+ */
 export function emailBouncedSql(p = "p"): RawBuilder<boolean> {
   const a = sql.ref(p);
-  return sql<boolean>`exists (
-    select 1 from outreach_dispatch dlv_d
-    where (dlv_d.prospect_id = ${a}.id or (dlv_d.prospect_id is null and dlv_d.lead_id = ${a}.lead_id))
-      and dlv_d.status = 'sent' and dlv_d.note like ${LIKE_UNDELIVERED}
-  )`;
+  return sql<boolean>`coalesce(
+    ${a}.id in (select dlv_d.prospect_id from outreach_dispatch dlv_d
+      where dlv_d.prospect_id is not null and dlv_d.status = 'sent' and dlv_d.note like ${LIKE_UNDELIVERED})
+    or ${a}.lead_id in (select dlv_d.lead_id from outreach_dispatch dlv_d
+      where dlv_d.prospect_id is null and dlv_d.lead_id is not null and dlv_d.status = 'sent' and dlv_d.note like ${LIKE_UNDELIVERED}),
+    false)`;
 }
 
 /** SQL: the prospect's (alias `p`) e-mail counts as sent — stamped and not known to have failed. */

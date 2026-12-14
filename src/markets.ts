@@ -66,6 +66,11 @@ export interface MarketGateVerdict {
 /** The market gate with its reasons — what the console's country lists show. */
 export async function marketGate(country: string | null | undefined): Promise<MarketGateVerdict> {
   const r = await countryReadiness(country);
+  return marketGateOf(r);
+}
+
+/** The market gate read from an already computed readiness (the „Országok” overview has one per row). */
+export function marketGateOf(r: CountryReadiness): MarketGateVerdict {
   return {
     country: r.country,
     open: r.open,

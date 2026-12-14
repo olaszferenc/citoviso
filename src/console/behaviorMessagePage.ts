@@ -14,6 +14,7 @@ import { T } from "../i18n/mail.js";
 import { APP_TZ, partsIn } from "../text/zoneTime.js";
 import { consoleLang } from "./i18nCtx.js";
 import { esc, helpLink, layout } from "./views.js";
+import { swr } from "./swrCache.js";
 import {
   BEHAVIOR_EXCLUSION_LABEL,
   getBehaviorSettings,
@@ -55,7 +56,23 @@ export interface BehaviorPageData {
   readonly flash: string | null;
 }
 
-export async function getBehaviorPage(filter: BehaviorFilter, flash: string | null, now = new Date()): Promise<BehaviorPageData> {
+/**
+ * The lap's data. THE PAGE ONLY READS (2026-12-14: 30–34 s in production — the candidate list judges every
+ * lead's plan freshness): the sent rows and the candidates are a background snapshot (swrCache.ts, kept
+ * ≤ BEHAVIOR_SNAPSHOT_TTL_MS old by the console's refresher; the switch recomputes it at once —
+ * swrRefresh(BEHAVIOR_SNAPSHOT_KEY)); the settings are read live.
+ */
+export async function getBehaviorPage(filter: BehaviorFilter, flash: string | null): Promise<BehaviorPageData> {
+  const settings = await getBehaviorSettings();
+  const { rows, stopped, waiting } = await swr(BEHAVIOR_SNAPSHOT_KEY, BEHAVIOR_SNAPSHOT_TTL_MS, () => behaviorLists(new Date()));
+  return { settings, filter, rows, stopped, waiting, flash };
+}
+
+export const BEHAVIOR_SNAPSHOT_KEY = "behavior.page";
+const BEHAVIOR_SNAPSHOT_TTL_MS = 5 * 60_000; // the lists take ~33 s in production — always in the background
+
+/** The sent messages with what followed them, and the waiting / stopped candidates (read-only). */
+export async function behaviorLists(now: Date): Promise<Pick<BehaviorPageData, "rows" | "stopped" | "waiting">> {
   const settings = await getBehaviorSettings();
   const sent = await db
     .selectFrom("behavior_message")
@@ -122,7 +139,7 @@ export async function getBehaviorPage(filter: BehaviorFilter, flash: string | nu
   const cands = settings.since ? await listBehaviorCandidates({ now }) : [];
   const stopped = cands.filter((c) => c.trigger && c.excluded && c.excluded !== "already" && c.excluded !== "stuck");
   const waiting = cands.filter((c) => c.trigger && !c.excluded);
-  return { settings, filter, rows, stopped, waiting, flash };
+  return { rows, stopped, waiting };
 }
 
 function fmtAt(d: Date | null): string {

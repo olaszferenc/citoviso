@@ -11,7 +11,8 @@
 import { Worker } from "node:worker_threads";
 
 import type { MockSpendToday } from "../ai/dailyCap.js";
-import { listLeadPage, type LeadQuery } from "./data.js";
+import { LEAD_ROWS_SNAPSHOT_KEY, listLeadPage, type LeadQuery } from "./data.js";
+import { swrForget } from "./swrCache.js";
 import { consoleAi, consoleLang, consoleNav } from "./i18nCtx.js";
 import type { NavNumbers } from "./nav.js";
 import { leadsPage } from "./views.js";
@@ -22,6 +23,8 @@ export interface LeadListJob {
   readonly q: LeadQuery;
   readonly ctx: { readonly lang: string; readonly nav: NavNumbers | null; readonly ai: MockSpendToday | null };
 }
+/** A console write happened: the worker drops its lead-row snapshot (data.ts LEAD_ROWS_SNAPSHOT_KEY); `warm`: load it now (boot). */
+export type LeadListForget = { readonly forget: true } | { readonly warm: true };
 export type LeadListReply = { readonly id: number; readonly html: string } | { readonly id: number; readonly error: string };
 
 let worker: Worker | null = null;
@@ -88,7 +91,19 @@ export async function renderLeadsPage(q: LeadQuery): Promise<string> {
       console.error(`[leads-worker] a lista a konzol szálán épül: ${(err as Error).message}`);
     }
   }
-  return leadsPage(await listLeadPage(q), q);
+  return leadsPage(await listLeadPage(q, { snapshot: true }), q);
+}
+
+/**
+ * A console write (any non-GET request) may change a lead the list shows: both copies of the row
+ * snapshot — the worker's and this thread's fallback — are dropped, so the next list reads fresh rows.
+ */
+export function invalidateLeadRows(): void {
+  swrForget(LEAD_ROWS_SNAPSHOT_KEY);
+  if (worker) {
+    const msg: LeadListForget = { forget: true };
+    worker.postMessage(msg);
+  }
 }
 
 function workerEnabled(): boolean {
@@ -98,5 +113,9 @@ function workerEnabled(): boolean {
 /** Start the worker ahead of the first list (console boot): its module loading takes seconds, and
  *  the first operator to open /leads after a deploy should not wait for it. */
 export function warmLeadListWorker(): void {
-  if (workerEnabled()) worker ??= startWorker();
+  if (!workerEnabled()) return;
+  worker ??= startWorker();
+  // …and its lead-row snapshot, so the first list after a deploy only reads.
+  const msg: LeadListForget = { warm: true };
+  worker.postMessage(msg);
 }

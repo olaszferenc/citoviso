@@ -86,6 +86,13 @@ const ALLOW_BACKGROUND: Record<string, Record<string, string>> = {
     startOutreachPair: "modem pair: queue mode only inserts mms_outbox (the relay sends); other modes claim mms_sent_at BEFORE sending — never twice; the SMS half is finished by pairRepair",
     approvalShot: "approval-card screenshot (seconds, file cache)",
     cachedPendingApprovals: "boot-time warm of the waiting-list snapshot: read only, seconds, rebuilt on demand",
+    warmConsoleSnapshots: "boot-time warm of the pages' read-only snapshots (swrCache.ts), one after the other; lost on restart = the next boot warms again",
+  },
+  "src/console/swrCache.ts": {
+    tick: "the snapshot refresher (2026-12-14): read-only recounts of the pages' numbers, one at a time; holds no state a restart could lose",
+  },
+  "src/console/leadListWorker.ts": {
+    listLeadPage: "boot-time warm of the list thread's lead-row snapshot: one read-only query, rebuilt by the next list",
   },
   "src/server/public.ts": {
     "(async": "boot-time language-pack sync: seconds, idempotent, re-runs at every boot",

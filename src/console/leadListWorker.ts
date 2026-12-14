@@ -17,15 +17,28 @@ import { DEFAULT_LANG } from "../i18n/lang.js";
 import { listLeadPage, type LeadQuery } from "./data.js";
 import { runWithConsoleLang } from "./i18nCtx.js";
 import { leadsPage } from "./views.js";
-import type { LeadListJob, LeadListReply } from "./leadListPool.js";
+import type { LeadListForget, LeadListJob, LeadListReply } from "./leadListPool.js";
+import { startSnapshotRefresher, swrForget } from "./swrCache.js";
+import { LEAD_ROWS_SNAPSHOT_KEY } from "./data.js";
 
 if (!parentPort) throw new Error("leadListWorker.ts runs only as a worker thread");
 const port = parentPort;
 
 // The handler returns the job's promise; it never rejects (every failure is answered as `error`),
 // and the pool waits for that answer — nothing here runs unobserved.
-port.on("message", (job: LeadListJob) =>
-  runWithConsoleLang(async (ctx) => {
+// The lead rows are this thread's background snapshot (data.ts): its refresher keeps them fresh, a list only reads.
+startSnapshotRefresher();
+port.on("message", (msg: LeadListJob | LeadListForget) => {
+  if ("forget" in msg) {
+    swrForget(LEAD_ROWS_SNAPSHOT_KEY);
+    return;
+  }
+  if ("warm" in msg) {
+    void listLeadPage({}, { snapshot: true }).catch(() => undefined);
+    return;
+  }
+  const job = msg;
+  return runWithConsoleLang(async (ctx) => {
     try {
       ctx.lang = job.ctx.lang;
       if (job.ctx.nav) ctx.nav = job.ctx.nav;
@@ -34,12 +47,12 @@ port.on("message", (job: LeadListJob) =>
       // here the pack is only LOADED into this thread's memory — no translation request is filed twice.
       if (ctx.lang !== DEFAULT_LANG) await loadPack(ctx.lang);
       const q = job.q as LeadQuery;
-      const html = leadsPage(await listLeadPage(q), q);
+      const html = leadsPage(await listLeadPage(q, { snapshot: true }), q);
       const reply: LeadListReply = { id: job.id, html };
       port.postMessage(reply);
     } catch (err) {
       const reply: LeadListReply = { id: job.id, error: (err as Error).stack ?? String(err) };
       port.postMessage(reply);
     }
-  }),
-);
+  });
+});

@@ -315,9 +315,24 @@ export async function missingBuyerPackStrings(lang: string, opts: { withSeed?: b
   const scope = await buyerCatalog();
   if (!scope.length) return [];
   const pack = (await loadPack(lang)) ?? {};
-  const have = opts.withSeed ? applyBabelSeed(lang, pack, await loadCatalog()).merged : pack;
-  return scope.filter((s) => !have[s]);
+  if (!opts.withSeed) return scope.filter((s) => !pack[s]);
+  // The seeded measure walks the whole catalog (~50 ms a language); the „Országok” overview asks it for every
+  // country on every click. Its inputs are cached objects that are REPLACED, never mutated, on change (the
+  // pack on provisioning, the seed and the catalog per process) — the same objects give the same answer.
+  const catalog = await loadCatalog();
+  const seed = babelSeed(lang);
+  const memo = seededMissingMemo.get(lang);
+  if (memo && memo.pack === pack && memo.seed === seed && memo.catalog === catalog && memo.scope === scope) return [...memo.missing];
+  const have = applyBabelSeed(lang, pack, catalog).merged;
+  const missing = scope.filter((s) => !have[s]);
+  seededMissingMemo.set(lang, { pack, seed, catalog, scope, missing });
+  return [...missing];
 }
+
+const seededMissingMemo = new Map<
+  string,
+  { pack: object; seed: object; catalog: readonly string[]; scope: readonly string[]; missing: readonly string[] }
+>();
 
 /**
  * Bring the language pack for `lang` up to what Bábel has COMMITTED — the ADR-0036

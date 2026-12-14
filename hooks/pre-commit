@@ -4646,6 +4646,15 @@ if [ -f scripts/country-layer-check.mts ] && \
   echo "[pre-commit] country-layer-check (ADR-0437: ország-réteg — HU-sor, zárt ismeretlen ország, nincs beégetés)…"
   npx tsx scripts/country-layer-check.mts >"$GATE_LOG" || gate_failed
 fi
+# console-snapshot-check (tulaj 2026-12-14 „strukturálisan szar valami”): a konzol lapjai csak OLVASNAK — a nehéz
+#     számok háttér-pillanatképek (src/console/swrCache.ts); a hisztogram és a korrelálatlan kézbesítés-szűrő
+#     ugyanazt számolja, mint a régi lekérdezés. Csak olvas (dev DB), ~20 mp.
+#     ⚠️ ÖN-TRIGGER: a minta az ŐR SAJÁT fájlját is tartalmazza (guard-wiring-check ②).
+if [ -f scripts/console-snapshot-check.mts ] && \
+   changed_files | grep -qE '^src/console/(swrCache|countryData|behaviorMessagePage|leadListPool|leadListWorker)\.ts$|^src/countryDispatch\.ts$|^src/outreach/delivered\.ts$|^src/scout/discoveryAreas\.ts$|^src/markets\.ts$|^src/i18n/packs\.ts$|^scripts/console-snapshot-check\.mts$'; then
+  echo "[pre-commit] console-snapshot-check (a konzol-lap csak olvas: háttér-pillanatképek, régi = új számok)…"
+  npx tsx scripts/console-snapshot-check.mts >"$GATE_LOG" || gate_failed
+fi
 # ── homepage-price-region-check (tulaj 2026-11-26, _planning/decisions/*-fooldal-ara-a-latogato-orszagabol.md): a főoldal ÁRA a látogató ORSZÁGÁBÓL
 #     (CF-IPCountry → ország-sor ár-régiója, ha megerősített és teljes; különben global; különben
 #     egyedi ajánlat szám nélkül), a NYELVE a böngészőből. Csak olvas (ársor + ország-tábla), ~5 mp.

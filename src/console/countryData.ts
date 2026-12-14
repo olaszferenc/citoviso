@@ -7,17 +7,18 @@ import { allCountriesSync, countryConfig, countryConfigSync, LETTER_KINDS, prici
 import { countryReadiness } from "../countryReadiness.js";
 import { COUNTRY_CHANNELS, blankDraft, draftFromConfig, validateCountryDraft, type CountryDraft, type CountryErrors } from "../countryRules.js";
 import { countryValidationContext } from "../countryStore.js";
-import { encounteredCountries, HOME_MARKET, listMarkets, marketLog } from "../markets.js";
+import { encounteredCountries, HOME_MARKET, listMarkets, marketGateOf, marketLog } from "../markets.js";
 import { paymentProviderIds } from "../payment/providers.js";
 import { loadPricing, pricingRegions, regionPriceGaps } from "../pricing.js";
 import { db } from "../db/client.js";
 import { pickedHolidays } from "../holidaySource.js";
 import { DISPATCH_HOME_COUNTRY, dispatchStatus } from "../outreach/autoDispatch.js";
-import { countEligible, draftOfConfig, type DispatchCount, type DispatchDraft } from "../countryDispatch.js";
+import { countFromHistogram, draftOfConfig, eligibleHistogram, type DispatchCount, type DispatchDraft } from "../countryDispatch.js";
 import { outreachWindowOpenIn } from "../outreach/countryOutreach.js";
 import { countrySenderName } from "../outreach/countrySender.js";
 import { SEND_WINDOW } from "../sms/sendWindow.js";
-import { marketLaunchStatus, type LaunchStatus } from "../scout/discoveryAreas.js";
+import { launchCounts, marketLaunchStatus, type LaunchStatus } from "../scout/discoveryAreas.js";
+import { swr } from "./swrCache.js";
 import type { CountryEditor, CountryListEntry, CountryMarketInfo, CountryStep, CountrySub } from "./countryViews.js";
 
 const order = (a: string, b: string): number => (a === HOME_MARKET ? -1 : b === HOME_MARKET ? 1 : a.localeCompare(b));
@@ -182,6 +183,24 @@ function runOf(launch: LaunchStatus): { collecting: RunState; sending: RunState 
   return { collecting, sending: sent && sent.done > 0 ? "stop" : "none" };
 }
 
+/**
+ * THE PAGE ONLY READS (owner 2026-12-14 „strukturálisan szar valami”: the overview ~20 s, a country ~25 s in
+ * production). Two numbers on the lap are full passes over `lead` — the launch chain counts (1–6 s a country)
+ * and the „Kiküldés” tab's eligible count (1,5–4 s a country) — so they are background snapshots
+ * (swrCache.ts): the console's refresher recounts them every COUNTRY_SNAPSHOT_TTL_MS, a click returns the
+ * last answer. The readiness, the market decision and the dispatch state stay live (cheap reads).
+ */
+const COUNTRY_SNAPSHOT_TTL_MS = 5 * 60_000;
+
+function countrySnapshotCounts(iso: string): ReturnType<typeof launchCounts> {
+  return swr(`countries.launch.${iso}`, COUNTRY_SNAPSHOT_TTL_MS, () => launchCounts(iso));
+}
+
+/** The „Kiküldés” count of a draft, folded from the country's background histogram (any draft, no recount). */
+export async function eligibleCount(iso: string, d: Pick<DispatchDraft, "minOwnPhotos" | "photoMode" | "sites">): Promise<DispatchCount> {
+  return countFromHistogram(await swr(`countries.eligible.${iso}`, COUNTRY_SNAPSHOT_TTL_MS, () => eligibleHistogram(iso)), d);
+}
+
 /** The opening table: one row per country row (the home market first). */
 export async function countryOverview(lang: string): Promise<CountryOverview> {
   await loadPricing();
@@ -191,7 +210,8 @@ export async function countryOverview(lang: string): Promise<CountryOverview> {
   const rows: CountryOverviewRow[] = [];
   for (const e of list.filter((x) => x.hasRow)) {
     const region = pricingRegionForCountry(e.iso);
-    const launch = await marketLaunchStatus(e.iso);
+    // The row's readiness IS its market gate; the chain numbers are the background snapshot (the page only reads).
+    const launch = await marketLaunchStatus(e.iso, { gate: marketGateOf(e.readiness), counts: await countrySnapshotCounts(e.iso) });
     const day = ds.byCountry.find((b) => b.country === e.iso);
     const run = runOf(launch);
     const dailyCap = day?.cap ?? 0;
@@ -300,7 +320,7 @@ export async function outreachInfo(iso: string, now: Date = new Date()): Promise
     iso: cfg.iso2,
     cfg,
     draft,
-    count: await countEligible(cfg.iso2, draft),
+    count: await eligibleCount(cfg.iso2, draft),
     dispatchOn: ds.settings.enabled,
     autoApproveOn: ds.settings.autoApprove === true,
     dailyCap: home && ds.ramp ? Math.max(draft.dailyQuota, ds.ramp.homeCap) : draft.dailyQuota,
