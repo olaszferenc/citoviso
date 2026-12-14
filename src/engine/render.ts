@@ -542,6 +542,8 @@ function withModuleSections(
     // section, and every mock form is try-able without submitting anywhere.
     samples,
     demo: opts.demoForms ?? phase === "mock",
+    // Owner 12-14 (design-refs/console/vendeg-idezetek): the plan's quote cards are marked samples.
+    sampleQuotes: phase === "mock",
   });
   if (!css) return html;
 

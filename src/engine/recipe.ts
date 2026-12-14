@@ -470,6 +470,11 @@ export interface SiteData {
     readonly count: number;
     readonly url: string;
   };
+  /** Owner 12-14 (design-refs/console/vendeg-idezetek): the guests' REAL words for the swipeable quote row in the
+   *  „Vendégek véleménye” card — set ONLY on a subscriber's page (tenant/editor.ts, from src/reviews/guestQuotes.ts:
+   *  stored Google reviews under the 30-day rule, Booking / Airbnb reviews when the reader stored them). The outreach
+   *  plan never carries it: the mock renders marked SAMPLE quotes instead (engine/guestQuotes.ts). */
+  readonly guestQuotes?: readonly import("./guestQuotes.js").GuestQuote[];
   /** ADR-0046 — present when the owner collects guest reviews; renders the form. The
    *  units let a guest say which apartment they stayed in. */
   readonly reviewForm?: {

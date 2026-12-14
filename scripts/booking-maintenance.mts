@@ -27,6 +27,7 @@ import { maintainPriceGaps } from "../src/tenant/priceGap.js";
 import { maintainSetupReminders } from "../src/tenant/setupReminder.js";
 import { syncAllCalendarLinks } from "../src/booking/sync.js";
 import { migrateRetiredTemplateSites } from "../src/tenant/retiredTemplateSites.js";
+import { maintainGuestQuotes } from "../src/reviews/guestQuotes.js";
 
 const started = Date.now();
 try {
@@ -47,6 +48,15 @@ try {
     if (sync.alerted) console.log(`[booking] tartós szinkron-hiba: ${sync.alerted} tulaj-levél`);
   } catch (err) {
     console.error("[booking] naptár-szinkron elszállt — a lejáratás ettől még fut:", err);
+  }
+
+  // Owner 12-14 (design-refs/console/vendeg-idezetek): a live subscriber page's Google quotes are re-fetched before
+  // the 30-day rule drops them, and the page re-rendered. Its own try: a Places hiccup must not cost the expiries.
+  try {
+    const gq = await maintainGuestQuotes();
+    if (gq.refreshed || gq.failed) console.log(`[booking] vendég-idézetek: ${gq.refreshed} frissítve · ${gq.failed} hibás`);
+  } catch (err) {
+    console.error("[booking] vendég-idézet frissítés elszállt — a többi feladat ettől még fut:", err);
   }
 
   const expired = await expireStaleRequests();

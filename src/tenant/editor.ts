@@ -36,6 +36,7 @@ import { amenityByLabel, amenitySvg } from "./amenityCatalog.js";
 import { formatSpan, getSitePrices, isPriceActive, priceSpan, publicSeasons, type UnitPrice } from "./prices.js";
 import { publishedReviews } from "../reviews/reviews.js";
 import { getPlaceRating, scoutReviewsUrlForSite } from "../reviews/placeRating.js";
+import { guestQuotesForSite } from "../reviews/guestQuotes.js";
 import {
   decorateWithLanguages,
   multilangContentHash,
@@ -611,6 +612,11 @@ export async function moduleContentFor(
         };
       }
     }
+    // Owner 12-14 (design-refs/console/vendeg-idezetek, ADR-XXXX): a subscriber's page carries the guests' REAL words
+    // in the card's swipe row — stored readings only (Google under the 30-day rule, Booking / Airbnb when the reader
+    // stored them); the outreach plan shows marked samples instead and never reaches this branch.
+    const quotes = await guestQuotesForSite(siteId);
+    if (quotes.length) out.guestQuotes = quotes;
     // The collection form. Units are offered only when there is a real choice: a
     // single-unit owner never sees the concept (same rule as booking).
     if (cfg("reviews").collectEnabled !== false) {

@@ -48,12 +48,21 @@ const FILES = [
   // The homepage renderer (package cards) split out of public.ts, 2026-11-07.
   "src/server/homepage.ts",
   "src/ui/icons.ts",
+  // Owner 12-14 (vendég-idézetek): the review-source marks on a generated page — the one engine file with raw colours.
+  "src/engine/sourceMarks.ts",
 ];
 
 const CORE = "public/assets/ui/citui.css";
 
 /** Documented exceptions — value sets per file, each with its WHY. */
 const ALLOW: Record<string, { values: string[]; reason: string }> = {
+  "src/engine/sourceMarks.ts": {
+    values: ["#ffffff", "#dadce0", "#4285f4", "#003580", "#009fe3", "#ff5a5f"],
+    reason:
+      "a vendég-idézet kártyák FORRÁS-jele (Google / Booking / Airbnb monogram) a forrás SAJÁT színében — a tulaj 12-14-i " +
+      "döntése („márkaszínek token-kivétellel”, design-refs/console/vendeg-idezetek): a lap akcentjében a jel nem mondaná " +
+      "meg, melyik forráson írt a vendég; SVG-attribútum, a skin tokenjeitől szándékosan független",
+  },
   "public/assets/home/home.css": {
     values: [
       "#49d8eb", "#1fb6d6", "#0c6680", // hero orb gradient

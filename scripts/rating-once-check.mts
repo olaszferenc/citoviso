@@ -58,7 +58,11 @@ const recipe = (t: string): Recipe => ({ template: t, skin: "", archetype: "", s
 
 /** Links to the Google reviews page in the rendered markup (scripts — JSON-LD, runtime — out). */
 const reviewLinks = (html: string): number =>
-  html.replace(/<script[\s\S]*?<\/script>/gi, " ").split(`href="${URL_.replace(/&/g, "&amp;")}"`).length - 1;
+  html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    // a guest-quote card's link attributes the quoted words, not the average (owner 12-14, guest-quotes-check.mts)
+    .replace(/<figure class="cit-gq__q[\s\S]*?<\/figure>/g, " ")
+    .split(`href="${URL_.replace(/&/g, "&amp;")}"`).length - 1;
 
 // ⛔ PIROS KONTROLL: what the trust slot did until 2026-10-03 — the shared badge, same link,
 // planted right after the template's own linked rating card.

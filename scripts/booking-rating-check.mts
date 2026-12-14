@@ -65,7 +65,10 @@ const AB_LOW = { ...base, airbnbRating: { value: 3.9, count: 60, url: A_URL } } 
 const LOW = { ...base, bookingRating: { value: 7.6, count: 46, url: B_URL } } as SiteData;
 
 const recipe = (t: string): Recipe => ({ template: t, skin: "", archetype: "", sections: [] });
-const noScripts = (html: string): string => html.replace(/<script[\s\S]*?<\/script>/gi, " ");
+// A guest-quote card's „Teljes vélemény a …-on” link (owner 12-14, design-refs/console/vendeg-idezetek) attributes the
+// quoted words, it does not restate the score — scripts/guest-quotes-check.mts guards those; the score's links are counted here.
+const noScripts = (html: string): string =>
+  html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<figure class="cit-gq__q[\s\S]*?<\/figure>/g, " ");
 const hrefs = (html: string, url: string): number => noScripts(html).split(`href="${url.replace(/&/g, "&amp;")}"`).length - 1;
 const card = (html: string): string => /<section[^>]*data-cit-module="reviews-pending"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
 
@@ -88,11 +91,12 @@ for (const t of Object.keys(TEMPLATES)) {
       if (!a.includes(`data-cit-mobile-href="${B_MOBILE}"`)) fails.push(`${t} (${s.key}): Booking-link mobil vélemény-horgony nélkül`);
     }
     if (!c.includes("<script data-cit-mobile-href>")) fails.push(`${t} (${s.key}): a mobil-horgony szkript hiányzik a kártyából`);
-    const bookingBig = /class="cit-rvc__num">9,4<\/span><span class="cit-rvc__of">\/ 10/.test(c);
-    const googleInCard = c.includes(`href="${G_URL}"`);
+    const sc = noScripts(c); // the score's own links, without the quote cards
+    const bookingBig = /class="cit-rvc__num">9,4<\/span><span class="cit-rvc__of">\/ 10/.test(sc);
+    const googleInCard = sc.includes(`href="${G_URL}"`);
     if (!googleInCard && !bookingBig) fails.push(`${t} (${s.key}): a Google-szám a sablon saját szakaszában áll, a Booking nem fő szám a kártyában`);
     if (googleInCard && s.bookingMain !== bookingBig) fails.push(`${t} (${s.key}): a fő szám nem a több értékelésű forrás`);
-    if (googleInCard && !s.bookingMain && !/class="cit-rvc__pill" href="https:\/\/www\.booking\.com/.test(c)) fails.push(`${t} (${s.key}): a Booking-címke hiányzik`);
+    if (googleInCard && !s.bookingMain && !/class="cit-rvc__pill" href="https:\/\/www\.booking\.com/.test(sc)) fails.push(`${t} (${s.key}): a Booking-címke hiányzik`);
     // the score only (the review form below rates with its own labelled options)
     const score = /class="cit-rvc__score[\s\S]*?(?=class="cit-rvc__acts"|class="cit-rvc__wr"|<\/section>)/.exec(c)?.[0] ?? "";
     if (/Kiváló|Fantasztikus|Superb|Exceptional/i.test(score)) fails.push(`${t} (${s.key}): szöveges minősítés a kártyában`);
@@ -114,7 +118,7 @@ for (const t of Object.keys(TEMPLATES)) {
     if (s.airbnbMain !== airbnbBig) fails.push(`${t} (${s.key}): az Airbnb ${s.airbnbMain ? "nem" : "mégis"} fő szám (csillaggal)`);
     if (s.airbnbMain && !c.includes("vendég értékelte az Airbnb-n")) fails.push(`${t} (${s.key}): a fő Airbnb-szám alól hiányzik a „vendég értékelte az Airbnb-n” sor`);
     if (!s.airbnbMain && !/class="cit-rvc__pill" href="https:\/\/www\.airbnb\.com[^>]*><span class="cit-rvc__logo">Airbnb<\/span><span class="cit-rvc__pv"><b>4,9<\/b> ★/.test(c)) fails.push(`${t} (${s.key}): az Airbnb-címke (csillaggal) hiányzik`);
-    if (c.includes(`href="${G_URL}"`) && !c.includes(`class="cit-rvc__pills"`)) fails.push(`${t} (${s.key}): a két címke nem egy sorban (cit-rvc__pills)`);
+    if (noScripts(c).includes(`href="${G_URL}"`) && !c.includes(`class="cit-rvc__pills"`)) fails.push(`${t} (${s.key}): a két címke nem egy sorban (cit-rvc__pills)`);
   }
   if (hrefs(renderSite(recipe(t), AB_LOW, { phase: "mock" }), A_URL) !== 0) fails.push(`${t}: a küszöb alatti Airbnb-szám (3,9 / 5) megjelent a mockon`);
   const low = renderSite(recipe(t), LOW, { phase: "mock" });

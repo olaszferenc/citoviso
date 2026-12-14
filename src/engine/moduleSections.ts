@@ -27,6 +27,8 @@ import { standardFillFor } from "./standardFill.js";
 import { mapEmbed } from "./primitives.js";
 import { formatMoney } from "../text/money.js";
 import { honestStars } from "./rating.js";
+import { type GuestQuote, pickGuestQuotes, quoteFirstName, sampleGuestQuotes, shortenQuote } from "./guestQuotes.js";
+import { SOURCE_MARK } from "./sourceMarks.js";
 
 /** Scoped styles for the shared blocks; emitted once, only when something renders. */
 const CSS = `<style data-cit-modsec>
@@ -170,6 +172,49 @@ const CSS = `<style data-cit-modsec>
 .cit-rvc__intro{margin:0 0 12px;font-weight:600;color:var(--cit-ink)}
 .cit-rvc + .cit-rvc__wr{margin-top:24px}
 @media (max-width:560px){.cit-rvc__acts,.cit-rvc__acts .cit-btn{width:100%}}
+/* Guest quotes (owner 12-14, design-refs/console/vendeg-idezetek — variant B swipe row + emphasis 1 card): the card
+   gets its own accent-tinted ground, an accent strip and a shadow (it melted into the page), and a swipeable row of
+   quote cards under the score. Only with quotes: without them the card stays exactly as it was. */
+.cit-rvc--quotes{background:color-mix(in srgb,var(--cit-accent) 9%,var(--cit-surface));
+  border:1px solid color-mix(in srgb,var(--cit-accent) 28%,var(--cit-line));border-top:5px solid var(--cit-accent);
+  box-shadow:0 26px 50px -24px color-mix(in srgb,var(--cit-ink) 55%,transparent),0 3px 10px color-mix(in srgb,var(--cit-ink) 10%,transparent)}
+.cit-rvc--quotes .cit-rvc__score{flex:1 1 auto;min-width:0}
+.cit-gq{flex:1 1 100%;min-width:0;container-type:inline-size;margin-top:6px}
+.cit-gq__row{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 2px 12px;scrollbar-width:none}
+.cit-gq__row::-webkit-scrollbar{display:none}
+.cit-gq__row .cit-gq__q{flex:0 0 86%;scroll-snap-align:start}
+.cit-gq__row .cit-gq__q:only-child{flex-basis:100%}
+@container (min-width:720px){.cit-gq__row .cit-gq__q{flex-basis:calc((100% - 24px) / 2.25)}}
+.cit-gq__nav{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:2px}
+.cit-gq__nav[hidden]{display:none}
+.cit-gq__dots{display:flex;gap:8px}
+.cit-gq__dots i{width:8px;height:8px;border-radius:50%;background:var(--cit-line)}
+.cit-gq__dots i.on{background:var(--cit-accent)}
+.cit-gq__btn{width:44px;height:44px;border-radius:50%;border:1px solid var(--cit-line);background:var(--cit-surface);
+  color:var(--cit-ink);display:none;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.cit-gq__btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2}
+.cit-gq__btn:disabled{opacity:.35;cursor:default}
+@container (min-width:720px){.cit-gq__btn{display:inline-flex}.cit-gq__nav{justify-content:flex-end}}
+.cit-gq__q{margin:0;display:flex;flex-direction:column;gap:10px;padding:16px 16px 14px;border:1px solid var(--cit-line);
+  border-radius:var(--cit-radius);background:var(--cit-surface);color:var(--cit-ink);min-width:0}
+.cit-gq__q--sample{border-style:dashed}
+.cit-gq__head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cit-gq__mark{width:22px;height:22px;flex:0 0 auto;border-radius:6px;display:inline-block}
+.cit-gq__src{font-weight:800;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--cit-muted)}
+.cit-gq__head .cit-modsec__minta{margin-left:0;font-size:.62rem;padding:1px 7px}
+.cit-gq__score{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-weight:700;font-size:.92rem;white-space:nowrap}
+.cit-gq__score small{font-weight:600;color:var(--cit-muted);font-size:.8rem}
+.cit-gq__score svg{width:14px;height:14px;fill:var(--cit-accent);stroke:var(--cit-accent);stroke-width:1.6}
+.cit-gq__b10{padding:2px 7px;border-radius:6px 6px 6px 0;background:var(--cit-ink);color:var(--cit-bg)}
+.cit-gq__q blockquote{margin:0;font-size:1rem;line-height:1.55;quotes:"„" "”"}
+.cit-gq__q blockquote::before{content:open-quote}
+.cit-gq__q blockquote::after{content:close-quote}
+.cit-gq__q figcaption{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;justify-content:space-between;
+  font-size:.88rem;color:var(--cit-muted);margin-top:auto}
+.cit-gq__q figcaption a{display:inline-flex;align-items:center;gap:5px;color:var(--cit-ink);font-weight:600;
+  text-decoration:underline;text-underline-offset:3px;min-height:32px}
+.cit-gq__q figcaption a svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2}
+.cit-gq + .cit-modsec__note{flex-basis:100%;margin:0}
 /* ADR-0061 — the honest sample marker on a NATIVE-styled demo section (§B.17): the
    module is the real one, only its data is representative. Same pill language as the
    booking demo ribbon, token-themed. */
@@ -1339,9 +1384,88 @@ const MOBILE_HREF_JS =
   `<script data-cit-mobile-href>(function(){if(!/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent))return;` +
   `document.querySelectorAll('a[data-cit-mobile-href]').forEach(function(a){a.href=a.getAttribute('data-cit-mobile-href')})})()</script>`;
 
+const ICON_PREV = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>`;
+const ICON_NEXT = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>`;
+/** The swipe row's arrows + dots (desktop arrows, phone swipe). Without JS the row still scrolls by hand. */
+const QUOTE_ROW_JS =
+  `<script data-cit-gq>(function(){document.querySelectorAll('[data-cit-quotes]').forEach(function(w){` +
+  `var row=w.querySelector('.cit-gq__row'),dots=w.querySelectorAll('.cit-gq__dots i'),b=w.querySelectorAll('.cit-gq__btn'),nav=w.querySelector('.cit-gq__nav');` +
+  `if(!row||!nav)return;nav.hidden=false;` +
+  `function upd(){var c=row.children,best=0,bd=1e9;for(var i=0;i<c.length;i++){var x=Math.abs(c[i].offsetLeft-row.offsetLeft-row.scrollLeft);if(x<bd){bd=x;best=i}}` +
+  `var end=row.scrollLeft+row.clientWidth>=row.scrollWidth-4;if(end)best=c.length-1;` +
+  `for(var j=0;j<dots.length;j++)dots[j].classList.toggle('on',j===best);b[0].disabled=row.scrollLeft<=2;b[1].disabled=end}` +
+  `row.addEventListener('scroll',upd,{passive:true});addEventListener('resize',upd);` +
+  `[].forEach.call(b,function(x){x.addEventListener('click',function(){row.scrollBy({left:(+x.getAttribute('data-d'))*(row.children[0].offsetWidth+12),behavior:'smooth'})})});` +
+  `upd()})})()</script>`;
+
+/**
+ * The swipeable quote row (owner 12-14, design-refs/console/vendeg-idezetek, variant B): one card per quote —
+ * the source's mark and label, the review's OWN score on the source's scale, the words (verbatim, a cut marked
+ * „[…]”), first name · month, and „Teljes vélemény a …-on ↗” to the source's review page. A sample (outreach plan)
+ * wears the „Minta” pill and says so under the row. No quote → "" (no row, no emphasis).
+ */
+function guestQuoteRow(d: SiteData, quotes: readonly GuestQuote[]): string {
+  if (!quotes.length) return "";
+  const label: Record<GuestQuote["source"], string> = {
+    google: T(d, "Google-vendég"),
+    booking: T(d, "Booking-vendég"),
+    airbnb: T(d, "Airbnb-vendég"),
+  };
+  const more: Record<GuestQuote["source"], string> = {
+    google: T(d, "Teljes vélemény a Google-on"),
+    booking: T(d, "Teljes vélemény a Bookingon"),
+    airbnb: T(d, "Teljes vélemény az Airbnb-n"),
+  };
+  const month = new Intl.DateTimeFormat(numberLocale(d.lang), { year: "numeric", month: "long" });
+  const ext = ICON_EXT;
+  const star = ICON_STAR;
+  const num = (v: number): string => v.toLocaleString(numberLocale(d.lang), { maximumFractionDigits: 1 });
+  const cards = quotes.map((q) => {
+    const v = num(q.rating ?? 0);
+    const score =
+      q.scale === 10
+        ? `<span class="cit-gq__score" role="img" aria-label="${esc(T(d, "{value} / 10", { value: v }))}"><span class="cit-gq__b10">${esc(v)}</span><small>/ 10</small></span>`
+        : `<span class="cit-gq__score" role="img" aria-label="${esc(T(d, "{value} / 5 csillag", { value: v }))}">${star}${esc(v)}<small>/ 5</small></span>`;
+    const t = Date.parse(q.at ?? "");
+    const who = q.sample
+      ? T(d, "Vendég")
+      : [quoteFirstName(q.author), Number.isFinite(t) ? month.format(new Date(t)) : ""].filter(Boolean).map(esc).join(" · ");
+    const mobile = q.source === "booking" ? ` data-cit-mobile-href="${esc(bookingMobileReviewsUrl(q.url))}"` : "";
+    return (
+      `<figure class="cit-gq__q${q.sample ? " cit-gq__q--sample" : ""}" data-cit-quote="${q.source}">` +
+      `<div class="cit-gq__head">${SOURCE_MARK[q.source]}<span class="cit-gq__src">${label[q.source]}</span>` +
+      (q.sample ? `<span class="cit-modsec__minta">${T(d, "Minta")}</span>` : "") +
+      score +
+      `</div>` +
+      `<blockquote>${esc(shortenQuote(q.text))}</blockquote>` +
+      `<figcaption><span>${who}</span>` +
+      `<a href="${esc(q.url)}" target="_blank" rel="noopener nofollow"${mobile}>${more[q.source]}${ext}</a></figcaption>` +
+      `</figure>`
+    );
+  });
+  const nav =
+    quotes.length > 1
+      ? `<div class="cit-gq__nav" hidden>` +
+        `<button type="button" class="cit-gq__btn" data-d="-1" aria-label="${esc(T(d, "Előző"))}">${ICON_PREV}</button>` +
+        `<span class="cit-gq__dots">${quotes.map((_, i) => `<i${i ? "" : ` class="on"`}></i>`).join("")}</span>` +
+        `<button type="button" class="cit-gq__btn" data-d="1" aria-label="${esc(T(d, "Következő"))}">${ICON_NEXT}</button>` +
+        `</div>`
+      : "";
+  return (
+    `<div class="cit-gq" data-cit-quotes>` +
+    `<div class="cit-gq__row" tabindex="0" role="region" aria-label="${esc(T(d, "Vendégek szavai, lapozható"))}">${cards.join("")}</div>` +
+    nav +
+    `</div>` +
+    (quotes.some((q) => q.sample)
+      ? `<p class="cit-modsec__note">${T(d, "Minta — az éles oldalon itt a szállás valódi vendég-véleményei állnak, szó szerint, a forrás linkjével.")}</p>`
+      : "") +
+    (nav ? QUOTE_ROW_JS : "")
+  );
+}
+
 function reviewsPendingBlock(
   d: SiteData,
-  opts: { ratingAlreadyLinked?: boolean; demo?: boolean; sampleForm?: boolean } = {},
+  opts: { ratingAlreadyLinked?: boolean; demo?: boolean; sampleForm?: boolean; sampleQuotes?: boolean } = {},
 ): string {
   if (d.reviews?.length) return ""; // real words — nothing to stand in for
   // Either source is the SAME real Google number: `googleRating` on a live tenant
@@ -1355,6 +1479,11 @@ function reviewsPendingBlock(
   const bk = d.bookingRating ?? null;
   const ab = d.airbnbRating ?? null;
   const form = reviewFormMarkup(d, { demo: opts.demo, sample: opts.sampleForm });
+  // GUEST QUOTES (owner 12-14, design-refs/console/vendeg-idezetek): the outreach plan shows MARKED SAMPLES for the
+  // sources its score card names — never the property's real words; a subscriber's page shows the stored real ones.
+  const quotes = opts.sampleQuotes
+    ? pickGuestQuotes(sampleGuestQuotes(d, { google: g && url ? url : undefined, booking: bk?.url, airbnb: ab?.url }))
+    : pickGuestQuotes(d.guestQuotes ?? []);
 
   // ⛔ DECISION B (owner, 2026-11-05 — design-refs/tenant-site/reviews-card): the
   // section used to be a small static badge, then a sentence ABOUT the section ("Itt a
@@ -1363,7 +1492,7 @@ function reviewsPendingBlock(
   // placeholder nobody finished, the badge could not be clicked, and two tall empty
   // bands framed it. Now: ONE card — the real number with honest stars, "read them on
   // Google", "write one" — and the form opens beneath it in the same section.
-  if (!showScore && !bk && !ab && !form) {
+  if (!showScore && !bk && !ab && !form && !quotes.length) {
     // Nothing real to show (no Google number, collection switched off). Keep the anchor
     // a template's "Vélemények" nav link targets, with the plain sentence it always had.
     return (
@@ -1377,7 +1506,7 @@ function reviewsPendingBlock(
   }
 
   let card = "";
-  if (bk || ab || (showScore && g)) {
+  if (bk || ab || (showScore && g) || quotes.length) {
     const fmt = (v: number): string =>
       v.toLocaleString(numberLocale(d.lang), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     const gShown = showScore && g ? g : null;
@@ -1407,7 +1536,10 @@ function reviewsPendingBlock(
       ? `<p class="cit-rvc__count">${T(d, "{count} vendég értékelte a Google-on", { count: gShown.count ?? 0 })}</p>`
       : "";
     let score: string;
-    if (!bk && !ab) {
+    if (!bk && !ab && !gShown) {
+      // Quotes under a number the template already stated above (ratingAlreadyLinked): no second score here.
+      score = "";
+    } else if (!bk && !ab) {
       score = `<div class="cit-rvc__score">${googleNum}${googleCount}</div>`;
     } else {
       // VARIANT C (owner 12-12) + B for the third source (owner 12-14, Airbnb with stars): the source with the MOST
@@ -1477,11 +1609,13 @@ function reviewsPendingBlock(
         (pills.length === 1 ? `<div>${pills[0]}</div>` : pills.length ? `<div class="cit-rvc__pills">${pills.join("")}</div>` : "") +
         `</div></div>`;
     }
+    const quoteRow = guestQuoteRow(d, quotes);
     card =
-      `<div class="cit-rvc">` +
+      `<div class="cit-rvc${quoteRow ? " cit-rvc--quotes" : ""}">` +
       score +
-      (bk ? MOBILE_HREF_JS : "") +
+      (bk || quotes.some((q) => q.source === "booking") ? MOBILE_HREF_JS : "") +
       (acts ? `<div class="cit-rvc__acts">${acts}</div>` : "") +
+      quoteRow +
       `</div>`;
   }
 
@@ -1597,6 +1731,8 @@ export function moduleSectionGroups(
     samples?: ReadonlySet<string>;
     /** ADR-0061: mock forms are try-able but never submit (runtime intercept). */
     demo?: boolean;
+    /** Owner 12-14: the outreach plan's quote row shows MARKED SAMPLES, never the property's real words. */
+    sampleQuotes?: boolean;
   } = {},
 ): { css: string; groups: Partial<Record<ModuleSlot, string>> } {
   const s = opts.samples ?? new Set<string>();
@@ -1653,6 +1789,7 @@ export function moduleSectionGroups(
               ratingAlreadyLinked: opts.ratingAlreadyLinked,
               demo: opts.demo,
               sampleForm: s.has("review-form"),
+              sampleQuotes: opts.sampleQuotes,
             }),
           ]),
     ],
