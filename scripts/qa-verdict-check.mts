@@ -130,12 +130,19 @@ if (!q1.items.length) {
     const after = await qaQueueFor("qa-check-1", 50);
     check("az ítélt lead lekerül a QA-sorról", !after.items.some((i) => i.leadId === it.leadId));
     check("másik tervpárra nem érvényes", (await freshQaVerdict(it.leadId, it.plan1.id, null)) == null);
-    // a re-render = a file's mtime moves: the verdict is stale (restore the time afterwards)
+    // a re-render of the second plan (0184 — the verdict is bound to the CONTENT, as in the pair part above): the same
+    // bytes with a new mtime keep it; changed bytes make it stale (the original bytes and time restored afterwards).
+    // 12-14: this part said „a new mtime alone makes it stale” — true before 0184, red on main whenever the dev QA queue
+    // had a lead (the queue part runs only then).
     const a = await db.selectFrom("mock_artifact").select("path").where("id", "=", it.plan2.id).executeTakeFirst();
     const file = path.resolve(process.cwd(), a!.path!);
     const st = await stat(file);
+    const orig = await readFile(file);
     await utimes(file, st.atime, new Date(st.mtimeMs + 5000));
-    check("újrarenderelt (mtime) második terv: elévül", (await freshQaVerdict(it.leadId, it.plan1.id, it.plan2.id)) == null);
+    check("újrarenderelt (új mtime, ugyanaz a bájt) második terv: friss marad", (await freshQaVerdict(it.leadId, it.plan1.id, it.plan2.id)) != null);
+    await writeFile(file, Buffer.concat([orig, Buffer.from("\n<!-- qa-verdict-check -->\n")]));
+    check("tartalmilag változott második terv: elévül", (await freshQaVerdict(it.leadId, it.plan1.id, it.plan2.id)) == null);
+    await writeFile(file, orig);
     await utimes(file, st.atime, st.mtime);
     check("visszaállított fájlon újra friss", (await freshQaVerdict(it.leadId, it.plan1.id, it.plan2.id)) != null);
   }
