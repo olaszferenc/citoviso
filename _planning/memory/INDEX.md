@@ -6,6 +6,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [2026-12-14_gr-honlap-nelkuli-email-forras.md](2026-12-14_gr-honlap-nelkuli-email-forras.md) — 2026-12-14 — GR honlap nélküli szállás: nincs e-mail-forrás, GR csak honlaposnak e-mailen (SUB cit36c7da0a)
 - [2026-12-14_booking-airbnb-oldal-olvaso.md](2026-12-14_booking-airbnb-oldal-olvaso.md) — 2026-12-14 — Booking- és Airbnb-oldal olvasó: pontszám + a szállás saját képei (ADR-0610)
 - [2026-12-12_booking-pontszam-alvo.md](2026-12-12_booking-pontszam-alvo.md) — 2026-12-12 — Booking-pontszám a Google mellett: megjelenítés kész, forrás nyitott (SUB cit0d79bb7d)
 - [2026-12-11_roomy-versenytars-akcioterv.md](2026-12-11_roomy-versenytars-akcioterv.md) — 2026-12-11 — Roomy.hu versenytárs: akcióterv és megvalósíthatóság
