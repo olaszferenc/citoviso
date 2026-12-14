@@ -3194,7 +3194,7 @@ async function handle(
     }
   }
   // GET /leads (with optional filter/sort/page query params) · GET /leads/options?col=<facet>&… —
-  // one header filter's full option list for the same query (ADR-XXXX: a long list is fetched by the popup).
+  // one header filter's full option list for the same query (ADR-0613: a long list is fetched by the popup).
   if (method === "GET" && (path === "/leads" || path === "/leads/options")) {
     const sp = url.searchParams;
     const dir = sp.get("dir");
@@ -3219,7 +3219,7 @@ async function handle(
       // so the view can carry it through a disqualified/active switch. Without that,
       // the cleared list silently snapped back to the default (Elek FK-003).
       all: sp.get("all") === "1",
-      // ADR-XXXX: the page lives in the URL (back button, shareable link); the size is fixed (LEAD_PAGE_SIZE).
+      // ADR-0613: the page lives in the URL (back button, shareable link); the size is fixed (LEAD_PAGE_SIZE).
       page: Number(sp.get("page")) >= 1 ? Math.floor(Number(sp.get("page"))) : undefined,
     };
     // DEFAULT FILTER (owner decree): a fresh /leads shows the ACTIONABLE leads — no or

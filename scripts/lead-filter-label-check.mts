@@ -447,7 +447,7 @@ await assertSummaryMatchesCells("kézi szűrő: Match ≥ 0.8");
     `Match-szűrőnél a portál-találat nélküli sorok KIESNEK (maradt: ${dashes})`,
   );
   // …and they are genuinely there when nothing filters them out, or the assertion
-  // above would be measuring an empty set. (ADR-XXXX óta a lista újra lapoz: egy lapozott
+  // above would be measuring an empty set. (ADR-0613 óta a lista újra lapoz: egy lapozott
   // nézet úgy „bizonyítaná” a hiányukat, hogy soha nem ér el odáig — ezért a Match szerint
   // NÖVEKVŐEN rendezett 1. lapot nézzük, ahol a találat nélküli (-1) sorok elöl állnak.)
   await open(render({ all: true, sort: "match", dir: "asc" }));
@@ -481,7 +481,7 @@ await assertSummaryMatchesCells("kézi szűrő: Match ≥ 0.8");
     counts.includes(`${expected.counts.active} aktív lead`),
     `…és a medencét is, amiből szűrt (${expected.counts.active}) — „${counts}”`,
   );
-  // ADR-XXXX: a lista lapoz — a mondat kimondja, hányadik sortól hányadikig látszik.
+  // ADR-0613: a lista lapoz — a mondat kimondja, hányadik sortól hányadikig látszik.
   check(
     counts.includes(`1–${expected.rows.length}.`),
     `…és kimondja, hányadik sortól hányadikig látszik (1–${expected.rows.length}) — „${counts}”`,
@@ -797,7 +797,7 @@ for (const [label, q] of [
 
 // The accent case, stated as its own assertion so a regression names itself.
 {
-  // ADR-XXXX: the list pages — the order is read across EVERY page, in page order.
+  // ADR-0613: the list pages — the order is read across EVERY page, in page order.
   const cities: string[] = [];
   const pages = buildLeadListResult(FIXTURE, { all: true, sort: "city", dir: "asc" }).paging.pageCount;
   for (let n = 1; n <= pages; n++) {

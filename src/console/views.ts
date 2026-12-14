@@ -1350,7 +1350,7 @@ function qs(q: LeadQuery, over: Record<string, string | number | boolean | undef
   // claim "default filter" over a hand-picked query. `all` IS carried: that is what
   // keeps a cleared list cleared across a view switch.
   // `page` travels only when the caller names it (the pager): a sort, a filter, a view switch
-  // or a chip starts from page 1 of its new match set (ADR-XXXX).
+  // or a chip starts from page 1 of its new match set (ADR-0613).
   const { defaulted: _defaulted, page: _page, ...rest } = q;
   const merged: Record<string, unknown> = { ...rest, ...over };
   if (merged.all === true) merged.all = "1";
@@ -1551,7 +1551,7 @@ function colFilter(
   selected: string[] = [],
   /** The active filter's own sentence (`<Oszlop>: <feltétel>`), empty when idle. */
   summary = "",
-  /** ADR-XXXX: past LEAD_FACET_INLINE_MAX options the list is fetched when the popup opens (this URL);
+  /** ADR-0613: past LEAD_FACET_INLINE_MAX options the list is fetched when the popup opens (this URL);
    *  the page carries only the ticked ones, so the form still submits them. */
   lazyHref = "",
 ): string {
@@ -1580,7 +1580,7 @@ function colFilter(
   </span>`;
 }
 
-/** The checkbox rows of one header filter — the popup's list, inline or fetched (ADR-XXXX). */
+/** The checkbox rows of one header filter — the popup's list, inline or fetched (ADR-0613). */
 function colFilterItems(
   name: string,
   options: { value: string; label: string; count?: number }[],
@@ -1698,7 +1698,7 @@ function mockBreakdownTitle(byStatus: Readonly<Record<string, number>> | undefin
 }
 
 // One collator each, built once: `localeCompare` builds a new one per call — sorting 16 000
-// settlement options took ~0,5 s of every page (ADR-XXXX). Same order by definition (ECMA-402).
+// settlement options took ~0,5 s of every page (ADR-0613). Same order by definition (ECMA-402).
 const FACET_HU = new Intl.Collator("hu");
 const FACET_DEFAULT = new Intl.Collator();
 /** A header filter's options: value, the label the cell prints, and the live count over the match set. */
@@ -1707,7 +1707,7 @@ type FacetOpt = { value: string; label: string; count?: number };
 export type LeadFacetKey = "region" | "country" | "city" | "qualification" | "contact" | "mock";
 export const LEAD_FACET_KEYS: readonly LeadFacetKey[] = ["region", "country", "city", "qualification", "contact", "mock"];
 /**
- * ADR-XXXX: a filter with more options than this does not ship them in the page — measured
+ * ADR-0613: a filter with more options than this does not ship them in the page — measured
  * 2026-12-14 in production: 6 582 settlements ≈ 1,1 MB of checkbox rows on every page of the list.
  * The popup fetches them (`/leads/options`) when it opens; the ticked ones stay on the page.
  */
@@ -1721,7 +1721,7 @@ function leadFacets(
   lang: string,
   textRank?: LeadListResult["textRank"],
 ): { regionLabels: Map<string, string>; opts: Record<LeadFacetKey, FacetOpt[]> } {
-  // The option counts read the whole MATCH SET, not the page (ADR-XXXX): they describe what
+  // The option counts read the whole MATCH SET, not the page (ADR-0613): they describe what
   // the filter would match across the stock, not what one page happens to render.
   // Keyed by the column's OWN cell value (not the row field): an unregistered area's
   // cell is the empty bucket, so an entry under its raw key would be unreachable —
@@ -1764,7 +1764,7 @@ function leadFacets(
 
   // country/city option sets are OPEN (they grow with every scrape) → build from data.
   // The empty-string bucket = leads whose scrape carried no country/city yet.
-  // ADR-XXXX: ordered through the snapshot's cached collation rank when there is one (the column's
+  // ADR-0613: ordered through the snapshot's cached collation rank when there is one (the column's
   // own Hungarian order; 16 000 settlements sorted per request were ~0,15 s), else by a collator.
   const facetOpts = (counts: Map<string, number>, rank?: ReadonlyMap<string, number>) =>
     [...counts.keys()]
@@ -1794,7 +1794,7 @@ function leadFacets(
   };
 }
 
-/** `/leads/options?col=<facet>&<the list's query>` — the full checkbox list of one header filter (ADR-XXXX). */
+/** `/leads/options?col=<facet>&<the list's query>` — the full checkbox list of one header filter (ADR-0613). */
 export function leadFacetOptionsHtml(result: LeadListResult, q: LeadQuery, col: LeadFacetKey): string {
   const lang = consoleLang();
   const selected = ((q as Record<string, unknown>)[col] as string[] | undefined) ?? [];
@@ -1806,7 +1806,7 @@ export function leadsPage(result: LeadListResult, q: LeadQuery = {}): string {
   const { rows: listRows, matched, counts, paging } = result;
   const disqView = q.disqualified === "1";
   const { regionLabels, opts: facet } = leadFacets(matched, lang, result.textRank);
-  // ADR-XXXX: a long option list is fetched by the popup, with the same query the page has.
+  // ADR-0613: a long option list is fetched by the popup, with the same query the page has.
   const lazy = (col: LeadFacetKey) => {
     if (facet[col].length <= LEAD_FACET_INLINE_MAX) return "";
     const rest = qs(q, {});
@@ -1815,7 +1815,7 @@ export function leadsPage(result: LeadListResult, q: LeadQuery = {}): string {
 
   // The whole table lives in ONE GET form: every header control submits it, so
   // filters combine instead of replacing each other. The form travels sort, `all` and the
-  // view switch — NOT the page: a changed filter starts from page 1 of its new match set (ADR-XXXX).
+  // view switch — NOT the page: a changed filter starts from page 1 of its new match set (ADR-0613).
   const hidden =
     (q.sort ? `<input type="hidden" name="sort" value="${esc(q.sort)}">` : "") +
     (q.dir ? `<input type="hidden" name="dir" value="${esc(q.dir)}">` : "") +
@@ -1878,12 +1878,12 @@ export function leadsPage(result: LeadListResult, q: LeadQuery = {}): string {
     }</a>
   </span>`;
 
-  // ── Hány sorból hány, EGY sorban, a tábla ALATT — és a lapozó (ADR-XXXX) ─────────
+  // ── Hány sorból hány, EGY sorban, a tábla ALATT — és a lapozó (ADR-0613) ─────────
   // ⛔ A leszűkített lista nem látszhat a teljes készletnek: a `/leads` alapból SZŰR,
   // és ha semmi nem mondja ki, az operátor a szűrtet hiszi összesnek. Ez a sor tehát nem
   // díszítés — ez az egyetlen hely, ahol a MEDENCE mérete elhangzik, és ezért a szűrt
   // számmal EGYÜTT áll, nem külön mondatban (`feedback_two_divisors…`).
-  // ADR-XXXX (tulaj 2026-12-14 „így használhatatlan”): a lap egyszerre LEAD_PAGE_SIZE sort küld;
+  // ADR-0613 (tulaj 2026-12-14 „így használhatatlan”): a lap egyszerre LEAD_PAGE_SIZE sort küld;
   // a mondat azt is kimondja, hányadiktól hányadikig látszik. A lapozó a konzol meglévő
   // `ctbl-pager` mintája (Bizonylatok): sima linkek, JS nélkül is működik, az URL őrzi a lapot.
   const poolSize = disqView ? counts.disqualified : counts.active;
@@ -2063,7 +2063,7 @@ export function leadsPage(result: LeadListResult, q: LeadQuery = {}): string {
     : `<tr><td colspan="${Object.keys(LEAD_COLUMNS).length}" class="mut" style="padding:24px">${T(lang, "Nincs a szűrőnek megfelelő lead.")}
         <a href="${clearHref}">${T(lang, "Szűrők törlése")}</a></td></tr>`;
 
-  // Autocomplete source for the name search: names of the match set, capped (ADR-XXXX) — the
+  // Autocomplete source for the name search: names of the match set, capped (ADR-0613) — the
   // search itself runs over the whole stock on the server; 90 000 <option>s were ~3 MB of every page.
   const suggest = new Set<string>();
   for (const r of matched) {

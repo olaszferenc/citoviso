@@ -21,7 +21,7 @@ import { leadFacetOptionsHtml, leadsPage, type LeadFacetKey } from "./views.js";
 export interface LeadListJob {
   readonly id: number;
   readonly q: LeadQuery;
-  /** ADR-XXXX: set → the reply is this header filter's option list (`/leads/options`), not the page. */
+  /** ADR-0613: set → the reply is this header filter's option list (`/leads/options`), not the page. */
   readonly facet?: LeadFacetKey;
   readonly ctx: { readonly lang: string; readonly nav: NavNumbers | null; readonly ai: MockSpendToday | null };
 }
@@ -96,7 +96,7 @@ export async function renderLeadsPage(q: LeadQuery): Promise<string> {
   return leadsPage(await listLeadPage(q, { snapshot: true }), q);
 }
 
-/** One header filter's full option list for `q` (ADR-XXXX) — same thread rules as the page. */
+/** One header filter's full option list for `q` (ADR-0613) — same thread rules as the page. */
 export async function renderLeadFacet(q: LeadQuery, facet: LeadFacetKey): Promise<string> {
   if (workerEnabled()) {
     try {

@@ -1,4 +1,4 @@
-## ADR-XXXX — A lead-lista szerver-oldalon lapoz: 100 sor egy lapon, a szűrés az egész állományon (2026-12-14)
+## ADR-0613 — A lead-lista szerver-oldalon lapoz: 100 sor egy lapon, a szűrés az egész állományon (2026-12-14)
 
 - **Státusz:** elfogadva (a tulaj szava, 2026-12-14: „javítsd azt is mert így használhatatlan.”)
 - **Felülírja:** ADR-0188 ① pontját („Nincs lapozás”). Az ADR-0188 maga halasztotta a kérdést: „ha több száz vagy ezer lesz akkor azt majd kezelni kell”. A többi pontja (EGY „?”, egysoros fejléc, a darabszám egy sorban a tábla alatt) marad.

@@ -1,7 +1,7 @@
 // A LEAD-LISTA JÓVÁHAGYOTT TERVÉNEK ŐRE — `assets/design-refs/console/lead-list/`
 // („A — Tábla, ragadó NÉV oszloppal”, tulajdonosi döntés 2026-09-14,
 //  **2026-09-19-én ADR-0188 szerint módosítva**: nincs jelmagyarázat-sáv, egysoros fejléc,
-//  és a cím alatti két szöveg-blokk kikerült; **2026-12-14-én ADR-XXXX szerint** a lista
+//  és a cím alatti két szöveg-blokk kikerült; **2026-12-14-én ADR-0613 szerint** a lista
 //  szerver-oldalon lapoz — LEAD_PAGE_SIZE sor egy lapon, a lapozó a tábla ALATT).
 //
 // ⚠️⚠️ A LEGFONTOSABB ÁLLÍTÁS, ÉS AMIÉRT KÜLÖN KIKÖTÉS SZÜLETETT RÁ:
@@ -100,7 +100,7 @@ const FIXTURE: LeadListRow[] = [
   row(501, { name: "Rövid", material: 9 }),
   // ⚠️ TÖLTELÉK a FÜGGŐLEGES GÖRGETÉSHEZ (ADR-0188): a tapadó fejléc állítása üres
   // halmazon mérne, ha a lista kiférne a görgető-dobozba — 70+ sor biztosan nem fér ki.
-  // ADR-XXXX óta ismét több lapot is ad: a fixture > LEAD_PAGE_SIZE, tehát a 2. lap létezik.
+  // ADR-0613 óta ismét több lapot is ad: a fixture > LEAD_PAGE_SIZE, tehát a 2. lap létezik.
   ...Array.from({ length: 70 }, (_, i) => row(1000 + i, { material: 4 })),
 ];
 
@@ -295,7 +295,7 @@ await open(render(Q), 1280);
   );
 }
 
-// ═══ 3. ② SZERVER-OLDALI LAPOZÁS (ADR-XXXX, felülírja ADR-0188 ①-et) ══════════════
+// ═══ 3. ② SZERVER-OLDALI LAPOZÁS (ADR-0613, felülírja ADR-0188 ①-et) ══════════════
 // ⛔ Tulaj 2026-12-14: „javítsd azt is mert így használhatatlan” — ~90 000 lead egy lapon
 // 26 MB HTML volt. Az őr mindkét irányt méri: az 1. lap PONTOSAN egy lapnyi sort ad (nem
 // többet — különben a méret visszanő), a 2. lap a MARADÉKOT (nem vész el sor a határon),

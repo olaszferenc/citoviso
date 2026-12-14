@@ -41,7 +41,7 @@ mondott nemet, az is dokumentálva legyen.
   magával a horgonyt: a `kb-check --coverage` azt méri, hogy a kézikönyvbe vezető út kint
   van-e a képernyőn.
 
-### ②″ SZERVER-OLDALI LAPOZÁS (ADR-XXXX, 2026-12-14 — felülírja ②′-t)
+### ②″ SZERVER-OLDALI LAPOZÁS (ADR-0613, 2026-12-14 — felülírja ②′-t)
 
 > Tulaj, 2026-12-14: *„javítsd azt is mert így használhatatlan.”* — ~90 000 lead egy lapon 26 MB
 > HTML volt. A ②′ maga mondta: *„ha több száz vagy ezer lesz akkor azt majd kezelni kell”*.

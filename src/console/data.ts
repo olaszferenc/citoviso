@@ -222,12 +222,12 @@ export interface LeadQuery {
   stock?: string;
   /** The card's period chip the number was read in (today | 7 | 30 | 0). */
   stockDays?: string;
-  /** 1-based page of the match set (ADR-XXXX): the page holds LEAD_PAGE_SIZE rows; past the end → the last page. */
+  /** 1-based page of the match set (ADR-0613): the page holds LEAD_PAGE_SIZE rows; past the end → the last page. */
   page?: number;
 }
 
 /**
- * Rows per /leads page (ADR-XXXX, owner 2026-12-14 „javítsd azt is mert így használhatatlan”):
+ * Rows per /leads page (ADR-0613, owner 2026-12-14 „javítsd azt is mert így használhatatlan”):
  * with ~90 000 leads the one-page list was a 26 MB document the browser could not open. Filters,
  * search and sort still run over the WHOLE stock on the server; only the rows sent are one page.
  */
@@ -289,11 +289,11 @@ export interface LeadCounts {
 
 export interface LeadListResult {
   /**
-   * The rows of the asked page (ADR-XXXX overrides ADR-0188 ①): at most LEAD_PAGE_SIZE rows of
+   * The rows of the asked page (ADR-0613 overrides ADR-0188 ①): at most LEAD_PAGE_SIZE rows of
    * the sorted match set.
    */
   readonly rows: LeadListRow[];
-  /** ADR-XXXX: the Hungarian collation rank of every distinct value of a text column over the whole
+  /** ADR-0613: the Hungarian collation rank of every distinct value of a text column over the whole
    *  row set (cached per snapshot) — the header filter's option list is ordered through it. */
   readonly textRank?: (key: string) => ReadonlyMap<string, number>;
   /** The page the rows are (1-based, clamped into 1..pageCount), its size and the page count (≥ 1). */
@@ -573,7 +573,7 @@ export function buildLeadListResult(all: LeadListRow[], q: LeadQuery = {}): Lead
   {
     const s = effectiveLeadSort(q);
     const d = s.dir === "asc" ? 1 : -1;
-    // ADR-XXXX: the sort runs on every page request over the whole stock (~90 000 rows). Each row's
+    // ADR-0613: the sort runs on every page request over the whole stock (~90 000 rows). Each row's
     // key is read once; a TEXT column is ordered through the rank of its value among the DISTINCT
     // values of the whole snapshot (`textRanks`, computed once per snapshot and column): Hungarian
     // collation of 16 000 settlements is ~0,3 s, and ~1,6 million collator compares per request
@@ -590,7 +590,7 @@ export function buildLeadListResult(all: LeadListRow[], q: LeadQuery = {}): Lead
     }
   }
 
-  // ADR-XXXX: one page of the sorted match set goes out; a page past the end shows the last one.
+  // ADR-0613: one page of the sorted match set goes out; a page past the end shows the last one.
   const pageSize = LEAD_PAGE_SIZE;
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const asked = Number.isFinite(q.page) && (q.page as number) >= 1 ? Math.floor(q.page as number) : 1;
