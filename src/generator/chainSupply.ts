@@ -820,6 +820,27 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
     await db.updateTable("outreach_dispatch").set({ status: "held", note: `${REGEN_NO_HERO_NOTE} ${heroMark(sig)} ${regenTriedMark()}` }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
     return `nyitóképre vár (tájegység: ${(sdNow && leadUnit(sdNow as never)) ?? "ismeretlen"})`;
   }
+  // AN EXHAUSTED OWN-PHOTO OPENING FALLS TO THE LIBRARY (GR launch 12-14, coordinator: „új könyvtári kép a tájegységben → a
+  // kimerült hero-sorok újranyílnak”). Measured on prod 12-14: Villa Iris and Achillion Palace (Crete) held „az automata
+  // újrapróba kimerült — a nyitókép nem való nyitóképnek” — own photos (a garden, a terrace) every one refused as an opening,
+  // no town picture (GR photo mode 'own'), and the no-picture way above never took them because they HAVE own photos. With no
+  // other way left the unit's library landscape opens (heroFallback "base": the own photos stay for the gallery and rooms),
+  // once per picture-source fingerprint; a unit with no library picture yet puts the row in the picture wait, which
+  // releaseHeroWaits steps back by itself when the unit's library grows.
+  if (opts.exhausted && heroFailed && !libraryOpens && !sdNow?.townPhoto && !town) {
+    const sig = await heroSourcesSig(plan.lead_id);
+    const unitPictures = sdNow ? baseHeroPool(sdNow as never).length : 0;
+    if (unitPictures > 0 && (plan.inputs as { heroWaitSig?: string } | null)?.heroWaitSig !== sig) {
+      const inputs = { ...structuredClone((plan.inputs ?? {}) as Record<string, unknown>), heroWaitSig: sig };
+      await refreshMock({ id: plan.id, lead_id: plan.lead_id, path: plan.path, inputs, generated_at: plan.generated_at }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup"), heroFallback: "base" });
+      await db.updateTable("outreach_dispatch").set({ status: "held", note: QA_WAIT_NOTE }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
+      return `alap-nyitókép a tájegységből a kimerült saját nyitókép helyett (${unitPictures} kép)`;
+    }
+    if (unitPictures === 0) {
+      await db.updateTable("outreach_dispatch").set({ status: "held", note: `${REGEN_NO_HERO_NOTE} ${heroMark(sig)} ${regenTriedMark()}` }).where("id", "=", dispatchId).where("status", "in", ["queued", "held"]).execute();
+      return `nyitóképre vár (tájegység: ${(sdNow && leadUnit(sdNow as never)) ?? "ismeretlen"})`;
+    }
+  }
   // a stale verdict opens no other way but the town hero for a failed opening picture (the photo and template steps answer
   // today's findings only)
   const ownExcluded = new Set((own?.excluded ?? []).map((u) => sizelessPhotoKey(u)));

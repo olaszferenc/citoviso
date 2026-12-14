@@ -207,6 +207,16 @@ function LIBRARY_RE_OK(cs: string): boolean {
   check("⑤ kimerült sor régebbi kapu-verziós bukása: csak a kép nélküli út és a településkép veheti fel, más út nem",
     /const stale = !cached && opts\.exhausted && stored\?\.verdict === "fail"/.test(cs) && /if \(stale && !\(town && heroFailed\)\) return "tartva: nincs új út";\s*const plan5 = stale \? \(\{ step: "town" \} as const\) : retryPlanFor/.test(cs)
       && cs.indexOf("if (stale && !(town") > cs.indexOf("const noPicture ="));
+  // 12-14 (GR launch: Villa Iris, Achillion Palace — own photos all refused as an opening, no town picture, held as exhausted
+  // with no way): the exhausted own-photo opening falls to the unit's library landscape, else waits for it
+  {
+    const at = cs.indexOf("if (opts.exhausted && heroFailed && !libraryOpens && !sdNow?.townPhoto && !town)");
+    const blk = at > 0 ? cs.slice(at, at + 1800) : "";
+    check("⑤ kimerült saját nyitókép, településkép nélkül: a tájegység könyvtári képe nyit (a saját fotók maradnak), ujjlenyomatonként egyszer; kép nélküli tájegységben nyitóképre vár",
+      at > cs.indexOf("const noPicture =") && at < cs.indexOf("if (stale && !(town")
+        && /heroFallback: "base"/.test(blk) && /baseHeroPool\(sdNow/.test(blk) && /heroWaitSig !== sig/.test(blk)
+        && /note: `\$\{REGEN_NO_HERO_NOTE\} \$\{heroMark\(sig\)\} \$\{regenTriedMark\(\)\}`/.test(blk));
+  }
   check("⑤ út nélküli kimerült sor nem foglal helyet: nem számít a korlátba, megnézési bélyeget kap, a legrégebben nézett jön előbb",
     /if \(acted >= limit/.test(cs) && /'retryLookedAt', \$\{new Date\(\)\.toISOString\(\)\}::text, 'retryLookedRule', \$\{LADDER_RULE_STAMP\}/.test(cs) && /a\.exhausted \? a\.looked\.localeCompare\(b\.looked\)/.test(cs) && !/work\.slice\(0, limit\)/.test(cs));
   // 12-09 („48 javítás alatt terv … nem nőnek a jóváhagyandók”): the owner's refused opening picture is a new fact, not a retry
