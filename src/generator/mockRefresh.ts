@@ -49,6 +49,7 @@ import { ownHeroKeepsOpening, townPhotosForMock } from "./townHero.js";
 import { sizelessPhotoKey } from "../engine/samePicture.js";
 import { loadLead } from "./persist.js";
 import { bookingRatingForSite } from "../scraper/bookingRating.js";
+import { airbnbRatingForSite } from "../scraper/portalPageRead.js";
 import { countryConfigSync, countryOfLead } from "../country.js";
 import { CITY_POPULATION_MIN, PROVEN_SIGN_EXTRA, TOWN_PICK_VERSION, wikidataPopulation } from "../media/townPick.js";
 import { SHARED_HERO_TOWNS, townsSharingHero } from "../media/townPhotoSet.js";
@@ -253,8 +254,9 @@ export async function refreshMock(
   {
     const leadRow = await db.selectFrom("lead").select(["raw"]).where("id", "=", String(row.lead_id)).executeTakeFirst().catch(() => null);
     const bk = leadRow ? bookingRatingForSite(leadRow.raw as Record<string, unknown>) : null;
-    const { bookingRating: _old, ...noBk } = siteData;
-    siteData = (bk ? { ...noBk, bookingRating: bk } : noBk) as SiteData;
+    const ab = leadRow ? airbnbRatingForSite(leadRow.raw as Record<string, unknown>) : null;
+    const { bookingRating: _old, airbnbRating: _oldAb, ...noBk } = siteData;
+    siteData = { ...noBk, ...(bk ? { bookingRating: bk } : {}), ...(ab ? { airbnbRating: ab } : {}) } as SiteData;
   }
   // §B.6 (owner 2026-11-26): a mock without its own accent gets one from its photos here, so the waiting
   // stock recolours itself — the skin's accent stays only when the photos carry no colour of their own.
@@ -294,7 +296,7 @@ export async function refreshMock(
   const carry = swapWhy && approved ? { [OWNER_APPROVAL_KEY]: { ...ownerApprovalOf(inputs)!, mtime: fileMtime }, ownerApprovalCarried: { at: new Date().toISOString(), why: swapWhy } } : {};
   await db
     .updateTable("mock_artifact")
-    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), signageSwap: undefined, crossLeadSwap: undefined, unitsSwap: undefined, ownHeroRestore: undefined, foreignSignSwap: undefined, ...carry, townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, programsRuleAt: MOCK_PROGRAMS_RULE_STAMP, orderRuleAt: MOCK_ORDER_RULE_STAMP, ratingLinkRuleAt: MOCK_RATING_LINK_RULE_STAMP, bookingRatingAt: new Date().toISOString(), aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime, ...heroStamp }) } as never)
+    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), signageSwap: undefined, crossLeadSwap: undefined, unitsSwap: undefined, ownHeroRestore: undefined, foreignSignSwap: undefined, ...carry, townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, programsRuleAt: MOCK_PROGRAMS_RULE_STAMP, orderRuleAt: MOCK_ORDER_RULE_STAMP, ratingLinkRuleAt: MOCK_RATING_LINK_RULE_STAMP, bookingRatingAt: new Date().toISOString(), airbnbRatingAt: new Date().toISOString(), aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime, ...heroStamp }) } as never)
     .where("id", "=", row.id)
     .execute();
   await persistMockLanguage(String(row.id), language);

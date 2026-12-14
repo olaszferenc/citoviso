@@ -165,6 +165,7 @@ const CSS = `<style data-cit-modsec>
   margin-top:6px;flex-wrap:wrap;align-self:flex-start;max-width:100%}
 .cit-rvc__pv{white-space:nowrap}
 @media (max-width:560px){.cit-rvc__pill{border-radius:16px}}
+.cit-rvc__pills{display:flex;flex-wrap:wrap;gap:8px}
 .cit-rvc__pill b{font-size:1.05rem}
 .cit-rvc__intro{margin:0 0 12px;font-weight:600;color:var(--cit-ink)}
 .cit-rvc + .cit-rvc__wr{margin-top:24px}
@@ -1352,6 +1353,7 @@ function reviewsPendingBlock(
   // number with the link (walk-through, gate-opening): never say it twice (ADR-0057 ②).
   const showScore = Boolean(g) && !opts.ratingAlreadyLinked;
   const bk = d.bookingRating ?? null;
+  const ab = d.airbnbRating ?? null;
   const form = reviewFormMarkup(d, { demo: opts.demo, sample: opts.sampleForm });
 
   // ⛔ DECISION B (owner, 2026-11-05 — design-refs/tenant-site/reviews-card): the
@@ -1361,7 +1363,7 @@ function reviewsPendingBlock(
   // placeholder nobody finished, the badge could not be clicked, and two tall empty
   // bands framed it. Now: ONE card — the real number with honest stars, "read them on
   // Google", "write one" — and the form opens beneath it in the same section.
-  if (!showScore && !bk && !form) {
+  if (!showScore && !bk && !ab && !form) {
     // Nothing real to show (no Google number, collection switched off). Keep the anchor
     // a template's "Vélemények" nav link targets, with the plain sentence it always had.
     return (
@@ -1375,7 +1377,7 @@ function reviewsPendingBlock(
   }
 
   let card = "";
-  if (bk || (showScore && g)) {
+  if (bk || ab || (showScore && g)) {
     const fmt = (v: number): string =>
       v.toLocaleString(numberLocale(d.lang), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     const gShown = showScore && g ? g : null;
@@ -1387,7 +1389,7 @@ function reviewsPendingBlock(
       .join("");
     const acts =
       // With a Booking score the Google link lives inside the score (link or pill) — once on the page (rating-once).
-      (url && gShown && !bk
+      (url && gShown && !bk && !ab
         ? `<a class="cit-btn" href="${esc(url)}" target="_blank" rel="noopener nofollow" data-cit-popup="reviews">` +
           // A non-breaking hyphen: at 390 px the label broke as "GOOGLE- / ON".
           `${T(d, "Vélemények a Google-on").replace(/-/g, "\u2011")}</a>`
@@ -1405,50 +1407,75 @@ function reviewsPendingBlock(
       ? `<p class="cit-rvc__count">${T(d, "{count} vendég értékelte a Google-on", { count: gShown.count ?? 0 })}</p>`
       : "";
     let score: string;
-    if (!bk) {
+    if (!bk && !ab) {
       score = `<div class="cit-rvc__score">${googleNum}${googleCount}</div>`;
     } else {
-      // VARIANT C (owner 12-12): the source with MORE reviews is the big number; a tie keeps Google in front (the
-      // card as it was). A template that already states the Google number with its link (ratingAlreadyLinked)
-      // gets the Booking score alone here — the Google number is said once, above.
-      const bkValue = fmt(bk.value);
+      // VARIANT C (owner 12-12) + B for the third source (owner 12-14, Airbnb with stars): the source with the MOST
+      // reviews is the big number with its own link, the others small linked pills — side by side, wrapping on a phone.
+      // A tie keeps the earlier source in front (Google, Booking, Airbnb: the card as it was). A template that already
+      // states the Google number with its link (ratingAlreadyLinked) gets the portal scores alone — Google is said once.
       const ext = ICON_EXT.replace("<svg ", `<svg class="cit-rvc__ext" `);
       const link = (href: string, label: string, popup = ""): string =>
         `<a class="cit-rvc__link" href="${esc(href)}" target="_blank" rel="noopener nofollow"${popup}>${label}${ext}</a>`;
-      // THE LINK OPENS THE REVIEWS (owner 12-14, „tud nyitni mint a google értékelés?”): the desktop page opens its review
-      // panel on #tab-reviews, the mobile page (Booking serves it by user agent) scrolls to #reviews-block-mobile —
-      // measured live 12-14 (ADR-0610). The phone gets its own anchor from the small script below.
-      const bkMobile = ` data-cit-mobile-href="${esc(bookingMobileReviewsUrl(bk.url))}"`;
-      const bkLink = link(bk.url, T(d, "Vélemények a Bookingon"), bkMobile);
-      const bkPill =
-        `<a class="cit-rvc__pill" href="${esc(bk.url)}" target="_blank" rel="noopener nofollow"${bkMobile}>` +
-        `<span class="cit-rvc__logo">Booking.com</span><span class="cit-rvc__pv"><b>${esc(bkValue)}</b> / 10 · ` +
-        `${T(d, "{count} értékelés", { count: bk.count })}</span>${ext}</a>`;
-      const bookingMain = !gShown || bk.count > (gShown.count ?? 0);
-      if (bookingMain) {
-        const gPill =
-          gShown && url
-            ? `<div><a class="cit-rvc__pill" href="${esc(url)}" target="_blank" rel="noopener nofollow" data-cit-popup="reviews">` +
-              `<span class="cit-rvc__logo">Google</span><span class="cit-rvc__pv"><b>${esc(value)}</b> ★ · ` +
-              `${T(d, "{count} értékelés", { count: gShown.count ?? 0 })}</span>${ext}</a></div>`
-            : "";
-        score =
-          `<div class="cit-rvc__score cit-rvc__score--multi"><div class="cit-rvc__src">` +
-          `<span class="cit-rvc__logo">Booking.com</span>` +
-          `<div class="cit-rvc__row"><span class="cit-rvc__num">${esc(bkValue)}</span><span class="cit-rvc__of">/ 10</span></div>` +
-          `<p class="cit-rvc__count">${T(d, "{count} vendég értékelte a Bookingon", { count: bk.count })} · ${bkLink}</p>` +
-          gPill +
-          `</div></div>`;
-      } else {
-        score =
-          `<div class="cit-rvc__score cit-rvc__score--multi"><div class="cit-rvc__src">` +
-          `<div class="cit-rvc__row">${googleNum}</div>` +
-          `<p class="cit-rvc__count">${T(d, "{count} vendég értékelte a Google-on", { count: gShown.count ?? 0 })}` +
-          (url ? ` · ${link(url, T(d, "Vélemények a Google-on"), ` data-cit-popup="reviews"`)}` : "") +
-          `</p>` +
-          `<div>${bkPill}</div>` +
-          `</div></div>`;
+      const pill = (href: string, attrs: string, logo: string, num: string, count: number): string =>
+        `<a class="cit-rvc__pill" href="${esc(href)}" target="_blank" rel="noopener nofollow"${attrs}>` +
+        `<span class="cit-rvc__logo">${logo}</span><span class="cit-rvc__pv">${num} · ` +
+        `${T(d, "{count} értékelés", { count })}</span>${ext}</a>`;
+      type Src = { readonly count: number; readonly main: string; readonly pill: string };
+      const srcs: Src[] = [];
+      if (gShown) {
+        srcs.push({
+          count: gShown.count ?? 0,
+          main:
+            `<div class="cit-rvc__row">${googleNum}</div>` +
+            `<p class="cit-rvc__count">${T(d, "{count} vendég értékelte a Google-on", { count: gShown.count ?? 0 })}` +
+            (url ? ` · ${link(url, T(d, "Vélemények a Google-on"), ` data-cit-popup="reviews"`)}` : "") +
+            `</p>`,
+          pill: url ? pill(url, ` data-cit-popup="reviews"`, "Google", `<b>${esc(value)}</b> ★`, gShown.count ?? 0) : "",
+        });
       }
+      if (bk) {
+        // THE LINK OPENS THE REVIEWS (owner 12-14, „tud nyitni mint a google értékelés?”): the desktop page opens its
+        // review panel on #tab-reviews, the mobile page (Booking serves it by user agent) scrolls to
+        // #reviews-block-mobile — measured live 12-14 (ADR-0610). The phone gets its own anchor from the script below.
+        const bkValue = fmt(bk.value);
+        const bkMobile = ` data-cit-mobile-href="${esc(bookingMobileReviewsUrl(bk.url))}"`;
+        srcs.push({
+          count: bk.count,
+          main:
+            `<span class="cit-rvc__logo">Booking.com</span>` +
+            `<div class="cit-rvc__row"><span class="cit-rvc__num">${esc(bkValue)}</span><span class="cit-rvc__of">/ 10</span></div>` +
+            `<p class="cit-rvc__count">${T(d, "{count} vendég értékelte a Bookingon", { count: bk.count })} · ` +
+            `${link(bk.url, T(d, "Vélemények a Bookingon"), bkMobile)}</p>`,
+          pill: pill(bk.url, bkMobile, "Booking.com", `<b>${esc(bkValue)}</b> / 10`, bk.count),
+        });
+      }
+      if (ab) {
+        // Airbnb (owner 12-14, variant B): a five-point score, so the same honest stars as Google; the link opens the
+        // listing's reviews (/rooms/<id>/reviews: desktop dialog, phone page — measured live 12-14, ADR-0610).
+        const abValue = fmt(ab.value);
+        const abOn = honestStars({ rating: { value: ab.value } });
+        const abStars = [0, 1, 2, 3, 4]
+          .map((i) => ICON_STAR.replace("<svg ", `<svg class="${i < abOn ? "on" : "off"}" `))
+          .join("");
+        srcs.push({
+          count: ab.count,
+          main:
+            `<span class="cit-rvc__logo">Airbnb</span>` +
+            `<div class="cit-rvc__row"><span class="cit-rvc__num">${esc(abValue)}</span>` +
+            `<span class="cit-rvc__stars" role="img" aria-label="${esc(T(d, "{value} / 5 csillag", { value: abValue }))}">${abStars}</span></div>` +
+            `<p class="cit-rvc__count">${T(d, "{count} vendég értékelte az Airbnb-n", { count: ab.count })} · ` +
+            `${link(ab.url, T(d, "Vélemények az Airbnb-n"))}</p>`,
+          pill: pill(ab.url, "", "Airbnb", `<b>${esc(abValue)}</b> ★`, ab.count),
+        });
+      }
+      const main = srcs.reduce((m, x) => (x.count > m.count ? x : m));
+      const pills = srcs.filter((x) => x !== main && x.pill).map((x) => x.pill);
+      score =
+        `<div class="cit-rvc__score cit-rvc__score--multi"><div class="cit-rvc__src">` +
+        main.main +
+        (pills.length === 1 ? `<div>${pills[0]}</div>` : pills.length ? `<div class="cit-rvc__pills">${pills.join("")}</div>` : "") +
+        `</div></div>`;
     }
     card =
       `<div class="cit-rvc">` +

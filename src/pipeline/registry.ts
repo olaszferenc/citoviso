@@ -326,8 +326,8 @@ export const RUNS: readonly RunDef[] = [
     chain: "portal-page-read.mts --go --limit 300 --budget-min 45: a lead saját Booking- / Airbnb-hirdetése → pontszám (raw.bookingRating / airbnbRating) + a szállás saját képei (raw.portalProfiles booking_com / airbnb, high sáv) igazolt azonosságnál (tétel-kulcs + név ≥ 0,8 + település; ADR-0610); a később jött képek a galéria-újratervvel kerülnek a tervbe (PAGE_PHOTOS_LATE_SQL, a tulaj Mehet-je marad)",
     inRepo: true, writes: "éles lead.raw.bookingRating / airbnbRating / portalProfiles",
     guards: "egy böngésző, sorosan, ≥ 5 s köz; bot-fal / 403 / 429 → a futás leáll; LOADMAX=6, MEMMIN=1500, Nice=19, CPUWeight=5",
-    stop: "~/portal-page-read.STOP", threads: "1", owner: "cita10b26d8", log: null, maxSilentH: 2, status: "csendes",
-    note: "12-14: kód kész, élesen még nem fut (a koordinátor élesíti a land után; gazda: a koordinátor dönti)",
+    stop: "~/portal-page-read.STOP", threads: "1", owner: "cita10b26d8", log: null, maxSilentH: 2, status: "fut",
+    note: "tulaj 12-14: élesre mehet, óránként (a megkeresés előtt a terv saját Booking/Airbnb-képet + pontszámot kap); a timert a koordinátor élesítése indítja",
   },
   {
     id: "citoviso-behavior-message", station: "7", where: "prod-timer", schedule: "*:0/10", entry: "scripts/behavior-message.mts",
@@ -481,8 +481,8 @@ export const SOURCES: readonly SourceDef[] = [
   {
     id: "portal-oldal", station: "4", label: "Booking / Airbnb hirdetés-oldal (pontszám + saját képek)", measure: { kind: "timer", unit: "citoviso-portal-page-read" }, maxAgeH: 2,
     countries: {
-      HU: { areas: "country", live: false, note: "12-14: kód kész, élesítés a koordinátoron át" },
-      HR: { areas: "country", live: false, note: "12-14: kód kész, élesítés a koordinátoron át" },
+      HU: { areas: "country", live: true, note: "tulaj 12-14: élesre mehet, óránként" },
+      HR: { areas: "country", live: true, note: "tulaj 12-14: élesre mehet, óránként" },
       GR: { areas: "country", live: false, note: "12-14: a GR leadeknek még nincs tárolt Booking-URL-je (a sitemap-egyeztetés HU/HR)" },
     },
     runBy: ["citoviso-portal-page-read"],

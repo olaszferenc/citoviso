@@ -340,7 +340,7 @@ export function airbnbReviewsUrl(key: string): string {
 /**
  * The Airbnb score a page may show, or null — the twin of bookingRatingForSite: the stored reading belongs to the lead's
  * CURRENT Airbnb listing, carries a score, and is fresher than BOOKING_RATING_SHOW_DAYS. Five-point scale. Pure.
- * ⛔ Not rendered yet: a third source changes the approved card (variant C) — the layout goes to the owner as a mock first.
+ * Rendered in the „Vendégek véleménye” card next to Google and Booking (owner 12-14, variant B: honest stars).
  */
 export function airbnbRatingForSite(
   raw: Record<string, unknown> | null | undefined,

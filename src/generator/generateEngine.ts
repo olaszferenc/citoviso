@@ -56,6 +56,7 @@ import { DEFAULT_MIN_OWN_PHOTOS, MOCK_HEROFIX_STAMP, MOCK_ORDER_RULE_STAMP, MOCK
 import { WORDMARK_GROW } from "../engine/templates/wordmarkGrow.js";
 import { isGoogleRatingUrl, reviewsUrlFor } from "../reviews/placeRating.js";
 import { bookingRatingForSite } from "../scraper/bookingRating.js";
+import { airbnbRatingForSite } from "../scraper/portalPageRead.js";
 import {
   loadLead,
   mockArtifactPath,
@@ -807,6 +808,11 @@ async function generateEngineMockInner(
       const bk = bookingRatingForSite(lead as unknown as Record<string, unknown>);
       return bk ? { bookingRating: bk } : {};
     })(),
+    // Owner 12-14 (variant B): the Airbnb score of the lead's own stored listing, same identity rule (ADR-0610).
+    ...(() => {
+      const ab = airbnbRatingForSite(lead as unknown as Record<string, unknown>);
+      return ab ? { airbnbRating: ab } : {};
+    })(),
     // §B.6: photo-derived per-property accent — from the AI brief when it carries a HEX, else sampled
     // LOCALLY from the property's own photos (media/photoAccent.ts, $0; owner 2026-11-26: every cold mock
     // wore its skin's stock accent). Persisted so the live re-render reproduces it (mock=live);
@@ -1010,6 +1016,7 @@ async function generateEngineMockInner(
       orderRuleAt: MOCK_ORDER_RULE_STAMP,
       ratingLinkRuleAt: MOCK_RATING_LINK_RULE_STAMP,
       bookingRatingAt: new Date().toISOString(),
+      airbnbRatingAt: new Date().toISOString(),
       // THE BASE HERO (ADR-0519): the plan went down the whole ladder (no own photo, the town tried, no town picture) — the
       // photo rule's base-hero branch reads this mark (mockPhotoGate.MOCK_TOWN_PICK_OK_SQL), so a photo-less plan that
       // never tried the town route (a lead counted ≥5 at plan time) is re-planned, not sent with a library landscape.

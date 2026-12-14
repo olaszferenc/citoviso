@@ -217,10 +217,15 @@ export const MOCK_RATING_LINK_STALE_SQL = sql<boolean>`(coalesce(a.inputs->>'rat
  * rule — the owner's page first, the owner's live Mehet stands (ADR-0549). Alias `a`; the lead is read by its id, so the
  * second-plan query (no lead join) uses it too.
  */
-export const MOCK_BOOKING_RATING_STALE_SQL = sql<boolean>`(coalesce((select lb.raw->'bookingRating'->>'at' from lead lb where lb.id = a.lead_id), '')
+export const MOCK_BOOKING_RATING_STALE_SQL = sql<boolean>`(((coalesce((select lb.raw->'bookingRating'->>'at' from lead lb where lb.id = a.lead_id), '')
     > coalesce(a.inputs->>'bookingRatingAt', '')
   and ((select lb.raw->'bookingRating'->>'value' from lead lb where lb.id = a.lead_id) is not null
-    or a.inputs->'siteData'->'bookingRating' is not null)
+    or a.inputs->'siteData'->'bookingRating' is not null))
+  -- the Airbnb score (owner 12-14, variant B; ADR-0610) is due the same way
+  or (coalesce((select lb.raw->'airbnbRating'->>'at' from lead lb where lb.id = a.lead_id), '')
+    > coalesce(a.inputs->>'airbnbRatingAt', '')
+  and ((select lb.raw->'airbnbRating'->>'value' from lead lb where lb.id = a.lead_id) is not null
+    or a.inputs->'siteData'->'airbnbRating' is not null)))
   and not ${MOCK_OWNER_KEPT_SQL})`;
 /** The plan was rendered full (the teli-demó stamp) — alias `a`. */
 export const MOCK_FULL_DEMO_SQL = sql<boolean>`(coalesce(a.inputs->>'roomsRuleAt', '') >= ${MOCK_ROOMS_RULE_STAMP})`;

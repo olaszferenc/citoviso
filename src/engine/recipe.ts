@@ -462,6 +462,14 @@ export interface SiteData {
     readonly count: number;
     readonly url: string;
   };
+  /** The lead's Airbnb score (owner 12-14, design-refs/console/booking-ertekeles, variant B for the third source): the
+   *  same card, five-point scale with honest stars. Set only for a reading of the lead's own stored Airbnb listing that
+   *  passed the identity (scraper/portalPageRead.ts airbnbRatingForSite). The url opens the listing's reviews. */
+  readonly airbnbRating?: {
+    readonly value: number;
+    readonly count: number;
+    readonly url: string;
+  };
   /** ADR-0046 — present when the owner collects guest reviews; renders the form. The
    *  units let a guest say which apartment they stayed in. */
   readonly reviewForm?: {

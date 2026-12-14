@@ -622,8 +622,10 @@ function LIBRARY_RE_OK(cs: string): boolean {
   // Owner 12-12 (design-refs/console/booking-ertekeles, variant C): the Booking score next to the Google number — a plan
   // whose lead got a Booking reading since it was rendered is re-rendered the same way, never by hand; both renders read
   // the lead's CURRENT reading through the one gate (bookingRatingForSite); the owner's live Mehet stands
-  check("Booking-pontszám szabály a láncban: mindkét render bélyegez és a lead mostani olvasását veszi, a frissítés és a pár 2. terve az azóta olvasott terveket veszi, a tulaj Mehet-je marad",
-    /MOCK_BOOKING_RATING_STALE_SQL = sql<boolean>`[\s\S]{0,120}raw->'bookingRating'->>'at'[\s\S]{0,120}bookingRatingAt'[\s\S]{0,400}and not \$\{MOCK_OWNER_KEPT_SQL\}/.test(pg2)
+  check("Booking- és Airbnb-pontszám szabály a láncban: mindkét render bélyegez és a lead mostani olvasását veszi, a frissítés és a pár 2. terve az azóta olvasott terveket veszi, a tulaj Mehet-je marad",
+    /MOCK_BOOKING_RATING_STALE_SQL = sql<boolean>`[\s\S]{0,120}raw->'bookingRating'->>'at'[\s\S]{0,120}bookingRatingAt'[\s\S]{0,300}raw->'airbnbRating'->>'at'[\s\S]{0,120}airbnbRatingAt'[\s\S]{0,300}and not \$\{MOCK_OWNER_KEPT_SQL\}/.test(pg2)
+      && /airbnbRatingAt: new Date\(\)\.toISOString\(\)/.test(gen2) && /airbnbRatingAt: new Date\(\)\.toISOString\(\)/.test(mr)
+      && /airbnbRatingForSite\(/.test(gen2) && /airbnbRatingForSite\(/.test(mr)
       && /bookingRatingAt: new Date\(\)\.toISOString\(\)/.test(gen2) && /bookingRatingAt: new Date\(\)\.toISOString\(\)/.test(mr)
       && /bookingRatingForSite\(/.test(gen2) && /bookingRatingForSite\(/.test(mr)
       && /or \$\{MOCK_BOOKING_RATING_STALE_SQL\}\)`\)/.test(mr) && /or \$\{MOCK_BOOKING_RATING_STALE_SQL\}\)`\.as\("due"\)/.test(read("../src/outreach/secondPlan.ts")));
