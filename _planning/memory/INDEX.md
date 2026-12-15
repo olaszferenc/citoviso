@@ -6,6 +6,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [2026-12-16_nyitokep-utanpotlas-pixabay.md](2026-12-16_nyitokep-utanpotlas-pixabay.md) — 2026-12-16 — Nyitókép-utánpótlás: Pixabay-kör, LANDSCAPE_JUDGE_VERSION, tár-adagok (cit617c72bb)
 - [2026-12-14_gr-honlap-nelkuli-email-forras.md](2026-12-14_gr-honlap-nelkuli-email-forras.md) — 2026-12-14 — GR honlap nélküli szállás e-mail-forrása: felmérés, nincs nyilvános jegyzék (SUB cit36c7da0a)
 - [2026-12-14_booking-airbnb-oldal-olvaso.md](2026-12-14_booking-airbnb-oldal-olvaso.md) — 2026-12-14 — Booking- és Airbnb-oldal olvasó: pontszám + a szállás saját képei (ADR-0610)
 - [2026-12-12_booking-pontszam-alvo.md](2026-12-12_booking-pontszam-alvo.md) — 2026-12-12 — Booking-pontszám a Google mellett: megjelenítés kész, forrás nyitott (SUB cit0d79bb7d)
