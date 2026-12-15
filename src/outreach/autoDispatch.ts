@@ -47,7 +47,7 @@ import { lodgingMatchHold } from "../scraper/lodgingMatch.js";
 import { isAllowlistedTestNumber } from "./sendOutreachSms.js";
 import { isTestLeadName, ownerTestPhoneExempt } from "./ownerTestPhone.js";
 import { normalizePhoneIn } from "../text/phoneCountry.js";
-import { allCountriesSync, countryConfigSync, countryOf, countryOfLeads, planQualificationOk, type CountryConfig } from "../country.js";
+import { allCountriesSync, countryConfigSync, countryOf, countryOfLeads, planLeadOk, type CountryConfig } from "../country.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { listMarkets } from "../markets.js";
 import type { QualifiedLead } from "../scraper/types.js";
@@ -663,8 +663,9 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
       // ADR-0498: a test lead goes whatever its country's window / cap; with everything closed, only it.
       if (!isTestLeadName(cand.lead_name) && (closed || (known && !open.has(known.iso2)))) continue;
       // 0194 (owner 2026-12-14): a qualification the lead's country does not plan for (country.plan_qualifications) goes
-      // only with the OWNER's own yes on his page; an automatic approval of it stays queued, untouched.
-      if (!isTestLeadName(cand.lead_name) && !planQualificationOk(iso, cand.lead_q) && !ownerOwnYes(cand.note)) continue;
+      // only with the OWNER's own yes on his page; an automatic approval of it stays queued, untouched. 12-15: so does a
+      // lead whose name is a type the country does not plan for (lexicon planExcludeNameWords — hotel, resort …).
+      if (!isTestLeadName(cand.lead_name) && !planLeadOk(iso, cand.lead_q, cand.lead_name) && !ownerOwnYes(cand.note)) continue;
       const row = await trx
         .selectFrom("outreach_dispatch")
         .select(["id", "lead_id", "artifact_id", "note"])

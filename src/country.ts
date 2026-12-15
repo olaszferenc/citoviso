@@ -17,6 +17,7 @@
 import { sql } from "kysely";
 import pg from "pg";
 import { db, poolConfig } from "./db/client.js";
+import { lexList } from "./countryLexicon.js";
 
 export interface CountryConfig {
   readonly iso2: string;
@@ -331,6 +332,29 @@ export function resolveCountryCode(raw: string | null | undefined): string | nul
 export function planQualificationOk(iso: string | null | undefined, qualification: string | null | undefined): boolean {
   const list = countryConfigSync(iso)?.planQualifications;
   return !list || list.includes(String(qualification ?? ""));
+}
+
+/** A lodging-name word folded for comparison: lower case, diacritics / Greek tonos stripped. */
+function foldNameWord(s: string): string {
+  return s.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
+}
+
+/**
+ * Is this lead's NAME one the country does not plan for (2026-12-15, owner via the coordinator: hotels / resorts are
+ * no target — „a szállodák ki vannak szűrve”)? The words are the country lexicon's `planExcludeNameWords` (GR: hotel,
+ * resort, ξενοδοχείο, θέρετρο …); a whole word of the name must be one of them. No key → nothing is excluded.
+ */
+export function planNameExcluded(iso: string | null | undefined, name: string | null | undefined): string | null {
+  const words = lexList(iso, "planExcludeNameWords").map(foldNameWord);
+  if (!words.length || !name) return null;
+  const parts = foldNameWord(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return parts.find((w) => words.includes(w)) ?? null;
+}
+
+/** Whether a lead's plan may reach the owner's page and go out without his own yes: its qualification is one its country
+ *  plans for (planQualificationOk) and its name is no excluded type (planNameExcluded). */
+export function planLeadOk(iso: string | null | undefined, qualification: string | null | undefined, name: string | null | undefined): boolean {
+  return planQualificationOk(iso, qualification) && !planNameExcluded(iso, name);
 }
 
 export function countryConfigSync(iso: string | null | undefined): CountryConfig | null {

@@ -17,7 +17,7 @@ import { T } from "../i18n/mail.js";
 import { consoleLang } from "./i18nCtx.js";
 import { ic } from "../ui/icons.js";
 import { leadMobileIn, modemPairBlocks } from "../outreach/countryOutreach.js";
-import { countryConfigSync, countryOf, planQualificationOk } from "../country.js";
+import { countryConfigSync, countryOf, planLeadOk } from "../country.js";
 import {
   getMessengerConfig,
   presenceOf,
@@ -227,7 +227,7 @@ export async function listPendingApprovals(opts: { readonly qa?: "gate" | "ignor
   rows.rows.splice(
     0,
     rows.rows.length,
-    ...rows.rows.filter((r) => isTestLeadName(r.name) || planQualificationOk(countryOf({ country: r.country }, r.area_country), r.qualification)),
+    ...rows.rows.filter((r) => isTestLeadName(r.name) || planLeadOk(countryOf({ country: r.country }, r.area_country), r.qualification, r.name)),
   );
   // ORSZÁG-RÉTEG 3/5: a mobile of the lead's OWN country, and only where the country's row lets
   // the mobile pair go (the local modem; a foreign mobile-only lead is held, not offered).

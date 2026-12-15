@@ -135,9 +135,13 @@ check("a Kiküldés fülön levéltípusonként szerkeszthetők", /LETTER_ROWS/.
   check("a 0194 létrehozza a plan_qualifications oszlopot, GR = no_site", /ADD COLUMN IF NOT EXISTS plan_qualifications jsonb/.test(m194) && /'\["no_site"\]'::jsonb WHERE iso2 = 'GR'/.test(m194));
   check("az ország-konfig olvassa (planQualificationOk, üres lista = nincs szűkítés)", /plan_qualifications/.test(ct) && /export function planQualificationOk\([\s\S]{0,300}return !list \|\| list\.includes/.test(ct));
   const aq = src("src/console/approvalQueue.ts");
-  check("a tulaj lapja (és így a honlapos automata) csak az ország minősítéseit kínálja", /planQualificationOk\(countryOf\(\{ country: r\.country \}, r\.area_country\), r\.qualification\)/.test(aq));
+  check("a tulaj lapja (és így a honlapos automata) csak az ország minősítéseit kínálja", /planLeadOk\(countryOf\(\{ country: r\.country \}, r\.area_country\), r\.qualification, r\.name\)/.test(aq));
   const ad2 = src("src/outreach/autoDispatch.ts");
-  check("a kiküldés a nem tervezett minősítést csak a tulaj saját Mehet-jével viszi", /!planQualificationOk\(iso, cand\.lead_q\) && !ownerOwnYes\(cand\.note\)\) continue;/.test(ad2) && /includes\("automata jóváhagyás"\)/.test(ad2));
+  // 12-15 (owner via coordinator): hotel / resort names are no target — lexicon planExcludeNameWords, whole word
+  const grLex = JSON.parse(src("src/countryLexicon/gr.json")) as { planExcludeNameWords?: string[] };
+  check("a GR szótár kizárja a szálloda-neveket (hotel, resort, ξενοδοχείο, θέρετρο)", ["hotel", "resort", "ξενοδοχείο", "θέρετρο"].every((w) => grLex.planExcludeNameWords?.includes(w)));
+  check("planLeadOk = minősítés + név-kizárás (egész szó)", /export function planLeadOk\([\s\S]{0,200}planQualificationOk\(iso, qualification\) && !planNameExcluded\(iso, name\)/.test(ct) && /split\(\/\[\^\\p\{L\}\\p\{N\}\]\+\/u\)/.test(ct));
+  check("a kiküldés a nem tervezett minősítést csak a tulaj saját Mehet-jével viszi", /!planLeadOk\(iso, cand\.lead_q, cand\.lead_name\) && !ownerOwnYes\(cand\.note\)\) continue;/.test(ad2) && /includes\("automata jóváhagyás"\)/.test(ad2));
 }
 console.log(fails ? `\n⛔ dispatch-settings-check: ${fails} hiba` : "\n✅ dispatch-settings-check: a kiküldési szabályok az ország során élnek");
 process.exit(fails ? 1 : 0);
