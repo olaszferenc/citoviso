@@ -622,6 +622,13 @@ function LIBRARY_RE_OK(cs: string): boolean {
       && /orderRuleAt: MOCK_ORDER_RULE_STAMP/.test(gen2) && /orderRuleAt: MOCK_ORDER_RULE_STAMP/.test(mr)
       && /or \$\{MOCK_ORDER_STALE_SQL\}\s/.test(mr) && /or \$\{MOCK_ORDER_STALE_SQL\}[^`]*\)`\.as\("due"\)/.test(read("../src/outreach/secondPlan.ts"))
       && /bookingFirstOrder\(jumped, bookableUnits\(data\)\.length <= 1\)/.test(read("../src/engine/render.ts")));
+  // Coordinator 12-15 (GR Raisakis / Stavros): a row the reviewer held is re-rendered once per review stamp by today's engine
+  // (the refresh takes it besides the chain rows), both renders stamp it, the pair's second plan comes along, the Mehet stands
+  check("átnéző-tartás nem örök: a friss tartást a frissítés bélyegenként egyszer újrarendereli, mindkét render bélyegez, a pár 2. terve jön, a tulaj Mehet-je marad",
+    /MOCK_REVIEW_RULE_STAMP = "[^"]+";/.test(pg2) && /reviewRuleAt'[\s\S]{0,80}MOCK_REVIEW_RULE_STAMP\}[\s\S]{0,400}and not \$\{MOCK_OWNER_KEPT_SQL\}/.test(pg2)
+      && /reviewRuleAt: MOCK_REVIEW_RULE_STAMP/.test(gen2) && /reviewRuleAt: MOCK_REVIEW_RULE_STAMP/.test(mr)
+      && /eb\.or\(\[CHAIN_ROWS\(eb\), MOCK_REVIEW_HOLD_STALE_SQL\]\)/.test(mr) && /or \$\{MOCK_REVIEW_HOLD_STALE_SQL\}\s/.test(mr)
+      && /or \$\{MOCK_REVIEW_HOLD_STALE_SQL\}[^`]*\)`\.as\("due"\)/.test(read("../src/outreach/secondPlan.ts")));
   // Owner 12-10 (Zója, engine/render.ts): a Google rating stored without its link renders the Maps place card link; the
   // plans that carry such a rating are re-rendered the same way, never by hand; the owner's live Mehet stands
   check("értékelés-link szabály a láncban: mindkét render bélyegez, a frissítés és a pár 2. terve a link nélküli értékeléses terveket veszi, a tulaj Mehet-je marad",

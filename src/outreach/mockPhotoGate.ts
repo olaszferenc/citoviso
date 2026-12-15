@@ -227,6 +227,24 @@ export const MOCK_BOOKING_RATING_STALE_SQL = sql<boolean>`(((coalesce((select lb
   and ((select lb.raw->'airbnbRating'->>'value' from lead lb where lb.id = a.lead_id) is not null
     or a.inputs->'siteData'->'airbnbRating' is not null)))
   and not ${MOCK_OWNER_KEPT_SQL})`;
+/**
+ * THE REVIEWER'S HOLD IS NOT FOREVER (coordinator 12-15, GR Raisakis / Stavros): the one-pass reviewer held a plan for a
+ * fault of the RENDER (an address that repeated an abbreviated Greek place name, a tholos tomb as the town picture); the rule
+ * that fixes it landed (displayAddress.addressNamesCity, townCurated.graveSubject) — but the refresh queue took only the rows
+ * waiting for the chain, so the held plan kept its old page and the old verdict for good. A row the reviewer holds
+ * („TARTVA (átnéző)…”, held in the last REVIEW_HOLD_DAYS days) whose plan was rendered before MOCK_REVIEW_RULE_STAMP is
+ * re-rendered ONCE by today's engine (refreshMock writes inputs.reviewRuleAt; a fresh plan carries it); the refresh then
+ * puts the row back to the machine gate, and the chain's reviewer looks at the new page again (uj-lanc/recheck.py: a
+ * re-rendered pair leaves check-tried). Bump the stamp when a render rule lands that answers a reviewer's hold reason.
+ * The owner's live Mehet stands (ADR-0549). Alias `a`; the dispatch row is read by the lead, so the second-plan query uses it too.
+ */
+export const REVIEW_HOLD_PREFIX = "TARTVA (átnéző)"; // i18n-exempt: operator dispatch note prefix (mockQaReview), never reaches a guest
+export const REVIEW_HOLD_DAYS = 7;
+export const MOCK_REVIEW_RULE_STAMP = "2026-12-15-review1";
+export const MOCK_REVIEW_HOLD_STALE_SQL = sql<boolean>`(coalesce(a.inputs->>'reviewRuleAt', '') < ${MOCK_REVIEW_RULE_STAMP}
+  and exists (select 1 from outreach_dispatch dr where dr.lead_id = a.lead_id and dr.status = 'held'
+    and dr.note like ${REVIEW_HOLD_PREFIX + "%"} and dr.queued_at >= now() - make_interval(days => ${REVIEW_HOLD_DAYS}))
+  and not ${MOCK_OWNER_KEPT_SQL})`;
 /** The plan was rendered full (the teli-demó stamp) — alias `a`. */
 export const MOCK_FULL_DEMO_SQL = sql<boolean>`(coalesce(a.inputs->>'roomsRuleAt', '') >= ${MOCK_ROOMS_RULE_STAMP})`;
 export const MOCK_CURRENT_GENERATOR_SQL = sql<boolean>`(${MOCK_OWNER_KEPT_SQL} or (a.generated_at >= ${MOCK_MIN_GENERATED_AT}::timestamptz

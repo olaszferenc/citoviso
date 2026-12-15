@@ -52,7 +52,7 @@ import { getHeroPin } from "./heroOverride.js";
 import { GATE_OPENING, gatePhotoOf } from "../engine/templates/gateOpening.js";
 import { townPhotosForMock } from "./townHero.js";
 import { hasBaseHeroLibrary } from "../engine/stock.js";
-import { DEFAULT_MIN_OWN_PHOTOS, MOCK_HEROFIX_STAMP, MOCK_ORDER_RULE_STAMP, MOCK_PROGRAMS_RULE_STAMP, MOCK_RATING_LINK_RULE_STAMP, MOCK_ROOMS_RULE_STAMP, recordUsablePhotos, TOWN_HERO_FALLBACK } from "../outreach/mockPhotoGate.js";
+import { DEFAULT_MIN_OWN_PHOTOS, MOCK_HEROFIX_STAMP, MOCK_ORDER_RULE_STAMP, MOCK_PROGRAMS_RULE_STAMP, MOCK_RATING_LINK_RULE_STAMP, MOCK_REVIEW_RULE_STAMP, MOCK_ROOMS_RULE_STAMP, recordUsablePhotos, TOWN_HERO_FALLBACK } from "../outreach/mockPhotoGate.js";
 import { WORDMARK_GROW } from "../engine/templates/wordmarkGrow.js";
 import { isGoogleRatingUrl, reviewsUrlFor } from "../reviews/placeRating.js";
 import { bookingRatingForSite } from "../scraper/bookingRating.js";
@@ -1015,6 +1015,7 @@ async function generateEngineMockInner(
       programsRuleAt: MOCK_PROGRAMS_RULE_STAMP,
       orderRuleAt: MOCK_ORDER_RULE_STAMP,
       ratingLinkRuleAt: MOCK_RATING_LINK_RULE_STAMP,
+      reviewRuleAt: MOCK_REVIEW_RULE_STAMP,
       bookingRatingAt: new Date().toISOString(),
       airbnbRatingAt: new Date().toISOString(),
       // THE BASE HERO (ADR-0519): the plan went down the whole ladder (no own photo, the town tried, no town picture) — the

@@ -29,7 +29,7 @@ import { ownHeroWhy } from "../media/ownHeroFit.js";
 import { ocrStats } from "../media/photoText.js";
 import { appealRank, appealWhy, heroAppeal } from "../media/heroAppeal.js";
 import { stockHeroOutOfReach, stockLibrary } from "../engine/stock.js";
-import { DEFAULT_MIN_OWN_PHOTOS, TOWN_HERO_FALLBACK, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, ownerApprovalLiveOf, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT, MOCK_ROOMS_RULE_STAMP, MOCK_ROOMS_STALE_SQL, MOCK_PROGRAMS_RULE_STAMP, MOCK_PROGRAMS_STALE_SQL, MOCK_ORDER_RULE_STAMP, MOCK_ORDER_STALE_SQL, MOCK_RATING_LINK_RULE_STAMP, MOCK_RATING_LINK_STALE_SQL, MOCK_BOOKING_RATING_STALE_SQL } from "../outreach/mockPhotoGate.js";
+import { DEFAULT_MIN_OWN_PHOTOS, TOWN_HERO_FALLBACK, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, ownerApprovalLiveOf, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT, MOCK_ROOMS_RULE_STAMP, MOCK_ROOMS_STALE_SQL, MOCK_PROGRAMS_RULE_STAMP, MOCK_PROGRAMS_STALE_SQL, MOCK_ORDER_RULE_STAMP, MOCK_ORDER_STALE_SQL, MOCK_RATING_LINK_RULE_STAMP, MOCK_RATING_LINK_STALE_SQL, MOCK_BOOKING_RATING_STALE_SQL, MOCK_REVIEW_RULE_STAMP, MOCK_REVIEW_HOLD_STALE_SQL } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { GALLERY_LATE_SQL, PAGE_PHOTOS_AT_SQL, PAGE_PHOTOS_LATE_SQL } from "../outreach/galleryGate.js";
 import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, SECOND_PLAN_CHAIN_NOTE_HEAD, OWNER_APPROVAL_KEY, mockFileMtime, ownerApprovalBlock, ownerApprovalOf, ownerKeepsLive, qaReviewState } from "../outreach/mockQaReview.js";
@@ -296,7 +296,7 @@ export async function refreshMock(
   const carry = swapWhy && approved ? { [OWNER_APPROVAL_KEY]: { ...ownerApprovalOf(inputs)!, mtime: fileMtime }, ownerApprovalCarried: { at: new Date().toISOString(), why: swapWhy } } : {};
   await db
     .updateTable("mock_artifact")
-    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), signageSwap: undefined, crossLeadSwap: undefined, unitsSwap: undefined, ownHeroRestore: undefined, foreignSignSwap: undefined, ...carry, townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, programsRuleAt: MOCK_PROGRAMS_RULE_STAMP, orderRuleAt: MOCK_ORDER_RULE_STAMP, ratingLinkRuleAt: MOCK_RATING_LINK_RULE_STAMP, bookingRatingAt: new Date().toISOString(), airbnbRatingAt: new Date().toISOString(), aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime, ...heroStamp }) } as never)
+    .set({ inputs: JSON.stringify({ ...withoutDeadMark(inputs), signageSwap: undefined, crossLeadSwap: undefined, unitsSwap: undefined, ownHeroRestore: undefined, foreignSignSwap: undefined, ...carry, townRepickDue: undefined /* the upgrade mark is spent (JSON drops it) */, siteData, heroDepthArm: depth.arm, terhatasAt: MOCK_HEROFIX_STAMP, roomsRuleAt: MOCK_ROOMS_RULE_STAMP, programsRuleAt: MOCK_PROGRAMS_RULE_STAMP, orderRuleAt: MOCK_ORDER_RULE_STAMP, ratingLinkRuleAt: MOCK_RATING_LINK_RULE_STAMP, reviewRuleAt: MOCK_REVIEW_RULE_STAMP, bookingRatingAt: new Date().toISOString(), airbnbRatingAt: new Date().toISOString(), aliveCheckedAt: new Date().toISOString(), ...(townRepickAt ? { townRepickAt } : {}), baseHero: baseHeroMark, fileMtime, ...heroStamp }) } as never)
     .where("id", "=", row.id)
     .execute();
   await persistMockLanguage(String(row.id), language);
@@ -1176,8 +1176,9 @@ export async function refreshStaleQueue(
     .innerJoin("lead as l", "l.id", "d.lead_id")
     .select(["a.id as id", "a.lead_id as lead_id", "a.path as path", "a.inputs as inputs", "a.generated_at as generated_at", "d.id as dispatchId"])
     .where("d.status", "in", ["queued", "held"])
-    // Not the rows a person or a rule took out (twins, no contact …): only those waiting for the review chain.
-    .where(CHAIN_ROWS)
+    // Not the rows a person or a rule took out (twins, no contact …): only those waiting for the review chain — and the
+    // reviewer's recent holds once per review stamp (mockPhotoGate.MOCK_REVIEW_HOLD_STALE_SQL, 12-15).
+    .where((eb: any) => eb.or([CHAIN_ROWS(eb), MOCK_REVIEW_HOLD_STALE_SQL]))
     .where(LEAD_HAS_EMAIL_SQL)
     .where(sql<string>`a.inputs->'recipe'->>'template'`, "in", [...DEPTH_TEMPLATES])
     // Since qafix7 (11-26 night) the TOWN-PAGE mocks (<5 own photos, town picture) are refreshed too: the HU
@@ -1197,6 +1198,8 @@ export async function refreshStaleQueue(
       -- the rating-link rule (owner 12-10): the same — only the plans whose Google rating has no stored link
       or ${MOCK_RATING_LINK_STALE_SQL}
       -- the Booking score (owner 12-12): the same — a plan whose lead got a Booking reading since it was rendered
+      -- the reviewer's hold after a render rule that answers it (12-15): once per MOCK_REVIEW_RULE_STAMP
+      or ${MOCK_REVIEW_HOLD_STALE_SQL}
       or ${MOCK_BOOKING_RATING_STALE_SQL})`)
     .$if(page, (q) => q.where(sql<boolean>`(${TOWN_PICK_STALE_SQL} or ${OFFER_PROGRESS_SQL} >= 1 or ${ROOMS_HELD_SQL})`))
     // The page's offers first, a town re-pick with them (coordinator 11-29), then the half-done, then the rest — the
