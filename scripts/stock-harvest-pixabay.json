@@ -1,4 +1,54 @@
 {
+ "pixabay:1129213": {
+  "country": "GR",
+  "lat": 38.2,
+  "lon": 20.5,
+  "category": "landscape-coast",
+  "unit": "GR-ionian-south",
+  "place": "cephalonia",
+  "page": "https://pixabay.com/photos/greece-island-cephalonia-kefalonia-1129213/",
+  "licence": "Pixabay Content License"
+ },
+ "pixabay:1427705": {
+  "country": "GR",
+  "lat": 39.62,
+  "lon": 19.92,
+  "category": "landscape-coast",
+  "unit": "GR-ionian-north",
+  "place": "corfu",
+  "page": "https://pixabay.com/photos/greece-corfu-view-landscape-1427705/",
+  "licence": "Pixabay Content License"
+ },
+ "pixabay:1526361": {
+  "country": "GR",
+  "lat": 39.16,
+  "lon": 23.49,
+  "category": "landscape-coast",
+  "unit": "GR-sporades",
+  "place": "skiathos",
+  "page": "https://pixabay.com/photos/greece-skiathos-banana-beach-1526361/",
+  "licence": "Pixabay Content License"
+ },
+ "pixabay:1535702": {
+  "country": "GR",
+  "lat": 39.16,
+  "lon": 23.49,
+  "category": "landscape-coast",
+  "unit": "GR-sporades",
+  "place": "skiathos",
+  "page": "https://pixabay.com/photos/greece-skiathos-island-beach-rock-1535702/",
+  "licence": "Pixabay Content License"
+ },
+ "pixabay:2014691": {
+  "country": "GR",
+  "lat": 37.78,
+  "lon": 20.9,
+  "category": "landscape-coast",
+  "unit": "GR-ionian-south",
+  "place": "zakynthos",
+  "page": "https://pixabay.com/photos/ionian-sea-color-blue-2014691/",
+  "licence": "Pixabay Content License"
+ },
  "pixabay:2637917": {
   "country": "HR",
   "lat": 44.88,
@@ -7,6 +57,36 @@
   "unit": "HR-lika-velebit",
   "place": "plitvice",
   "page": "https://pixabay.com/photos/plitvice-national-park-waterfall-2637917/",
+  "licence": "Pixabay Content License"
+ },
+ "pixabay:2758772": {
+  "country": "GR",
+  "lat": 36.914,
+  "lon": 21.696,
+  "category": "landscape-coast",
+  "unit": "GR-messinia-mani",
+  "place": "pylos",
+  "page": "https://pixabay.com/photos/castle-complex-fortress-sightseeing-2758772/",
+  "licence": "Pixabay Content License"
+ },
+ "pixabay:3000014": {
+  "country": "GR",
+  "lat": 39.62,
+  "lon": 19.92,
+  "category": "landscape-coast",
+  "unit": "GR-ionian-north",
+  "place": "corfu",
+  "page": "https://pixabay.com/photos/corfu-beach-waves-blue-summer-3000014/",
+  "licence": "Pixabay Content License"
+ },
+ "pixabay:3663289": {
+  "country": "GR",
+  "lat": 39.62,
+  "lon": 19.92,
+  "category": "landscape-coast",
+  "unit": "GR-ionian-north",
+  "place": "corfu",
+  "page": "https://pixabay.com/photos/corfu-the-cliffs-the-coast-sea-3663289/",
   "licence": "Pixabay Content License"
  },
  "pixabay:3873091": {
@@ -27,6 +107,16 @@
   "unit": "HR-lika-velebit",
   "place": "plitvice",
   "page": "https://pixabay.com/photos/water-fall-nature-landscape-bach-4099246/",
+  "licence": "Pixabay Content License"
+ },
+ "pixabay:4336698": {
+  "country": "GR",
+  "lat": 40.68,
+  "lon": 24.65,
+  "category": "landscape-coast",
+  "unit": "GR-kavala-thrace-coast",
+  "place": "thassos",
+  "page": "https://pixabay.com/photos/bay-island-pine-rocky-sea-shore-4336698/",
   "licence": "Pixabay Content License"
  },
  "pixabay:4581271": {
@@ -59,6 +149,16 @@
   "page": "https://pixabay.com/photos/green-water-paradise-waterfall-5264864/",
   "licence": "Pixabay Content License"
  },
+ "pixabay:6514351": {
+  "country": "GR",
+  "lat": 37.78,
+  "lon": 20.9,
+  "category": "landscape-coast",
+  "unit": "GR-ionian-south",
+  "place": "zakynthos",
+  "page": "https://pixabay.com/photos/zakynthos-coast-sea-ocean-island-6514351/",
+  "licence": "Pixabay Content License"
+ },
  "pixabay:6712539": {
   "country": "HR",
   "lat": 43.586,
@@ -67,6 +167,16 @@
   "unit": "HR-north-dalmatia",
   "place": "primosten",
   "page": "https://pixabay.com/photos/croatia-island-ocean-town-6712539/",
+  "licence": "Pixabay Content License"
+ },
+ "pixabay:7170211": {
+  "country": "GR",
+  "lat": 36.092,
+  "lon": 28.085,
+  "category": "landscape-coast",
+  "unit": "GR-dodecanese",
+  "place": "lindos",
+  "page": "https://pixabay.com/photos/bay-island-mountains-greece-7170211/",
   "licence": "Pixabay Content License"
  },
  "pixabay:7176882": {
@@ -87,6 +197,36 @@
   "unit": "HU-balaton",
   "place": "szigliget",
   "page": "https://pixabay.com/photos/lake-balaton-lake-szigliget-7225104/",
+  "licence": "Pixabay Content License"
+ },
+ "pixabay:837031": {
+  "country": "GR",
+  "lat": 36.43,
+  "lon": 28.22,
+  "category": "landscape-coast",
+  "unit": "GR-dodecanese",
+  "place": "rhodes",
+  "page": "https://pixabay.com/photos/greece-rhodes-kallithea-cove-beach-837031/",
+  "licence": "Pixabay Content License"
+ },
+ "pixabay:997662": {
+  "country": "GR",
+  "lat": 35.58,
+  "lon": 23.59,
+  "category": "landscape-coast",
+  "unit": "GR-crete-west",
+  "place": "balos",
+  "page": "https://pixabay.com/photos/greece-mole-balos-beach-the-sun-997662/",
+  "licence": "Pixabay Content License"
+ },
+ "pixabay:997664": {
+  "country": "GR",
+  "lat": 35.58,
+  "lon": 23.59,
+  "category": "landscape-coast",
+  "unit": "GR-crete-west",
+  "place": "balos",
+  "page": "https://pixabay.com/photos/greece-mole-balos-beach-the-sun-997664/",
   "licence": "Pixabay Content License"
  }
 }
