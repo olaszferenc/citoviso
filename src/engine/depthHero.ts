@@ -37,9 +37,20 @@ import type { SiteData } from "./recipe.js";
 import { esc } from "./templateKit.js";
 
 /** Owner-approved motion parameters (2026-11-23), relative to the first draft. Strength 2 → 1.5
- *  the same day (owner: „a finomított animáció”; at 2 the foreground edges smeared — Elek A3). */
+ *  the same day (owner: „a finomított animáció”; at 2 the foreground edges smeared — Elek A3).
+ *  1.5 → 0.75 on 2026-12-15 (owner, Production: „nyitókép mozgását vegyük lejebb mert elmosódik
+ *  nagyon … legtöbbet emiatt küldök vissza”). */
 export const DEPTH_HERO_SPEED = 1.5;
-export const DEPTH_HERO_STRENGTH = 1.5;
+export const DEPTH_HERO_STRENGTH = 0.75;
+
+/**
+ * A stored page carries the runtime of the day it was rendered (its SPEED/AMP baked in). Every
+ * serve path runs the page through this, so a motion change reaches the already rendered and
+ * already sent plans and the live tenant pages at once — not only the next render.
+ */
+export function withCurrentDepthMotion(html: string): string {
+  return html.replace(/var SPEED=[0-9.]+,AMP=[0-9.]+,MAXPX=/g, `var SPEED=${DEPTH_HERO_SPEED},AMP=${DEPTH_HERO_STRENGTH},MAXPX=`);
+}
 
 /** The depth data for the hero, if it is valid for the photo being rendered. */
 function activeDepth(data: SiteData, heroUrl: string | undefined): NonNullable<SiteData["heroDepth"]> | null {

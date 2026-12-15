@@ -47,6 +47,7 @@ import {
 import { createMockRequest } from "../intake/mockRequest.js";
 import { frameDemoMock } from "../generator/demoFrame.js";
 import { readServableMock } from "../generator/modelHtml.js";
+import { withCurrentDepthMotion } from "../engine/depthHero.js";
 import {
   authenticate,
   changeTenantPassword,
@@ -1497,7 +1498,7 @@ ${urls}
   try {
     const raw = await readFile(path.resolve(process.cwd(), site.path), "utf8");
     // LIVE host only — the preview/mock paths never get the login line (no account yet).
-    send(res, 200, await injectOwnerLogin(raw));
+    send(res, 200, await injectOwnerLogin(withCurrentDepthMotion(raw)));
     // ADR-0108: count the view AFTER the page went out, and never await it — the
     // guest's page load must not wait for (or fail with) the measurement. Only a
     // real, successfully served page counts: 404s, assets and the API routes above
@@ -1524,7 +1525,7 @@ async function servePreviewSite(res: http.ServerResponse, token: string): Promis
   if (!s?.path) return send(res, 404, "<h1>Nincs ilyen oldal.</h1>");
   try {
     const html = await readFile(path.resolve(process.cwd(), s.path), "utf8");
-    send(res, 200, html);
+    send(res, 200, withCurrentDepthMotion(html));
   } catch {
     send(res, 404, "<h1>Az oldal pillanatkép nem található.</h1>");
   }

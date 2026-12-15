@@ -21,6 +21,7 @@
 import { readFile } from "node:fs/promises";
 
 import { injectRuntime } from "./runtime.js";
+import { withCurrentDepthMotion } from "../engine/depthHero.js";
 
 export interface SanitizeReport {
   scripts: number;
@@ -273,8 +274,9 @@ export function isModelAuthoredArtifact(inputs: unknown): boolean {
  * an engine/template page is returned untouched.
  */
 export async function servableMockHtml(html: string, inputs: unknown): Promise<string> {
-  if (!isModelAuthoredArtifact(inputs)) return html;
-  return injectRuntime(sanitizeModelHtml(html).html);
+  const current = withCurrentDepthMotion(html);
+  if (!isModelAuthoredArtifact(inputs)) return current;
+  return injectRuntime(sanitizeModelHtml(current).html);
 }
 
 /** Read a stored mock page through the serve-time gate (servableMockHtml). */
