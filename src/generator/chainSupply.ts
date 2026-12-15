@@ -51,7 +51,7 @@ import { townPhotosForMock, type TownPhotosForMock } from "./townHero.js";
 import { curatedTown, townHeroRefusal } from "../media/townCurated.js";
 import { townKey, townName } from "../media/townPhotoSet.js";
 import { renderedHeroUrl } from "../engine/render.js";
-import { baseHeroPool, leadUnit, stockLibrary } from "../engine/stock.js";
+import { baseHeroInReach, baseHeroPool, leadUnit, stockLibrary } from "../engine/stock.js";
 import { landscapeUnitAt } from "../engine/landscapeUnit.js";
 import { baseHeroStamp } from "./baseHeroCap.js";
 import { refusedHeroKeysOf } from "./photoCurate.js";
@@ -339,7 +339,21 @@ export async function heroSourcesSig(leadId: string): Promise<string> {
     .map((e) => e.file)
     .sort()
     .join(",");
-  return createHash("sha1").update([raw?.h ?? "-", town?.at ?? "-", createHash("sha1").update(lib).digest("hex"), lead.lat ?? "-", lead.lon ?? "-", curated].join("|")).digest("hex").slice(0, 12);
+  // 12-15 (GR: the shore rule refused every Cretan lead's sea picture; its fix changed no source, so no row woke): the base
+  // heroes the lead can ACTUALLY open (stock.baseHeroInReach — unit, distance and the water rule of today's code) join the
+  // fingerprint only when there are any — a row with none keeps its mark, a row that got one by a rule fix wakes once
+  const reach = lead.lat != null && lead.lon != null ? reachableBaseHeroes(Number(lead.lat), Number(lead.lon), country ?? null, lead.city ?? null) : "";
+  return createHash("sha1").update([raw?.h ?? "-", town?.at ?? "-", createHash("sha1").update(lib).digest("hex"), lead.lat ?? "-", lead.lon ?? "-", curated, ...(reach ? [reach] : [])].join("|")).digest("hex").slice(0, 12);
+}
+
+/** The library landscapes the base hero may open for a lead at this point (sorted files, "" when none). */
+export function reachableBaseHeroes(lat: number, lon: number, country: string | null, city: string | null): string {
+  const d = { geo: { lat, lon }, place: { country: country ?? undefined, city: city ?? undefined }, country: country ?? undefined } as never;
+  return stockLibrary()
+    .filter((e) => e.category.startsWith("landscape-") && !e.heroBarren && baseHeroInReach(d, e))
+    .map((e) => e.file)
+    .sort()
+    .join(",");
 }
 
 /**
