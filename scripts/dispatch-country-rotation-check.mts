@@ -15,6 +15,7 @@
 import { readFileSync } from "node:fs";
 import { homeRampCap, dayCapOf, parseDayMax, parseSourceMaxRank, RESEND_NOTE_PREFIX, rotateByCountry, shareDayMax } from "../src/outreach/autoDispatch.js";
 import { parseResendFillWindow } from "../src/outreach/resendFill.js";
+import { isSeedMailbox, seedTargets } from "../src/outreach/seedMailboxes.js";
 import { parseWarmPlan, warmBoxFor, warmBoxes, warmCapOn } from "../src/outreach/warmSender.js";
 import type { CountryConfig } from "../src/country.js";
 
@@ -203,6 +204,13 @@ console.log("⑤ az újraküldések elöl (minden országban), a napi keret az o
   check("a tulaj jóváhagyó lapja a kiküldés címforrás-rangja szerint rendez (ugyanaz a függvény), rangon belül a régi rend",
     /order by \$\{sourceRankSql\(sql\.ref\("d\.lead_id"\)\)\}, \(coalesce\(l\.raw->'contactEvidence'->>'kind', ''\) = 'requested'\) desc, \(l\.qualification = 'no_site'\) desc, d\.queued_at asc/.test(aq) &&
     /export const DISPATCH_SOURCE_RANK = sourceRankSql\(sql\.ref\("outreach_dispatch\.lead_id"\)\);/.test(src));
+}
+
+{
+  // Production 2026-12-15: the seeds come from ONE list, by key; a typed address never becomes a test recipient.
+  const thrown = (f: () => unknown): boolean => { try { f(); return false; } catch { return true; } };
+  check("vetőfiókok: sc1,sc2 → citoviso.sc1@ / citoviso.sc2@; all = 5 cím", JSON.stringify(seedTargets("sc1,sc2")) === JSON.stringify(["citoviso.sc1@gmail.com", "citoviso.sc2@gmail.com"]) && seedTargets("all").length === 5);
+  check("⛔ kézzel beírt cím (sc1.citoviso@gmail.com) és ismeretlen kulcs (sc3) → hiba, nem megy levél", thrown(() => seedTargets("sc1.citoviso@gmail.com")) && thrown(() => seedTargets("sc3")) && thrown(() => seedTargets("")) && !isSeedMailbox("sc2.citoviso@gmail.com"));
 }
 
 if (failures) {
