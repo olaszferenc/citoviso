@@ -768,6 +768,12 @@ for (const [e, lead] of [
   ["info@ruttkaivendeghaz.hu", nadins],
 ] as const) if (contradictingMailbox(e, lead)) fails.push(`nem ellentmondó cím ellentmondónak számít: ${e} („${lead.name}”) — ${contradictingMailbox(e, lead)}`);
 //   · the gates: held without evidence AND without a look (an owner-approved queue row); a source-tied evidence admits it.
+{
+  const goga = { name: "Apartmani Goga", city: "Murter", country: "HR" };
+  if (!contradictionHold("info@travel-tourist.com", goga, { email: "info@travel-tourist.com", kind: "portal", url: "https://travel-tourist.com/accommodation/goga-apartmani-murter" })) fails.push("a forrás-portál saját domainjén álló cím (portál-bizonyítékkal) átmegy");
+  if (contradictionHold("goga.murter@gmail.com", goga, { email: "goga.murter@gmail.com", kind: "portal", url: "https://travel-tourist.com/accommodation/goga-apartmani-murter" })) fails.push("a portál-lapon álló freemail tulaj-cím tartva");
+  if (contradictionHold("info@apartmani-goga.hr", goga, { email: "info@apartmani-goga.hr", kind: "portal", url: "https://apartmani-goga.hr/en/contact" })) fails.push("a szállás nevét viselő domain saját lapja (portálként olvasva) tartva");
+}
 if (!contradictionHold("ruttkaivendeghaz@gmail.com", nadins, null)) fails.push("a kapu a meg nem nézett ellentmondó címet átengedi");
 if (contradictionHold("ruttkaivendeghaz@gmail.com", nadins, { email: "ruttkaivendeghaz@gmail.com", kind: "own_site" })) fails.push("a saját honlapon álló ellentmondó cím is tartva");
 if (!contradictionHold("ruttkaivendeghaz@gmail.com", nadins, { email: "ruttkaivendeghaz@gmail.com", kind: "named_web" })) fails.push("névegyezés-bizonyíték (named_web) átengedi az ellentmondó címet");

@@ -486,6 +486,37 @@ export function webmakerAddress(html: string, email: string, lead: { readonly na
   return false;
 }
 
+/**
+ * PORTAL_HOME_RULE (QA-1 12-15: Apartmani Goga, Murter ← info@travel-tourist.com off
+ * travel-tourist.com/accommodation/goga-apartmani-murter): an address on the domain of the very portal page that
+ * shows it is the portal's (or the agency's) own mailbox, when that page is a listing card in a section of many
+ * (/accommodation/<slug>, /smjestaj/<slug> …) — a business's own home or contact page is not (blind 12-15, 896 prod
+ * portal evidences: camp-miocic.com/, cegledfurdo.hu/apartmanpark-es-kemping/ are the operators' own) — and the
+ * domain does not carry the lodging's name. Pure.
+ */
+const LISTING_SECTIONS = new Set([
+  "accommodation", "accommodations", "apartments", "apartment", "property", "properties", "listing", "listings", "rooms",
+  "hotel", "hotels", "villas", "holiday-homes", "smjestaj", "apartmani", "privatni-smjestaj", "unterkunft", "unterkuenfte",
+  "ferienwohnung", "ferienwohnungen", "szallas", "szallasok", "szallashely", "alloggio", "alloggi", "objekt", "objekte",
+]);
+export function portalHomeMailbox(
+  email: string | null | undefined,
+  url: string | null | undefined,
+  lead: { readonly name: string; readonly city?: string | null; readonly country?: string | null },
+): boolean {
+  const e = normEmail(email);
+  if (!e || !url || !e.includes("@")) return false;
+  if (!onPageSite(e, url)) return false;
+  let segs: string[];
+  try {
+    segs = new URL(url).pathname.split("/").filter(Boolean).map((x) => foldWord(decodeURIComponent(x)));
+  } catch {
+    return false;
+  }
+  if (segs.length < 2 || !LISTING_SECTIONS.has(segs[segs.length - 2]!)) return false;
+  return !namedDomainOf(e, lead) && !mailboxNamesLodging(e, lead);
+}
+
 /** A portal's or listing service's own mailbox (support@booked.net, …@booking.com): never the lodging's address. */
 export function portalMailbox(email: string | null | undefined): boolean {
   const e = normEmail(email);
@@ -1695,7 +1726,7 @@ export function contradictionHold(
   email: string | null | undefined,
   lead: { readonly name: string; readonly city?: string | null; readonly country?: string | null },
   evidence:
-    | { readonly email?: string | null; readonly kind?: string | null; readonly contraRule?: number | string | null; readonly addrRule?: number | string | null }
+    | { readonly email?: string | null; readonly kind?: string | null; readonly contraRule?: number | string | null; readonly addrRule?: number | string | null; readonly url?: string | null }
     | null
     | undefined,
   opts: { readonly deliveredBefore?: boolean } = {},
@@ -1709,6 +1740,10 @@ export function contradictionHold(
   if (bad) return `a(z) ${(email ?? "").trim()} ${bad} — másik címet keresünk`;
   // The lodging gave this address itself on our request form (kind `requested`): no third party's page to doubt.
   if (evidence && evidence.kind === "requested" && normEmail(evidence.email) === normEmail(email)) return null;
+  // PORTAL_HOME_RULE: the portal's own mailbox, proven by the portal's own page.
+  if (evidence && evidence.kind === "portal" && normEmail(evidence.email) === normEmail(email) && portalHomeMailbox(email, evidence.url, lead)) {
+    return `a(z) ${normEmail(email)} a forrás-portál saját domainjén van (${hostOf(evidence.url ?? "")}) — a portál címe, nem a szállásé; másik címet keresünk`;
+  }
   const pub = publicDomainOf(email);
   if (pub) {
     // Every kind judged by the current rule (CONTRA_RULE): an older named_web / own_domain / town-page evidence is not believed.
@@ -2886,7 +2921,8 @@ async function findEvidence(
     const bare = lead.name.split(/\s+[-–—|]\s+/)[0] || lead.name;
     if (namesTheLodging(text, bare, lead.city, true) && (ownish(c.sourceUrl) ? namesTheTown(text, lead.city) : townNearAddress(text, lead, e)) && ties(text, c.sourceUrl)) {
       const ownKey2 = own ? siteOf(hostOf(own)) : "";
-      return { email: e, kind: ownKey2 && siteOf(hostOf(c.sourceUrl)) === ownKey2 && !affiliateGuidePage(page) ? "own_site" : "portal", url: c.sourceUrl, at };
+      const kind2 = ownKey2 && siteOf(hostOf(c.sourceUrl)) === ownKey2 && !affiliateGuidePage(page) ? "own_site" : "portal";
+      if (kind2 === "own_site" || !portalHomeMailbox(e, c.sourceUrl, lead)) return { email: e, kind: kind2, url: c.sourceUrl, at };
     }
   }
   for (const p of lead.portalProfiles ?? []) {
@@ -2896,7 +2932,7 @@ async function findEvidence(
     seen.add(p.url);
     const page = await fetchPage(p.url);
     if (page && contra && namesForeign(pageText(page), contra)) continue;
-    if (page && emailsOnPage(page).includes(e)) return { email: e, kind: "portal", url: p.url, at };
+    if (page && emailsOnPage(page).includes(e) && !portalHomeMailbox(e, p.url, lead)) return { email: e, kind: "portal", url: p.url, at };
   }
   for (const l of (lead.listings ?? []).slice(0, 6)) {
     if (seen.has(l.url) || (pub && onPublicSite(l.url)) || (siteContactPage(l.url) && !ownish(l.url))) continue;
@@ -2907,7 +2943,7 @@ async function findEvidence(
     // A page naming the address's OTHER lodging is that lodging's (CONTRA_RULE 2).
     if (contra && namesForeign(text, contra)) continue;
     if (organisationPage(pageText(page), lead)) continue;
-    if (namesTheLodging(text, lead.name, lead.city, true) && (ownish(l.url) ? namesTheTown(text, lead.city) : townNearAddress(text, lead, e)) && ties(text, l.url)) return { email: e, kind: "portal", url: l.url, at };
+    if (namesTheLodging(text, lead.name, lead.city, true) && (ownish(l.url) ? namesTheTown(text, lead.city) : townNearAddress(text, lead, e)) && ties(text, l.url) && !portalHomeMailbox(e, l.url, lead)) return { email: e, kind: "portal", url: l.url, at };
   }
 
   // ④ the address carries the lodging's name on a free provider's or the lodging-named domain (no search
