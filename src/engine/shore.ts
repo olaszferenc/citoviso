@@ -144,6 +144,39 @@ export function shoreMapLoaded(): boolean {
   return d.mainland.length > 0 || d.islands.length > 0;
 }
 
+/**
+ * Does the sea map MEASURE this point (12-15, GR: every Cretan lead was „far from the sea” — the map holds only the Adriatic
+ * box shore-build.mts reads, so Kalyves on the beach measured Infinity and no sea picture could ever open a Greek page)?
+ * True within the box of the map's sea shores (mainland + islands) widened by SHORE_READ_KM; beyond it the distance is
+ * UNKNOWN, not far — the water rule makes no sea / island claim there (stock.shoreRefusal). A stripped checkout: false.
+ */
+export function seaMapCovers(lat: number, lon: number): boolean {
+  const b = seaBox();
+  if (!b) return false;
+  const padLat = SHORE_READ_KM / 111;
+  const padLon = SHORE_READ_KM / (111 * Math.cos((lat * Math.PI) / 180));
+  return lat >= b.minLat - padLat && lat <= b.maxLat + padLat && lon >= b.minLon - padLon && lon <= b.maxLon + padLon;
+}
+let seaBoxMemo: { minLat: number; maxLat: number; minLon: number; maxLon: number } | null | undefined;
+function seaBox(): { minLat: number; maxLat: number; minLon: number; maxLon: number } | null {
+  if (seaBoxMemo !== undefined) return seaBoxMemo;
+  const d = load();
+  let minLat = 90;
+  let maxLat = -90;
+  let minLon = 180;
+  let maxLon = -180;
+  for (const r of [...d.mainland, ...d.islands.map((i) => i.ring)]) {
+    for (let k = 0; k + 1 < r.length; k += 2) {
+      minLat = Math.min(minLat, r[k]!);
+      maxLat = Math.max(maxLat, r[k]!);
+      minLon = Math.min(minLon, r[k + 1]!);
+      maxLon = Math.max(maxLon, r[k + 1]!);
+    }
+  }
+  seaBoxMemo = minLat <= maxLat ? { minLat, maxLat, minLon, maxLon } : null;
+  return seaBoxMemo;
+}
+
 /** The distance in km from the Adriatic coast (the mainland's or an island's), or Infinity beyond SHORE_READ_KM. */
 export function seaKm(lat: number, lon: number): number {
   return nearest(seaLayer(), lat, lon, SHORE_READ_KM)?.km ?? Infinity;

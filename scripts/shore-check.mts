@@ -15,7 +15,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { SiteData } from "../src/engine/recipe.js";
-import { islandAt, lakeShoreKm, nearestLake, seaKm, shoreMapLoaded } from "../src/engine/shore.js";
+import { islandAt, lakeShoreKm, nearestLake, seaKm, seaMapCovers, shoreMapLoaded } from "../src/engine/shore.js";
 import { BALATON_LAKE_KEY, LAKE_LEAD_MAX_KM, libraryWater, SEA_LEAD_MAX_KM, shoreRefusal, stockHeroOutOfReach, type StockEntry } from "../src/engine/stock.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -87,6 +87,14 @@ check("más tó leadje (Velence) NEM kapja a balatoni képet", shoreRefusal(lead
 check("tengeri lead NEM kapja a balatoni képet és fordítva", shoreRefusal(lead(P.split, "Split"), boglar) !== null && shoreRefusal(lead(P.gyorok, "Balatongyörök", "HU"), kasjuni) !== null);
 check("száraz kép belső leadnél: a víz-szabály nem szól bele", shoreRefusal(lead(P.trilj, "Trilj"), zagoraHill) === null);
 check("koordináta nélküli lead: vizes tárkép soha", shoreRefusal({ geo: undefined } as unknown as SiteData, kasjuni) !== null);
+// 12-15 (GR, Kalyves on the beach measured „far from the sea”): the sea map holds the Adriatic only — beyond its box the sea
+// distance and the island are unknown, not far: the unit + distance decide; a covered picture or a lake picture keeps its rule
+const kalyves: readonly [number, number] = [35.4495, 24.1846];
+const balos = E({ file: "landscape-coast/t-balos.jpg", category: "landscape-coast", region: "GR-crete-west", lat: 35.58, lon: 23.59, waterShare: 0.61 });
+check("a tengertérkép lefedi Splitet, Triljt, Veli Ižt, nem fedi le Krétát", [P.split, P.trilj, P.veliIz].every((p) => seaMapCovers(...p)) && !seaMapCovers(...kalyves));
+check("lefedetlen parti lead (Kalyves, Kréta) kapja a saját tájegysége tengeri képét", shoreRefusal(lead(kalyves, "Kalyves", "GR"), balos) === null, shoreRefusal(lead(kalyves, "Kalyves", "GR"), balos) ?? "");
+check("lefedetlen lead (Kalyves) NEM kapja a lefedett (horvát) strandképet", shoreRefusal(lead(kalyves, "Kalyves", "GR"), kasjuni) !== null);
+check("lefedetlen lead tó-szabálya marad (Eger NEM kapja a balatoni képet)", !seaMapCovers(...P.eger) && shoreRefusal(lead(P.eger, "Eger", "HU"), boglar) !== null);
 check("a render-kapu oka megnevezi a víz-szabályt", /tengeri kép/.test(stockHeroOutOfReach("/assets/stock/landscape-coast/landscape-coast-ccd33347968.jpg", lead(P.trilj, "Trilj")) ?? "") || !readFileSync(path.join(ROOT, "public/assets/stock/manifest.json"), "utf8").includes("ccd33347968"));
 
 const src = (f: string): string => readFileSync(path.join(ROOT, f), "utf8");

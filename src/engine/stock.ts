@@ -25,7 +25,7 @@
 //   ⑤ Deterministic per lead (stockSeed = lead id), no picture twice on one page.
 
 import { landscapeUnitAt } from "./landscapeUnit.js";
-import { islandAt, lakeName, lakeShoreKm, nearestLake, seaKm, shoreMapLoaded } from "./shore.js";
+import { islandAt, lakeName, lakeShoreKm, nearestLake, seaKm, seaMapCovers, shoreMapLoaded } from "./shore.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -699,6 +699,9 @@ export function leadIsland(d: Pick<SiteData, "geo">): string | null {
  *   ③ an island: a picture taken on an island opens only that island's leads, an island lead takes only its own island's
  *      picture (the mainland's view of the Zadar waterfront is not Iž's).
  * No shore map on disk: no claim. No coordinate on the lead: a water picture never (it cannot be measured).
+ * Neither the lead nor the picture inside the sea map's box (shore.seaMapCovers — 12-15, Greece: the map holds the Adriatic
+ * only): the sea distance and the island are UNKNOWN there, so ① and ③ make no claim — the landscape unit and the distance
+ * (baseHeroInReach) decide; a lake picture keeps ② (the lakes are measured on their own rings).
  */
 export function shoreRefusal(d: Pick<SiteData, "geo">, e: StockEntry): string | null {
   if (!shoreMapLoaded()) return null;
@@ -706,6 +709,11 @@ export function shoreRefusal(d: Pick<SiteData, "geo">, e: StockEntry): string | 
   const g = d.geo;
   const geo = g && Number.isFinite(g.lat) && Number.isFinite(g.lon) ? g : null;
   if (!geo) return w ? "vizes tárkép, de a leadnek nincs koordinátája (a part-távolság nem mérhető)" : null;
+  if (!seaMapCovers(geo.lat, geo.lon) && !(e.lat != null && e.lon != null && seaMapCovers(e.lat, e.lon))) {
+    if (w?.kind !== "lake") return null;
+    const km = lakeShoreKm(geo.lat, geo.lon, w.lake);
+    return km > LAKE_LEAD_MAX_KM ? `tavi kép (${lakeName(w.lake) || "tó"}), a lead ${Number.isFinite(km) ? `${km.toFixed(1)} km-re van a partjától` : "nem ennél a tónál van"} (> ${LAKE_LEAD_MAX_KM} km)` : null;
+  }
   const lead = leadShore(geo.lat, geo.lon);
   const picIsland = e.lat != null && e.lon != null ? islandAt(e.lat, e.lon) : w?.kind === "sea" ? w.island : null;
   if (w?.kind === "sea") {
