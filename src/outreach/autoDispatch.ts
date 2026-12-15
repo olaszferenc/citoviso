@@ -58,6 +58,7 @@ import type { QualifiedLead } from "../scraper/types.js";
 import { applyColdBrake, countryQuotaSum, cutQuota, openCutOf, parseColdRamp, rampCapOn, type ColdRamp } from "./coldRamp.js";
 import { budapestIsoDay } from "../text/budapestTime.js";
 import { ensureDailyPlan } from "./experiment.js";
+import { resendFillTick, resendsToday, resendsTodayIn } from "./resendFill.js";
 import { retiredTemplateReason } from "./templateGate.js";
 
 /** The site class of a lead (alias `l`): no_site · outdated · modern · unclassified (ADR-0409). */
@@ -113,6 +114,59 @@ export const DISPATCH_SOURCE_RANK = sql<number>`(
     else 1 end
   from lead l where l.id = outreach_dispatch.lead_id
 )`;
+
+/**
+ * THE DAY'S HOUSE LIMIT AND THE SOURCE FLOOR AS SETTINGS (Ferenc 2026-12-15 evening: „a getcitoviso.com-ról a hideg
+ * kiküldés NAPI 10 levél összesen (HU+HR), csak a legjobb címforrásra … Portál nem megy”; Production: „ne legyen
+ * beégetve … ha Ferenc 30-at mond, egy beállítás legyen”).
+ *   app_setting `outreach_day_max` = a whole number → the day's total over every country is at most this (fresh +
+ *     resend fill); the countries share it in proportion to their own caps (shareDayMax).
+ *   app_setting `outreach_source_max_rank` = -1 | 0 | 1 | 2 → only rows whose DISPATCH_SOURCE_RANK is at most this are
+ *     claimed (0 = requested + own site / own domain / name-matched mailbox / name on the site; 1 = all but the
+ *     portal; 2 = every source). The others stay queued, untouched.
+ * Missing / empty / malformed = no limit (the earlier behaviour).
+ */
+export const DAY_MAX_SETTING = "outreach_day_max";
+export const SOURCE_MAX_RANK_SETTING = "outreach_source_max_rank";
+
+/** A stored day limit → a non-negative whole number, else null (no limit). Pure. */
+export function parseDayMax(v: string | null | undefined): number | null {
+  const t = (v ?? "").trim();
+  return /^\d{1,6}$/.test(t) ? Number(t) : null;
+}
+
+/** A stored source floor → -1..2, else null (every source). Pure. */
+export function parseSourceMaxRank(v: string | null | undefined): number | null {
+  const t = (v ?? "").trim();
+  if (!/^-?\d$/.test(t)) return null;
+  const n = Number(t);
+  return n >= -1 && n <= 2 ? n : null;
+}
+
+/**
+ * The house limit shared among the countries in proportion to their own caps (largest remainder: the shares sum to
+ * exactly min(limit, Σ caps)); a country never gets more than its own cap. Pure. Keyed by iso2.
+ */
+export function shareDayMax(caps: ReadonlyMap<string, number>, limit: number): Map<string, number> {
+  const out = new Map<string, number>();
+  const total = [...caps.values()].reduce((a, b) => a + Math.max(0, b), 0);
+  if (total <= limit) {
+    for (const [k, v] of caps) out.set(k, Math.max(0, v));
+    return out;
+  }
+  const parts = [...caps.entries()].map(([k, v]) => {
+    const exact = (Math.max(0, v) * limit) / total;
+    return { k, base: Math.floor(exact), rest: exact - Math.floor(exact) };
+  });
+  let left = limit - parts.reduce((a, q) => a + q.base, 0);
+  for (const q of [...parts].sort((a, b) => b.rest - a.rest || a.k.localeCompare(b.k))) {
+    if (left <= 0) break;
+    q.base++;
+    left--;
+  }
+  for (const q of parts) out.set(q.k, q.base);
+  return out;
+}
 
 /**
  * EVEN PACE THROUGH THE WORKING WINDOW (Ferenc 2026-12-15: „egyenletes ütemben, munkaidőben”; measured the same day:
@@ -536,6 +590,7 @@ async function openCountries(
   now: Date,
   settings: AutoDispatchSettings,
   quotaOpen: readonly CountryConfig[],
+  dayMax: number | null = null,
 ): Promise<{ open: Set<string>; fill: Map<string, number>; homeWindow: string | null; homeCap: { sent: number; cap: number } | null }> {
   const open = new Set<string>();
   const fill = new Map<string, number>();
@@ -545,6 +600,9 @@ async function openCountries(
   // the day's total stays bounded by the ramp in runDispatchTick.
   const rampCap = settings.ramp ? homeRampCap(settings.ramp, now, quotaOpen) : null;
   const cut = rampQuotaCut(settings.ramp, quotaOpen);
+  // DAY_MAX_SETTING: the house limit split over every country's cap (window or not — the split must not move through
+  // the day as the windows open and close)
+  const shares = dayMax == null ? null : shareDayMax(new Map(allCountriesSync().map((c) => [c.iso2, dailyCapFor(c, DISPATCH_HOME_COUNTRY, rampCap, cut)])), dayMax);
   for (const cfg of allCountriesSync()) {
     const home = cfg.iso2 === DISPATCH_HOME_COUNTRY;
     const w = outreachWindowBlocksIn(now, cfg);
@@ -552,8 +610,9 @@ async function openCountries(
       if (home) homeWindow = w;
       continue;
     }
-    const cap = dailyCapFor(cfg, DISPATCH_HOME_COUNTRY, rampCap, cut);
-    const sent = await sentTodayIn(cfg);
+    const cap = shares ? (shares.get(cfg.iso2) ?? 0) : dailyCapFor(cfg, DISPATCH_HOME_COUNTRY, rampCap, cut);
+    // Ferenc 2026-12-15: the resend fill's letters (resendFill.ts) share the country's day — fresh + resend ≤ cap.
+    const sent = (await sentTodayIn(cfg)) + (await resendsTodayIn(cfg));
     if (sent >= cap) {
       if (home) homeCap = { sent, cap };
       continue;
@@ -627,17 +686,20 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
   if (!settings.enabled && !opts.force) return { kind: "off" };
   // Owner 2026-11-30: the day's total is the open countries' quotas summed (HU 100 + HR 50 = 150).
   const quotaOpen = settings.ramp ? await openQuotaCountries() : [];
+  const dayMax = parseDayMax(await getSetting(DAY_MAX_SETTING));
+  const sourceMaxRank = parseSourceMaxRank(await getSetting(SOURCE_MAX_RANK_SETTING));
   if (settings.ramp) {
     // The brake first (once a day, before the first send), then the day's total against the ramp.
     settings = await applyColdBrake(now, settings, setAutoDispatchSettings, countryQuotaSum(quotaOpen));
     if (!settings.enabled && !opts.force) return { kind: "off" };
-    const cap = dayCapOf(settings.ramp!, now, quotaOpen);
-    const sent = await sentToday();
+    const rampDay = dayCapOf(settings.ramp!, now, quotaOpen);
+    const cap = dayMax == null ? rampDay : Math.min(dayMax, rampDay);
+    const sent = (await sentToday()) + (await resendsToday());
     if (sent >= cap) closed = { kind: "cap", sent, cap };
   }
   // ORSZÁG-RÉTEG 3/5: the window and the cap are the LEAD's country's (zone, working days, its
   // own counter). Nothing open anywhere → the home country's reason, as before.
-  const { open, fill, homeWindow, homeCap } = await openCountries(now, settings, quotaOpen);
+  const { open, fill, homeWindow, homeCap } = await openCountries(now, settings, quotaOpen, dayMax);
   if (!open.size && !closed) {
     if (homeWindow) closed = { kind: "window", reason: homeWindow };
     else if (homeCap) closed = { kind: "cap", ...homeCap };
@@ -677,6 +739,8 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
       // 2026-12-01 (Nyugi-lak, 131 letters): a lead / address that got a cold letter within 24 hours stays queued,
       // untouched, until the day has passed — the send's own guard (sendBatch) would refuse it and alert.
       .where(DISPATCH_DAY_FREE_SQL)
+      // SOURCE_MAX_RANK_SETTING (Ferenc 12-15): a worse source stays queued, untouched; a test lead goes whatever its source
+      .$if(sourceMaxRank != null, (q) => q.where(sql<boolean>`(${DISPATCH_SOURCE_RANK} <= ${sourceMaxRank} or exists (select 1 from lead tl where tl.id = outreach_dispatch.lead_id and ltrim(tl.name) like '[TESZT]%'))`))
       // ADR-0498: an approved test lead (the owner's own walk, to his own address) goes on the next tick, ahead of
       // the real queue — it takes no real lead's place in the day's cap, only one tick's turn.
       .orderBy(sql`(not exists (select 1 from lead tl where tl.id = outreach_dispatch.lead_id and ltrim(tl.name) like '[TESZT]%'))`)
@@ -720,7 +784,16 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
     }
     return null;
   });
-  if (!claimed) return closed ?? { kind: "empty" };
+  if (!claimed) {
+    // Ferenc 2026-12-15: no fresh row to send → the day's leftover goes to a never-opened letter of the resend window
+    // (resendFill.ts; off unless the app setting names the window). Fresh rows always go first: this runs only here.
+    if (!closed && open.size) {
+      const order = [...open].sort((a, b) => (fill.get(a) ?? 0) - (fill.get(b) ?? 0));
+      const r = await resendFillTick(order).catch((e) => (console.error(`[resend-fill] hiba: ${(e as Error).message}`), null)); // i18n-exempt: operátori napló
+      if (r) return { kind: "done", leadId: r.leadId, status: r.status, note: r.note };
+    }
+    return closed ?? { kind: "empty" };
+  }
 
   let result: { status: "sent" | "held" | "skipped"; note: string; prospectId?: string };
   try {

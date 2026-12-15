@@ -13,7 +13,8 @@
 //
 //   npx tsx scripts/dispatch-country-rotation-check.mts
 import { readFileSync } from "node:fs";
-import { homeRampCap, dayCapOf, RESEND_NOTE_PREFIX, rotateByCountry } from "../src/outreach/autoDispatch.js";
+import { homeRampCap, dayCapOf, parseDayMax, parseSourceMaxRank, RESEND_NOTE_PREFIX, rotateByCountry, shareDayMax } from "../src/outreach/autoDispatch.js";
+import { parseResendFillWindow } from "../src/outreach/resendFill.js";
 import type { CountryConfig } from "../src/country.js";
 
 let failures = 0;
@@ -153,6 +154,25 @@ console.log("⑤ az újraküldések elöl (minden országban), a napi keret az o
   }
   check("70 HU-újraküldés mellett is váltakoznak az országok (az első 10-ben HR is van), a HR a saját 30-át megkapja",
     firstTen.some((id) => id.startsWith("hr")) && firstTen.some((id) => id.startsWith("hu-re")) && s4.HR === 30, { firstTen, s4 });
+}
+
+{
+  // Ferenc 2026-12-15 evening: the day's house limit and the source floor are SETTINGS (not a number in the code).
+  check("napi keret-beállítás: '10' → 10, '' / 'x' / '-3' → nincs korlát", parseDayMax("10") === 10 && parseDayMax(" 30 ") === 30 && parseDayMax("") === null && parseDayMax("x") === null && parseDayMax("-3") === null && parseDayMax(null) === null);
+  const sh = shareDayMax(new Map([["HU", 50], ["HR", 25]]), 10);
+  check("10-es keret HU 50 / HR 25 arányában: HU 7 + HR 3 = 10", sh.get("HU") === 7 && sh.get("HR") === 3, [...sh]);
+  const sh2 = shareDayMax(new Map([["HU", 100], ["HR", 50], ["BG", 40], ["IT", 40], ["ES", 40], ["PT", 40], ["FR", 40]]), 10);
+  check("10-es keret hét országra: összesen pontosan 10", [...sh2.values()].reduce((a, b) => a + b, 0) === 10, [...sh2]);
+  const sh3 = shareDayMax(new Map([["HU", 5], ["HR", 3]]), 30);
+  check("a keret nem emel: a 30-as korlát alatt az országok saját kerete marad (5 + 3)", sh3.get("HU") === 5 && sh3.get("HR") === 3, [...sh3]);
+  check("címforrás-küszöb: '0' → 0, '-1' → -1, '3' / 'a' / '' → nincs szűrés", parseSourceMaxRank("0") === 0 && parseSourceMaxRank("-1") === -1 && parseSourceMaxRank("3") === null && parseSourceMaxRank("a") === null && parseSourceMaxRank("") === null);
+  const w = parseResendFillWindow("2026-12-07..2026-12-13");
+  check("újraküldő feltöltés ablaka: '2026-12-07..2026-12-13' érvényes; üres / fordított = KI", w?.from === "2026-12-07" && w?.to === "2026-12-13" && parseResendFillWindow("") === null && parseResendFillWindow("2026-12-13..2026-12-07") === null && parseResendFillWindow(null) === null);
+  const src = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
+  check("bekötés: a napi korlát és a címforrás-küszöb a beállításból jön, az újraküldések a keretbe számítanak, a feltöltés csak friss sor híján fut",
+    /parseDayMax\(await getSetting\(DAY_MAX_SETTING\)\)/.test(src) && /parseSourceMaxRank\(await getSetting\(SOURCE_MAX_RANK_SETTING\)\)/.test(src) &&
+    /sentTodayIn\(cfg\)\) \+ \(await resendsTodayIn\(cfg\)\)/.test(src) && /sentToday\(\)\) \+ \(await resendsToday\(\)\)/.test(src) &&
+    /if \(!claimed\) \{[\s\S]{0,400}resendFillTick\(/.test(src) && /DISPATCH_SOURCE_RANK\} <= \$\{sourceMaxRank\}/.test(src));
 }
 
 if (failures) {

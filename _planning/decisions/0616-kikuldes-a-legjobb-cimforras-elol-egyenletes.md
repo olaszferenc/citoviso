@@ -39,3 +39,16 @@ Az első gmailes levelek 150 perces megnyitása forrásonként:
 5. **Mérés naponta 17:00-kor:** valódi megnyitás 24 órán belül, forrásonként.
 
 Ellenőrzés: `scripts/dispatch-country-rotation-check.mts` (sorrend, rang, ütem).
+
+### Kiegészítés 2026-12-15 este (Ferenc, Production útján)
+
+- **A napi keret és a címforrás-küszöb BEÁLLÍTÁS, nem kód** („ha Ferenc 30-at mond, egy beállítás legyen”):
+  `app_setting.outreach_day_max` = a nap összes hideg levele (friss + újraküldés), az országok a saját keretük arányában
+  osztoznak rajta (HU 50 / HR 25 mellett a 10 = HU 7 + HR 3); `app_setting.outreach_source_max_rank` = a legrosszabb
+  még küldhető címforrás-rang (0 = kért honlap, saját honlap / saját domain / névegyezéses postafiók / név a honlapon;
+  1 = a portál kivételével minden; 2 = minden). Üres = nincs korlát (a korábbi működés). 12-16-tól: 10 és 0.
+- **Keret-feltöltő újraküldés** (`src/outreach/resendFill.ts`): ha nincs kiküldhető friss sor, a nap maradékát egy
+  ablakbeli (pl. 12-07..13), soha meg nem nyitott lead újraküldése tölti (ugyanaz a levél, a sáv fiókjáról); kizárva:
+  válaszolt, leiratkozott, ügyfél, tervet nézett, bármely levelét megnyitotta, visszapattant, már kapott újraküldést,
+  címszűrő. Az újraküldések a napi keretbe számítanak. Kapcsoló: `app_setting.outreach_resend_fill` =
+  `ÉÉÉÉ-HH-NN..ÉÉÉÉ-HH-NN`; üres = KI. Ferenc 12-15 este: NEM indul (a beállítás üres marad).
