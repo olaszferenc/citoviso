@@ -28,6 +28,9 @@ import { logLeadActivity, SYSTEM_ACTOR } from "../console/leadActivity.js";
 import { assessMockPhotos, photoAcksOf, photoGateBlocks } from "./mockPhotoHealth.js";
 import { ackCoversVerdicts, blockingVerdicts, hasPendingReview, verdictAckOf } from "./mockVerdictGate.js";
 import { isEmailSuppressed, sendOutreachMail } from "./sendBatch.js";
+import type { LetterArmChoice } from "./letterArm.js";
+/** The c arm's own deliverer (sendOutreachMail's `deliver`) — derived, so this module stays off the mail adapter's import graph. */
+type SplitDeliver = NonNullable<NonNullable<Parameters<typeof sendOutreachMail>[1]>["deliver"]>;
 import { recipientKey } from "../email/address.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL, OWN_SITE_PENDING_SQL } from "./mockPhotoGate.js";
 import { SITE_UNCERTAIN_SQL } from "../scraper/foundSiteProof.js";
@@ -720,6 +723,60 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
 
 
 /**
+ * THE LETTER SPLIT ON FRESH LEADS (Production 2026-12-15, Ferenc: „a teszt NE az újraküldésen fusson”): one queued row of
+ * a never-contacted lead goes NOW in the given arm (letterArm.ts) — a, b from our lane, c through `deliver` (the Gmail
+ * account) — ABOVE the day's cap (Ferenc's request): no window/cap/rotation of the tick; every gate of the row and of the
+ * send runs as on a tick (answered / unsubscribed, country, dispatchOne, sendOutreachMail). The row ends as on a tick
+ * (sent / held / skipped), its note saying it was the split's letter.
+ */
+export async function dispatchSplitLetter(
+  dispatchId: string,
+  choice: LetterArmChoice,
+  deliver?: SplitDeliver,
+): Promise<{ status: "sent" | "held" | "skipped" | "not-queued"; note: string; prospectId?: string }> {
+  const claimed = await db
+    .updateTable("outreach_dispatch")
+    .set({ status: "sending", attempts: sql`attempts + 1`, last_attempt_at: new Date() })
+    .where("id", "=", dispatchId)
+    .where("status", "=", "queued")
+    .returning(["id", "lead_id", "artifact_id", "note"])
+    .executeTakeFirst();
+  if (!claimed) return { status: "not-queued", note: "a sor már nincs a sorban (közben elment vagy tartva lett)" }; // i18n-exempt: operátori ok
+  const iso = (await countryOfLeads([claimed.lead_id])).get(claimed.lead_id) ?? null;
+  const known = iso ? countryConfigSync(iso) : null;
+  let result: { status: "sent" | "held" | "skipped"; note: string; prospectId?: string };
+  try {
+    const answered = await db
+      .selectFrom("outreach_reply")
+      .select("id")
+      .where("lead_id", "=", claimed.lead_id)
+      .union(db.selectFrom("prospect").select("id").where("lead_id", "=", claimed.lead_id).where("unsubscribed_at", "is not", null))
+      .limit(1)
+      .executeTakeFirst();
+    result = answered
+      ? { status: "skipped", note: "nem küldjük: a lead már válaszolt vagy leiratkozott (tulaj-szabály 2026-10-26)" }
+      : !known
+        ? { status: "held", note: "a lead országa nincs az ország-rétegben — nem küldhető (zárva)" }
+        : await dispatchOne(claimed.lead_id, claimed.artifact_id, { letterArm: choice, ...(deliver ? { deliver } : {}) });
+  } catch (e) {
+    result = { status: "held", note: `hiba: ${(e as Error).message}`.slice(0, 500) };
+  }
+  const note = `LEVÉL-FELEZÉS ${choice.arm.toUpperCase()}-ág (${choice.experiment}, a napi kereten felül) · ${result.note}`; // i18n-exempt: operátori napló
+  await db
+    .updateTable("outreach_dispatch")
+    .set({
+      status: result.status,
+      note: note.slice(0, 1000),
+      country: known?.iso2 ?? iso,
+      ...(result.prospectId ? { prospect_id: result.prospectId } : {}),
+      ...(result.status === "sent" ? { sent_at: new Date() } : {}),
+    })
+    .where("id", "=", claimed.id)
+    .execute();
+  return { ...result, note };
+}
+
+/**
  * Owner rule 2026-11-16 („mehet ki whatsappon … de csak olyan ahol nincs email”, then „2: igen” to
  * „van e-mail → e-mail, nincs e-mail → WhatsApp”): a lead with a recipient address gets the e-mail,
  * never held for the phone's Viber / WhatsApp check. The mobile pair goes ONLY when no e-mail went out
@@ -731,7 +788,13 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
 async function dispatchOne(
   leadId: string,
   artifactId: string,
-  opts: { resend?: boolean; earlierNote?: string | null } = {},
+  opts: {
+    resend?: boolean;
+    earlierNote?: string | null;
+    /** Production 2026-12-15: the letter split's arm (dispatchSplitLetter) and, for the c arm, its own deliverer. */
+    letterArm?: LetterArmChoice;
+    deliver?: SplitDeliver;
+  } = {},
 ): Promise<{ status: "sent" | "held" | "skipped"; note: string; prospectId?: string }> {
   // A RESEND row (requeueResend) is contacted by definition — its own lost letter is why it is
   // here — so only the twin half of the gate applies; everything downstream runs unchanged.
@@ -855,7 +918,10 @@ async function dispatchOne(
   if (!prepared.ok) return { status: prepared.status, note: prepared.note, ...(prepared.prospectId ? { prospectId: prepared.prospectId } : {}) };
   const prospectId = prepared.prospectId;
 
-  const mail: Pick<Awaited<ReturnType<typeof sendOutreachMail>>, "outcome"> = await sendOutreachMail(prospectId);
+  const mail: Pick<Awaited<ReturnType<typeof sendOutreachMail>>, "outcome"> = await sendOutreachMail(
+    prospectId,
+    opts.letterArm ? { letterArm: opts.letterArm, ...(opts.deliver ? { deliver: opts.deliver } : {}) } : {},
+  );
   const mailNote =
     mail.outcome.kind === "sent"
       ? "e-mail kiment"

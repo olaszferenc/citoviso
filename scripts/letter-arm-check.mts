@@ -21,7 +21,7 @@ import { readFileSync } from "node:fs";
 process.env.PUBLIC_BASE_URL = "https://citoviso.com";
 process.env.COLD_OUTREACH_BASE_URL = "https://citoviso.com";
 const selfTest = process.argv.includes("--self-test");
-const { letterArmAt } = await import("../src/outreach/letterArm.js");
+const { letterArmAt, letterArm3At } = await import("../src/outreach/letterArm.js");
 const { isBareLabelLink, leadLinkHasCode } = await import("../src/console/prospectPath.js");
 const { renderDraft } = await import("../src/outreach/draft.js");
 const { checkOutreachDraft, LINK_NO_CODE } = await import("../src/outreach/outreachCheck.js");
@@ -33,6 +33,7 @@ const check = (ok: boolean, label: string): void => {
 };
 
 check(["a", "b", "a", "b"].every((x, i) => letterArmAt(i) === x), "letterArmAt: leadenként váltakozik (a, b, a, b)");
+check(["a", "b", "c", "a", "b", "c"].every((x, i) => letterArm3At(i) === x), "letterArm3At: friss leadeken a, b, c váltakozik");
 
 const bare = "https://villa-teszt.citoviso.com";
 const token = "abcdefghijklmnopqrstuvwx";
@@ -73,12 +74,23 @@ check(!gate(b, false).reasons.includes(LINK_NO_CODE), "§C-kapu: a B-ág kódos 
 
 // Wiring (static): the send path and the server.
 const send = readFileSync("src/outreach/sendBatch.ts", "utf8");
-check(/arm && \(!replace/.test(send), "küldés: az ág csak az újraküldésben (replaceSpamLetter) jár");
+const { letterArmProblem } = await import("../src/outreach/letterArm.js");
+const E = "level1206-20261215";
+check(
+  !letterArmProblem({ experiment: E, arm: "c" }, true, false) && !!letterArmProblem({ experiment: E, arm: "c" }, false, false) &&
+    !!letterArmProblem({ experiment: E, arm: "a" }, true, false) && !!letterArmProblem(null, true, false) && !letterArmProblem(null, false, false),
+  "küldés: a c ág csak saját kézbesítővel, az a/b és az ág nélküli levél soha nem azzal",
+);
+check(/const armBad = letterArmProblem\(arm, Boolean\(opts\.deliver\), Boolean\(opts\.fixLetter\)\);/.test(send), "küldés: az ág-feltételt a küldés elején ellenőrzi");
+check(/const deliverer = opts\.deliver \? \{ send: opts\.deliver \} : getEmailSender\(\);/.test(send) && !/getEmailSender\(\)\.send\(msg\)/.test(send), "küldés: minden levél a választott kézbesítőn megy (c: Gmail, a/b: a sáv)");
+check(/participate: [^\n]*!letter1206,/.test(send), "küldés: a 12-06-i levélen (a, c) nincs kísérleti változat");
+const disp = readFileSync("src/outreach/autoDispatch.ts", "utf8");
+check(/export async function dispatchSplitLetter\(/.test(disp) && /await dispatchOne\(claimed\.lead_id, claimed\.artifact_id, \{ letterArm: choice/.test(disp), "kiküldés: a felezés levele a sor minden kapuján átmegy (dispatchOne)");
 check(/recordLetterArm\(trx,/.test(send), "küldés: az ág a levéllel egy tranzakcióban rögzül (letter_ab_arm)");
-check(/arm\?\.arm === "a" \? \{ \.\.\.msg0, senderArm: "orszag_nev"/.test(send), "küldés: az A-ág feladóneve az országos személynév");
-check(/buildDraftForProspect\(prospectId, arm\?\.arm === "a" \? \{ letter1206: true \}/.test(send), "küldés: az A-ág a 12-06-i piszkozatot kéri");
+check(/letter1206 \? \{ \.\.\.msg0, senderArm: "orszag_nev"/.test(send), "küldés: az A-ág feladóneve az országos személynév");
+check(/const letter1206 = arm\?\.arm === "a" \|\| arm\?\.arm === "c";/.test(send) && /buildDraftForProspect\(prospectId, letter1206 \? \{ letter1206: true \}/.test(send), "küldés: az A- és C-ág a 12-06-i piszkozatot kéri");
 const label = readFileSync("src/outreach/previewLabel.ts", "utf8");
-check(/letter_ab_arm x where x\.prospect_id = prospect\.id and x\.arm = 'a'/.test(label), "szerver: a csupasz címke csak az A-ágas leadnek nyit (legacyProspectTokenForLabel)");
+check(/letter_ab_arm x where x\.prospect_id = prospect\.id and x\.arm in \('a', 'c'\)/.test(label), "szerver: a csupasz címke csak az A- és C-ágas leadnek nyit (legacyProspectTokenForLabel)");
 
 console.log(failed ? `\n✗ ${failed} hiba` : "\n✓ a levél-felezés ágai rendben");
 if (selfTest) {

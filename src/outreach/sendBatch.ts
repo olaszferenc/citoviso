@@ -28,7 +28,7 @@ import {
   verdictReasonLine,
 } from "./mockVerdictGate.js";
 import { buildOutreachEmail } from "../email/outreachEmail.js";
-import { getEmailSender } from "../email/sender.js";
+import { getEmailSender, type EmailMessage, type SendResult } from "../email/sender.js";
 import { tagLink } from "./openVia.js";
 import { markOwnViewLinks } from "../console/prospectPath.js";
 import { sql } from "kysely";
@@ -54,7 +54,7 @@ import { onBigPortal } from "../scraper/portalPresence.js";
 import { composePersonalBody, ownerLetter, personalParts, personalSenderName, priceSentence } from "./experimentCopy.js";
 import { senderMissingReason } from "./countrySender.js";
 import { undeliverableReason } from "./addressDeliverable.js";
-import { isLetterArm, recordLetterArm, type LetterArmChoice } from "./letterArm.js";
+import { letterArmProblem, recordLetterArm, type LetterArmChoice } from "./letterArm.js";
 import type { OwnerLayout } from "../email/outreachEmail.js";
 
 export interface SendableProspect {
@@ -500,10 +500,8 @@ export async function sendOutreachMail(
   // country mailbox (Gmail spam). The SAME letter goes again to the same address from the lane's box, and the report
   // does not see a new send: no stamp is written or lifted (email_sent_at, sent_at, status, dispatch row, offer,
   // variants stay the original's); only cold_mail_log gets the letter (resend). Every other send-time gate runs.
-  // `letterArm`: Production 2026-12-15 (Ferenc: „FELEZÉS valódi címzetteken”) — the arm of the letter split
-  // (letterArm.ts) this resent letter goes in: "a" = the 12-06 letter (bare label link, no trial login, the country's
-  // person as the From name), "b" = today's. Recorded with the letter (letter_ab_arm). Only with replaceSpamLetter.
-  opts: { dryRun?: boolean; probe?: boolean; sampleTo?: string; fixLetter?: string; replaceSpamLetter?: string; letterArm?: LetterArmChoice } = {},
+  // `letterArm` + `deliver`: the letter split's arm (letterArm.ts, Production 2026-12-15); c is sent by `deliver`.
+  opts: { dryRun?: boolean; probe?: boolean; sampleTo?: string; fixLetter?: string; replaceSpamLetter?: string; letterArm?: LetterArmChoice; deliver?: (msg: EmailMessage) => Promise<SendResult> } = {},
 ): Promise<SendReport> {
   const replace = opts.replaceSpamLetter ?? null;
   const arm = opts.letterArm ?? null;
@@ -616,9 +614,9 @@ export async function sendOutreachMail(
   // ⚠️ ADR-0082: this is the E-MAIL channel's own stamp, NOT the shared sent_at. Keying it on
   // sent_at made an SMS (or any first touch) close the mail channel forever — measured
   // 2026-08-29 with a placeholder SMS that transmitted nothing yet burned the prospect.
-  if (arm && (!replace || !isLetterArm(arm.arm) || !arm.experiment)) {
-    return { ...base, outcome: { kind: "skipped", reason: "a levél-felezés ága csak az újraküldésben (replaceSpamLetter) és érvényes ággal (a / b) jár" } }; // i18n-exempt: operátori ok
-  }
+  const armBad = letterArmProblem(arm, Boolean(opts.deliver), Boolean(opts.fixLetter));
+  if (armBad) return { ...base, outcome: { kind: "skipped", reason: armBad } };
+  const letter1206 = arm?.arm === "a" || arm?.arm === "c"; // the 12-06 letter (c: the same, from the Gmail account)
   if (replace && !p.emailSentAt) {
     return { ...base, outcome: { kind: "skipped", reason: "a pótolandó levél óta a prospect e-mail-bélyege lekerült (nem kézbesült) — a rendes újraküldés viszi" } }; // i18n-exempt: operátori ok
   }
@@ -709,7 +707,7 @@ export async function sendOutreachMail(
   }
 
   // Production 2026-12-15: the letter split's a arm = the 12-06 letter (letterArm.ts).
-  const d0 = await buildDraftForProspect(prospectId, arm?.arm === "a" ? { letter1206: true } : {});
+  const d0 = await buildDraftForProspect(prospectId, letter1206 ? { letter1206: true } : {});
   if (!d0) return { ...base, outcome: { kind: "skipped", reason: "a piszkozat nem állítható elő" } };
   // The owner's own wording for this lead, if he edited it on the approval page (copyOverride.ts);
   // every gate below judges the letter that actually goes out.
@@ -760,7 +758,8 @@ export async function sendOutreachMail(
     // Sample, dry-run and probe too (no draw, nothing recorded) — never the owner's own wording or the correction letter.
     portal: opts.fixLetter || override ? null : await portalLetterFor(p.leadSearchRaw, d.market.country).catch(() => null),
     // The owner's own wording for this lead (copyOverride) is never experimented on.
-    participate: !testLead && !opts.dryRun && !opts.probe && !override && !opts.sampleTo,
+    // Production 2026-12-15: the 12-06 letter is the control letter — no variant drawn or recorded on it.
+    participate: !testLead && !opts.dryRun && !opts.probe && !override && !opts.sampleTo && !letter1206,
     // The draw is the lead's own (pickVariantFor): the approval page's „Levél” tab shows this very variant.
     leadId: p.leadId,
   });
@@ -984,7 +983,9 @@ export async function sendOutreachMail(
     },
   ));
   // Production 2026-12-15: the letter split's a arm signs with the country's person, whatever arm the lead drew on 12-11.
-  const msg = arm?.arm === "a" ? { ...msg0, senderArm: "orszag_nev" as const } : msg0;
+  const msg = letter1206 ? { ...msg0, senderArm: "orszag_nev" as const } : msg0;
+  // Production 2026-12-15: the c arm leaves through the operator's own sender (the Gmail account), never our SMTP.
+  const deliverer = opts.deliver ? { send: opts.deliver } : getEmailSender();
   // ADR-0488 (2026-11-26): the mail FRAME's own strings too (privacy line, footer, alt text) — the whole-pack
   // hold used to cover them; now one Hungarian fallback in THIS letter's frame holds THIS letter.
   if (d.lang !== DEFAULT_LANG && frameFallbacks.length) {
@@ -1126,7 +1127,7 @@ export async function sendOutreachMail(
   }
   if (replace) {
     try {
-      const result = await getEmailSender().send(msg);
+      const result = await deliverer.send(msg);
       if (claimed.letterId) await setLetterMessageId(claimed.letterId, result.id).catch((e) => console.error(`[cold-mail-log] Message-ID nem rögzült: ${(e as Error).message}`));
       return { ...base, outcome: { kind: "sent", emailId: result.id, provider: result.provider } };
     } catch (e) {
@@ -1153,7 +1154,7 @@ export async function sendOutreachMail(
     .execute();
 
   try {
-    const result = await getEmailSender().send(msg);
+    const result = await deliverer.send(msg);
     if (claimed.letterId) await setLetterMessageId(claimed.letterId, result.id).catch((e) => console.error(`[cold-mail-log] Message-ID nem rögzült: ${(e as Error).message}`));
     // ADR-0286: the letter's percent binds — stamped once it is out, not at the first visit.
     // the correction letter names no price: no offer is bound by it

@@ -27,3 +27,13 @@ miatt az A-ágban sem jön vissza.
 5. A 010fc97ee (egy állandó hoszt, `citoviso.com/<kód>`) ebben NINCS benne, és Production döntéséig nem megy ki.
 
 **Kapu:** `scripts/letter-arm-check.mts` (land-blocking, `--self-test`).
+
+**Kiegészítés (2026-12-15 délután, Production, Ferenc döntése):** a teszt NEM az újraküldésen fut („az újraküldés torzít”).
+- **Címzettek:** a kiküldési sorban álló, jóváhagyott, még soha meg nem keresett, gmailes című HU és HR leadek.
+  Leadenként váltakozva a / b / c, ma áganként 25, összesen 75, a napi kereten felül.
+- **C = az A szövege a citoviso@gmail.com fiókból,** a webes Gmailen, új levélként. A feladó a fiók neve.
+  A levélben nincs nyitókép-követő, ezért a C mércéje a tervnézés.
+- **Az újraküldés** a régi módon megy tovább, a teszttől külön.
+- **Megvalósítás:** a `dispatchSplitLetter` (autoDispatch.ts) a sor minden kapuját lefuttatja. A c ág a `deliver`
+  kézbesítővel megy, és minden bélyeg ugyanúgy íródik, mint egy rendes küldésnél. A `letter_ab_arm` ágai: a, b, c (0196).
+  A csupasz link az a és a c ágnak nyitja meg a tervet.

@@ -243,9 +243,9 @@ export async function legacyProspectTokenForLabel(label: string): Promise<string
     .innerJoin("lead", "lead.id", "prospect.lead_id")
     .select("prospect.token as token")
     .where(sql<boolean>`lower(lead.preview_label) = ${label.toLowerCase()}`)
-    // Production 2026-12-15: or the lead got the 12-06 letter (bare link) as the a arm of the letter split (letterArm.ts).
+    // Production 2026-12-15: or the lead got the 12-06 letter (bare link) as the a or c arm of the letter split (letterArm.ts).
     .where(sql<boolean>`(least(prospect.email_sent_at, prospect.sms_sent_at, prospect.mms_sent_at, prospect.sent_at) < ${LEGACY_BARE_LINK_UNTIL}
-      or exists (select 1 from letter_ab_arm x where x.prospect_id = prospect.id and x.arm = 'a'))`)
+      or exists (select 1 from letter_ab_arm x where x.prospect_id = prospect.id and x.arm in ('a', 'c')))`)
     .orderBy(sql`coalesce(prospect.email_sent_at, prospect.sent_at, prospect.mms_sent_at, prospect.sms_sent_at)`, "desc")
     .limit(1)
     .executeTakeFirst();
