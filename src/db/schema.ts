@@ -2740,6 +2740,8 @@ export interface ColdMailLogTable {
   bounced_at: Timestamp | null;
   bounce_status: string | null;
   source: Generated<"send" | "backfill">;
+  /** 0198: the warm-up box the letter left from (warmSender.ts); null = the lane's own box. */
+  sender_box: string | null;
 }
 
 /** 0195: the arm of one letter of an A/B split (Production 2026-12-15, src/outreach/letterArm.ts). */

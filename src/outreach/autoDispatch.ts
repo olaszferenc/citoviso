@@ -20,7 +20,7 @@ import { DISPATCH_DAY_FREE_SQL, leadResendUsed } from "./coldMailLog.js";
 import { dispatchDeliveredSql, dispatchUndeliveredSql } from "./delivered.js";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { sql } from "kysely";
+import { sql, type RawBuilder } from "kysely";
 import { db } from "../db/client.js";
 import { getSetting, setSetting } from "../console/appSettings.js";
 import { createProspect, photoKeysOf, samePhotoPool, setProspectVariants } from "../console/data.js";
@@ -59,6 +59,7 @@ import { applyColdBrake, countryQuotaSum, cutQuota, openCutOf, parseColdRamp, ra
 import { budapestIsoDay } from "../text/budapestTime.js";
 import { ensureDailyPlan } from "./experiment.js";
 import { resendFillTick, resendsToday, resendsTodayIn } from "./resendFill.js";
+import { warmBoxFor, warmCapOn, warmPlan, warmSentToday, warmSentTodayIn, type WarmPlan } from "./warmSender.js";
 import { retiredTemplateReason } from "./templateGate.js";
 
 /** The site class of a lead (alias `l`): no_site · outdated · modern · unclassified (ADR-0409). */
@@ -106,14 +107,18 @@ export const DISPATCH_PRIORITY = sql<number>`(
  * 0 = the lead's own site / own domain / the name-matched mailbox / the name on its site; 1 = the rest (web, maps, none
  * recorded); 2 = a portal's address. Ahead of DISPATCH_PRIORITY in the claim (the homepage request stays first in it).
  */
-export const DISPATCH_SOURCE_RANK = sql<number>`(
+export function sourceRankSql(leadId: RawBuilder<unknown>): RawBuilder<number> {
+  return sql<number>`(
   select case
     when coalesce(l.raw->'contactEvidence'->>'kind', '') = 'requested' then -1
     when coalesce(l.raw->'contactEvidence'->>'kind', '') in ('own_site', 'own_domain', 'named_mailbox', 'named_site') then 0
     when coalesce(l.raw->'contactEvidence'->>'kind', '') = 'portal' then 2
     else 1 end
-  from lead l where l.id = outreach_dispatch.lead_id
+  from lead l where l.id = ${leadId}
 )`;
+}
+/** The rank of a dispatch row's lead (claim order); the owner's approval page orders by the same rank (sourceRankSql). */
+export const DISPATCH_SOURCE_RANK = sourceRankSql(sql.ref("outreach_dispatch.lead_id"));
 
 /**
  * THE DAY'S HOUSE LIMIT AND THE SOURCE FLOOR AS SETTINGS (Ferenc 2026-12-15 evening: „a getcitoviso.com-ról a hideg
@@ -591,8 +596,11 @@ async function openCountries(
   settings: AutoDispatchSettings,
   quotaOpen: readonly CountryConfig[],
   dayMax: number | null = null,
-): Promise<{ open: Set<string>; fill: Map<string, number>; homeWindow: string | null; homeCap: { sent: number; cap: number } | null }> {
+  warm: { plan: WarmPlan; sent: ReadonlyMap<string, number> } | null = null,
+): Promise<{ open: Set<string>; fill: Map<string, number>; homeWindow: string | null; homeCap: { sent: number; cap: number } | null; warmOpen: Map<string, string> }> {
   const open = new Set<string>();
+  // warmSender.ts (Ferenc 2026-12-15): the countries whose warm-up box still has room now (iso2 → box)
+  const warmOpen = new Map<string, string>();
   const fill = new Map<string, number>();
   let homeWindow: string | null = null;
   let homeCap: { sent: number; cap: number } | null = null;
@@ -600,9 +608,12 @@ async function openCountries(
   // the day's total stays bounded by the ramp in runDispatchTick.
   const rampCap = settings.ramp ? homeRampCap(settings.ramp, now, quotaOpen) : null;
   const cut = rampQuotaCut(settings.ramp, quotaOpen);
-  // DAY_MAX_SETTING: the house limit split over every country's cap (window or not — the split must not move through
-  // the day as the windows open and close)
-  const shares = dayMax == null ? null : shareDayMax(new Map(allCountriesSync().map((c) => [c.iso2, dailyCapFor(c, DISPATCH_HOME_COUNTRY, rampCap, cut)])), dayMax);
+  // DAY_MAX_SETTING: the house limit split over the APPROVED markets' caps (openQuotaCountries — window or not, so the
+  // split does not move through the day as the windows open and close). Measured 2026-12-15 on prod: over every country
+  // row the 10 went HU 3 + HR 1 + 1 each to BG / ES / PT / FR / IT (no approved market, no queue) — 4 letters a day.
+  // A country outside the approved markets gets 0 while the limit is set.
+  const shareBase = quotaOpen.length ? quotaOpen : allCountriesSync();
+  const shares = dayMax == null ? null : shareDayMax(new Map(shareBase.map((c) => [c.iso2, dailyCapFor(c, DISPATCH_HOME_COUNTRY, rampCap, cut)])), dayMax);
   for (const cfg of allCountriesSync()) {
     const home = cfg.iso2 === DISPATCH_HOME_COUNTRY;
     const w = outreachWindowBlocksIn(now, cfg);
@@ -610,20 +621,26 @@ async function openCountries(
       if (home) homeWindow = w;
       continue;
     }
+    const hours = outreachHoursOf(cfg);
+    // A warm-up box's own day, paced through this country's window (the .eu box serves several countries — its count is shared).
+    const box = warm ? warmBoxFor(warm.plan, cfg.iso2) : null;
+    if (warm && box && (warm.sent.get(box) ?? 0) < pacedAllowance(warmCapOn(warm.plan, budapestIsoDay(now)), minutesIn(now, cfg.timeZone), hours.fromHour, hours.toHour)) {
+      warmOpen.set(cfg.iso2, box);
+    }
     const cap = shares ? (shares.get(cfg.iso2) ?? 0) : dailyCapFor(cfg, DISPATCH_HOME_COUNTRY, rampCap, cut);
     // Ferenc 2026-12-15: the resend fill's letters (resendFill.ts) share the country's day — fresh + resend ≤ cap.
-    const sent = (await sentTodayIn(cfg)) + (await resendsTodayIn(cfg));
+    // …and a warm-up box's letters are not the lane's: they leave from their own box, under its own day.
+    const sent = (await sentTodayIn(cfg)) + (await resendsTodayIn(cfg)) - (warm ? await warmSentTodayIn(cfg) : 0);
     if (sent >= cap) {
       if (home) homeCap = { sent, cap };
       continue;
     }
     // even pace (pacedAllowance): ahead of the window's share → this country waits for a later tick
-    const hours = outreachHoursOf(cfg);
     if (sent >= pacedAllowance(cap, minutesIn(now, cfg.timeZone), hours.fromHour, hours.toHour)) continue;
     open.add(cfg.iso2);
     fill.set(cfg.iso2, sent / cap);
   }
-  return { open, fill, homeWindow, homeCap };
+  return { open, fill, homeWindow, homeCap, warmOpen };
 }
 
 /**
@@ -688,18 +705,23 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
   const quotaOpen = settings.ramp ? await openQuotaCountries() : [];
   const dayMax = parseDayMax(await getSetting(DAY_MAX_SETTING));
   const sourceMaxRank = parseSourceMaxRank(await getSetting(SOURCE_MAX_RANK_SETTING));
+  // warmSender.ts (Ferenc 2026-12-15): the warm-up boxes' plan (off = null) and what each sent today
+  const warmP = await warmPlan();
+  const warm = warmP ? { plan: warmP, sent: await warmSentToday() } : null;
+  const warmTotal = warm ? [...warm.sent.values()].reduce((a, b) => a + b, 0) : 0;
   if (settings.ramp) {
     // The brake first (once a day, before the first send), then the day's total against the ramp.
     settings = await applyColdBrake(now, settings, setAutoDispatchSettings, countryQuotaSum(quotaOpen));
     if (!settings.enabled && !opts.force) return { kind: "off" };
     const rampDay = dayCapOf(settings.ramp!, now, quotaOpen);
     const cap = dayMax == null ? rampDay : Math.min(dayMax, rampDay);
-    const sent = (await sentToday()) + (await resendsToday());
+    // the lane's own day: a warm-up box's letters leave under that box's day, not this one
+    const sent = (await sentToday()) + (await resendsToday()) - warmTotal;
     if (sent >= cap) closed = { kind: "cap", sent, cap };
   }
   // ORSZÁG-RÉTEG 3/5: the window and the cap are the LEAD's country's (zone, working days, its
   // own counter). Nothing open anywhere → the home country's reason, as before.
-  const { open, fill, homeWindow, homeCap } = await openCountries(now, settings, quotaOpen, dayMax);
+  const { open, fill, homeWindow, homeCap, warmOpen } = await openCountries(now, settings, quotaOpen, dayMax, warm);
   if (!open.size && !closed) {
     if (homeWindow) closed = { kind: "window", reason: homeWindow };
     else if (homeCap) closed = { kind: "cap", ...homeCap };
@@ -723,6 +745,7 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
       .select(["id", "lead_id", "artifact_id", "note"])
       .select(sql<string>`(select name from lead where lead.id = outreach_dispatch.lead_id)`.as("lead_name"))
       .select(sql<string | null>`(select qualification from lead where lead.id = outreach_dispatch.lead_id)`.as("lead_q"))
+      .select(DISPATCH_SOURCE_RANK.as("src_rank"))
       .where("status", "=", "queued")
       // Owner 2026-11-23: only leads with at least their country's minimum own photos (0155) go out, and the
       // mock that goes out actually shows them (2026-11-24); since 2026-11-25 (ADR-0479) a lead with
@@ -760,8 +783,12 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
     for (const cand of rotateByCountry(rows, isoOf, (r) => isTestLeadName(r.lead_name), fill)) {
       const iso = cc.get(cand.lead_id) ?? null;
       const known = iso ? countryConfigSync(iso) : null;
+      // warmSender.ts: a best-source row (rank ≤ 0) of a country whose warm-up box has room goes from that box —
+      // whether the lane is open or not; every other row needs the lane open (its window, its cap).
+      const testRow = isTestLeadName(cand.lead_name);
+      const box = !testRow && known && Number(cand.src_rank) <= 0 ? (warmOpen.get(known.iso2) ?? null) : null;
       // ADR-0498: a test lead goes whatever its country's window / cap; with everything closed, only it.
-      if (!isTestLeadName(cand.lead_name) && (closed || (known && !open.has(known.iso2)))) continue;
+      if (!testRow && !box && (closed || (known && !open.has(known.iso2)))) continue;
       // 0194 (owner 2026-12-14): a qualification the lead's country does not plan for (country.plan_qualifications) goes
       // only with the OWNER's own yes on his page; an automatic approval of it stays queued, untouched. 12-15: so does a
       // lead whose name is a type the country does not plan for (lexicon planExcludeNameWords — hotel, resort …).
@@ -780,7 +807,7 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
         .set({ status: "sending", attempts: sql`attempts + 1`, last_attempt_at: now, country: known?.iso2 ?? iso })
         .where("id", "=", row.id)
         .execute();
-      return { ...row, country: known };
+      return { ...row, country: known, senderBox: box };
     }
     return null;
   });
@@ -810,10 +837,11 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
       ? { status: "skipped", note: "nem küldjük: a lead már válaszolt vagy leiratkozott (tulaj-szabály 2026-10-26)" }
       : !claimed.country
         ? { status: "held", note: "a lead országa nincs az ország-rétegben — nem küldhető (zárva)" }
-        : await dispatchOne(claimed.lead_id, claimed.artifact_id, { resend: Boolean(claimed.note?.startsWith(RESEND_NOTE_PREFIX)), earlierNote: claimed.note });
+        : await dispatchOne(claimed.lead_id, claimed.artifact_id, { resend: Boolean(claimed.note?.startsWith(RESEND_NOTE_PREFIX)), earlierNote: claimed.note, ...(claimed.senderBox ? { senderBox: claimed.senderBox } : {}) });
   } catch (e) {
     result = { status: "held", note: `hiba: ${(e as Error).message}`.slice(0, 500) };
   }
+  if (claimed.senderBox && result.status === "sent") result = { ...result, note: `${result.note} (${claimed.senderBox})` };
   await db
     .updateTable("outreach_dispatch")
     .set({
@@ -900,6 +928,8 @@ async function dispatchOne(
     /** Production 2026-12-15: the letter split's arm (dispatchSplitLetter) and, for the c arm, its own deliverer. */
     letterArm?: LetterArmChoice;
     deliver?: SplitDeliver;
+    /** warmSender.ts (Ferenc 2026-12-15): the warm-up box this letter leaves from. */
+    senderBox?: string;
   } = {},
 ): Promise<{ status: "sent" | "held" | "skipped"; note: string; prospectId?: string }> {
   // A RESEND row (requeueResend) is contacted by definition — its own lost letter is why it is
@@ -1026,7 +1056,10 @@ async function dispatchOne(
 
   const mail: Pick<Awaited<ReturnType<typeof sendOutreachMail>>, "outcome"> = await sendOutreachMail(
     prospectId,
-    opts.letterArm ? { letterArm: opts.letterArm, ...(opts.deliver ? { deliver: opts.deliver } : {}) } : {},
+    {
+      ...(opts.letterArm ? { letterArm: opts.letterArm, ...(opts.deliver ? { deliver: opts.deliver } : {}) } : {}),
+      ...(opts.senderBox ? { senderBox: opts.senderBox } : {}),
+    },
   );
   const mailNote =
     mail.outcome.kind === "sent"

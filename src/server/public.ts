@@ -8,6 +8,7 @@
 // Run: tsx src/server/public.ts   (persist with setsid/nohup like the preview server)
 
 import { regionOfTenant } from "../payment/orderRegion.js";
+import { warmReplyBoxes } from "../outreach/warmSender.js";
 import http from "node:http";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { applyOffer, bestActiveCouponForTenant } from "../payment/offers.js";
@@ -4812,7 +4813,7 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     // Fresh rows: a mailbox the provisioning just wrote (another process) must reach the collector on this tick.
     const { replyMailboxes } = await import("../outreach/countryMailbox.js");
     await (await import("../country.js")).refreshCountries();
-    return sendJson(res, 200, { accepted: r.accepted, dropped: r.dropped, answered: auto, needsSuggestion, needsTranslation, sentSamples, bounces, replyRule: REPLY_RULE, mailboxes: replyMailboxes(), bounceRule: BOUNCE_RULE });
+    return sendJson(res, 200, { accepted: r.accepted, dropped: r.dropped, answered: auto, needsSuggestion, needsTranslation, sentSamples, bounces, replyRule: REPLY_RULE, mailboxes: [...new Set([...replyMailboxes(), ...(await warmReplyBoxes())])].sort(), bounceRule: BOUNCE_RULE });
   }
 
   // ── 0171 (brief 2026-12-01): a photo the lead sent in its reply (an e-mail attachment). The collector posts

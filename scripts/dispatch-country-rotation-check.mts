@@ -15,6 +15,7 @@
 import { readFileSync } from "node:fs";
 import { homeRampCap, dayCapOf, parseDayMax, parseSourceMaxRank, RESEND_NOTE_PREFIX, rotateByCountry, shareDayMax } from "../src/outreach/autoDispatch.js";
 import { parseResendFillWindow } from "../src/outreach/resendFill.js";
+import { parseWarmPlan, warmBoxFor, warmBoxes, warmCapOn } from "../src/outreach/warmSender.js";
 import type { CountryConfig } from "../src/country.js";
 
 let failures = 0;
@@ -173,6 +174,35 @@ console.log("⑤ az újraküldések elöl (minden országban), a napi keret az o
     /parseDayMax\(await getSetting\(DAY_MAX_SETTING\)\)/.test(src) && /parseSourceMaxRank\(await getSetting\(SOURCE_MAX_RANK_SETTING\)\)/.test(src) &&
     /sentTodayIn\(cfg\)\) \+ \(await resendsTodayIn\(cfg\)\)/.test(src) && /sentToday\(\)\) \+ \(await resendsToday\(\)\)/.test(src) &&
     /if \(!claimed\) \{[\s\S]{0,400}resendFillTick\(/.test(src) && /DISPATCH_SOURCE_RANK\} <= \$\{sourceMaxRank\}/.test(src));
+}
+
+{
+  // Ferenc 2026-12-15: HU from citoviso.hu, the rest from citoviso.eu, 10 a day, +10 a week for 2 weeks, best sources only.
+  const plan = parseWarmPlan(JSON.stringify({ on: true, start: "2026-12-16", base: 10, step: 10, weeks: 2, boxes: { HU: "ajanlat@citoviso.hu", "*": "ajanlat@citoviso.eu" } }));
+  check("bemelegítés: a terv érvényes, HU → citoviso.hu, HR / IT → citoviso.eu", warmBoxFor(plan, "HU") === "ajanlat@citoviso.hu" && warmBoxFor(plan, "HR") === "ajanlat@citoviso.eu" && warmBoxFor(plan, "it") === "ajanlat@citoviso.eu" && warmBoxes(plan).length === 2);
+  check("bemelegítés KI: hiányzó / on:false / hibás beállítás = nincs terv", parseWarmPlan("") === null && parseWarmPlan(null) === null && parseWarmPlan(JSON.stringify({ on: false, start: "2026-12-16", base: 10, boxes: { "*": "ajanlat@citoviso.eu" } })) === null && parseWarmPlan("{") === null);
+  check("⛔ citoviso.com-os bemelegítő fiók soha (a terv érvénytelen)", parseWarmPlan(JSON.stringify({ on: true, start: "2026-12-16", base: 10, boxes: { HU: "ajanlat@citoviso.com" } })) === null && parseWarmPlan(JSON.stringify({ on: true, start: "2026-12-16", base: 10, boxes: { HU: "a@x.citoviso.com" } })) === null);
+  const caps = ["2026-12-15", "2026-12-16", "2026-12-22", "2026-12-23", "2026-12-30", "2027-01-20"].map((d) => warmCapOn(plan!, d));
+  check("bemelegítő keret: indulás előtt 0, az 1. héten 10, a 2.-on 20, utána 30 marad", JSON.stringify(caps) === JSON.stringify([0, 10, 10, 20, 30, 30]), caps);
+  const src = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
+  const snd = readFileSync(new URL("../src/email/sender.ts", import.meta.url), "utf8");
+  check("bekötés: csak a legjobb címforrás (rang ≤ 0) megy bemelegítő fiókról, a fiók külön keretben, a sáv keretéből kivonva",
+    /Number\(cand\.src_rank\) <= 0 \? \(warmOpen\.get\(known\.iso2\)/.test(src) && /- \(warm \? await warmSentTodayIn\(cfg\) : 0\)/.test(src) && /resendsToday\(\)\) - warmTotal/.test(src) && /senderBox: claimed\.senderBox/.test(src));
+  check("bekötés: a bemelegítő fiók saját belépéssel, a SAJÁT domainjével aláírva küld (DKIM d=), citoviso.com-ról soha",
+    /domainName \}/.test(snd) && /mailboxSmtpOptions\(address\)/.test(snd) && /domainName === "citoviso\.com"/.test(snd) && /const lane = warm/.test(snd));
+}
+
+{
+  const src = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
+  const aq = readFileSync(new URL("../src/console/approvalQueue.ts", import.meta.url), "utf8");
+  // 2026-12-15 prod: over every country row the 10 went HU 3 + HR 1 + 1 each to five unapproved markets.
+  check("a napi korlát csak a jóváhagyott piacok között oszlik (openQuotaCountries), nem minden ország-sor között",
+    /const shareBase = quotaOpen\.length \? quotaOpen : allCountriesSync\(\);/.test(src) && /shareBase\.map\(/.test(src));
+  const sh = shareDayMax(new Map([["HU", 50], ["HR", 25], ["GR", 0]]), 10);
+  check("élesi keretekkel (HU 50 / HR 25 / GR 0) a 10 = HU 7 + HR 3 + GR 0", sh.get("HU") === 7 && sh.get("HR") === 3 && sh.get("GR") === 0, [...sh]);
+  check("a tulaj jóváhagyó lapja a kiküldés címforrás-rangja szerint rendez (ugyanaz a függvény), rangon belül a régi rend",
+    /order by \$\{sourceRankSql\(sql\.ref\("d\.lead_id"\)\)\}, \(coalesce\(l\.raw->'contactEvidence'->>'kind', ''\) = 'requested'\) desc, \(l\.qualification = 'no_site'\) desc, d\.queued_at asc/.test(aq) &&
+    /export const DISPATCH_SOURCE_RANK = sourceRankSql\(sql\.ref\("outreach_dispatch\.lead_id"\)\);/.test(src));
 }
 
 if (failures) {

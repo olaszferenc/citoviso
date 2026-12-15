@@ -502,7 +502,8 @@ export async function sendOutreachMail(
   // does not see a new send: no stamp is written or lifted (email_sent_at, sent_at, status, dispatch row, offer,
   // variants stay the original's); only cold_mail_log gets the letter (resend). Every other send-time gate runs.
   // `letterArm` + `deliver`: the letter split's arm (letterArm.ts, Production 2026-12-15); c is sent by `deliver`.
-  opts: { dryRun?: boolean; probe?: boolean; sampleTo?: string; fixLetter?: string; replaceSpamLetter?: string; letterArm?: LetterArmChoice; deliver?: (msg: EmailMessage) => Promise<SendResult> } = {},
+  // `senderBox`: the warm-up box this letter leaves from (warmSender.ts, Ferenc 2026-12-15); absent = the lane's box.
+  opts: { dryRun?: boolean; probe?: boolean; sampleTo?: string; fixLetter?: string; replaceSpamLetter?: string; letterArm?: LetterArmChoice; deliver?: (msg: EmailMessage) => Promise<SendResult>; senderBox?: string } = {},
 ): Promise<SendReport> {
   const replace = opts.replaceSpamLetter ?? null;
   const arm = opts.letterArm ?? null;
@@ -988,7 +989,10 @@ export async function sendOutreachMail(
   // Production 2026-12-15 afternoon: the d arm = the a letter with no citoviso.com address (letterArm.ts dArmText); a leftover holds it.
   const dMove = arm?.arm === "d" && d.input.previewLabel ? (x: string) => dArmText(x, { label: d.input.previewLabel!, token: d.input.token }) : null;
   const dHeaders = dMove && msg1.headers ? Object.fromEntries(Object.entries(msg1.headers).map(([k, v]) => [k, typeof v === "string" ? dMove(v) : v])) : undefined;
-  const msg = dMove ? hostBrandImages({ ...msg1, text: dMove(msg1.text), ...(msg1.html ? { html: dMove(msg1.html) } : {}), ...(dHeaders ? { headers: dHeaders } : {}) }, D_ARM_HOST) : msg1;
+  const msg2 = dMove ? hostBrandImages({ ...msg1, text: dMove(msg1.text), ...(msg1.html ? { html: dMove(msg1.html) } : {}), ...(dHeaders ? { headers: dHeaders } : {}) }, D_ARM_HOST) : msg1;
+  // Ferenc 2026-12-15: a warm-up box sends this letter (the SMTP adapter logs in to it and signs with its domain).
+  const msg = opts.senderBox ? { ...msg2, senderBox: opts.senderBox } : msg2;
+  if (opts.senderBox && (opts.deliver || msg.lane !== "cold")) return { ...base, outcome: { kind: "skipped", reason: "bemelegítő fiók csak a hideg sávon, saját kézbesítő nélkül" } }; // i18n-exempt: operátori ok
   if (arm?.arm === "d" && (!dMove || dArmLeftover(msg.text) || dArmLeftover(msg.html ?? ""))) return { ...base, outcome: { kind: "skipped", reason: "a d ág levelében citoviso.com-os cím maradna — nem megy ki" } }; // i18n-exempt: operátori ok
   // Production 2026-12-15: the c arm leaves through the operator's own sender (the Gmail account), never our SMTP.
   const deliverer = opts.deliver ? { send: opts.deliver } : getEmailSender();
@@ -1107,7 +1111,7 @@ export async function sendOutreachMail(
       if (!r.numUpdatedRows) return { won: false, reason: "row" as const };
     }
     // The letter counts from here (coldMailLog.ts): a resend when the lead had a letter before.
-    const letterId = await recordColdLetter(trx, { leadId: p.leadId, prospectId, addressKey, resend: letters.some((l) => l.leadId === p.leadId), at: now });
+    const letterId = await recordColdLetter(trx, { leadId: p.leadId, prospectId, addressKey, resend: letters.some((l) => l.leadId === p.leadId), at: now, senderBox: opts.senderBox ?? null });
     // Production 2026-12-15: the letter split's arm, with this very letter (dropped with it if the send fails).
     if (arm) await recordLetterArm(trx, { experiment: arm.experiment, arm: arm.arm, leadId: p.leadId, prospectId, coldMailLogId: letterId, at: now });
     return { won: true, reason: "row" as const, letterId };

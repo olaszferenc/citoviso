@@ -187,10 +187,10 @@ export async function markLetterBounced(letterId: string, at: Date, status: stri
 }
 
 /** Inside the send's claim transaction: the row that makes the letter count before it leaves. */
-export async function recordColdLetter(trx: Transaction<Database>, v: { leadId: string; prospectId: string; addressKey: string; resend: boolean; at: Date }): Promise<string> {
+export async function recordColdLetter(trx: Transaction<Database>, v: { leadId: string; prospectId: string; addressKey: string; resend: boolean; at: Date; senderBox?: string | null }): Promise<string> {
   const r = await trx
     .insertInto("cold_mail_log")
-    .values({ lead_id: v.leadId, prospect_id: v.prospectId, address_key: v.addressKey, resend: v.resend, sent_at: v.at })
+    .values({ lead_id: v.leadId, prospect_id: v.prospectId, address_key: v.addressKey, resend: v.resend, sent_at: v.at, ...(v.senderBox ? { sender_box: v.senderBox } : {}) })
     .returning("id")
     .executeTakeFirstOrThrow();
   return r.id;

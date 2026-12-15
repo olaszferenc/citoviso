@@ -109,7 +109,7 @@ check(
 check(["a", "d", "a", "d"].every((x, i) => letterArmAdAt(i) === x), "letterArmAdAt: friss leadeken a, d váltakozik");
 check(!letterArmProblem({ experiment: E, arm: "d" }, false, false) && !!letterArmProblem({ experiment: E, arm: "d" }, true, false), "küldés: a D-ág a sáv kézbesítőjén megy (ajanlat@), saját kézbesítő nélkül");
 check(
-  /const msg = dMove \? hostBrandImages\(\{ \.\.\.msg1, text: dMove\(msg1\.text\)/.test(send) &&
+  /const msg2? = dMove \? hostBrandImages\(\{ \.\.\.msg1, text: dMove\(msg1\.text\)/.test(send) &&
     /if \(!msg\.text\.includes\(dMove \? dMove\(d\.draft\.unsubscribeLink\) : d\.draft\.unsubscribeLink\)\)/.test(send) && /D_ARM_HOST\) : msg1;/.test(send) &&
     /if \(arm\?\.arm === "d" && \(!dMove \|\| dArmLeftover\(msg\.text\) \|\| dArmLeftover\(msg\.html \?\? ""\)\)\) return/.test(send),
   "küldés: a D-ág szövege, HTML-je és fejlécei átírva, a márkaképek a getcitoviso.com-on, a leiratkozó-kapu az átírt linket keresi; citoviso.com-maradéknál nem megy ki",

@@ -94,6 +94,12 @@ export interface EmailMessage {
    */
   readonly senderArm?: SenderArm;
   /**
+   * Cold lane only: the warm-up box this letter leaves from (src/outreach/warmSender.ts, Ferenc 2026-12-15 — HU from
+   * ajanlat@citoviso.hu, the rest from ajanlat@citoviso.eu). The adapter logs in to the box (derived password) and
+   * signs with the box's OWN domain; absent = the lane's box, as before.
+   */
+  readonly senderBox?: string;
+  /**
    * Reply-To. For guest booking mail this is the TENANT's notify address, so the
    * guest's "Reply" reaches the host — the body says "válaszoljon erre a levélre",
    * and without this header that promise would route the answer to US.
@@ -572,6 +578,24 @@ class SmtpEmailSender implements EmailSender {
     return t;
   }
 
+  /**
+   * The transport of one warm-up box (warmSender.ts): its own login (the derived password), the lane's host, and DKIM
+   * signed with the BOX's domain (the lane's selector + key; the selector's TXT is on that zone). ⛔ Never citoviso.com.
+   */
+  private warmTransport(address: string): Transporter {
+    const key = `warm:${address}`;
+    const hit = this.boxes.get(key);
+    if (hit) return hit;
+    const domainName = address.split("@")[1] ?? "";
+    if (!domainName || domainName === "citoviso.com" || domainName.endsWith(".citoviso.com")) {
+      throw new Error(`[email] hideg levél NEM ment ki: a bemelegítő fiók (${address}) nem lehet a citoviso.com-on`); // i18n-exempt: operátori hiba
+    }
+    const dkim = this.cold?.dkim ? { ...(this.cold.dkim as Record<string, unknown>), domainName } : undefined;
+    const t = nodemailer.createTransport(mailboxSmtpOptions(address) as SMTPTransport.Options, (dkim ? { dkim } : undefined) as SMTPTransport.Options | undefined);
+    this.boxes.set(key, t);
+    return t;
+  }
+
   async send(original: EmailMessage): Promise<SendResult> {
     // Cold lane: the brand pictures as hosted images, no inline image part (Gmail spam, measured 2026-12-14 — hostedBrandImages.ts).
     const msg = hostBrandImages(original, config.coldOutreach.baseUrl || config.publicBaseUrl);
@@ -579,13 +603,16 @@ class SmtpEmailSender implements EmailSender {
     // ADR-0529: THE From rule (resolveSendFrom) — a country's own mailbox sends over its own login.
     const displayName = coldDisplayName(msg, Boolean(this.cold));
     const via = resolveSendFrom(msg, Boolean(this.cold));
-    const lane =
-      via.via === "country"
+    // Ferenc 2026-12-15: a warm-up box (warmSender.ts) sends this cold letter over its own login, signed with its domain.
+    const warm = msg.lane === "cold" && this.cold && msg.senderBox ? bareMailbox(msg.senderBox) : "";
+    const lane = warm
+      ? { transporter: this.warmTransport(warm), from: warm }
+      : via.via === "country"
         ? { transporter: this.boxTransport(via.address), from: via.address }
         : msg.lane === "cold" && this.cold
           ? this.cold
           : { transporter: this.transporter, from: this.from };
-    const fromBare = via.via === "platform" ? bareAddress(msg.fromAddress && via.address === bareAddress(msg.fromAddress) ? msg.fromAddress : lane.from) : via.address;
+    const fromBare = warm ? warm : via.via === "platform" ? bareAddress(msg.fromAddress && via.address === bareAddress(msg.fromAddress) ? msg.fromAddress : lane.from) : via.address;
     // With a fromName only the BARE address may ride along (see bareAddress).
     const info = await lane.transporter
       .sendMail({

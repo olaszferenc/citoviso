@@ -30,7 +30,7 @@ import {
 
 import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, LEAD_HAS_EMAIL_SQL, mockFileMtime, qaReviewState, recordOwnerApproval } from "../outreach/mockQaReview.js";
 import { planChainPassed, secondPlanOf } from "../outreach/secondPlan.js";
-import { gatedQueueSet, RESEND_NOTE_PREFIX } from "../outreach/autoDispatch.js";
+import { gatedQueueSet, RESEND_NOTE_PREFIX, sourceRankSql } from "../outreach/autoDispatch.js";
 import { ownViewHref } from "./prospectPath.js";
 import type { FixLetterCounts, FixLetterView } from "../outreach/fixLetter.js";
 import type { NonOpenerReplanCounts, NonOpenerReplanView } from "../outreach/nonOpenerReplan.js";
@@ -174,7 +174,9 @@ export async function listPendingApprovals(opts: { readonly qa?: "gate" | "ignor
        -- ADR-0518 (coordinator 12-01): a plan made before the Maps gallery's photos is not shown (the row waits for
        -- the re-plan); a lead the gallery has not read yet only tops its country up to the quota (below) — galleryGate.ts
        and (${GALLERY_SETTLED_SQL} or not ${GALLERY_LATE_SQL})
-     order by (coalesce(l.raw->'contactEvidence'->>'kind', '') = 'requested') desc, (l.qualification = 'no_site') desc, d.queued_at asc`.execute(db);
+     -- Ferenc 2026-12-15: the dispatch's contact-source rank first (autoDispatch.sourceRankSql — the same function as the
+     -- claim), the page's earlier order within a rank
+     order by ${sourceRankSql(sql.ref("d.lead_id"))}, (coalesce(l.raw->'contactEvidence'->>'kind', '') = 'requested') desc, (l.qualification = 'no_site') desc, d.queued_at asc`.execute(db);
   // Owner 2026-11-29 („szemre láthatóan nem jó e-mail cím van egy kiküldendő mockhoz beállítva”,
   // Négyfenyő panzió ← info@bedsandhotels.com): a lead whose letter the send gate would hold — a
   // portal's or role desk's mailbox, or one another unreleased lead also carries — is not offered.
