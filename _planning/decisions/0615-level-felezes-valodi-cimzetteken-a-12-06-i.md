@@ -1,4 +1,4 @@
-## ADR-XXXX — Levél-felezés valódi címzetteken: a 12-06-i levél (A) a mai ellen (B), a 12-14-i újraküldés maradékán (2026-12-15)
+## ADR-0615 — Levél-felezés valódi címzetteken: a 12-06-i levél (A) a mai ellen (B), a 12-14-i újraküldés maradékán (2026-12-15)
 
 **Kontextus:** 12-13 óta összeomlott a megnyitás. A mai napi keret (75) elfogyott, a 12-14-i hibás levelek
 újraküldése fut. Production (Ferenc döntése, 12-15): „FELEZÉS valódi címzetteken”. Az újraküldés maradéka leadenként
