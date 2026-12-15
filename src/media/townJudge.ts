@@ -42,6 +42,9 @@ const THUMB_SIDE = 512;
  * in a town's set (scripts/town-photo-gather.mts — the old heroes go back to the judge as candidates). v8: a construction
  * crane, scaffolding or a legible big sign ANYWHERE in a crop is „rossz” — measured 12-08 on the rules 11 blind run: 7 of 20
  * accepted heroes were bad on a full-size look, 4 of them with cranes / scaffolding (Budapest), the judge had seen 768 px.
+ * ⛔ NOT bumped for the 12-15 grave wording (a tomb / burial chamber / mausoleum is „rossz”): a bump re-judges every stored
+ * hero of every town; the stored grave pictures are met by their title instead (townCurated.GRAVE_SUBJECT, at read time,
+ * in the chain and in the render gate), the wording only sharpens new verdicts.
  */
 export const JUDGE_VERSION = 9;
 /**
@@ -66,7 +69,7 @@ Minden képről dönts: „jó”, „gyenge” vagy „rossz”.
 
 „rossz”, ha bármelyik igaz:
 - a vendég azt hihetné, hogy ez a SZÁLLÁS épülete: egyetlen ház, villa, panzió, tanya vagy kemping közelről, egyetlen homlokzat vagy tető;
-- felirat, tábla, cégtábla, hivatal, községháza, állomás, vasút, jármű, ember a fő téma, emlékmű közelről, temető, ipari épület, építkezés;
+- felirat, tábla, cégtábla, hivatal, községháza, állomás, vasút, jármű, ember a fő téma, emlékmű közelről, temető, sír, sírkő, sírkamra, kupolasír (tholosz), mauzóleum, nekropolisz, ipari épület, építkezés;
 - belső tér, rajz, térkép, régi fekete-fehér fotó, montázs;
 - építési daru, állványzat vagy építkezés BÁRHOL a képen — akkor is, ha kicsi, távoli vagy a háttérben van (nézd végig a látóhatárt és az épületek tetejét);
 - olvasható nagy felirat, reklám vagy cégtábla (homlokzaton, hajón, molinón).
@@ -111,7 +114,7 @@ const LANDSCAPE_RULE = `EZ A KÉP A RÉGIÓ TÁJKÉPE (alap-nyitókép, ha a tel
 const PROVEN_RULE = `EZEK A KÉPEK BIZONYÍTOTTAN A TELEPÜLÉSRŐL KÉSZÜLTEK (a település Commons-kategóriájából, Wikipédia-cikkéből vagy Wikidata-képéből). A vendég a település nevére keres, a nyitókép azt mutatja meg, hová érkezik.
 - „jó” lehet a település NEVEZETES épülete vagy helye közelebbről is: templom, dóm, székesegyház, zsinagóga, vár, kastély, híd, főtér, sétány, rakpart, folyópart, színház, fürdő, a település jelképévé vált torony vagy víztorony, kikötő, tó- vagy tengerpart — ha szép, napos, tiszta, éles, és a vágatokban felismerhető. Erre a „túl közelről, a környezete nélkül” és az „egyetlen homlokzat” NEM ok a gyengére.
 - Egy épület SAJÁT neve vagy felirata (a homlokzatba vésett név) nem hiba; reklám, molinó, cégtábla, plakát igen.
-- Változatlanul „rossz”: hivatal, községháza, állomás, jármű, ember a fő téma, szobor vagy emlékmű mint fő téma, temető, ipari épület, építkezés, daru, állványzat, villanyvezeték vagy kábel a vágatban, belső tér, régi fekete-fehér fotó, montázs, keret.
+- Változatlanul „rossz”: hivatal, községháza, állomás, jármű, ember a fő téma, szobor vagy emlékmű mint fő téma, temető, sír, sírkő, sírkamra, kupolasír (tholosz), mauzóleum, nekropolisz, ipari épület, építkezés, daru, állványzat, villanyvezeték vagy kábel a vágatban, belső tér, régi fekete-fehér fotó, montázs, keret.
 - Vízparti településen (tó, tenger, folyó) a part a víztükörrel a település jellegzetes képe: ha a part, a sétány vagy a kikötő épületei a vágatokban felismerhetők, a sok víz és ég NEM ok a gyengére.
 - Változatlanul „gyenge”: szürke, párás, sötét, alkonyi vagy fakó kép; névtelen, jellegtelen lakóház vagy tető; szinte csak ég, víz vagy növényzet a vágatban, a part nélkül.`;
 

@@ -730,6 +730,20 @@
   ],
   "chainKontaktPortalContact": [],
   "chainKontaktOsmTourism": "apartment|guest_house|chalet|hostel|motel|camp_site|hotel",
+  "placeNameAbbreviations": {
+    "αγ": ["αγια", "αγιοσ", "αγιου", "αγιων", "αγιοι", "αγιεσ"],
+    "ag": ["agia", "agios", "agiou", "agion", "agioi", "agies", "aghia", "aghios", "ayia", "ayios"],
+    "κ": ["κατω"],
+    "k": ["kato"],
+    "αν": ["ανω"],
+    "an": ["ano"],
+    "ν": ["νεα", "νεοσ", "νεο", "νεοι", "νεεσ"],
+    "n": ["nea", "neos", "neo", "neoi", "nees"],
+    "π": ["παλαια", "παλαιοσ", "παλαιο", "παλιο", "παλαιοι"],
+    "p": ["palaia", "palaios", "palaio", "palio", "palaioi"],
+    "μ": ["μεγαλη", "μεγαλο", "μεγαλοσ", "μικρη", "μικρο", "μικροσ"],
+    "m": ["megali", "megalo", "megalos", "mikri", "mikro", "mikros"]
+  },
   "chainPlaceAdminPrefixes": [
     "Δήμος ",
     "Δημοτική Ενότητα ",

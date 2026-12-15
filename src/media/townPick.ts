@@ -29,7 +29,7 @@ import { namesTown } from "../generator/townPhoto.js";
 import { classifyPhotoBuffer, clipImageEmbedding, peopleMass, PEOPLE_OFF_PAGE, photoKindAvailable } from "./photoKind.js";
 import LABELS from "./townPickLabels.json" with { type: "json" };
 import { defectScan, JUDGE_VERSION, judgeTownCandidates, type JudgeItem, type JudgeVerdict } from "./townJudge.js";
-import { personNamedTitle, townHeroRefusal } from "./townCurated.js";
+import { graveSubject, personNamedTitle, townHeroRefusal } from "./townCurated.js";
 import { cropBlamed, framedPicture, heroCrops, heroFocus, heroFocusAlternative } from "./heroCrop.js";
 import { barrenHeroWhy } from "./heroRegions.js";
 import { islandAt, shoreMapLoaded } from "../engine/shore.js";
@@ -673,6 +673,10 @@ function toCand(net: Net, p: any, tier: TownTier, origin: string): Cand | null {
   if (ii.mime !== "image/jpeg") return fail("nem JPEG");
   if (!FREE_LICENSE.test(license)) return fail("nem szabad licenc");
   if (BAD_FILE_NAME.test(p.title)) return fail("fájlnév: tiltott téma");
+  // 12-15 (coordinator; a Greek gallery showed a tholos tomb): a grave / tomb / cemetery named in the title or in one of
+  // the file's categories (townCurated.GRAVE_SUBJECT — „Tholos tomb of X 04.jpg” is also filed under „Tholos tombs in …”)
+  if (graveSubject(p.title)) return fail("fájlnév: sír / temető");
+  if (graveSubject((p.categories ?? []).map((c: { title: string }) => c.title).join(" | "))) return fail("kategória: sír / temető");
   if (ii.width < GALLERY_MIN_W) return fail("kicsi");
   // rules 11 (coordinator 12-07: 17–23 % of Eger / Kecskemét / Mezőkövesd fell here — the castle, the minaret, the main square
   // shot upright): an upright picture whose OWN width already reaches the hero's (≥ HERO_MIN_W) is kept as a hero candidate —
@@ -1579,7 +1583,7 @@ export async function rescreenTownPicks(
   const kept: { p: TownPick; s: TownScores; score: number; hero: boolean }[] = [];
   const dropped: { title: string; why: string }[] = [];
   for (const p of [...heroes, ...gallery]) {
-    if (BAD_FILE_NAME.test(`File:${p.title}`)) {
+    if (BAD_FILE_NAME.test(`File:${p.title}`) || graveSubject(p.title)) {
       dropped.push({ title: p.title, why: "fájlnév: tiltott téma" });
       continue;
     }

@@ -1348,7 +1348,7 @@ export function renderSite(
   // …and names its town (addressWithCity: „Újudvar, külterület (hrsz. 1269)”). The JSON-LD keeps
   // the stored street address (contact.streetAddress) — its locality has a field of its own.
   if (data.contact.address) {
-    const address = addressWithCity(data.contact.address, data.place?.city);
+    const address = addressWithCity(data.contact.address, data.place?.city, data.place?.country);
     if (address !== data.contact.address) data = { ...data, contact: { ...data.contact, address, streetAddress: data.contact.address } };
   }
   // An English portal unit name on a Hungarian MOCK („Private Bathroom Twin Room”, booked.hu)

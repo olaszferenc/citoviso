@@ -339,7 +339,8 @@ async function sharedHeroRefusal(p: { url?: string; pageUrl?: string } | undefin
 
 /** The town-picture rule a verdict was judged by: 1 = the hero shows the town (11-29), 2 = the gallery too + people. */
 /** 3 = rules 13 (12-11): a proven picture of the town is judged by the picker's proven rule. */
-export const TOWN_RULE_STAMP = 3;
+/** 4 = 12-15: a grave / tomb / cemetery picture (townCurated.GRAVE_SUBJECT) — a stored pass carrying one is judged again. */
+export const TOWN_RULE_STAMP = 4;
 
 /** A town picture whose main subject is a person (the people detector, photoKind.peopleMass — coordinator 11-29). */
 async function townPictureShowsPerson(url: string, b: Buffer): Promise<boolean> {

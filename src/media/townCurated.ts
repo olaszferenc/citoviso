@@ -137,6 +137,39 @@ export function titleNamesTownAsPlace(title: string, city: string): boolean {
 }
 
 /**
+ * A GRAVE / BURIAL subject named in a file title or a Commons category (coordinator 12-15: a Greek town gallery showed a
+ * Mycenaean tholos tomb). Graves, cemeteries, tombs, burial chambers, mausoleums, necropolises, ossuaries — any country,
+ * any language the uploaders name their files in (EN, HU, HR/SR/BS/SL, DE, IT, ES/PT, FR, CZ/SK/PL, RO, TR, EL).
+ * Word edges are written out where a short stem is also a place or a word (Tombolo, Grobnik, Gravedona, Sir, Κοίμηση).
+ */
+export const GRAVE_SUBJECT = new RegExp(
+  [
+    // English / Latin-rooted
+    String.raw`\btombs?\b`, String.raw`\btombstones?\b`, "tholo[si]", "burial", "necropol", "nekropol", "mausole", "mauzole", "mauzóle",
+    "cemeter", "graveyard", String.raw`\bgraves?\b`, "gravestone", "headstone", "sepulch", "sepulcr", "sepolcr", "ossuar", "ossari",
+    String.raw`\bcrypts?\b`, "catacomb", "katakomb", "tumul", "dolmen", "kurgan", "cenotaph",
+    // German
+    "friedhof", "grabmal", "grabstätte", "grabstein", String.raw`\bgruft\b`,
+    // Hungarian (the bare „sír” only as a whole word — „sírja”, „sírok” — never „Sir” or „sírás”)
+    "temető", "sírkert", "sírkő", "sírkövek", "sírbolt", "sírkamra", "sírhalom", "sírdomb", "síremlék", String.raw`\bsír(?:ja|juk|ok|hely)?(?![a-záéíóöőúüű])`, "kripta", "türb",
+    // Croatian / Serbian / Bosnian / Slovene
+    "groblj", String.raw`\bgrob\b`, "grobnic", "grobovi", "nadgrob", "stećak", "stećci", "pokopališč",
+    // Italian / Spanish / Portuguese / French / Romanian
+    "cimitero", String.raw`\btomb[ae]\b`, "tombeau", "cimeti[eè]re", "cementerio", "cemitério", "cemiterio", String.raw`\btumba\b`, "cimitir", "mormânt", "morminte",
+    // Czech / Slovak / Polish / Turkish
+    "hřbitov", "cintorín", "cmentarz", "grobowiec", "mezarlı",
+    // Greek (with and without the accent)
+    "τ[άα]φος", "τ[άα]φοι", "τ[άα]φων", "τ[άα]φου", "ταφικ", "ταφ[ήη]", "νεκροταφ", "νεκρ[οό]πολ", "μαυσωλ", "κοιμητ[ήη]ρ", "θολωτ[όο]ς τ[άα]φ",
+  ].join("|"),
+  "i",
+);
+
+/** Does this text (a file title, a Commons category list) name a grave / burial subject (GRAVE_SUBJECT)? */
+export function graveSubject(text: string): boolean {
+  return GRAVE_SUBJECT.test(text.replace(/[_]+/g, " ").normalize("NFC"));
+}
+
+/**
  * Why this picture may NOT open the town's page — null when it shows the town. Pure: the picker, the set reader,
  * the chain's re-allotment and the render gate share it.
  */
@@ -144,6 +177,10 @@ export function townHeroRefusal(p: TownHeroLike, city: string): string | null {
   const tier = p.pick?.tier ?? p.tier ?? "town";
   const km = p.pick?.km ?? p.km;
   if (isCuratedPicture(p.url)) return null;
+  // 12-15 (coordinator; a Greek gallery showed a tholos tomb): a grave, a cemetery, a tomb is no picture of a town — on any
+  // tier, hero and gallery alike. Applied at read time, by the chain and by the render gate, so a stored set and a stored
+  // pass meet it without a re-pick (mockRenderGate.TOWN_RULE_STAMP 4).
+  if (graveSubject(rawTitleOf(p))) return "sír / temető a képen (fájlcím)";
   // v7 (coordinator 11-29, Gyula: „GyulaTrebitschRapsfeld.jpg”, a film producer's portrait): the town's name glued to
   // another capitalised word is a person's name, not the place — on any tier.
   if (city && personNamedTitle(rawTitleOf(p), city)) return "a fájlcímben a település neve személynév része";

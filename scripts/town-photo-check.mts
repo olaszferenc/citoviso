@@ -15,7 +15,7 @@ import { db } from "../src/db/client.js";
 import { BUSY_RETRIES, hilltopRefusal, HILLTOP_RISE_M, setBusyBackoffForTest, townPickJsonForTest, inTownCategory, namesTownInFile, personRefusal, townHillRefusal, townVerdict, TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION, type TownPick, type TownScores } from "../src/media/townPick.js";
 import { shareTownSet, townKey, townName, type TownPhotoSetRow } from "../src/media/townPhotoSet.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_TOWN_PICK_OK_SQL } from "../src/outreach/mockPhotoGate.js";
-import { personNamedTitle, titleNamesTownAsPlace, townHeroesOnly, townHeroRefusal, TOWN_HERO_LAND_MAX_KM } from "../src/media/townCurated.js";
+import { graveSubject, personNamedTitle, titleNamesTownAsPlace, townHeroesOnly, townHeroRefusal, TOWN_HERO_LAND_MAX_KM } from "../src/media/townCurated.js";
 import { townHeroRefusalsOf } from "../src/outreach/mockRenderGate.js";
 import { cropBlamed } from "../src/media/heroCrop.js";
 
@@ -67,6 +67,42 @@ check("gyenge minőség (<0,40) → ki", townVerdict(S({ q: 0.3 }), "town") !== 
   check("választó: a bíró elé csak a települést mutató kép kerül (bekötve)", /heroSized\(a\)[^\n]*!townHeroRefusal\(/.test(src("src/media/townPick.ts")));
   check("lánc: újraosztáskor csak a települést mutató kép léphet nyitóképnek (bekötve)", /const next = pickFrom\(fresh\) \?\? pickFrom\(sd\.townGallery\)/.test(src("src/generator/chainSupply.ts")));
   check("tár olvasása bekötve (townHeroesOnly)", /townHeroesOnly\(stored, stored\.city\)/.test(src("src/media/townPhotoSet.ts")));
+}
+
+// ── ①c graves / tombs / cemeteries never show a town (coordinator 12-15: a tholos tomb in a Greek town gallery) ──
+{
+  const graves = [
+    "Tholos tomb of Maleme 04.jpg", "Tholos 01.jpg", "Mycenaean burial chamber.jpg", "Necropolis of Pantalica.jpg", "Mausoleum of Diocletian.jpg",
+    "Old cemetery on the hill.jpg", "War graves 1918.jpg", "Grave of the poet.jpg", "Medieval tombstones.jpg", "Roman sarcophagus in the crypt.jpg",
+    "Ancient tumulus.jpg", "Dolmen near the village.jpg", "Ossuary chapel.jpg", "Catacombs entrance.jpg",
+    "Református temető.jpg", "Gül baba türbéje.jpg", "Kossuth sírja.jpg", "Régi sírkövek.jpg", "Sírbolt a templom mellett.jpg", "Kripta bejárata.jpg",
+    "Gradsko groblje Mirogoj.jpg", "Grobnica obitelji.jpg", "Stari grob.jpg", "Stećci kod sela.jpg", "Pokopališče Žale.jpg",
+    "Friedhof Ost.jpg", "Grabmal am Hang.jpg", "Cimitero monumentale.jpg", "Tomba etrusca.jpg", "Cementerio municipal.jpg", "Cimetière du Père-Lachaise.jpg",
+    "Hřbitov ve vsi.jpg", "Cmentarz wojskowy.jpg", "Cimitirul vesel.jpg",
+    "Θολωτός τάφος Μαλεμε.jpg", "Βασιλικός Τάφος.jpg", "ΤΑΦΟΣ ΑΓΑΜΕΜΝΟΝΑ.jpg", "Νεκροταφείο Χανίων.jpg", "Μαυσωλείο.jpg", "Ταφικός τύμβος.jpg",
+  ];
+  const missed = graves.filter((t) => !graveSubject(t));
+  check(`sír / temető / régészeti sírhely a fájlcímben → felismerve (${graves.length - missed.length}/${graves.length}${missed.length ? `, kimaradt: ${missed.join(", ")}` : ""})`, missed.length === 0);
+  const towns = [
+    "Sunrise in Maleme.jpg", "Maleme church.jpg", "Tombolo of Trpanj.jpg", "Grobnik castle.jpg", "Grobničko polje panorama.jpg", "Gravedona waterfront.jpg",
+    "Sir Lancelot street.jpg", "Sirok panorama.jpg", "Siroki Brijeg view.jpg", "Szekszárd látkép.jpg", "Ναός Κοιμήσεως της Θεοτόκου.jpg", "Τάφρος του φρουρίου.jpg",
+    "Θολωτή γέφυρα.jpg", "Graveson village.jpg", "Grabovac lake.jpg", "Grabarje.jpg", "Grab Puricani.JPG", "Grab (94931).jpg", "Hvar harbour.jpg", "Baška Voda beach.jpg",
+    "Eger castle from the minaret.jpg", "Chania old harbour.jpg", "Templom tér.jpg", "Temple of Apollo, Delphi.jpg",
+  ];
+  const wrong = towns.filter((t) => graveSubject(t));
+  check(`településkép a szóhatár-csapdákkal (Tombolo, Grobnik, Grab falu, Gravedona, Sir, Κοίμηση, Τάφρος…) → marad (${wrong.length ? `elvitt: ${wrong.join(", ")}` : "0 elvitt"})`, wrong.length === 0);
+  check("sír a fájlcímben → nem lehet a lapon (bármely szint, nyitókép és galéria)",
+    townHeroRefusal({ url: "https://upload.wikimedia.org/x/1280px-Tholos_tomb_of_Maleme_04.jpg", title: "Tholos tomb of Maleme 04.jpg", tier: "town" }, "Μάλεμε") !== null
+      && townHeroRefusal({ url: "https://x/1280px-Sunrise_in_Maleme.jpg", title: "Sunrise in Maleme.jpg", tier: "town" }, "Μάλεμε") === null);
+  const stored = { heroes: [{ url: "https://x/Maleme_church.jpg", title: "Maleme church.jpg", tier: "town" }], gallery: [{ url: "https://x/Sunrise_in_Maleme.jpg", title: "Sunrise in Maleme.jpg", tier: "town" }, { url: "https://x/Tholos_tomb_of_Maleme_01.jpg", title: "Tholos tomb of Maleme 01.jpg", tier: "town" }] } as unknown as { heroes: TownPick[]; gallery: TownPick[] };
+  const kept = townHeroesOnly(stored, "Μάλεμε");
+  check("tárolt készlet: a sír-kép olvasáskor kiesik a galériából, a többi marad", kept.gallery.length === 1 && kept.gallery[0]!.title === "Sunrise in Maleme.jpg" && kept.heroes.length === 1);
+  const tomb = "https://x/1280px-Tholos_tomb_of_Maleme_01.jpg";
+  check("tárolt lap: a render-kapu a galéria sír-képét jelöli (régi pass elévül)", townHeroRefusalsOf({ siteData: { city: "Μάλεμε", townGallery: [{ url: tomb, title: "Tholos tomb of Maleme 01.jpg", tier: "town" }] } })[tomb] !== undefined);
+  check("render-kapu: a sír-szabály új bélyeg (TOWN_RULE_STAMP 4 — a tárolt pass újraítélve)", /export const TOWN_RULE_STAMP = 4;/.test(src("src/outreach/mockRenderGate.ts")));
+  const pick = src("src/media/townPick.ts");
+  check("választó: a forrásnál fájlcím és Commons-kategória szerint is kiszűri (bekötve)", /graveSubject\(p\.title\)\) return fail\(/.test(pick) && /graveSubject\(\(p\.categories \?\? \[\]\)/.test(pick) && /BAD_FILE_NAME\.test\(`File:\$\{p\.title\}`\) \|\| graveSubject\(p\.title\)/.test(pick));
+  check("bíró: a sír / sírkamra / mauzóleum a „rossz” listán", /sírkamra, kupolasír/.test(src("src/media/townJudge.ts")));
 }
 
 // ── ①c v7: the lead's country and the view from a hill (coordinator 11-29: Kamensko → Ohrid, Rakamaz → Zemplén) ──

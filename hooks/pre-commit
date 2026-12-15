@@ -3374,6 +3374,14 @@ if [ -f scripts/sample-from-source-check.mts ] && \
   echo "[pre-commit] sample-from-source-check (a minta nem mond ellent a forrásnak)…"
   npx tsx scripts/sample-from-source-check.mts >"$GATE_LOG" || gate_failed
 fi
+# address-city-check (GR 12-15, „Mindkét mockon duplázott cím”): a vendég által olvasott cím a települést egyszer nevezi
+# meg — rövidítve („Αγ. Μαρίνα” = „Αγία Μαρίνα”), más írásmóddal („Agia Marina”) vagy ragozva sem kerül elé még egyszer.
+# Determinisztikus, AI/DB/böngésző nélkül, ~1 s.
+if [ -f scripts/address-city-check.mts ] && \
+   changed_files | grep -qE '^src/engine/(displayAddress|render)\.ts$|^src/countryLexicon(\.ts$|/[a-z]{2}\.json$)|^src/text/translit\.ts$|^scripts/address-city-check'; then
+  echo "[pre-commit] address-city-check (a település nem duplázódik a címben)…"
+  npx tsx scripts/address-city-check.mts >"$GATE_LOG" || gate_failed
+fi
 # racs-szobafoto-check (QA vak benchmark 12-06, koordinátor citbc687ce9): a Parallax „Amit kínálunk” rács
 # töltelék-csempéje MINTA-jeles, a szállástípusnak ellentmondó töltelék (konyha szállodánál) nincs; a helyiség-kártyák
 # előbb a saját belső fotót kapják, csak utána a jelölt stockot. Determinisztikus, ~3 s.
