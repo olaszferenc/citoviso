@@ -4441,6 +4441,19 @@ if [ -f scripts/cold-hosted-images-check.mts ] && \
   echo "[pre-commit] cold-hosted-images-check (hideg levél beágyazott kép nélkül)…"
   npx tsx scripts/cold-hosted-images-check.mts >"$GATE_LOG" || gate_failed
 fi
+# letter-arm-check (ADR: _planning/decisions/*-level-felezes-*, Production 2026-12-15): a levél-felezés A-ága pontosan a
+#     12-06-i levél (csupasz címke-link, próba-belépés nélkül, országos feladónév), a B-ág a mai; a csupasz link csak az
+#     A-ág jelzésével megy át a §C-kapun, és csak az A-ágas leadnek nyit. Tiszta + statikus, DB nélkül. ~2 mp.
+#     ⚠️ ÖN-TRIGGER: a minta az ŐR SAJÁT fájlját is tartalmazza (guard-wiring-check ②).
+if [ -f scripts/letter-arm-check.mts ] && \
+   changed_files | grep -qE '^src/outreach/(letterArm|sendBatch|draft|outreachCheck|previewLabel)\.ts$|^src/console/prospectPath\.ts$|^scripts/letter-arm-check\.mts$'; then
+  if changed_files | grep -qE '^scripts/letter-arm-check\.mts$'; then
+    echo "[pre-commit] letter-arm-check --self-test (az őr pirosra tud-e menni)…"
+    npx tsx scripts/letter-arm-check.mts --self-test >"$GATE_LOG" || gate_failed
+  fi
+  echo "[pre-commit] letter-arm-check (levél-felezés: A = 12-06-i levél, B = mai)…"
+  npx tsx scripts/letter-arm-check.mts >"$GATE_LOG" || gate_failed
+fi
 # receiver-refusal-check (ADR: _planning/decisions/*-fogado-elutasitas-halott-postafiok*, mérve 2026-12-14): küldés előtt kiesik a
 #     relénket elutasító fogadóhoz (listing ≥2 → domain + MX-csoport 14 nap; 5.7.x cím 30 nap) és a mért halott-
 #     postafiókos domainre (≥5 levél, ≥20% végleges) nem saját honlapról igazolt címre menő hideg levél. Tiszta, DB nélkül. ~2 mp.

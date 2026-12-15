@@ -196,6 +196,16 @@ export function previewLink(label: string | null | undefined, token: string, pub
 }
 
 /**
+ * THE 12-06 LETTER'S LINK (Production 2026-12-15, the a arm of the letter split — letterArm.ts): the bare label host
+ * as the 12-06 code built it, `https://<label>.<platform>` with no code. ⛔ Only the split's a arm builds it; the
+ * §C gate lets it through only for that arm, and the bare host opens the plan only for a lead recorded in that arm.
+ */
+export function bareLabelLink(label: string | null | undefined, publicBaseUrl: string): string | null {
+  if (!label || !isPlatformHosting(publicBaseUrl)) return null;
+  return `https://${label}.${PLATFORM_DOMAIN}`;
+}
+
+/**
  * The token a `<label>.<platform>/<code>` request opens: `code` itself when it is the token
  * of a prospect of the lead holding `label` (archived or not — archiving is not deletion,
  * an address already sent keeps opening). null for a wrong code, an unknown label, or a
@@ -222,8 +232,9 @@ export const LEGACY_BARE_LINK_UNTIL = new Date("2026-12-07T09:00:00Z");
 /**
  * THE OLD LETTERS KEEP OPENING (owner 2026-12-08: „jellemző, hogy vissza akarnak jönni régről… akkor azok elvesznek???”).
  * The bare `<label>.<platform>/` host opens the plan of the lead holding `label` ONLY when that lead was sent a message
- * before LEGACY_BARE_LINK_UNTIL — the link in that message never had a code. It opens the newest such prospect. A label
- * first used after the switch still opens nothing bare (ADR-0578 stands for every new lead).
+ * before LEGACY_BARE_LINK_UNTIL — the link in that message never had a code — or (Production 2026-12-15) that was sent
+ * the 12-06 letter as the a arm of the letter split (letter_ab_arm). It opens the newest such prospect. Any other label
+ * still opens nothing bare (ADR-0578 stands for every new lead).
  */
 export async function legacyProspectTokenForLabel(label: string): Promise<string | null> {
   if (!label) return null;
@@ -232,7 +243,9 @@ export async function legacyProspectTokenForLabel(label: string): Promise<string
     .innerJoin("lead", "lead.id", "prospect.lead_id")
     .select("prospect.token as token")
     .where(sql<boolean>`lower(lead.preview_label) = ${label.toLowerCase()}`)
-    .where(sql<boolean>`least(prospect.email_sent_at, prospect.sms_sent_at, prospect.mms_sent_at, prospect.sent_at) < ${LEGACY_BARE_LINK_UNTIL}`)
+    // Production 2026-12-15: or the lead got the 12-06 letter (bare link) as the a arm of the letter split (letterArm.ts).
+    .where(sql<boolean>`(least(prospect.email_sent_at, prospect.sms_sent_at, prospect.mms_sent_at, prospect.sent_at) < ${LEGACY_BARE_LINK_UNTIL}
+      or exists (select 1 from letter_ab_arm x where x.prospect_id = prospect.id and x.arm = 'a'))`)
     .orderBy(sql`coalesce(prospect.email_sent_at, prospect.sent_at, prospect.mms_sent_at, prospect.sms_sent_at)`, "desc")
     .limit(1)
     .executeTakeFirst();

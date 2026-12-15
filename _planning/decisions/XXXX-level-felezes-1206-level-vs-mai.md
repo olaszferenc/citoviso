@@ -1,0 +1,29 @@
+## ADR-XXXX — Levél-felezés valódi címzetteken: a 12-06-i levél (A) a mai ellen (B), a 12-14-i újraküldés maradékán (2026-12-15)
+
+**Kontextus:** 12-13 óta összeomlott a megnyitás. A mai napi keret (75) elfogyott, a 12-14-i hibás levelek
+újraküldése fut. Production (Ferenc döntése, 12-15): „FELEZÉS valódi címzetteken”. Az újraküldés maradéka leadenként
+váltakozva két ágra megy, és rögzítjük, ki melyiket kapta. Tesztfiók nem bizonyíték.
+
+**Mért eltérés (2026-12-15):** a 12-06-i éles buildet (360496b0) és a mait ugyanarra a két leadre (HU, HR) legyártottuk,
+és nyers MIME-ben helyi gyűjtőbe küldtük; kifelé semmi nem ment. A két levél pontosan két dologban tér el:
+① a link: 12-06-án csupasz `https://<címke>.citoviso.com`, ma `…/<kód>` (ADR-0578, 12-07);
+② a próba-belépés blokk (ADR-0593, 12-08): csak a mai levélben van.
+Ezen kívül bájtra azonos a két levél: a fejlécek (List-Unsubscribe egyikben sincs), a tárgy, a szöveg, az aláírás,
+a lábléc és a követőkép (a nyitókép, kep.jpg). A 12-06-i logó és jel CID-csatolmány volt; ez a 12-14-i mérés
+miatt az A-ágban sem jön vissza.
+
+**Döntés:**
+1. **A = a 12-06-i levél:** csupasz címke-link, próba-belépés nélkül. A feladó neve mindig az országos személynév,
+   a címe az `ajanlat@`. **B = a mai levél,** változatlan, a lead 12-11-es feladónév-ágával együtt.
+   Más nem változik: CID-mentesség, címszűrő és minden küldési kapu marad.
+2. **Csak az újraküldésben:** `sendOutreachMail(…, { replaceSpamLetter, letterArm })`. A rendes kiküldés nem kap
+   ágat. A sorrend leadenként váltakozik (`letterArmAt`), az ág a levéllel egy tranzakcióban rögzül
+   (`letter_ab_arm`, 0195). Ha a küldés elbukik, a sor vele együtt törlődik.
+3. **A csupasz link CSAK az A-ágban:** a §C-kapu a kód-szabályt (ADR-0578) csak az A-ág jelzésével engedi el, és csak
+   a csupasz hoszt alakra. A szerver a csupasz címkét csak az A-ágas leadnek nyitja meg
+   (`legacyProspectTokenForLabel`). Ez az ADR-0578 kivétele erre a pár tucat leadre, Production döntése alapján.
+4. **Mérce:** gmailes és nem gmailes megnyitás, valamint tervnézés a kiküldéstől számított 150 percen belül, ágonként,
+   csak valódi címzetteken.
+5. A 010fc97ee (egy állandó hoszt, `citoviso.com/<kód>`) ebben NINCS benne, és Production döntéséig nem megy ki.
+
+**Kapu:** `scripts/letter-arm-check.mts` (land-blocking, `--self-test`).

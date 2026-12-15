@@ -16,7 +16,7 @@ import { OrderRegionError, regionForLead } from "../payment/orderRegion.js";
 import { config } from "../config.js";
 import { db } from "../db/client.js";
 import { slugify } from "../domains.js";
-import { ensurePreviewLabel, peekPreviewLabel, previewLink } from "./previewLabel.js";
+import { bareLabelLink, ensurePreviewLabel, peekPreviewLabel, previewLink } from "./previewLabel.js";
 import { coldLinkBase, coldSenderCompany, coldSenderEmail } from "./coldLane.js";
 import { countrySenderName } from "./countrySender.js";
 import { listProspectPlans } from "./planSet.js";
@@ -279,6 +279,11 @@ export interface DraftInput {
    */
   readonly trialLogin?: TrialLoginCard | null;
   /**
+   * Production 2026-12-15 — the a arm of the letter split (letterArm.ts): the letter as the 12-06 code built it — the
+   * bare label link (bareLabelLink, no code) and no trial login. Set only by buildDraftForProspect({ letter1206 }).
+   */
+  readonly letter1206?: boolean;
+  /**
    * How many plans the tracked link carries (1–3; plan-tabs contract). The copy is
    * DERIVED from it — subject, offer, try-it-out, go-live, the image line and both
    * SMS — so the letter can never say "3" while the link shows 2. Read it from
@@ -491,6 +496,8 @@ function renderDraftText(d: DraftInput): OutreachDraft {
   // was guessable). The opt-out keeps the token path (it is a legal link, and it must
   // keep working whatever happens to the subdomain).
   const link =
+    // Production 2026-12-15: the letter split's a arm carries the 12-06 link (letterArm.ts).
+    (d.letter1206 ? bareLabelLink(d.previewLabel, base) : null) ??
     previewLink(d.previewLabel, d.token, base) ??
     (base ? `${base}${pathBase}` : `[HIÁNYZÓ PUBLIC_BASE_URL]${pathBase}`); // i18n-exempt: konfig-hiba jelölő, nem vevő-szöveg (a §C-kapu kidobja)
   const unsubscribeLink = base
@@ -827,7 +834,8 @@ async function leadFromMonthly(leadId: string): Promise<{ readonly amount: numbe
 export async function buildDraftForProspect(
   prospectId: string,
   /** reserveLabel false = a dry run: the preview label is only peeked, never written (IT D-8k). */
-  opts: { readonly reserveLabel?: boolean } = {},
+  /** letter1206 = the letter split's a arm (letterArm.ts): the 12-06 letter — bare label link, no trial login. */
+  opts: { readonly reserveLabel?: boolean; readonly letter1206?: boolean } = {},
 ): Promise<
   | {
       draft: OutreachDraft;
@@ -923,7 +931,9 @@ export async function buildDraftForProspect(
     trialDays: await trialDaysOnOffer(r.leadId, isEngineArtifact(r.artifactInputs)),
   };
   // ADR-0593 (owner 2026-12-08): the letter carries the trial login while the trial is on offer.
-  if (input.trialDays) input = { ...input, trialLogin: trialLoginCard(input.previewLabel, r.token) };
+  // Production 2026-12-15: not in the letter split's a arm — the 12-06 letter had no login (letterArm.ts).
+  if (opts.letter1206) input = { ...input, letter1206: true };
+  else if (input.trialDays) input = { ...input, trialLogin: trialLoginCard(input.previewLabel, r.token) };
   // ADR-0111 §C country gate: resolved HERE, from the lead's country (ADR-0437 ②), so every
   // send path gets the same verdict. The gate itself stays synchronous (it is a pure
   // check) and fails closed when this field is absent. ADR-0437 ③: a country the layer

@@ -24,7 +24,7 @@ import { countryConfigSync } from "../country.js";
 import { DEFAULT_LANG } from "../i18n/lang.js";
 import { formatMinor } from "../text/money.js";
 import { NO_PACKAGE_PRICE, type OutreachDraft } from "./draft.js";
-import { leadLinkHasCode } from "../console/prospectPath.js";
+import { isBareLabelLink, leadLinkHasCode } from "../console/prospectPath.js";
 import { T } from "../i18n/mail.js";
 import { OUTREACH_LETTER_LEGAL_V1 } from "../legal.js";
 import { legalTextForLang } from "../legalPack.js";
@@ -893,6 +893,11 @@ export function checkOutreachDraft(
   lang?: string,
   /** ADR-0111: the lead's country and whether its legal pack is approved. */
   market?: MarketVerdict,
+  /**
+   * Production 2026-12-15: the letter split's a arm (letterArm.ts) — the 12-06 letter's bare label link passes the
+   * code rule (ADR-0578), and only that exact shape (isBareLabelLink).
+   */
+  opts: { readonly letter1206?: boolean } = {},
 ): OutreachCheckResult {
   const reasons: string[] = [];
   // §C ORSZÁG-KAPU: cold outreach to a market whose LEGAL pack is not approved is
@@ -933,7 +938,7 @@ export function checkOutreachDraft(
     reasons.push("LINK: a követett mock-link nincs a levél szövegében");
   }
   // ⛔ ADR-0578 (owner 2026-12-06): a lead link without the unguessable code is guessable.
-  if (!leadLinkHasCode(draft.link)) reasons.push(LINK_NO_CODE);
+  if (!leadLinkHasCode(draft.link) && !(opts.letter1206 && isBareLabelLink(draft.link))) reasons.push(LINK_NO_CODE);
 
   // C2 — sender identity: no unfilled placeholders, no fake contact values.
   if (/\[[^\]]*OUTREACH_SENDER[^\]]*\]/.test(text) || /\[KÜLDŐ NEVE/iu.test(text)) {

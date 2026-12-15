@@ -68,6 +68,14 @@ export function leadLinkHasCode(link: string | null | undefined): boolean {
   return new RegExp(`^(?:https?://[^/?#]+)?${PAGE_LINK}(?:[?#].*)?$`).test((link ?? "").trim());
 }
 
+/**
+ * Production 2026-12-15 — the 12-06 letter's link (the letter split's a arm, outreach/letterArm.ts): exactly a bare
+ * `https://<label>.citoviso.com` (outreach/previewLabel.ts bareLabelLink), nothing after the host. Pure.
+ */
+export function isBareLabelLink(link: string | null | undefined): boolean {
+  return /^https:\/\/(?!www\.|admin\.)[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.citoviso\.com\/?$/i.test((link ?? "").trim());
+}
+
 /** `?sajat=1` appended to one tracked page link (no existing query expected). */
 export function ownViewHref(link: string): string {
   return `${link}?${OWN_VIEW_PARAM}=1`;

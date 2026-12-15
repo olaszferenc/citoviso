@@ -54,6 +54,7 @@ import { onBigPortal } from "../scraper/portalPresence.js";
 import { composePersonalBody, ownerLetter, personalParts, personalSenderName, priceSentence } from "./experimentCopy.js";
 import { senderMissingReason } from "./countrySender.js";
 import { undeliverableReason } from "./addressDeliverable.js";
+import { isLetterArm, recordLetterArm, type LetterArmChoice } from "./letterArm.js";
 import type { OwnerLayout } from "../email/outreachEmail.js";
 
 export interface SendableProspect {
@@ -369,7 +370,7 @@ export function composeOutgoingLetter(
   // The owner's letter has no inbox line (its first visible text is the greeting).
   if (variants.bodyStyle === "boxed" && variants.firstLine) variants = { ...variants, firstLine: undefined };
   const gated = (l: OutreachDraft) =>
-    checkOutreachDraft({ ...l, body: variants.firstLine ? `${variants.firstLine}\n\n${l.body}` : l.body }, d.input.leadName, d.lang, d.market);
+    checkOutreachDraft({ ...l, body: variants.firstLine ? `${variants.firstLine}\n\n${l.body}` : l.body }, d.input.leadName, d.lang, d.market, { letter1206: d.input.letter1206 === true });
   let letter = fix ? fixLetterDraft(d.draft, d.input.leadName, d.lang) : letterOf(variants);
   let vcheck = letter ? gated(letter) : null;
   if (!fix && (!letter || vcheck?.verdict === "FLAG")) {
@@ -499,9 +500,13 @@ export async function sendOutreachMail(
   // country mailbox (Gmail spam). The SAME letter goes again to the same address from the lane's box, and the report
   // does not see a new send: no stamp is written or lifted (email_sent_at, sent_at, status, dispatch row, offer,
   // variants stay the original's); only cold_mail_log gets the letter (resend). Every other send-time gate runs.
-  opts: { dryRun?: boolean; probe?: boolean; sampleTo?: string; fixLetter?: string; replaceSpamLetter?: string } = {},
+  // `letterArm`: Production 2026-12-15 (Ferenc: „FELEZÉS valódi címzetteken”) — the arm of the letter split
+  // (letterArm.ts) this resent letter goes in: "a" = the 12-06 letter (bare label link, no trial login, the country's
+  // person as the From name), "b" = today's. Recorded with the letter (letter_ab_arm). Only with replaceSpamLetter.
+  opts: { dryRun?: boolean; probe?: boolean; sampleTo?: string; fixLetter?: string; replaceSpamLetter?: string; letterArm?: LetterArmChoice } = {},
 ): Promise<SendReport> {
   const replace = opts.replaceSpamLetter ?? null;
+  const arm = opts.letterArm ?? null;
   const p = await db
     .selectFrom("prospect")
     .innerJoin("lead", "lead.id", "prospect.lead_id")
@@ -611,6 +616,9 @@ export async function sendOutreachMail(
   // ⚠️ ADR-0082: this is the E-MAIL channel's own stamp, NOT the shared sent_at. Keying it on
   // sent_at made an SMS (or any first touch) close the mail channel forever — measured
   // 2026-08-29 with a placeholder SMS that transmitted nothing yet burned the prospect.
+  if (arm && (!replace || !isLetterArm(arm.arm) || !arm.experiment)) {
+    return { ...base, outcome: { kind: "skipped", reason: "a levél-felezés ága csak az újraküldésben (replaceSpamLetter) és érvényes ággal (a / b) jár" } }; // i18n-exempt: operátori ok
+  }
   if (replace && !p.emailSentAt) {
     return { ...base, outcome: { kind: "skipped", reason: "a pótolandó levél óta a prospect e-mail-bélyege lekerült (nem kézbesült) — a rendes újraküldés viszi" } }; // i18n-exempt: operátori ok
   }
@@ -700,7 +708,8 @@ export async function sendOutreachMail(
     };
   }
 
-  const d0 = await buildDraftForProspect(prospectId);
+  // Production 2026-12-15: the letter split's a arm = the 12-06 letter (letterArm.ts).
+  const d0 = await buildDraftForProspect(prospectId, arm?.arm === "a" ? { letter1206: true } : {});
   if (!d0) return { ...base, outcome: { kind: "skipped", reason: "a piszkozat nem állítható elő" } };
   // The owner's own wording for this lead, if he edited it on the approval page (copyOverride.ts);
   // every gate below judges the letter that actually goes out.
@@ -729,7 +738,7 @@ export async function sendOutreachMail(
   }
 
   // §C gate — a FLAGged draft must not be sent, ever.
-  const check = checkOutreachDraft(d.draft, d.input.leadName, d.lang, d.market);
+  const check = checkOutreachDraft(d.draft, d.input.leadName, d.lang, d.market, { letter1206: d.input.letter1206 === true });
   if (check.verdict === "FLAG") {
     return { ...base, outcome: { kind: "flagged", reasons: check.reasons, gate: "legal", confirmable: false } };
   }
@@ -963,7 +972,7 @@ export async function sendOutreachMail(
   // ADR-0067: the draft prose is already in the lead's language (draft.ts) —
   // declare it on the message too, and localize the image alt text.
   const toAddress = p.contactEmail;
-  const { value: msg, fallbacks: frameFallbacks } = collectFallbacks(() => buildOutreachEmail(
+  const { value: msg0, fallbacks: frameFallbacks } = collectFallbacks(() => buildOutreachEmail(
     letter,
     toAddress,
     {
@@ -974,6 +983,8 @@ export async function sendOutreachMail(
       country: d.input.country ?? null,
     },
   ));
+  // Production 2026-12-15: the letter split's a arm signs with the country's person, whatever arm the lead drew on 12-11.
+  const msg = arm?.arm === "a" ? { ...msg0, senderArm: "orszag_nev" as const } : msg0;
   // ADR-0488 (2026-11-26): the mail FRAME's own strings too (privacy line, footer, alt text) — the whole-pack
   // hold used to cover them; now one Hungarian fallback in THIS letter's frame holds THIS letter.
   if (d.lang !== DEFAULT_LANG && frameFallbacks.length) {
@@ -1089,6 +1100,8 @@ export async function sendOutreachMail(
     }
     // The letter counts from here (coldMailLog.ts): a resend when the lead had a letter before.
     const letterId = await recordColdLetter(trx, { leadId: p.leadId, prospectId, addressKey, resend: letters.some((l) => l.leadId === p.leadId), at: now });
+    // Production 2026-12-15: the letter split's arm, with this very letter (dropped with it if the send fails).
+    if (arm) await recordLetterArm(trx, { experiment: arm.experiment, arm: arm.arm, leadId: p.leadId, prospectId, coldMailLogId: letterId, at: now });
     return { won: true, reason: "row" as const, letterId };
   });
   if (!claimed.won && claimed.reason === "day") {

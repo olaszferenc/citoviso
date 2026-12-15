@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-level-felezes-1206-level-vs-mai.md) — Levél-felezés valódi címzetteken: a 12-06-i levél (A) a mai ellen (B), a 12-14-i újraküldés maradékán (2026-12-15)
 - [ADR-0614](decisions/0614-vendeg-idezet-szo-szerint-de-csak-az-elofizeto.md) — Vendég-idézet szó szerint, de csak az előfizető oldalán; a megkeresés tervén minta (2026-12-14)
 - [ADR-0613](decisions/0613-a-lead-lista-szerver-oldalon-lapoz-100-sor-egy.md) — A lead-lista szerver-oldalon lapoz: 100 sor egy lapon, a szűrés az egész állományon (2026-12-14)
 - [ADR-0612](decisions/0612-fogado-elutasitas-halott-postafiok.md) — Küldés előtt kiesik a relénket elutasító fogadó és a mért halott-postafiókos domain nem igazolt címe

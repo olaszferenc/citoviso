@@ -2742,6 +2742,17 @@ export interface ColdMailLogTable {
   source: Generated<"send" | "backfill">;
 }
 
+/** 0195: the arm of one letter of an A/B split (Production 2026-12-15, src/outreach/letterArm.ts). */
+export interface LetterAbArmTable {
+  id: Generated<string>;
+  experiment: string;
+  arm: "a" | "b";
+  lead_id: string;
+  prospect_id: string;
+  cold_mail_log_id: string | null;
+  sent_at: ColumnType<Date, Date | string | undefined, Date | string>;
+}
+
 /** 0173: the owner's „Hibás” mark on a lead of the approval page (src/outreach/fixMark.ts). */
 export interface FixMarkTable {
   id: Generated<string>;
@@ -2867,6 +2878,7 @@ export interface Database {
   outreach_variant: OutreachVariantTable;
   outreach_send_variant: OutreachSendVariantTable;
   cold_mail_log: ColdMailLogTable;
+  letter_ab_arm: LetterAbArmTable;
   fix_mark: FixMarkTable;
   qa_verdict: QaVerdictTable;
   email_open: EmailOpenTable;

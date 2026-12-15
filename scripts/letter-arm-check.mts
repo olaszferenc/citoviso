@@ -1,0 +1,88 @@
+// gate-runner: land-blocking — tartalmi kapu (a levél-felezés A-ága pontosan a 12-06-i levél, a B-ág a mai; csak az A-ág kap kód nélküli linket)
+// A LEVÉL-FELEZÉS ÁGAI (Production 2026-12-15, Ferenc: „FELEZÉS valódi címzetteken”, src/outreach/letterArm.ts).
+//
+// MIÉRT. A 12-14-i újraküldés maradéka leadenként váltakozva két ágra megy. Mérve 2026-12-15 (a 12-06-i build 360496b0 és
+// a mai ugyanarra a két leadre, nyers MIME): a két levél PONTOSAN két dologban tér el — a link (A: csupasz
+// https://<címke>.citoviso.com, B: …/<kód>) és a próba-belépés blokk (csak B). Minden más bájtra azonos.
+//
+// MIT MÉR (tiszta függvények, DB nélkül):
+//   · letterArmAt: váltakozik (0 → a, 1 → b, 2 → a …);
+//   · isBareLabelLink: csak a csupasz címke-hoszt (kódos link, /p/ út, www, más domain → nem);
+//   · renderDraft: letter1206 → csupasz címke-link, próba-belépés nélkül; nélküle → kódos link (ADR-0578), B változatlan;
+//   · §C-kapu: a csupasz link CSAK a letter1206 jelzéssel megy át; jelzés nélkül LINK_NO_CODE (a rendes levél nem lazul);
+//   · bekötés: a küldés az ágat csak az újraküldésben fogadja, a levéllel együtt rögzíti (letter_ab_arm), az A-ág feladóneve
+//     az országos személynév; a szerver a csupasz címkét csak az A-ágas leadnek nyitja.
+// --self-test: a kapu lazítása jelzés nélkül (minden csupasz link átmegy) pirosat ad.
+//
+// Usage: npx tsx scripts/letter-arm-check.mts [--self-test]
+
+import { readFileSync } from "node:fs";
+
+process.env.PUBLIC_BASE_URL = "https://citoviso.com";
+process.env.COLD_OUTREACH_BASE_URL = "https://citoviso.com";
+const selfTest = process.argv.includes("--self-test");
+const { letterArmAt } = await import("../src/outreach/letterArm.js");
+const { isBareLabelLink, leadLinkHasCode } = await import("../src/console/prospectPath.js");
+const { renderDraft } = await import("../src/outreach/draft.js");
+const { checkOutreachDraft, LINK_NO_CODE } = await import("../src/outreach/outreachCheck.js");
+
+let failed = 0;
+const check = (ok: boolean, label: string): void => {
+  console.log(`${ok ? "✓" : "✗"} ${label}`);
+  if (!ok) failed++;
+};
+
+check(["a", "b", "a", "b"].every((x, i) => letterArmAt(i) === x), "letterArmAt: leadenként váltakozik (a, b, a, b)");
+
+const bare = "https://villa-teszt.citoviso.com";
+const token = "abcdefghijklmnopqrstuvwx";
+check(isBareLabelLink(bare) && isBareLabelLink(`${bare}/`), "isBareLabelLink: a csupasz címke-hoszt igen");
+check(
+  ![`${bare}/${token}`, `https://citoviso.com/p/${token}`, "https://www.citoviso.com", "https://villa.example.com", `${bare}/?x=1`].some(isBareLabelLink),
+  "isBareLabelLink: kódos link, /p/ út, www, más domain, lekérdezés → nem",
+);
+
+const input = {
+  leadName: "Villa Teszt",
+  region: "",
+  qualification: null,
+  segment: "nincs_honlap",
+  rating: null,
+  token,
+  lang: "hu",
+  planCount: 1,
+  country: "HU",
+  previewLabel: "villa-teszt",
+} as unknown as Parameters<typeof renderDraft>[0];
+const a = renderDraft({ ...input, letter1206: true } as Parameters<typeof renderDraft>[0]);
+const b = renderDraft({ ...input, trialDays: 60, trialLogin: { username: "villa-teszt", password: "alma-korte-1234", url: "https://citoviso.com/login" } } as Parameters<typeof renderDraft>[0]);
+check(a.link === bare && a.body.includes(bare) && !a.body.includes(`${bare}/${token}`), `A-ág: a levél linkje a csupasz címke (${a.link})`);
+check(leadLinkHasCode(b.link) && b.link === `${bare}/${token}`, `B-ág: a levél linkje kódos (${b.link})`);
+const draftSrc = readFileSync("src/outreach/draft.ts", "utf8");
+check(
+  /if \(opts\.letter1206\) input = \{ \.\.\.input, letter1206: true \};\s*\n\s*else if \(input\.trialDays\) input = \{ \.\.\.input, trialLogin:/.test(draftSrc),
+  "A-ág: a piszkozat próba-belépést nem kap (buildDraftForProspect)",
+);
+
+const gate = (d: typeof a, letter1206: boolean) => checkOutreachDraft(d, "Villa Teszt", "hu", { country: "HU", approved: true } as never, selfTest ? { letter1206: true } : { letter1206 });
+const aGate = gate(a, true).reasons.includes(LINK_NO_CODE);
+const aNoFlag = gate(a, false).reasons.includes(LINK_NO_CODE);
+check(!aGate, "§C-kapu: az A-ág csupasz linkje a letter1206 jelzéssel átmegy a kód-szabályon");
+check(aNoFlag, "§C-kapu: jelzés nélkül a csupasz link LINK_NO_CODE (a rendes levél nem lazul)");
+check(!gate(b, false).reasons.includes(LINK_NO_CODE), "§C-kapu: a B-ág kódos linkje jelzés nélkül is átmegy");
+
+// Wiring (static): the send path and the server.
+const send = readFileSync("src/outreach/sendBatch.ts", "utf8");
+check(/arm && \(!replace/.test(send), "küldés: az ág csak az újraküldésben (replaceSpamLetter) jár");
+check(/recordLetterArm\(trx,/.test(send), "küldés: az ág a levéllel egy tranzakcióban rögzül (letter_ab_arm)");
+check(/arm\?\.arm === "a" \? \{ \.\.\.msg0, senderArm: "orszag_nev"/.test(send), "küldés: az A-ág feladóneve az országos személynév");
+check(/buildDraftForProspect\(prospectId, arm\?\.arm === "a" \? \{ letter1206: true \}/.test(send), "küldés: az A-ág a 12-06-i piszkozatot kéri");
+const label = readFileSync("src/outreach/previewLabel.ts", "utf8");
+check(/letter_ab_arm x where x\.prospect_id = prospect\.id and x\.arm = 'a'/.test(label), "szerver: a csupasz címke csak az A-ágas leadnek nyit (legacyProspectTokenForLabel)");
+
+console.log(failed ? `\n✗ ${failed} hiba` : "\n✓ a levél-felezés ágai rendben");
+if (selfTest) {
+  console.log(failed ? "✓ önteszt: a lazított kapu pirosat ad" : "✗ önteszt: a lazított kapu NEM ad pirosat");
+  process.exit(failed ? 0 : 1);
+}
+process.exit(failed ? 1 : 0);
