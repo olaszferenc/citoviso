@@ -1488,6 +1488,20 @@ const CHAIN_ROWS = (eb: any) =>
  * before the other waiting plans; measured on prod 12-11 05:50: ~250 such plans without a current verdict among ~1 100.
  */
 export const FRESH_PLAN_HOURS = 24;
+
+/**
+ * NEW MARKET FIRST AT THE RENDER GATE (coordinator 12-15, the same rule as the gallery and contact queues — galeria_potlas.py
+ * GALERIA_NEW_MARKET_N, valaszt.mjs KONTAKT_NEW_MARKET_N): a country with fewer than GATE_NEW_MARKET_N offers that ever
+ * reached the owner's page or beyond (the page note, approved for the send, or sent) is a newly opened market, and its
+ * waiting rows are judged before every other country's — the fresh-opening tier included. Measured on prod 12-15: the gate's
+ * queue stood at 36, the two GR plans waiting for their verdict sat behind the HU / HR rows for 8–9 hours. One uncorrelated
+ * subquery (a single InitPlan per query); raw.country only, as the gallery queue, a lead without it counts nowhere.
+ */
+export const GATE_NEW_MARKET_N = 30;
+export const NEW_MARKET_FIRST_SQL = sql<boolean>`(coalesce(${LEAD_COUNTRY_SQL}, '') <> '' and ${LEAD_COUNTRY_SQL} not in (
+  select upper(btrim(lm.raw->>'country')) from outreach_dispatch dm join lead lm on lm.id = dm.lead_id
+  where coalesce(btrim(lm.raw->>'country'), '') <> '' and (dm.status in ('queued', 'sent') or dm.note = ${APPROVAL_PENDING_NOTE})
+  group by 1 having count(distinct dm.lead_id) >= ${GATE_NEW_MARKET_N}))`;
 const FRESH_PLAN_SQL = sql<boolean>`(greatest(a.generated_at, coalesce((a.inputs->>'townRepickAt')::timestamptz, 'epoch'::timestamptz)) > now() - make_interval(hours => ${FRESH_PLAN_HOURS}))`;
 
 async function regateRows() {
@@ -1495,7 +1509,7 @@ async function regateRows() {
     .selectFrom("outreach_dispatch as d")
     .innerJoin("mock_artifact as a", "a.id", "d.artifact_id")
     .innerJoin("lead as l", "l.id", "d.lead_id")
-    .select(["d.id as dispatchId", "d.status as status", "d.note as note", "d.lead_id as leadId", "d.artifact_id as mainId", "a.status as mainStatus", sql<boolean>`${FRESH_PLAN_SQL}`.as("fresh")])
+    .select(["d.id as dispatchId", "d.status as status", "d.note as note", "d.lead_id as leadId", "d.artifact_id as mainId", "a.status as mainStatus", sql<boolean>`${FRESH_PLAN_SQL}`.as("fresh"), sql<boolean>`${NEW_MARKET_FIRST_SQL}`.as("newMarket")])
     .where("d.status", "in", ["queued", "held"])
     .where(CHAIN_ROWS)
     .where(LEAD_HAS_EMAIL_SQL)
@@ -1541,7 +1555,7 @@ async function exhaustedRejudgeRows(): Promise<{ r: Awaited<ReturnType<typeof re
     .selectFrom("outreach_dispatch as d")
     .innerJoin("mock_artifact as a", "a.id", "d.artifact_id")
     .innerJoin("lead as l", "l.id", "d.lead_id")
-    .select(["d.id as dispatchId", "d.status as status", "d.note as note", "d.lead_id as leadId", "d.artifact_id as mainId", "a.status as mainStatus", sql<boolean>`${FRESH_PLAN_SQL}`.as("fresh")])
+    .select(["d.id as dispatchId", "d.status as status", "d.note as note", "d.lead_id as leadId", "d.artifact_id as mainId", "a.status as mainStatus", sql<boolean>`${FRESH_PLAN_SQL}`.as("fresh"), sql<boolean>`${NEW_MARKET_FIRST_SQL}`.as("newMarket")])
     .where("d.status", "=", "held")
     .where("d.note", "like", `${GATE_EXHAUSTED_PREFIX}%`)
     .where(LEAD_HAS_EMAIL_SQL)
@@ -1647,7 +1661,8 @@ export async function regateStaleQueue(
   const altOf = new Map([...pending, ...exhausted].map((x) => [x.r.dispatchId, x.alt] as const));
   // the waiting plans to judge: the fresh ones (FRESH_PLAN_SQL — a new opening picture) first, in page order within each
   const todo = pending.filter((x) => x.todo).map((x) => x.r);
-  const rows = [...todo.filter((r) => r.fresh), ...todo.filter((r) => !r.fresh), ...exhausted.map((x) => x.r), ...pending.filter((x) => !x.todo).map((x) => x.r)];
+  // a new market's rows before all of them (NEW_MARKET_FIRST_SQL, coordinator 12-15), fresh first inside each part
+  const rows = [...todo.filter((r) => r.newMarket && r.fresh), ...todo.filter((r) => r.newMarket && !r.fresh), ...todo.filter((r) => !r.newMarket && r.fresh), ...todo.filter((r) => !r.newMarket && !r.fresh), ...exhausted.map((x) => x.r), ...pending.filter((x) => !x.todo).map((x) => x.r)];
   const toJudge = pending.filter((x) => x.todo).length + exhausted.length;
   // The budget counts from the step's START, the rows' query included (coordinator 11-27: the 10:38 UTC firing after the
   // deploy was killed by systemd at TimeoutStartSec=600 — the budget had started after the query, and a worker could still
