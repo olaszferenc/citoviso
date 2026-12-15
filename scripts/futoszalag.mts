@@ -263,7 +263,9 @@ for (const r of rows) {
     const handedBack = !!r.handback_email && r.handback_email === r.email;
     if (triedNoProof && handedBack && r.discover_at && r.handback_at && r.discover_at >= r.handback_at)
       bump((S2.exhausted ??= {}), "nem igazolt, visszaküldve, a címkereső sem talált másikat");
-    else if (triedNoProof && isStuck(r.tried_at)) stuckAt(S2, r.lead_id, "nem igazolt, 24 órája nem próbált újra", r.tried_at);
+    // contact-evidence-run looks only at rows whose plan is approved (12-15: 2 of the 10 „nem próbált újra” had a plan still
+    // „generated” — they wait for the plan, not for a contact retry)
+    else if (triedNoProof && r.plan_approved && isStuck(r.tried_at)) stuckAt(S2, r.lead_id, "nem igazolt, 24 órája nem próbált újra", r.tried_at);
   }
 
   // 3 Képek — the gallery read of the chain's leads

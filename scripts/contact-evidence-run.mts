@@ -652,8 +652,12 @@ async function main(): Promise<void> {
                      or (${searchOn} and coalesce((w.raw->'contactEvidenceTried'->>'searched')::boolean, false) = false)))
               -- handed back before its web search (prod 12-03: 303 of 344): it still gets its one search.
               or (${searchOn} and coalesce((w.raw->'contactEvidenceTried'->>'searched')::boolean, false) = false))
-          -- The run's few searches go to the addresses never searched first.
-          order by ${ownerReady('w')} desc,
+          -- The rows due by age first, oldest first (prod 12-15: the never-searched rows ready for the owner's page matched the
+          -- „not searched yet” branch in every run, so the same ~40 were looked at again every 20 minutes — 3–9 times in 3
+          -- hours — and 10 rows due by age waited 1–9 days behind them); then the run's few searches go to the addresses
+          -- never searched.
+          order by ((w.raw->'contactEvidenceTried'->>'at')::timestamptz < now() - make_interval(hours => ${RETRY_HOURS})) desc,
+                   ${ownerReady('w')} desc,
                    coalesce((w.raw->'contactEvidenceTried'->>'searched')::boolean, false) asc,
                    (w.raw->'contactEvidenceTried'->>'at') asc
           limit ${LIMIT}`.execute(db)
