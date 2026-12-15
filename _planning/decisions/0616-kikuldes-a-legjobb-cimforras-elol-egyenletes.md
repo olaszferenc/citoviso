@@ -1,4 +1,4 @@
-## ADR-XXXX — Kiküldés: a legjobb címforrás elöl, egyenletes ütem a munkaidőben
+## ADR-0616 — Kiküldés: a legjobb címforrás elöl, egyenletes ütem a munkaidőben
 
 **Dátum:** 2026-12-15 · **Döntött:** Ferenc (a Productionön keresztül) · **Hatály:** 2026-12-16 08:00-tól
 
