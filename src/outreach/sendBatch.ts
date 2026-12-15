@@ -54,7 +54,8 @@ import { onBigPortal } from "../scraper/portalPresence.js";
 import { composePersonalBody, ownerLetter, personalParts, personalSenderName, priceSentence } from "./experimentCopy.js";
 import { senderMissingReason } from "./countrySender.js";
 import { undeliverableReason } from "./addressDeliverable.js";
-import { letterArmProblem, recordLetterArm, type LetterArmChoice } from "./letterArm.js";
+import { hostBrandImages } from "../email/hostedBrandImages.js";
+import { D_ARM_HOST, dArmLeftover, dArmText, letterArmProblem, recordLetterArm, type LetterArmChoice } from "./letterArm.js";
 import type { OwnerLayout } from "../email/outreachEmail.js";
 
 export interface SendableProspect {
@@ -616,7 +617,7 @@ export async function sendOutreachMail(
   // 2026-08-29 with a placeholder SMS that transmitted nothing yet burned the prospect.
   const armBad = letterArmProblem(arm, Boolean(opts.deliver), Boolean(opts.fixLetter));
   if (armBad) return { ...base, outcome: { kind: "skipped", reason: armBad } };
-  const letter1206 = arm?.arm === "a" || arm?.arm === "c"; // the 12-06 letter (c: the same, from the Gmail account)
+  const letter1206 = arm?.arm === "a" || arm?.arm === "c" || arm?.arm === "d"; // the 12-06 letter (c: from the Gmail account; d: on getcitoviso.com)
   if (replace && !p.emailSentAt) {
     return { ...base, outcome: { kind: "skipped", reason: "a pótolandó levél óta a prospect e-mail-bélyege lekerült (nem kézbesült) — a rendes újraküldés viszi" } }; // i18n-exempt: operátori ok
   }
@@ -983,7 +984,11 @@ export async function sendOutreachMail(
     },
   ));
   // Production 2026-12-15: the letter split's a arm signs with the country's person, whatever arm the lead drew on 12-11.
-  const msg = letter1206 ? { ...msg0, senderArm: "orszag_nev" as const } : msg0;
+  const msg1 = letter1206 ? { ...msg0, senderArm: "orszag_nev" as const } : msg0;
+  // Production 2026-12-15 afternoon: the d arm = the a letter with no citoviso.com address (letterArm.ts dArmText); a leftover holds it.
+  const dMove = arm?.arm === "d" && d.input.previewLabel ? (x: string) => dArmText(x, { label: d.input.previewLabel!, token: d.input.token }) : null;
+  const msg = dMove ? hostBrandImages({ ...msg1, text: dMove(msg1.text), ...(msg1.html ? { html: dMove(msg1.html) } : {}) }, D_ARM_HOST) : msg1;
+  if (arm?.arm === "d" && (!dMove || dArmLeftover(msg.text) || dArmLeftover(msg.html ?? ""))) return { ...base, outcome: { kind: "skipped", reason: "a d ág levelében citoviso.com-os cím maradna — nem megy ki" } }; // i18n-exempt: operátori ok
   // Production 2026-12-15: the c arm leaves through the operator's own sender (the Gmail account), never our SMTP.
   const deliverer = opts.deliver ? { send: opts.deliver } : getEmailSender();
   // ADR-0488 (2026-11-26): the mail FRAME's own strings too (privacy line, footer, alt text) — the whole-pack

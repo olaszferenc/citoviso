@@ -88,7 +88,31 @@ const disp = readFileSync("src/outreach/autoDispatch.ts", "utf8");
 check(/export async function dispatchSplitLetter\(/.test(disp) && /await dispatchOne\(claimed\.lead_id, claimed\.artifact_id, \{ letterArm: choice/.test(disp), "kiküldés: a felezés levele a sor minden kapuján átmegy (dispatchOne)");
 check(/recordLetterArm\(trx,/.test(send), "küldés: az ág a levéllel egy tranzakcióban rögzül (letter_ab_arm)");
 check(/letter1206 \? \{ \.\.\.msg0, senderArm: "orszag_nev"/.test(send), "küldés: az A-ág feladóneve az országos személynév");
-check(/const letter1206 = arm\?\.arm === "a" \|\| arm\?\.arm === "c";/.test(send) && /buildDraftForProspect\(prospectId, letter1206 \? \{ letter1206: true \}/.test(send), "küldés: az A- és C-ág a 12-06-i piszkozatot kéri");
+check(/const letter1206 = arm\?\.arm === "a" \|\| arm\?\.arm === "c" \|\| arm\?\.arm === "d";/.test(send) && /buildDraftForProspect\(prospectId, letter1206 \? \{ letter1206: true \}/.test(send), "küldés: az A-, C- és D-ág a 12-06-i piszkozatot kéri");
+
+// The d arm (Production 2026-12-15 afternoon): the a letter, no citoviso.com address in it.
+const { dArmText, dArmLeftover, letterArmAdAt, D_ARM_HOST } = await import("../src/outreach/letterArm.js");
+const dl = { label: "napfeny-panzio", token: "Ab3dEf6hIj9kLm2nOp5q" };
+const dIn = [
+  "https://napfeny-panzio.citoviso.com/?e",
+  "https://napfeny-panzio.citoviso.com",
+  `<a href="https://napfeny-panzio.citoviso.com/?e">x</a> <img src="https://citoviso.com/p/${dl.token}/kep.jpg">`,
+  `https://citoviso.com/p/napfeny-panzio/${dl.token}/unsubscribe https://citoviso.com/privacy?l=hr <a href="https://citoviso.com">citoviso.com</a> ajanlat@getcitoviso.com`,
+].join("\n");
+const dOut = dArmText(dIn, dl);
+check(
+  dOut.includes(`${D_ARM_HOST}/p/${dl.label}/${dl.token}?e\n`) && dOut.includes(`\n${D_ARM_HOST}/p/${dl.label}/${dl.token}\n`) &&
+    dOut.includes(`${D_ARM_HOST}/p/${dl.token}/kep.jpg`) && dOut.includes(`${D_ARM_HOST}/privacy?l=hr`) && dOut.includes(">getcitoviso.com</a>") &&
+    dOut.includes("ajanlat@getcitoviso.com") && !dArmLeftover(dOut) && dArmLeftover(dIn) && dArmLeftover("lásd www.citoviso.com"),
+  "D-ág: minden citoviso.com-os cím a getcitoviso.com-ra kerül (terv kóddal, pixel, leiratkozás, adatkezelés, felirat), maradék nincs",
+);
+check(["a", "d", "a", "d"].every((x, i) => letterArmAdAt(i) === x), "letterArmAdAt: friss leadeken a, d váltakozik");
+check(!letterArmProblem({ experiment: E, arm: "d" }, false, false) && !!letterArmProblem({ experiment: E, arm: "d" }, true, false), "küldés: a D-ág a sáv kézbesítőjén megy (ajanlat@), saját kézbesítő nélkül");
+check(
+  /const msg = dMove \? hostBrandImages\(\{ \.\.\.msg1, text: dMove\(msg1\.text\)/.test(send) && /D_ARM_HOST\) : msg1;/.test(send) &&
+    /if \(arm\?\.arm === "d" && \(!dMove \|\| dArmLeftover\(msg\.text\) \|\| dArmLeftover\(msg\.html \?\? ""\)\)\) return/.test(send),
+  "küldés: a D-ág szövege és HTML-je átírva, a márkaképek a getcitoviso.com-on; citoviso.com-maradéknál nem megy ki",
+);
 const label = readFileSync("src/outreach/previewLabel.ts", "utf8");
 check(/letter_ab_arm x where x\.prospect_id = prospect\.id and x\.arm in \('a', 'c'\)/.test(label), "szerver: a csupasz címke csak az A- és C-ágas leadnek nyit (legacyProspectTokenForLabel)");
 

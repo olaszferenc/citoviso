@@ -37,3 +37,21 @@ miatt az A-ágban sem jön vissza.
 - **Megvalósítás:** a `dispatchSplitLetter` (autoDispatch.ts) a sor minden kapuját lefuttatja. A c ág a `deliver`
   kézbesítővel megy, és minden bélyeg ugyanúgy íródik, mint egy rendes küldésnél. A `letter_ab_arm` ágai: a, b, c (0196).
   A csupasz link az a és a c ágnak nyitja meg a tervet.
+
+### Kiegészítés (2026-12-15 délután): a C ág leáll, jön a D ág (Production, Ferenc döntése)
+
+- **Mérés, amiből a döntés jött** (élesen, csak olvasva): az első gmailes levelek 150 perces megnyitása 12-07-én
+  minden kontakt-forrásnál egyszerre zuhant. A névvel egyező gmail-címeknél 33%-ról 8%-ra, a saját honlapnál 31%-ról
+  10%-ra, a portálnál 26%-ról 3%-ra. A cím forrása tehát nem magyarázza az esést.
+- **Vetőfiókok, 16:35:** sc1-ben és sc2-ben az A és a B az Elsődlegesbe esett, a C (citoviso@gmail.com) a Spambe.
+  **A C ág leállt**, 18 levéllel.
+- **D ág = az A levél, ugyanabból a postafiókból (ajanlat@), egyetlen különbséggel: a levélben nincs citoviso.com.**
+  Ami átkerül a getcitoviso.com-ra:
+  - a tervlink: `https://getcitoviso.com/p/<címke>/<kód>`, a csatornajellel; a lead saját kódja miatt a tervnézés
+    mérhető marad;
+  - a nyitókép-pixel, a leiratkozás, az adatkezelés és a lábléc felirata;
+  - a márkaképek is ide vannak hosztolva.
+- **A getcitoviso.com** ugyanarra a szerverre fut (`/p/`, `/privacy`, `/assets/`), új webszerver nem kell.
+- **Ha citoviso.com maradna** a D levélben, a levél nem megy ki (`dArmLeftover`).
+- **A `letter_ab_arm` ágai:** a, b, c, d (0197).
+- **Friss leadeken** A és D váltakozik; ma D-ből 20.

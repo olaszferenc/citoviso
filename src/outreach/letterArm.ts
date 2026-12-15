@@ -12,6 +12,12 @@
 //       account (Gmail web, a new message): the bare label link, no trial login, the subject the same, the From the
 //       account's name. No open pixel in it — its measure is the plan view. Sent and recorded outside the send path
 //       (the operator script); the send path itself only ever builds a or b.
+//   d — (Production 2026-12-15 afternoon, 0197) the a letter, from the same box (ajanlat@), with ONE change: no
+//       *.citoviso.com address in it. The plan link moves to https://getcitoviso.com/p/<label>/<token> (the lead's own
+//       code, so the plan view stays measured; the channel tag kept), every other citoviso.com address (open pixel,
+//       unsubscribe, privacy, footer) to the same path on getcitoviso.com — the same server answers both hosts. Why:
+//       after 12-07 every contact source's opens fell at once, and the *.citoviso.com link is the one element the
+//       arms still share. (The c arm went to Spam in the seed boxes, 2026-12-15 16:35, and was stopped.)
 // The measure is the arm's real recipients only: Gmail and non-Gmail opens, plan views within 150 minutes. A test
 // box is no evidence. The a arm's bare link opens the plan only for a lead recorded here (legacyProspectTokenForLabel).
 
@@ -23,8 +29,8 @@ export const LETTER_1206_EXPERIMENT = "level1206-20261215";
 
 /** The arms the send path builds (sendOutreachMail). */
 export type LetterArm = "a" | "b";
-/** Every recorded arm: c is sent from the Gmail account (see above). */
-export type RecordedLetterArm = LetterArm | "c";
+/** Every recorded arm: c is sent from the Gmail account, d is the a letter on getcitoviso.com (see above). */
+export type RecordedLetterArm = LetterArm | "c" | "d";
 
 export interface LetterArmChoice {
   readonly experiment: string;
@@ -36,17 +42,45 @@ export function isLetterArm(v: unknown): v is LetterArm {
 }
 
 export function isRecordedLetterArm(v: unknown): v is RecordedLetterArm {
-  return v === "a" || v === "b" || v === "c";
+  return v === "a" || v === "b" || v === "c" || v === "d";
+}
+
+/** The arm sent through the operator's own deliverer (the Gmail account), never our SMTP. */
+export function armNeedsDeliverer(arm: RecordedLetterArm): boolean {
+  return arm === "c";
+}
+
+/** The host the d arm's links move to (the marketing host: no *.citoviso.com in the letter). */
+export const D_ARM_HOST = "https://getcitoviso.com";
+
+/**
+ * The d arm's body (text or HTML): the a letter with every citoviso.com address moved to getcitoviso.com. The bare
+ * label link (with its channel tag, if any) becomes the lead's coded page `…/p/<label>/<token>[?e]`; every other
+ * `https://citoviso.com/…` address keeps its path on the other host, and the visible „citoviso.com” text reads
+ * „getcitoviso.com”. The brand pictures are hosted on the same host by the send path (hostBrandImages). Pure.
+ */
+export function dArmText(body: string, v: { label: string; token: string }): string {
+  const label = v.label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return body
+    .replace(new RegExp(`https?://${label}\\.citoviso\\.com/?(\\?(?:[a-z]|sajat=1)(?![A-Za-z0-9_=&%-]))?(?![A-Za-z0-9_/?#.-])`, "g"), (_m, tag: string | undefined) => `${D_ARM_HOST}/p/${v.label}/${v.token}${tag ?? ""}`)
+    .replace(/https?:\/\/(?:www\.)?citoviso\.com(?![a-z0-9.-])/g, D_ARM_HOST)
+    // the visible brand address (the footer link's text) too: no citoviso.com anywhere in the letter
+    .replace(/(?<![a-z0-9.@\/-])citoviso\.com(?![a-z0-9.-])/gi, "getcitoviso.com");
+}
+
+/** A citoviso.com address left in a d arm body (any host, any form — the arm's one promise). Pure. */
+export function dArmLeftover(body: string): boolean {
+  return /(?<![a-z0-9-])(?:[a-z0-9-]+\.)?citoviso\.com/i.test(body.replace(/getcitoviso\.com/gi, ""));
 }
 
 /**
  * Why a send's letter-split options are not valid (operator language), or null. The arm must be a / b / c with an
- * experiment; the c arm needs its own deliverer (`deliver`) and a / b never take one; no arm on the correction letter.
+ * experiment; the c arm needs its own deliverer (`deliver`) and a / b / d never take one; no arm on the correction letter.
  */
 export function letterArmProblem(arm: LetterArmChoice | null, hasDeliver: boolean, fixLetter: boolean): string | null {
   if (!arm) return hasDeliver ? "saját kézbesítő csak a levél-felezés c ágával jár" : null; // i18n-exempt: operátori ok
-  if (!isRecordedLetterArm(arm.arm) || !arm.experiment || fixLetter || (arm.arm === "c") !== hasDeliver) {
-    return "a levél-felezés ága érvénytelen (a / b / c; a c ág csak saját kézbesítővel, a többi nélküle)"; // i18n-exempt: operátori ok
+  if (!isRecordedLetterArm(arm.arm) || !arm.experiment || fixLetter || armNeedsDeliverer(arm.arm) !== hasDeliver) {
+    return "a levél-felezés ága érvénytelen (a / b / c / d; a c ág csak saját kézbesítővel, a többi nélküle)"; // i18n-exempt: operátori ok
   }
   return null;
 }
@@ -54,6 +88,11 @@ export function letterArmProblem(arm: LetterArmChoice | null, hasDeliver: boolea
 /** The three-way split of fresh leads (Production 2026-12-15): lead by lead a, b, c, a, b, c … Pure. */
 export function letterArm3At(index: number): RecordedLetterArm {
   return (["a", "b", "c"] as const)[index % 3]!;
+}
+
+/** The a / d split of fresh leads (Production 2026-12-15 afternoon): lead by lead a, d, a, d … Pure. */
+export function letterArmAdAt(index: number): RecordedLetterArm {
+  return index % 2 === 0 ? "a" : "d";
 }
 
 /** Alternating lead by lead in the order the leads are sent: the 1st, 3rd, 5th … lead → a; the rest → b. Pure. */

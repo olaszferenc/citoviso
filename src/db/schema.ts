@@ -2746,7 +2746,7 @@ export interface ColdMailLogTable {
 export interface LetterAbArmTable {
   id: Generated<string>;
   experiment: string;
-  arm: "a" | "b" | "c";
+  arm: "a" | "b" | "c" | "d";
   lead_id: string;
   prospect_id: string;
   cold_mail_log_id: string | null;
