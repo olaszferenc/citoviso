@@ -19,6 +19,26 @@
   "page": "https://pixabay.com/photos/winter-sea-greece-rafina-coast-3873091/",
   "licence": "Pixabay Content License"
  },
+ "pixabay:4099246": {
+  "country": "HR",
+  "lat": 44.88,
+  "lon": 15.62,
+  "category": "landscape-mountain",
+  "unit": "HR-lika-velebit",
+  "place": "plitvice",
+  "page": "https://pixabay.com/photos/water-fall-nature-landscape-bach-4099246/",
+  "licence": "Pixabay Content License"
+ },
+ "pixabay:4581271": {
+  "country": "HR",
+  "lat": 44.88,
+  "lon": 15.62,
+  "category": "landscape-mountain",
+  "unit": "HR-lika-velebit",
+  "place": "plitvice",
+  "page": "https://pixabay.com/photos/lake-waterfall-croatia-plitvice-4581271/",
+  "licence": "Pixabay Content License"
+ },
  "pixabay:4895755": {
   "country": "HR",
   "lat": 42.961,

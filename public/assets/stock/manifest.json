@@ -5101,13 +5101,61 @@
       "bytes": 178863,
       "lat": 44.88,
       "lon": 15.62,
-      "region": "HR-lika-velebit",
       "judge": {
         "verdict": "jó",
         "reason": "Plitvicei-tavak jellegzetes tája (vízesések, türkiz tó, zöld növényzet), mindhárom vágatban tisztán látszik, éles, színes, nappali fény. Nincs benne épület, felirat vagy zavaró elem. Az ág a bal oldal"
       },
       "judgeV": 8,
-      "waterShare": 0.42
+      "waterShare": 0.42,
+      "region": "HR-lika-velebit"
+    },
+    {
+      "file": "landscape-mountain/landscape-mountain-f4099246.jpg",
+      "category": "landscape-mountain",
+      "sourceUrl": "https://pixabay.com/get/gdb328a8991b9101a971fd8727fc5c5b6fcb25cb49be61fab0e40f314281fe995e489b9c89f7d17f2503ac317e93485b066589e72babff73909db73c4d1b38635_1280.jpg",
+      "pageUrl": "https://pixabay.com/photos/water-fall-nature-landscape-bach-4099246/",
+      "author": "Sushuti",
+      "authorUrl": "https://pixabay.com/users/Sushuti-7116810/",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "md5": "05b751384571bf8b1136f77522000ece",
+      "dhash": "1d4d668747231d12",
+      "sourceDhash": "1d4d668747231d12",
+      "bytes": 203682,
+      "lat": 44.88,
+      "lon": 15.62,
+      "region": "HR-lika-velebit",
+      "town": "Plitvička Jezera",
+      "judge": {
+        "verdict": "gyenge",
+        "reason": "A kép a plitvicei vízesések és türkiz tavak jellegzetes tája, tiszta és színes. Az asztali sávban és az asztali képernyőn viszont egy száraz ág lóg be a jobb szélen az előtérbe. A régiós szabály szeri"
+      },
+      "judgeV": 8,
+      "heroBarren": "bíró: gyenge — A kép a plitvicei vízesések és türkiz tavak jellegzetes tája, tiszta és színes. Az asztali sávban és az asztali képernyőn viszont egy száraz ág lóg be a jobb szélen az előtérbe. A régiós szabály szeri",
+      "waterShare": 0.79
+    },
+    {
+      "file": "landscape-mountain/landscape-mountain-f4581271.jpg",
+      "category": "landscape-mountain",
+      "sourceUrl": "https://pixabay.com/get/gfa9be34d52355b850688ded9af78ed09d471a09e96e32868f62e42b43f87912562b8c4a7ccb035546a24a8ca038e5a0e8ef0b0e560d9c50c6b40abca571d7ef4_1280.jpg",
+      "pageUrl": "https://pixabay.com/photos/lake-waterfall-croatia-plitvice-4581271/",
+      "author": "pixelRaw",
+      "authorUrl": "https://pixabay.com/users/pixelRaw-153960/",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "md5": "93ca7930444dcfedbf6abc6482a4ccce",
+      "dhash": "0d0fb69599895dcd",
+      "sourceDhash": "0d0fb79599895dcd",
+      "bytes": 204399,
+      "lat": 44.88,
+      "lon": 15.62,
+      "region": "HR-lika-velebit",
+      "judge": {
+        "verdict": "jó",
+        "reason": "Plitvicei-tavak: a régió jellegzetes, hívogató tája. Türkizkék tó és vízesések, napos, éles, színes kép. Mindhárom vágatban jól látszik a táj, nincs benne felirat, ember vagy építmény."
+      },
+      "judgeV": 8,
+      "waterShare": 0.41
     },
     {
       "file": "landscape-mountain/landscape-mountain-f5264864.jpg",
@@ -5124,9 +5172,9 @@
       "bytes": 198125,
       "lat": 44.88,
       "lon": 15.62,
-      "region": "HR-lika-velebit",
       "heroBarren": "nem kiváló (kiválóság 0.29 < 0.3823)",
-      "waterShare": 0.42
+      "waterShare": 0.42,
+      "region": "HR-lika-velebit"
     },
     {
       "file": "landscape-upland/landscape-upland-c7903105e8e.jpg",
