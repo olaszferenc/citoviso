@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-bemelegito-kuldo-domainek-citoviso-hu-eu.md) — Bemelegítő küldő-domainek: HU a citoviso.hu-ról, a többi a citoviso.eu-ról
+- [ADR-0617](decisions/0617-bemelegito-kuldo-domainek-hu-a-citoviso-hu-rol.md) — Bemelegítő küldő-domainek: HU a citoviso.hu-ról, a többi a citoviso.eu-ról
 - [ADR-0616](decisions/0616-kikuldes-a-legjobb-cimforras-elol-egyenletes.md) — Kiküldés: a legjobb címforrás elöl, egyenletes ütem a munkaidőben
 - [ADR-0615](decisions/0615-level-felezes-valodi-cimzetteken-a-12-06-i.md) — Levél-felezés valódi címzetteken: a 12-06-i levél (A) a mai ellen (B), a 12-14-i újraküldés maradékán (2026-12-15)
 - [ADR-0614](decisions/0614-vendeg-idezet-szo-szerint-de-csak-az-elofizeto.md) — Vendég-idézet szó szerint, de csak az előfizető oldalán; a megkeresés tervén minta (2026-12-14)

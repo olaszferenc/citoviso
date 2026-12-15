@@ -1,4 +1,4 @@
-## ADR-XXXX — Bemelegítő küldő-domainek: HU a citoviso.hu-ról, a többi a citoviso.eu-ról
+## ADR-0617 — Bemelegítő küldő-domainek: HU a citoviso.hu-ról, a többi a citoviso.eu-ról
 
 **Dátum:** 2026-12-15 · **Döntött:** Ferenc (Production útján) · **Állapot:** kód kész, a kapcsoló KI
 
