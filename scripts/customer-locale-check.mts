@@ -42,6 +42,8 @@ const RULES: ReadonlyArray<{ id: string; re: RegExp; why: string }> = [
 
 // file → exact code fragment that may stay, and WHY.
 const ALLOW: ReadonlyArray<{ file: string; frag: string; why: string }> = [
+  { file: "src/outreach/resendFill.ts", frag: "date_trunc('day', now() at time zone 'Europe/Budapest') at time zone 'Europe/Budapest')", why: "a ház (küldő-domain) napja, mint az autoDispatch.sentToday — nem a lead órája" },
+  { file: "src/outreach/resendFill.ts", frag: "(c.sent_at at time zone 'Europe/Budapest')::date between", why: "az újraküldő ablak Ferenc budapesti napjai (12-07..13), a ház naptára" },
   { file: "src/engine/legalPages.ts", frag: 'lang: "hu"', why: "a jogi csomag MAGYAR forrás-kulcsainak gyűjtője (kulcs-leltár, nem lap)" },
   { file: "src/engine/moduleSections.ts", frag: '? "hu-HU" : lang;', why: "numberLocale(): a magyar ág EGY helyen, a többi nyelv a sajátja" },
   { file: "src/tenant/zonePicker.ts", frag: '"Europe/Budapest": T(lang, "Budapest")', why: "a zóna-választó egyik OPCIÓJA (felirata T()-n át), nem alapérték" },
