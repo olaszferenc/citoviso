@@ -99,7 +99,18 @@ console.log("⑤ az újraküldések elöl (minden országban), a napi keret az o
   const src = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
   const claim = src.slice(src.indexOf("const claimed = await db.transaction()"));
   check("a claim-SQL az ÚJRAKÜLDÉS-sorokat a rangsor (DISPATCH_PRIORITY) ELÉ teszi, a teszt-lead mögé",
-    /\.orderBy\(RESEND_FIRST\)\s*\.orderBy\(DISPATCH_PRIORITY\)/.test(claim) && claim.indexOf("[TESZT]") < claim.indexOf(".orderBy(RESEND_FIRST)"));
+    /\.orderBy\(RESEND_FIRST\)\s*\.orderBy\(DISPATCH_SOURCE_RANK\)\s*\.orderBy\(DISPATCH_PRIORITY\)/.test(claim) && claim.indexOf("[TESZT]") < claim.indexOf(".orderBy(RESEND_FIRST)"));
+  // Ferenc 2026-12-15: the best address source first, the portal's address last; an even pace through the window.
+  check("a claim-SQL a címforrás szerint rendez (saját honlap / névegyezéses postafiók elöl, portál a végén)",
+    /when coalesce\(l\.raw->'contactEvidence'->>'kind', ''\) in \('own_site', 'own_domain', 'named_mailbox', 'named_site'\) then 0/.test(src) &&
+      /when coalesce\(l\.raw->'contactEvidence'->>'kind', ''\) = 'portal' then 2/.test(src));
+  const { pacedAllowance } = await import("../src/outreach/autoDispatch.js");
+  check("egyenletes ütem: 8–17 között 50-es keret — 8:00-kor 1, 12:30-kor 25, 16:59-kor 50, ablakon kívül 0 / teljes",
+    pacedAllowance(50, 8 * 60, 8, 17) === 1 && pacedAllowance(50, 12 * 60 + 29, 8, 17) === 25 && pacedAllowance(50, 16 * 60 + 59, 8, 17) === 50 &&
+      pacedAllowance(50, 7 * 60, 8, 17) === 0 && pacedAllowance(50, 18 * 60, 8, 17) === 50 && pacedAllowance(0, 600, 8, 17) === 0,
+    [pacedAllowance(50, 480, 8, 17), pacedAllowance(50, 749, 8, 17), pacedAllowance(50, 1019, 8, 17)].join(","));
+  check("az ütem a nyitott országokat szűri (openCountries: pacedAllowance a keret-ellenőrzés után)",
+    /if \(sent >= pacedAllowance\(cap, minutesIn\(now, cfg\.timeZone\), hours\.fromHour, hours\.toHour\)\) continue;/.test(src));
   check("RESEND_FIRST = a jegyzet ÚJRAKÜLDÉS-sel kezdődik", /RESEND_FIRST = sql<boolean>`\(coalesce\(outreach_dispatch\.note, ''\) not like \$\{`\$\{RESEND_NOTE_PREFIX\}%`\}\)`/.test(src));
   const open = [{ iso2: "HU", dailyQuota: 100 }, { iso2: "HR", dailyQuota: 50 }] as unknown as CountryConfig[];
   const held = { startDay: "2026-11-19", startCap: 100, growthPct: 30, maxCap: 3000, holdCap: 100 };

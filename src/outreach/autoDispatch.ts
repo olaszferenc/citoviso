@@ -35,7 +35,8 @@ import { recipientKey } from "../email/address.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_CURRENT_GENERATOR_SQL, OWN_SITE_PENDING_SQL } from "./mockPhotoGate.js";
 import { SITE_UNCERTAIN_SQL } from "../scraper/foundSiteProof.js";
 import { APPROVAL_PENDING_NOTE, GATE_HOLD_PREFIX, MOCK_OWNER_APPROVED_SQL, NO_EMAIL_HOLD_NOTE, OWNER_ADDRESS_CHANGED_NOTE, OWNER_ADDRESS_CHANGED_SQL, QA_WAIT_NOTE, ownerApprovalBlock, qaBlockReason, qaReviewState } from "./mockQaReview.js";
-import { dailyCapFor, outreachWindowBlocksIn } from "./countryOutreach.js";
+import { dailyCapFor, outreachHoursOf, outreachWindowBlocksIn } from "./countryOutreach.js";
+import { minutesIn } from "../text/zoneTime.js";
 import { planChainPassed, secondPlanBlock, secondPlanOf } from "./secondPlan.js";
 import { emailLabelSuspect, leadEmails, outreachPrefill } from "../email/leadEmails.js";
 import { ownSiteSightingIsForeign } from "../scraper/qualify.js";
@@ -97,6 +98,34 @@ export const DISPATCH_PRIORITY = sql<number>`(
 )`;
 
 /** 0155: the lead's site class is one its country row picks (dispatch_sites) — else the row stays queued. */
+/**
+ * THE ADDRESS SOURCE ORDER (Ferenc 2026-12-15, Production: „a legjobb címforrás menjen elöl: saját honlap és névegyezéses
+ * gmail, a portálos cím a végén”). Measured live the same day (first Gmail letters, 150-minute opens, 12-01..06): the
+ * lead's own site 31%, a name-matched mailbox 33%, a portal 26% — and since 12-07 the portal address fell furthest (3%).
+ * 0 = the lead's own site / own domain / the name-matched mailbox / the name on its site; 1 = the rest (web, maps, none
+ * recorded); 2 = a portal's address. Ahead of DISPATCH_PRIORITY in the claim (the homepage request stays first in it).
+ */
+export const DISPATCH_SOURCE_RANK = sql<number>`(
+  select case
+    when coalesce(l.raw->'contactEvidence'->>'kind', '') = 'requested' then -1
+    when coalesce(l.raw->'contactEvidence'->>'kind', '') in ('own_site', 'own_domain', 'named_mailbox', 'named_site') then 0
+    when coalesce(l.raw->'contactEvidence'->>'kind', '') = 'portal' then 2
+    else 1 end
+  from lead l where l.id = outreach_dispatch.lead_id
+)`;
+
+/**
+ * EVEN PACE THROUGH THE WORKING WINDOW (Ferenc 2026-12-15: „egyenletes ütemben, munkaidőben”; measured the same day:
+ * the 75 letters left between 08:00 and 11:00). How many of the country's day may have left by `now`: the cap spread
+ * over the row's send window, the first letter at the window's start. Pure.
+ */
+export function pacedAllowance(cap: number, minuteOfDay: number, fromHour: number, toHour: number): number {
+  const span = (toHour - fromHour) * 60;
+  if (cap <= 0 || span <= 0) return 0;
+  const elapsed = Math.min(span, Math.max(0, minuteOfDay - fromHour * 60 + 1));
+  return Math.min(cap, Math.ceil((cap * elapsed) / span));
+}
+
 export const DISPATCH_SITE_OK = sql<boolean>`exists (
   select 1 from lead l where l.id = outreach_dispatch.lead_id and ${SITE_RANK_SQL} is not null)`;
 
@@ -529,6 +558,9 @@ async function openCountries(
       if (home) homeCap = { sent, cap };
       continue;
     }
+    // even pace (pacedAllowance): ahead of the window's share → this country waits for a later tick
+    const hours = outreachHoursOf(cfg);
+    if (sent >= pacedAllowance(cap, minutesIn(now, cfg.timeZone), hours.fromHour, hours.toHour)) continue;
     open.add(cfg.iso2);
     fill.set(cfg.iso2, sent / cap);
   }
@@ -651,6 +683,7 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
       // Owner 2026-11-30 („a visszapattantakkal kezdjük. Hogy azok menjenek el”): a re-queued bounced
       // row (ÚJRAKÜLDÉS) goes first within its country — rotateByCountry keeps this order per country.
       .orderBy(RESEND_FIRST)
+      .orderBy(DISPATCH_SOURCE_RANK)
       .orderBy(DISPATCH_PRIORITY)
       .orderBy("queued_at")
       .limit(CLAIM_SCAN)
