@@ -79,6 +79,16 @@
   "page": "https://pixabay.com/photos/corfu-beach-waves-blue-summer-3000014/",
   "licence": "Pixabay Content License"
  },
+ "pixabay:3273603": {
+  "country": "HR",
+  "lat": 43.8,
+  "lon": 15.97,
+  "category": "landscape-upland",
+  "unit": "HR-zagora",
+  "place": "krka national park",
+  "page": "https://pixabay.com/photos/waters-nature-summer-tree-park-3273603/",
+  "licence": "Pixabay Content License"
+ },
  "pixabay:3663289": {
   "country": "GR",
   "lat": 39.62,
