@@ -93,7 +93,10 @@ say(/regenerateGainedPhotoPlans\(/.test(src("scripts/chain-supply.mts")), "⑥ a
 const mrf = src("src/generator/mockRefresh.ts");
 say(/export const FAIR_ORDER = sql`\$\{REQUESTED_FIRST_SQL\} desc/.test(mrf) && /sql`\$\{REQUESTED_FIRST_SQL\} desc, \$\{tier\} desc/.test(mrf), "⑦ a lánc sorai (újragenerálás, kapu) a kérő leadjével kezdenek");
 say(/'requested' then -1000/.test(ad), "⑦ a reggeli kiküldés a kérő leadjével kezd");
-say(/order by \(coalesce\(l\.raw->'contactEvidence'->>'kind', ''\) = 'requested'\) desc/.test(src("src/console/approvalQueue.ts")), "⑦ a tulaj lapján a kérő leadje elöl");
+// Ferenc 2026-12-15: the page orders by the dispatch's contact-source rank first (sourceRankSql: 'requested' = -1, the
+// lowest), then by the earlier keys — the requester's lead stays first either way.
+say(/order by (\$\{sourceRankSql\(sql\.ref\("d\.lead_id"\)\)\}, )?\(coalesce\(l\.raw->'contactEvidence'->>'kind', ''\) = 'requested'\) desc/.test(src("src/console/approvalQueue.ts")) &&
+  /= 'requested' then -1\n/.test(src("src/outreach/autoDispatch.ts")), "⑦ a tulaj lapján a kérő leadje elöl");
 
 await db.destroy();
 if (failed) {
