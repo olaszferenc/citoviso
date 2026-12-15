@@ -987,7 +987,8 @@ export async function sendOutreachMail(
   const msg1 = letter1206 ? { ...msg0, senderArm: "orszag_nev" as const } : msg0;
   // Production 2026-12-15 afternoon: the d arm = the a letter with no citoviso.com address (letterArm.ts dArmText); a leftover holds it.
   const dMove = arm?.arm === "d" && d.input.previewLabel ? (x: string) => dArmText(x, { label: d.input.previewLabel!, token: d.input.token }) : null;
-  const msg = dMove ? hostBrandImages({ ...msg1, text: dMove(msg1.text), ...(msg1.html ? { html: dMove(msg1.html) } : {}) }, D_ARM_HOST) : msg1;
+  const dHeaders = dMove && msg1.headers ? Object.fromEntries(Object.entries(msg1.headers).map(([k, v]) => [k, typeof v === "string" ? dMove(v) : v])) : undefined;
+  const msg = dMove ? hostBrandImages({ ...msg1, text: dMove(msg1.text), ...(msg1.html ? { html: dMove(msg1.html) } : {}), ...(dHeaders ? { headers: dHeaders } : {}) }, D_ARM_HOST) : msg1;
   if (arm?.arm === "d" && (!dMove || dArmLeftover(msg.text) || dArmLeftover(msg.html ?? ""))) return { ...base, outcome: { kind: "skipped", reason: "a d ág levelében citoviso.com-os cím maradna — nem megy ki" } }; // i18n-exempt: operátori ok
   // Production 2026-12-15: the c arm leaves through the operator's own sender (the Gmail account), never our SMTP.
   const deliverer = opts.deliver ? { send: opts.deliver } : getEmailSender();
@@ -1003,7 +1004,8 @@ export async function sendOutreachMail(
   // it is what banishes the mail to Gmail's "Frissítések" tab (ADR-0069), it is
   // now switchable; this gate therefore measures the opt-out itself, not the
   // header that happens to carry it.
-  if (!msg.text.includes(d.draft.unsubscribeLink)) {
+  // the d arm's opt-out is the same link on getcitoviso.com (dArmText moved it with the rest)
+  if (!msg.text.includes(dMove ? dMove(d.draft.unsubscribeLink) : d.draft.unsubscribeLink)) {
     return {
       ...base,
       outcome: {
