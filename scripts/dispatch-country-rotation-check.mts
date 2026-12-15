@@ -13,7 +13,7 @@
 //
 //   npx tsx scripts/dispatch-country-rotation-check.mts
 import { readFileSync } from "node:fs";
-import { homeRampCap, dayCapOf, parseDayMax, parseSourceMaxRank, RESEND_NOTE_PREFIX, rotateByCountry, shareDayMax } from "../src/outreach/autoDispatch.js";
+import { dispatchRowStatus, isWindowHoldNote, homeRampCap, dayCapOf, parseDayMax, parseSourceMaxRank, RESEND_NOTE_PREFIX, rotateByCountry, shareDayMax } from "../src/outreach/autoDispatch.js";
 import { parseResendFillWindow } from "../src/outreach/resendFill.js";
 import { isSeedMailbox, seedTargets } from "../src/outreach/seedMailboxes.js";
 import { parseWarmPlan, warmBoxFor, warmBoxes, warmCapOn } from "../src/outreach/warmSender.js";
@@ -211,6 +211,18 @@ console.log("⑤ az újraküldések elöl (minden országban), a napi keret az o
   const thrown = (f: () => unknown): boolean => { try { f(); return false; } catch { return true; } };
   check("vetőfiókok: sc1,sc2 → citoviso.sc1@ / citoviso.sc2@; all = 5 cím", JSON.stringify(seedTargets("sc1,sc2")) === JSON.stringify(["citoviso.sc1@gmail.com", "citoviso.sc2@gmail.com"]) && seedTargets("all").length === 5);
   check("⛔ kézzel beírt cím (sc1.citoviso@gmail.com) és ismeretlen kulcs (sc3) → hiba, nem megy levél", thrown(() => seedTargets("sc1.citoviso@gmail.com")) && thrown(() => seedTargets("sc3")) && thrown(() => seedTargets("")) && !isSeedMailbox("sc2.citoviso@gmail.com"));
+}
+
+{
+  // Production 2026-12-15: a window hold is never final — 33 fresh approved rows fell out of the queue after 17:00.
+  const hu = "e-mail nem ment: mock-megkeresés csak Magyarország munkanapjain 8:00–17:00 (Europe/Budapest) között megy ki (ott most 17:05) — legközelebb 2026-12-16T07:00:00.000Z";
+  const bp = "mock-megkeresés csak hétköznap 8:00–17:00 (Budapest) között megy ki (most szombat 10:00) — a következő hétköznap 8:00-tól indítható";
+  check("ablak-tartás felismerve (ország-ablak és budapesti ablak), más tartás nem", isWindowHoldNote(hu) && isWindowHoldNote(bp) && !isWindowHoldNote("e-mail nem ment: a(z) freemail.hu postafiókjai gyakran megszűnnek") && !isWindowHoldNote(null));
+  check("⛔ az ablak-tartás sosem végleges: held/skipped ablak-okkal → queued; más ok marad; a kiment sor marad sent",
+    dispatchRowStatus("held", hu) === "queued" && dispatchRowStatus("skipped", bp) === "queued" && dispatchRowStatus("held", "minőségkapu") === "held" && dispatchRowStatus("sent", hu) === "sent");
+  const src = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
+  check("bekötés: a kör eleje visszateszi a tartott ablak-sorokat, és MINDKÉT írási út (kör, levél-felezés) a dispatchRowStatus-t írja",
+    /await requeueWindowHeld\(\)/.test(src) && (src.match(/const rowStatus = dispatchRowStatus\(result\.status, result\.note\);/g) ?? []).length === 2 && (src.match(/status: rowStatus,/g) ?? []).length === 2);
 }
 
 if (failures) {

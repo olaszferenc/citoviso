@@ -315,6 +315,37 @@ export async function requeueDispatch(leadId: string, by: string): Promise<boole
   return Number(r.numUpdatedRows) > 0;
 }
 
+/**
+ * A WINDOW HOLD IS NEVER FINAL (Production 2026-12-15: „az ablakon kívül tartott sor magától menjen vissza a sorba a
+ * következő küldési ablakban (eredeti hely, címforrás-rang szerint) … az ablak-tartás sosem végleges”). Measured the same
+ * evening: the A/D split ran past 17:00 and set 33 fresh, owner-approved rows to `held` with the send-time window reason
+ * (countryOutreach.outreachWindowBlocksIn / sendWindow.mockOutreachWindowBlocks) — they fell out of the next day's queue.
+ * Such a result now leaves the row QUEUED (its queued_at untouched, so its place and rank stay), and every tick puts an
+ * older window-held row back first.
+ */
+export function isWindowHoldNote(note: string | null | undefined): boolean {
+  return /mock-megkeresés csak .+ között megy ki/.test(note ?? "");
+}
+const WINDOW_HOLD_LIKE = "%mock-megkeresés csak % között megy ki%";
+export const WINDOW_REQUEUE_PREFIX = "ABLAKON KÍVÜL, visszatéve a sorba";
+
+/** The row status a dispatch result writes: a window hold goes back to the queue (never final). Pure. */
+export function dispatchRowStatus(status: "sent" | "held" | "skipped", note: string): "sent" | "held" | "skipped" | "queued" {
+  return status !== "sent" && isWindowHoldNote(note) ? "queued" : status;
+}
+
+/** Every window-held row back to the queue (its original place). Returns how many. */
+export async function requeueWindowHeld(): Promise<number> {
+  const r = await db
+    .updateTable("outreach_dispatch")
+    .set({ status: "queued", note: sql<string>`left(${WINDOW_REQUEUE_PREFIX} || ' · ' || coalesce(note, ''), 1000)` })
+    .where("status", "in", ["held", "skipped"])
+    .where("note", "like", WINDOW_HOLD_LIKE)
+    .where("sent_at", "is", null)
+    .executeTakeFirst();
+  return Number(r.numUpdatedRows);
+}
+
 /** The note prefix that marks a RESEND row (requeueResend); the tick reads it to lift the contacted gate. */
 export const RESEND_NOTE_PREFIX = "ÚJRAKÜLDÉS";
 /** Claim order key: a re-queued resend row (note ÚJRAKÜLDÉS…) sorts before every other row (false < true). */
@@ -683,6 +714,8 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
     .where("status", "=", "sending")
     .where("last_attempt_at", "<", new Date(now.getTime() - 30 * 60_000))
     .execute();
+  // A window hold is never final (isWindowHoldNote): such a row goes back to the queue, its place kept.
+  await requeueWindowHeld().catch((e) => console.error(`[dispatch] ablak-tartás visszatétele hiba: ${(e as Error).message}`)); // i18n-exempt: operátori napló
 
   let settings = await getAutoDispatchSettings();
   // ADR-0498: a closed window / a full cap does not end the tick while a "[TESZT]" lead may still go
@@ -842,11 +875,13 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
     result = { status: "held", note: `hiba: ${(e as Error).message}`.slice(0, 500) };
   }
   if (claimed.senderBox && result.status === "sent") result = { ...result, note: `${result.note} (${claimed.senderBox})` };
+  const rowStatus = dispatchRowStatus(result.status, result.note);
   await db
     .updateTable("outreach_dispatch")
     .set({
-      status: result.status,
-      note: result.note.slice(0, 1000),
+      status: rowStatus,
+      // a resend row keeps its mark (RESEND_NOTE_PREFIX) when the window sends it back
+      note: (rowStatus === "queued" ? (claimed.note?.startsWith(RESEND_NOTE_PREFIX) ? claimed.note : `${WINDOW_REQUEUE_PREFIX} · ${result.note}`) : result.note).slice(0, 1000),
       ...(result.prospectId ? { prospect_id: result.prospectId } : {}),
       ...(result.status === "sent" ? { sent_at: new Date() } : {}),
     })
@@ -895,11 +930,14 @@ export async function dispatchSplitLetter(
   } catch (e) {
     result = { status: "held", note: `hiba: ${(e as Error).message}`.slice(0, 500) };
   }
-  const note = `LEVÉL-FELEZÉS ${choice.arm.toUpperCase()}-ág (${choice.experiment}, a napi kereten felül) · ${result.note}`; // i18n-exempt: operátori napló
+  const note0 = `LEVÉL-FELEZÉS ${choice.arm.toUpperCase()}-ág (${choice.experiment}, a napi kereten felül) · ${result.note}`; // i18n-exempt: operátori napló
+  // a window hold is never final: the row stays queued, its place kept (isWindowHoldNote)
+  const rowStatus = dispatchRowStatus(result.status, result.note);
+  const note = rowStatus === "queued" ? `${WINDOW_REQUEUE_PREFIX} · ${note0}` : note0;
   await db
     .updateTable("outreach_dispatch")
     .set({
-      status: result.status,
+      status: rowStatus,
       note: note.slice(0, 1000),
       country: known?.iso2 ?? iso,
       ...(result.prospectId ? { prospect_id: result.prospectId } : {}),

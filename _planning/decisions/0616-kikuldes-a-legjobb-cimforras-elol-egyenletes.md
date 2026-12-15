@@ -52,3 +52,11 @@ Ellenőrzés: `scripts/dispatch-country-rotation-check.mts` (sorrend, rang, üte
   válaszolt, leiratkozott, ügyfél, tervet nézett, bármely levelét megnyitotta, visszapattant, már kapott újraküldést,
   címszűrő. Az újraküldések a napi keretbe számítanak. Kapcsoló: `app_setting.outreach_resend_fill` =
   `ÉÉÉÉ-HH-NN..ÉÉÉÉ-HH-NN`; üres = KI. Ferenc 12-15 este: NEM indul (a beállítás üres marad).
+
+### Kiegészítés 2026-12-15 késő este — az ablak-tartás sosem végleges (Production)
+
+A 12-15-i A/D futás 17:00 után 33 friss, jóváhagyott sort `held`-be tett a küldési ablak okával, és ezek kiestek a
+másnapi sorból. Szabály: ha a küldés CSAK az ablak miatt nem ment (`isWindowHoldNote`: „mock-megkeresés csak …
+között megy ki”), a sor `queued` marad, a `queued_at` (helye) és a címforrás-rangja változatlan; a jegyzet
+„ABLAKON KÍVÜL, visszatéve a sorba” előtagot kap. Minden kör eleje a korábban így tartott sorokat is visszateszi
+(`requeueWindowHeld`). Mindkét írási út (kör, levél-felezés) ezt írja; kapu: `dispatch-country-rotation-check`.
