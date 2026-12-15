@@ -330,7 +330,7 @@ function LIBRARY_RE_OK(cs: string): boolean {
   const od = read("./outreach-dispatch.mts");
   check("kapu-kapacitás: a mock-frissítés a kapu SAJÁT során fékez (gateBacklogOver, nem a frissítést is számoló gateWorkBacklog), > 30 tervnél csak a lap és a félkész sorai",
     /gateQueue = await gateBacklogOver\(Math\.max\(REFRESH_MAX_GATE_BACKLOG, GATE_BEHIND\)\);\s*const pageOnly = gateQueue > REFRESH_MAX_GATE_BACKLOG;\s*const r = await refreshStaleQueue\(budget, undefined, \{ pageOnly \}\);/.test(od) &&
-      /export const REFRESH_MAX_GATE_BACKLOG = 30;/.test(mr) && /\$if\(page, \(q\) => q\.where\(sql<boolean>`\(\$\{TOWN_PICK_STALE_SQL\} or \$\{OFFER_PROGRESS_SQL\} >= 1( or \$\{ROOMS_HELD_SQL\})?\)`\)\)/.test(mr));
+      /export const REFRESH_MAX_GATE_BACKLOG = 30;/.test(mr) && /\$if\(page, \(q\) => q\.where\(sql<boolean>`\(\$\{TOWN_PICK_STALE_SQL\} or \$\{OFFER_PROGRESS_SQL\} >= 1( or \$\{ROOMS_HELD_SQL\})?( or \$\{MOCK_REVIEW_HOLD_STALE_SQL\})?\)`\)\)/.test(mr));
   {
     const csrc = read("../src/generator/chainSupply.ts");
     const { NO_OPENING_PICTURE_RE: re } = await import("../src/generator/chainSupply.js");
@@ -624,11 +624,14 @@ function LIBRARY_RE_OK(cs: string): boolean {
       && /bookingFirstOrder\(jumped, bookableUnits\(data\)\.length <= 1\)/.test(read("../src/engine/render.ts")));
   // Coordinator 12-15 (GR Raisakis / Stavros): a row the reviewer held is re-rendered once per review stamp by today's engine
   // (the refresh takes it besides the chain rows), both renders stamp it, the pair's second plan comes along, the Mehet stands
-  check("átnéző-tartás nem örök: a friss tartást a frissítés bélyegenként egyszer újrarendereli, mindkét render bélyegez, a pár 2. terve jön, a tulaj Mehet-je marad",
+  check("átnéző-tartás nem örök: a friss tartást a frissítés bélyegenként egyszer újrarendereli (a félkészekkel egy sorban, a fék alatt is), mindkét render bélyegez, a pár 2. terve jön, a tulaj Mehet-je marad",
     /MOCK_REVIEW_RULE_STAMP = "[^"]+";/.test(pg2) && /reviewRuleAt'[\s\S]{0,80}MOCK_REVIEW_RULE_STAMP\}[\s\S]{0,400}and not \$\{MOCK_OWNER_KEPT_SQL\}/.test(pg2)
       && /reviewRuleAt: MOCK_REVIEW_RULE_STAMP/.test(gen2) && /reviewRuleAt: MOCK_REVIEW_RULE_STAMP/.test(mr)
       && /eb\.or\(\[CHAIN_ROWS\(eb\), MOCK_REVIEW_HOLD_STALE_SQL\]\)/.test(mr) && /or \$\{MOCK_REVIEW_HOLD_STALE_SQL\}\s/.test(mr)
-      && /or \$\{MOCK_REVIEW_HOLD_STALE_SQL\}[^`]*\)`\.as\("due"\)/.test(read("../src/outreach/secondPlan.ts")));
+      && /or \$\{MOCK_REVIEW_HOLD_STALE_SQL\}[^`]*\)`\.as\("due"\)/.test(read("../src/outreach/secondPlan.ts"))
+      // 12-15: ranked with the half-done and taken under the refresh brake too (an offer at the page's door)
+      && /or \$\{ROOMS_HELD_SQL\} or \$\{MOCK_REVIEW_HOLD_STALE_SQL\}\)`\)\)/.test(mr)
+      && /else greatest\(\$\{OFFER_PROGRESS_SQL\}, case when \$\{MOCK_REVIEW_HOLD_STALE_SQL\} then 1 else 0 end\) end/.test(mr));
   // Owner 12-10 (Zója, engine/render.ts): a Google rating stored without its link renders the Maps place card link; the
   // plans that carry such a rating are re-rendered the same way, never by hand; the owner's live Mehet stands
   check("értékelés-link szabály a láncban: mindkét render bélyegez, a frissítés és a pár 2. terve a link nélküli értékeléses terveket veszi, a tulaj Mehet-je marad",

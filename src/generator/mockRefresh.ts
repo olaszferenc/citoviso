@@ -1201,12 +1201,16 @@ export async function refreshStaleQueue(
       -- the reviewer's hold after a render rule that answers it (12-15): once per MOCK_REVIEW_RULE_STAMP
       or ${MOCK_REVIEW_HOLD_STALE_SQL}
       or ${MOCK_BOOKING_RATING_STALE_SQL})`)
-    .$if(page, (q) => q.where(sql<boolean>`(${TOWN_PICK_STALE_SQL} or ${OFFER_PROGRESS_SQL} >= 1 or ${ROOMS_HELD_SQL})`))
+    // 12-15: a reviewer's hold due for its new render (MOCK_REVIEW_HOLD_STALE_SQL) is an offer at the page's door — the
+    // reviewer only sees plans that reached the owner's page step — so it goes with the half-done, under the brake too.
+    // Measured on prod 12-15: with the brake on in most firings and the hold ranked last (tier 0), the 4 GR holds were
+    // not reached in the 2 hours after the review stamp while ~80 rows an hour were refreshed ahead of them.
+    .$if(page, (q) => q.where(sql<boolean>`(${TOWN_PICK_STALE_SQL} or ${OFFER_PROGRESS_SQL} >= 1 or ${ROOMS_HELD_SQL} or ${MOCK_REVIEW_HOLD_STALE_SQL})`))
     // The page's offers first, a town re-pick with them (coordinator 11-29), then the half-done, then the rest — the
     // countries taking turns inside each tier (PAGE_FIRST_ORDER; HR approval chain 2026-11-27: by queue age alone a new
     // market waits behind the home market's whole backlog — the 74 HR rows sat behind ~2 300 older HU rows).
     // the rows taken off the owner's page for their sample rooms („SZOBÁK:”) before everything (coordinator 12-03)
-    .orderBy(PAGE_FIRST_ORDER(sql`(case when ${ROOMS_HELD_SQL} then 9 when ${TOWN_PICK_STALE_SQL} or ${PAIR_REPICK_DUE_SQL} then 2 else ${OFFER_PROGRESS_SQL} end)`))
+    .orderBy(PAGE_FIRST_ORDER(sql`(case when ${ROOMS_HELD_SQL} then 9 when ${TOWN_PICK_STALE_SQL} or ${PAIR_REPICK_DUE_SQL} then 2 else greatest(${OFFER_PROGRESS_SQL}, case when ${MOCK_REVIEW_HOLD_STALE_SQL} then 1 else 0 end) end)`))
     .limit(limit * SEND_HOLD_READ_FACTOR)
     .execute()
     // 12-09: no re-render for a row the send gate would surely hold (pipeline/sendHolds.ts); it returns when the hold goes
