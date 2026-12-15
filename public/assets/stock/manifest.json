@@ -1,6 +1,6 @@
 {
   "note": "Mock-only illustration photos (clean; the mock prints one sample note under the gallery). A hero ONLY as the base hero's landscape (ADR-0519: „MINTA”-marked, moving, no own photo and no town picture). NEVER on a live/tenant site (src/engine/stock.ts gates). `retired`: fingerprints of replaced files, still refused by the tenant uploader. Built by scripts/stock-build.mts.",
-  "builtAt": "2026-12-14",
+  "builtAt": "2026-12-15",
   "images": [
     {
       "file": "bedroom-rustic/bedroom-rustic-14465274.jpg",
@@ -4854,13 +4854,13 @@
       "bytes": 196847,
       "lat": 42.961,
       "lon": 17.136,
-      "region": "HR-south-islands",
       "judge": {
         "verdict": "jó",
         "reason": "Napos, éles, színes kép egy türkizkék dalmáciai szigeti öbölről, erdős domboldallal és kőpartral. Mindhárom vágatban jellegzetes, hívogató tájat mutat. Nincs rajta felirat, építmény vagy daru. A kis c"
       },
       "judgeV": 8,
-      "waterShare": 0.54
+      "waterShare": 0.54,
+      "region": "HR-south-islands"
     },
     {
       "file": "landscape-coast/landscape-coast-f6712539.jpg",
@@ -5085,6 +5085,48 @@
       "waterShare": 0.02,
       "heroBarren": "felismerhető helyszín (településkép 0.50), a település ismeretlen",
       "region": "SI-x"
+    },
+    {
+      "file": "landscape-mountain/landscape-mountain-f2637917.jpg",
+      "category": "landscape-mountain",
+      "sourceUrl": "https://pixabay.com/get/g2a95f2aed5ecaf0b3ce8a09e1fb6a474f5fae0525adef4ca3aab942713ad5148b34837b7c5e62fa40c6c663da02474ab9e83c0e4e5be6c13ed037a9938b4a54d_1280.jpg",
+      "pageUrl": "https://pixabay.com/photos/plitvice-national-park-waterfall-2637917/",
+      "author": "veronikasz",
+      "authorUrl": "https://pixabay.com/users/veronikasz-4536335/",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "md5": "b85de30cd892c012c29432002dadb6e7",
+      "dhash": "3abc3dd1529391ec",
+      "sourceDhash": "3aac3dd1569391ec",
+      "bytes": 178863,
+      "lat": 44.88,
+      "lon": 15.62,
+      "region": "HR-lika-velebit",
+      "judge": {
+        "verdict": "jó",
+        "reason": "Plitvicei-tavak jellegzetes tája (vízesések, türkiz tó, zöld növényzet), mindhárom vágatban tisztán látszik, éles, színes, nappali fény. Nincs benne épület, felirat vagy zavaró elem. Az ág a bal oldal"
+      },
+      "judgeV": 8,
+      "waterShare": 0.42
+    },
+    {
+      "file": "landscape-mountain/landscape-mountain-f5264864.jpg",
+      "category": "landscape-mountain",
+      "sourceUrl": "https://pixabay.com/get/gadd5931183a923cbb7f7a446813bff50a1c1b860054fa2550036982eefefeb595a098c8aec17a1be5fa09fc54583ad9f91bcdbc301c8587b16b49c896d5ab356_1280.jpg",
+      "pageUrl": "https://pixabay.com/photos/green-water-paradise-waterfall-5264864/",
+      "author": "pasja1000",
+      "authorUrl": "https://pixabay.com/users/pasja1000-6355831/",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "md5": "f835852aba85cb19cd3487e86a193dd8",
+      "dhash": "4d4b26b431010d0f",
+      "sourceDhash": "4d4b26b431010d0f",
+      "bytes": 198125,
+      "lat": 44.88,
+      "lon": 15.62,
+      "region": "HR-lika-velebit",
+      "heroBarren": "nem kiváló (kiválóság 0.29 < 0.3823)",
+      "waterShare": 0.42
     },
     {
       "file": "landscape-upland/landscape-upland-c7903105e8e.jpg",

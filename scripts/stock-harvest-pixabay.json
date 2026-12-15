@@ -1,4 +1,14 @@
 {
+ "pixabay:2637917": {
+  "country": "HR",
+  "lat": 44.88,
+  "lon": 15.62,
+  "category": "landscape-mountain",
+  "unit": "HR-lika-velebit",
+  "place": "plitvice",
+  "page": "https://pixabay.com/photos/plitvice-national-park-waterfall-2637917/",
+  "licence": "Pixabay Content License"
+ },
  "pixabay:3873091": {
   "country": "GR",
   "lat": 38.02,
@@ -17,6 +27,16 @@
   "unit": "HR-south-islands",
   "place": "korcula",
   "page": "https://pixabay.com/photos/croatia-korcula-kor%C4%8Dula-travel-sea-4895755/",
+  "licence": "Pixabay Content License"
+ },
+ "pixabay:5264864": {
+  "country": "HR",
+  "lat": 44.88,
+  "lon": 15.62,
+  "category": "landscape-mountain",
+  "unit": "HR-lika-velebit",
+  "place": "plitvice",
+  "page": "https://pixabay.com/photos/green-water-paradise-waterfall-5264864/",
   "licence": "Pixabay Content License"
  },
  "pixabay:6712539": {
