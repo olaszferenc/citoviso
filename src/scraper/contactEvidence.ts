@@ -35,6 +35,7 @@ import { publicBodyDomainOf } from "./publicBodyMailbox.js";
 import { isBotWallUrl, isPortalBrandMailDomain, isPortalHost, isPortalMailDomain, ownSiteSightingIsForeign } from "./qualify.js";
 import { haversineKm, placeKey, settlementByKey } from "./settlementGazetteer.js";
 import { registerRecordEvidence } from "./lodgingRegister.js";
+import { businessRecordEvidence } from "./businessRecord.js";
 import type { ContactCandidate } from "./types.js";
 
 /** ② A portal page is the same lodging's when its point lies this close to the lead's pin. */
@@ -2940,6 +2941,12 @@ async function findEvidence(
     // another site's own contact page is that site's address, not a lodging's (siteContactPage)
     if (siteContactPage(c.sourceUrl) && !ownish(c.sourceUrl)) continue;
     seen.add(c.sourceUrl);
+    // a business record (businessRecord.ts — an Airbnb listing's EU-DSA business block, a company register's record:
+    // GR ΓΕΜΗ) is read STRUCTURALLY through its own polite reader (the GEMI page is a script app, its data is JSON):
+    // the record holds the lead's phone, or names the lodging and its town, and the address is the owner's own mailbox
+    const biz = await businessRecordEvidence(c.sourceUrl, { name: lead.name, city: lead.city ?? "", lat: lead.lat ?? null, lon: lead.lng ?? null, phone: lead.phone ?? null }, e);
+    if (biz === true) return { email: e, kind: "register", url: c.sourceUrl, at };
+    if (biz === false) continue;
     const page = await fetchPage(c.sourceUrl);
     if (!page || !emailsOnPage(page).includes(e)) continue;
     // a lodging register's record page (lodgingRegister.ts — PT RNAL) is read STRUCTURALLY: the record names the lodging

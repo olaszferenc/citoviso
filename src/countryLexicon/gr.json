@@ -2639,5 +2639,6 @@
     "perifereia"
   ],
   "chainFelderitoCityPostcodeAfter": true,
-  "planExcludeNameWords": ["hotel", "hotels", "resort", "resorts", "ξενοδοχείο", "ξενοδοχεία", "θέρετρο", "xenodocheio", "xenodoxeio"]
+  "planExcludeNameWords": ["hotel", "hotels", "resort", "resorts", "ξενοδοχείο", "ξενοδοχεία", "θέρετρο", "xenodocheio", "xenodoxeio"],
+  "businessRecordSources": ["airbnb_business", "gemi"]
 }

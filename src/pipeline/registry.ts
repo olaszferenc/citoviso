@@ -411,6 +411,13 @@ export const RUNS: readonly RunDef[] = [
     chain: "eg-forras.mts (timeout 1500)", inRepo: false, writes: "éles lead kontakt-forrás", guards: "timeout 1500",
     stop: null, threads: "1", owner: "citd23bfeb2", log: null, maxSilentH: 24, status: "kézi",
   },
+  {
+    id: "kontakt-ceg", station: "2", where: "manual", schedule: "kézi", entry: "ops/lanc/kontakt-ceg/ceg-run.sh",
+    chain: "ceg-run.sh → ceg-match.mts (üzleti adatlap, src/scraper/businessRecord.ts: az Airbnb-hirdetés EU-DSA „üzleti házigazda” blokkja — a lead tűje körüli térképes keresés, csak a „Business host” kártyák ≤0,6 km, legközelebbi elöl, ≤8 olvasás — és az ország cégjegyzéke (GR: ΓΕΜΗ autocomplete + company/details JSON); országonként a szótár businessRecordSources-a; sima HTTP, token és belépés nélkül, Airbnb ≥6 s, GEMI ≥3 s, 30 napos HDD-gyorsítótár, 403/429 → 1 órás fék; e-mail nélküli no_site lead: bizonyítás a lead telefonja VAGY a név pontos jellemző szavai + település a cím-mezőben; csak a gazda SAJÁT postafiókja (ingyenes szolgáltató vagy a vállalkozást/szállást megnevező domain), a kezelő-postafiók jelölve; a landolt kapu ítél („register”, ②a szerkezeti olvasás), egy cím egy lead, egy vállalkozás több szállása → egy megkeresés (TARTVA)) → kontakt/apply.mjs --only data (adat: kontakt-ceg/out, a repón kívül)", inRepo: true,
+    writes: "éles lead kontakt-mezők (csak üres e-mail) az apply.mjs-en át, APPLY_GO=1 mellett; a többi lead TARTVA (tartva.jsonl)", guards: "flock; LOADMAX 60, MEMMIN 3072 MB; nice 19, timeout 6000; CEG_LIMIT 25 lead/ország/futás; egy lead 14 naponként; forrás-fék (forras-egeszseg src airbnb_business / gemi)",
+    stop: `${UJ}/kontakt-ceg/out/STOP`, threads: "1", owner: "cit786c2242", log: `${UJ}/kontakt-ceg/out/run.log`, maxSilentH: 24, status: "kézi",
+    note: "12-16 GR források (C): kód + vak mérés; cron-sor és élesítés a koordinátor döntése (a GR a dev-láncon szünetel: orszag-szunetel.txt)",
+  },
 ];
 
 /** deploy/systemd timers that are NOT part of the production line (the gate makes every new timer choose a side). */
@@ -497,6 +504,11 @@ export const SOURCES: readonly SourceDef[] = [
     id: "szallas-regiszter", station: "2", label: "Ország szállás-regisztere (PT: RNAL, Turismo de Portugal)", measure: { kind: "forras", key: "rnal" }, maxAgeH: 24 * 7,
     countries: { PT: { areas: "country", live: true, note: "12-16 22:32 PT élesen indult (0 keret); a nyílt CSV csak a kontinens (111 736 sor; Madeira/Azori adatlapja él, de a CSV-ben nincs — a hirdetésen kiírt AL-szám ott is köt)" } },
     runBy: ["kontakt-reg"],
+  },
+  {
+    id: "uzleti-adatlap", station: "2", label: "Üzleti adatlap (Airbnb EU-DSA cégadat + ország-cégjegyzék, GR: ΓΕΜΗ)", measure: { kind: "forras", key: "airbnb_business" }, maxAgeH: 24 * 7,
+    countries: { GR: { areas: "country", live: false, note: "12-16 GR források (C): szótár businessRecordSources = airbnb_business, gemi; kézi futás, élesítés a koordinátoron át (GR a dev-láncon szünetel)" } },
+    runBy: ["kontakt-ceg"],
   },
   {
     id: "portal-oldal", station: "4", label: "Booking / Airbnb hirdetés-oldal (pontszám + saját képek + vendég-vélemények)", measure: { kind: "timer", unit: "citoviso-portal-page-read" }, maxAgeH: 2,

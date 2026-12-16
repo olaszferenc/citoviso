@@ -16,6 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [ADR-XXXX](decisions/XXXX-uzleti-adatlap-mint-kontakt-forras.md) — Üzleti adatlap mint kontakt-forrás (Airbnb EU-DSA cégadat + ország-cégjegyzék, GR: ΓΕΜΗ); a builder-oldal honlap marad
 - [ADR-0618](decisions/0618-az-orszag-szallas-regisztere-mint-kontakt.md) — Az ország szállás-regisztere mint kontakt-forrás (PT: RNAL)
 - [ADR-0617](decisions/0617-bemelegito-kuldo-domainek-hu-a-citoviso-hu-rol.md) — Bemelegítő küldő-domainek: HU a citoviso.hu-ról, a többi a citoviso.eu-ról
 - [ADR-0616](decisions/0616-kikuldes-a-legjobb-cimforras-elol-egyenletes.md) — Kiküldés: a legjobb címforrás elöl, egyenletes ütem a munkaidőben
