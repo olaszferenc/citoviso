@@ -69,6 +69,18 @@ type BraveOutcome =
   | { ok: true; results: WebResult[] }
   | { ok: false; status: number; body: string };
 
+/**
+ * The country row's search_lang as Brave's `search_lang` enum spells it. Brave lists a few languages ONLY
+ * by their regional variant and rejects the bare code with HTTP 422 („Unable to validate request
+ * parameter(s)”, measured 2026-12-16 for pt): Portuguese is pt-pt / pt-br, Chinese zh-hans / zh-hant,
+ * Japanese is „jp”, Norwegian Bokmål „nb”. Every other value passes unchanged (hu, hr, el, …).
+ */
+export function braveSearchLang(searchLang: string): string {
+  const l = String(searchLang ?? "").trim().toLowerCase();
+  const BARE_TO_ENUM: Record<string, string> = { pt: "pt-pt", zh: "zh-hans", ja: "jp", no: "nb" };
+  return BARE_TO_ENUM[l] ?? l;
+}
+
 /** Brave Search — the primary backend (ADR-0026). */
 async function braveSearch(
   query: string,
@@ -81,7 +93,7 @@ async function braveSearch(
   // search_lang> is the correct combination (verified live 2026-08-18 for hu).
   const url =
     `${BRAVE_ENDPOINT}?q=${encodeURIComponent(query)}` +
-    `&count=${num}&country=ALL&search_lang=${encodeURIComponent(searchLang)}`;
+    `&count=${num}&country=ALL&search_lang=${encodeURIComponent(braveSearchLang(searchLang))}`;
   const res = await fetch(url, {
     signal: AbortSignal.timeout(10_000),
     headers: { Accept: "application/json", "X-Subscription-Token": apiKey },

@@ -229,7 +229,10 @@ export function judgePageIdentity(
   if (!want || page.key !== want) return { ok: false, why: `más tétel: ${page.key} ≠ ${want}` };
   if (!page.name) return { ok: false, why: "a lapon nincs név" };
   if (!townNamed(lead.city, page.placeText)) return { ok: false, why: `a település (${lead.city ?? "—"}) nincs a lap címében` };
-  const coverage = nameCoverage(brandWithoutTown(lead.name, lead.city), page.name, [], lead.country ?? null);
+  const coverage = Math.max(
+    nameCoverage(brandWithoutTown(lead.name, lead.city), page.name, [], lead.country ?? null),
+    nameCoverage(brandWithoutTown(brandWithoutUnit(lead.name), lead.city), page.name, [], lead.country ?? null),
+  );
   if (coverage < MIN_NAME_COVERAGE) return { ok: false, why: `név-fedés ${coverage.toFixed(2)} < ${MIN_NAME_COVERAGE} („${page.name}”)` };
   return { ok: true, coverage };
 }
@@ -244,6 +247,18 @@ export function brandWithoutTown(name: string, city: string | null | undefined):
   if (!town.size) return name;
   const kept = name.split(/\s+/).filter((w) => !town.has(fold(w).trim()));
   return kept.length ? kept.join(" ") : name;
+}
+
+/**
+ * The lead's name without a trailing ROOM-TYPE segment: a Maps card fed by a booking partner names the unit after the
+ * house („Quinta da Galeira - Two-Bedroom House”, „Casa das Conchas - Double Room”, „Fonte do Norte - Two-Bedroom
+ * Standard Apartment”), the listing page the house alone (PT blind sample 12-16: 7 of 42 own pages failed on this,
+ * coverage 0,33–0,60). Only a segment that STARTS with a room-type or a count word goes; a brand's own second part
+ * („Uba - Heritage and Wine”) stays.
+ */
+export function brandWithoutUnit(name: string): string {
+  const m = /^(.+?)\s+[-–—|]\s+(?:standard|deluxe|superior|classic|comfort|economy|budget|double|twin|triple|quadruple|single|family|studio|apartment|apartamento|suite|room|quarto|holiday\s+home|vacation\s+home|house|villa|one|two|three|four|five|six|seven|eight|\d{1,2})\b[\s\S]*$/i.exec(name.trim());
+  return m && m[1]!.trim().length >= 3 ? m[1]!.trim() : name;
 }
 
 const ROMAN = /^(?:i{1,3}|iv|v|vi{1,3}|ix|x)$/;

@@ -51,14 +51,25 @@ export function bareSettlementName(name: string | null | undefined, country: str
     .replace(/đ/g, "d")
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
-  const rest = words.filter((w) => !admin.has(w));
+  // an admin word takes the joining word after it along (lexicon bareTownJoinWords: PT „Município DE Portimão”)
+  const join = new Set(lexList(country, "bareTownJoinWords").map(asciiFold));
+  const rest = words.filter((w, i) => !admin.has(w) && !(join.has(w) && i > 0 && admin.has(words[i - 1]!)));
   if (!rest.length) return null;
   // A lodging word anywhere makes it a lodging's name, whatever town it names.
   // (typeWords + lodgingMailboxWords: chainTypeWordsGeneric would not do — it lists town names too.)
   const lodging = new Set([...[...wordSet(country, "typeWords")].map(asciiFold), ...lexList(country, "lodgingMailboxWords").map(asciiFold)]);
   if (rest.some((w) => lodging.has(w))) return null;
-  const s = settlementByKey(country, placeKey(rest.join("")));
-  return s ? s.name : null;
+  // the whole name first: an admin word may be the town's own („Vila Real de Santo António”, „Vila Nova de Gaia”); then
+  // the name with its leading admin words (and their joining word) off („Concelho de Vila Real de Santo António”); last
+  // every admin word off (as before)
+  let lead = 0;
+  while (lead < words.length && admin.has(words[lead]!)) lead++;
+  if (lead > 0 && lead < words.length && join.has(words[lead]!)) lead++;
+  for (const cand of [words, words.slice(lead), rest]) {
+    const s = cand.length ? settlementByKey(country, placeKey(cand.join(""))) : null;
+    if (s) return s.name;
+  }
+  return null;
 }
 
 /** ② How far the lead's city lies from its pin, when that is beyond CITY_PIN_MAX_KM; else null. Pure. */

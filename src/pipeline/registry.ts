@@ -369,6 +369,13 @@ export const RUNS: readonly RunDef[] = [
     note: "12-07: vak 36 jelölt → 25 igazolt, 0 rossz; 12-08 pontos szóegyezéssel 28 jelölt → 24 igazolt, 0 rossz, ebből 12 cím már más leadnél (ikersor) → 12 írás; --go: címzett-koordinátor 12-07",
   },
   {
+    id: "kontakt-reg", station: "2", where: "dev-cron", schedule: "29 */2 * * *", entry: "ops/lanc/kontakt-reg/reg-run.sh",
+    chain: "reg-run.sh → reg-match.mts (az ország szállás-regisztere, src/scraper/lodgingRegister.ts — PT: RNAL nyílt CSV + adatlap, ≤1 kérés/mp, 30 napos gyorsítótár, 403/429 → 1 órás fék; e-mail nélküli lead: kötés ELŐSZÖR a saját, azonosság-ellenőrzött hirdetésén kiírt regiszter-azonosítóval (raw.registerIds, a portal-page-read írja: Booking „License number: 12345/AL”), tartalékként a név pontos tartalomszavai ≤1,5 km; bizonyítás: azonosító + település, név + település vagy telefon; cég-gazda (NIPC 5/6/9) KEZELŐ-jelölés, nem írjuk; több gazda egy névre = kétes; a landolt kapu ítél („register”), pontosan egy igazolt cím, amit más lead nem visel → op data <regiszter>:<adatlap>) → kontakt/apply.mjs --only data (adat: kontakt-reg/out-dev, a repón kívül)", inRepo: true,
+    writes: "DEV lead kontakt-mezők (csak üres e-mail); élesen semmi", guards: "flock; LOADMAX 60, MEMMIN 3072 MB; nice 19, timeout 3000; egy lead 7 naponként; regiszter-fék (forras-egeszseg src rnal)",
+    stop: `${UJ}/kontakt-reg/out-dev/STOP`, threads: "1", owner: "cit10b0f46a", log: `${UJ}/kontakt-reg/out-dev/run.log`, maxSilentH: 4, status: "fut",
+    note: "12-16 PT alap: Maps-indulás mérés (m2, 111 honlap nélküli PT hely) — a számok a jelentésben; élesítés a koordinátoron át (CIT_DB nélkül az éles DB-t olvassa, az apply élesre ír)",
+  },
+  {
     id: "kontakt-stamp", station: "2", where: "dev-cron", schedule: "41 * * * *", entry: "ops/lanc/kontakt-stamp/stamp-run.sh",
     chain: "stamp-run.sh → stamp.mts (az e-mail nélküli, TARTVA-sorú leadek közül, amit a Google-pool (email-google-done.txt) vagy a tömeges kereső (tomeges-done.txt, done.txt) már nézett, és annak a keresőnek a nyoma még nincs rajta → op searched) → kontakt/apply.mjs --only searched (konzol POST /lead/:id/contact-search-tried → raw.contactSearchTried; a futószalag ebből választja szét a „egyik kereső sem nézte” és a „kimerült” sorokat) (adat: kontakt-stamp/out, a repón kívül)", inRepo: true,
     writes: "éles lead raw.contactSearchTried (csak nyom, cím nem)", guards: "flock; nice 15, timeout 600; egy forrás egy leadre egyszer",
@@ -411,7 +418,7 @@ export const SOURCES: readonly SourceDef[] = [
   {
     id: "maps-bejaras", station: "1", label: "Google Maps bejárás (Magellan, API nélkül)", measure: { kind: "scraper", key: "magellan" }, maxAgeH: 24,
     countries: { HU: { areas: "lexicon", live: true }, HR: { areas: "lexicon", live: true, note: "12-05: 21 megyéből 5 járt (13, 15, 17, 19, 18 indult)" },
-      GR: { areas: "lexicon", live: true, note: "12-14 GR piac élesítve (38acd7f40, 10:03); az első sáv (Kréta, GR-M) 10:36-tól jár — futoszalag.mts 11:16: GR-M lefutott, 13 régió, Kréta elöl (M L F J B K…)" } },
+      GR: { areas: "lexicon", live: true, note: "12-14 GR piac élesítve (38acd7f40, 10:03); az első sáv (Kréta, GR-M) 10:36-tól jár — futoszalag.mts 11:16: GR-M lefutott, 13 régió, Kréta elöl (M L F J B K…)" }, PT: { areas: "lexicon", live: false, note: "12-16 PT alap: szótár + ország-sor kész, a piac nincs elindítva — dev-próba a láncon, élesítés a koordinátoron át" } },
     runBy: ["felderites-orzo", "citoviso-worker"],
   },
   {
@@ -419,7 +426,7 @@ export const SOURCES: readonly SourceDef[] = [
     countries: {
       HU: { areas: "lexicon", live: true, note: "12-05 óta a lánc OSM-menete: minden bejárt megye (HE, JN, NO is), 30 naponta újra; előtte egyetlen futás 10-08" },
       HR: { areas: "lexicon", live: true, note: "12-05 óta a lánc OSM-menete: minden bejárt terület (a bejárás után), 30 naponta újra" },
-      GR: { areas: "lexicon", live: true, note: "12-14 GR piac élesítve; az első OSM-menet (Kréta, GR-M) 11:06-kor élesen lefutott — futoszalag.mts 11:16: 146 GR lead, 20 e-maillel" },
+      GR: { areas: "lexicon", live: true, note: "12-14 GR piac élesítve; az első OSM-menet (Kréta, GR-M) 11:06-kor élesen lefutott — futoszalag.mts 11:16: 146 GR lead, 20 e-maillel" }, PT: { areas: "lexicon", live: false, note: "12-16 PT alap: szótár + ország-sor kész, a piac nincs elindítva — dev-próba a láncon, élesítés a koordinátoron át" },
     },
     runBy: ["felderites-orzo"],
   },
@@ -430,19 +437,19 @@ export const SOURCES: readonly SourceDef[] = [
   },
   {
     id: "maps-galeria", station: "3", label: "Maps-galéria (bejelentkezett fiókok)", measure: { kind: "gallery" }, maxAgeH: 24,
-    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true }, GR: { areas: "country", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át" } }, runBy: ["galeria"],
+    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true }, GR: { areas: "country", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át" }, PT: { areas: "country", live: false, note: "12-16 PT alap: szótár + ország-sor kész, a piac nincs elindítva — dev-próba a láncon, élesítés a koordinátoron át" } }, runBy: ["galeria"],
   },
   {
     id: "google-email", station: "2", label: "Google e-mail-kereső", measure: { kind: "forras", key: "google-email" }, maxAgeH: 24,
-    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: false, note: "HR-re nem fut" }, GR: { areas: "country", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át; a GR szótár contactSearchEngines = google (12-13 mérve: Startpage felfüggesztve, Qwant 403, Yandex captcha, Mojeek 403, DDG blokk)" } }, runBy: ["eg-pool"],
+    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: false, note: "HR-re nem fut" }, GR: { areas: "country", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át; a GR szótár contactSearchEngines = google (12-13 mérve: Startpage felfüggesztve, Qwant 403, Yandex captcha, Mojeek 403, DDG blokk)" }, PT: { areas: "country", live: false, note: "12-16 PT alap: szótár + ország-sor kész, a piac nincs elindítva — dev-próba a láncon, élesítés a koordinátoron át" } }, runBy: ["eg-pool"],
   },
   {
     id: "bing", station: "2", label: "Bing", measure: { kind: "forras", key: "bing" }, maxAgeH: 24,
-    countries: { HU: { areas: "country", live: true }, GR: { areas: "country", live: false, note: "12-13 GR: a kontakt-keresés a Startpage (szótár); a Bing 12-13-án minden országra captchát adott" } }, runBy: ["kontakt-tomeges", "kontakt-futtato"],
+    countries: { HU: { areas: "country", live: true }, GR: { areas: "country", live: false, note: "12-13 GR: a kontakt-keresés a Startpage (szótár); a Bing 12-13-án minden országra captchát adott" }, PT: { areas: "country", live: false, note: "12-16 PT alap: szótár + ország-sor kész, a piac nincs elindítva — dev-próba a láncon, élesítés a koordinátoron át" } }, runBy: ["kontakt-tomeges", "kontakt-futtato"],
   },
   {
     id: "brave", station: "2", label: "Brave", measure: { kind: "forras", key: "brave" }, maxAgeH: 24,
-    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true }, GR: { areas: "country", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át; 12-13 2. próba óta a GR kontakt-keresés a Startpage (szótár), a Brave itt nem fut" } }, runBy: ["kontakt-tomeges", "kontakt-futtato", "honlapcheck"],
+    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true }, GR: { areas: "country", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át; 12-13 2. próba óta a GR kontakt-keresés a Startpage (szótár), a Brave itt nem fut" }, PT: { areas: "country", live: false, note: "12-16 PT alap: szótár + ország-sor kész, a piac nincs elindítva — dev-próba a láncon, élesítés a koordinátoron át" } }, runBy: ["kontakt-tomeges", "kontakt-futtato", "honlapcheck"],
   },
   {
     id: "brave-html", station: "2", label: "Brave (HTML)", measure: { kind: "forras", key: "brave-html" }, maxAgeH: 24,
@@ -450,7 +457,7 @@ export const SOURCES: readonly SourceDef[] = [
   },
   {
     id: "startpage", station: "2", label: "Startpage", measure: { kind: "forras", key: "startpage" }, maxAgeH: 24,
-    countries: { HR: { areas: "country", live: true }, GR: { areas: "country", live: true, note: "12-14 élesítve (koordinátor; GR piac 10:03 óta nyitott): a GR szótár kontakt-motorja a kontakt-tomeges és a kontakt-futtato láncban, a honlap nélküli GR lead elöl (valaszt.mjs új-piac-elöl + országonkénti forgás); a dev box minden Startpage-kérése EGY közös zárral és kihátrálással (kereso.mjs, .kereso/startpage.json). Vak mérés 12-14 (61 honlap nélküli GR, 7 új régió, a landolt kapu ítél — ops/lanc/kontakt-gr/gr-kontakt-judge.mts): 7 jó · 11 gyenge · 0 rossz · 32 nincs · 11 keresetlen (közös kihátrálás); a jók a szállás saját Facebook-oldaláról / saját lapjáról. A Google Hotels-ajánló linkje (vio.com, bluepillow, freecancellations) nem a szállás honlapja (szótár: skip/aggregátor/e-mail-tiltás)" } }, runBy: ["kontakt-tomeges", "kontakt-futtato", "honlapcheck"],
+    countries: { HR: { areas: "country", live: true }, GR: { areas: "country", live: true, note: "12-14 élesítve (koordinátor; GR piac 10:03 óta nyitott): a GR szótár kontakt-motorja a kontakt-tomeges és a kontakt-futtato láncban, a honlap nélküli GR lead elöl (valaszt.mjs új-piac-elöl + országonkénti forgás); a dev box minden Startpage-kérése EGY közös zárral és kihátrálással (kereso.mjs, .kereso/startpage.json). Vak mérés 12-14 (61 honlap nélküli GR, 7 új régió, a landolt kapu ítél — ops/lanc/kontakt-gr/gr-kontakt-judge.mts): 7 jó · 11 gyenge · 0 rossz · 32 nincs · 11 keresetlen (közös kihátrálás); a jók a szállás saját Facebook-oldaláról / saját lapjáról. A Google Hotels-ajánló linkje (vio.com, bluepillow, freecancellations) nem a szállás honlapja (szótár: skip/aggregátor/e-mail-tiltás)" }, PT: { areas: "country", live: false, note: "12-16 PT alap: szótár + ország-sor kész, a piac nincs elindítva — dev-próba a láncon, élesítés a koordinátoron át" } }, runBy: ["kontakt-tomeges", "kontakt-futtato", "honlapcheck"],
   },
   {
     id: "yandex", station: "2", label: "Yandex", measure: { kind: "forras", key: "yandex" }, maxAgeH: 24,
@@ -479,17 +486,22 @@ export const SOURCES: readonly SourceDef[] = [
     runBy: ["kontakt-ft"],
   },
   {
+    id: "szallas-regiszter", station: "2", label: "Ország szállás-regisztere (PT: RNAL, Turismo de Portugal)", measure: { kind: "forras", key: "rnal" }, maxAgeH: 24 * 7,
+    countries: { PT: { areas: "country", live: false, note: "12-16 PT alap: a nyílt CSV csak a kontinens (111 736 sor; Madeira/Azori adatlapja él, de a CSV-ben nincs — a hirdetésen kiírt AL-szám ott is köt); dev-láncon fut, élesítés a koordinátoron át" } },
+    runBy: ["kontakt-reg"],
+  },
+  {
     id: "portal-oldal", station: "4", label: "Booking / Airbnb hirdetés-oldal (pontszám + saját képek)", measure: { kind: "timer", unit: "citoviso-portal-page-read" }, maxAgeH: 2,
     countries: {
       HU: { areas: "country", live: true, note: "tulaj 12-14: élesre mehet, óránként" },
       HR: { areas: "country", live: true, note: "tulaj 12-14: élesre mehet, óránként" },
-      GR: { areas: "country", live: false, note: "12-14: a GR leadeknek még nincs tárolt Booking-URL-je (a sitemap-egyeztetés HU/HR)" },
+      GR: { areas: "country", live: false, note: "12-14: a GR leadeknek még nincs tárolt Booking-URL-je (a sitemap-egyeztetés HU/HR)" }, PT: { areas: "country", live: false, note: "12-16 PT alap: szótár + ország-sor kész, a piac nincs elindítva — dev-próba a láncon, élesítés a koordinátoron át" },
     },
     runBy: ["citoviso-portal-page-read"],
   },
   {
     id: "portal-jelenlet", station: "2", label: "Portál-jelenlét (Google, közös keresősor)", measure: { kind: "timer", unit: "citoviso-portal-search" }, maxAgeH: 2,
-    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true }, GR: { areas: "country", live: true, note: "12-14 GR piac élesítve — futoszalag.mts 11:16: a GR sor élesen fut (10:05)" } }, runBy: ["citoviso-portal-search"],
+    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true }, GR: { areas: "country", live: true, note: "12-14 GR piac élesítve — futoszalag.mts 11:16: a GR sor élesen fut (10:05)" }, PT: { areas: "country", live: false, note: "12-16 PT alap: szótár + ország-sor kész, a piac nincs elindítva — dev-próba a láncon, élesítés a koordinátoron át" } }, runBy: ["citoviso-portal-search"],
   },
 ];
 

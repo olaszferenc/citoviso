@@ -838,6 +838,15 @@ if [ -f scripts/country-gr-e2e.mts ] && \
   npx tsx scripts/country-gr-e2e.mts >"$GATE_LOG" || gate_failed
 fi
 
+# PT alap (2026-12-16): Portugal end to end on a scratch DB — the 0150 row + 0199 start, the lexicon, the gazetteer,
+# the RNAL register rule (the listing's AL number / name + town, a company holder never), the Portuguese mock, the
+# NIF / AL legal schema, HU byte-identical. Only on the Portuguese start's own files and the register source.
+if [ -f scripts/country-pt-e2e.mts ] && \
+   changed_files | grep -qE '^migrations/0199_country_pt_start\.sql$|^src/countryLexicon/(pt\.json|settlements/pt\.json)$|^src/scraper/(lodgingRegister\.ts|registers/.*\.ts)$|^scripts/country-pt-e2e\.mts$'; then
+  echo "[pre-commit] country-pt-e2e (Portugália végig, scratch DB)…"
+  npx tsx scripts/country-pt-e2e.mts >"$GATE_LOG" || gate_failed
+fi
+
 if [ -f scripts/greek-translit-check.mts ] && \
    changed_files | grep -qE '^src/text/translit\.ts$|^src/outreach/countryMailbox\.ts$|^src/scraper/(portalPresence|qualify|lodgingMatch)\.ts$|^src/billing/buyer\.ts$|^scripts/greek-translit-check\.mts$'; then
   echo "[pre-commit] greek-translit-check (görög átírás ELOT 743)…"

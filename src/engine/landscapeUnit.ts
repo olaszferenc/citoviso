@@ -127,6 +127,43 @@ export const LANDSCAPE_UNITS: Readonly<Record<string, readonly LandscapeUnit[]>>
     U("GR-central-macedonia", "Közép-Makedónia belseje (Edessza, Naousza, Kerkini)", "hill", [40.8, 22.05], [40.63, 22.07], [41.2, 23.13], [40.99, 22.87]),
     U("GR-thrace-rhodope", "Rodope és Trákia belseje", "hill", [41.12, 25.4], [41.14, 24.89], [41.2, 26.3]),
   ],
+  // Portugal (PT alap 2026-12-16): the Algarve in its three coasts and its hills apart, the wild south-west coast (Costa
+  // Vicentina) and the Alentejo coast apart from the Alentejo plain, Lisbon / Sintra–Cascais / Setúbal–Arrábida, the Oeste
+  // surf coast, the centre coast, the schist villages and the Serra da Estrela, the Douro valley, the Minho coast and hills,
+  // Peneda-Gerês, Trás-os-Montes, and the islands by group — an Algarve beach never opens a Douro or Estrela page.
+  PT: [
+    U("PT-algarve-west", "Nyugat-Algarve (Lagos, Portimão, Sagres)", "coast", [37.1, -8.67], [37.14, -8.54], [37.01, -8.94], [37.09, -8.36]),
+    U("PT-algarve-central", "Közép-Algarve (Albufeira, Vilamoura, Faro)", "coast", [37.09, -8.25], [37.07, -8.12], [37.02, -7.93], [37.08, -8.0]),
+    U("PT-algarve-east", "Kelet-Algarve (Olhão, Tavira, Vila Real de Santo António)", "coast", [37.03, -7.84], [37.13, -7.65], [37.19, -7.42]),
+    U("PT-algarve-hills", "Az algarvei hegyvidék (Monchique, Caldeirão)", "mountain", [37.32, -8.56], [37.25, -8.0], [37.3, -7.8]),
+    U("PT-costa-vicentina", "Délnyugati part — Costa Vicentina (Aljezur, Odeceixe, Milfontes)", "coast", [37.32, -8.8], [37.44, -8.79], [37.73, -8.78], [37.58, -8.79]),
+    U("PT-alentejo-coast", "Alentejói part (Comporta, Melides, Sines)", "coast", [38.38, -8.78], [38.15, -8.78], [37.96, -8.86], [38.48, -8.9]),
+    U("PT-alentejo", "Alentejo síksága (Évora, Beja, Monsaraz, Mértola)", "plain", [38.57, -7.91], [38.02, -7.86], [38.44, -7.38], [37.64, -7.66], [38.88, -7.16], [38.29, -7.5]),
+    U("PT-alto-alentejo", "Észak-Alentejo hegyei (Marvão, Castelo de Vide, Portalegre)", "hill", [39.39, -7.38], [39.29, -7.43], [39.42, -7.37]),
+    U("PT-setubal-arrabida", "Setúbal, Arrábida és Sesimbra", "coast", [38.52, -8.89], [38.44, -9.1], [38.48, -9.0]),
+    U("PT-lisbon", "Lisszabon és a Tejo torkolata", "coast", [38.72, -9.14], [38.64, -9.24], [38.69, -9.21]),
+    U("PT-sintra-cascais", "Sintra és Cascais", "coast", [38.8, -9.39], [38.7, -9.42], [38.78, -9.49]),
+    U("PT-oeste-coast", "Nyugati part (Ericeira, Peniche, Óbidos, Nazaré)", "coast", [38.96, -9.42], [39.12, -9.38], [39.36, -9.38], [39.36, -9.16], [39.6, -9.07]),
+    U("PT-ribatejo", "Ribatejo és a Tejo völgye (Santarém, Tomar)", "plain", [39.24, -8.68], [39.6, -8.41], [39.46, -8.2]),
+    U("PT-leiria-aire", "Leiria, Fátima és a Serra de Aire", "hill", [39.74, -8.81], [39.63, -8.67], [39.55, -8.8]),
+    U("PT-centre-coast", "Közép-part (Figueira da Foz, Aveiro, Costa Nova)", "coast", [40.15, -8.86], [40.64, -8.65], [40.61, -8.75], [39.84, -8.97]),
+    U("PT-coimbra-bucaco", "Coimbra és a Buçaco", "hill", [40.21, -8.43], [40.37, -8.37]),
+    U("PT-schist-villages", "Közép-Portugália palafalvai (Lousã, Zêzere)", "mountain", [40.11, -8.25], [40.04, -7.88], [39.93, -8.15]),
+    U("PT-serra-estrela", "Serra da Estrela (Seia, Manteigas, Covilhã, Guarda)", "mountain", [40.32, -7.61], [40.4, -7.54], [40.28, -7.5], [40.53, -7.27], [40.36, -7.7]),
+    U("PT-beira-interior", "Belső-Beira (Castelo Branco, Monsanto, Idanha)", "hill", [39.82, -7.49], [40.04, -7.11], [39.92, -7.24]),
+    U("PT-viseu-dao", "Viseu és a Dão vidéke", "hill", [40.66, -7.91], [40.53, -8.08]),
+    U("PT-douro", "Douro völgye (Peso da Régua, Pinhão, Lamego)", "hill", [41.16, -7.79], [41.19, -7.55], [41.1, -7.3], [41.1, -7.81], [41.15, -8.05]),
+    U("PT-porto", "Porto és a part (Gaia, Matosinhos, Vila do Conde)", "coast", [41.15, -8.61], [41.18, -8.69], [41.01, -8.64], [41.38, -8.76]),
+    U("PT-minho-coast", "Minho partja (Viana do Castelo, Esposende, Caminha)", "coast", [41.69, -8.83], [41.53, -8.78], [41.87, -8.84]),
+    U("PT-minho", "Minho dombvidéke (Braga, Guimarães, Ponte de Lima)", "hill", [41.55, -8.42], [41.44, -8.29], [41.77, -8.58], [41.84, -8.41]),
+    U("PT-geres", "Peneda-Gerês", "mountain", [41.73, -8.15], [41.81, -8.16], [41.97, -8.21]),
+    U("PT-tras-os-montes", "Trás-os-Montes (Vila Real, Chaves, Bragança, Montesinho)", "mountain", [41.3, -7.74], [41.74, -7.47], [41.81, -6.76], [41.5, -6.97], [41.13, -7.0]),
+    U("PT-madeira", "Madeira", "coast", [32.65, -16.91], [32.74, -17.2], [32.82, -17.1], [32.73, -16.73], [32.85, -16.93]),
+    U("PT-porto-santo", "Porto Santo", "coast", [33.07, -16.34]),
+    U("PT-azores-east", "Azori-szigetek — São Miguel és Santa Maria", "coast", [37.74, -25.67], [37.77, -25.32], [37.86, -25.79], [37.71, -25.45], [36.97, -25.1]),
+    U("PT-azores-central", "Azori-szigetek — középső csoport (Terceira, Pico, Faial, São Jorge, Graciosa)", "coast", [38.66, -27.22], [38.53, -28.63], [38.47, -28.4], [38.67, -28.05], [39.05, -28.0]),
+    U("PT-azores-west", "Azori-szigetek — Flores és Corvo", "coast", [39.45, -31.13], [39.7, -31.1]),
+  ],
 };
 
 /** A point farther than this from every anchor of its country has no unit. */

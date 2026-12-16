@@ -49,6 +49,8 @@
 41 * * * * APPLY_GO=1 /home/citoviso/citoviso/ops/lanc/kontakt-stamp/stamp-run.sh >> /home/citoviso/rc-briefs/uj-lanc/kontakt-stamp/out/run.log 2>&1  # a dev-keresők nyoma élesen (cit97b73b2b, 12-10): a futószalag a „senki nem nézte” és a „kimerült” e-mail nélkülieket szétválasztja
 # lanc:kontakt-ft
 17 */2 * * * APPLY_GO=1 /home/citoviso/citoviso/ops/lanc/kontakt-ft/ft-run.sh >> /home/citoviso/rc-briefs/uj-lanc/kontakt-ft/out/run.log 2>&1  # HU szállásjegyzék-forrás (cit97b73b2b), őrök: STOP, flock, LOADMAX/MEMMIN; --go: címzett-koordinátor 12-07
+# lanc:kontakt-reg
+29 */2 * * * CIT_DB=dev APPLY_GO=1 /home/citoviso/citoviso/ops/lanc/kontakt-reg/reg-run.sh >> /home/citoviso/rc-briefs/uj-lanc/kontakt-reg/out-dev/run.log 2>&1  # ország szállás-regisztere (PT: RNAL) — DEV DB (cit10b0f46a, PT alap 12-16; koordinátor: dev-próba a láncon), őrök: STOP, flock, LOADMAX/MEMMIN, regiszter ≤1/s + fék; élesre csak koordinátor-engedéllyel
 # lanc:zart
 47 */2 * * * APPLY_GO=1 /home/citoviso/citoviso/ops/lanc/zart/zart-run.sh >> /home/citoviso/rc-briefs/uj-lanc/zart/out/run.log 2>&1  # megszűnt szállás kiszűrése a kiküldés előtt (Google Maps „Végleg bezárt”; cit97b73b2b), őrök: STOP, flock, LOADMAX/MEMMIN; --go: Production-koordinátor 12-08
 # lanc:kontakt-hr-a

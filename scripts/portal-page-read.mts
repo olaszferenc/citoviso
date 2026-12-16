@@ -2,7 +2,9 @@
 // raknánk be a tervbe”; ugyanaznap az Airbnb is). A lead SAJÁT tárolt hirdetését olvassa (Booking /hotel/<cc>/<slug>,
 // Airbnb /rooms/<id>), és egy olvasásból írja:
 //   · raw.bookingRating / raw.airbnbRating — a pontszám (src/scraper/portalPageRead.ts storedReading),
-//   · raw.portalProfiles[] — egy booking_com / airbnb profil a szállás saját képeivel (provenance portal, high sáv).
+//   · raw.portalProfiles[] — egy booking_com / airbnb profil a szállás saját képeivel (provenance portal, high sáv),
+//   · raw.registerIds — az oldalon kiírt szállás-regiszter azonosító (PT: „License number: 12345/AL”; minta az ország
+//     szótárában: lodgingRegisterIdPatterns) — a regiszter-forrás (lodgingRegister.ts) ezzel köti a leadet az adatlaphoz.
 // AZONOSSÁG (§B.17) írás előtt: tétel-kulcs + név-fedés ≥ 0,8 + település; bukásnál miss: "identity", se szám, se kép,
 // és a korábbi profilja is lekerül. Ugyanaz a hirdetés MÁSIK leaden is → miss: "identity" (melyiké? nem tudjuk).
 //
@@ -40,6 +42,7 @@ import {
   type PagePortal,
   type PageReading,
 } from "../src/scraper/portalPageRead.js";
+import { listingRegisterIds, type StoredRegisterId } from "../src/scraper/lodgingRegister.js";
 
 const arg = (k: string): string | undefined => {
   const i = process.argv.indexOf(k);
@@ -134,7 +137,7 @@ async function loadLeads(): Promise<LeadRow[]> {
  * read lands on that intermediate page, we wait ONCE (≤ 12 s) for the browser's own reload. Still a wall → the caller
  * stops the run: nothing is solved, retried or disguised.
  */
-async function readPage(browser: Browser, portal: PagePortal, url: string): Promise<{ page: PageReading; status: number; size: number } | null> {
+async function readPage(browser: Browser, portal: PagePortal, url: string): Promise<{ page: PageReading; status: number; size: number; html: string } | null> {
   const ctx = await browser.newContext({ locale: "hu-HU", userAgent: PORTAL_USER_AGENT });
   try {
     const p = await ctx.newPage();
@@ -148,7 +151,7 @@ async function readPage(browser: Browser, portal: PagePortal, url: string): Prom
       html = await p.content();
       page = parseListingPage(portal, html, p.url());
     }
-    return { page, status: res?.status() ?? 0, size: html.length };
+    return { page, status: res?.status() ?? 0, size: html.length, html };
   } catch {
     return null;
   } finally {
@@ -165,7 +168,7 @@ async function heldByOther(leadId: string, portal: PagePortal, url: string): Pro
   return (r.rows[0]?.n ?? 0) > 0;
 }
 
-async function write(leadId: string, portal: PagePortal, reading: unknown, profile: unknown | null): Promise<void> {
+async function write(leadId: string, portal: PagePortal, reading: unknown, profile: unknown | null, registerIds: readonly StoredRegisterId[]): Promise<void> {
   const { db } = await import("../src/db/client.js");
   const field = RATING_FIELD[portal];
   const pid = PAGE_PORTAL_ID[portal];
@@ -175,6 +178,7 @@ async function write(leadId: string, portal: PagePortal, reading: unknown, profi
       'portalProfiles', coalesce((select jsonb_agg(e) from jsonb_array_elements(coalesce(raw->'portalProfiles', '[]'::jsonb)) e
                                   where coalesce(e->>'portal', '') <> ${pid}), '[]'::jsonb)
                         || ${JSON.stringify(profile ? [profile] : [])}::jsonb)
+    || case when ${registerIds.length > 0} then jsonb_build_object('registerIds', ${JSON.stringify(registerIds)}::jsonb) else '{}'::jsonb end
     where id = ${leadId}`.execute(db);
 }
 
@@ -193,7 +197,7 @@ const todo = work.slice(0, LIMIT);
 log(`portál-oldal olvasó · ${GO ? "ÍR" : "száraz"} · ${todo.length} oldal (${leads.length} lead) · köz ${GAP_MS / 1000} s · fék: terhelés > ${LOADMAX} vagy < ${MEMMIN} MB → vár`);
 
 const GONE_TITLE = /oldal nem tal[aá]lhat[oó]|page not found|stranica nije prona[dđ]ena|seite nicht gefunden/i;
-const tally = { waited: 0, score: 0, photos: 0, unit: 0, identity: 0, noScore: 0, notFound: 0, shared: 0, failed: 0 };
+const tally = { registerIds: 0, waited: 0, score: 0, photos: 0, unit: 0, identity: 0, noScore: 0, notFound: 0, shared: 0, failed: 0 };
 let stop: string | null = null;
 let failStreak = 0;
 let browser: Browser | null = null;
@@ -235,18 +239,22 @@ try {
     else if (!page.rating) tally.noScore++;
     else tally.score++;
     if (profile) tally.photos++;
+    // the lodging-register id the listing prints (Booking „License number: 12345/AL”) — only off a page that IS the
+    // lead's (identity ok; a unit page is the same property's): the register source ties the lead by it (lodgingRegister.ts)
+    const registerIds = ok ? listingRegisterIds(country, got.html, canon ?? w.url, at) : [];
+    if (registerIds.length) tally.registerIds++;
     log(`  ${ok ? "✓" : "–"} ${w.portal} ${w.lead.name} (${city ?? "—"}) · ${page.rating ? `${page.rating.value}/${w.portal === "booking" ? 10 : 5} · ${page.rating.count}` : "pont nincs"} · ${profile ? `${page.photos.length} kép` : "kép nem"}${why ? ` · ${why}` : ""}`);
     if (OUT) {
-      appendFileSync(OUT, JSON.stringify({ id: w.lead.id, name: w.lead.name, city, country, portal: w.portal, url: w.url, ok, why, pageName: page.name, pagePlace: page.placeText.slice(0, 200), key: page.key, rating: page.rating, photos: profile ? page.photos.map((p) => p.url) : [], unit, miss: (reading as { miss?: string }).miss ?? null }) + "\n");
+      appendFileSync(OUT, JSON.stringify({ id: w.lead.id, name: w.lead.name, city, country, portal: w.portal, url: w.url, ok, why, pageName: page.name, pagePlace: page.placeText.slice(0, 200), key: page.key, rating: page.rating, photos: profile ? page.photos.map((p) => p.url) : [], registerIds: registerIds.map((r) => r.id), unit, miss: (reading as { miss?: string }).miss ?? null }) + "\n");
     }
-    if (GO && !FROM_JSON) await write(w.lead.id, w.portal, reading, profile);
+    if (GO && !FROM_JSON) await write(w.lead.id, w.portal, reading, profile, registerIds);
   }
 } finally {
   await browser?.close().catch(() => {});
 }
 log(
   `kész: pontszám ${tally.score} · kép ${tally.photos} · azonosság-bukás ${tally.identity} (ebből másik leadé ${tally.shared}) · ` +
-    `egység-oldal (kép igen, pont nem) ${tally.unit} · terhelés-várakozás ${tally.waited} perc · pont nélkül ${tally.noScore} · nincs hirdetés ${tally.notFound} · betöltési hiba ${tally.failed}${stop ? ` · LEÁLLT: ${stop}` : ""}`,
+    `regiszter-azonosító ${tally.registerIds} · egység-oldal (kép igen, pont nem) ${tally.unit} · terhelés-várakozás ${tally.waited} perc · pont nélkül ${tally.noScore} · nincs hirdetés ${tally.notFound} · betöltési hiba ${tally.failed}${stop ? ` · LEÁLLT: ${stop}` : ""}`,
 );
 if (!FROM_JSON) {
   const { db } = await import("../src/db/client.js");

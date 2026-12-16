@@ -22,6 +22,7 @@ import { galleryOrder } from "../src/scraper/portalPhotos.js";
 import {
   airbnbRatingForSite,
   brandWithoutTown,
+  brandWithoutUnit,
   judgePageIdentity,
   parseAirbnbPage,
   parseBookingPage,
@@ -119,6 +120,12 @@ const unitMiss = storedReading("booking", B_URL, bk, { ok: true, unit: true }, a
 expect(unitMiss.value === null && unitMiss.miss === "unit", "③b egység-oldal pontszáma átment");
 expect(brandWithoutTown("Viktória Vendégház Eplény", "Eplény") === "Viktória Vendégház", `③b település a névben: ${brandWithoutTown("Viktória Vendégház Eplény", "Eplény")}`);
 expect(brandWithoutTown("Eplény", "Eplény") === "Eplény", "③b a csak-település név elfogyott");
+// ③c the Maps card's room-type suffix (PT blind sample 12-16): the house's name is what the page names; a brand's own
+// second part stays
+expect(brandWithoutUnit("Quinta da Galeira - Two-Bedroom House") === "Quinta da Galeira", `③c egység-utótag: ${brandWithoutUnit("Quinta da Galeira - Two-Bedroom House")}`);
+expect(brandWithoutUnit("Casa das Conchas - Double Room") === "Casa das Conchas", "③c Double Room utótag maradt");
+expect(brandWithoutUnit("Uba - Heritage and Wine - Studio with Garden View") === "Uba - Heritage and Wine", "③c a márka második része elveszett");
+expect(brandWithoutUnit("Villa Rosa - Sea View") === "Villa Rosa - Sea View", "③c nem szobatípus-utótag is lekerült");
 expect(
   judgePageIdentity({ name: "Viktória Vendégház Eplény", city: "Eplény", country: "HU" },
     parseBookingPage(bookingHtml("https://www.booking.com/hotel/hu/viktoria.html", "Viktória Vendégház", "8413 Eplény, Fő u. 1"), "https://www.booking.com/hotel/hu/viktoria.html"),

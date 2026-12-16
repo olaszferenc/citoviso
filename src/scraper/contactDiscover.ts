@@ -73,6 +73,7 @@ const KIND_RANK: Record<EvidenceKind, number> = {
   requested: -1, // the lodging gave it on our form (never found by discovery; ranked first for completeness)
   own_domain: 0,
   own_site: 1,
+  register: 1, // the official register publishes it as the holder's, for this very record (lodgingRegister.ts)
   named_site: 2,
   maps: 3,
   portal: 4,

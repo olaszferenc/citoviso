@@ -34,6 +34,7 @@ import { foreignMailboxReason, isReservedTestMailbox } from "./foreignMailbox.js
 import { publicBodyDomainOf } from "./publicBodyMailbox.js";
 import { isBotWallUrl, isPortalBrandMailDomain, isPortalHost, isPortalMailDomain, ownSiteSightingIsForeign } from "./qualify.js";
 import { haversineKm, placeKey, settlementByKey } from "./settlementGazetteer.js";
+import { registerRecordEvidence } from "./lodgingRegister.js";
 import type { ContactCandidate } from "./types.js";
 
 /** ② A portal page is the same lodging's when its point lies this close to the lead's pin. */
@@ -46,7 +47,12 @@ export const RETRY_HOURS = 24;
  * own request form for its own lodging (src/intake/mockRequest.ts) — the lodging itself gave it, the strongest tie there
  * is; only the address's own defects (placeholder, malformed, typo'd provider) still hold it.
  */
-export type EvidenceKind = "own_site" | "own_domain" | "named_site" | "maps" | "portal" | "named_web" | "named_mailbox" | "requested";
+/**
+ * `register` (PT alap 2026-12-16, owner via the coordinator: „az RNAL-adatlap e-mailje igazolt kontakt, ha név+település
+ * vagy telefon egyezik”): the country's official lodging register (lodgingRegister.ts) publishes the address as the
+ * record holder's, and the record names the lodging and its town (or carries the lodging's phone) — read structurally.
+ */
+export type EvidenceKind = "own_site" | "own_domain" | "named_site" | "maps" | "portal" | "named_web" | "named_mailbox" | "requested" | "register";
 
 export interface ContactEvidence {
   readonly email: string;
@@ -391,6 +397,11 @@ export interface EvidenceLead {
   readonly crossTown?: CrossTown | null;
   /** The address is on a catalogue site's domain (catalogueSites — the runner sets it from the whole lead table). */
   readonly catalogueMail?: boolean;
+  /**
+   * The lodging-register ids the lead's OWN identity-checked listing page prints (raw.registerIds — portal-page-read:
+   * Booking „License number: 12345/AL”). A register record with such an id is the lead's (lodgingRegister.ts).
+   */
+  readonly registerIds?: readonly string[];
 }
 
 /** Source objects that ARE the lodging at its place: an address they carry is the lodging's own (① maps). */
@@ -575,6 +586,23 @@ function nameTypeWordSet(): Set<string> {
   for (const l of allCountryLexicons()) for (const w of lexList(l.iso2, "nameTypeWords")) s.add(placeKey(w));
   nameTypeCache = s;
   return s;
+}
+
+/** Joining words of names in the lexicons' languages — never a name's content. */
+const NAME_JOIN_WORDS = new Set(["the", "and", "with", "in", "of", "at", "by", "de", "da", "do", "das", "dos", "di", "del", "della", "la", "le", "les", "el", "los", "e", "a", "o", "i", "u", "na", "und", "von", "zum", "zur", "am", "im"]);
+
+/**
+ * Every content word of a lodging name (lodgingRegister.ts, PT alap 2026-12-16): folded, lodging / room-type words
+ * (nameTypeWords), joining words and the town's words dropped — but the everyday words („historic”, „center”) and
+ * numbers KEPT. Two names are the same lodging's only when these sets are equal: the distinctive-word key alone tied
+ * „House in the historic center of Lagos” to „Historic Center Beach Apartment” (measured on the RNAL, 2026-12-16).
+ */
+export function nameContentWords(name: string, city?: string | null): string[] {
+  const types = nameTypeWordSet();
+  const town = new Set(foldWord(city ?? "").split(/[^a-z0-9]+/).filter(Boolean).map(placeKey));
+  return [...new Set(foldWord(name).split(/[^a-z0-9]+/).map(placeKey))].filter(
+    (w) => w.length >= 2 && !NAME_JOIN_WORDS.has(w) && !types.has(w) && !isTypeCompound(w, types) && !town.has(w),
+  );
 }
 
 let commonCache: Set<string> | null = null;
@@ -2914,6 +2942,12 @@ async function findEvidence(
     seen.add(c.sourceUrl);
     const page = await fetchPage(c.sourceUrl);
     if (!page || !emailsOnPage(page).includes(e)) continue;
+    // a lodging register's record page (lodgingRegister.ts — PT RNAL) is read STRUCTURALLY: the record names the lodging
+    // and its town (or holds its phone), and the address is a PERSON holder's (a management office's never); a register
+    // page that does not prove it proves nothing by the free-text rules below either
+    const reg = registerRecordEvidence(c.sourceUrl, page, { name: lead.name, city: lead.city ?? "", lat: lead.lat ?? null, lon: lead.lng ?? null, phone: lead.phone ?? null, ids: lead.registerIds }, e);
+    if (reg === true) return { email: e, kind: "register", url: c.sourceUrl, at };
+    if (reg === false) continue;
     const text = withoutHostWords(pageText(page), c.sourceUrl, lead.city);
     if (contra && namesForeign(text, contra)) continue;
     // a club's / an association's / a school's page (organisationPage): its address is not a lodging's
@@ -2988,6 +3022,12 @@ async function findEvidence(
   return null;
 }
 
+/** The register ids a lead's own listing page printed (raw.registerIds: [{cc, id, url, at}]). */
+export function storedRegisterIds(raw: Record<string, unknown> | null | undefined): string[] {
+  const v = raw?.registerIds;
+  return Array.isArray(v) ? v.map((x) => String((x as { id?: unknown })?.id ?? "")).filter(Boolean) : [];
+}
+
 /** The evidence input of a stored lead row (name, pin and its raw JSON). */
 export function evidenceLeadFromRaw(name: string, lat: number | null, lng: number | null, raw: Record<string, unknown>): EvidenceLead {
   const arr = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
@@ -3014,6 +3054,7 @@ export function evidenceLeadFromRaw(name: string, lat: number | null, lng: numbe
         ? (((raw.scrapedContact as Record<string, unknown>).website as string | null) ?? null)
         : null,
     phone: typeof raw.phone === "string" ? raw.phone : null,
+    registerIds: storedRegisterIds(raw),
     otherEmails: Array.isArray(raw.otherEmails) ? (raw.otherEmails as unknown[]).filter((x): x is string => typeof x === "string") : [],
     emailCuratedAt: typeof raw.emailCuratedAt === "string" ? raw.emailCuratedAt : null,
     revokedPortal:

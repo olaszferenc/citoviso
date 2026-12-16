@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# REG-RUN — the country lodging-register step of the contact chain (src/scraper/lodgingRegister.ts; PT: RNAL), cron-safe
+# (PT alap 2026-12-16, brief pt-inditas/A-portugal-alap step 3).
+#   1) reg-match.mts: per register country (REG_CC, default every country with a register adapter) the e-mail-less
+#      leads → the register record (the id the lead's own listing prints, raw.registerIds; name/place only as fallback),
+#      judged by the landed gate → out/run-<ts>/writes.jsonl
+#   2) the chain's apply.mjs --only data (an EMPTY e-mail field only, source <register>:<record url>); with APPLY_GO=1.
+# CIT_DB=dev → the dev DB and the dev console (out-dev/); unset → the live DB (read) and apply's live console — live
+# only with the coordinator's permission (§0.3).
+# Guards: STOP file out/STOP; one instance (flock); load / memory guard before the match; the register itself ≤ 1
+# request / s, cached 30 days, a 403 / 429 brakes it for an hour (lodgingRegister.ts RegisterFetcher).
+#   ops/lanc/crontab.txt (# lanc:kontakt-reg) — runs from the MAIN tree /home/citoviso/citoviso
+set -euo pipefail
+D=$(cd "$(dirname "$0")" && pwd)
+UJ=/home/citoviso/rc-briefs/uj-lanc
+OUT=${REG_OUT:-$UJ/kontakt-reg/$([[ ${CIT_DB:-prod} == dev ]] && echo out-dev || echo out)}   # data outside the repo
+export REG_OUT=$OUT
+mkdir -p "$OUT"
+[[ -f $OUT/STOP ]] && { echo "$(date -Is) STOP"; exit 0; }
+exec 9>"$OUT/.run.lock"
+flock -n 9 || { echo "$(date -Is) fut már egy példány"; exit 0; }
+LOADMAX=${LOADMAX:-60}
+MEMMIN_MB=${MEMMIN_MB:-3072}
+load=$(cut -d' ' -f1 /proc/loadavg); mem=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)
+if (( ${load%.*} > LOADMAX )) || (( mem < MEMMIN_MB )); then echo "$(date -Is) terhelés $load / szabad $mem MB — kihagyom"; exit 0; fi
+
+cd "$D/../../.."   # the repo root: reg-match imports the landed gate and the register source
+for CC in ${REG_CC:-PT}; do
+  res=$(nice -n 19 timeout 3000 npx tsx "$D/reg-match.mts" --cc "$CC" ${REG_LIMIT:+--limit "$REG_LIMIT"} 2>&1 | tail -2)
+  echo "$(date -Is) $CC $res" | tr '\n' ' '; echo
+  W=$(echo "$res" | sed -n 's/^writes: //p')
+  [[ -n $W && -s $W ]] || continue
+  GO=(); [[ ${APPLY_GO:-0} == 1 ]] && GO=(--go)
+  ( cd "${KONTAKT_DIR:-$UJ/kontakt}" && node apply.mjs "$W" --only data "${GO[@]}" 2>&1 | tail -2 )   # the chain's apply.mjs, outside the repo
+done
