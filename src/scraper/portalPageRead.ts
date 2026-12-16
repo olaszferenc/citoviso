@@ -13,6 +13,7 @@
 import { deaccent } from "./enrichPresence.js";
 import { BOOKING_RATING_SHOW_DAYS, bookingPropertyKey, leadBookingUrl, type StoredBookingRating } from "./bookingRating.js";
 import { bigPortalPresence } from "./portalPresence.js";
+import { hasLodgingRegister } from "./registers/list.js";
 import { nameCoverage } from "./sources/portalListing.js";
 import type { PortalPhoto, PortalProfile } from "./types.js";
 
@@ -53,7 +54,23 @@ export function leadAirbnbUrl(raw: Record<string, unknown> | null | undefined): 
 }
 
 export function leadListingUrl(portal: PagePortal, raw: Record<string, unknown> | null | undefined): string | null {
-  return portal === "booking" ? leadBookingUrl(raw) : leadAirbnbUrl(raw);
+  return portal === "booking" ? leadBookingUrl(raw) ?? searchBookingUrl(raw) : leadAirbnbUrl(raw);
+}
+
+/**
+ * In a country with a lodging register (src/scraper/registers/list.ts) the Booking page found by the guest's own search
+ * (raw.portalSearch.hits, band high/medium — portal-presence-search.mts) is read too: the page prints the licence
+ * number that ties the lodging to its register record (coordinator 2026-12-16; PT: 42 → 68 of 111 no-site places have
+ * a page). The identity gate of the read is unchanged. Elsewhere only the sitemap hit (leadBookingUrl), as before.
+ */
+export function searchBookingUrl(raw: Record<string, unknown> | null | undefined): string | null {
+  if (!hasLodgingRegister(raw?.country)) return null;
+  const hits = (raw?.portalSearch as { hits?: unknown } | undefined)?.hits;
+  if (!Array.isArray(hits)) return null;
+  const ok = (h: { portal?: unknown; url?: unknown; band?: unknown }) =>
+    h?.portal === "booking" && typeof h.url === "string" && (h.band === "high" || h.band === "medium") && !!bookingPropertyKey(h.url);
+  const best = hits.find((h) => ok(h) && h.band === "high") ?? hits.find(ok);
+  return best ? String(best.url) : null;
 }
 
 export function listingKey(portal: PagePortal, url: string | null | undefined): string | null {

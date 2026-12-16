@@ -18,6 +18,9 @@
 //   npx tsx scripts/portal-page-read.mts --go --limit 200        # ír (dev / éles DB a .env szerint)
 //   npx tsx scripts/portal-page-read.mts --from-json minta.json --out eredmeny.jsonl   # vak mérés: DB nélkül
 //   npx tsx scripts/portal-page-read.mts --go --ids <id>,<id>   # célzottan ezek (esedékességtől függetlenül)
+//   forrás: a tárolt oldaltérképes Booking-találat és Airbnb /rooms/; REGISZTERES országban (src/scraper/registers/list.ts)
+//   a vendég-keresés Booking-találata is (raw.portalSearch, high/medium — searchBookingUrl; koordinátor 12-16), mert az
+//   oldal kiírt licencszáma köti a szállást a regiszter-adatlapjához; az azonosság-kapu ugyanaz.
 //   opciók: --portal booking|airbnb|both (alap both) · --budget-min 50 · --gap-ms 5000
 
 import { existsSync, readFileSync, appendFileSync } from "node:fs";
@@ -42,7 +45,7 @@ import {
   type PagePortal,
   type PageReading,
 } from "../src/scraper/portalPageRead.js";
-import { listingRegisterIds, type StoredRegisterId } from "../src/scraper/lodgingRegister.js";
+import { listingRegisterIds, REGISTER_COUNTRIES, type StoredRegisterId } from "../src/scraper/lodgingRegister.js";
 
 const arg = (k: string): string | undefined => {
   const i = process.argv.indexOf(k);
@@ -122,7 +125,10 @@ async function loadLeads(): Promise<LeadRow[]> {
            when exists (select 1 from outreach_dispatch d where d.lead_id = l.id and d.status = 'held') then 2
            else 3 end as prio
     from lead l
-    where (l.raw->'portalPresence'->'booking'->>'band' in ('high', 'medium') or l.raw::text ~ 'airbnb\\.[a-z.]+/rooms/[0-9]')
+    where (l.raw->'portalPresence'->'booking'->>'band' in ('high', 'medium') or l.raw::text ~ 'airbnb\\.[a-z.]+/rooms/[0-9]'
+           -- a register country: the search's Booking hit too (searchBookingUrl — the page prints the licence number)
+           or (upper(coalesce(l.raw->>'country', '')) = any(${[...REGISTER_COUNTRIES]}::text[])
+               and l.raw->'portalSearch'->'hits' @> '[{"portal":"booking"}]'::jsonb))
       and (${IDS.length > 0} or coalesce(l.raw->'bookingRating'->>'at', '') < (now() - interval '30 days')::text
            or coalesce(l.raw->'airbnbRating'->>'at', '') < (now() - interval '30 days')::text)
       and (${IDS.length === 0} or l.id = any(${IDS}::uuid[]))

@@ -27,7 +27,7 @@ import { distinctiveNameWords, nameContentWords } from "./contactEvidence.js";
 import { FREEMAIL } from "./contactLedger.js";
 import { placeKey } from "./settlementGazetteer.js";
 import { foldWord } from "../countryLexicon.js";
-import { ptRnalRegister } from "./registers/ptRnal.js";
+import { REGISTERS } from "./registers/list.js";
 import { REGISTER_DATA_DIR, type LodgingRegisterAdapter, type RegisterRecord, type RegisterRow } from "./registers/common.js";
 
 export * from "./registers/common.js";
@@ -38,7 +38,7 @@ export function lodgingRegister(country: string | null | undefined): LodgingRegi
   const cc = String(country ?? "").trim().toUpperCase();
   return REGISTERS.find((r) => r.country === cc) ?? null;
 }
-export const REGISTERS: readonly LodgingRegisterAdapter[] = [ptRnalRegister];
+export { REGISTERS, REGISTER_COUNTRIES, hasLodgingRegister } from "./registers/list.js";
 
 
 // ---- matching ---------------------------------------------------------------------------------------------------

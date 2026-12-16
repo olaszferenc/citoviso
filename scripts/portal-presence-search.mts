@@ -12,6 +12,8 @@
  * futtatjuk előre, hanem SORRENDBEN, a kiküldés előtt:
  *   1. a kiküldési sorban álló (outreach_dispatch queued)   2. a tartott (held)
  *   3. kész mockos, még nem kiküldött                          4. a többi e-mail-címes, nem kiküldött lead
+ *   5. regiszteres országban (src/scraper/registers/list.ts) az e-mail NÉLKÜLI lead, a honlap nélküli elöl — ott az
+ *      adatlap kiírt licencszáma vezet a regiszter-adatlapig és a címig (koordinátor 2026-12-16, PT); csak a maradék keretből
  * A KÉRDÉS a vendég keresése (tulaj 2026-12-03): „<szállásnév> <település>” — a portálon kiválasztott szállást
  * így keresi meg a Google-ben. Ugyanabból a találati oldalból két dolog lesz: a portál-jelenlét (hits) és a
  * SORREND (`serp`: ki áll elöl — a portál vagy a szállás saját oldala). A levél csak Google-találatból
@@ -47,6 +49,7 @@ import { nameCoverage } from "../src/scraper/sources/portalListing.js";
 import { webSearch, webSearchAvailable, webSearchBackend } from "../src/scraper/sources/webSearch.js";
 import { browserSearchEnabled, browserSearchWithStatus } from "../src/scraper/sources/webSearchBrowser.js";
 import { readQueueState } from "../src/scraper/searchQueueDb.js";
+import { REGISTER_COUNTRIES } from "../src/scraper/registers/list.js";
 import { describeState } from "../src/scraper/searchQueue.js";
 
 const argv = process.argv.slice(2);
@@ -83,11 +86,14 @@ const rows = await db
     sql<string | null>`d.status`.as("dispatch"),
     sql<boolean>`exists(select 1 from mock_artifact m where m.lead_id = lead.id)`.as("hasMock"),
     sql<string | null>`d.queued_at::text`.as("queuedAt"),
+    sql<boolean>`coalesce(lead.raw->>'email', '') <> ''`.as("hasEmail"),
+    sql<string | null>`lead.qualification`.as("qualification"),
   ])
   .where(sql<boolean>`coalesce((lead.raw->>'isLead')::boolean, true)`)
   .where("lead.lifecycle_status", "<>", "disqualified")
   .where("lead.contact_block_at", "is", null)
-  .where(sql<boolean>`coalesce(lead.raw->>'email', '') <> ''`)
+  // e-mail-less leads only in a country with a lodging register (5th tier): there the listing is the way to the address
+  .where(sql<boolean>`(coalesce(lead.raw->>'email', '') <> '' or upper(coalesce(lead.raw->>'country', '')) = any(${[...REGISTER_COUNTRIES]}::text[]))`)
   .where(sql<boolean>`not coalesce(lead.raw->'portalSearch' ? 'serp', false)`)
   .where(
     sql<boolean>`not exists(select 1 from prospect p where p.lead_id = lead.id and (p.sent_at is not null or p.email_sent_at is not null or p.sms_sent_at is not null))`,
@@ -95,12 +101,15 @@ const rows = await db
   .execute();
 
 const tier = (r: (typeof rows)[number]): number =>
-  r.dispatch === "queued" ? 1 : r.dispatch === "held" ? 2 : r.hasMock ? 3 : 4;
+  !r.hasEmail ? 5 : r.dispatch === "queued" ? 1 : r.dispatch === "held" ? 2 : r.hasMock ? 3 : 4;
+// 5th tier, no_site first: an e-mail-less lead of a register country — its listing prints the licence number that ties
+// it to its register record (portal-page-read → reg-match); it runs only on what the e-mail tiers leave of the budget
+const noSiteFirst = (r: (typeof rows)[number]): number => (r.tier === 5 && r.qualification !== "no_site" ? 1 : 0);
 const todo = rows
   .map((r) => ({ ...r, cc: countryOf({ country: r.country }), tier: tier(r) }))
   .filter((r) => r.cc && (!ONLY.size || ONLY.has(r.cc)))
-  .sort((a, b) => a.tier - b.tier || String(a.queuedAt ?? "").localeCompare(String(b.queuedAt ?? "")));
-const byTier = [1, 2, 3, 4].map((t) => todo.filter((r) => r.tier === t).length);
+  .sort((a, b) => a.tier - b.tier || noSiteFirst(a) - noSiteFirst(b) || String(a.queuedAt ?? "").localeCompare(String(b.queuedAt ?? "")));
+const byTier = [1, 2, 3, 4, 5].map((t) => todo.filter((r) => r.tier === t).length);
 // google = Startpage (Google's results): the only engine a "first result" sentence may rest on.
 const useGoogle = ENGINE_ARG === "google" || (ENGINE_ARG === "auto" && browserSearchEnabled());
 if (ENGINE_ARG === "google" && !browserSearchEnabled()) {
@@ -112,7 +121,7 @@ const backend = useGoogle ? "browser" : webSearchBackend();
 const engine: SerpSummary["engine"] = useGoogle ? "google" : "brave";
 const run = todo.slice(0, LIMIT);
 console.log(
-  `Keresendő (nem kiküldött, e-mailes, még nem keresett): ${todo.length} — sorban álló ${byTier[0]} · tartott ${byTier[1]} · kész mockos ${byTier[2]} · többi ${byTier[3]}`,
+  `Keresendő (nem kiküldött, még nem keresett): ${todo.length} — sorban álló ${byTier[0]} · tartott ${byTier[1]} · kész mockos ${byTier[2]} · többi ${byTier[3]} · regiszteres ország, e-mail nélkül ${byTier[4]}`,
 );
 console.log(
   `Kereső: ${backend} · ebben a futásban ${run.length} lead · becsült idő ~${Math.round((run.length * SEC_PER_QUERY[backend]) / 60)} perc · a teljes listára ~${Math.round((todo.length * SEC_PER_QUERY[backend]) / 3600)} óra`,

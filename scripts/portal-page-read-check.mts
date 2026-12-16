@@ -23,6 +23,7 @@ import {
   airbnbRatingForSite,
   brandWithoutTown,
   brandWithoutUnit,
+  leadListingUrl,
   judgePageIdentity,
   parseAirbnbPage,
   parseBookingPage,
@@ -178,6 +179,12 @@ expect(airbnbRatingForSite(raw, now)?.url === `${A_URL}/reviews`, `⑦ Airbnb-li
 expect(!readingDue("booking", raw, now), "⑧ friss olvasás esedékesnek látszik");
 expect(readingDue("booking", { ...raw, bookingRating: { ...raw.bookingRating, at: "2026-01-01T00:00:00Z" } }, now), "⑧ régi olvasás nem esedékes");
 expect(readingDue("booking", { ...raw, bookingRating: { ...raw.bookingRating, url: "https://www.booking.com/hotel/hu/masik.html" } }, now), "⑧ más hirdetés olvasása nem esedékes");
+// ⑨ a register country reads the search's Booking hit too (coordinator 12-16); elsewhere only the sitemap hit
+const hit = { portalSearch: { hits: [{ portal: "booking", url: "https://www.booking.com/hotel/pt/casa-papoilas.pt-pt.html", band: "medium" }] } };
+expect(leadListingUrl("booking", { country: "PT", ...hit }) === "https://www.booking.com/hotel/pt/casa-papoilas.pt-pt.html", "⑨ PT: a keresési Booking-találat nem olvasandó");
+expect(leadListingUrl("booking", { country: "HU", ...hit }) === null, "⑨ HU: a keresési találat olvasandó lett (nincs regisztere)");
+expect(leadListingUrl("booking", { country: "PT", portalSearch: { hits: [{ portal: "booking", url: "https://www.booking.com/searchresults.html?ss=x", band: "high" }] } }) === null, "⑨ PT: kereső-oldal olvasandó lett");
+expect(leadListingUrl("booking", { country: "PT", portalSearch: { hits: [{ portal: "booking", url: "https://www.booking.com/hotel/pt/x.html", band: "weak" }] } }) === null, "⑨ PT: gyenge találat olvasandó lett");
 
 if (SELF_TEST) {
   const caught = fails.some((f) => f.includes("PIROS KONTROLL"));
