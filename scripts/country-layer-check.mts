@@ -78,7 +78,7 @@ import { DEFAULT_LANG, langForCountry } from "../src/i18n/lang.js";
 import { MOCK_OUTREACH_WINDOW } from "../src/sms/sendWindow.js";
 import { scoutKeywords, scoutTileLonDeg, SCOUT_TILE_LON_DEG } from "../src/scout/rules.js";
 import { osmAreaForRegion } from "../src/scraper/regions.js";
-import { discoveryAreas, discoveryRegionId, discoveryStart, orderFromStart } from "../src/scout/discoveryAreas.js";
+import { discoveryAreaStart, discoveryAreas, discoveryRegionId, discoveryStart, orderFromStart } from "../src/scout/discoveryAreas.js";
 import { allCountryLexicons, countryLexicon } from "../src/countryLexicon.js";
 import { APP_TZ, COUNTRY_DEFAULT_TIME_ZONE, defaultTimeZoneForCountry } from "../src/text/zoneTime.js";
 import { isHuMobileE164, normalizePhone } from "../src/text/phone.js";
@@ -241,6 +241,17 @@ check("a HU szótár megyéi = a 20 ISO 3166-2 HU-kód", (countryLexicon(HOME)?.
   const ordered = orderFromStart([t(45, 15), t(43.25, 16.95), t(44, 16)], { lat: 43.3, lon: 17 });
   check("felderítés: a csempék a kezdőponthoz legközelebbivel kezdődnek; kezdőpont nélkül a sorrend marad",
     ordered[0]!.south === 43.25 && ordered[2]!.south === 45 && orderFromStart([t(45, 15), t(43, 16)], null)[0]!.south === 45);
+  // a measured area start (reg-area-rank --apply) wins for its area; every other area keeps the country's start
+  const areaStarts = allCountryLexicons().flatMap((lx) =>
+    Object.keys((lx.chainFelderitoAreaStart as Record<string, unknown> | undefined) ?? {}).map((c) => [lx.iso2, c] as const));
+  check("felderítés: a mért terület-kezdőpont a saját területén dönt, a többin az ország kezdőpontja marad; HR/HU változatlan",
+    areaStarts.every(([cc, c]) => {
+      const v = (countryLexicon(cc)!.chainFelderitoAreaStart as Record<string, { lat: number; lon: number }>)[c]!;
+      const got = discoveryAreaStart(cc, c);
+      return got?.lat === v.lat && got?.lon === v.lon && discoveryAreas(cc).some((a) => a.code === c.toUpperCase());
+    }) &&
+      discoveryAreaStart("HR", "17")?.lat === discoveryStart("HR")?.lat && discoveryAreaStart("HU", "CS") === null,
+    `${areaStarts.length} mért kezdőpont`);
 }
 // Every purpose key a collection file reads must exist in the HU lexicon (else the HU matcher
 // would silently fall back to tradeWords and stop being the old one).

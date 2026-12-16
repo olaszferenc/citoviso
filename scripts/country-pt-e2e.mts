@@ -9,7 +9,7 @@
 //   ② the send window in Lisbon: 08:30 open, 17:30 shut, 25 April and Corpus Christi 2026 shut;
 //   ③ the phone plan: a mobile 91x and a landline 2x read as +351, 9 digits, the mobile recognised;
 //   ④ the Portuguese letters: ã õ ç folded in the slug and the Booking slug, the gazetteer finds Portimão with and
-//      without its tilde, the discovery areas start in Faro; hotels / resorts / hostels are no plan's;
+//      without its tilde, the discovery areas run in the register-measured order (reg-area-rank); hotels / resorts / hostels are no plan's;
 //   ⑤ the register source: the RNAL record id read off a listing's text (the lexicon's pattern) and a record page —
 //      a person holder's address proves the lead when the listing printed its id and the record is in its town, a
 //      company holder's never, a name-only tie needs the same name AND town;
@@ -76,7 +76,7 @@ const { endingsForCountry, slugify, suggestDomains } = await import("../src/doma
 const { outreachWindowBlocksIn } = await import("../src/outreach/countryOutreach.js");
 const { normalizePhoneIn, isMobileE164In } = await import("../src/text/phoneCountry.js");
 const { placeKey, settlementByKey } = await import("../src/scraper/settlementGazetteer.js");
-const { discoveryAreas } = await import("../src/scout/discoveryAreas.js");
+const { discoveryAreas, discoveryAreaStart } = await import("../src/scout/discoveryAreas.js");
 const { lexList } = await import("../src/countryLexicon.js");
 const { bookingSlug } = await import("../src/scraper/portalPresence.js");
 const { nationalTaxIdProblem, nationalTaxIdOk } = await import("../src/billing/taxId.js");
@@ -150,7 +150,14 @@ check("slug: Quinta do Pão → quinta-do-pao", slugify("Quinta do Pão") === "q
 check("Booking-slug: Alojamento Gonçalves e Irmãos → …-goncalves-e-irmaos", bookingSlug("Alojamento Gonçalves e Irmãos") === "alojamento-goncalves-e-irmaos", bookingSlug("Alojamento Gonçalves e Irmãos"));
 check("településtár: Portimão és Portimao ugyanaz", settlementByKey("PT", placeKey("Portimão"))?.name === settlementByKey("PT", placeKey("Portimao"))?.name && !!settlementByKey("PT", placeKey("Portimao")), String(settlementByKey("PT", placeKey("Portimao"))?.name));
 const areas = discoveryAreas("PT");
-check("felderítés: 20 terület, Faro az első", areas.length === 20 && areas[0]?.code === "08", areas.map((a) => a.code).join(","));
+// the order and each area's start are MEASURED from the register (reg-area-rank --apply, 12-16): the share of person
+// holders with an address first, the company-run centres (Porto, Lisboa) last; the walk of an area starts at its
+// municipality with the most private reachable small lodgings
+check("felderítés: 20 terület, a regiszter-mért sorrendben (Porto és Lisboa a kontinens végén), területenként mért kezdőponttal",
+  areas.length === 20 && areas[0]?.code !== "13" && areas[0]?.code !== "11" &&
+    areas.findIndex((a) => a.code === "13") > areas.findIndex((a) => a.code === "02") &&
+    discoveryAreaStart("PT", "08")?.lat !== undefined && discoveryAreaStart("PT", areas[0]!.code) !== null,
+  areas.map((a) => a.code).join(","));
 const excl = lexList("PT", "planExcludeNameWords");
 check("tervből kizárva: hotel, resort, hostel", ["hotel", "resort", "hostel"].every((w) => excl.includes(w)), excl.join(","));
 

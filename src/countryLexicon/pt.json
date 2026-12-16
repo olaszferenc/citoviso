@@ -329,24 +329,24 @@
     "lon": -7.9304
   },
   "chainFelderitoDiscoveryOrder": [
-    "08",
-    "15",
+    "02",
     "10",
-    "11",
-    "13",
     "03",
     "16",
-    "01",
-    "06",
-    "02",
-    "07",
-    "14",
-    "18",
-    "17",
+    "08",
     "09",
+    "06",
+    "18",
     "05",
+    "14",
+    "15",
     "12",
+    "17",
     "04",
+    "01",
+    "07",
+    "11",
+    "13",
     "30",
     "20"
   ],
@@ -2419,5 +2419,98 @@
     "do",
     "das",
     "dos"
-  ]
+  ],
+  "chainFelderitoAreaStart": {
+    "10": {
+      "lat": 39.6007,
+      "lon": -9.0715,
+      "municipality": "Nazaré"
+    },
+    "11": {
+      "lat": 38.7138,
+      "lon": -9.1413,
+      "municipality": "Lisboa"
+    },
+    "12": {
+      "lat": 39.393,
+      "lon": -7.3709,
+      "municipality": "Marvão"
+    },
+    "13": {
+      "lat": 41.1496,
+      "lon": -8.6118,
+      "municipality": "Porto"
+    },
+    "14": {
+      "lat": 39.6032,
+      "lon": -8.4109,
+      "municipality": "Tomar"
+    },
+    "15": {
+      "lat": 38.6443,
+      "lon": -9.2298,
+      "municipality": "Almada"
+    },
+    "16": {
+      "lat": 41.8485,
+      "lon": -8.8469,
+      "municipality": "Caminha"
+    },
+    "17": {
+      "lat": 41.2962,
+      "lon": -7.7443,
+      "municipality": "Vila Real"
+    },
+    "18": {
+      "lat": 40.6584,
+      "lon": -7.913,
+      "municipality": "Viseu"
+    },
+    "02": {
+      "lat": 37.7237,
+      "lon": -8.7779,
+      "municipality": "Odemira"
+    },
+    "03": {
+      "lat": 41.5511,
+      "lon": -8.4239,
+      "municipality": "Braga"
+    },
+    "08": {
+      "lat": 37.0921,
+      "lon": -8.2356,
+      "municipality": "Albufeira"
+    },
+    "09": {
+      "lat": 40.4068,
+      "lon": -7.7089,
+      "municipality": "Seia"
+    },
+    "06": {
+      "lat": 40.1557,
+      "lon": -8.8659,
+      "municipality": "Figueira da Foz"
+    },
+    "05": {
+      "lat": 40.2813,
+      "lon": -7.5057,
+      "municipality": "Covilhã"
+    },
+    "04": {
+      "lat": 41.8046,
+      "lon": -6.7583,
+      "municipality": "Bragança"
+    },
+    "01": {
+      "lat": 40.6425,
+      "lon": -8.653,
+      "municipality": "Aveiro"
+    },
+    "07": {
+      "lat": 38.571,
+      "lon": -7.9088,
+      "municipality": "Évora"
+    }
+  },
+  "chainFelderitoRankSource": "ops/lanc/kontakt-reg/reg-area-rank.mts 2026-12-16 (rnal, 222 település × 10 minta)"
 }

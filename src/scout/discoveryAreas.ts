@@ -101,6 +101,23 @@ export function discoveryStart(iso2: string): LatLon | null {
     : null;
 }
 
+/**
+ * The start of ONE area's walk: the lexicon's `chainFelderitoAreaStart[<code>]` ({lat, lon}) when set, else the
+ * country's start (discoveryStart). The per-area starts and the area order are MEASURED where the country has a lodging
+ * register (ops/lanc/kontakt-reg/reg-area-rank.mts --apply, coordinator 2026-12-16: the municipality with the most
+ * private, reachable small lodgings first — a company-run town centre goes back; the PT dev-próba's Faro centre gave
+ * 1 address in 36 leads).
+ */
+export function discoveryAreaStart(iso2: string, code: string): LatLon | null {
+  const m = countryLexicon(iso2)?.chainFelderitoAreaStart as Record<string, { lat?: unknown; lon?: unknown }> | undefined;
+  const v = m && typeof m === "object" ? m[code.toUpperCase()] ?? m[code] : undefined;
+  const lat = Number(v?.lat);
+  const lon = Number(v?.lon);
+  return v && Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180
+    ? { lat, lon }
+    : discoveryStart(iso2);
+}
+
 /** Tiles nearest to the start first (equirectangular distance — fine within a country); no start →
  *  the given order unchanged. Stable for equal distances. */
 export function orderFromStart<T extends { south: number; west: number; north: number; east: number }>(
@@ -262,7 +279,7 @@ export async function ensureDiscoveryArea(
   }
   const list = before.length || opts.dry ? before : await roots();
   const tiles: RootTile[] = list.map((t) => ({ ...t, parent_id: null }));
-  return { area, regionCreated, tilesCreated, tiles: orderFromStart(tiles, discoveryStart(area.iso2)) };
+  return { area, regionCreated, tilesCreated, tiles: orderFromStart(tiles, discoveryAreaStart(area.iso2, area.code)) };
 }
 
 // ── THE LAUNCH STATUS of a market (koordinátor 2026-11-26: the new „Országok / Árazás” page lists it) ─────
