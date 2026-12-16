@@ -176,7 +176,9 @@ expect(bookingRatingForSite(raw, now)?.url === `${B_URL}#tab-reviews`, `⑦ Book
 expect(airbnbRatingForSite(raw, now)?.url === `${A_URL}/reviews`, `⑦ Airbnb-link: ${airbnbRatingForSite(raw, now)?.url}`);
 
 // ⑧ due
-expect(!readingDue("booking", raw, now), "⑧ friss olvasás esedékesnek látszik");
+expect(!readingDue("booking", { ...raw, bookingReviews: [] }, now), "⑧ friss olvasás esedékesnek látszik");
+expect(readingDue("booking", raw, now), "⑧ a vélemények tárolása előtti, pontszámos olvasás nem esedékes (tulaj 12-16: egyszer újraolvasandó)");
+expect(!readingDue("booking", { ...raw, bookingRating: { ...raw.bookingRating, value: null, count: null, miss: "identity" } }, now), "⑧ friss, bukott olvasás vélemény-mező nélkül esedékes");
 expect(readingDue("booking", { ...raw, bookingRating: { ...raw.bookingRating, at: "2026-01-01T00:00:00Z" } }, now), "⑧ régi olvasás nem esedékes");
 expect(readingDue("booking", { ...raw, bookingRating: { ...raw.bookingRating, url: "https://www.booking.com/hotel/hu/masik.html" } }, now), "⑧ más hirdetés olvasása nem esedékes");
 // ⑨ a register country reads the search's Booking hit too (coordinator 12-16); elsewhere only the sitemap hit

@@ -27,7 +27,7 @@ import { standardFillFor } from "./standardFill.js";
 import { mapEmbed } from "./primitives.js";
 import { formatMoney } from "../text/money.js";
 import { honestStars } from "./rating.js";
-import { type GuestQuote, pickGuestQuotes, quoteFirstName, sampleGuestQuotes, shortenQuote } from "./guestQuotes.js";
+import { type GuestQuote, pickGuestQuotes, planGuestQuotes, quoteFirstName, shortenQuote } from "./guestQuotes.js";
 import { SOURCE_MARK } from "./sourceMarks.js";
 
 /** Scoped styles for the shared blocks; emitted once, only when something renders. */
@@ -1423,7 +1423,9 @@ function guestQuoteRow(d: SiteData, quotes: readonly GuestQuote[]): string {
   const cards = quotes.map((q) => {
     const v = num(q.rating ?? 0);
     const score =
-      q.scale === 10
+      q.rating === undefined
+        ? "" // a curated pick without its own score (GuestQuote.curated): no number is invented
+        : q.scale === 10
         ? `<span class="cit-gq__score" role="img" aria-label="${esc(T(d, "{value} / 10", { value: v }))}"><span class="cit-gq__b10">${esc(v)}</span><small>/ 10</small></span>`
         : `<span class="cit-gq__score" role="img" aria-label="${esc(T(d, "{value} / 5 csillag", { value: v }))}">${star}${esc(v)}<small>/ 5</small></span>`;
     const t = Date.parse(q.at ?? "");
@@ -1479,10 +1481,11 @@ function reviewsPendingBlock(
   const bk = d.bookingRating ?? null;
   const ab = d.airbnbRating ?? null;
   const form = reviewFormMarkup(d, { demo: opts.demo, sample: opts.sampleForm });
-  // GUEST QUOTES (owner 12-14, design-refs/console/vendeg-idezetek): the outreach plan shows MARKED SAMPLES for the
-  // sources its score card names — never the property's real words; a subscriber's page shows the stored real ones.
+  // GUEST QUOTES (owner 12-14, design-refs/console/vendeg-idezetek; 12-16 ADR-0614 amended): the outreach plan quotes
+  // the stored Booking / Airbnb guests verbatim and shows MARKED SAMPLES for the rest of the sources its score card
+  // names (Google always); a subscriber's page shows the stored real words of every source.
   const quotes = opts.sampleQuotes
-    ? pickGuestQuotes(sampleGuestQuotes(d, { google: g && url ? url : undefined, booking: bk?.url, airbnb: ab?.url }))
+    ? planGuestQuotes(d, { google: g && url ? url : undefined, booking: bk?.url, airbnb: ab?.url })
     : pickGuestQuotes(d.guestQuotes ?? []);
 
   // ⛔ DECISION B (owner, 2026-11-05 — design-refs/tenant-site/reviews-card): the

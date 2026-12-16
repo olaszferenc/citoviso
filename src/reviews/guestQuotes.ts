@@ -1,8 +1,8 @@
 // GUEST QUOTES on a SUBSCRIBER'S page (owner 12-14, design-refs/console/vendeg-idezetek, ADR-0614).
 //
-// ⛔ ONLY for a subscriber's site. The outreach plan (mock) never reads or shows a real review — it renders marked
-// samples (engine/guestQuotes.ts). Owner 12-14: „addig ne terheljünk valós adattal és annak beszerzésével semmit
-// amíg nem lesz előfizető… legyen minta aztán kész”.
+// ⛔ ONLY for a subscriber's site. The outreach plan (mock) never shows a real GOOGLE review — it renders marked samples
+// (engine/guestQuotes.ts); since owner 12-16 (ADR-0614 amended) it does show the Booking / Airbnb reviews the portal
+// page reader already stored (scraper/portalPageRead.ts portalGuestQuotes — the same rule as here).
 //
 // Sources, all stored on the lead (site → mock_artifact → lead.raw), nothing fetched at render time:
 //   · Google  — raw.guestReviews (the guest-voice pass, ADR-0106), under the 30-day freshness rule: a stale set is
@@ -16,9 +16,8 @@ import { config } from "../config.js";
 import { sql } from "kysely";
 import { db } from "../db/client.js";
 import { type GuestQuote } from "../engine/guestQuotes.js";
-import { bookingRatingForSite } from "../scraper/bookingRating.js";
 import { REVIEW_TTL_DAYS } from "../scraper/enrichGuestReviews.js";
-import { airbnbRatingForSite } from "../scraper/portalPageRead.js";
+import { portalGuestQuotes } from "../scraper/portalPageRead.js";
 import { fetchPlaceReviews } from "../scraper/sources/googleMaps.js";
 import type { GuestReview } from "../scraper/types.js";
 import { reviewsUrlFor } from "./reviewsUrl.js";
@@ -28,11 +27,6 @@ type Raw = Record<string, unknown>;
 const placeIdOfRaw = (raw: Raw): string | null => {
   const id = (raw.sourceRefs as Record<string, unknown> | undefined)?.google_places;
   return typeof id === "string" && id.trim() ? id : null;
-};
-
-const portalReviews = (raw: Raw, key: "bookingReviews" | "airbnbReviews"): GuestReview[] => {
-  const v = raw[key];
-  return Array.isArray(v) ? (v as GuestReview[]).filter((r) => r && typeof r.text === "string") : [];
 };
 
 /** The quotes a subscriber's page may show, from the lead's stored readings. Pure (the clock is a parameter). */
@@ -47,18 +41,7 @@ export function guestQuotesFromRaw(raw: Raw | null | undefined, now: Date = new 
       out.push({ source: "google", scale: 5, text: r.text, rating: r.rating, author: r.author, at: r.publishedAt, url });
     }
   }
-  const bk = bookingRatingForSite(raw, now);
-  if (bk) {
-    for (const r of portalReviews(raw, "bookingReviews")) {
-      out.push({ source: "booking", scale: 10, text: r.text, rating: r.rating, author: r.author, at: r.publishedAt, url: bk.url });
-    }
-  }
-  const ab = airbnbRatingForSite(raw, now);
-  if (ab) {
-    for (const r of portalReviews(raw, "airbnbReviews")) {
-      out.push({ source: "airbnb", scale: 5, text: r.text, rating: r.rating, author: r.author, at: r.publishedAt, url: ab.url });
-    }
-  }
+  out.push(...portalGuestQuotes(raw, now));
   return out;
 }
 

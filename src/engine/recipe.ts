@@ -475,6 +475,10 @@ export interface SiteData {
    *  stored Google reviews under the 30-day rule, Booking / Airbnb reviews when the reader stored them). The outreach
    *  plan never carries it: the mock renders marked SAMPLE quotes instead (engine/guestQuotes.ts). */
   readonly guestQuotes?: readonly import("./guestQuotes.js").GuestQuote[];
+  /** Owner 12-16 (ADR-0614 amended): the Booking / Airbnb guests' REAL words the OUTREACH PLAN may quote — the reviews
+   *  the portal page reader stored off the lead's proven listing (scraper/portalPageRead.ts portalGuestQuotes). Only
+   *  booking / airbnb sources; Google stays a marked sample on the plan. A subscriber's page uses `guestQuotes`. */
+  readonly portalQuotes?: readonly import("./guestQuotes.js").GuestQuote[];
   /** ADR-0046 — present when the owner collects guest reviews; renders the form. The
    *  units let a guest say which apartment they stayed in. */
   readonly reviewForm?: {

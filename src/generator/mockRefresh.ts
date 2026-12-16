@@ -49,7 +49,7 @@ import { ownHeroKeepsOpening, townPhotosForMock } from "./townHero.js";
 import { sizelessPhotoKey } from "../engine/samePicture.js";
 import { loadLead } from "./persist.js";
 import { bookingRatingForSite } from "../scraper/bookingRating.js";
-import { airbnbRatingForSite } from "../scraper/portalPageRead.js";
+import { airbnbRatingForSite, portalGuestQuotes } from "../scraper/portalPageRead.js";
 import { countryConfigSync, countryOfLead } from "../country.js";
 import { CITY_POPULATION_MIN, PROVEN_SIGN_EXTRA, TOWN_PICK_VERSION, wikidataPopulation } from "../media/townPick.js";
 import { SHARED_HERO_TOWNS, townsSharingHero } from "../media/townPhotoSet.js";
@@ -255,8 +255,14 @@ export async function refreshMock(
     const leadRow = await db.selectFrom("lead").select(["raw"]).where("id", "=", String(row.lead_id)).executeTakeFirst().catch(() => null);
     const bk = leadRow ? bookingRatingForSite(leadRow.raw as Record<string, unknown>) : null;
     const ab = leadRow ? airbnbRatingForSite(leadRow.raw as Record<string, unknown>) : null;
-    const { bookingRating: _old, airbnbRating: _oldAb, ...noBk } = siteData;
-    siteData = { ...noBk, ...(bk ? { bookingRating: bk } : {}), ...(ab ? { airbnbRating: ab } : {}) } as SiteData;
+    const pq = leadRow ? portalGuestQuotes(leadRow.raw as Record<string, unknown>) : [];
+    const { bookingRating: _old, airbnbRating: _oldAb, portalQuotes: _oldPq, ...noBk } = siteData;
+    siteData = {
+      ...noBk,
+      ...(bk ? { bookingRating: bk } : {}),
+      ...(ab ? { airbnbRating: ab } : {}),
+      ...(pq.length ? { portalQuotes: pq } : {}),
+    } as SiteData;
   }
   // §B.6 (owner 2026-11-26): a mock without its own accent gets one from its photos here, so the waiting
   // stock recolours itself — the skin's accent stays only when the photos carry no colour of their own.

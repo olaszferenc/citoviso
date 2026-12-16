@@ -25,4 +25,34 @@ Az **ADR-0106** 2. pontja kimondta: a vendég-vélemény „tény- és hangnem-f
 4. **A forrásjelek márkaszínei** token-kivételek (`src/engine/sourceMarks.ts`, a `design-token-lint` ALLOW-listáján).
 5. **Fordítás:** idegen nyelvű idézet eredeti nyelven jelenik meg; fordítást csak Bábel adhat (API-fordítás tilos).
 
+6. **Kiegészítés 2026-12-16 (tulaj-döntés, a koordinátoron át): a megkeresés tervén a Booking és az Airbnb vendég
+   szó szerint.** Az 1. pont a Booking- és az Airbnb-idézetre FELOLDVA; a Google a terven MINTA marad, ahhoz nem kérünk
+   le semmit.
+   - **Forrás:** a portál-oldal olvasó (ADR-0610) ugyanabból az oldal-olvasásból menti a vendégek véleményét, új oldal
+     betöltése nélkül, a `lead.raw.bookingReviews` / `airbnbReviews` mezőbe (`GuestReview[]`: szöveg, keresztnév,
+     ország ha van, pont, dátum, nyelv). Booking: a „Nézze meg, mit imádtak a legjobban a vendégek” blokk, vagyis a Booking
+     saját válogatása. Az oldalnak két változata van (mérve 12-16). A nagyobbikban a blokk adata is benne van
+     (`featuredReviews`: pont, dátum, név, ország, nyelv, a vendég pozitív szövege). A kisebbikben csak a kártyák vannak
+     (név, zászló, szöveg, pont és dátum nélkül). A kártya a hosszú szöveget kb. 250 karakternél „...”-tal vágja, ezt
+     „[…]”-ra cseréljük. Airbnb: a
+     szöveg nincs a HTML-ben; az oldal a vélemény-rész láthatóvá válásakor maga kéri le, ezért az olvasó ugyanabban a
+     látogatásban odagörget, és az oldal saját válaszát veszi át. Erre a hívásra kapott 403 vagy 429 ugyanúgy leállítja
+     a futást, mint bármely más fal.
+   - **Szó szerint, eredeti nyelven:** az Airbnb által gépi fordítással adott szöveg (`localizedReview`) soha nem kerül
+     át, csak a vendég eredeti szövege.
+   - **Csak igazolt azonosságnál:** véleményt csak a lead saját hirdetéséről tárolunk (tétel-kulcs, név-fedés, település),
+     egység-oldalról nem. Bukott olvasásnál a mező üres, így régi készlet nem marad meg. A terven a forrás idézete csak
+     akkor áll, ha a forrás pontszáma is a kártyán áll (`bookingRatingForSite` / `airbnbRatingForSite`: ugyanaz a hirdetés,
+     friss olvasás). A közös szabály: `portalGuestQuotes` (`src/scraper/portalPageRead.ts`); az előfizetői oldal is ezt
+     használja.
+   - **Pont nélküli Booking-vélemény (a 3. pont kivétele):** a Booking saját „imádták” válogatása pont nélkül is
+     pozitívnak számít, de csak akkor kerül a sorba, ha a szállás Booking-pontja legalább 8/10. Ahol a pont látszik, ezek
+     9–10-esek. A kártyán ilyenkor saját pont és dátum nem áll, csak a keresztnév; számot nem találunk ki. Más pont nélküli
+     vélemény továbbra sem kerülhet a sorba.
+   - **A terv sora:** a 3. pont válogatása egyébként változatlan (pozitív, forrásonként ≤ 2, egyetlen forrásnál ≤ 3, összesen ≤ 6).
+     A valódi idézetű forrás áll elöl. Ha egy forrásnak nincs a szabálynak megfelelő valódi idézete, annak a forrásnak a
+     MINTA-kártyája marad (`planGuestQuotes`). A kattintás a forrás vélemény-oldalára visz: Booking `#tab-reviews`
+     (mobilon `#reviews-block-mobile`), Airbnb `/rooms/<id>/reviews`.
+   - **Vak mérés:** `_planning/memory/2026-12-16_vendeg-idezet-portal-terven.md`.
+
 **Terv:** `assets/design-refs/console/vendeg-idezetek/` · **Őr:** `scripts/guest-quotes-check.mts`.

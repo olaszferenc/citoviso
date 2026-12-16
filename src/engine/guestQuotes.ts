@@ -1,10 +1,12 @@
 // GUEST QUOTES — the guests' own words next to the score in the „Vendégek véleménye” card
 // (owner 12-14, frozen design: assets/design-refs/console/vendeg-idezetek/README.md).
 //
-// ⛔ THE PHASE RULE (owner 12-14: „addig ne terheljünk valós adattal és annak beszerzésével semmit amíg nem lesz
-// előfizető… legyen minta aztán kész”): the OUTREACH PLAN (mock) shows MARKED SAMPLE quotes — never the property's
-// real reviews, and nothing is read for them. Real, verbatim quotes appear ONLY on a subscriber's page, from the
-// stored readings (src/reviews/guestQuotes.ts). This file is pure: the picking rule + the sample set.
+// ⛔ THE PHASE RULE (owner 12-14, amended 12-16 — ADR-0614):
+//   · the OUTREACH PLAN (mock) quotes the Booking / Airbnb guests VERBATIM when the portal page reader stored their
+//     reviews off the lead's proven listing (SiteData.portalQuotes — no extra request for them); a source without
+//     stored reviews keeps its MARKED SAMPLE card. Google stays a marked sample on the plan: nothing is fetched for it.
+//   · a subscriber's page shows the stored real words of every source (src/reviews/guestQuotes.ts).
+// This file is pure: the picking rule, the sample set and the plan's mix (planGuestQuotes).
 
 import type { SiteData } from "./recipe.js";
 import { T } from "./templateKit.js";
@@ -27,6 +29,10 @@ export interface GuestQuote {
   readonly url: string;
   /** A marked sample (outreach plan) — never a real guest's words. */
   readonly sample?: boolean;
+  /** The source's OWN pick of what guests loved (Booking „Nézze meg, mit imádtak a legjobban a vendégek”), served
+   *  without the review's score — positive by the source's selection; admitted only beside a positive listing score
+   *  (scraper/portalPageRead.ts portalGuestQuotes). The card then prints no own score. */
+  readonly curated?: boolean;
 }
 
 /** Positive only: ≥ 4/5 or ≥ 8/10. */
@@ -44,7 +50,8 @@ export const QUOTE_MIN_CHARS = 30;
 
 const SOURCES: readonly QuoteSource[] = ["google", "booking", "airbnb"];
 
-export function quoteIsPositive(q: Pick<GuestQuote, "rating" | "scale">): boolean {
+export function quoteIsPositive(q: Pick<GuestQuote, "rating" | "scale" | "curated">): boolean {
+  if (q.rating === undefined && q.curated) return true; // the source's own „guests loved” pick (see GuestQuote.curated)
   return typeof q.rating === "number" && q.rating > 0 && q.rating <= q.scale && q.rating / q.scale >= QUOTE_POSITIVE_SHARE;
 }
 
@@ -58,7 +65,7 @@ const time = (q: GuestQuote): number => {
  * (3 when only one source has any); the sources alternate, the one with the freshest quote leading; at most 6.
  * Nothing positive → [] (and the page shows no quote row).
  */
-export function pickGuestQuotes(all: readonly GuestQuote[]): GuestQuote[] {
+export function pickGuestQuotes(all: readonly GuestQuote[], opts: { readonly realFirst?: boolean } = {}): GuestQuote[] {
   const per = new Map<QuoteSource, GuestQuote[]>();
   for (const s of SOURCES) {
     const list = all
@@ -67,7 +74,9 @@ export function pickGuestQuotes(all: readonly GuestQuote[]): GuestQuote[] {
     if (list.length) per.set(s, list);
   }
   const cap = per.size === 1 ? QUOTE_SINGLE_SOURCE : QUOTE_PER_SOURCE;
-  const order = [...per.keys()].sort((a, b) => time(per.get(b)![0]!) - time(per.get(a)![0]!));
+  // realFirst (the plan's mix): a source quoting real guests leads a source showing samples, whatever the dates
+  const realRank = (s: QuoteSource): number => (opts.realFirst && !per.get(s)![0]!.sample ? 0 : 1);
+  const order = [...per.keys()].sort((a, b) => realRank(a) - realRank(b) || time(per.get(b)![0]!) - time(per.get(a)![0]!));
   const out: GuestQuote[] = [];
   for (let i = 0; i < cap; i++) {
     for (const s of order) {
@@ -129,4 +138,26 @@ export function sampleGuestQuotes(
     );
   }
   return out;
+}
+
+/**
+ * The OUTREACH PLAN's quote row (owner 12-16, ADR-0614 amended): for each source the score card names, the stored
+ * real Booking / Airbnb quotes (d.portalQuotes) when at least one of them passes the picking rule, otherwise that
+ * source's marked samples; Google is always a sample. Real sources lead the row. Never a Google real text, never a
+ * real quote of a source the card does not name.
+ */
+export function planGuestQuotes(
+  d: SiteData,
+  links: { readonly google?: string; readonly booking?: string; readonly airbnb?: string },
+): GuestQuote[] {
+  const real = (d.portalQuotes ?? []).filter(
+    (q) => !q.sample && ((q.source === "booking" && links.booking) || (q.source === "airbnb" && links.airbnb)),
+  );
+  const has = new Set(pickGuestQuotes(real).map((q) => q.source));
+  const samples = sampleGuestQuotes(d, {
+    google: links.google,
+    booking: has.has("booking") ? undefined : links.booking,
+    airbnb: has.has("airbnb") ? undefined : links.airbnb,
+  });
+  return pickGuestQuotes([...real.filter((q) => has.has(q.source)), ...samples], { realFirst: true });
 }

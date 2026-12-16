@@ -34,13 +34,16 @@ import {
   judgePageIdentity,
   leadListingUrl,
   PAGE_PORTAL_ID,
+  parseAirbnbReviews,
   parseListingPage,
   profileOfPage,
   RATING_FIELD,
+  REVIEWS_FIELD,
   readingDue,
   memAvailableMb,
   pageReadLoadMax,
   storedReading,
+  storedReviews,
   unitPage,
   type PagePortal,
   type PageReading,
@@ -130,7 +133,10 @@ async function loadLeads(): Promise<LeadRow[]> {
            or (upper(coalesce(l.raw->>'country', '')) = any(${[...REGISTER_COUNTRIES]}::text[])
                and l.raw->'portalSearch'->'hits' @> '[{"portal":"booking"}]'::jsonb))
       and (${IDS.length > 0} or coalesce(l.raw->'bookingRating'->>'at', '') < (now() - interval '30 days')::text
-           or coalesce(l.raw->'airbnbRating'->>'at', '') < (now() - interval '30 days')::text)
+           or coalesce(l.raw->'airbnbRating'->>'at', '') < (now() - interval '30 days')::text
+           -- a proven reading from before the reviews were kept (owner 12-16): read once more (readingDue)
+           or (jsonb_typeof(l.raw->'bookingRating'->'value') = 'number' and not l.raw ? 'bookingReviews')
+           or (jsonb_typeof(l.raw->'airbnbRating'->'value') = 'number' and not l.raw ? 'airbnbReviews'))
       and (${IDS.length === 0} or l.id = any(${IDS}::uuid[]))
     order by prio, l.id
     limit ${LIMIT * 4}`.execute(db);
@@ -142,11 +148,28 @@ async function loadLeads(): Promise<LeadRow[]> {
  * first request with its AWS WAF check (HTTP 202), which a browser completes by itself and reloads the page; when the
  * read lands on that intermediate page, we wait ONCE (≤ 12 s) for the browser's own reload. Still a wall → the caller
  * stops the run: nothing is solved, retried or disguised.
+ *
+ * Airbnb's guest reviews are not in its HTML: the page asks for them (StaysPdpReviewsQuery) when its review section
+ * comes into view. In the SAME visit we scroll that section into view, as a reader would, and keep the page's own
+ * answer (owner 12-16). No other page is loaded; a 403/429 on that call is a wall like any other.
  */
-async function readPage(browser: Browser, portal: PagePortal, url: string): Promise<{ page: PageReading; status: number; size: number; html: string } | null> {
+async function readPage(
+  browser: Browser,
+  portal: PagePortal,
+  url: string,
+): Promise<{ page: PageReading; status: number; size: number; html: string; reviewsStatus: number | null } | null> {
   const ctx = await browser.newContext({ locale: "hu-HU", userAgent: PORTAL_USER_AGENT });
   try {
     const p = await ctx.newPage();
+    let reviewsJson: unknown = null;
+    let reviewsStatus: number | null = null;
+    if (portal === "airbnb") {
+      p.on("response", (r) => {
+        if (!/\/api\/v3\/StaysPdpReviewsQuery\//.test(r.url()) || reviewsStatus !== null) return;
+        reviewsStatus = r.status();
+        r.json().then((j) => { reviewsJson = j; }, () => {});
+      });
+    }
     const res = await p.goto(url, { waitUntil: "domcontentloaded", timeout: PAGE_TIMEOUT_MS });
     await p.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
     let html = await p.content();
@@ -157,7 +180,15 @@ async function readPage(browser: Browser, portal: PagePortal, url: string): Prom
       html = await p.content();
       page = parseListingPage(portal, html, p.url());
     }
-    return { page, status: res?.status() ?? 0, size: html.length, html };
+    if (portal === "airbnb" && !page.challenge && page.name) {
+      // measured 12-16 on a loaded box: the section can attach late and the answer take > 10 s — wait for both
+      const section = p.locator('[data-section-id="REVIEWS_DEFAULT"]');
+      await section.waitFor({ state: "attached", timeout: 15_000 }).catch(() => {});
+      await section.scrollIntoViewIfNeeded({ timeout: 8_000 }).catch(() => {});
+      for (let t = 0; t < 100 && reviewsJson === null && (reviewsStatus === null || reviewsStatus === 200); t++) await p.waitForTimeout(250);
+      if (reviewsJson !== null) page = { ...page, reviews: parseAirbnbReviews(reviewsJson) };
+    }
+    return { page, status: res?.status() ?? 0, size: html.length, html, reviewsStatus };
   } catch {
     return null;
   } finally {
@@ -174,13 +205,22 @@ async function heldByOther(leadId: string, portal: PagePortal, url: string): Pro
   return (r.rows[0]?.n ?? 0) > 0;
 }
 
-async function write(leadId: string, portal: PagePortal, reading: unknown, profile: unknown | null, registerIds: readonly StoredRegisterId[]): Promise<void> {
+async function write(
+  leadId: string,
+  portal: PagePortal,
+  reading: unknown,
+  profile: unknown | null,
+  registerIds: readonly StoredRegisterId[],
+  reviews: readonly unknown[],
+): Promise<void> {
   const { db } = await import("../src/db/client.js");
   const field = RATING_FIELD[portal];
+  const rfield = REVIEWS_FIELD[portal];
   const pid = PAGE_PORTAL_ID[portal];
   // One statement: the reading merged in, this portal's earlier page profile out, the new one (if any) in. Other fields untouched.
   await sql`update lead set raw = coalesce(raw, '{}'::jsonb) || jsonb_build_object(
       ${field}::text, ${JSON.stringify(reading)}::jsonb,
+      ${rfield}::text, ${JSON.stringify(reviews)}::jsonb,
       'portalProfiles', coalesce((select jsonb_agg(e) from jsonb_array_elements(coalesce(raw->'portalProfiles', '[]'::jsonb)) e
                                   where coalesce(e->>'portal', '') <> ${pid}), '[]'::jsonb)
                         || ${JSON.stringify(profile ? [profile] : [])}::jsonb)
@@ -203,7 +243,7 @@ const todo = work.slice(0, LIMIT);
 log(`portál-oldal olvasó · ${GO ? "ÍR" : "száraz"} · ${todo.length} oldal (${leads.length} lead) · köz ${GAP_MS / 1000} s · fék: terhelés > ${LOADMAX} vagy < ${MEMMIN} MB → vár`);
 
 const GONE_TITLE = /oldal nem tal[aá]lhat[oó]|page not found|stranica nije prona[dđ]ena|seite nicht gefunden/i;
-const tally = { registerIds: 0, waited: 0, score: 0, photos: 0, unit: 0, identity: 0, noScore: 0, notFound: 0, shared: 0, failed: 0 };
+const tally = { reviews: 0, registerIds: 0, waited: 0, score: 0, photos: 0, unit: 0, identity: 0, noScore: 0, notFound: 0, shared: 0, failed: 0 };
 let stop: string | null = null;
 let failStreak = 0;
 let browser: Browser | null = null;
@@ -224,6 +264,7 @@ try {
     }
     failStreak = 0;
     if (got.status === 403 || got.status === 429) { stop = `HTTP ${got.status} (${w.portal}) — leállunk, nem kerüljük meg`; break; }
+    if (got.reviewsStatus === 403 || got.reviewsStatus === 429) { stop = `HTTP ${got.reviewsStatus} (${w.portal} vélemények) — leállunk, nem kerüljük meg`; break; }
     const page: PageReading = got.page;
     if (page.challenge) { stop = `bot-fal (${w.portal}, HTTP ${got.status}, ${got.size} bájt, ${w.lead.name}) — leállunk, nem kerüljük meg`; break; }
     const at = new Date();
@@ -239,6 +280,8 @@ try {
     if (unit) why = "egység-oldal: a képek a szállásé, a pontszám csak egy egységé — nem vesszük át";
     const reading = storedReading(w.portal, w.url, found ? page : null, found ? { ok, unit } : null, at);
     const profile = ok && verdict?.ok ? profileOfPage(w.portal, page, verdict.coverage, at) : null;
+    const reviews = storedReviews(w.portal, found ? page : null, found ? { ok, unit } : null, at);
+    if (reviews.length) tally.reviews++;
     if (!found) tally.notFound++;
     else if (!ok) tally.identity++;
     else if (unit) tally.unit++;
@@ -249,17 +292,17 @@ try {
     // lead's (identity ok; a unit page is the same property's): the register source ties the lead by it (lodgingRegister.ts)
     const registerIds = ok ? listingRegisterIds(country, got.html, canon ?? w.url, at) : [];
     if (registerIds.length) tally.registerIds++;
-    log(`  ${ok ? "✓" : "–"} ${w.portal} ${w.lead.name} (${city ?? "—"}) · ${page.rating ? `${page.rating.value}/${w.portal === "booking" ? 10 : 5} · ${page.rating.count}` : "pont nincs"} · ${profile ? `${page.photos.length} kép` : "kép nem"}${why ? ` · ${why}` : ""}`);
+    log(`  ${ok ? "✓" : "–"} ${w.portal} ${w.lead.name} (${city ?? "—"}) · ${page.rating ? `${page.rating.value}/${w.portal === "booking" ? 10 : 5} · ${page.rating.count}` : "pont nincs"} · ${profile ? `${page.photos.length} kép` : "kép nem"} · ${reviews.length} vélemény${why ? ` · ${why}` : ""}`);
     if (OUT) {
-      appendFileSync(OUT, JSON.stringify({ id: w.lead.id, name: w.lead.name, city, country, portal: w.portal, url: w.url, ok, why, pageName: page.name, pagePlace: page.placeText.slice(0, 200), key: page.key, rating: page.rating, photos: profile ? page.photos.map((p) => p.url) : [], registerIds: registerIds.map((r) => r.id), unit, miss: (reading as { miss?: string }).miss ?? null }) + "\n");
+      appendFileSync(OUT, JSON.stringify({ id: w.lead.id, name: w.lead.name, city, country, portal: w.portal, url: w.url, ok, why, pageName: page.name, pagePlace: page.placeText.slice(0, 200), key: page.key, rating: page.rating, photos: profile ? page.photos.map((p) => p.url) : [], registerIds: registerIds.map((r) => r.id), reviews, unit, miss: (reading as { miss?: string }).miss ?? null }) + "\n");
     }
-    if (GO && !FROM_JSON) await write(w.lead.id, w.portal, reading, profile, registerIds);
+    if (GO && !FROM_JSON) await write(w.lead.id, w.portal, reading, profile, registerIds, reviews);
   }
 } finally {
   await browser?.close().catch(() => {});
 }
 log(
-  `kész: pontszám ${tally.score} · kép ${tally.photos} · azonosság-bukás ${tally.identity} (ebből másik leadé ${tally.shared}) · ` +
+  `kész: pontszám ${tally.score} · kép ${tally.photos} · vélemény ${tally.reviews} · azonosság-bukás ${tally.identity} (ebből másik leadé ${tally.shared}) · ` +
     `regiszter-azonosító ${tally.registerIds} · egység-oldal (kép igen, pont nem) ${tally.unit} · terhelés-várakozás ${tally.waited} perc · pont nélkül ${tally.noScore} · nincs hirdetés ${tally.notFound} · betöltési hiba ${tally.failed}${stop ? ` · LEÁLLT: ${stop}` : ""}`,
 );
 if (!FROM_JSON) {

@@ -9,11 +9,13 @@ A vázlatban minden idézet MINTA, ugyanazokkal a minta-szövegekkel, amiket a m
 
 ## Mit KÖT ez a terv (nem stílus-javaslat)
 
-1. **⛔ A megkeresés tervén MINTA.** A terven (mock, előfizetés előtt) minden idézet-kártya minta-idézet:
+1. **⛔ A megkeresés tervén MINTA — kivéve a tárolt Booking- és Airbnb-véleményeket** (tulaj 12-16, ADR-0614 6. pont: ha
+   az oldal-olvasó az igazolt hirdetésről eltárolta őket, a terven szó szerint, Minta-jel nélkül, elöl állnak, a kártya
+   alakja ugyanaz, mint az előfizetőnél). A Google-kártya a terven mindig minta. A többi idézet-kártya minta-idézet:
    - a „Minta” címkét viseli, szaggatott keretű, és a sor alatt jegyzet áll („Minta — az éles oldalon itt a szállás
      valódi vendég-véleményei állnak…”);
    - a szöveg általános, egyetlen szállásról sem szól, és nem a szállás valódi véleménye;
-   - a tervhez semmit nem olvasunk be (se Booking, se Airbnb, se Google szöveg);
+   - a tervhez külön semmit nem olvasunk be: a Booking / Airbnb szöveg a meglévő oldal-olvasásból jön, Google-szöveg soha;
    - csak annak a forrásnak van minta-kártyája, amelynek a száma a kártyán áll (Google, Booking, Airbnb).
 2. **Valódi idézet CSAK az előfizető élő oldalán** (ADR-0614, az ADR-0106 tilalmát erre feloldja):
    - Google: a tárolt `lead.raw.guestReviews`, 30 napos frissességgel. A régebbi készlet nem jelenik meg; az óránkénti

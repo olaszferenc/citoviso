@@ -323,7 +323,7 @@ export const RUNS: readonly RunDef[] = [
   },
   {
     id: "citoviso-portal-page-read", station: "4", where: "prod-timer", schedule: "*-*-* *:35:00", entry: "scripts/portal-page-read.mts",
-    chain: "portal-page-read.mts --go --limit 300 --budget-min 45: a lead saját Booking- / Airbnb-hirdetése → pontszám (raw.bookingRating / airbnbRating) + a szállás saját képei (raw.portalProfiles booking_com / airbnb, high sáv) igazolt azonosságnál (tétel-kulcs + név ≥ 0,8 + település; ADR-0610); a később jött képek a galéria-újratervvel kerülnek a tervbe (PAGE_PHOTOS_LATE_SQL, a tulaj Mehet-je marad)",
+    chain: "portal-page-read.mts --go --limit 300 --budget-min 45: a lead saját Booking- / Airbnb-hirdetése → pontszám (raw.bookingRating / airbnbRating) + a szállás saját képei (raw.portalProfiles booking_com / airbnb, high sáv) + a vendégek véleménye szó szerint (raw.bookingReviews / airbnbReviews — a Booking kiemeltjei, az Airbnb az oldal saját vélemény-hívásából ugyanabban a látogatásban; a terven idézetként, ADR-0614 6.) igazolt azonosságnál (tétel-kulcs + név ≥ 0,8 + település; ADR-0610); a később jött képek a galéria-újratervvel kerülnek a tervbe (PAGE_PHOTOS_LATE_SQL, a tulaj Mehet-je marad)",
     inRepo: true, writes: "éles lead.raw.bookingRating / airbnbRating / portalProfiles",
     guards: "egy böngésző, sorosan, ≥ 5 s köz; bot-fal / 403 / 429 → a futás leáll; terhelés > 2×nproc vagy MemAvailable < 1500 MB → vár (nem áll le); Nice=19, CPUWeight=5",
     stop: "~/portal-page-read.STOP", threads: "1", owner: "cita10b26d8", log: null, maxSilentH: 2, status: "fut",
@@ -491,7 +491,7 @@ export const SOURCES: readonly SourceDef[] = [
     runBy: ["kontakt-reg"],
   },
   {
-    id: "portal-oldal", station: "4", label: "Booking / Airbnb hirdetés-oldal (pontszám + saját képek)", measure: { kind: "timer", unit: "citoviso-portal-page-read" }, maxAgeH: 2,
+    id: "portal-oldal", station: "4", label: "Booking / Airbnb hirdetés-oldal (pontszám + saját képek + vendég-vélemények)", measure: { kind: "timer", unit: "citoviso-portal-page-read" }, maxAgeH: 2,
     countries: {
       HU: { areas: "country", live: true, note: "tulaj 12-14: élesre mehet, óránként" },
       HR: { areas: "country", live: true, note: "tulaj 12-14: élesre mehet, óránként" },

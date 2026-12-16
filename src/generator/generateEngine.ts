@@ -56,7 +56,7 @@ import { DEFAULT_MIN_OWN_PHOTOS, MOCK_HEROFIX_STAMP, MOCK_ORDER_RULE_STAMP, MOCK
 import { WORDMARK_GROW } from "../engine/templates/wordmarkGrow.js";
 import { isGoogleRatingUrl, reviewsUrlFor } from "../reviews/placeRating.js";
 import { bookingRatingForSite } from "../scraper/bookingRating.js";
-import { airbnbRatingForSite } from "../scraper/portalPageRead.js";
+import { airbnbRatingForSite, portalGuestQuotes } from "../scraper/portalPageRead.js";
 import {
   loadLead,
   mockArtifactPath,
@@ -812,6 +812,12 @@ async function generateEngineMockInner(
     ...(() => {
       const ab = airbnbRatingForSite(lead as unknown as Record<string, unknown>);
       return ab ? { airbnbRating: ab } : {};
+    })(),
+    // Owner 12-16 (ADR-0614 amended): the guests' own words from the same proven Booking / Airbnb page reading — the
+    // plan's quote row shows them verbatim; a source without them keeps its marked sample card.
+    ...(() => {
+      const pq = portalGuestQuotes(lead as unknown as Record<string, unknown>);
+      return pq.length ? { portalQuotes: pq } : {};
     })(),
     // §B.6: photo-derived per-property accent — from the AI brief when it carries a HEX, else sampled
     // LOCALLY from the property's own photos (media/photoAccent.ts, $0; owner 2026-11-26: every cold mock

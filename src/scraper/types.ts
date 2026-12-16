@@ -246,14 +246,21 @@ export interface QualifiedLead {
 export interface GuestReview {
   /** Where it was read: "google_places" or a portal host. */
   readonly source: string;
-  /** The review text, verbatim. Grounding input only — never copied onto a mock. */
+  /** The review text, verbatim, in its original language. Google's: grounding input, never on a mock; Booking's /
+   *  Airbnb's (proven listing, owner 12-16, ADR-0614): quoted on the outreach plan too. */
   readonly text: string;
   /** The reviewer's own star rating, when published. */
   readonly rating?: number;
   /** ISO publish date, when published. */
   readonly publishedAt?: string;
-  /** Reviewer's public display name (kept for provenance; never rendered on a mock). */
+  /** Reviewer's public display name (the quote card prints its first word). */
   readonly author?: string;
+  /** Reviewer's country, ISO 3166 alpha-2 lower case, when the source prints it (Booking). */
+  readonly country?: string;
+  /** Language of `text`, when the source states it. */
+  readonly lang?: string;
+  /** The source's own „what guests loved” pick (Booking featured reviews), possibly without the review's score. */
+  readonly curated?: boolean;
   /** ISO timestamp of OUR fetch — drives the 30-day freshness rule for Google content. */
   readonly fetchedAt: string;
 }

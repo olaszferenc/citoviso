@@ -5,17 +5,22 @@
 // ONE read of the lead's OWN stored listing page (Booking /hotel/<cc>/<slug>, Airbnb /rooms/<id>) gives:
 //   · the score  → raw.bookingRating (scale 10) / raw.airbnbRating (scale 5)   (StoredBookingRating shape)
 //   · the photos → one PortalProfile (portal booking_com | airbnb) in raw.portalProfiles, provenance "portal"
+//   · the guests' words → raw.bookingReviews / raw.airbnbReviews (GuestReview[]) — owner 12-16 (ADR-0614 amended): the
+//     reviews the page itself shows, verbatim in their original language, for the plan's quote row. Booking: the page's
+//     `featuredReviews` (in the HTML). Airbnb: the page's OWN reviews call, fired when its review section scrolls into
+//     view in the same visit — no extra page is loaded for them.
 // Fetching lives in scripts/portal-page-read.mts; everything that decides lives here, so the checks can run it.
 //
 // ⛔ IDENTITY (§B.17 — another lodging's photo on a plan is the worst error there is): nothing is stored unless the page
 // is the lead's stored listing (same property key after redirects), the page's name covers the lead's brand
 // (nameCoverage ≥ 0.8) AND the page names the lead's town. One failing → `miss: "identity"`, neither score nor photo.
 import { deaccent } from "./enrichPresence.js";
-import { BOOKING_RATING_SHOW_DAYS, bookingPropertyKey, leadBookingUrl, type StoredBookingRating } from "./bookingRating.js";
+import { BOOKING_RATING_SHOW_DAYS, bookingPropertyKey, bookingRatingForSite, leadBookingUrl, type StoredBookingRating } from "./bookingRating.js";
+import type { GuestQuote } from "../engine/guestQuotes.js";
 import { bigPortalPresence } from "./portalPresence.js";
 import { hasLodgingRegister } from "./registers/list.js";
 import { nameCoverage } from "./sources/portalListing.js";
-import type { PortalPhoto, PortalProfile } from "./types.js";
+import type { GuestReview, PortalPhoto, PortalProfile } from "./types.js";
 
 export type PagePortal = "booking" | "airbnb";
 
@@ -24,6 +29,10 @@ export const PAGE_PORTAL_ID: Record<PagePortal, string> = { booking: "booking_co
 /** The lead field each portal's reading goes to. */
 export const RATING_FIELD: Record<PagePortal, "bookingRating" | "airbnbRating"> = { booking: "bookingRating", airbnb: "airbnbRating" };
 export const RATING_SCALE: Record<PagePortal, 10 | 5> = { booking: 10, airbnb: 5 };
+/** The lead field each portal's guest reviews go to (read by src/reviews/guestQuotes.ts). */
+export const REVIEWS_FIELD: Record<PagePortal, "bookingReviews" | "airbnbReviews"> = { booking: "bookingReviews", airbnb: "airbnbReviews" };
+/** Most reviews kept per listing (the quote row shows at most 3 per source). */
+export const MAX_PAGE_REVIEWS = 12;
 
 /** Brand coverage the page's name must reach (the search-hit judge's `high` bar, portalPresence.judgeSearchHit). */
 export const MIN_NAME_COVERAGE = 0.8;
@@ -93,6 +102,180 @@ export interface PageReading {
   readonly placeText: string;
   readonly rating: { readonly value: number; readonly count: number } | null;
   readonly photos: readonly { readonly url: string; readonly width?: number; readonly height?: number }[];
+  /** The guests' reviews the page shows, verbatim (original language). Airbnb's arrive with its reviews call. */
+  readonly reviews: readonly PageReview[];
+}
+
+/** One guest review as the page shows it. `text` is the guest's own words in the original language — never a portal translation. */
+export interface PageReview {
+  readonly text: string;
+  /** The guest's own score on the portal's scale (Booking 10, Airbnb 5). */
+  readonly rating?: number;
+  /** ISO date of the review. */
+  readonly at?: string;
+  /** The guest's public display name (first name on both portals). */
+  readonly author?: string;
+  /** ISO 3166 alpha-2, lower case (Booking prints the guest's country). */
+  readonly country?: string;
+  /** Language of `text`. */
+  readonly lang?: string;
+  /** Booking's own „what guests loved” pick (its featured reviews) — positive by Booking's selection. */
+  readonly curated?: boolean;
+}
+
+/** Every JSON array that follows `"<key>":` in a text (the page's embedded state), parsed; broken ones skipped. */
+function jsonArraysAfter(text: string, key: string): unknown[][] {
+  const out: unknown[][] = [];
+  const needle = `"${key}":`;
+  for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + needle.length)) {
+    const start = i + needle.length;
+    if (text[start] !== "[") continue;
+    // string-aware bracket match, then one JSON.parse of the slice
+    let depth = 0;
+    let inStr = false;
+    let end = -1;
+    for (let j = start; j < text.length && j < start + 400_000; j++) {
+      const c = text[j];
+      if (inStr) {
+        if (c === "\\") j++;
+        else if (c === '"') inStr = false;
+      } else if (c === '"') inStr = true;
+      else if (c === "[" || c === "{") depth++;
+      else if (c === "]" || c === "}") {
+        if (--depth === 0) { end = j + 1; break; }
+      }
+    }
+    if (end < 0) continue;
+    try {
+      const v = JSON.parse(text.slice(start, end)) as unknown;
+      if (Array.isArray(v)) out.push(v);
+    } catch {
+      /* a broken block says nothing */
+    }
+  }
+  return out;
+}
+
+const cleanText = (s: unknown): string =>
+  typeof s === "string" ? s.replace(/<br\s*\/?>/gi, " ").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim() : "";
+
+/**
+ * Booking's featured reviews — its own pick under „Nézze meg, mit imádtak a legjobban a vendégek” (what guests loved).
+ * Two page variants, measured 12-16: the larger one embeds the block's state (`featuredReviews`: score /10, date, first
+ * name, country, language, the „liked” text); the smaller one renders only the cards (name, country flag, the text —
+ * no score, no date). The state wins; the cards are read only when there is no state. Verbatim; an anonymous guest has
+ * no name.
+ */
+export function parseBookingReviews(html: string): PageReview[] {
+  const fromState = parseBookingReviewState(html);
+  return fromState.length ? fromState : parseBookingReviewCards(html);
+}
+
+/** The rendered featured-review cards (the smaller page variant): name, country (flag file), the quoted text. */
+function parseBookingReviewCards(html: string): PageReview[] {
+  const out: PageReview[] = [];
+  const seen = new Set<string>();
+  const parts = html.split('data-testid="featuredreview"').slice(1);
+  for (const part of parts) {
+    const card = part.slice(0, 6_000);
+    const block = /data-testid="featuredreview-text"[\s\S]*?<blockquote[^>]*>([\s\S]*?)<\/blockquote>/.exec(card)?.[1] ?? "";
+    // the quote marks are their own spans („ … ”); the guest's words are the rest
+    const text = cleanText(
+      decodeEntities(block.replace(/<span[^>]*>\s*[„“”"]\s*<\/span>/g, " ")),
+    );
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    // the card cuts a long review at ~250 characters with „...” — the house marks a cut „[…]” (ADR-0614 ②)
+    const cut = /(?:\.\.\.|…)$/.test(text) ? `${text.replace(/(?:\.\.\.|…)$/, "").replace(/[\s,;:–-]+$/, "")} […]` : text;
+    const name = cleanText(decodeEntities(/<h4[^>]*>([\s\S]*?)<\/h4>/.exec(card)?.[1] ?? ""));
+    const flag = /images-flags\/([A-Za-z]{2})\.png/.exec(card)?.[1];
+    out.push({ text: cut, curated: true, ...(name ? { author: name } : {}), ...(flag ? { country: flag.toLowerCase() } : {}) });
+  }
+  return out.slice(0, MAX_PAGE_REVIEWS);
+}
+
+const decodeEntities = (s: string): string =>
+  s.replace(/&quot;/g, '"').replace(/&#x27;|&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
+
+/** The embedded `featuredReviews` state (the larger page variant). */
+function parseBookingReviewState(html: string): PageReview[] {
+  const seen = new Set<string>();
+  const out: PageReview[] = [];
+  for (const arr of jsonArraysAfter(html, "featuredReviews")) {
+    for (const r of arr as Record<string, unknown>[]) {
+      const td = r?.textDetails as Record<string, unknown> | undefined;
+      const text = cleanText(td?.positiveText);
+      const id = String(r?.reviewId ?? "");
+      if (!td || !text || !id || seen.has(id)) continue;
+      seen.add(id);
+      const g = (r.guestDetails ?? {}) as Record<string, unknown>;
+      const score = Number(r.reviewScore);
+      const t = Number(r.reviewedDate);
+      out.push({
+        text,
+        curated: true,
+        ...(score > 0 && score <= 10 ? { rating: score } : {}),
+        ...(t > 0 ? { at: new Date(t * 1000).toISOString() } : {}),
+        ...(!g.anonymous && typeof g.username === "string" && g.username.trim() ? { author: g.username.trim() } : {}),
+        ...(typeof g.countryCode === "string" && /^[a-z]{2}$/i.test(g.countryCode) ? { country: g.countryCode.toLowerCase() } : {}),
+        ...(typeof td.lang === "string" && td.lang ? { lang: td.lang } : {}),
+      });
+    }
+  }
+  return out.slice(0, MAX_PAGE_REVIEWS);
+}
+
+/**
+ * Airbnb's reviews (the listing page's own StaysPdpReviewsQuery answer). `comments` is the guest's original text —
+ * `localizedReview` (Airbnb's machine translation into the visitor's language) is NEVER taken: it is not the guest's words.
+ */
+export function parseAirbnbReviews(json: unknown): PageReview[] {
+  let node: unknown = json;
+  for (const k of ["data", "presentation", "stayProductDetailPage", "reviews", "reviews"]) {
+    node = node && typeof node === "object" ? (node as Record<string, unknown>)[k] : undefined;
+  }
+  const list = (Array.isArray(node) ? node : []) as Record<string, unknown>[];
+  const out: PageReview[] = [];
+  for (const r of list) {
+    const text = cleanText(r?.comments);
+    if (!text) continue;
+    const score = Number(r.rating);
+    const at = Date.parse(String(r.createdAt ?? ""));
+    const who = (r.reviewer ?? {}) as Record<string, unknown>;
+    out.push({
+      text,
+      ...(score > 0 && score <= 5 ? { rating: score } : {}),
+      ...(Number.isFinite(at) ? { at: new Date(at).toISOString() } : {}),
+      ...(!who.deleted && typeof who.firstName === "string" && who.firstName.trim() ? { author: who.firstName.trim() } : {}),
+      ...(typeof r.language === "string" && r.language ? { lang: r.language } : {}),
+    });
+  }
+  return out.slice(0, MAX_PAGE_REVIEWS);
+}
+
+/**
+ * The reviews stored on the lead — ONLY off a page that passed the identity and is not one unit's page (its guests
+ * reviewed that unit, and its score is not taken either). Anything else stores [] (a stale set never survives a miss).
+ */
+export function storedReviews(
+  portal: PagePortal,
+  page: PageReading | null,
+  verdict: { ok: boolean; unit?: boolean } | null,
+  at: Date,
+): GuestReview[] {
+  if (!page || !verdict?.ok || verdict.unit) return [];
+  const host = portal === "booking" ? "booking.com" : "airbnb.com";
+  return page.reviews.map((r) => ({
+    source: host,
+    text: r.text,
+    ...(r.rating !== undefined ? { rating: r.rating } : {}),
+    ...(r.at ? { publishedAt: r.at } : {}),
+    ...(r.author ? { author: r.author } : {}),
+    ...(r.country ? { country: r.country } : {}),
+    ...(r.lang ? { lang: r.lang } : {}),
+    ...(r.curated ? { curated: true } : {}),
+    fetchedAt: at.toISOString(),
+  }));
 }
 
 function jsonLdNodes(html: string): Record<string, unknown>[] {
@@ -157,6 +340,7 @@ export function parseBookingPage(html: string, finalUrl: string): PageReading {
     placeText,
     rating: ratingOf(hotel, 10),
     photos: dedupe(photos).slice(0, MAX_PAGE_PHOTOS),
+    reviews: parseBookingReviews(html),
   };
 }
 
@@ -189,6 +373,7 @@ export function parseAirbnbPage(html: string, finalUrl: string): PageReading {
     placeText,
     rating: ratingOf(rental, 5),
     photos: dedupe(photos).slice(0, MAX_PAGE_PHOTOS),
+    reviews: [], // they come with the page's reviews call (scripts/portal-page-read.mts → parseAirbnbReviews)
   };
 }
 
@@ -359,6 +544,8 @@ export function readingDue(portal: PagePortal, raw: Record<string, unknown> | nu
   if (!url) return false;
   const r = raw?.[RATING_FIELD[portal]] as Partial<StoredBookingRating> | undefined;
   if (!r || listingKey(portal, r.url) !== listingKey(portal, url)) return true;
+  // a proven reading from before the reviews were kept (owner 12-16) is read once more for its guests' words
+  if (typeof r.value === "number" && !Array.isArray(raw?.[REVIEWS_FIELD[portal]])) return true;
   const at = Date.parse(String(r.at ?? ""));
   return !Number.isFinite(at) || now.getTime() - at > REREAD_DAYS * 86_400_000;
 }
@@ -406,3 +593,35 @@ export function memAvailableMb(meminfo: string): number | null {
   return m ? Math.round(Number(m[1]) / 1024) : null;
 }
 
+/**
+ * The Booking / Airbnb guest quotes a page may show — the outreach plan (owner 12-16, ADR-0614 amended) and the
+ * subscriber's page alike: the stored reviews of a source only while that source's score reading proves the listing
+ * is this property and is fresh (bookingRatingForSite / airbnbRatingForSite). Each quote links to the source's
+ * reviews for THIS listing. Pure (the clock is a parameter).
+ */
+export function portalGuestQuotes(raw: Record<string, unknown> | null | undefined, now: Date = new Date()): GuestQuote[] {
+  if (!raw) return [];
+  const stored = (key: "bookingReviews" | "airbnbReviews"): GuestReview[] => {
+    const v = raw[key];
+    return Array.isArray(v) ? (v as GuestReview[]).filter((r) => r && typeof r.text === "string" && r.text.trim()) : [];
+  };
+  const out: GuestQuote[] = [];
+  const bk = bookingRatingForSite(raw, now);
+  if (bk) {
+    for (const r of stored("bookingReviews")) {
+      // Booking's own „guests loved” pick without its score: only beside a positive listing score (≥ 8 / 10)
+      if (r.rating === undefined && !(r.curated && bk.value >= 8)) continue;
+      out.push({
+        source: "booking", scale: 10, text: r.text, rating: r.rating, author: r.author, at: r.publishedAt, url: bk.url,
+        ...(r.curated && r.rating === undefined ? { curated: true } : {}),
+      });
+    }
+  }
+  const ab = airbnbRatingForSite(raw, now);
+  if (ab) {
+    for (const r of stored("airbnbReviews")) {
+      out.push({ source: "airbnb", scale: 5, text: r.text, rating: r.rating, author: r.author, at: r.publishedAt, url: ab.url });
+    }
+  }
+  return out;
+}
