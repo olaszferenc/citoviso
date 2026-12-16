@@ -14,7 +14,11 @@
 //            as the owner's own address; a person holder's own address goes to the gate;
 //   judge  — the address with the record page as its curator source → the gate's evidence (the page served from the
 //            fetcher's cache, no second request); exactly one proven person address → op data (source rnal:<record>);
-//   one    — an address proven for two leads of the run, or already carried by another lead, goes to neither; records the
+//   owner  — an address proven for several leads of the run, every one of them from a record of the SAME person holder
+//            (one NIF — one owner, several lodgings, or two Maps points of one lodging): ONE lead gets it (no_site first,
+//            then the lead id), the others are HELD (<run>/tartva.jsonl + <out>/tartva.jsonl), no question asked — the chain's
+//            rule „egy gazda több szállása → egy megkeresés” (coordinator 2026-12-16; MEMORY 2026-10-09);
+//   one    — any other address proven for two leads of the run, or already carried by another lead, goes to neither; records the
 //            name ties held by two different holders (no phone proof) single out no lodging: none is written;
 //   done   — a judged lead is stamped (out/done.tsv) and not judged again for 7 days.
 // Reserved leads (../kontakt/foglalas.jsonl, 24 h, another session) are skipped; a written lead is reserved first.
@@ -60,7 +64,7 @@ const WRITES = path.join(RUN, "writes.jsonl");
 const report: string[] = [];
 const tally = {
   leads: 0, tied_id: 0, tied_name: 0, untied: 0, read: 0, notFound: 0, proven_rule: 0, managed: 0, noMail: 0,
-  gate_ok: 0, gate_no: 0, ambiguous: 0, shared: 0, written: 0, reserved: 0, recent: 0, braked: 0,
+  gate_ok: 0, gate_no: 0, ambiguous: 0, shared: 0, held: 0, written: 0, reserved: 0, recent: 0, braked: 0,
 };
 
 function sql(q: string): string[] {
@@ -71,7 +75,7 @@ function sql(q: string): string[] {
 }
 const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
-interface Row { id: string; name: string; lat: number | null; lng: number | null; raw: Record<string, unknown> }
+interface Row { id: string; name: string; lat: number | null; lng: number | null; raw: Record<string, unknown>; qualification?: string | null }
 const leadOf = (r: Row): RegisterLead => {
   const raw = r.raw;
   const text = [raw.description, JSON.stringify(raw.listings ?? ""), JSON.stringify(raw.portalProfiles ?? "")].map((x) => String(x ?? "")).join("\n");
@@ -86,7 +90,7 @@ if (JSONL) {
     return { id: x.id, name: x.name, lat: x.lat, lng: x.lon, raw: { city: x.city, phone: x.phone ?? "", description: x.text ?? "", country: CC, registerIds: x.registerIds ?? [] } };
   });
 } else {
-  rows = sql(`select json_build_object('id',l.id,'name',l.name,'lat',l.lat,'lng',l.lng,'raw',l.raw)
+  rows = sql(`select json_build_object('id',l.id,'name',l.name,'lat',l.lat,'lng',l.lng,'raw',l.raw,'qualification',l.qualification)
       from lead l where upper(coalesce(l.raw->>'country',''))=${lit(CC)} and l.contact_block_at is null
        and l.lifecycle_status not in ('disqualified')
        and btrim(coalesce(l.raw->>'email',''))=''
@@ -131,7 +135,7 @@ async function gate(r: Row, email: string, url: string): Promise<string | null> 
   }
 }
 
-const proven: { r: Row; email: string; rec: RegisterRecord; how: string; kind: string }[] = [];
+const proven: { r: Row; email: string; rec: RegisterRecord; how: string; kind: string; nif: string }[] = [];
 const managedOut = path.join(RUN, "managed.jsonl");
 const detail = path.join(RUN, "detail.jsonl");
 let reads = 0;
@@ -202,7 +206,9 @@ for (const r of rows) {
   if (ok.size > 1) { tally.ambiguous++; report.push(`KÉTES ${r.id.slice(0, 8)} ${r.name} · ${lead.city}: ${[...ok.keys()].join(", ")}`); continue; }
   if (ok.size === 1) {
     const [email, v] = [...ok][0]!;
-    proven.push({ r, email, ...v });
+    // the person holder publishing the address (its tax id: the owner's identity for „one owner, one outreach”)
+    const nif = v.rec.holders.find((h) => !h.collective && h.emails.some((m) => normEmail(m) === email))?.taxId ?? "";
+    proven.push({ r, email, ...v, nif });
   }
 }
 
@@ -211,9 +217,31 @@ const perEmail = new Map<string, number>();
 for (const p of proven) perEmail.set(p.email, (perEmail.get(p.email) ?? 0) + 1);
 const quoted = [...perEmail.keys()].map(lit).join(",");
 const carried = new Set(!JSONL && quoted ? sql(`select distinct lower(btrim(raw->>'email')) from lead where lower(btrim(raw->>'email')) in (${quoted});`) : []);
-for (const { r, email, rec, how, kind } of proven) {
+// one owner (one NIF) behind every lead of a shared address: one lead gets it, the others are held
+const heldOut = path.join(RUN, "tartva.jsonl");
+const heldAll = path.join(OUT, "tartva.jsonl");
+const ownerPick = new Map<string, string>();
+for (const email of perEmail.keys()) {
+  if ((perEmail.get(email) ?? 0) < 2 || carried.has(email)) continue;
+  const group = proven.filter((p) => p.email === email);
+  const nifs = new Set(group.map((p) => p.nif));
+  if (nifs.size !== 1 || !/^\d{6,}$/.test([...nifs][0]!)) continue;
+  const pick = [...group].sort((a, b) => Number(a.r.qualification !== "no_site") - Number(b.r.qualification !== "no_site") || a.r.id.localeCompare(b.r.id))[0]!;
+  ownerPick.set(email, pick.r.id);
+}
+for (const { r, email, rec, how, kind, nif } of proven) {
   const city = String(r.raw.city ?? "");
-  if ((perEmail.get(email) ?? 0) > 1 || carried.has(email)) {
+  const pick = ownerPick.get(email);
+  if (pick && pick !== r.id) {
+    tally.held++;
+    const twin = proven.find((p) => p.r.id === pick)?.rec.id === rec.id;
+    const line = { t: new Date().toISOString(), lead: r.id, name: r.name, city, email, nif, record: rec.url, outreachLead: pick, why: twin ? "ugyanaz a szállás (ugyanaz a regiszter-adatlap)" : "egy gazda több szállása" };
+    appendFileSync(heldOut, JSON.stringify(line) + "\n");
+    if (!DRY && !JSONL) appendFileSync(heldAll, JSON.stringify(line) + "\n");
+    report.push(`TARTVA ${r.id.slice(0, 8)} ${r.name} · ${city} · ${email} — ${line.why} (NIF ${nif}), a megkeresést ${pick.slice(0, 8)} kapja`);
+    continue;
+  }
+  if (!pick && ((perEmail.get(email) ?? 0) > 1 || carried.has(email))) {
     tally.shared++;
     report.push(`KÖZÖS ${r.id.slice(0, 8)} ${r.name} · ${city} · ${email} — ${carried.has(email) ? "más lead már viseli" : "több lead kapná"}, egyikhez sem írjuk`);
     continue;
