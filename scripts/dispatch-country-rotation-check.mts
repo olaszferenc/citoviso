@@ -210,7 +210,7 @@ console.log("⑤ az újraküldések elöl (minden országban), a napi keret az o
 {
   // Production 2026-12-15: the seeds come from ONE list, by key; a typed address never becomes a test recipient.
   const thrown = (f: () => unknown): boolean => { try { f(); return false; } catch { return true; } };
-  check("vetőfiókok: sc1,sc2 → citoviso.sc1@ / citoviso.sc2@; all = 5 cím", JSON.stringify(seedTargets("sc1,sc2")) === JSON.stringify(["citoviso.sc1@gmail.com", "citoviso.sc2@gmail.com"]) && seedTargets("all").length === 5);
+  check("vetőfiókok: sc1,sc2 → citoviso.sc1@ / citoviso.sc2@; all = 6 cím (a tulaj munkahelyi címe is)", JSON.stringify(seedTargets("sc1,sc2")) === JSON.stringify(["citoviso.sc1@gmail.com", "citoviso.sc2@gmail.com"]) && seedTargets("all").length === 6 && seedTargets("ferenc")[0] === "olasz.ferenc@minerallog.hu");
   check("⛔ kézzel beírt cím (sc1.citoviso@gmail.com) és ismeretlen kulcs (sc3) → hiba, nem megy levél", thrown(() => seedTargets("sc1.citoviso@gmail.com")) && thrown(() => seedTargets("sc3")) && thrown(() => seedTargets("")) && !isSeedMailbox("sc2.citoviso@gmail.com"));
 }
 
