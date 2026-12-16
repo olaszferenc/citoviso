@@ -317,7 +317,7 @@ export const RUNS: readonly RunDef[] = [
   },
   {
     id: "citoviso-portal-search", station: "2", where: "prod-timer", schedule: "*-*-* *:05:00", entry: "scripts/portal-presence-search.mts",
-    chain: "portal-presence-search.mts --go --engine google --limit 1000 --budget-min 50 (közös keresősor)", inRepo: true,
+    chain: "portal-presence-search.mts --go --engine google --limit 1000 --budget-min 50 (közös keresősor); a regiszteres országok e-mail nélküli 5. sora párhuzamosan a dev gép saját keresősorán (citoviso-fetch-relay /search, futásonként ≤ 40, koordinátor 12-16: külön IP = külön tiltás-keret), ugyanaz az ítélet és írás", inRepo: true,
     writes: "éles lead.raw.portalPresence", guards: "közös böngészős keresősor (adagolt)", stop: null, threads: "1", owner: "cit74042cf5",
     log: null, maxSilentH: 2, status: "fut",
   },
@@ -400,9 +400,9 @@ export const RUNS: readonly RunDef[] = [
   // ── dev-szolgáltatások (systemd --user a dev gépen, egységfájl: ops/lanc/<mappa>/<id>.service) ─────
   {
     id: "citoviso-fetch-relay", station: "2", where: "dev-service", schedule: "folyamatos", entry: "ops/lanc/fetch-relay/server.mts",
-    chain: "server.mts (127.0.0.1:4791, csak GET, nyilvános cím, hoszt- és napi plafon) ← citoviso-fetch-relay-tunnel (fordított SSH-alagút: éles 127.0.0.1:4791) ← az éles kontakt-kapu httpFetchere CSAK 403/429 után (src/scraper/fetchRelay.ts)",
+    chain: "server.mts (127.0.0.1:4791, csak GET, nyilvános cím, hoszt- és napi plafon) ← citoviso-fetch-relay-tunnel (fordított SSH-alagút: éles 127.0.0.1:4791) ← az éles kontakt-kapu httpFetchere CSAK 403/429 után (src/scraper/fetchRelay.ts); + GET /search (koordinátor 12-16): a dev gép SAJÁT böngészős keresősora (webSearchBrowser.ts, a szünet / visszalépés a dev DB-ben = a dev IP saját tiltás-kerete) az éles portál-keresés regiszteres 5. sorának",
     inRepo: true, writes: "semmit (csak olvas; a szöveget az éles kapu ítéli)",
-    guards: "nice 10, MemoryMax 512M; 4 olvasás egyszerre; hosztonként 40/nap, összesen 3000/nap; 2 MB; titok a fejlécben",
+    guards: "nice 10, MemoryMax 2G (a /search Chromiumot futtat); 4 olvasás egyszerre, keresés egyszerre 1; hosztonként 40/nap, összesen 3000/nap, keresés 400/nap; 2 MB; titok a fejlécben",
     stop: `${UJ}/STOP-fetch-relay`, threads: "4 olvasás", owner: "citd23bfeb2", log: "~/.citoviso/fetch-relay.log", maxSilentH: 1, status: "fut",
     note: "életjel: 10 percenként „alive” sor, csak ha élesről az alagút válaszol; kiesésnél a kapu régi viselkedése marad",
   },

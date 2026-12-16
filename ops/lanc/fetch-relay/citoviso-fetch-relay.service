@@ -9,7 +9,8 @@ After=network-online.target
 WorkingDirectory=/home/citoviso/citoviso
 ExecStart=/home/citoviso/citoviso/node_modules/.bin/tsx ops/lanc/fetch-relay/server.mts
 Nice=10
-MemoryMax=512M
+# 12-16: the /search endpoint runs a Chromium (webSearchBrowser.ts) — 512M was the page reader alone
+MemoryMax=2G
 Restart=always
 RestartSec=10
 

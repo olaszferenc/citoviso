@@ -48,6 +48,7 @@ import { judgeSearchHit, summarizeSerp, type SearchHit, type SerpSummary } from 
 import { nameCoverage } from "../src/scraper/sources/portalListing.js";
 import { webSearch, webSearchAvailable, webSearchBackend } from "../src/scraper/sources/webSearch.js";
 import { browserSearchEnabled, browserSearchWithStatus } from "../src/scraper/sources/webSearchBrowser.js";
+import { relaySearcher } from "../src/scraper/fetchRelay.js";
 import { readQueueState } from "../src/scraper/searchQueueDb.js";
 import { REGISTER_COUNTRIES } from "../src/scraper/registers/list.js";
 import { describeState } from "../src/scraper/searchQueue.js";
@@ -69,6 +70,8 @@ const ONLY = new Set(
 );
 /** Consecutive crashes (not blocks — those pause the shared queue) after which the run stops. */
 const MAX_ERROR_STREAK = 3;
+/** At most this many 5th-tier leads a run sends to the dev box queue (it paces itself; this bounds one run). */
+const RELAY_LIMIT = Number(argOf("--relay-limit") ?? 40);
 /** Brave runs ~1.1 s/query; the browser runs at the shared queue's rate (read live below). */
 const SEC_PER_QUERY = { brave: 1.5, browser: 180, google_cse: 1.5, none: 0 } as const;
 
@@ -104,7 +107,7 @@ const tier = (r: (typeof rows)[number]): number =>
   !r.hasEmail ? 5 : r.dispatch === "queued" ? 1 : r.dispatch === "held" ? 2 : r.hasMock ? 3 : 4;
 // 5th tier, no_site first: an e-mail-less lead of a register country — its listing prints the licence number that ties
 // it to its register record (portal-page-read → reg-match); it runs only on what the e-mail tiers leave of the budget
-const noSiteFirst = (r: (typeof rows)[number]): number => (r.tier === 5 && r.qualification !== "no_site" ? 1 : 0);
+const noSiteFirst = (r: { tier: number; qualification: string | null }): number => (r.tier === 5 && r.qualification !== "no_site" ? 1 : 0);
 const todo = rows
   .map((r) => ({ ...r, cc: countryOf({ country: r.country }), tier: tier(r) }))
   .filter((r) => r.cc && (!ONLY.size || ONLY.has(r.cc)))
@@ -141,46 +144,13 @@ if (useGoogle) console.log(describeState(await readQueueState(), Date.now()));
 const runStart = Date.now();
 let done = 0;
 let found = 0;
-let errorStreak = 0;
-let stopWhy = "";
 const tally: Record<string, number> = {};
-for (const r of run) {
-  const left = BUDGET_MS - (Date.now() - runStart);
-  if (useGoogle && left <= 0) {
-    stopWhy = "a futás ideje lejárt — a következő ablak folytatja";
-    break;
-  }
-  const cfg = await countryConfig(r.cc);
-  const trade = cfg?.searchKeywords.accommodation?.[0];
-  if (!cfg || !trade) continue;
-  // The guest's own search: name + town (the trade word only when the town is unknown).
-  const query = `${r.name} ${r.city ?? trade}`.replace(/\s+/g, " ").trim();
-  let results;
-  if (useGoogle) {
-    // The lowest class of the shared queue: it waits for a slot at most until the run's budget ends.
-    const out = await browserSearchWithStatus(query, 10, cfg.searchLang, { priority: "portal", maxWaitMs: left });
-    if (out.status === "blocked" || out.status === "busy" || out.status === "disabled") {
-      stopWhy =
-        out.status === "blocked"
-          ? "a közös keresősor tiltás után szünetel — a következő ablak folytatja"
-          : out.status === "busy"
-            ? "a közös keresősor nem adott több helyet ebben az ablakban"
-            : "a böngészős kereső ki van kapcsolva";
-      break;
-    }
-    if (out.status === "error") {
-      if (++errorStreak >= MAX_ERROR_STREAK) {
-        stopWhy = `${MAX_ERROR_STREAK} egymás utáni keresési hiba`;
-        break;
-      }
-      continue;
-    }
-    errorStreak = 0;
-    results = out.results;
-  } else {
-    results = await webSearch(query, undefined, undefined, 10, cfg.searchLang);
-  }
-  if (!results.length) continue; // not marked: the next run retries it
+type Row = (typeof todo)[number];
+type Results = readonly { title: string; link: string; snippet: string }[];
+type Search = (query: string, searchLang: string, left: number) => Promise<{ status: string; results: Results }>;
+
+/** One lead's results → its judged hits → raw.portalSearch (the same gate for both lanes). */
+async function judgeAndWrite(r: Row, query: string, results: Results, laneBackend: string): Promise<void> {
   const town = deaccent((r.city ?? "").toLowerCase());
   const hits = new Map<string, SearchHit>();
   for (const res of results) {
@@ -194,7 +164,7 @@ for (const r of run) {
     if (!cur || (cur.band === "medium" && h.band === "high")) hits.set(h.portal, h);
   }
   const serp: SerpSummary = { engine, query, ...summarizeSerp(results.map((x) => x.link), r.ownSite) };
-  const value = { at: new Date().toISOString(), backend, hits: [...hits.values()], serp };
+  const value = { at: new Date().toISOString(), backend: laneBackend, hits: [...hits.values()], serp };
   await db
     .updateTable("lead")
     .set({ raw: sql`raw || jsonb_build_object('portalSearch', ${JSON.stringify(value)}::jsonb)` })
@@ -204,8 +174,62 @@ for (const r of run) {
   if (hits.size) found++;
   if (serp.firstBig) tally[`elöl:${serp.firstBig.portal}#${serp.firstBig.rank}`] = (tally[`elöl:${serp.firstBig.portal}#${serp.firstBig.rank}`] ?? 0) + 1;
   for (const h of hits.values()) tally[`${h.portal}:${h.band}`] = (tally[`${h.portal}:${h.band}`] ?? 0) + 1;
-  if (done % 10 === 0) console.log(`  ${done}/${run.length} · portálon talált: ${found} · ${JSON.stringify(tally)}`);
+  if (done % 10 === 0) console.log(`  ${done} keresve · portálon talált: ${found} · ${JSON.stringify(tally)}`);
 }
+
+/** One lane: its leads in order through its own search, until its queue says stop or the run's time is up. */
+async function lane(name: string, list: readonly Row[], search: Search | null, laneBackend: string): Promise<string> {
+  let errorStreak = 0;
+  for (const r of list) {
+    const left = BUDGET_MS - (Date.now() - runStart);
+    if (useGoogle && left <= 0) return `${name}: a futás ideje lejárt — a következő ablak folytatja`;
+    const cfg = await countryConfig(r.cc);
+    const trade = cfg?.searchKeywords.accommodation?.[0];
+    if (!cfg || !trade) continue;
+    // The guest's own search: name + town (the trade word only when the town is unknown).
+    const query = `${r.name} ${r.city ?? trade}`.replace(/\s+/g, " ").trim();
+    let results: Results;
+    if (search) {
+      const out = await search(query, cfg.searchLang, left);
+      if (out.status === "blocked" || out.status === "busy" || out.status === "disabled") {
+        return out.status === "blocked"
+          ? `${name}: a keresősor tiltás után szünetel — a következő ablak folytatja`
+          : out.status === "busy"
+            ? `${name}: a keresősor nem adott több helyet ebben az ablakban`
+            : `${name}: a böngészős kereső ki van kapcsolva`;
+      }
+      if (out.status === "error") {
+        if (++errorStreak >= MAX_ERROR_STREAK) return `${name}: ${MAX_ERROR_STREAK} egymás utáni keresési hiba`;
+        continue;
+      }
+      errorStreak = 0;
+      results = out.results;
+    } else {
+      results = await webSearch(query, undefined, undefined, 10, cfg.searchLang);
+    }
+    if (!results.length) continue; // not marked: the next run retries it
+    await judgeAndWrite(r, query, results, laneBackend);
+  }
+  return "";
+}
+
+// The shared queue (prod IP): the lowest class, it waits for a slot at most until the run's budget ends.
+const ownSearch: Search | null = useGoogle
+  ? (query, lang, left) => browserSearchWithStatus(query, 10, lang, { priority: "portal", maxWaitMs: left })
+  : null;
+// The dev box's own queue (coordinator 12-16: "a dev gép saját IP-jén egy második böngészős keresősor a regiszteres
+// országok 5. sorára … külön IP = külön tiltás-keret"): with the relay configured (FETCH_RELAY_URL / _SECRET) the 5th tier
+// runs there, beside the e-mail tiers, from the whole list (not the run's cut — the e-mail tiers fill that first); the rows
+// come back here and the same gate judges them.
+const relay = useGoogle ? relaySearcher() : null;
+const relayList = relay ? todo.filter((r) => r.tier === 5).slice(0, RELAY_LIMIT) : [];
+const ownList = relay ? run.filter((r) => r.tier !== 5) : run;
+if (relay) console.log(`Második keresősor (dev gép, saját IP): regiszteres ország, e-mail nélkül — ${relayList.length} lead ebben a futásban`);
+const stops = await Promise.all([
+  lane("saját sor", ownList, ownSearch, backend),
+  relay ? lane("dev-sor", relayList, (query, lang) => relay(query, 10, lang), "browser-relay") : Promise.resolve(""),
+]);
+const stopWhy = stops.filter(Boolean).join(" · ");
 console.log(
   `✅ kész: ${done} lead keresve, ${found} nagy portálon (${JSON.stringify(tally)})` +
     (stopWhy ? ` · megálltam: ${stopWhy}` : "") +

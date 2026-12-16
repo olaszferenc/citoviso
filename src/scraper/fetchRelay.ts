@@ -51,6 +51,58 @@ export function relayFetcher(env: NodeJS.ProcessEnv = process.env, timeoutMs = 3
   };
 }
 
+/** One search through the dev box (GET /search): the dev IP's own browser-search queue, its own block budget. */
+export interface RelaySearchResult {
+  readonly status: "ok" | "empty" | "blocked" | "busy" | "error" | "disabled";
+  readonly results: readonly { readonly title: string; readonly link: string; readonly snippet: string }[];
+}
+export type RelaySearcher = (query: string, num: number, searchLang: string) => Promise<RelaySearchResult>;
+/** Searches through the relay per day (the dev queue paces itself; this only bounds a runaway caller). */
+export const RELAY_SEARCH_DAILY_CAP = 400;
+
+/**
+ * The prod client of the dev box's search (coordinator 2026-12-16: "a dev gép saját IP-jén egy második böngészős keresősor
+ * a regiszteres országok 5. sorára … az eredmény az élesre megy ugyanazon a kapun — külön IP = külön tiltás-keret").
+ * The results are judged on prod by the caller's own code. Not configured → null; any failure → status "error" (never throws).
+ */
+export function relaySearcher(env: NodeJS.ProcessEnv = process.env, timeoutMs = 240_000): RelaySearcher | null {
+  const base = (env.FETCH_RELAY_URL ?? "").replace(/\/$/, "");
+  const secret = env.FETCH_RELAY_SECRET ?? "";
+  if (!base || !secret) return null;
+  return async (query, num, searchLang) => {
+    try {
+      const qs = new URLSearchParams({ q: query, n: String(num), lang: searchLang });
+      const r = await fetch(`${base}/search?${qs}`, { method: "GET", headers: { [RELAY_SECRET_HEADER]: secret }, signal: AbortSignal.timeout(timeoutMs) });
+      if (r.status === 429) return { status: "busy", results: [] };
+      if (r.status === 503) return { status: "busy", results: [] };
+      if (r.status !== 200) return { status: "error", results: [] };
+      return parseRelaySearch(await r.json());
+    } catch {
+      return { status: "error", results: [] };
+    }
+  };
+}
+
+/** The relay's answer, checked field by field (a malformed answer is an error, not an empty search). */
+export function parseRelaySearch(j: unknown): RelaySearchResult {
+  const o = j as { status?: unknown; results?: unknown };
+  const statuses = ["ok", "empty", "blocked", "busy", "error", "disabled"] as const;
+  const status = statuses.find((x) => x === o?.status);
+  if (!status || !Array.isArray(o.results)) return { status: "error", results: [] };
+  const results = (o.results as { title?: unknown; link?: unknown; snippet?: unknown }[])
+    .filter((x) => typeof x?.link === "string" && /^https?:\/\//i.test(x.link))
+    .map((x) => ({ title: String(x.title ?? ""), link: String(x.link), snippet: String(x.snippet ?? "") }));
+  return { status, results };
+}
+
+/** The day's search count, and whether one more fits (the ledger's `searches` field). */
+export function takeSearchCap(led: CapLedger, day: string, cap = RELAY_SEARCH_DAILY_CAP): string | null {
+  if (led.day !== day) { led.day = day; led.total = 0; led.hosts = {}; led.searches = 0; }
+  if ((led.searches ?? 0) >= cap) return `napi keresés-plafon (${cap})`;
+  led.searches = (led.searches ?? 0) + 1;
+  return null;
+}
+
 /** A literal IP the reader may connect to: public unicast only (no loopback, private, link-local, CGNAT/Tailscale, multicast …). */
 export function isPublicIp(ip: string): boolean {
   const v = isIP(ip);
@@ -108,11 +160,11 @@ export function targetRefusal(raw: string): string | null {
 export const hostKey = (url: string): string => new URL(url).hostname.toLowerCase().replace(/^www\./, "");
 
 /** The cap ledger of one day: { day, total, hosts }. */
-export interface CapLedger { day: string; total: number; hosts: Record<string, number> }
+export interface CapLedger { day: string; total: number; hosts: Record<string, number>; searches?: number }
 
 /** Takes one read from the ledger (a new day resets it). Returns the refusal, or null when the read may go. */
 export function takeCap(led: CapLedger, url: string, day: string, hostCap = RELAY_HOST_DAILY_CAP, dayCap = RELAY_DAILY_CAP): string | null {
-  if (led.day !== day) { led.day = day; led.total = 0; led.hosts = {}; }
+  if (led.day !== day) { led.day = day; led.total = 0; led.hosts = {}; led.searches = 0; }
   const h = hostKey(url);
   if (led.total >= dayCap) return "napi plafon";
   if ((led.hosts[h] ?? 0) >= hostCap) return "hoszt napi plafonja";

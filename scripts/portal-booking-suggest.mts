@@ -122,14 +122,20 @@ async function openHome(p: Page): Promise<boolean> {
   return true;
 }
 
+/** A call that never answers is a failure, not a stuck run (the in-page fetch has no Playwright timeout). */
+function withTimeout<T>(pr: Promise<T>, ms: number, what: string): Promise<T> {
+  let t: NodeJS.Timeout | undefined;
+  return Promise.race([pr, new Promise<T>((_, rej) => { t = setTimeout(() => rej(new Error(`timeout: ${what}`)), ms); })]).finally(() => clearTimeout(t));
+}
+
 async function ask(p: Page, prefix: string): Promise<{ status: number; json: unknown }> {
   const input = autocompleteInput(prefix, randomBytes(16).toString("hex"));
-  return p.evaluate(async ([query, inp]) => {
+  return withTimeout(p.evaluate(async ([query, inp]) => {
     const r = await fetch("/dml/graphql", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ operationName: "AutoComplete", query, variables: { input: inp } }) });
     let json: unknown = null;
     try { json = await r.json(); } catch { json = null; }
     return { status: r.status, json };
-  }, [AUTOCOMPLETE_QUERY, input] as const);
+  }, [AUTOCOMPLETE_QUERY, input] as const), 30_000, "a kiegészítő nem válaszolt");
 }
 
 /** Booking's result list for one property: its cards (title + link). */
@@ -157,6 +163,7 @@ const browser = await chromium.launch({ executablePath: config.chromiumPath });
 try {
   const ctx = await browser.newContext({ locale: "en-GB", userAgent: PORTAL_USER_AGENT });
   const p = await ctx.newPage();
+  p.setDefaultTimeout(PAGE_TIMEOUT_MS);
   if (leads.length && !(await openHome(p))) stop = "bot-fal a booking.com kezdőlapján — leállunk, nem kerüljük meg";
   for (const [i, l] of leads.entries()) {
     if (stop) break;
@@ -191,7 +198,8 @@ try {
       seen ? tally.notNear++ : tally.noHotel++;
       v = { booking: null, why, at };
     } else {
-      const c = await cardsOf(p, pick.s.destId);
+      const c = await withTimeout(cardsOf(p, pick.s.destId), 120_000, "a találati lista nem töltött be").catch((e) => { log(`  ✗ ${l.name} — ${String(e).slice(0, 100)}`); return null; });
+      if (!c) { tally.failed++; if (tally.failed >= 3) { stop = "3 hiba"; break; } continue; }
       if (await isWall(p, c.status)) { stop = `bot-fal a találati listán (HTTP ${c.status}) — leállunk, nem kerüljük meg`; break; }
       const url = pageOfCards(c.cards, pick.s.title);
       if (!url) { tally.noCard++; v = { booking: null, why: `a találati lista nem adta a szállás oldalát (${pick.s.title})`, at }; }

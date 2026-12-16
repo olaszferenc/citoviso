@@ -5,6 +5,10 @@
 //   GET /fetch?u=<url>   header x-relay-secret: <secret>
 //     200 text/plain; charset=utf-8 → the page, decoded by its own charset (html/text, ≤ 2 MB)
 //     403 bad secret · 400 refused target · 429 cap · 503 busy · 502 the page did not answer 200 (x-upstream-status)
+//   GET /search?q=<query>&n=<rows>&lang=<lang>   header x-relay-secret  (coordinator 2026-12-16)
+//     200 application/json {status, results[{title, link, snippet}]} → one browser search through THIS box's own queue
+//     (webSearchBrowser.ts; its pause / back-off lives in the dev DB = the dev IP's own block budget); one at a time;
+//     ≤ RELAY_SEARCH_DAILY_CAP a day; the rows are judged on prod (portal-presence-search.mts) — this reader decides nothing.
 //   GET /health → 200 "ok"
 // Rules: GET only towards the page; public addresses only, checked at CONNECT time on every redirect hop (no DNS rebinding
 // into the dev box's LAN / Tailscale); per-host and total daily cap (ledger ~/.citoviso/fetch-relay-cap.json); 4 reads at once.
@@ -27,7 +31,7 @@ import https from "node:https";
 import type { LookupFunction } from "node:net";
 import zlib from "node:zlib";
 import {
-  type CapLedger, RELAY_MAX_BYTES, RELAY_PORT, RELAY_SECRET_HEADER, decodePage, isPublicIp, takeCap, targetRefusal,
+  type CapLedger, RELAY_MAX_BYTES, RELAY_PORT, RELAY_SECRET_HEADER, decodePage, isPublicIp, takeCap, takeSearchCap, targetRefusal,
 } from "../../../src/scraper/fetchRelay.js";
 
 const HOME = process.env.HOME ?? "/home/citoviso";
@@ -38,6 +42,8 @@ const STOP = `${HOME}/rc-briefs/uj-lanc/STOP-fetch-relay`;
 const UA = "Mozilla/5.0 (X11; Linux x86_64) citoviso-contact-evidence/1.0";
 /** The check script runs a private copy on another port (FETCH_RELAY_PORT); production listens on RELAY_PORT. */
 const PORT = Number(process.env.FETCH_RELAY_PORT ?? RELAY_PORT);
+/** How long one /search may wait for a slot in the dev box's own queue before it answers "busy". */
+const SEARCH_WAIT_MS = 180_000;
 const MAX_INFLIGHT = 4;
 const READ_TIMEOUT_MS = 20_000;
 const MAX_HOPS = 5;
@@ -147,6 +153,7 @@ async function main(): Promise<void> {
   }
   const secret = loadSecret();
   let inflight = 0;
+  let searching = false;
   const server = http.createServer(async (req, res) => {
     const u = new URL(req.url ?? "/", "http://relay");
     const send = (code: number, body = "", extra: Record<string, string> = {}): void => {
@@ -155,9 +162,36 @@ async function main(): Promise<void> {
     };
     if (req.method !== "GET") return send(405);
     if (u.pathname === "/health") return send(200, "ok");
-    if (u.pathname !== "/fetch") return send(404);
+    if (u.pathname !== "/fetch" && u.pathname !== "/search") return send(404);
     if (!sameSecret(String(req.headers[RELAY_SECRET_HEADER] ?? ""), secret)) return send(403);
     if (existsSync(STOP)) return send(503, "STOP");
+    if (u.pathname === "/search") {
+      // the dev IP's own browser-search queue (its pause / back-off is this box's, kept in the dev DB): prod's portal survey
+      // asks here for the register countries' 5th tier (coordinator 12-16); the rows are judged on prod
+      const q = (u.searchParams.get("q") ?? "").trim().slice(0, 300);
+      const n = Math.min(30, Math.max(1, Number(u.searchParams.get("n") ?? 10) || 10));
+      const lang = (u.searchParams.get("lang") ?? "en").replace(/[^a-z-]/gi, "").slice(0, 10) || "en";
+      if (!q) return send(400, "q");
+      if (searching) return send(503, "busy");
+      const led = loadLedger();
+      const cap = takeSearchCap(led, new Date().toISOString().slice(0, 10));
+      if (cap) { log({ search: true, cap }); return send(429, cap); }
+      writeFileSync(LEDGER, JSON.stringify(led));
+      searching = true;
+      const t0 = Date.now();
+      try {
+        const { browserSearchWithStatus } = await import("../../../src/scraper/sources/webSearchBrowser.js");
+        const out = await browserSearchWithStatus(q, n, lang, { priority: "portal", maxWaitMs: SEARCH_WAIT_MS });
+        log({ search: true, status: out.status, rows: out.results.length, ms: Date.now() - t0 });
+        res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+        return void res.end(JSON.stringify({ status: out.status, results: out.results.map((r) => ({ title: r.title, link: r.link, snippet: r.snippet })) }));
+      } catch (e) {
+        log({ search: true, error: String(e).slice(0, 200) });
+        return send(502, "search error");
+      } finally {
+        searching = false;
+      }
+    }
     const target = u.searchParams.get("u") ?? "";
     const refused = targetRefusal(target);
     if (refused) { log({ host: null, refused }); return send(400, refused); }

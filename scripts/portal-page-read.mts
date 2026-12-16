@@ -72,6 +72,8 @@ const LOADMAX = pageReadLoadMax(process.env.LOADMAX, availableParallelism());
 const HOLD_STEP_MS = 60_000;
 const MEMMIN = Number(process.env.MEMMIN ?? 1500);
 const PAGE_TIMEOUT_MS = 40_000;
+/** Everything one page may take (goto + settle + the one WAF wait + reading), after which its context is closed. */
+const PAGE_HARD_MS = 120_000;
 
 interface LeadRow {
   readonly id: string;
@@ -162,6 +164,10 @@ async function readPage(
   url: string,
 ): Promise<{ page: PageReading; status: number; size: number; html: string; reviewsStatus: number | null } | null> {
   const ctx = await browser.newContext({ locale: "hu-HU", userAgent: PORTAL_USER_AGENT });
+  // a hard ceiling per page: a page that never settles (a content() / navigation that hangs) closes its own context,
+  // which fails the pending call → null (a load failure) and the run goes on (measured 12-17: one hung page held a
+  // whole run until its timeout — the systemd TimeoutStartSec killed the hour's run with it)
+  const guard = setTimeout(() => void ctx.close().catch(() => {}), PAGE_HARD_MS);
   try {
     const p = await ctx.newPage();
     let reviewsJson: unknown = null;
@@ -195,6 +201,7 @@ async function readPage(
   } catch {
     return null;
   } finally {
+    clearTimeout(guard);
     await ctx.close().catch(() => {});
   }
 }

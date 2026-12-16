@@ -15,7 +15,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isPublicIp, relayFetcher, takeCap, targetRefusal, type CapLedger } from "../src/scraper/fetchRelay.js";
+import { isPublicIp, parseRelaySearch, relayFetcher, relaySearcher, takeCap, takeSearchCap, targetRefusal, type CapLedger } from "../src/scraper/fetchRelay.js";
 
 const fails: string[] = [];
 const ok = (name: string, cond: boolean): void => { if (!cond) fails.push(name); };
@@ -44,6 +44,17 @@ ok("③ hoszt-plafon nem harap", takeCap(led, "https://a.hu/3", "2026-12-05", 2,
 ok("③ más hoszt mehet", takeCap(led, "https://b.hu/", "2026-12-05", 2, 3) === null);
 ok("③ napi plafon nem harap", takeCap(led, "https://c.hu/", "2026-12-05", 2, 3) !== null);
 ok("③ új nap nem nulláz", takeCap(led, "https://a.hu/4", "2026-12-06", 2, 3) === null && led.total === 1);
+// ③b the dev box's search (coordinator 12-16): a daily search cap of its own; the answer is checked field by field
+const sled: CapLedger = { day: "2026-12-16", total: 0, hosts: {} };
+ok("③b első keresés", takeSearchCap(sled, "2026-12-16", 2) === null && takeSearchCap(sled, "2026-12-16", 2) === null);
+ok("③b keresés-plafon nem harap", takeSearchCap(sled, "2026-12-16", 2) !== null);
+ok("③b új nap nem nulláz", takeSearchCap(sled, "2026-12-17", 2) === null && sled.searches === 1);
+ok("③b olvasás-nullázás a keresést nem nullázza", (() => { const l: CapLedger = { day: "x", total: 5, hosts: {}, searches: 9 }; takeCap(l, "https://a.hu/", "y"); return l.searches === 0; })());
+ok("③b jó válasz", parseRelaySearch({ status: "ok", results: [{ title: "A", link: "https://www.booking.com/hotel/pt/a.html", snippet: "s" }] }).results.length === 1);
+ok("③b nem-http link kiesik", parseRelaySearch({ status: "ok", results: [{ title: "A", link: "javascript:alert(1)" }] }).results.length === 0);
+ok("③b ismeretlen státusz = hiba", parseRelaySearch({ status: "great", results: [] }).status === "error");
+ok("③b hiányzó lista = hiba", parseRelaySearch({ status: "ok" }).status === "error");
+ok("③b env nélkül nincs kereső", relaySearcher({}) === null);
 
 // ④ + ⑤
 async function run(): Promise<void> {
