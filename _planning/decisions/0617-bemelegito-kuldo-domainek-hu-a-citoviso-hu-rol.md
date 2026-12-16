@@ -42,3 +42,14 @@ a visszapattant vagy elutasított cím, és ami nem az első levél a címnek va
 a szülőjére húzza (a típus- és a forrás-arány együtt). Bemelegítő fiókról nem megy: visszapattant vagy már levelet kapott
 cím, már levelet kapott, válaszolt vagy tiltott lead. Kódban nincs arány-szám. Mért kép élesen (12-16): alap 1078 levél,
 32,9 %; saját domain + saját honlap 37,3 %, gmail + saját honlap 34,9 %, gmail + portál 23,4 %, freemail + portál 11,7 %.
+
+### Kiegészítés 2026-12-16 este — bemelegítő levélben citoviso.com nem lehet (tulaj, Production útján)
+
+Mérve 12-16 este (változatonként az sc1-be): ha a levélben bármilyen citoviso.com-os link van (a tervlink
+`<címke>.citoviso.com/<kód>`, a `citoviso.com/privacy`), a levél nyomtalanul eltűnik. A küldő szerver 250-nel elfogadja,
+visszapattanás nincs, és még a saját ajanlat@citoviso.eu fiókunkba sem ér el. Ugyanez getcitoviso.com, citoviso.eu vagy
+külső linkkel, illetve link nélkül 1 percen belül Elsődleges. A nyilvános feketelistákon a citoviso.com tiszta. Ezért a
+bemelegítő fiók (citoviso.hu / citoviso.eu) minden levele a D ág link-cseréjével megy (`dArmText`: tervlink a kódos
+alakkal is, saját nézet, leiratkozás, adatkezelés, lábléc, márkaképek → getcitoviso.com). Ha citoviso.com-os cím
+maradna a szövegben, a HTML-ben vagy a fejlécben, a levél nem megy ki. Kapu: `letter-arm-check`. A bemelegítést továbbra
+is az `outreach_warm` beállítás kapcsolja (KI), a tulaj igenjével.

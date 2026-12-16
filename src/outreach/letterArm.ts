@@ -60,9 +60,11 @@ export const D_ARM_HOST = "https://getcitoviso.com";
  * „getcitoviso.com”. The brand pictures are hosted on the same host by the send path (hostBrandImages). Pure.
  */
 export function dArmText(body: string, v: { label: string; token: string }): string {
-  const label = v.label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const esc = (x: string): string => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const label = esc(v.label);
+  // the bare label link and (Production 2026-12-16) the coded one `<label>.citoviso.com/<token>` alike
   return body
-    .replace(new RegExp(`https?://${label}\\.citoviso\\.com/?(\\?(?:[a-z]|sajat=1)(?![A-Za-z0-9_=&%-]))?(?![A-Za-z0-9_/?#.-])`, "g"), (_m, tag: string | undefined) => `${D_ARM_HOST}/p/${v.label}/${v.token}${tag ?? ""}`)
+    .replace(new RegExp(`https?://${label}\\.citoviso\\.com/?(?:${esc(v.token)}/?)?(\\?(?:[a-z]|sajat=1)(?![A-Za-z0-9_=&%-]))?(?![A-Za-z0-9_/?#.-])`, "g"), (_m, tag: string | undefined) => `${D_ARM_HOST}/p/${v.label}/${v.token}${tag ?? ""}`)
     .replace(/https?:\/\/(?:www\.)?citoviso\.com(?![a-z0-9.-])/g, D_ARM_HOST)
     // the visible brand address (the footer link's text) too: no citoviso.com anywhere in the letter
     .replace(/(?<![a-z0-9.@\/-])citoviso\.com(?![a-z0-9.-])/gi, "getcitoviso.com");
