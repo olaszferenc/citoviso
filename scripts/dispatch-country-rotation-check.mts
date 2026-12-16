@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs";
 import { dispatchRowStatus, isWindowHoldNote, homeRampCap, dayCapOf, parseDayMax, parseSourceMaxRank, RESEND_NOTE_PREFIX, rotateByCountry, shareDayMax } from "../src/outreach/autoDispatch.js";
 import { parseResendFillWindow } from "../src/outreach/resendFill.js";
 import { isSeedMailbox, seedTargets } from "../src/outreach/seedMailboxes.js";
+import { buildOpenTable, byExpectedOpen, estimateOpen, recipientType } from "../src/outreach/openEstimate.js";
 import { parseWarmPlan, warmBoxFor, warmBoxes, warmCapOn } from "../src/outreach/warmSender.js";
 import type { CountryConfig } from "../src/country.js";
 
@@ -188,7 +189,7 @@ console.log("⑤ az újraküldések elöl (minden országban), a napi keret az o
   const src = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
   const snd = readFileSync(new URL("../src/email/sender.ts", import.meta.url), "utf8");
   check("bekötés: csak a legjobb címforrás (rang ≤ 0) megy bemelegítő fiókról, a fiók külön keretben, a sáv keretéből kivonva",
-    /Number\(cand\.src_rank\) <= 0 \? \(warmOpen\.get\(known\.iso2\)/.test(src) && /- \(warm \? await warmSentTodayIn\(cfg\) : 0\)/.test(src) && /resendsToday\(\)\) - warmTotal/.test(src) && /senderBox: claimed\.senderBox/.test(src));
+    /Number\(r\.src_rank\) <= 0 && iso != null && warmOpen\.has\(iso\)/.test(src) && /- \(warm \? await warmSentTodayIn\(cfg\) : 0\)/.test(src) && /resendsToday\(\)\) - warmTotal/.test(src) && /senderBox: claimed\.senderBox/.test(src));
   check("bekötés: a bemelegítő fiók saját belépéssel, a SAJÁT domainjével aláírva küld (DKIM d=), citoviso.com-ról soha",
     /domainName \}/.test(snd) && /mailboxSmtpOptions\(address\)/.test(snd) && /domainName === "citoviso\.com"/.test(snd) && /const lane = warm/.test(snd));
 }
@@ -223,6 +224,36 @@ console.log("⑤ az újraküldések elöl (minden országban), a napi keret az o
   const src = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
   check("bekötés: a kör eleje visszateszi a tartott ablak-sorokat, és MINDKÉT írási út (kör, levél-felezés) a dispatchRowStatus-t írja",
     /await requeueWindowHeld\(\)/.test(src) && (src.match(/const rowStatus = dispatchRowStatus\(result\.status, result\.note\);/g) ?? []).length === 2 && (src.match(/status: rowStatus,/g) ?? []).length === 2);
+}
+
+{
+  // Owner via Production 2026-12-16: the warm boxes take their candidates by EXPECTED OPEN, measured per segment
+  // (recipient type × source) from our own letters, a small segment pulled toward its parent; no rate in the code.
+  const rows: { address: string; kind: string | null; opened: boolean }[] = [];
+  const put = (address: string, kind: string, n: number, opens: number): void => {
+    for (let i = 0; i < n; i++) rows.push({ address, kind, opened: i < opens });
+  };
+  // the shape of the 12-01..12-12 base (prod, read-only, 2026-12-16)
+  put("a@gmail.com", "own_site", 120, 44); put("a@gmail.com", "named_mailbox", 400, 140); put("a@gmail.com", "portal", 60, 13);
+  put("a@panzio.hu", "own_site", 90, 30); put("a@panzio.hu", "own_domain", 60, 11); put("a@panzio.hu", "portal", 40, 8);
+  put("a@freemail.hu", "named_mailbox", 50, 11); put("a@freemail.hu", "portal", 37, 6);
+  put("a@gmail.com", "named_site", 2, 2); // a tiny cell that opened twice
+  const t = buildOpenTable(rows);
+  const e = (a: string, k: string): number => estimateOpen(t, a, k);
+  check("címzett-típus: gmail / saját domain / egyéb ingyenes", recipientType("X@Gmail.com") === "gmail" && recipientType("info@panzio.hu") === "own_domain" && recipientType("x@freemail.hu") === "free" && recipientType("x@t-com.hr") === "free");
+  check("a becslés a mért arányt követi: gmail+saját honlap > saját domain+saját honlap > ingyenes+portál; portál a gmailen is a végén",
+    e("x@gmail.com", "own_site") > e("x@hotel.hu", "own_site") && e("x@hotel.hu", "own_site") > e("x@freemail.hu", "portal") && e("x@gmail.com", "portal") < e("x@gmail.com", "named_mailbox"));
+  check("kis szegmens a szülő átlagára húzva: 2 levél / 2 megnyitás nem 100 %, és nem előzi meg a nagy gmail+saját honlap cellát",
+    e("x@gmail.com", "named_site") < 0.6 && e("x@gmail.com", "named_site") > 0.2);
+  const cands = [{ a: "x@freemail.hu", k: "portal" }, { a: "x@hotel.hu", k: "own_domain" }, { a: "x@gmail.com", k: "own_site" }, { a: "y@hotel.hu", k: "own_domain" }];
+  const order = byExpectedOpen(cands, (c) => e(c.a, c.k));
+  check("rendezés: várható megnyitás szerint csökkenő, egyenlőnél az eredeti sorrend", order[0] === cands[2] && order[1] === cands[1] && order[2] === cands[3] && order[3] === cands[0]);
+  check("üres alap → 0 (nincs beégetett arány)", estimateOpen(buildOpenTable([]), "x@gmail.com", "own_site") === 0);
+  const est = readFileSync(new URL("../src/outreach/openEstimate.ts", import.meta.url), "utf8").replace(/\/\/.*$/gm, "");
+  check("⛔ kódban nincs beégetett arány (0,xx vagy % szám) az openEstimate-ben", !/\b0\.\d+\b|\d+\s*%/.test(est));
+  const ad = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
+  check("bekötés: a bemelegítő jelöltek byExpectedOpen(…estimateOpen…) szerint, a sáv nem ad fiókot",
+    /byExpectedOpen\(ok, \(r\) => estimateOpen\(table,/.test(ad) && /const box: string \| null = null;/.test(ad));
 }
 
 if (failures) {

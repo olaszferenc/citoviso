@@ -59,6 +59,7 @@ import { applyColdBrake, countryQuotaSum, cutQuota, openCutOf, parseColdRamp, ra
 import { budapestIsoDay } from "../text/budapestTime.js";
 import { ensureDailyPlan } from "./experiment.js";
 import { resendFillTick, resendsToday, resendsTodayIn } from "./resendFill.js";
+import { byExpectedOpen, estimateOpen, openTable } from "./openEstimate.js";
 import { warmBoxFor, warmCapOn, warmPlan, warmSentToday, warmSentTodayIn, type WarmPlan } from "./warmSender.js";
 import { retiredTemplateReason } from "./templateGate.js";
 
@@ -813,13 +814,64 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
       const iso = cc.get(r.lead_id) ?? null;
       return iso ? (countryConfigSync(iso)?.iso2 ?? iso) : null;
     };
+    // warmSender.ts: a best-source row (rank ≤ 0) of a country whose warm-up box has room goes from that box —
+    // whether the lane is open or not — in the order of its EXPECTED OPEN (openEstimate.ts, owner 2026-12-16), not
+    // the queue's. Out: an address that ever bounced / was refused, a lead that answered or is blocked, and an
+    // address or lead that already got a letter from us. What the boxes do not take goes the lane's way below.
+    // ADR-0498: an approved test lead still goes first (the lane loop below takes it ahead of everything).
+    if (warmOpen.size && !rows.some((r) => isTestLeadName(r.lead_name))) {
+      const warmCands = rows.filter((r) => {
+        const iso = isoOf(r);
+        return !isTestLeadName(r.lead_name) && Number(r.src_rank) <= 0 && iso != null && warmOpen.has(iso) && (planLeadOk(cc.get(r.lead_id) ?? null, r.lead_q, r.lead_name) || ownerOwnYes(r.note));
+      });
+      if (warmCands.length) {
+        const facts = await sql<{ id: string; address: string | null; kind: string | null; fresh: boolean }>`
+          select d.id,
+            coalesce((select p.contact_email from prospect p where p.lead_id = d.lead_id and p.contact_email is not null order by p.created_at desc limit 1),
+                     l.raw->'contactEvidence'->>'email') as address,
+            l.raw->'contactEvidence'->>'kind' as kind,
+            (l.contact_block_at is null
+             and not exists (select 1 from outreach_reply r where r.lead_id = d.lead_id)
+             and not exists (select 1 from cold_mail_log c where c.lead_id = d.lead_id)) as fresh
+          from outreach_dispatch d join lead l on l.id = d.lead_id
+          where d.id in (${sql.join(warmCands.map((r) => r.id))})`.execute(trx);
+        const byId = new Map(facts.rows.map((f) => [f.id, f]));
+        const addrs = [...new Set(facts.rows.map((f) => recipientKey(f.address)).filter(Boolean))];
+        const used = new Set(
+          addrs.length
+            ? (await trx.selectFrom("cold_mail_log").select("address_key").distinct().where("address_key", "in", addrs).execute()).map((r) => r.address_key)
+            : [],
+        );
+        const table = await openTable(now);
+        const ok = warmCands.filter((r) => {
+          const f = byId.get(r.id);
+          return f != null && f.fresh && f.address != null && !used.has(recipientKey(f.address));
+        });
+        for (const cand of byExpectedOpen(ok, (r) => estimateOpen(table, byId.get(r.id)!.address, byId.get(r.id)!.kind))) {
+          const iso = isoOf(cand)!;
+          const row = await trx
+            .selectFrom("outreach_dispatch")
+            .select(["id", "lead_id", "artifact_id", "note"])
+            .where("id", "=", cand.id)
+            .where("status", "=", "queued")
+            .forUpdate()
+            .skipLocked()
+            .executeTakeFirst();
+          if (!row) continue;
+          await trx
+            .updateTable("outreach_dispatch")
+            .set({ status: "sending", attempts: sql`attempts + 1`, last_attempt_at: now, country: iso })
+            .where("id", "=", row.id)
+            .execute();
+          return { ...row, country: countryConfigSync(iso), senderBox: warmOpen.get(iso)! as string | null };
+        }
+      }
+    }
     for (const cand of rotateByCountry(rows, isoOf, (r) => isTestLeadName(r.lead_name), fill)) {
       const iso = cc.get(cand.lead_id) ?? null;
       const known = iso ? countryConfigSync(iso) : null;
-      // warmSender.ts: a best-source row (rank ≤ 0) of a country whose warm-up box has room goes from that box —
-      // whether the lane is open or not; every other row needs the lane open (its window, its cap).
       const testRow = isTestLeadName(cand.lead_name);
-      const box = !testRow && known && Number(cand.src_rank) <= 0 ? (warmOpen.get(known.iso2) ?? null) : null;
+      const box: string | null = null; // the warm boxes chose above (expected open); the lane sends the rest
       // ADR-0498: a test lead goes whatever its country's window / cap; with everything closed, only it.
       if (!testRow && !box && (closed || (known && !open.has(known.iso2)))) continue;
       // 0194 (owner 2026-12-14): a qualification the lead's country does not plan for (country.plan_qualifications) goes

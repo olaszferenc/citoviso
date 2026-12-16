@@ -31,3 +31,14 @@
   között oszlott, a 10-ből HU 3 + HR 1 + 1-1 jutott öt jóvá nem hagyott piacra (sor nélkül) → kb. 4 levél/nap.
 - A tulaj jóváhagyó lapja a kiküldés címforrás-rangja szerint rendez (`sourceRankSql`, ugyanaz a függvény), rangon
   belül a korábbi rend (Ferenc 12-15).
+
+### Kiegészítés 2026-12-16 — a bemelegítő fiókok VÁRHATÓ MEGNYITÁS szerint választanak (tulaj, Production útján)
+
+A bemelegítő fiók jelöltjei (rang ≤ 0, az ország fiókjában van hely) nem a sor rendjében, hanem a várható 24 órás
+megnyitás szerint mennek (`src/outreach/openEstimate.ts`). A becslés szegmensenként a saját levelekből jön: címzett-típus
+(gmail / saját domain / egyéb ingyenes) × címforrás. Az alap a `outreach_open_estimate_window` ablak (alapból
+2026-12-01..12-12) nem újraküldött hideg levelei. Megnyitás = `email_open` kind='open', nem saját, 24 órán belül. Kimarad
+a visszapattant vagy elutasított cím, és ami nem az első levél a címnek vagy a leadnek. A kis szegmenst 20 levélnyi súllyal
+a szülőjére húzza (a típus- és a forrás-arány együtt). Bemelegítő fiókról nem megy: visszapattant vagy már levelet kapott
+cím, már levelet kapott, válaszolt vagy tiltott lead. Kódban nincs arány-szám. Mért kép élesen (12-16): alap 1078 levél,
+32,9 %; saját domain + saját honlap 37,3 %, gmail + saját honlap 34,9 %, gmail + portál 23,4 %, freemail + portál 11,7 %.
