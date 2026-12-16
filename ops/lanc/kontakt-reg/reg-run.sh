@@ -31,5 +31,9 @@ for CC in ${REG_CC:-PT}; do
   W=$(echo "$res" | sed -n 's/^writes: //p')
   [[ -n $W && -s $W ]] || continue
   GO=(); [[ ${APPLY_GO:-0} == 1 ]] && GO=(--go)
-  ( cd "${KONTAKT_DIR:-$UJ/kontakt}" && node apply.mjs "$W" --only data "${GO[@]}" 2>&1 | tail -2 )   # the chain's apply.mjs, outside the repo
+  # the console user apply logs in as: its default (neo) has no dev login on this box — on dev the contact chain's
+  # dev operator (magellan-dev-operator.txt, as the GR dev-próba ran); REG_APPLY_USER overrides
+  US=(); [[ -n ${REG_APPLY_USER:-} ]] && US=(--user "$REG_APPLY_USER")
+  [[ ${#US[@]} -eq 0 && ${CIT_DB:-prod} == dev ]] && US=(--user magellan)
+  ( cd "${KONTAKT_DIR:-$UJ/kontakt}" && node apply.mjs "$W" --only data "${GO[@]}" "${US[@]}" 2>&1 | tail -2 )   # the chain's apply.mjs, outside the repo
 done
