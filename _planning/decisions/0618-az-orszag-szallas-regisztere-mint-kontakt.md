@@ -1,4 +1,4 @@
-## ADR-XXXX — Az ország szállás-regisztere mint kontakt-forrás (PT: RNAL)
+## ADR-0618 — Az ország szállás-regisztere mint kontakt-forrás (PT: RNAL)
 
 **Dátum:** 2026-12-16 · **Döntött:** Ferenc (az „Új ország (EUR)” koordinátoron át) · **Állapot:** kód kész, dev-láncon
 
