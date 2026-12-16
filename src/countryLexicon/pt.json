@@ -940,6 +940,7 @@
   "chainPostcodeRegex": "\\d{4}-\\d{3}",
   "chainConsentRejectRole": [
     "Rejeitar tudo",
+    "Recusar tudo",
     "Reject all"
   ],
   "chainConsentRejectText": [
@@ -947,14 +948,14 @@
     "Reject all"
   ],
   "chainCaptchaTextRegex": "tráfego invulgar|tráfego incomum|não sou um robô|nao sou um robo|unusual traffic|not a robot",
-  "chainMapsListEndRegex": "Chegou ao fim da lista|fim da lista|reached the end of the list",
+  "chainMapsListEndRegex": "Chegou ao fim da lista|chegou ao final da lista|fim da lista|final da lista|reached the end of the list",
   "chainMapsWebsiteLabels": [
     "Website",
     "Site"
   ],
   "chainMapsAddressPrefix": "(?:[Ee]ndereço|[Mm]orada|[Aa]ddress):",
   "chainMapsReviewWordsRegex": "crítica|critica|comentário|comentario|avaliaç|avaliac|review",
-  "chainMapsClosedRegex": "Fechado permanentemente|Encerrado permanentemente|Permanently closed",
+  "chainMapsClosedRegex": "Fechado permanentemente|Permanentemente fechado|Encerrado permanentemente|Permanently closed",
   "tradeWords": [
     "rooms",
     "room",
