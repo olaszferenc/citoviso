@@ -330,6 +330,14 @@ export const RUNS: readonly RunDef[] = [
     note: "tulaj 12-14: élesre mehet, óránként (a megkeresés előtt a terv saját Booking/Airbnb-képet + pontszámot kap); a timert a koordinátor élesítése indítja",
   },
   {
+    id: "citoviso-portal-booking-suggest", station: "4", where: "prod-timer", schedule: "*-*-* *:20:00", entry: "scripts/portal-booking-suggest.mts",
+    chain: "portal-booking-suggest.mts --go --limit 120 --budget-min 12: regiszteres országban az e-mail nélküli, Booking-oldal nélküli lead neve (+ település) a Booking SAJÁT úti cél-kiegészítőjébe; a lead helyén álló szállás (≤ 0,3 km + név ≥ 0,5, vagy ≤ 2 km + név ≥ 0,8; két jelölt = kétes; src/scraper/bookingSuggest.ts) oldalát a Booking saját találati listája adja → raw.portalSuggest; a :35-ös portal-page-read olvassa (azonossági kapu), a kiírt licencszám köt a regiszterhez (koordinátor 12-16: keresőmotor nélkül)",
+    inRepo: true, writes: "éles lead.raw.portalSuggest",
+    guards: "egy böngésző, azonosított UA, sorosan, ≥ 4 s köz; bot-fal / 403 / 429 → a futás leáll; terhelés > 2×nproc vagy MemAvailable < 1500 MB → vár; Nice=19, CPUWeight=5",
+    stop: "~/portal-booking-suggest.STOP", threads: "1", owner: "cit10b0f46a", log: null, maxSilentH: 2, status: "fut",
+    note: "koordinátor 12-16 (a Brave-kulcs élesre NEM — fizetős kereső-API tilos): a Booking-adatlap keresőmotor nélkül; mérés dev 148 PT leaden",
+  },
+  {
     id: "citoviso-behavior-message", station: "7", where: "prod-timer", schedule: "*:0/10", entry: "scripts/behavior-message.mts",
     chain: "viselkedés-üzenet (ADR-0439)", inRepo: true, writes: "levél a visszatérőknek", guards: "főkapcsoló (11-18 óta KI)",
     stop: "app_setting", threads: "1", owner: "cite84a26a8", log: null, maxSilentH: 1, status: "fut",
@@ -418,7 +426,7 @@ export const SOURCES: readonly SourceDef[] = [
   {
     id: "maps-bejaras", station: "1", label: "Google Maps bejárás (Magellan, API nélkül)", measure: { kind: "scraper", key: "magellan" }, maxAgeH: 24,
     countries: { HU: { areas: "lexicon", live: true }, HR: { areas: "lexicon", live: true, note: "12-05: 21 megyéből 5 járt (13, 15, 17, 19, 18 indult)" },
-      GR: { areas: "lexicon", live: true, note: "12-14 GR piac élesítve (38acd7f40, 10:03); az első sáv (Kréta, GR-M) 10:36-tól jár — futoszalag.mts 11:16: GR-M lefutott, 13 régió, Kréta elöl (M L F J B K…)" }, PT: { areas: "lexicon", live: false, note: "12-16 PT alap: szótár + ország-sor kész, a piac nincs elindítva — dev-próba a láncon, élesítés a koordinátoron át" } },
+      GR: { areas: "lexicon", live: true, note: "12-14 GR piac élesítve (38acd7f40, 10:03); az első sáv (Kréta, GR-M) 10:36-tól jár — futoszalag.mts 11:16: GR-M lefutott, 13 régió, Kréta elöl (M L F J B K…)" }, PT: { areas: "lexicon", live: true, note: "12-16 22:32 PT élesen indult; a PT-sáv 23:00-kor indult (orzo.sh), a terület-sorrend a regiszterből mérve (Beja → Leiria → Braga …)" } },
     runBy: ["felderites-orzo", "citoviso-worker"],
   },
   {
@@ -426,7 +434,7 @@ export const SOURCES: readonly SourceDef[] = [
     countries: {
       HU: { areas: "lexicon", live: true, note: "12-05 óta a lánc OSM-menete: minden bejárt megye (HE, JN, NO is), 30 naponta újra; előtte egyetlen futás 10-08" },
       HR: { areas: "lexicon", live: true, note: "12-05 óta a lánc OSM-menete: minden bejárt terület (a bejárás után), 30 naponta újra" },
-      GR: { areas: "lexicon", live: true, note: "12-14 GR piac élesítve; az első OSM-menet (Kréta, GR-M) 11:06-kor élesen lefutott — futoszalag.mts 11:16: 146 GR lead, 20 e-maillel" }, PT: { areas: "lexicon", live: false, note: "12-16 PT alap: szótár + ország-sor kész, a piac nincs elindítva — dev-próba a láncon, élesítés a koordinátoron át" },
+      GR: { areas: "lexicon", live: true, note: "12-14 GR piac élesítve; az első OSM-menet (Kréta, GR-M) 11:06-kor élesen lefutott — futoszalag.mts 11:16: 146 GR lead, 20 e-maillel" }, PT: { areas: "lexicon", live: true, note: "12-16 22:32 PT élesen indult; az OSM-sáv (SHARD=osm) 23:00-kor indult" },
     },
     runBy: ["felderites-orzo"],
   },
@@ -487,7 +495,7 @@ export const SOURCES: readonly SourceDef[] = [
   },
   {
     id: "szallas-regiszter", station: "2", label: "Ország szállás-regisztere (PT: RNAL, Turismo de Portugal)", measure: { kind: "forras", key: "rnal" }, maxAgeH: 24 * 7,
-    countries: { PT: { areas: "country", live: false, note: "12-16 PT alap: a nyílt CSV csak a kontinens (111 736 sor; Madeira/Azori adatlapja él, de a CSV-ben nincs — a hirdetésen kiírt AL-szám ott is köt); dev-láncon fut, élesítés a koordinátoron át" } },
+    countries: { PT: { areas: "country", live: true, note: "12-16 22:32 PT élesen indult (0 keret); a nyílt CSV csak a kontinens (111 736 sor; Madeira/Azori adatlapja él, de a CSV-ben nincs — a hirdetésen kiírt AL-szám ott is köt)" } },
     runBy: ["kontakt-reg"],
   },
   {
@@ -495,13 +503,13 @@ export const SOURCES: readonly SourceDef[] = [
     countries: {
       HU: { areas: "country", live: true, note: "tulaj 12-14: élesre mehet, óránként" },
       HR: { areas: "country", live: true, note: "tulaj 12-14: élesre mehet, óránként" },
-      GR: { areas: "country", live: false, note: "12-14: a GR leadeknek még nincs tárolt Booking-URL-je (a sitemap-egyeztetés HU/HR)" }, PT: { areas: "country", live: false, note: "12-16 PT alap: szótár + ország-sor kész, a piac nincs elindítva — dev-próba a láncon, élesítés a koordinátoron át" },
+      GR: { areas: "country", live: false, note: "12-14: a GR leadeknek még nincs tárolt Booking-URL-je (a sitemap-egyeztetés HU/HR)" }, PT: { areas: "country", live: true, note: "12-16 22:32 PT élesen indult; az oldal forrása: vendég-keresés találata (searchBookingUrl) + a Booking saját név-kiegészítője (citoviso-portal-booking-suggest)" },
     },
     runBy: ["citoviso-portal-page-read"],
   },
   {
     id: "portal-jelenlet", station: "2", label: "Portál-jelenlét (Google, közös keresősor)", measure: { kind: "timer", unit: "citoviso-portal-search" }, maxAgeH: 2,
-    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true }, GR: { areas: "country", live: true, note: "12-14 GR piac élesítve — futoszalag.mts 11:16: a GR sor élesen fut (10:05)" }, PT: { areas: "country", live: false, note: "12-16 PT alap: szótár + ország-sor kész, a piac nincs elindítva — dev-próba a láncon, élesítés a koordinátoron át" } }, runBy: ["citoviso-portal-search"],
+    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true }, GR: { areas: "country", live: true, note: "12-14 GR piac élesítve — futoszalag.mts 11:16: a GR sor élesen fut (10:05)" }, PT: { areas: "country", live: true, note: "12-16 22:32 PT élesen indult; az e-mail nélküli PT lead az 5. sorban (regiszteres ország); a böngészős keresősor tiltás után szünetel — a Booking-oldalt a név-kiegészítő keresőmotor nélkül is hozza" } }, runBy: ["citoviso-portal-search"],
   },
 ];
 

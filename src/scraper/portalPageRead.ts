@@ -17,6 +17,7 @@
 import { deaccent } from "./enrichPresence.js";
 import { BOOKING_RATING_SHOW_DAYS, bookingPropertyKey, bookingRatingForSite, leadBookingUrl, type StoredBookingRating } from "./bookingRating.js";
 import type { GuestQuote } from "../engine/guestQuotes.js";
+import { suggestBookingUrl } from "./bookingSuggest.js";
 import { bigPortalPresence } from "./portalPresence.js";
 import { hasLodgingRegister } from "./registers/list.js";
 import { nameCoverage } from "./sources/portalListing.js";
@@ -63,7 +64,8 @@ export function leadAirbnbUrl(raw: Record<string, unknown> | null | undefined): 
 }
 
 export function leadListingUrl(portal: PagePortal, raw: Record<string, unknown> | null | undefined): string | null {
-  return portal === "booking" ? leadBookingUrl(raw) ?? searchBookingUrl(raw) : leadAirbnbUrl(raw);
+  // third: the page Booking's own name lookup found at the lead's coordinate (bookingSuggest.ts, portal-booking-suggest.mts)
+  return portal === "booking" ? leadBookingUrl(raw) ?? searchBookingUrl(raw) ?? suggestBookingUrl(raw) : leadAirbnbUrl(raw);
 }
 
 /**

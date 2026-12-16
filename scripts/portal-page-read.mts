@@ -20,7 +20,8 @@
 //   npx tsx scripts/portal-page-read.mts --go --ids <id>,<id>   # célzottan ezek (esedékességtől függetlenül)
 //   forrás: a tárolt oldaltérképes Booking-találat és Airbnb /rooms/; REGISZTERES országban (src/scraper/registers/list.ts)
 //   a vendég-keresés Booking-találata is (raw.portalSearch, high/medium — searchBookingUrl; koordinátor 12-16), mert az
-//   oldal kiírt licencszáma köti a szállást a regiszter-adatlapjához; az azonosság-kapu ugyanaz.
+//   oldal kiírt licencszáma köti a szállást a regiszter-adatlapjához; az azonosság-kapu ugyanaz. Harmadik forrás: a Booking
+//   saját név-kiegészítője a lead koordinátáján (raw.portalSuggest — portal-booking-suggest.mts, keresőmotor nélkül).
 //   opciók: --portal booking|airbnb|both (alap both) · --budget-min 50 · --gap-ms 5000
 
 import { existsSync, readFileSync, appendFileSync } from "node:fs";
@@ -131,7 +132,9 @@ async function loadLeads(): Promise<LeadRow[]> {
     where (l.raw->'portalPresence'->'booking'->>'band' in ('high', 'medium') or l.raw::text ~ 'airbnb\\.[a-z.]+/rooms/[0-9]'
            -- a register country: the search's Booking hit too (searchBookingUrl — the page prints the licence number)
            or (upper(coalesce(l.raw->>'country', '')) = any(${[...REGISTER_COUNTRIES]}::text[])
-               and l.raw->'portalSearch'->'hits' @> '[{"portal":"booking"}]'::jsonb))
+               and l.raw->'portalSearch'->'hits' @> '[{"portal":"booking"}]'::jsonb)
+           -- the page Booking's own name lookup found at the lead's coordinate (portal-booking-suggest.mts)
+           or l.raw->'portalSuggest'->'booking'->>'url' is not null)
       and (${IDS.length > 0} or coalesce(l.raw->'bookingRating'->>'at', '') < (now() - interval '30 days')::text
            or coalesce(l.raw->'airbnbRating'->>'at', '') < (now() - interval '30 days')::text
            -- a proven reading from before the reviews were kept (owner 12-16): read once more (readingDue)

@@ -188,6 +188,34 @@ expect(leadListingUrl("booking", { country: "HU", ...hit }) === null, "⑨ HU: a
 expect(leadListingUrl("booking", { country: "PT", portalSearch: { hits: [{ portal: "booking", url: "https://www.booking.com/searchresults.html?ss=x", band: "high" }] } }) === null, "⑨ PT: kereső-oldal olvasandó lett");
 expect(leadListingUrl("booking", { country: "PT", portalSearch: { hits: [{ portal: "booking", url: "https://www.booking.com/hotel/pt/x.html", band: "weak" }] } }) === null, "⑨ PT: gyenge találat olvasandó lett");
 
+// ⑩ Booking's own name lookup (coordinator 12-16: the page without a search engine) — the coordinate is the identity
+{
+  const { parseAutocomplete, pickSuggestion, pageOfCards, suggestDue } = await import("../src/scraper/bookingSuggest.js");
+  const ans = { data: { autoCompleteSuggestions: { results: [
+    { destination: { destId: "472328", destType: "HOTEL", countryCode: "pt", latitude: 37.46695, longitude: -8.73142 }, displayInfo: { title: "Monte da Choça", subTitle: "São Teotónio" } },
+    { destination: { destId: "-2167", destType: "CITY", countryCode: "pt", latitude: 37.5, longitude: -8.7 }, displayInfo: { title: "Odemira" } },
+    { destination: { destId: "999", destType: "HOTEL", countryCode: "pt", latitude: 38.7, longitude: -9.1 }, displayInfo: { title: "Monte da Choça Lisboa" } },
+  ] } } };
+  const sugs = parseAutocomplete(ans);
+  expect(sugs.length === 2 && sugs.every((x) => x.countryCode === "PT"), `⑩ a kiegészítő szállásai rosszul olvasva: ${sugs.length}`);
+  const lead = { name: "Monte da Choça", lat: 37.46697, lng: -8.73140, country: "PT" };
+  expect(pickSuggestion(lead, sugs)?.s.destId === "472328", "⑩ a lead helyén álló szállás nem lett kiválasztva");
+  expect(pickSuggestion({ ...lead, lat: 37.6, lng: -8.6 }, sugs) === null, "⑩ 17 km-re álló azonos nevű szállás elfogadva");
+  expect(pickSuggestion({ ...lead, name: "Casa Azul" }, sugs) === null, "⑩ a szomszédos, más nevű szállás elfogadva");
+  expect(pickSuggestion({ ...lead, lat: null }, sugs) === null, "⑩ koordináta nélkül elfogadva");
+  expect(pickSuggestion({ ...lead, country: "ES" }, sugs) === null, "⑩ más ország szállása elfogadva");
+  const twin = [...sugs, { ...sugs[0]!, destId: "472329" }];
+  expect(pickSuggestion(lead, twin) === null, "⑩ két jelölt a lead helyén — kétes, mégis választott");
+  const cards = [
+    { title: "Monte da Choça", href: "https://www.booking.com/hotel/pt/monte-da-choassa.en-gb.html?aid=1&dest_id=472328" },
+    { title: "Casa Alentejana", href: "https://www.booking.com/hotel/pt/casa-alentejana.en-gb.html" },
+  ];
+  expect(pageOfCards(cards, "Monte da Choça") === "https://www.booking.com/hotel/pt/monte-da-choassa.html", `⑩ a lista kártyájából rossz oldal: ${pageOfCards(cards, "Monte da Choça")}`);
+  expect(pageOfCards(cards.slice(1), "Monte da Choça") === null, "⑩ más nevű kártya oldala elfogadva");
+  expect(leadListingUrl("booking", { portalSuggest: { booking: { url: "https://www.booking.com/hotel/pt/monte-da-choassa.html" }, at: now.toISOString() } }) === "https://www.booking.com/hotel/pt/monte-da-choassa.html", "⑩ a kiegészítő oldala nem olvasandó");
+  expect(!suggestDue({ portalSuggest: { booking: null, at: now.toISOString() } }, now) && suggestDue({}, now), "⑩ esedékesség rossz");
+}
+
 if (SELF_TEST) {
   const caught = fails.some((f) => f.includes("PIROS KONTROLL"));
   console.log(caught ? "✅ PIROS KONTROLL: az idegen tétel-kulcsú lapot az azonosság elutasította" : "⛔ PIROS KONTROLL: az idegen lap átment");

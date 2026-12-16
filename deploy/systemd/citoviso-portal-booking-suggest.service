@@ -1,0 +1,24 @@
+[Unit]
+# Koordinátor 2026-12-16 („a Booking-adatlapot keresés NÉLKÜL is keresd … a Booking saját keresője név+település alapján”):
+# regiszteres országban az e-mail nélküli, Booking-oldal nélküli lead neve a Booking SAJÁT úti cél-kiegészítőjébe megy; a
+# lead helyén álló szállás (koordináta + név, src/scraper/bookingSuggest.ts) oldalát a Booking saját találati listája
+# adja → raw.portalSuggest. Az oldalt a :35-ös portal-page-read olvassa (azonossági kapu), a kiírt licencszám köt a
+# regiszterhez. Egy böngésző, azonosított UA, sorosan, ≥ 4 s köz; bot-fal / 403 / 429 → a futás leáll, nem kerüljük meg.
+# Leállítás: ~/portal-booking-suggest.STOP (a fájl léte), vagy a timer le.
+Description=Citoviso Booking név-kiegészítő (adatlap keresőmotor nélkül, regiszteres országok)
+After=network-online.target
+Wants=network-online.target
+OnFailure=citoviso-alert@%n.service
+
+[Service]
+Type=oneshot
+User=citoviso
+WorkingDirectory=/home/citoviso/citoviso
+Environment=MEMMIN=1500
+ExecStart=/home/citoviso/citoviso/node_modules/.bin/tsx scripts/portal-booking-suggest.mts --go --limit 120 --budget-min 12
+TimeoutStartSec=1500
+CPUWeight=5
+Nice=19
+IOWeight=5
+StandardOutput=append:/home/citoviso/.claude/citoviso-portal-booking-suggest.log
+StandardError=inherit

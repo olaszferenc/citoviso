@@ -1161,7 +1161,7 @@ fi
 # képtárhelye nem idegen domain; a vélemény-linkek a vélemény-részre nyílnak. Hermetikus, <2 mp.
 # ⚠️ ÖN-TRIGGER: a minta az ŐR SAJÁT fájlját is tartalmazza (guard-wiring-check ②).
 if [ -f scripts/portal-page-read-check.mts ] && \
-   changed_files | grep -qE '^src/scraper/(portalPageRead|bookingRating|portalPhotos|portalPresence)\.ts$|^src/scraper/sources/portals/photoQuality\.ts$|^scripts/portal-page-read-check\.mts$'; then
+   changed_files | grep -qE '^src/scraper/(portalPageRead|bookingRating|bookingSuggest|portalPhotos|portalPresence)\.ts$|^scripts/portal-booking-suggest\.mts$|^src/scraper/sources/portals/photoQuality\.ts$|^scripts/portal-page-read-check\.mts$'; then
   echo "[pre-commit] portal-page-read-check (Booking / Airbnb oldal-olvasó: azonosság, képek, linkek)…"
   npx tsx scripts/portal-page-read-check.mts --self-test >"$GATE_LOG" || gate_failed
   npx tsx scripts/portal-page-read-check.mts >"$GATE_LOG" || gate_failed

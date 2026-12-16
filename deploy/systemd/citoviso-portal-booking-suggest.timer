@@ -1,0 +1,11 @@
+[Unit]
+Description=Citoviso Booking név-kiegészítő óránként (a :35-ös oldal-olvasó előtt)
+
+[Timer]
+# Óránként; egy futás legfeljebb 12 percig keres (leadenként ~8–20 s ≈ 40–80 lead), hogy a :35-ös olvasó a friss oldalakat vigye.
+OnCalendar=*-*-* *:20:00
+RandomizedDelaySec=60
+Persistent=true
+
+[Install]
+WantedBy=timers.target
