@@ -14,6 +14,8 @@ export const SEED_MAILBOXES = {
   iroda: "irodavezeto.minerallog@gmail.com",
   // the owner's own work mailbox, added at his explicit request (Production 2026-12-16) — a non-Gmail seed
   ferenc: "olasz.ferenc@minerallog.hu",
+  // the owner's own Gmail, added at his explicit request (Production 2026-12-16 evening)
+  fgmail: "olaszferenc@gmail.com",
 } as const;
 
 export type SeedKey = keyof typeof SEED_MAILBOXES;

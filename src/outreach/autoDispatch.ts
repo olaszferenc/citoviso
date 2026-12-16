@@ -223,6 +223,13 @@ export interface AutoDispatchSettings {
    * only its even share of the remainder, and the brake judges yesterday before the first send.
    */
   readonly ramp?: ColdRamp | null;
+  /**
+   * Who switched the sender off. "brake" = the midnight cold brake (coldRamp.ts) — it judges the getcitoviso.com LANE,
+   * so it stops only the lane: the warm-up boxes (outreach_warm) keep sending (owner via Production 2026-12-16: „a fék a
+   * getcitoviso-sáv mérése, a bemelegítő fiókokat nem állíthatja le”). Any other off (by hand, the spam / listing guard)
+   * stops everything. A write of `enabled` without it clears it.
+   */
+  readonly stoppedBy?: "brake";
 }
 
 export async function getAutoDispatchSettings(): Promise<AutoDispatchSettings> {
@@ -240,7 +247,23 @@ export async function getAutoDispatchSettings(): Promise<AutoDispatchSettings> {
     ...(parsed.autoApprove === true ? { autoApprove: true } : {}),
     ...(parsed.siteAuto === true ? { siteAuto: true } : {}),
     ...(ramp ? { ramp } : {}),
+    ...(parsed.stoppedBy === "brake" ? { stoppedBy: "brake" as const } : {}),
   };
+}
+
+/** The settings after a write: setting `enabled` without naming `stoppedBy` clears it (an off by hand stops everything). Pure. */
+export function mergeDispatchSettings(cur: AutoDispatchSettings, next: Partial<AutoDispatchSettings>): AutoDispatchSettings {
+  const merged: AutoDispatchSettings = { ...cur, ...next };
+  if ("enabled" in next && !("stoppedBy" in next)) {
+    const { stoppedBy: _drop, ...rest } = merged;
+    return rest;
+  }
+  return merged;
+}
+
+/** Only the lane is off: the brake switched it off and a warm-up plan is on — the warm-up boxes still send. Pure. */
+export function brakeStopsLaneOnly(settings: AutoDispatchSettings, warmOn: boolean): boolean {
+  return !settings.enabled && settings.stoppedBy === "brake" && warmOn;
 }
 
 export async function setAutoDispatchSettings(next: Partial<AutoDispatchSettings>): Promise<AutoDispatchSettings> {
@@ -253,8 +276,9 @@ export async function setAutoDispatchSettings(next: Partial<AutoDispatchSettings
     stored = {};
   }
   const cur = await getAutoDispatchSettings();
-  const merged = { ...cur, ...next };
-  await setSetting(AUTO_SETTING_KEY, JSON.stringify({ ...stored, ...merged }));
+  const merged = mergeDispatchSettings(cur, next);
+  const { stoppedBy: _old, ...storedRest } = stored;
+  await setSetting(AUTO_SETTING_KEY, JSON.stringify({ ...storedRest, ...merged }));
   return merged;
 }
 
@@ -655,7 +679,9 @@ async function openCountries(
     }
     const hours = outreachHoursOf(cfg);
     // A warm-up box's own day, paced through this country's window (the .eu box serves several countries — its count is shared).
-    const box = warm ? warmBoxFor(warm.plan, cfg.iso2) : null;
+    // …only for an approved market (quotaOpen; GR and the other rows with no approval get nothing from the "*" box)
+    const approved = !settings.ramp || quotaOpen.some((q) => q.iso2 === cfg.iso2);
+    const box = warm && approved ? warmBoxFor(warm.plan, cfg.iso2) : null;
     if (warm && box && (warm.sent.get(box) ?? 0) < pacedAllowance(warmCapOn(warm.plan, budapestIsoDay(now)), minutesIn(now, cfg.timeZone), hours.fromHour, hours.toHour)) {
       warmOpen.set(cfg.iso2, box);
     }
@@ -734,25 +760,27 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
     const { siteAutoApprove } = await import("./autoApprove.js");
     await siteAutoApprove(now).catch((e) => console.error(`[site-auto-approve] hiba: ${(e as Error).message}`)); // i18n-exempt: operátori napló
   }
-  if (!settings.enabled && !opts.force) return { kind: "off" };
+  // warmSender.ts (Ferenc 2026-12-15): the warm-up boxes' plan (off = null) and what each sent today
+  const warmP = await warmPlan();
+  if (!settings.enabled && !opts.force && !brakeStopsLaneOnly(settings, warmP != null)) return { kind: "off" };
   // Owner 2026-11-30: the day's total is the open countries' quotas summed (HU 100 + HR 50 = 150).
   const quotaOpen = settings.ramp ? await openQuotaCountries() : [];
   const dayMax = parseDayMax(await getSetting(DAY_MAX_SETTING));
   const sourceMaxRank = parseSourceMaxRank(await getSetting(SOURCE_MAX_RANK_SETTING));
-  // warmSender.ts (Ferenc 2026-12-15): the warm-up boxes' plan (off = null) and what each sent today
-  const warmP = await warmPlan();
   const warm = warmP ? { plan: warmP, sent: await warmSentToday() } : null;
   const warmTotal = warm ? [...warm.sent.values()].reduce((a, b) => a + b, 0) : 0;
   if (settings.ramp) {
     // The brake first (once a day, before the first send), then the day's total against the ramp.
     settings = await applyColdBrake(now, settings, setAutoDispatchSettings, countryQuotaSum(quotaOpen));
-    if (!settings.enabled && !opts.force) return { kind: "off" };
+    if (!settings.enabled && !opts.force && !brakeStopsLaneOnly(settings, warm != null)) return { kind: "off" };
     const rampDay = dayCapOf(settings.ramp!, now, quotaOpen);
     const cap = dayMax == null ? rampDay : Math.min(dayMax, rampDay);
     // the lane's own day: a warm-up box's letters leave under that box's day, not this one
     const sent = (await sentToday()) + (await resendsToday()) - warmTotal;
     if (sent >= cap) closed = { kind: "cap", sent, cap };
   }
+  // the brake stopped the getcitoviso.com lane: only the warm-up boxes send (brakeStopsLaneOnly)
+  if (!settings.enabled && !opts.force) closed = { kind: "window", reason: "a hideg-fék leállította a getcitoviso.com-sávot — csak a bemelegítő fiókok küldenek" }; // i18n-exempt: operátori ok
   // ORSZÁG-RÉTEG 3/5: the window and the cap are the LEAD's country's (zone, working days, its
   // own counter). Nothing open anywhere → the home country's reason, as before.
   const { open, fill, homeWindow, homeCap, warmOpen } = await openCountries(now, settings, quotaOpen, dayMax, warm);

@@ -55,7 +55,7 @@ import { composePersonalBody, ownerLetter, personalParts, personalSenderName, pr
 import { senderMissingReason } from "./countrySender.js";
 import { undeliverableReason } from "./addressDeliverable.js";
 import { hostBrandImages } from "../email/hostedBrandImages.js";
-import { D_ARM_HOST, dArmLeftover, dArmText, letterArmProblem, recordLetterArm, type LetterArmChoice } from "./letterArm.js";
+import { D_ARM_HOST, dArmLeftover, dArmText, letterArmProblem, recordLetterArm, warmLinkHost, warmLinkLeftover, type LetterArmChoice } from "./letterArm.js";
 import type { OwnerLayout } from "../email/outreachEmail.js";
 
 export interface SendableProspect {
@@ -988,16 +988,25 @@ export async function sendOutreachMail(
   const msg1 = letter1206 ? { ...msg0, senderArm: "orszag_nev" as const } : msg0;
   // Production 2026-12-15 afternoon: the d arm = the a letter with no citoviso.com address (letterArm.ts dArmText); a leftover holds it.
   // Production 2026-12-16: a warm-up box's letter (citoviso.hu / citoviso.eu) is moved the same way, whatever its arm —
-  // measured that evening, any citoviso.com link made the provider swallow the letter silently (getcitoviso.com: Primary).
+  // measured that evening, any citoviso.com link made the provider swallow the letter silently. Owner, the same evening:
+  // every link on the box's OWN domain (citoviso.hu → citoviso.hu, citoviso.eu → citoviso.eu), no getcitoviso.com either.
   const noCitovisoCom = arm?.arm === "d" || Boolean(opts.senderBox);
-  const dMove = noCitovisoCom && d.input.previewLabel ? (x: string) => dArmText(x, { label: d.input.previewLabel!, token: d.input.token }) : null;
+  const linkHost = opts.senderBox ? warmLinkHost(opts.senderBox) : D_ARM_HOST;
+  const dMove = noCitovisoCom && d.input.previewLabel ? (x: string) => dArmText(x, { label: d.input.previewLabel!, token: d.input.token }, linkHost) : null;
   const dHeaders = dMove && msg1.headers ? Object.fromEntries(Object.entries(msg1.headers).map(([k, v]) => [k, typeof v === "string" ? dMove(v) : v])) : undefined;
-  const msg2 = dMove ? hostBrandImages({ ...msg1, text: dMove(msg1.text), ...(msg1.html ? { html: dMove(msg1.html) } : {}), ...(dHeaders ? { headers: dHeaders } : {}) }, D_ARM_HOST) : msg1;
+  const msg2 = dMove ? hostBrandImages({ ...msg1, text: dMove(msg1.text), ...(msg1.html ? { html: dMove(msg1.html) } : {}), ...(dHeaders ? { headers: dHeaders } : {}) }, linkHost) : msg1;
   // Ferenc 2026-12-15: a warm-up box sends this letter (the SMTP adapter logs in to it and signs with its domain).
   const msg = opts.senderBox ? { ...msg2, senderBox: opts.senderBox } : msg2;
   if (opts.senderBox && (opts.deliver || msg.lane !== "cold")) return { ...base, outcome: { kind: "skipped", reason: "bemelegítő fiók csak a hideg sávon, saját kézbesítő nélkül" } }; // i18n-exempt: operátori ok
-  if (noCitovisoCom && (!dMove || dArmLeftover(msg.text) || dArmLeftover(msg.html ?? "") || Object.values(msg.headers ?? {}).some((v) => typeof v === "string" && dArmLeftover(v)))) {
-    return { ...base, outcome: { kind: "skipped", reason: opts.senderBox ? "a bemelegítő fiók levelében citoviso.com-os cím maradna — nem megy ki" : "a d ág levelében citoviso.com-os cím maradna — nem megy ki" } }; // i18n-exempt: operátori ok
+  const leftover = opts.senderBox ? warmLinkLeftover : dArmLeftover;
+  if (noCitovisoCom && (!dMove || leftover(msg.text) || leftover(msg.html ?? "") || Object.values(msg.headers ?? {}).some((v) => typeof v === "string" && leftover(v)))) {
+    return { ...base, outcome: { kind: "skipped", reason: opts.senderBox ? "a bemelegítő fiók levelében citoviso.com / getcitoviso.com cím maradna — nem megy ki" : "a d ág levelében citoviso.com-os cím maradna — nem megy ki" } }; // i18n-exempt: operátori ok
+  }
+  // owner 2026-12-16: every own-domain link of a warm-up letter opens with a 200, no redirect (warmSender.warmLinkProblem)
+  if (opts.senderBox && !opts.dryRun && !opts.deliver) {
+    const { warmLinkProblem } = await import("./warmSender.js");
+    const why = await warmLinkProblem([msg.text, msg.html ?? ""], linkHost);
+    if (why) return { ...base, outcome: { kind: "skipped", reason: why } };
   }
   // Production 2026-12-15: the c arm leaves through the operator's own sender (the Gmail account), never our SMTP.
   const deliverer = opts.deliver ? { send: opts.deliver } : getEmailSender();

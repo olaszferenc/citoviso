@@ -112,3 +112,52 @@ export async function warmSentTodayIn(cfg: { iso2: string; timeZone: string }): 
       and c.sent_at >= (date_trunc('day', now() at time zone ${cfg.timeZone}) at time zone ${cfg.timeZone})`.execute(db);
   return Number(r.rows[0]?.n ?? 0);
 }
+
+/**
+ * THE WARM-UP LETTER'S LINKS OPEN ON ITS OWN DOMAIN (owner via Production 2026-12-16 evening: „A levélben szereplő MINDEN
+ * útvonal (terv /p/…, saját nézet, leiratkozás, adatvédelem, logó/kép) a saját domainen 200-zal nyílik, átirányítás NÉLKÜL.
+ * Kapu: a bemelegítő levél linkjei a saját domainen nem irányítanak át.”). Only the root (/) may redirect (301 to
+ * citoviso.com, deploy/nginx/citoviso-own-domains.conf); an address on another host is not ours to check.
+ *
+ * The URLs to check (pure): every distinct address on `host` but its root; a /p/… address is asked as the OWN view
+ * (`?sajat=1`, nothing else) — its fetch then counts no open and no plan view (console server OWN_VIEW_PARAM).
+ */
+export function warmLinkUrls(bodies: readonly string[], host: string): string[] {
+  const own = new URL(host).hostname;
+  const out = new Set<string>();
+  for (const b of bodies) {
+    for (const raw of b.replace(/&amp;/g, "&").match(/https?:\/\/[^\s"'<>)\]]+/g) ?? []) {
+      let u: URL;
+      try {
+        u = new URL(raw.replace(/[.,;:]+$/, ""));
+      } catch {
+        continue;
+      }
+      if (u.hostname !== own || u.pathname === "/" || u.pathname === "") continue;
+      if (u.pathname.startsWith("/p/")) u.search = "?sajat=1";
+      u.hash = "";
+      out.add(u.toString());
+    }
+  }
+  return [...out].sort();
+}
+
+/** Why a warm-up letter's own-domain links do not all open with a 200 (no redirect), or null. Never follows a redirect. */
+export async function warmLinkProblem(
+  bodies: readonly string[],
+  host: string,
+  get: (url: string) => Promise<number> = async (url) => {
+    const r = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(15_000) });
+    await r.body?.cancel().catch(() => undefined);
+    return r.status;
+  },
+): Promise<string | null> {
+  const urls = warmLinkUrls(bodies, host);
+  if (!urls.length) return "a levélben nincs saját domainos link"; // i18n-exempt: operátori ok
+  const bad: string[] = [];
+  for (const u of urls) {
+    const status = await get(u).catch(() => 0);
+    if (status !== 200) bad.push(`${u} → ${status || "nem elérhető"}`);
+  }
+  return bad.length ? `a bemelegítő levél linkje nem nyílik 200-zal a saját domainen: ${bad.join("; ")}`.slice(0, 500) : null; // i18n-exempt: operátori ok
+}

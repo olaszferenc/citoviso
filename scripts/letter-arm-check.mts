@@ -91,7 +91,7 @@ check(/letter1206 \? \{ \.\.\.msg0, senderArm: "orszag_nev"/.test(send), "küld�
 check(/const letter1206 = arm\?\.arm === "a" \|\| arm\?\.arm === "c" \|\| arm\?\.arm === "d";/.test(send) && /buildDraftForProspect\(prospectId, letter1206 \? \{ letter1206: true \}/.test(send), "küldés: az A-, C- és D-ág a 12-06-i piszkozatot kéri");
 
 // The d arm (Production 2026-12-15 afternoon): the a letter, no citoviso.com address in it.
-const { dArmText, dArmLeftover, letterArmAdAt, D_ARM_HOST } = await import("../src/outreach/letterArm.js");
+const { dArmText, dArmLeftover, letterArmAdAt, D_ARM_HOST, warmLinkHost, warmLinkLeftover } = await import("../src/outreach/letterArm.js");
 const dl = { label: "napfeny-panzio", token: "Ab3dEf6hIj9kLm2nOp5q" };
 const dIn = [
   "https://napfeny-panzio.citoviso.com/?e",
@@ -115,14 +115,20 @@ check(["a", "d", "a", "d"].every((x, i) => letterArmAdAt(i) === x), "letterArmAd
   check(coded === "https://getcitoviso.com/p/termal-panzio/keqn6gEE7qvdo94qLdQ8ZInM?e és https://getcitoviso.com/p/termal-panzio/keqn6gEE7qvdo94qLdQ8ZInM" && !dArmLeftover(coded),
     "bemelegítő/D: a kódos tervlink (<címke>.citoviso.com/<kód>[?e]) is a getcitoviso.com/p/<címke>/<kód> útra kerül");
   check(dArmLeftover(dArmText("https://termal-panzio.citoviso.com/masik", v)), "bemelegítő/D: ismeretlen citoviso.com-os cím maradékként fennakad (a levél nem megy ki)");
-  check(/const noCitovisoCom = arm\?\.arm === "d" \|\| Boolean\(opts\.senderBox\);/.test(send) && /const dMove = noCitovisoCom && d\.input\.previewLabel/.test(send) && /a bemelegítő fiók levelében citoviso\.com-os cím maradna — nem megy ki/.test(send),
+  // owner 2026-12-16 evening: the warm-up box's letter links on its OWN domain — 0 citoviso.com, 0 getcitoviso.com
+  const own = dArmText("Terv: https://termal-panzio.citoviso.com/keqn6gEE7qvdo94qLdQ8ZInM?e · https://citoviso.com/privacy · <a href=\"https://citoviso.com\">citoviso.com</a>", v, warmLinkHost("ajanlat@citoviso.hu"));
+  check(own === "Terv: https://citoviso.hu/p/termal-panzio/keqn6gEE7qvdo94qLdQ8ZInM?e · https://citoviso.hu/privacy · <a href=\"https://citoviso.hu\">citoviso.hu</a>" && !warmLinkLeftover(own),
+    "bemelegítő: minden link és a látható cím is a küldő SAJÁT domainjén (citoviso.hu-ról citoviso.hu)");
+  check(warmLinkHost("Ajanlat@Citoviso.EU") === "https://citoviso.eu" && warmLinkLeftover("https://getcitoviso.com/p/x/y") && warmLinkLeftover("x.citoviso.com") && !warmLinkLeftover("https://citoviso.eu/p/x/y"),
+    "⛔ bemelegítő kapu: getcitoviso.com és citoviso.com is maradék (a levél nem megy ki); citoviso.eu-ról citoviso.eu");
+  check(/const noCitovisoCom = arm\?\.arm === "d" \|\| Boolean\(opts\.senderBox\);/.test(send) && /const dMove = noCitovisoCom && d\.input\.previewLabel/.test(send) && /a bemelegítő fiók levelében citoviso\.com \/ getcitoviso\.com cím maradna — nem megy ki/.test(send),
     "⛔ küldés: bemelegítő fiók levele mindig a D ág link-cseréjével megy; citoviso.com-maradéknál (szöveg, HTML, fejléc) nem megy ki");
 }
 check(!letterArmProblem({ experiment: E, arm: "d" }, false, false) && !!letterArmProblem({ experiment: E, arm: "d" }, true, false), "küldés: a D-ág a sáv kézbesítőjén megy (ajanlat@), saját kézbesítő nélkül");
 check(
   /const msg2? = dMove \? hostBrandImages\(\{ \.\.\.msg1, text: dMove\(msg1\.text\)/.test(send) &&
-    /if \(!msg\.text\.includes\(dMove \? dMove\(d\.draft\.unsubscribeLink\) : d\.draft\.unsubscribeLink\)\)/.test(send) && /D_ARM_HOST\) : msg1;/.test(send) &&
-    /if \(noCitovisoCom && \(!dMove \|\| dArmLeftover\(msg\.text\) \|\| dArmLeftover\(msg\.html \?\? ""\) \|\| Object\.values\(msg\.headers \?\? \{\}\)\.some/.test(send),
+    /if \(!msg\.text\.includes\(dMove \? dMove\(d\.draft\.unsubscribeLink\) : d\.draft\.unsubscribeLink\)\)/.test(send) && /linkHost\) : msg1;/.test(send) && /const linkHost = opts\.senderBox \? warmLinkHost\(opts\.senderBox\) : D_ARM_HOST;/.test(send) &&
+    /if \(noCitovisoCom && \(!dMove \|\| leftover\(msg\.text\) \|\| leftover\(msg\.html \?\? ""\) \|\| Object\.values\(msg\.headers \?\? \{\}\)\.some/.test(send) && /const leftover = opts\.senderBox \? warmLinkLeftover : dArmLeftover;/.test(send),
   "küldés: a D-ág szövege, HTML-je és fejlécei átírva, a márkaképek a getcitoviso.com-on, a leiratkozó-kapu az átírt linket keresi; citoviso.com-maradéknál nem megy ki",
 );
 const label = readFileSync("src/outreach/previewLabel.ts", "utf8");

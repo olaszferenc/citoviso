@@ -240,6 +240,7 @@ export async function coldHealthOf(day: string, asOf: Date = new Date()): Promis
       where p.email_sent_at >= ${start} and p.email_sent_at <= ${to} and p.contact_email is not null
         -- a letter known not to have arrived (bounce, sender-side spam refusal) is no send (delivered.ts)
         and ${emailDeliveredSql("p")}
+        and ${LANE_LETTER_SQL}
     ) p
     cross join lateral (
       select exists (
@@ -276,6 +277,12 @@ const OPENED_24H_SQL = sql<boolean>`exists (
  * before `day`, on `basis` (Gmail recipients / everyone); a day under RAMP_MIN_SAMPLE letters on that
  * basis is left out (a quiet day is not evidence).
  */
+/**
+ * The brake judges the getcitoviso.com LANE only (owner via Production 2026-12-16): a letter that left from a warm-up box
+ * (cold_mail_log.sender_box, warmSender.ts) is not the lane's, and neither its opens nor its silence move the brake.
+ */
+export const LANE_LETTER_SQL = sql<boolean>`not exists (select 1 from cold_mail_log wb where wb.prospect_id = p.id and wb.sender_box is not null)`;
+
 export async function openBaselineOf(day: string, basis: "gmail" | "all"): Promise<number[]> {
   const from = budapestMidnight(shiftDay(day, -OPEN_BASELINE_DAYS));
   const to = budapestMidnight(day);
@@ -284,6 +291,7 @@ export async function openBaselineOf(day: string, basis: "gmail" | "all"): Promi
     from prospect p
     where p.email_sent_at >= ${from} and p.email_sent_at < ${to} and p.contact_email is not null
       and ${emailDeliveredSql("p")}
+      and ${LANE_LETTER_SQL}
       and (${basis === "all"} or lower(split_part(p.contact_email, '@', 2)) in ('gmail.com', 'googlemail.com'))
   `.execute(db);
   // bucketed on the house (domain) day, as the ramp counts
@@ -400,10 +408,10 @@ export async function applyColdBrake<S extends { readonly enabled: boolean; read
   const where = verdict.kind === "no-data" ? "" : ` (${verdict.basis === "gmail" ? "Gmail-címzettek" : "minden címzett"}: ${verdict.sent} levél, ${pct(verdict.rate)} nézte meg 24 órán belül)`;
   switch (verdict.kind) {
     case "stop":
-      next = { enabled: false, ramp: { ...ramp, holdCap: Math.min(ramp.holdCap ?? Infinity, todayCap), judgedDay: today } } as Partial<S>;
+      next = { enabled: false, stoppedBy: "brake" as const, ramp: { ...ramp, holdCap: Math.min(ramp.holdCap ?? Infinity, todayCap), judgedDay: today } } as unknown as Partial<S>;
       alert = {
         subject: `Hideg kiküldés LEÁLLÍTVA — ${day} nézési arány ${pct(verdict.rate)}`,
-        text: `A ${day}-i e-mailek nézési aránya${where} a ${pct(RAMP_STOP_BELOW)} küszöb alatt van: a Gmail valószínűleg spambe teszi a leveleket. A kiküldő kapcsolója KI. Döntés után: outreach-dispatch.mts on (és ramp release, ha a felfutás mehet tovább).`,
+        text: `A ${day}-i e-mailek nézési aránya${where} a ${pct(RAMP_STOP_BELOW)} küszöb alatt van: a Gmail valószínűleg spambe teszi a leveleket. A getcitoviso.com-sáv kapcsolója KI (a bemelegítő fiókok, ha a terv be van kapcsolva, küldenek tovább). Döntés után: outreach-dispatch.mts on (és ramp release, ha a felfutás mehet tovább).`,
         sms: true,
       };
       break;
@@ -424,7 +432,7 @@ export async function applyColdBrake<S extends { readonly enabled: boolean; read
   const baseRamp = ((next as { ramp?: ColdRamp }).ramp ?? ramp) as ColdRamp;
   if (open.kind !== "no-data") {
     next = { ...next, ramp: { ...baseRamp, openCut: open.openCut, openOkStreak: open.openOkStreak } } as Partial<S>;
-    if (open.kind === "stop") next = { ...next, enabled: false } as Partial<S>;
+    if (open.kind === "stop") next = { ...next, enabled: false, stoppedBy: "brake" as const } as unknown as Partial<S>;
   }
   const saved = await save(next);
   const capNow = rampCapOn(saved.ramp ?? ramp, today, countryTotal);
@@ -433,7 +441,7 @@ export async function applyColdBrake<S extends { readonly enabled: boolean; read
   if (open.kind === "stop") {
     const alertStop = {
       subject: `Hideg kiküldés LEÁLLÍTVA — ${day} megnyitás ${pct(open.rate)}`,
-      text: `A ${day}-i hideg levelek megnyitási aránya${openWhere} a ${pct(OPEN_STOP_BELOW)} küszöb alatt van: a levelek valószínűleg spambe kerülnek. A kiküldő kapcsolója KI. Döntés után: outreach-dispatch.mts on.`,
+      text: `A ${day}-i hideg levelek megnyitási aránya${openWhere} a ${pct(OPEN_STOP_BELOW)} küszöb alatt van: a levelek valószínűleg spambe kerülnek. A getcitoviso.com-sáv kapcsolója KI (a bemelegítő fiókok, ha a terv be van kapcsolva, küldenek tovább). Döntés után: outreach-dispatch.mts on.`,
       sms: true,
     };
     alert = alert ? { ...alert, text: `${alert.text}\n\n${alertStop.text}`, sms: true } : alertStop;

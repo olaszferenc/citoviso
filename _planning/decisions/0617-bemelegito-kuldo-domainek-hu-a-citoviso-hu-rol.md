@@ -53,3 +53,21 @@ bemelegítő fiók (citoviso.hu / citoviso.eu) minden levele a D ág link-cseré
 alakkal is, saját nézet, leiratkozás, adatkezelés, lábléc, márkaképek → getcitoviso.com). Ha citoviso.com-os cím
 maradna a szövegben, a HTML-ben vagy a fejlécben, a levél nem megy ki. Kapu: `letter-arm-check`. A bemelegítést továbbra
 is az `outreach_warm` beállítás kapcsolja (KI), a tulaj igenjével.
+
+### Kiegészítés 2026-12-16 éjjel — saját domainos linkek, fék csak a sávra, day_max=0 (tulaj, Production útján)
+
+- **Linkek a küldő saját domainjén:** a citoviso.hu-ról küldött levél minden linkje citoviso.hu, a citoviso.eu-ról
+  küldötté citoviso.eu (`warmLinkHost`, a `dArmText` a hosttal). Kapu: bemelegítő levélben 0 citoviso.com és
+  0 getcitoviso.com (`warmLinkLeftover`, a szövegben, a HTML-ben és a fejlécekben). Küldés előtt a gép minden saját
+  domainos útvonalat lekér (`warmLinkProblem`: a /p/ címeket saját nézetként, `?sajat=1`, így nem számít megnyitásnak),
+  és csak akkor küld, ha mind 200, átirányítás nélkül. A gyökér (/) 301-gyel a citoviso.com-ra irányít (tulaj).
+- **Élesen (12-16 21:50–22:00):**
+  - A `tls-proba` próbaoldalról lekerült a citoviso.hu (a régi érték: `/opt/citoviso/resend-cit62/tls-proba-site-before.txt`).
+  - A citoviso.eu A @/www rekordja 77.216.131.165, az AAAA @/www rekordokat töröltük; a levelezés rekordjai változatlanok.
+  - A citoviso.eu Let's Encrypt tanúsítványt kapott (webroot).
+  - Az nginx-blokk: `deploy/nginx/citoviso-own-domains.conf` → `/etc/nginx/sites-enabled/citoviso-own-domains`.
+- **day_max=0:** csak a getcitoviso.com-sávot zárja; a bemelegítő fiók saját kerete ettől független.
+- **Éjféli fék:** a fék csak a sáv leveleit méri (`LANE_LETTER_SQL`, a `sender_box`-os levél kimarad), és leállításkor
+  `stoppedBy: "brake"`-et ír. Ilyenkor bekapcsolt bemelegítő tervnél csak a sáv áll, a bemelegítő fiókok küldenek.
+  Kézi KI vagy a spam/feketelista-őr továbbra is mindent leállít.
+- **Bemelegítő fiók csak jóváhagyott piacra:** a `*` fiók nem küld GR-re és a jóváhagyatlan ország-sorokra.

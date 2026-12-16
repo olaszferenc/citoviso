@@ -13,10 +13,11 @@
 //
 //   npx tsx scripts/dispatch-country-rotation-check.mts
 import { readFileSync } from "node:fs";
-import { dispatchRowStatus, isWindowHoldNote, homeRampCap, dayCapOf, parseDayMax, parseSourceMaxRank, RESEND_NOTE_PREFIX, rotateByCountry, shareDayMax } from "../src/outreach/autoDispatch.js";
+import { brakeStopsLaneOnly, mergeDispatchSettings, dispatchRowStatus, isWindowHoldNote, homeRampCap, dayCapOf, parseDayMax, parseSourceMaxRank, RESEND_NOTE_PREFIX, rotateByCountry, shareDayMax } from "../src/outreach/autoDispatch.js";
 import { parseResendFillWindow } from "../src/outreach/resendFill.js";
 import { isSeedMailbox, seedTargets } from "../src/outreach/seedMailboxes.js";
 import { buildOpenTable, byExpectedOpen, estimateOpen, recipientType } from "../src/outreach/openEstimate.js";
+import { warmLinkProblem, warmLinkUrls } from "../src/outreach/warmSender.js";
 import { parseWarmPlan, warmBoxFor, warmBoxes, warmCapOn } from "../src/outreach/warmSender.js";
 import type { CountryConfig } from "../src/country.js";
 
@@ -210,7 +211,7 @@ console.log("⑤ az újraküldések elöl (minden országban), a napi keret az o
 {
   // Production 2026-12-15: the seeds come from ONE list, by key; a typed address never becomes a test recipient.
   const thrown = (f: () => unknown): boolean => { try { f(); return false; } catch { return true; } };
-  check("vetőfiókok: sc1,sc2 → citoviso.sc1@ / citoviso.sc2@; all = 6 cím (a tulaj munkahelyi címe is)", JSON.stringify(seedTargets("sc1,sc2")) === JSON.stringify(["citoviso.sc1@gmail.com", "citoviso.sc2@gmail.com"]) && seedTargets("all").length === 6 && seedTargets("ferenc")[0] === "olasz.ferenc@minerallog.hu");
+  check("vetőfiókok: sc1,sc2 → citoviso.sc1@ / citoviso.sc2@; all = 7 cím (a tulaj munkahelyi és gmailes címe is)", JSON.stringify(seedTargets("sc1,sc2")) === JSON.stringify(["citoviso.sc1@gmail.com", "citoviso.sc2@gmail.com"]) && seedTargets("all").length === 7 && seedTargets("ferenc")[0] === "olasz.ferenc@minerallog.hu" && seedTargets("fgmail")[0] === "olaszferenc@gmail.com");
   check("⛔ kézzel beírt cím (sc1.citoviso@gmail.com) és ismeretlen kulcs (sc3) → hiba, nem megy levél", thrown(() => seedTargets("sc1.citoviso@gmail.com")) && thrown(() => seedTargets("sc3")) && thrown(() => seedTargets("")) && !isSeedMailbox("sc2.citoviso@gmail.com"));
 }
 
@@ -254,6 +255,38 @@ console.log("⑤ az újraküldések elöl (minden országban), a napi keret az o
   const ad = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
   check("bekötés: a bemelegítő jelöltek byExpectedOpen(…estimateOpen…) szerint, a sáv nem ad fiókot",
     /byExpectedOpen\(ok, \(r\) => estimateOpen\(table,/.test(ad) && /const box: string \| null = null;/.test(ad));
+}
+
+{
+  // Owner via Production 2026-12-16 night: (3) day_max = 0 stops the getcitoviso.com lane, never the warm-up boxes;
+  // (4) the midnight cold brake judges the lane and stops only the lane — the warm-up boxes keep sending.
+  const ad = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
+  const cr = readFileSync(new URL("../src/outreach/coldRamp.ts", import.meta.url), "utf8");
+  check("fék: enabled=false + stoppedBy=brake + bemelegítő terv → csak a sáv áll; kézi KI vagy terv nélkül minden áll",
+    brakeStopsLaneOnly({ enabled: false, stoppedBy: "brake" }, true) && !brakeStopsLaneOnly({ enabled: false }, true) && !brakeStopsLaneOnly({ enabled: false, stoppedBy: "brake" }, false) && !brakeStopsLaneOnly({ enabled: true }, true));
+  check("kapcsoló írása: az enabled írása stoppedBy nélkül törli a fék-jelet (a kézi KI mindent leállít)",
+    mergeDispatchSettings({ enabled: false, stoppedBy: "brake" }, { enabled: true }).stoppedBy === undefined && mergeDispatchSettings({ enabled: true }, { enabled: false }).stoppedBy === undefined && mergeDispatchSettings({ enabled: true }, { enabled: false, stoppedBy: "brake" }).stoppedBy === "brake");
+  check("⛔ bekötés: a fék csak a sávot állítja le (stoppedBy brake mindkét ágon), és csak a sáv leveleit méri (LANE_LETTER_SQL a nézés- és a megnyitás-alapban)",
+    (cr.match(/enabled: false, stoppedBy: "brake" as const/g) ?? []).length === 2 && (cr.match(/and \$\{LANE_LETTER_SQL\}/g) ?? []).length === 2 && /wb\.sender_box is not null/.test(cr));
+  check("⛔ bekötés: a tick KI-ága átengedi a fék-leállítást, ha a bemelegítés be van kapcsolva; a sáv ekkor zárva, a bemelegítő jelöltek a zárt sáv mellett is mennek",
+    (ad.match(/!brakeStopsLaneOnly\(settings, warm/g) ?? []).length === 2 && /if \(!settings\.enabled && !opts\.force\) closed = \{ kind: "window"/.test(ad) && /if \(warmOpen\.size && !rows\.some/.test(ad));
+  check("⛔ day_max=0: a sáv kerete 0 (zárva), a bemelegítő fiók saját kerete ettől független (warmOpen a day_max nélkül számol)",
+    /const cap = dayMax == null \? rampDay : Math\.min\(dayMax, rampDay\);/.test(ad) && /warmCapOn\(warm\.plan, budapestIsoDay\(now\)\)/.test(ad) && /if \(warm && box && \(warm\.sent\.get\(box\) \?\? 0\) < pacedAllowance\(warmCapOn/.test(ad));
+  check("bemelegítő fiók csak jóváhagyott piacra (a „*” fiók GR-re és a jóváhagyatlan sorokra nem küld)", /const approved = !settings\.ramp \|\| quotaOpen\.some\(\(q\) => q\.iso2 === cfg\.iso2\);/.test(ad) && /const box = warm && approved \? warmBoxFor/.test(ad));
+}
+
+{
+  // Owner 2026-12-16 night: every own-domain link of a warm-up letter opens with 200, no redirect; the root may redirect.
+  const body = 'Terv: https://citoviso.eu/p/villa-pavlinka/aWihuKdZ59fi-03o7t7NPCAC?e <img src="https://citoviso.eu/p/aWihuKdZ59fi-03o7t7NPCAC/kep.jpg"> <a href="https://citoviso.eu">citoviso.eu</a> https://citoviso.eu/privacy?l=hr&amp;x=1 https://ecommons.cornell.edu/a';
+  const urls = warmLinkUrls([body], "https://citoviso.eu");
+  check("kapu-linkek: a saját domain minden útvonala, a gyökér és a külső nem; a /p/ címek saját nézetként (?sajat=1 — nem számít megnyitásnak/nézésnek)",
+    JSON.stringify(urls) === JSON.stringify(["https://citoviso.eu/p/aWihuKdZ59fi-03o7t7NPCAC/kep.jpg?sajat=1", "https://citoviso.eu/p/villa-pavlinka/aWihuKdZ59fi-03o7t7NPCAC?sajat=1", "https://citoviso.eu/privacy?l=hr&x=1"]), urls);
+  const ok = await warmLinkProblem([body], "https://citoviso.eu", async () => 200);
+  const redir = await warmLinkProblem([body], "https://citoviso.eu", async (u) => (u.includes("/privacy") ? 301 : 200));
+  const none = await warmLinkProblem(["nincs link"], "https://citoviso.eu", async () => 200);
+  check("⛔ kapu: minden saját domainos link 200 → mehet; egy átirányítás (301) vagy link nélküli levél → nem megy ki", ok === null && redir !== null && /privacy.*301/.test(redir) && none !== null);
+  const sb = readFileSync(new URL("../src/outreach/sendBatch.ts", import.meta.url), "utf8");
+  check("bekötés: a bemelegítő levél küldése előtt a link-kapu fut (warmLinkProblem a saját hosttal)", /const why = await warmLinkProblem\(\[msg\.text, msg\.html \?\? ""\], linkHost\);/.test(sb));
 }
 
 if (failures) {

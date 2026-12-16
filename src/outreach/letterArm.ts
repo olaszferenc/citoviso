@@ -59,15 +59,28 @@ export const D_ARM_HOST = "https://getcitoviso.com";
  * `https://citoviso.com/…` address keeps its path on the other host, and the visible „citoviso.com” text reads
  * „getcitoviso.com”. The brand pictures are hosted on the same host by the send path (hostBrandImages). Pure.
  */
-export function dArmText(body: string, v: { label: string; token: string }): string {
+export function dArmText(body: string, v: { label: string; token: string }, host: string = D_ARM_HOST): string {
   const esc = (x: string): string => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const label = esc(v.label);
   // the bare label link and (Production 2026-12-16) the coded one `<label>.citoviso.com/<token>` alike
   return body
-    .replace(new RegExp(`https?://${label}\\.citoviso\\.com/?(?:${esc(v.token)}/?)?(\\?(?:[a-z]|sajat=1)(?![A-Za-z0-9_=&%-]))?(?![A-Za-z0-9_/?#.-])`, "g"), (_m, tag: string | undefined) => `${D_ARM_HOST}/p/${v.label}/${v.token}${tag ?? ""}`)
-    .replace(/https?:\/\/(?:www\.)?citoviso\.com(?![a-z0-9.-])/g, D_ARM_HOST)
+    .replace(new RegExp(`https?://${label}\\.citoviso\\.com/?(?:${esc(v.token)}/?)?(\\?(?:[a-z]|sajat=1)(?![A-Za-z0-9_=&%-]))?(?![A-Za-z0-9_/?#.-])`, "g"), (_m, tag: string | undefined) => `${host}/p/${v.label}/${v.token}${tag ?? ""}`)
+    .replace(/https?:\/\/(?:www\.)?citoviso\.com(?![a-z0-9.-])/g, host)
     // the visible brand address (the footer link's text) too: no citoviso.com anywhere in the letter
-    .replace(/(?<![a-z0-9.@\/-])citoviso\.com(?![a-z0-9.-])/gi, "getcitoviso.com");
+    .replace(/(?<![a-z0-9.@\/-])citoviso\.com(?![a-z0-9.-])/gi, host.replace(/^https?:\/\//, ""));
+}
+
+/**
+ * The host a warm-up box's letter links to (owner 2026-12-16 evening: „A bemelegítő levél minden linkje a SAJÁT küldő
+ * domainjén legyen … 0 citoviso.com és 0 getcitoviso.com a levélben”): `https://<the box's domain>`. Pure.
+ */
+export function warmLinkHost(box: string): string {
+  return `https://${box.trim().toLowerCase().split("@")[1] ?? ""}`;
+}
+
+/** A citoviso.com OR getcitoviso.com address left in a warm-up box's letter (text, HTML or a header value). Pure. */
+export function warmLinkLeftover(body: string): boolean {
+  return /citoviso\.com/i.test(body);
 }
 
 /** A citoviso.com address left in a d arm body (any host, any form — the arm's one promise). Pure. */
