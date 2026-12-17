@@ -283,8 +283,12 @@ check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/me
       && cropBlamed("A mobil és a sáv vágatban viszont az előtér uralja a képet") && !cropBlamed("szürke, párás, fakó kép") && !cropBlamed("sima erdő részlete"));
   // 12-05 (coordinator: „vágat-szabállyal frissítve 0/6” every round): reserved places before the just-in-time towns, the
   // towns of owner-approved plans held for an opening picture first, one join key (an OR made it time out on prod)
-  check("frissítő sáv: fix helyek a just-in-time települések előtt, elöl a nyitóképre váró jóváhagyott tervek városa, egy join-kulcs",
-    /for \(const u of upgrades\.slice\(0, UPGRADE_RESERVED\)\) await upgradeOne\(u\);\nfor \(const t of todo\)/.test(g) && /Number\(b\.blocked \?\? 0\) - Number\(a\.blocked \?\? 0\)/.test(g)
+  // 12-17 (coordinator: „miért 0 készült PT-re?”): the reserved upgrades took the whole budget, 11 of 12 runs made 0 new
+  // towns — the first JIT_RESERVED waiting towns go BEFORE the reserved upgrades, the new market's (< NEW_MARKET_SETS sets) first
+  check("frissítő sáv: 3 új település fix helye a frissítések előtt, új piac elöl, a frissítések fix helye a többi új előtt, elöl a nyitóképre váró jóváhagyott tervek városa, egy join-kulcs",
+    /for \(const t of todo\.slice\(0, JIT_RESERVED\)\) \{\n  jit\+\+;\n  await pickTown\(t\);\n\}\nfor \(const u of upgrades\.slice\(0, UPGRADE_RESERVED\)\) await upgradeOne\(u\);\nfor \(const t of todo\.slice\(jit\)\)/.test(g)
+      && /const JIT_RESERVED = [1-9];/.test(g) && /const NEW_MARKET_SETS = 30;/.test(g)
+      && /\[\.\.\.ordered\.filter\(\(t\) => newMarket\(t\.country\)\), \.\.\.ordered\.filter\(\(t\) => !newMarket\(t\.country\)\)\]/.test(g) && /Number\(b\.blocked \?\? 0\) - Number\(a\.blocked \?\? 0\)/.test(g)
       && !/\n\s+or \(jsonb_array_length\(tps\.heroes\) = 0 and/.test(g));
   check("forrás-kiesés ≠ „nincs jó kép”: nem mentődik, nem tesz félre", /sourceError/.test(pick) && /r\.stats\.sourceError/.test(g) && /r\.stats\.sourceError\) return null/.test(src("src/media/townPhotoSet.ts")) && /if \(cc\) countryMemo\.set/.test(pick));
 }

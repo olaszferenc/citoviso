@@ -206,7 +206,15 @@ function fairOrder<T extends { country: string; first: number }>(xs: T[]): T[] {
   return out;
 }
 const waiting = [...towns.values()].filter((t) => t.lats.length);
-const todo = (ids.length ? fairOrder(waiting) : waiting.sort((a, b) => b.leads - a.leads || a.city.localeCompare(b.city)))
+// NEW MARKET FIRST (12-17, coordinator — the gallery's / the main plan's rule for a newly opened country): a country with fewer
+// than NEW_MARKET_SETS town sets is a new market; its waiting towns go to the front (in the chain's order), so its first
+// plans do not wait behind the home markets' towns. Measured 12-17: PT (opened 12-16 22:32) had 0 sets, HU 543, HR 327.
+const NEW_MARKET_SETS = 30;
+const setsPer = new Map<string, number>();
+for (const s of sets) setsPer.set(s.country, (setsPer.get(s.country) ?? 0) + 1);
+const newMarket = (c: string): boolean => (setsPer.get(c) ?? 0) < NEW_MARKET_SETS;
+const ordered = ids.length ? fairOrder(waiting) : waiting.sort((a, b) => b.leads - a.leads || a.city.localeCompare(b.city));
+const todo = [...ordered.filter((t) => newMarket(t.country)), ...ordered.filter((t) => !newMarket(t.country))]
   .slice(0, limit)
   .map((t) => ({ city: t.city, country: t.country, lat: median(t.lats), lon: median(t.lons), leads: t.leads, ids: t.ids }));
 
@@ -381,22 +389,23 @@ const upgradeOne = async (u: UpgradeRow): Promise<void> => {
 // RESERVED PLACES (12-05, coordinator: „vágat-szabállyal frissítve 0/6” round after round — the just-in-time towns used up
 // the time budget, an owner-approved Kaposvár plan waited on its empty set): the first UPGRADE_RESERVED towns of the
 // upgrade list are re-picked BEFORE the just-in-time towns, every run; the rest after them, inside the budget
+// …and the just-in-time towns keep RESERVED places too (12-17, coordinator: „miért 0 készült PT-re?”): the two reserved
+// upgrades took 25–40 min a run (a re-pick of a town with many plans), the budget was gone before the first new town —
+// 11 of the last 12 prod runs made 0 new towns in ANY country (telepkep.log 12-17). The first JIT_RESERVED waiting towns
+// (new markets first, above) are picked BEFORE the reserved upgrades, every run; the rest stay inside the budget.
 const UPGRADE_RESERVED = 2;
-for (const u of upgrades.slice(0, UPGRADE_RESERVED)) await upgradeOne(u);
-for (const t of todo) {
-  if (Date.now() - t0 >= budgetMs) {
-    sum.left++;
-    continue;
-  }
+const JIT_RESERVED = 3;
+let jit = 0;
+const pickTown = async (t: (typeof todo)[number]): Promise<void> => {
   const lang = langForCountry(t.country) ?? "en";
   try {
-    if (!(await nameOk(t))) continue;
+    if (!(await nameOk(t))) return;
     const r = await pickTownPhotos({ city: t.city, country: t.country, lat: t.lat, lon: t.lon, lang, heroesWant: Math.ceil(t.leads / 3) });
     // a source that did not answer (Wikimedia / Nominatim) is „not known”: no empty set is stored, no lead set aside
     if (!r.heroes.length && r.stats.sourceError) {
       sum.failed++;
       console.log(`🚨 RIASZTÁS ${t.city} (${t.country}): forrás nem válaszolt (${r.stats.sourceError}) — nem mentve, a következő körben újra`); // i18n-exempt: operator log
-      continue;
+      return;
     }
     // a new set: the town's waiting plans without an own photo or a town picture take it (townRepickDue → mockRefresh)
     psql(
@@ -425,6 +434,18 @@ for (const t of todo) {
     sum.failed++;
     console.log(`✗ ${t.city} (${t.country}): ${(e as Error).message.slice(0, 160)} — a következő körben újra`); // i18n-exempt: operator log
   }
+};
+for (const t of todo.slice(0, JIT_RESERVED)) {
+  jit++;
+  await pickTown(t);
+}
+for (const u of upgrades.slice(0, UPGRADE_RESERVED)) await upgradeOne(u);
+for (const t of todo.slice(jit)) {
+  if (Date.now() - t0 >= budgetMs) {
+    sum.left++;
+    continue;
+  }
+  await pickTown(t);
 }
 for (const u of upgrades.slice(UPGRADE_RESERVED)) {
   if (Date.now() - t0 >= budgetMs) {

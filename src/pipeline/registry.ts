@@ -452,7 +452,7 @@ export const SOURCES: readonly SourceDef[] = [
   },
   {
     id: "maps-galeria", station: "3", label: "Maps-galéria (bejelentkezett fiókok)", measure: { kind: "gallery" }, maxAgeH: 24,
-    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true }, GR: { areas: "country", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át" }, PT: { areas: "country", live: false, note: "12-16 PT alap: szótár + ország-sor kész, a piac nincs elindítva — dev-próba a láncon, élesítés a koordinátoron át" } }, runBy: ["galeria"],
+    countries: { HU: { areas: "country", live: true }, HR: { areas: "country", live: true }, GR: { areas: "country", live: false, note: "12-13 GR alap: szótár + ország-sor kész, a piac nincs elindítva — élesítés a koordinátoron át" }, PT: { areas: "country", live: true, note: "12-17 koordinátor: BE (új piac-elsőbbség, a GR mintájára); 6 óra alatt 43 PT lead olvasva: 18 kép (átlag 14,4 kép), 24 csak partner-fotó; a 18-ból 14 a láncban" } }, runBy: ["galeria"],
   },
   {
     id: "google-email", station: "2", label: "Google e-mail-kereső", measure: { kind: "forras", key: "google-email" }, maxAgeH: 24,
