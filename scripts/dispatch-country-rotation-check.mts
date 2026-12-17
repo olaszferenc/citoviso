@@ -289,6 +289,13 @@ console.log("⑤ az újraküldések elöl (minden országban), a napi keret az o
   check("bekötés: a bemelegítő levél küldése előtt a link-kapu fut (warmLinkProblem a saját hosttal)", /const why = await warmLinkProblem\(\[msg\.text, msg\.html \?\? ""\], linkHost\);/.test(sb));
 }
 
+{
+  // Production 2026-12-17: the .eu box sent 11 on a 10 day — its 10th letter bounced, and the box count skipped bounced letters.
+  const ws = readFileSync(new URL("../src/outreach/warmSender.ts", import.meta.url), "utf8");
+  const body = ws.slice(ws.indexOf("export async function warmSentToday()"), ws.indexOf("export async function warmSentTodayIn"));
+  check("⛔ bemelegítő fiók napi kerete: a visszapattant levél is beleszámít (a fiók nem küld helyette újat)", body.includes("c.sender_box is not null") && !/bounced_at/.test(body));
+}
+
 if (failures) {
   console.error(`\n⛔ dispatch-country-rotation-check: ${failures} bukás — egy ország kiéheztetheti a másikat a kiküldési sorban.`);
   process.exit(1);

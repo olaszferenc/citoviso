@@ -92,11 +92,13 @@ export async function warmReplyBoxes(): Promise<string[]> {
 /**
  * Letters each warm box sent today (house day — the box is the domain's reputation, not a market's), first letters and
  * resends together. country-layer-check ALLOW: house (domain) day, not a lead's clock.
+ * A letter that bounced still counts: the box's day is what it handed to the receiving servers (its reputation), not
+ * what arrived — measured 2026-12-17 on prod: the .eu box's 10th letter bounced at 16:08 Budapest, the freed place sent an 11th.
  */
 export async function warmSentToday(): Promise<Map<string, number>> {
   const r = await sql<{ box: string; n: string }>`
     select c.sender_box as box, count(*) as n from cold_mail_log c
-    where c.source = 'send' and c.sender_box is not null and c.bounced_at is null
+    where c.source = 'send' and c.sender_box is not null
       and c.sent_at >= (date_trunc('day', now() at time zone 'Europe/Budapest') at time zone 'Europe/Budapest')
     group by 1`.execute(db);
   return new Map(r.rows.map((x) => [x.box, Number(x.n)]));
