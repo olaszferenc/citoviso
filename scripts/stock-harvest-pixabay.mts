@@ -47,6 +47,7 @@ const onlyUnits = new Set((arg("--units") ?? "").split(",").filter(Boolean));
 // --api-cache <dir>: one API cache shared by parallel per-unit runs (12-10, coordinator: every unit at once)
 const apiDir = arg("--api-cache") ?? path.join(outDir, "api");
 mkdirSync(apiDir, { recursive: true });
+mkdirSync(outDir, { recursive: true }); // 12-17: with --api-cache elsewhere the out dir was never made (the first verdict write died)
 
 function pixabayKey(): string {
   if (process.env.PIXABAY_KEY) return process.env.PIXABAY_KEY.trim();
@@ -133,14 +134,24 @@ for (const [unit] of units) {
   // unit's kind (a lakeside unit: shore panorama, pier, reeds, a sailboat from afar; a spa town: the bath from outside, a park).
   // The tags still place each hit (placeOf) — a scene word only surfaces more pictures of the same places.
   const scenes = [...(SCENES[def?.kind ?? ""] ?? []), ...SCENES_ANY];
-  for (const n of [...queries]) for (const w of scenes) queries.add(`${n} ${w}`);
+  // 12-17 (PT: 1644 queries in 2.5 h, then 4365 pages in 75 min for the Alentejo, nearly all a hamlet's name with a scene
+  // word — „monte beach” finds beaches anywhere): a name gets its scene queries only when its own query placed at least one
+  // picture AT that name in the country (Pixabay knows it as a place here); otherwise its scene queries are skipped
+  const bases = [...queries];
+  const placedHere = new Set<string>(); // bases whose own query placed a picture at that very name
+  for (const n of bases) for (const w of scenes) queries.add(`${n} ${w}`);
+  let asked = 0;
   for (const q of queries) {
+    const base = bases.find((b) => q.startsWith(`${b} `) && scenes.includes(q.slice(b.length + 1)));
+    if (base !== undefined && !placedHere.has(base)) continue;
+    asked++;
     for (let page = 1; page <= 3; page++) {
       const r = await search(q, page);
       for (const h of r.hits) {
+        const p = placeOf(h, cc);
+        if (typeof p !== "string" && p.place === q) placedHere.add(q);
         if (seen.has(h.id)) continue;
         seen.add(h.id);
-        const p = placeOf(h, cc);
         if (typeof p === "string") {
           refusedPlace.set(p.replace(/\(.*$/, "").trim(), (refusedPlace.get(p.replace(/\(.*$/, "").trim()) ?? 0) + 1);
           continue;
@@ -152,7 +163,7 @@ for (const [unit] of units) {
       if (page * 200 >= Math.min(r.totalHits, 600)) break;
     }
   }
-  console.log(`${unit}: ${queries.size} keresés, ${pool.get(unit)?.size ?? 0} helyhez kötött jelölt`); // i18n-exempt: operator log
+  console.log(`${unit}: ${asked} keresés (${bases.length - placedHere.size} név jelenetek nélkül: nincs itt elhelyezett képe), ${pool.get(unit)?.size ?? 0} helyhez kötött jelölt`); // i18n-exempt: operator log
 }
 console.log(`hely nélkül elutasítva: ${[...refusedPlace].sort((a, b) => b[1] - a[1]).map(([r, n]) => `${r} ${n}`).join(" · ")}`); // i18n-exempt: operator log
 
@@ -241,7 +252,9 @@ for (const [unit, wait] of units) {
     const cached = verdicts[key];
     // a haze / grey refusal from before the tone fix is looked at again once (12-10, coordinator)
     const toneRetry = cached?.why != null && TONE_FIX_WHY.test(cached.why) && !cached.tone;
-    if (cached && !toneRetry && (cached.why || cached.rules === HARVEST_RULES)) {
+    // „nincs <CC> kiválóság-kalibráció” is no verdict on the picture: once the country has its probe it is looked at again
+    const probeRetry = cached?.why != null && /kiválóság-kalibráció/.test(cached.why);
+    if (cached && !toneRetry && !probeRetry && (cached.why || cached.rules === HARVEST_RULES)) {
       if (cached.why) reasons.set(cached.why.replace(/[(—:].*$/, "").trim(), (reasons.get(cached.why.replace(/[(—:].*$/, "").trim()) ?? 0) + 1);
       continue;
     }
@@ -273,6 +286,14 @@ for (const [unit, wait] of units) {
   const line = `${unit}: ${have}/${target} nyitható (várakozó ${wait}; ${cands.length} jelölt, ${looked} most nézve)${have < target ? ` — HIÁNY ${target - have}: ${cands.length ? [...reasons].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([r, n]) => `${r} ${n}`).join(" · ") || "a jelöltek elfogytak" : "nincs helyhez kötött Pixabay-kép"}` : ""}`;
   report.push(line);
   console.log(line); // i18n-exempt: operator log
+  // 12-17 (PT: a new country has no excellence probe): the unit's looked-at candidates in the Commons harvester's
+  // candidates.json shape — scripts/excellence-calibrate.mts --runs <out>/cal-<unit> takes its sample from it
+  const calDir = path.join(outDir, `cal-${unit}`);
+  mkdirSync(calDir, { recursive: true });
+  const calCands = cands
+    .filter(({ h }) => verdicts[`pixabay:${h.id}`])
+    .map(({ h, p }) => ({ title: `pixabay:${h.id}`, thumb: h.largeImageURL, lat: p.lat, lon: p.lon, why: verdicts[`pixabay:${h.id}`]!.why ?? undefined, settlement: p.place }));
+  writeFileSync(path.join(calDir, "candidates.json"), JSON.stringify({ unit, country: cc, looked, kept: have, cands: calCands }, null, 1));
 }
 writeFileSync(path.join(outDir, "report.txt"), report.join("\n") + "\n");
 process.exit(0);
