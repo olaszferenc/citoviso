@@ -1,4 +1,4 @@
-## ADR-XXXX — Üzleti adatlap mint kontakt-forrás (Airbnb EU-DSA cégadat + ország-cégjegyzék, GR: ΓΕΜΗ); a builder-oldal honlap marad
+## ADR-0619 — Üzleti adatlap mint kontakt-forrás (Airbnb EU-DSA cégadat + ország-cégjegyzék, GR: ΓΕΜΗ); a builder-oldal honlap marad
 
 **Dátum:** 2026-12-16 · **Döntött:** az „Új ország (EUR)” koordinátor briefje (gr-inditas/C-gorog-forrasok, Ferenc GR-célja alapján) ·
 **Állapot:** kód kész, kézi futás (`kontakt-ceg`), élesítés és cron a koordinátor döntése

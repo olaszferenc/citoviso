@@ -1,6 +1,6 @@
 # 2026-12-17 — GR kontakt: üzleti adatlap (Airbnb DSA + ΓΕΜΗ) mint általános forrás, vak mérés 5,5%
 
-**Brief:** `~/rc-briefs/gr-inditas/C-gorog-forrasok.md` (koordinátor: „CIT ➕ Új ország (EUR)”). **ADR:** ADR-XXXX (üzleti adatlap mint kontakt-forrás).
+**Brief:** `~/rc-briefs/gr-inditas/C-gorog-forrasok.md` (koordinátor: „CIT ➕ Új ország (EUR)”). **ADR:** ADR-0619 (üzleti adatlap mint kontakt-forrás).
 
 ## Elvégezve
 - Általános üzleti-adatlap forrás (`src/scraper/businessRecord.ts`): Airbnb EU-DSA cégblokk + ország-cégjegyzék adapter (GR: ΓΕΜΗ), országonként a szótár `businessRecordSources` kulcsa kapcsolja; udvarias ütem, 30 napos HDD-cache, 403/429 visszavárás + fék.
