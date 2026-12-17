@@ -305,10 +305,17 @@ check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/me
   // 12-17 (coordinator: „miért 0 készült PT-re?”): the reserved upgrades took the whole budget, 11 of 12 runs made 0 new
   // towns — the first JIT_RESERVED waiting towns go BEFORE the reserved upgrades, the new market's (< NEW_MARKET_SETS sets) first
   check("frissítő sáv: 3 új település fix helye a frissítések előtt, új piac elöl, a frissítések fix helye a többi új előtt, elöl a nyitóképre váró jóváhagyott tervek városa, egy join-kulcs",
-    /for \(const t of todo\.slice\(0, JIT_RESERVED\)\) \{\n  jit\+\+;\n  await pickTown\(t\);\n\}\nfor \(const u of upgrades\.slice\(0, UPGRADE_RESERVED\)\) await upgradeOne\(u\);\nfor \(const t of todo\.slice\(jit\)\)/.test(g)
+    /const jitNow = todo\.slice\(0, JIT_RESERVED\);\njit = jitNow\.length;\nawait inParallel\(jitNow, \(t\) => marked\(t\.country, t\.city, \(\) => pickTown\(t\)\)\);\nawait inParallel\(upgrades\.slice\(0, UPGRADE_RESERVED\), \(u\) => marked\(u\.country, u\.city, \(\) => upgradeOne\(u\)\)\);\nawait inParallel\(todo\.slice\(jit\)/.test(g)
       && /const JIT_RESERVED = [1-9];/.test(g) && /const NEW_MARKET_SETS = 30;/.test(g)
       && /\[\.\.\.ordered\.filter\(\(t\) => newMarket\(t\.country\)\), \.\.\.ordered\.filter\(\(t\) => !newMarket\(t\.country\)\)\]/.test(g) && /Number\(b\.blocked \?\? 0\) - Number\(a\.blocked \?\? 0\)/.test(g)
       && !/\n\s+or \(jsonb_array_length\(tps\.heroes\) = 0 and/.test(g));
+  // 12-17 (coordinator — PT: no town finished 14:40–19:00): a town the hard cap killed early in the run goes last next run
+  // (in-flight mark next to the skip file); towns run in parallel (the time is the judge's answer); the 1 req/s services
+  // reserve their slot before sleeping, so parallel towns never wake for the same moment
+  check("időkorlát-ölte település a sor végére, települések párhuzamosan, 1 kérés/mp foglalt réssel",
+    /inflight\.json/.test(g) && /if \(into >= STRIKE_STARTED_WITHIN_S\) continue;/.test(g) && /todo\.sort\(\(a, b\) => strikesOf\(a\.country, a\.city\) - strikesOf\(b\.country, b\.city\)\)/.test(g)
+      && /upgrades\.sort\(\(a, b\) => strikesOf/.test(g) && /delete inflight\.strikes\[key\]/.test(g) && /Number\(val\("--parallel"\) \?\? 2\)/.test(g)
+      && /slot\.last = at;/.test(pick) && !/lastGeocode = Date\.now\(\)|lastTopo = Date\.now\(\)/.test(pick));
   check("forrás-kiesés ≠ „nincs jó kép”: nem mentődik, nem tesz félre", /sourceError/.test(pick) && /r\.stats\.sourceError/.test(g) && /r\.stats\.sourceError\) return null/.test(src("src/media/townPhotoSet.ts")) && /if \(cc\) countryMemo\.set/.test(pick));
 }
 

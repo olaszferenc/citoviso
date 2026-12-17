@@ -381,9 +381,8 @@ export async function townIsFlat(lat: number, lon: number): Promise<boolean | nu
   const pts = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [0.7, -0.7], [-0.7, 0.7], [-0.7, -0.7]].map(([a, b]) => `${(lat + a! * dLat).toFixed(5)},${(lon + b! * dLon).toFixed(5)}`);
   let flat: boolean | null = null;
   for (let i = 0; i < 3 && flat === null; i++) {
-    const wait = lastTopo + 1100 - Date.now();
+    const wait = slotAfter(topoSlot);
     if (wait > 0) await sleep(wait);
-    lastTopo = Date.now();
     try {
       const r = await fetch(`https://api.opentopodata.org/v1/srtm90m?locations=${pts.join("|")}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (r.ok) {
@@ -398,7 +397,17 @@ export async function townIsFlat(lat: number, lon: number): Promise<boolean | nu
   flatMemo.set(key, flat);
   return flat;
 }
-let lastTopo = 0;
+/**
+ * ≤ 1 request / s per service, also for towns picked in parallel (12-17, town-photo-gather --parallel): a caller RESERVES the
+ * next free slot before it sleeps — two callers never wake for the same moment.
+ */
+const topoSlot = { last: 0 };
+const geocodeSlot = { last: 0 };
+function slotAfter(slot: { last: number }, gapMs = 1100): number {
+  const at = Math.max(Date.now(), slot.last + gapMs);
+  slot.last = at;
+  return at - Date.now();
+}
 
 /** v7: a landscape whose camera stands this much above the town looks out from a hill, not at the town. */
 export const HILLTOP_RISE_M = 150;
@@ -407,9 +416,8 @@ export const HILLTOP_RISE_M = 150;
 export async function heightsAt(points: readonly { lat: number; lon: number }[]): Promise<(number | null)[]> {
   if (!points.length) return [];
   for (let i = 0; i < 3; i++) {
-    const wait = lastTopo + 1100 - Date.now();
+    const wait = slotAfter(topoSlot);
     if (wait > 0) await sleep(wait);
-    lastTopo = Date.now();
     try {
       const r = await fetch(`https://api.opentopodata.org/v1/srtm90m?locations=${points.map((p) => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`).join("|")}`, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (r.ok) {
@@ -767,15 +775,13 @@ async function byGeo(net: Net, lat: number, lon: number, tier: TownTier, origin:
 // ── the lead's own country for a fallback picture ─────────────────────────────
 
 const countryMemo = new Map<string, string | null>();
-let lastGeocode = 0;
 
 /** ISO-2 country of a point (Nominatim, OSM's own service: ≤ 1 req/s, cached per ~5 km cell). */
 export async function countryAtPoint(lat: number, lon: number): Promise<string | null> {
   const key = `${lat.toFixed(2)}|${lon.toFixed(2)}`;
   if (countryMemo.has(key)) return countryMemo.get(key)!;
-  const wait = lastGeocode + 1100 - Date.now();
+  const wait = slotAfter(geocodeSlot);
   if (wait > 0) await sleep(wait);
-  lastGeocode = Date.now();
   const cc = (await reverseGeocode(lat, lon).catch(() => ({ country: undefined }))).country ?? null;
   // an unanswered lookup is not remembered (a Nominatim 403 / 429 must not stick as „another country”)
   if (cc) countryMemo.set(key, cc);
@@ -787,9 +793,8 @@ const settlementMemo = new Map<string, string | null>();
 export async function settlementAtPoint(lat: number, lon: number): Promise<string | null> {
   const key = `${lat.toFixed(3)}|${lon.toFixed(3)}`;
   if (settlementMemo.has(key)) return settlementMemo.get(key)!;
-  const wait = lastGeocode + 1100 - Date.now();
+  const wait = slotAfter(geocodeSlot);
   if (wait > 0) await sleep(wait);
-  lastGeocode = Date.now();
   let name: string | null = null;
   try {
     const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&lat=${lat}&lon=${lon}`, {
@@ -818,9 +823,8 @@ export async function settlementNamed(name: string, country: string, lat: number
   const key = `${country}|${fold(name)}|${lat.toFixed(2)}|${lon.toFixed(2)}`;
   if (namedMemo.has(key)) return namedMemo.get(key)!;
   if (!name.trim()) return false;
-  const wait = lastGeocode + 1100 - Date.now();
+  const wait = slotAfter(geocodeSlot);
   if (wait > 0) await sleep(wait);
-  lastGeocode = Date.now();
   let hit: boolean | null = null;
   try {
     const q = new URLSearchParams({ format: "jsonv2", q: name, countrycodes: country.toLowerCase(), featureType: "settlement", limit: "10" });

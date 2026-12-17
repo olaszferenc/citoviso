@@ -218,6 +218,63 @@ const todo = [...ordered.filter((t) => newMarket(t.country)), ...ordered.filter(
   .slice(0, limit)
   .map((t) => ({ city: t.city, country: t.country, lat: median(t.lats), lon: median(t.lons), leads: t.leads, ids: t.ids }));
 
+// A TOWN THAT OUTLASTED THE RUN GOES LAST (12-17, coordinator — PT: no town finished 14:40–19:00; Grândola alone takes
+// 28 min, 699 CLIP runs, 17 judge calls; the reserved towns + upgrades start whatever the clock says, the chain's hard cap
+// (telepkep.sh: budget + 20 min) killed the run inside the first town, and the next run started with the SAME town again —
+// the queue never moved). The town being picked is written to <skip-file>.inflight.json; a run that finds it there (its
+// predecessor died inside that town) counts a strike for it, and a town with strikes goes behind every other one (fewest
+// strikes first) — the rest of the queue flows, the long town comes back to the front once the shorter ones are done.
+// A finished town loses its strikes.
+const inflightFile = skipFile ? `${skipFile.replace(/\.tsv$/, "")}.inflight.json` : null;
+/** A town killed this many seconds or more into the run only started late — no strike (it comes first next run anyway). */
+const STRIKE_STARTED_WITHIN_S = 600;
+const runT0 = Date.now();
+const inflight: { now: Record<string, number>; strikes: Record<string, number> } = (() => {
+  try {
+    const j = inflightFile && existsSync(inflightFile) ? JSON.parse(readFileSync(inflightFile, "utf8")) : null;
+    return { now: j?.now && typeof j.now === "object" ? j.now : {}, strikes: j?.strikes ?? {} };
+  } catch {
+    return { now: {}, strikes: {} };
+  }
+})();
+if (!check) {
+  for (const [key, into] of Object.entries(inflight.now)) {
+    if (into >= STRIKE_STARTED_WITHIN_S) continue;
+    inflight.strikes[key] = (inflight.strikes[key] ?? 0) + 1;
+    console.log(`⏱ ${key}: az előző kör elején indult, és az időkorlát előtt nem végzett vele (${inflight.strikes[key]}×) — a sor végére kerül`); // i18n-exempt: operator log
+  }
+  inflight.now = {};
+}
+const saveInflight = (): void => {
+  if (inflightFile && !check) writeFileSync(inflightFile, JSON.stringify(inflight));
+};
+saveInflight();
+const strikesOf = (country: string, city: string): number => inflight.strikes[`${country}:${city}`] ?? 0;
+todo.sort((a, b) => strikesOf(a.country, a.city) - strikesOf(b.country, b.city)); // stable: the chain's order otherwise
+/** Run one town's work with the in-flight mark (see above). */
+async function marked(country: string, city: string, work: () => Promise<void>): Promise<void> {
+  const key = `${country}:${city}`;
+  inflight.now[key] = Math.round((Date.now() - runT0) / 1000);
+  saveInflight();
+  console.log(`▶ ${city} (${country})`); // i18n-exempt: operator log
+  await work();
+  delete inflight.now[key];
+  delete inflight.strikes[key];
+  saveInflight();
+}
+/**
+ * TOWNS IN PARALLEL (12-17, same measurement): a town's time is mostly the subscription judge's answer (Grândola: 3 min of
+ * CLIP, 21 min for 17 judge calls) — waiting, not work. PARALLEL towns run at once (--parallel, default 2), each its own
+ * pick; the budget is checked when a town starts, as before.
+ */
+const PARALLEL = Math.max(1, Number(val("--parallel") ?? 2) || 1);
+async function inParallel<T>(xs: readonly T[], work: (x: T) => Promise<void>): Promise<void> {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(PARALLEL, xs.length) }, async () => {
+    while (i < xs.length) await work(xs[i++]!);
+  }));
+}
+
 // THE UPGRADE LIST: towns whose set predates the crop rules and whose plans wait (see the header).
 interface UpgradeRow {
   country: string;
@@ -303,6 +360,8 @@ if (upgradeMax > 0) {
     console.warn(`a frissítendő települések nem olvashatók: ${(e as Error).message.slice(0, 160)}`); // i18n-exempt: operator log
   }
 }
+
+upgrades.sort((a, b) => strikesOf(a.country, a.city) - strikesOf(b.country, b.city));
 
 // A SILENT MISS IS AN ALARM (coordinator 2026-11-29): the chain passed waiting leads, and none of them is one this script
 // would gather for — the two selections have drifted apart (or the leads changed since); say so loudly, every run.
@@ -435,25 +494,24 @@ const pickTown = async (t: (typeof todo)[number]): Promise<void> => {
     console.log(`✗ ${t.city} (${t.country}): ${(e as Error).message.slice(0, 160)} — a következő körben újra`); // i18n-exempt: operator log
   }
 };
-for (const t of todo.slice(0, JIT_RESERVED)) {
-  jit++;
-  await pickTown(t);
-}
-for (const u of upgrades.slice(0, UPGRADE_RESERVED)) await upgradeOne(u);
-for (const t of todo.slice(jit)) {
+const jitNow = todo.slice(0, JIT_RESERVED);
+jit = jitNow.length;
+await inParallel(jitNow, (t) => marked(t.country, t.city, () => pickTown(t)));
+await inParallel(upgrades.slice(0, UPGRADE_RESERVED), (u) => marked(u.country, u.city, () => upgradeOne(u)));
+await inParallel(todo.slice(jit), async (t) => {
   if (Date.now() - t0 >= budgetMs) {
     sum.left++;
-    continue;
+    return;
   }
-  await pickTown(t);
-}
-for (const u of upgrades.slice(UPGRADE_RESERVED)) {
+  await marked(t.country, t.city, () => pickTown(t));
+});
+await inParallel(upgrades.slice(UPGRADE_RESERVED), async (u) => {
   if (Date.now() - t0 >= budgetMs) {
     sum.left++;
-    continue;
+    return;
   }
-  await upgradeOne(u);
-}
+  await marked(u.country, u.city, () => upgradeOne(u));
+});
 if (skipFile) writeFileSync(skipFile, [...skipLines.values()].map((x) => x + "\n").join(""));
 const perTxt = [...per].map(([c, v]) => `${c} ${v.good}/${v.good + v.none}`).join(" ");
 console.log(`településkép [${DB}]: ${sum.towns} település${perTxt ? ` (${perTxt} jó)` : ""}${upgradeMax ? ` · vágat-szabállyal frissítve ${upgraded}/${upgrades.length}` : ""}${sum.left ? ` · időkeret: ${sum.left} a következő körre` : ""} · jó hero ${sum.good} · nincs jó ${sum.none}${sum.badName ? ` · rossz városnév ${sum.badName} (javítva ${sum.fixed} lead)` : ""}${skipFile ? ` · félretéve összesen ${skipLines.size} lead (${[...skipLines.values()].filter((x) => x.endsWith(new Date().toISOString().slice(0, 10))).length} ma)` : ""} · hiba ${sum.failed} · bíró ${sum.judgeCalls}× $${sum.judgeCostUsd.toFixed(3)} API-egyenérték · ${sum.seconds} s`); // i18n-exempt: operator log
