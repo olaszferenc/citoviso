@@ -433,7 +433,7 @@ export const SOURCES: readonly SourceDef[] = [
   {
     id: "maps-bejaras", station: "1", label: "Google Maps bejárás (Magellan, API nélkül)", measure: { kind: "scraper", key: "magellan" }, maxAgeH: 24,
     countries: { HU: { areas: "lexicon", live: true }, HR: { areas: "lexicon", live: true, note: "12-05: 21 megyéből 5 járt (13, 15, 17, 19, 18 indult)" },
-      GR: { areas: "lexicon", live: true, note: "12-14 GR piac élesítve (38acd7f40, 10:03); az első sáv (Kréta, GR-M) 10:36-tól jár — futoszalag.mts 11:16: GR-M lefutott, 13 régió, Kréta elöl (M L F J B K…)" }, PT: { areas: "lexicon", live: true, note: "12-16 22:32 PT élesen indult; a PT-sáv 23:00-kor indult (orzo.sh), a terület-sorrend a regiszterből mérve (Beja → Leiria → Braga …)" } },
+      GR: { areas: "lexicon", live: true, note: "12-14 GR piac élesítve (38acd7f40, 10:03); az első sáv (Kréta, GR-M) 10:36-tól jár — futoszalag.mts 11:16: GR-M lefutott, 13 régió, Kréta elöl (M L F J B K…)" }, PT: { areas: "lexicon", live: true, note: "12-17 + REGISZTER-MENET (osszes.sh reg_area → ops/lanc/kontakt-reg/reg-places.mts → maps_crawl --cards → elesit): a bejárás nem listázta, magánszemély-gazdás, e-mailes kis regiszter-szállás Maps-helye a sor saját koordinátáján; dev PT-06 vak: 30 keresés → 9 hely → 8 no_site lead → 5 gazda-e-maillel; élesen KI, amíg a koordinátor REG=on-t nem ad (orzo.sh) · 12-16 22:32 PT élesen indult; a PT-sáv 23:00-kor indult (orzo.sh), a terület-sorrend a regiszterből mérve (Beja → Leiria → Braga …)" } },
     runBy: ["felderites-orzo", "citoviso-worker"],
   },
   {

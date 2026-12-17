@@ -23,6 +23,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { countryLexicon } from "../../../src/countryLexicon.ts";
 import { lodgingRegister, RegisterBlocked, RegisterFetcher, type RegisterRow } from "../../../src/scraper/lodgingRegister.ts";
+import { smallLodging } from "../../../src/scraper/registerPlaces.ts";
 
 const argv = process.argv.slice(2);
 const opt = (k: string, d: string) => (argv.includes(k) ? argv[argv.indexOf(k) + 1]! : d);
@@ -41,9 +42,6 @@ const lex = countryLexicon(CC);
 const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 const areaCode = new Map((lex?.subdivisions ?? []).map((s) => [fold(s.name), s.code]));
 
-/** A private home let to few guests — not an establishment (guest house / hostel). */
-export const smallLodging = (r: RegisterRow): boolean =>
-  !/estabelecimento|hostel|hospedagem/i.test(r.modality) && r.guests !== null && r.guests <= 8;
 
 const rows = reg.rows();
 const byMun = new Map<string, RegisterRow[]>();
