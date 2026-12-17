@@ -29,7 +29,7 @@
 // Usage (cwd = repo root): CIT_DB=dev npx tsx ops/lanc/kontakt-reg/reg-match.mts [--cc PT] [--limit N] [--reads N] [--dry]
 //                          npx tsx ops/lanc/kontakt-reg/reg-match.mts --jsonl leads.jsonl --out DIR   (measurement)
 //   → prints "writes: <file>" (the chain's apply.mjs format) as its last line when something was found
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { evidenceLeadFromRaw, findContactEvidence, httpFetcher, normEmail, storedRegisterIds, type Fetcher } from "../../../src/scraper/contactEvidence.ts";
@@ -38,6 +38,7 @@ import {
   indexRows, lodgingRegister, matchRegisterRows, recordProvesLead, RegisterBlocked, RegisterFetcher,
   type RegisterLead, type RegisterRecord, type RegisterRow,
 } from "../../../src/scraper/lodgingRegister.ts";
+import { leadPlaceFtid, placeRegisterIds } from "../../../src/scraper/registerPlaces.ts";
 
 const argv = process.argv.slice(2);
 const opt = (k: string, d: string) => (argv.includes(k) ? argv[argv.indexOf(k) + 1]! : d);
@@ -75,11 +76,23 @@ function sql(q: string): string[] {
 }
 const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
+// the register pass's finds (felderito/<out>/*-reg/reg-places.jsonl): place ftid → the register row it was found for
+const PLACE_IDS = (() => {
+  const base = path.join(UJ, "felderito", DB === "dev" ? "out-dev" : "out");
+  const lines: string[] = [];
+  if (existsSync(base))
+    for (const d of readdirSync(base)) {
+      const f = path.join(base, d, "reg-places.jsonl");
+      if (d.endsWith("-reg") && existsSync(f)) lines.push(...readFileSync(f, "utf8").split("\n"));
+    }
+  return placeRegisterIds(lines);
+})();
+
 interface Row { id: string; name: string; lat: number | null; lng: number | null; raw: Record<string, unknown>; qualification?: string | null }
 const leadOf = (r: Row): RegisterLead => {
   const raw = r.raw;
   const text = [raw.description, JSON.stringify(raw.listings ?? ""), JSON.stringify(raw.portalProfiles ?? "")].map((x) => String(x ?? "")).join("\n");
-  return { name: r.name, city: String(raw.city ?? ""), lat: r.lat, lon: r.lng, phone: String(raw.phone ?? ""), text, ids: storedRegisterIds(raw) };
+  return { name: r.name, city: String(raw.city ?? ""), lat: r.lat, lon: r.lng, phone: String(raw.phone ?? ""), text, ids: [...storedRegisterIds(raw), ...(PLACE_IDS.get(leadPlaceFtid(raw) ?? "") ?? [])] };
 };
 
 // ---- input -------------------------------------------------------------------------------------------------------
@@ -126,7 +139,10 @@ async function gate(r: Row, email: string, url: string): Promise<string | null> 
   const day = new Date().toISOString().slice(0, 10);
   const raw = r.raw;
   const contacts = [...(Array.isArray(raw.contacts) ? (raw.contacts as unknown[]) : []), { kind: "email", value: email, source: "curator", sourceUrl: url, accepted: true, firstSeen: day }];
-  const lead = evidenceLeadFromRaw(r.name, r.lat, r.lng, { ...raw, email, contacts, contactEvidence: undefined });
+  // the register pass's find counts as the lead's own printed id (placeRegisterIds): the gate proves it as listing_id
+  const placeIds = (PLACE_IDS.get(leadPlaceFtid(raw) ?? "") ?? []).map((id) => ({ cc: CC, id, url: "reg-places", at: day }));
+  const registerIds = [...(Array.isArray(raw.registerIds) ? raw.registerIds : []), ...placeIds];
+  const lead = evidenceLeadFromRaw(r.name, r.lat, r.lng, { ...raw, registerIds, email, contacts, contactEvidence: undefined });
   try {
     const ev = await findContactEvidence(lead, fetcher, async () => [], new Date());
     return ev && normEmail(ev.email) === email ? ev.kind : null;

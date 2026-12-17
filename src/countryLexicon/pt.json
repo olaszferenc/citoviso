@@ -1593,7 +1593,7 @@
     "icloud",
     "sapo"
   ],
-  "freemailExact": [
+  "freemailExact": ["me.com", "mac.com", 
     "sapo.pt",
     "clix.pt",
     "iol.pt",

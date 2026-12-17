@@ -62,3 +62,32 @@ export function rowDue(tried: Readonly<Record<string, string>>, id: string, now:
   const t = Date.parse(at);
   return !Number.isFinite(t) || now.getTime() - t > days * 86_400_000;
 }
+
+/** The register id each place was found for, from the pass's ledger lines (reg-places.jsonl: {id, ftid} when found).
+ * The lead the walk wrote from that card carries the place's ftid (raw.sourceRefs.magellan), so the register step ties
+ * it BY ID — the place was proven to be the row's when it was found (coordinate + name, placeOfRow). Before 12-17 the
+ * register step re-tied these leads by name and lost 5 of 9 live PT-02 leads (Maps names differ from the register's). */
+export function placeRegisterIds(lines: readonly string[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const l of lines) {
+    let x: { id?: unknown; ftid?: unknown };
+    try {
+      x = JSON.parse(l) as typeof x;
+    } catch {
+      continue;
+    }
+    if (typeof x.id !== "string" || typeof x.ftid !== "string" || !x.id || !x.ftid) continue;
+    const k = x.ftid.toLowerCase();
+    const ids = out.get(k) ?? [];
+    if (!ids.includes(x.id)) ids.push(x.id);
+    out.set(k, ids);
+  }
+  return out;
+}
+
+/** The Maps place id (ftid) a walked lead came from, or null. */
+export function leadPlaceFtid(raw: Record<string, unknown> | null | undefined): string | null {
+  const refs = raw?.sourceRefs;
+  const f = refs && typeof refs === "object" ? (refs as Record<string, unknown>).magellan : null;
+  return typeof f === "string" && /^0x[0-9a-f]+:0x[0-9a-f]+$/i.test(f) ? f.toLowerCase() : null;
+}

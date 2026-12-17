@@ -209,7 +209,7 @@
     "gmail", "googlemail", "freemail", "citromail", "indamail", "vipmail", "hotmail", "outlook", "yahoo",
     "t-online", "invitel", "upcmail", "digikabel", "chello", "axelero", "t-email", "gmx"
   ],
-  "freemailExact": ["web.de"],
+  "freemailExact": ["me.com", "mac.com", "web.de"],
   "duplicateGenericWords": [
     "szallas", "apartman", "apartmanok", "apartmanhaz", "vendeghaz", "vendeghazak",
     "panzio", "hotel", "haz", "villa", "kemping", "camping", "udulo", "tabor",

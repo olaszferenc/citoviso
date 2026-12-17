@@ -1665,7 +1665,7 @@
     "live",
     "icloud"
   ],
-  "freemailExact": [
+  "freemailExact": ["me.com", "mac.com", 
     "web.de",
     "otenet.gr",
     "in.gr",

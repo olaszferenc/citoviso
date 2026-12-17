@@ -173,7 +173,7 @@
     ":\\s*\\d+\\s*(?:smještaj[a-z]*|smjestaj[a-z]*|objekat|objekata|apartmana)(?![\\p{L}\\d])"
   ],
   "freemailLabels": ["gmail", "googlemail", "yahoo", "hotmail", "outlook", "gmx"],
-  "freemailExact": [
+  "freemailExact": ["me.com", "mac.com", 
     "web.de", "net.hr", "inet.hr", "vip.hr", "optinet.hr", "globalnet.hr", "t-com.hr", "email.t-com.hr",
     "zg.t-com.hr", "st.t-com.hr", "ri.t-com.hr", "os.t-com.hr", "du.t-com.hr", "zd.t-com.hr", "pu.t-com.hr",
     "sk.t-com.hr", "ka.t-com.hr", "vz.t-com.hr", "si.t-com.hr", "hi.t-com.hr"

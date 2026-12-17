@@ -3,9 +3,10 @@
 //   ② csak MAGÁNSZEMÉLY gazda e-maillel (cég irodája nem a tulaj; e-mail nélkül nincs megkeresés);
 //   ③ a Maps-hely link olvasása (név, pin, ftid) a bejáróéval azonos;
 //   ④ a sor helyén álló, névben egyező hely kártya lesz; 17 km-re álló névrokon, szomszéd más névvel, ftid nélküli link nem;
-//   ⑤ esedékesség: 30 napon belül kipróbált sor nem.
+//   ⑤ esedékesség: 30 napon belül kipróbált sor nem;
+//   ⑥ a megtalált hely regiszter-azonosítója a lead ftid-jén át köt (név-újrakötés nélkül).
 //   npx tsx scripts/register-places-check.mts
-import { parsePlaceLink, personWithMail, placeOfRow, rowDue, smallLodging } from "../src/scraper/registerPlaces.js";
+import { leadPlaceFtid, parsePlaceLink, personWithMail, placeOfRow, placeRegisterIds, rowDue, smallLodging } from "../src/scraper/registerPlaces.js";
 import type { RegisterRow } from "../src/scraper/registers/common.js";
 
 const fails: string[] = [];
@@ -36,5 +37,15 @@ expect(placeOfRow(row({}), "PT", [{ href: href.replace("!1s0xd23c1b2:0x4f1e2d3c"
 const now = new Date("2026-12-17T00:00:00Z");
 expect(rowDue({}, "1", now) && !rowDue({ "1": "2026-12-10T00:00:00Z" }, "1", now) && rowDue({ "1": "2026-10-01T00:00:00Z" }, "1", now), "⑤ esedékesség rossz");
 
+const ledger = placeRegisterIds([
+  JSON.stringify({ id: "162084", found: "Moinho a vista", ftid: "0xD107B003572EA33:0x23ca66491e685cf" }),
+  JSON.stringify({ id: "1", why: "nincs Maps-hely a sor helyén" }),
+  "nem json",
+  JSON.stringify({ id: "162084", ftid: "0xd107b003572ea33:0x23ca66491e685cf" }),
+]);
+expect(ledger.size === 1 && ledger.get("0xd107b003572ea33:0x23ca66491e685cf")?.join() === "162084", `⑥ napló rosszul olvasva: ${JSON.stringify([...ledger])}`);
+expect(leadPlaceFtid({ sourceRefs: { magellan: "0xD107B003572EA33:0x23ca66491e685cf" } }) === "0xd107b003572ea33:0x23ca66491e685cf", "⑥ a lead ftid-je nem jött");
+expect(leadPlaceFtid({ sourceRefs: { osm: "node/1" } }) === null && leadPlaceFtid({}) === null && leadPlaceFtid({ sourceRefs: { magellan: "ChIJxyz" } }) === null, "⑥ nem-Maps forrás ftid-nek olvasva");
+
 if (fails.length) { console.log(`⛔ ${fails.length} hiba:\n  ` + fails.join("\n  ")); process.exit(1); }
-console.log("✅ regiszter-sor → Maps-hely: kis szállás, magánszemély gazda, link, azonosság, esedékesség");
+console.log("✅ regiszter-sor → Maps-hely: kis szállás, magánszemély gazda, link, azonosság, esedékesség, azonosítós kötés");
