@@ -15,7 +15,7 @@ import { db } from "../src/db/client.js";
 import { BUSY_RETRIES, hilltopRefusal, HILLTOP_RISE_M, setBusyBackoffForTest, townPickJsonForTest, inTownCategory, namesTownInFile, personRefusal, townHillRefusal, townVerdict, TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION, type TownPick, type TownScores } from "../src/media/townPick.js";
 import { shareTownSet, townKey, townName, type TownPhotoSetRow } from "../src/media/townPhotoSet.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_TOWN_PICK_OK_SQL } from "../src/outreach/mockPhotoGate.js";
-import { graveSubject, personNamedTitle, titleNamesTownAsPlace, townHeroesOnly, townHeroRefusal, TOWN_HERO_LAND_MAX_KM } from "../src/media/townCurated.js";
+import { graveSubject, lodgingSubject, personNamedTitle, titleNamesTownAsPlace, townHeroesOnly, townHeroRefusal, TOWN_HERO_LAND_MAX_KM } from "../src/media/townCurated.js";
 import { townHeroRefusalsOf } from "../src/outreach/mockRenderGate.js";
 import { cropBlamed } from "../src/media/heroCrop.js";
 
@@ -99,10 +99,29 @@ check("gyenge minőség (<0,40) → ki", townVerdict(S({ q: 0.3 }), "town") !== 
   check("tárolt készlet: a sír-kép olvasáskor kiesik a galériából, a többi marad", kept.gallery.length === 1 && kept.gallery[0]!.title === "Sunrise in Maleme.jpg" && kept.heroes.length === 1);
   const tomb = "https://x/1280px-Tholos_tomb_of_Maleme_01.jpg";
   check("tárolt lap: a render-kapu a galéria sír-képét jelöli (régi pass elévül)", townHeroRefusalsOf({ siteData: { city: "Μάλεμε", townGallery: [{ url: tomb, title: "Tholos tomb of Maleme 01.jpg", tier: "town" }] } })[tomb] !== undefined);
-  check("render-kapu: a sír-szabály új bélyeg (TOWN_RULE_STAMP 4 — a tárolt pass újraítélve)", /export const TOWN_RULE_STAMP = 4;/.test(src("src/outreach/mockRenderGate.ts")));
+  check("render-kapu: a sír-szabály új bélyeg (TOWN_RULE_STAMP ≥ 4 — a tárolt pass újraítélve)", /export const TOWN_RULE_STAMP = [4-9];/.test(src("src/outreach/mockRenderGate.ts")));
   const pick = src("src/media/townPick.ts");
   check("választó: a forrásnál fájlcím és Commons-kategória szerint is kiszűri (bekötve)", /graveSubject\(p\.title\)\) return fail\(/.test(pick) && /graveSubject\(\(p\.categories \?\? \[\]\)/.test(pick) && /BAD_FILE_NAME\.test\(`File:\$\{p\.title\}`\) \|\| graveSubject\(p\.title\)/.test(pick));
   check("bíró: a sír / sírkamra / mauzóleum a „rossz” listán", /sírkamra, kupolasír/.test(src("src/media/townJudge.ts")));
+}
+
+// ── ①d another lodging in the title, the coordinate-less namesake (PT launch 12-17: „48 Zambujeira do Mar Hostel” in São Teotónio,
+// the Spanish „Sierra salvada.jpg” in the Portuguese Salvada) ──
+{
+  const lodgings = ["48 Zambujeira do Mar Hostel (25925973514).jpg", "Egerszalók, Saliris Resort, 2.jpg", "Hotel Ondazul.jpg", "Apartmani Ivo, Pag.jpg",
+    "Guest house in Tihany.jpg", "Pensão Central.jpg", "Panzió a főtéren.jpg", "Ξενοδοχείο Χανιά.jpg", "Alojamento local na vila.jpg", "Bed and breakfast sign.jpg"];
+  const missed = lodgings.filter((t) => !lodgingSubject(t));
+  check(`másik szállás a fájlcímben → felismerve (${lodgings.length - missed.length}/${lodgings.length}${missed.length ? `, kimaradt: ${missed.join(", ")}` : ""})`, missed.length === 0);
+  const places = ["Vila Nova de Milfontes.jpg", "Hotelska ulica.jpg", "Villa Borghese.jpg", "Casa da Moagem.jpg", "Quinta da Regaleira.jpg", "Hostelling sign.jpg", "Pensionati park.jpg", "Motelnica.jpg"];
+  const wrong = places.filter((t) => lodgingSubject(t));
+  check(`helynév / szóhatár-csapda (Vila, Villa, Casa, Quinta, Hotelska…) → marad (${wrong.length ? `elvitt: ${wrong.join(", ")}` : "0 elvitt"})`, wrong.length === 0);
+  check("másik szállás képe: bármely szinten (a település szintjén is) kiesik",
+    townHeroRefusal({ url: "https://x/48_Zambujeira_do_Mar_Hostel.jpg", title: "48 Zambujeira do Mar Hostel (25925973514).jpg", tier: "town", km: 13.9 }, "São Teotónio") !== null);
+  check("névrokon: koordináta nélküli környék-kép a fájlcím alapján NEM a település (Sierra salvada ≠ Salvada)",
+    townHeroRefusal({ url: "https://x/Sierra_salvada.jpg", title: "Sierra salvada.jpg", tier: "land" }, "Salvada") !== null);
+  check("koordinátával a fájlcím továbbra is igazol (távoli látkép a településről)",
+    townHeroRefusal({ url: "https://x/Tihany_panorama.jpg", title: "Tihany panorama.jpg", tier: "land", km: 22 }, "Tihany") === null);
+  check("render-kapu: az új szabály új bélyeg (TOWN_RULE_STAMP 5 — a tárolt pass újraítélve)", /export const TOWN_RULE_STAMP = 5;/.test(src("src/outreach/mockRenderGate.ts")));
 }
 
 // ── ①c v7: the lead's country and the view from a hill (coordinator 11-29: Kamensko → Ohrid, Rakamaz → Zemplén) ──

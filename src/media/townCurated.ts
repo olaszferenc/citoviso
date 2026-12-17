@@ -170,6 +170,27 @@ export function graveSubject(text: string): boolean {
 }
 
 /**
+ * ANOTHER LODGING named in a file title (PT launch 12-17, coordinator — the reviewer held two São Teotónio plans whose
+ * gallery showed „48 Zambujeira do Mar Hostel”, another business's picture as the town): a hotel, hostel, resort,
+ * guesthouse, apartment house … is a competitor, never a picture of the town — any tier, hero and gallery, any country.
+ * Only the unambiguous business words (never „villa / vila / casa / quinta”, which are also places and street names).
+ */
+export const LODGING_SUBJECT = new RegExp(
+  "(?:^|[^\\p{L}])(?:" +
+    [
+      "hotels?", "hostels?", "resorts?", "aparthotel", "apartments", "apartamentos", "apartmani", "apartmanok", "apartmanház",
+      "guest ?house", "guesthouses", "pension", "pensão", "pensao", "pansion", "panzió", "vendégház", "alojamento", "b&b",
+      "bed and breakfast", "motel", "airbnb", "ξενοδοχείο", "ξενοδοχεία",
+    ].join("|") +
+    ")(?![\\p{L}])",
+  "iu",
+);
+
+export function lodgingSubject(text: string): boolean {
+  return LODGING_SUBJECT.test(text.replace(/[_]+/g, " ").normalize("NFC"));
+}
+
+/**
  * Why this picture may NOT open the town's page — null when it shows the town. Pure: the picker, the set reader,
  * the chain's re-allotment and the render gate share it.
  */
@@ -179,13 +200,18 @@ export function townHeroRefusal(p: TownHeroLike, city: string): string | null {
   if (isCuratedPicture(p.url)) return null;
   // 12-15 (coordinator; a Greek gallery showed a tholos tomb): a grave, a cemetery, a tomb is no picture of a town — on any
   // tier, hero and gallery alike. Applied at read time, by the chain and by the render gate, so a stored set and a stored
-  // pass meet it without a re-pick (mockRenderGate.TOWN_RULE_STAMP 4).
+  // pass meet it without a re-pick (mockRenderGate.TOWN_RULE_STAMP 4; another lodging and the coordinate-less namesake: 5).
   if (graveSubject(rawTitleOf(p))) return "sír / temető a képen (fájlcím)";
+  if (lodgingSubject(rawTitleOf(p))) return "másik szállás képe (fájlcím)";
   // v7 (coordinator 11-29, Gyula: „GyulaTrebitschRapsfeld.jpg”, a film producer's portrait): the town's name glued to
   // another capitalised word is a person's name, not the place — on any tier.
   if (city && personNamedTitle(rawTitleOf(p), city)) return "a fájlcímben a település neve személynév része";
   if (tier === "town") return null;
-  if (city && titleNamesTownAsPlace(rawTitleOf(p), city)) return null;
+  // 12-17 (PT launch, Salvada: three Spanish „Sierra Salvada” files, no coordinate, in the Portuguese Salvada's gallery):
+  // a LANDSCAPE (a text-search hit the picker could not tie to the town) is proven by its title only together with a
+  // coordinate — the title alone never proves the place (a namesake mountain / village across a border names it too; the
+  // picker's own v7b rule for the town tier says the same). A region picture comes from the town's own region chain.
+  if (city && (km !== undefined || tier !== "land") && titleNamesTownAsPlace(rawTitleOf(p), city)) return null;
   if (tier === "land") {
     if (km === undefined) return "a környék képe hely-adat nélkül";
     return km <= TOWN_HERO_LAND_MAX_KM ? null : `a környék képe ${km.toFixed(1)} km-re készült`;
