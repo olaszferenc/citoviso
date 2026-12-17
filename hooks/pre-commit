@@ -4025,7 +4025,7 @@ if [ -f scripts/contact-evidence-check.mts ] && \
   echo "[pre-commit] contact-evidence-check (pozitív kontakt-bizonyíték)…"
   npx tsx scripts/contact-evidence-check.mts >"$GATE_LOG" || gate_failed
 fi
-# ÜZLETI ADATLAP MINT KONTAKT-FORRÁS (ADR-XXXX, 2026-12-17): Airbnb DSA cégblokk + ország-cégjegyzék (GR: ΓΕΜΗ) olvasása,
+# ÜZLETI ADATLAP MINT KONTAKT-FORRÁS (_planning/decisions/*-uzleti-adatlap-mint-kontakt-forras.md, 2026-12-17): Airbnb DSA cégblokk + ország-cégjegyzék (GR: ΓΕΜΗ) olvasása,
 # bizonyítása (telefon / név + település), a gazda saját postafiókja, és a kapu szerkezeti olvasása — offline mintákon.
 if [ -f scripts/business-record-check.mts ] && \
    changed_files | grep -qE '^src/scraper/(businessRecord|contactEvidence)\.ts$|^ops/lanc/kontakt-ceg/|^scripts/business-record-check\.mts$'; then
