@@ -183,6 +183,27 @@ async function plan(deps: TickDeps, now: Date): Promise<{ planned: number; retir
         });
       }
     }
+    // The own domain was taken off the site (custom_domain cleared) → its address no longer
+    // serves this site's sitemap: retire its row instead of retrying it forever.
+    if (!want.some((d) => d.kind === "custom")) {
+      const gone = await db
+        .updateTable("search_console_target")
+        .set({ status: "retired", updated_at: new Date(), last_error: null })
+        .where("site_id", "=", s.id)
+        .where("kind", "=", "custom")
+        .where("status", "<>", "retired")
+        .returning(["id", "property"])
+        .execute();
+      for (const g of gone) {
+        retired++;
+        await logEvent(deps.client.live, {
+          targetId: g.id,
+          property: g.property,
+          action: "retire",
+          call: { ok: true, status: 0, detail: "a saját domaint levették az oldalról — a cím már nem ezt az oldalt szolgálja" },
+        });
+      }
+    }
   }
   return { planned, retired };
 }
