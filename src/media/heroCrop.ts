@@ -16,8 +16,12 @@
 //     that point (--cit-hero-fx / --cit-hero-fy), so the judged crop is the shown crop;
 //   · `heroCrops` — the two crops at that focus: the final judge (townJudge.ts) rules on THESE, not on the whole file;
 //   · `framedPicture` — a picture with a passe-partout / scanned border (a uniform band along its edges), never a hero.
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import sharp from "sharp";
-import { clipImageEmbedding } from "./photoKind.js";
+import { clipCodeKey, clipImageEmbedding } from "./photoKind.js";
 import { scoreTownEmbedding, type TownScores, type TownTier } from "./townPick.js";
 
 /** One hero box: its CSS size and how much taller the photo box is than the frame (`over`, the rest split by `inset`). */
@@ -118,6 +122,48 @@ const embedScore = async (crop: Buffer, tier: TownTier): Promise<number | null> 
  * Null = the model is missing or the picture unreadable (the caller keeps the template's default).
  */
 export async function heroFocus(buf: Buffer, tier: TownTier): Promise<HeroFocus | null> {
+  const cf = focusCacheFile(buf, tier);
+  if (cf) {
+    try {
+      return JSON.parse(readFileSync(cf, "utf8")) as HeroFocus;
+    } catch {
+      // measured fresh below
+    }
+  }
+  const f = await measureFocus(buf, tier);
+  if (f && cf) {
+    try {
+      mkdirSync(FOCUS_CACHE_DIR, { recursive: true });
+      writeFileSync(cf, JSON.stringify(f));
+    } catch {
+      // no cache, the focus stands
+    }
+  }
+  return f;
+}
+
+// FOCUS CACHE BY BYTES (12-17, telepkép — measured on Moura: the focus search was 2/3 of the judge stage, ~21 s a candidate
+// under load, and a town the hard cap killed measured every candidate again next run): the focus is a pure function of the
+// bytes, the tier, this file, the town labels and scoring (townPick.ts + townPickLabels.json) and the CLIP model / runtime
+// (clipCodeKey) — all in the key. Any of them unreadable → no cache, measured fresh.
+const FOCUS_CACHE_DIR = path.resolve(process.cwd(), "sites/_outreach-shots/_focus");
+let focusKeyMemo: string | null | undefined;
+function focusCacheFile(buf: Buffer, tier: TownTier): string | null {
+  if (focusKeyMemo === undefined) {
+    try {
+      const here = fileURLToPath(import.meta.url);
+      const ck = clipCodeKey();
+      const h = createHash("sha256").update(ck ?? "");
+      for (const f of [here, path.join(path.dirname(here), "townPick.ts"), path.join(path.dirname(here), "townPickLabels.json")]) h.update(readFileSync(f)).update("\0");
+      focusKeyMemo = ck ? h.digest("hex").slice(0, 16) : null;
+    } catch {
+      focusKeyMemo = null;
+    }
+  }
+  return focusKeyMemo ? path.join(FOCUS_CACHE_DIR, `${createHash("sha256").update(buf).digest("hex").slice(0, 32)}-${tier}-${focusKeyMemo}.json`) : null;
+}
+
+async function measureFocus(buf: Buffer, tier: TownTier): Promise<HeroFocus | null> {
   const wide = HERO_VIEWS[0]!;
   const phone = HERO_VIEWS[1]!;
   const best = async (tries: readonly number[], at: (p: number) => Promise<Buffer>): Promise<{ p: number; s: number } | null> => {

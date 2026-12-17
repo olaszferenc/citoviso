@@ -26,7 +26,7 @@ import { dHashFromBuffer } from "../generator/photoHash.js";
 import { hashDistance, NEAR_DUP_BITS } from "../engine/samePicture.js";
 import { reverseGeocode } from "../scraper/enrichGeo.js";
 import { namesTown } from "../generator/townPhoto.js";
-import { classifyPhotoBuffer, clipImageEmbedding, peopleMass, PEOPLE_OFF_PAGE, photoKindAvailable } from "./photoKind.js";
+import { classifyPhotoBuffer, clipImageEmbedding, clipImageEmbeddingCached, peopleMass, PEOPLE_OFF_PAGE, photoKindAvailable } from "./photoKind.js";
 import LABELS from "./townPickLabels.json" with { type: "json" };
 import { defectScan, JUDGE_VERSION, judgeTownCandidates, type JudgeItem, type JudgeVerdict } from "./townJudge.js";
 import { graveSubject, personNamedTitle, townHeroRefusal } from "./townCurated.js";
@@ -1023,7 +1023,7 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
           net.reject("keretezett kép");
           continue;
         }
-        const emb = await clipImageEmbedding(b);
+        const emb = await clipImageEmbeddingCached(b);
         net.stats.clipRuns++;
         if (!emb) {
           net.reject("olvashatatlan");

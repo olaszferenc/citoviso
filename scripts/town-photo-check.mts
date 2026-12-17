@@ -316,6 +316,11 @@ check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/me
     /inflight\.json/.test(g) && /if \(into >= STRIKE_STARTED_WITHIN_S\) continue;/.test(g) && /todo\.sort\(\(a, b\) => strikesOf\(a\.country, a\.city\) - strikesOf\(b\.country, b\.city\)\)/.test(g)
       && /upgrades\.sort\(\(a, b\) => strikesOf/.test(g) && /delete inflight\.strikes\[key\]/.test(g) && /Number\(val\("--parallel"\) \?\? 2\)/.test(g)
       && /slot\.last = at;/.test(pick) && !/lastGeocode = Date\.now\(\)|lastTopo = Date\.now\(\)/.test(pick));
+  // 12-17 (telepkép, Moura: the focus search 2/3 of the judge stage, measured again for every candidate of a killed town):
+  // the focus and the thumbnail embedding are cached by bytes, the model / code / labels in the key
+  check("fókuszpont és bélyegkép-CLIP gyorstárban a bájtok szerint (modell, kód, címkék a kulcsban)",
+    /const f = await measureFocus\(buf, tier\);/.test(src("src/media/heroCrop.ts")) && /clipCodeKey\(\)/.test(src("src/media/heroCrop.ts")) && /townPickLabels\.json/.test(src("src/media/heroCrop.ts"))
+      && /const emb = await clipImageEmbeddingCached\(b\);/.test(pick) && /export async function clipImageEmbeddingCached/.test(src("src/media/photoKind.ts")));
   check("forrás-kiesés ≠ „nincs jó kép”: nem mentődik, nem tesz félre", /sourceError/.test(pick) && /r\.stats\.sourceError/.test(g) && /r\.stats\.sourceError\) return null/.test(src("src/media/townPhotoSet.ts")) && /if \(cc\) countryMemo\.set/.test(pick));
 }
 

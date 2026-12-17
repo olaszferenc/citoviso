@@ -152,6 +152,41 @@ function codeKey(): string | null {
   return codeKeyMemo;
 }
 
+/** The model / runtime / code key of a CLIP result (null = unreadable: then nothing is cached). */
+export function clipCodeKey(): string | null {
+  return codeKey();
+}
+
+/**
+ * THE CLIP EMBEDDING BY BYTES, CACHED (12-17, telepkép: a town the hard cap killed is picked again next run, and every
+ * candidate's 330 px thumbnail was embedded again — Moura's first pass 288 s, the same 199 pictures as the killed run).
+ * The embedding is a pure function of the bytes and clipCodeKey(); stored as raw float32 (2 KB). Unreadable cache or no
+ * key → embedded fresh, as clipImageEmbedding.
+ */
+const EMB_CACHE_DIR = path.resolve(process.cwd(), "sites/_outreach-shots/_clipemb");
+export async function clipImageEmbeddingCached(buf: Buffer): Promise<Float32Array | null> {
+  const ck = codeKey();
+  const file = ck ? path.join(EMB_CACHE_DIR, `${createHash("sha256").update(ck).update(buf).digest("hex").slice(0, 40)}.f32`) : null;
+  if (file) {
+    try {
+      const b = await readFile(file);
+      if (b.length > 0 && b.length % 4 === 0) return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
+    } catch {
+      // not cached yet
+    }
+  }
+  const emb = await clipImageEmbedding(buf);
+  if (emb && file) {
+    try {
+      await mkdir(EMB_CACHE_DIR, { recursive: true });
+      await writeFile(file, Buffer.from(emb.buffer, emb.byteOffset, emb.byteLength));
+    } catch {
+      // no cache, the embedding stands
+    }
+  }
+  return emb;
+}
+
 /**
  * The CLIP image embedding of image bytes (unnormalised, as the model gives it) — shared with the
  * town-photo picker (media/townPick.ts), which scores the same embedding against its own labels.
