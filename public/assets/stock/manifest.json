@@ -1,6 +1,6 @@
 {
   "note": "Mock-only illustration photos (clean; the mock prints one sample note under the gallery). A hero ONLY as the base hero's landscape (ADR-0519: „MINTA”-marked, moving, no own photo and no town picture). NEVER on a live/tenant site (src/engine/stock.ts gates). `retired`: fingerprints of replaced files, still refused by the tenant uploader. Built by scripts/stock-build.mts.",
-  "builtAt": "2026-12-15",
+  "builtAt": "2026-12-17",
   "images": [
     {
       "file": "bedroom-rustic/bedroom-rustic-14465274.jpg",
@@ -5048,6 +5048,29 @@
       "heroBarren": "bíró: gyenge — Régiós tájkép: napos, színes, tengerparti öböl fenyvessel, de a mobil vágatban az előtér növényzete (fenyő, bozót) uralja a képet, a víz és a part csak kis sarok. Nem elég egységesen hívogató minden v",
       "waterShare": 0.32,
       "region": "GR-kavala-thrace-coast"
+    },
+    {
+      "file": "landscape-coast/landscape-coast-f4506647.jpg",
+      "category": "landscape-coast",
+      "sourceUrl": "https://pixabay.com/get/g92d1ad3f6944fff0293f20901eece03970b0ec741dad6cf68c6ba7cf2817106b135d1470bde998604f9a386621b9e66534b094ed2ac075834b864279858db4cf_1280.jpg",
+      "pageUrl": "https://pixabay.com/photos/ocean-rocks-sea-water-beach-coast-4506647/",
+      "author": "veierblat",
+      "authorUrl": "https://pixabay.com/users/veierblat-10074796/",
+      "license": "Pixabay Content License",
+      "licenseUrl": "https://pixabay.com/service/license-summary/",
+      "md5": "a6386b1950bd75302e8c69b6780f211b",
+      "dhash": "cdef6f373dccac0d",
+      "sourceDhash": "cdef6f373dccac0d",
+      "bytes": 193256,
+      "lat": 37.102,
+      "lon": -8.674,
+      "region": "PT-algarve-west",
+      "judge": {
+        "verdict": "jó",
+        "reason": "Ponta da Piedade, Lagos: légi felvétel a jellegzetes aranyszínű sziklákról, tengerről és öbölről. Tiszta, éles, színes, napos kép. Mindhárom vágatban látszik a part és a tenger, nincs benne felirat, é"
+      },
+      "judgeV": 8,
+      "waterShare": 0.5
     },
     {
       "file": "landscape-coast/landscape-coast-f4895755.jpg",

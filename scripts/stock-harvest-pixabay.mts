@@ -175,7 +175,7 @@ if (!(await photoKindAvailable())) {
 // ② the picture rules
 const verdictFile = path.join(outDir, "verdicts.json");
 const verdicts: Record<string, { why: string | null; rules: number; tone?: boolean }> = existsSync(verdictFile) ? JSON.parse(readFileSync(verdictFile, "utf8")) : {};
-const HARVEST_RULES = 3; // the Commons harvester's rules 3 (12-08: the hero judge + the defect scan)
+const HARVEST_RULES = 4; // the Commons harvester's rules 3 (12-08: the hero judge + the defect scan); 4 = 12-17 the sea-cliff exemption
 const { JUDGE_VERSION, defectScan, judgeTownCandidates } = await import("../src/media/townJudge.js");
 const { heroCrops, heroFocus } = await import("../src/media/heroCrop.js");
 async function download(url: string): Promise<Buffer | null> {
@@ -254,7 +254,9 @@ for (const [unit, wait] of units) {
     const toneRetry = cached?.why != null && TONE_FIX_WHY.test(cached.why) && !cached.tone;
     // „nincs <CC> kiválóság-kalibráció” is no verdict on the picture: once the country has its probe it is looked at again
     const probeRetry = cached?.why != null && /kiválóság-kalibráció/.test(cached.why);
-    if (cached && !toneRetry && !probeRetry && (cached.why || cached.rules === HARVEST_RULES)) {
+    // 12-17: the sea-cliff exemption (heroRegions.barrenVerdict) — a bare-rock refusal from before it is looked at again once
+    const cliffRetry = cached?.why != null && /^kopár szikla uralja/.test(cached.why) && (cached.rules ?? 0) < HARVEST_RULES;
+    if (cached && !toneRetry && !probeRetry && !cliffRetry && (cached.why || (cached.rules ?? 0) >= 3)) {
       if (cached.why) reasons.set(cached.why.replace(/[(—:].*$/, "").trim(), (reasons.get(cached.why.replace(/[(—:].*$/, "").trim()) ?? 0) + 1);
       continue;
     }

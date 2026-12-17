@@ -129,6 +129,16 @@
   "page": "https://pixabay.com/photos/bay-island-pine-rocky-sea-shore-4336698/",
   "licence": "Pixabay Content License"
  },
+ "pixabay:4506647": {
+  "country": "PT",
+  "lat": 37.102,
+  "lon": -8.674,
+  "category": "landscape-coast",
+  "unit": "PT-algarve-west",
+  "place": "lagos",
+  "page": "https://pixabay.com/photos/ocean-rocks-sea-water-beach-coast-4506647/",
+  "licence": "Pixabay Content License"
+ },
  "pixabay:4581271": {
   "country": "HR",
   "lat": 44.88,

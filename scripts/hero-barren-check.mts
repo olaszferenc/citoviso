@@ -39,6 +39,12 @@ console.log("① a szabály (heroRegions.barrenVerdict)");
 const karst = same(view(4, [{ sky: 0.8, rock: 0.2 }, { rock: 0.6, green: 0.3, sky: 0.1 }, { rock: 0.5, green: 0.5 }]));
 check("kopár csúcs + ég: alap hősnek nem", barrenVerdict(karst, "landscape") !== null, barrenVerdict(karst, "landscape"));
 check("kopár csúcs + ég: saját képnek sem", barrenVerdict(karst, "own") !== null);
+// 12-17: a sea cliff (rock over a real share of sea in every view) is a coast landscape, not bare rock; inland rock and a town stay
+const seaCliff = same(view(4, [{ sky: 0.1, rock: 0.5, water: 0.4 }, { rock: 0.5, water: 0.3, green: 0.2 }, { rock: 0.4, water: 0.4, place: 0.2 }]));
+check("tengeri sziklafal (víz ≥ 15% minden nézetben): tájképnek mehet", barrenVerdict(seaCliff, "landscape") === null && barrenVerdict(seaCliff, "coast") === null, barrenVerdict(seaCliff, "landscape"));
+check("tengeri sziklafal: saját / település képnek a szikla-szabály marad", /kopár szikla/.test(barrenVerdict(seaCliff, "own") ?? ""));
+const thinSea = same(view(4, [{ sky: 0.3, rock: 0.6, water: 0.1 }, { rock: 0.7, water: 0.1, green: 0.2 }, { rock: 0.6, water: 0.1, green: 0.3 }]));
+check("kopár szikla csak egy csík vízzel (víz < 15%): tájképnek sem", /kopár szikla/.test(barrenVerdict(thinSea, "landscape") ?? ""), barrenVerdict(thinSea, "landscape"));
 // a cliff face up close
 const cliff = same(view(4, [{ rock: 0.8, sky: 0.2 }, { rock: 0.9, green: 0.1 }, { rock: 0.7, place: 0.1, green: 0.2 }]));
 check("sziklafal közelről: semmilyen hősnek", ["town", "landscape", "own"].every((s) => barrenVerdict(cliff, s as never) !== null));

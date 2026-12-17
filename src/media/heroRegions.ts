@@ -15,7 +15,7 @@
 // THE RULE (`barrenHeroWhy`, one place; the picker, the stock library and the render gate all call it):
 //   · in ANY of the three views a guest sees the hero in (wide desktop band, full desktop screen, phone screen):
 //     bare rock takes ≥ ROCK_MAX of the frame AND more than the place itself → never a hero, whatever its source
-//     (own picture, town picture, stock base hero);
+//     (own picture, town picture, stock base hero) — except a landscape's sea cliff: water ≥ COAST_WATER_MIN in every view;
 //   · a TOWN picture must show its town: place share ≥ PLACE_MIN_TOWN in every view (a harbour strip under a mountain
 //     face is not the town);
 //   · a TOWN picture whose part above the title band is mountain face + bare rock over a town strip (MASSIF_MAX,
@@ -364,9 +364,14 @@ export function barrenVerdict(r: HeroRegions, subject: HeroSubject, opts: HeroRu
     if (places.filter((x) => x >= FOREIGN_PLACE_MAX).length >= 2)
       return `minta-képen település látszik — egy másik hely képe lenne a hely neve alatt (település ${places.map(pct).join(" / ")})`;
   }
+  // A SEA CLIFF IS NO BARREN ROCK (12-17, coordinator — PT library: 6 of 22 judge-„jó” Algarve / Costa Vicentina cliffs fell
+  // here): a landscape whose sea takes a real part of EVERY view (water ≥ COAST_WATER_MIN, the coast landscape's own bar)
+  // is a rocky coast, not a bare hilltop — the Vis karst hero shows 3–7 % water. Bare inland rock, a town / own picture and
+  // every other rule (scene flaw, the sky, the defect scan) stay.
+  const seaCliff = (subject === "landscape" || subject === "coast") && REGION_VIEWS.every((v) => viewShares(r[v.name]).water >= COAST_WATER_MIN);
   for (const v of REGION_VIEWS) {
     const s = viewShares(r[v.name]);
-    if (s.rock >= ROCK_MAX && s.rock > s.place) return `kopár szikla uralja (${VIEW_HU[v.name]}: szikla ${pct(s.rock)}, település ${pct(s.place)})`;
+    if (!seaCliff && s.rock >= ROCK_MAX && s.rock > s.place) return `kopár szikla uralja (${VIEW_HU[v.name]}: szikla ${pct(s.rock)}, település ${pct(s.place)})`;
   }
   for (const v of REGION_VIEWS) {
     const s = viewShares(r[v.name]);
