@@ -321,6 +321,14 @@ check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/me
   check("egyszer kifutott település a következő kör elején egyedül, a második kifutás után a sor végére",
     /const solo = todo\.filter\(\(t\) => strikesOf\(t\.country, t\.city\) === 1\)\.sort\(\(a, b\) => b\.leads - a\.leads\)\[0\];/.test(g) && /await marked\(solo\.country, solo\.city, \(\) => pickTown\(solo\)\);\n\}\nconst inBudget = /.test(g)
       && g.indexOf("const solo = ") < g.indexOf("const jitNow = "));
+  // 12-18 (coordinator — VNM 28 leads: 0 heroes on prod, 1 on dev, the same pick): a „none” town with ≥ 10 set-aside leads is
+  // judged ONCE more the next day (stats.noneRetry); a town whose current set has a hero keeps none of its leads aside
+  check("hős nélküli nagy település másnap egyszer újra (≥10 félretett lead, ≥20 óra, noneRetry-jel), hőssel bíró település leadjei vissza",
+    /const NONE_RETRY_MIN_LEADS = 10;/.test(g) && /const NONE_RETRY_AFTER_H = 20;/.test(g) && /!s\.h && !s\.retried && s\.age >= NONE_RETRY_AFTER_H/.test(g)
+      && /stats: \{ \.\.\.picked\.stats, noneRetry:/.test(g) && /stats \? 'noneRetry'/.test(g)
+      && /if \(t\.retry\) for \(const id of t\.ids\) skipLines\.delete\(id\);/.test(g) && /if \(!t\.retry\) for \(const id of t\.ids\) setAside/.test(g)
+      && /if \(f\[3\] === REASON_NONE && current\.has\(k\) && !noHero\.has\(k\)\)/.test(g)
+      && g.indexOf("await marked(noneRetry.country") < g.indexOf("const solo = "));
   // 12-17 (telepkép, Moura: the focus search 2/3 of the judge stage, measured again for every candidate of a killed town):
   // the focus and the thumbnail embedding are cached by bytes, the model / code / labels in the key
   check("fókuszpont és bélyegkép-CLIP gyorstárban a bájtok szerint (modell, kód, címkék a kulcsban)",

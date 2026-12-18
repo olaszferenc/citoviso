@@ -30,6 +30,8 @@
 //   waiting plans first. The new set is written, and the town's plans get inputs.townRepickDue, so the refresh
 //   (mockRefresh) takes the hero anew from it — or drops it when the crop judge found none. The set's version stays (the
 //   send gate keeps the waiting pages), so nothing is held meanwhile.
+// NONE ONCE MORE (12-18): a current no-hero set with ≥ 10 set-aside leads, ≥ 20 h old, is judged once more (stats.noneRetry);
+//   a „none” line whose town now has a hero is dropped every run.
 // --check lists what it would pick and writes nothing. Exit 0 always on a finished run (a town that failed is
 // logged and retried next run); exit 2 when the DB is unreachable or CIT_DB is not prod|dev.
 
@@ -135,7 +137,7 @@ interface LeadRow {
   lng: number | null;
 }
 let leads: LeadRow[];
-let sets: { country: string; k: string; v: number; t: string; h: number }[];
+let sets: { country: string; k: string; v: number; t: string; h: number; city: string; lat: number | null; lon: number | null; age: number; retried: boolean }[];
 try {
   leads = JSON.parse(
     psql(`select coalesce(json_agg(x), '[]') from (
@@ -151,7 +153,7 @@ try {
          ${ids.length ? `and l.id in (${ids.map((i) => `'${i}'`).join(",")})` : ""}
     ) x;`).trim() || "[]",
   ) as LeadRow[];
-  sets = JSON.parse(psql(`select coalesce(json_agg(json_build_object('country', country, 'k', city_key, 'v', version, 't', threshold, 'h', jsonb_array_length(heroes))), '[]') from town_photo_set;`).trim() || "[]");
+  sets = JSON.parse(psql(`select coalesce(json_agg(json_build_object('country', country, 'k', city_key, 'v', version, 't', threshold, 'h', jsonb_array_length(heroes), 'city', city, 'lat', lat, 'lon', lon, 'age', extract(epoch from now() - picked_at) / 3600, 'retried', stats ? 'noneRetry')), '[]') from town_photo_set;`).trim() || "[]");
 } catch (e) {
   console.error(`a(z) ${DB} adatbázis nem olvasható: ${(e as Error).message.slice(0, 200)}`); // i18n-exempt: operator log
   process.exit(2);
@@ -170,6 +172,19 @@ if (skipFile && existsSync(skipFile)) {
   for (const line of readFileSync(skipFile, "utf8").split("\n")) {
     const f = line.split("\t");
     if (f.length >= 6 && f[4] === TAG) skipLines.set(f[0]!, line);
+  }
+}
+// A TOWN THAT HAS A HERO NOW keeps none of its leads aside (12-18: Siófok 30, Hajdúszoboszló 29, Zagreb 18 leads sat in the file
+// as „nincs jó kép” while the town's current set held a hero — an upgrade re-pick found it, and nothing took the lines back,
+// so the chain's waiting list left those leads out for good). Every run: a „none” line whose town's current set has a hero
+// is dropped, and the lead comes back to the waiting list.
+let unSetAside = 0;
+for (const [id, line] of skipLines) {
+  const f = line.split("\t");
+  const k = `${f[1]}|${townKey(f[2]!)}`;
+  if (f[3] === REASON_NONE && current.has(k) && !noHero.has(k)) {
+    skipLines.delete(id);
+    unSetAside++;
   }
 }
 const setAside = (l: { id: string; country: string }, town: string, why: string): void => {
@@ -195,6 +210,26 @@ for (const [i, l] of leads.entries()) {
   }
   towns.set(k, e);
 }
+// A BIG TOWN WITH NO HERO, ONCE MORE THE NEXT DAY (12-18, coordinator — Vila Nova de Milfontes, 28 waiting leads: the prod pick
+// at 06:27 ended with no hero after 35 judge calls, the same pick on dev at 08:20 gave the church in 239 s — the judge's verdict
+// on a borderline picture is not stable, and one „none” set aside every lead of the town for good). A current set with no hero,
+// at least NONE_RETRY_MIN_LEADS leads set aside under it, picked ≥ NONE_RETRY_AFTER_H ago and never retried goes to the judge
+// ONCE more (the caches make it minutes); the new set carries stats.noneRetry, so it is never retried again. One a run.
+const NONE_RETRY_MIN_LEADS = 10;
+const NONE_RETRY_AFTER_H = 20;
+const noneRetry = (() => {
+  const byTown = new Map<string, string[]>();
+  for (const [id, line] of skipLines) {
+    const f = line.split("\t");
+    if (f[3] !== REASON_NONE) continue;
+    const k = `${f[1]}|${townKey(f[2]!)}`;
+    byTown.set(k, [...(byTown.get(k) ?? []), id]);
+  }
+  return currentSets
+    .filter((s) => !s.h && !s.retried && s.age >= NONE_RETRY_AFTER_H && s.lat != null && s.lon != null && (byTown.get(`${s.country}|${s.k}`)?.length ?? 0) >= NONE_RETRY_MIN_LEADS)
+    .map((s) => ({ city: s.city, country: s.country, lat: Number(s.lat), lon: Number(s.lon), leads: byTown.get(`${s.country}|${s.k}`)!.length, ids: byTown.get(`${s.country}|${s.k}`)!, retry: true }))
+    .sort((a, b) => b.leads - a.leads)[0];
+})();
 const median = (xs: number[]): number => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? NaN;
 /** The chain's order, countries interleaved: the 1st town of each country (by its first lead), then the 2nd … */
 function fairOrder<T extends { country: string; first: number }>(xs: T[]): T[] {
@@ -216,7 +251,7 @@ const newMarket = (c: string): boolean => (setsPer.get(c) ?? 0) < NEW_MARKET_SET
 const ordered = ids.length ? fairOrder(waiting) : waiting.sort((a, b) => b.leads - a.leads || a.city.localeCompare(b.city));
 const todo = [...ordered.filter((t) => newMarket(t.country)), ...ordered.filter((t) => !newMarket(t.country))]
   .slice(0, limit)
-  .map((t) => ({ city: t.city, country: t.country, lat: median(t.lats), lon: median(t.lons), leads: t.leads, ids: t.ids }));
+  .map((t) => ({ city: t.city, country: t.country, lat: median(t.lats), lon: median(t.lons), leads: t.leads, ids: t.ids, retry: false }));
 
 // A TOWN THAT OUTLASTED THE RUN GOES LAST (12-17, coordinator — PT: no town finished 14:40–19:00; Grândola alone takes
 // 28 min, 699 CLIP runs, 17 judge calls; the reserved towns + upgrades start whatever the clock says, the chain's hard cap
@@ -372,6 +407,8 @@ console.log(`[${DB}] ${leads.length} e-mailes, kevés képes lead · ${towns.siz
 if (check) {
   for (const t of todo) console.log(`  ${t.leads}\t${t.city} (${t.country})`); // i18n-exempt: operator log
   for (const u of upgrades) console.log(`  ↻ ${u.plans} terv\t${u.city} (${u.country})`); // i18n-exempt: operator log
+  if (unSetAside) console.log(`  ⤺ ${unSetAside} félretett lead vissza: a településének már van hőse`); // i18n-exempt: operator log
+  if (noneRetry) console.log(`  ↺ ${noneRetry.leads} félretett lead\t${noneRetry.city} (${noneRetry.country}) — másnap egyszer újra`); // i18n-exempt: operator log
   process.exit(0);
 }
 
@@ -459,7 +496,8 @@ const pickTown = async (t: (typeof todo)[number]): Promise<void> => {
   const lang = langForCountry(t.country) ?? "en";
   try {
     if (!(await nameOk(t))) return;
-    const r = await pickTownPhotos({ city: t.city, country: t.country, lat: t.lat, lon: t.lon, lang, heroesWant: Math.ceil(t.leads / 3) });
+    const picked = await pickTownPhotos({ city: t.city, country: t.country, lat: t.lat, lon: t.lon, lang, heroesWant: Math.ceil(t.leads / 3) });
+    const r = t.retry ? { ...picked, stats: { ...picked.stats, noneRetry: new Date().toISOString().slice(0, 10) } } : picked;
     // a source that did not answer (Wikimedia / Nominatim) is „not known”: no empty set is stored, no lead set aside
     if (!r.heroes.length && r.stats.sourceError) {
       sum.failed++;
@@ -476,10 +514,13 @@ const pickTown = async (t: (typeof todo)[number]): Promise<void> => {
           : ""),
     );
     sum.towns++;
-    if (r.heroes.length) sum.good++;
-    else {
+    if (r.heroes.length) {
+      sum.good++;
+      // the next-day retry found a hero: its set-aside leads come back to the chain's waiting list
+      if (t.retry) for (const id of t.ids) skipLines.delete(id);
+    } else {
       sum.none++;
-      for (const id of t.ids) setAside(byId.get(id)!, t.city, REASON_NONE);
+      if (!t.retry) for (const id of t.ids) setAside(byId.get(id)!, t.city, REASON_NONE);
     }
     const pc = per.get(t.country) ?? { good: 0, none: 0 };
     if (r.heroes.length) pc.good++;
@@ -500,6 +541,10 @@ const pickTown = async (t: (typeof todo)[number]): Promise<void> => {
 // a hero), beside another town > 2700 s. So the town with exactly ONE strike and the most waiting leads runs FIRST in the next run, ALONE (its
 // cached focus points and embeddings from the killed try make it shorter still); killed again (a second strike) it goes
 // behind every other town as before. After it, the reserved towns and upgrades respect the time budget too.
+if (noneRetry && !check) {
+  console.log(`↺ ${noneRetry.country}:${noneRetry.city}: ${noneRetry.leads} lead várt jó kép nélkül — másnap egyszer újra a bíró elé`); // i18n-exempt: operator log
+  await marked(noneRetry.country, noneRetry.city, () => pickTown(noneRetry));
+}
 const solo = todo.filter((t) => strikesOf(t.country, t.city) === 1).sort((a, b) => b.leads - a.leads)[0];
 if (solo) {
   todo.splice(todo.indexOf(solo), 1);
@@ -527,5 +572,5 @@ await inParallel(upgrades.slice(UPGRADE_RESERVED), async (u) => {
 });
 if (skipFile) writeFileSync(skipFile, [...skipLines.values()].map((x) => x + "\n").join(""));
 const perTxt = [...per].map(([c, v]) => `${c} ${v.good}/${v.good + v.none}`).join(" ");
-console.log(`településkép [${DB}]: ${sum.towns} település${perTxt ? ` (${perTxt} jó)` : ""}${upgradeMax ? ` · vágat-szabállyal frissítve ${upgraded}/${upgrades.length}` : ""}${sum.left ? ` · időkeret: ${sum.left} a következő körre` : ""} · jó hero ${sum.good} · nincs jó ${sum.none}${sum.badName ? ` · rossz városnév ${sum.badName} (javítva ${sum.fixed} lead)` : ""}${skipFile ? ` · félretéve összesen ${skipLines.size} lead (${[...skipLines.values()].filter((x) => x.endsWith(new Date().toISOString().slice(0, 10))).length} ma)` : ""} · hiba ${sum.failed} · bíró ${sum.judgeCalls}× $${sum.judgeCostUsd.toFixed(3)} API-egyenérték · ${sum.seconds} s`); // i18n-exempt: operator log
+console.log(`településkép [${DB}]: ${sum.towns} település${perTxt ? ` (${perTxt} jó)` : ""}${upgradeMax ? ` · vágat-szabállyal frissítve ${upgraded}/${upgrades.length}` : ""}${sum.left ? ` · időkeret: ${sum.left} a következő körre` : ""} · jó hero ${sum.good} · nincs jó ${sum.none}${sum.badName ? ` · rossz városnév ${sum.badName} (javítva ${sum.fixed} lead)` : ""}${unSetAside ? ` · visszavéve ${unSetAside} lead (a településnek már van hőse)` : ""}${skipFile ? ` · félretéve összesen ${skipLines.size} lead (${[...skipLines.values()].filter((x) => x.endsWith(new Date().toISOString().slice(0, 10))).length} ma)` : ""} · hiba ${sum.failed} · bíró ${sum.judgeCalls}× $${sum.judgeCostUsd.toFixed(3)} API-egyenérték · ${sum.seconds} s`); // i18n-exempt: operator log
 process.exit(0);
