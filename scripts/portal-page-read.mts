@@ -121,7 +121,30 @@ async function loadLeads(): Promise<LeadRow[]> {
   if (FROM_JSON) return JSON.parse(readFileSync(FROM_JSON, "utf8")) as LeadRow[];
   const { db } = await import("../src/db/client.js");
   // Coarse SQL filter (a stored Booking sitemap hit or an Airbnb /rooms/ URL anywhere, reading older than 30 days);
-  // the exact rule is readingDue below.
+  // the exact rule is readingDue below. The coarse filter lets through leads that are NOT due (a lead read yesterday
+  // on Booking passes on its missing Airbnb reading), so the rows are taken page by page until LIMIT due pages are
+  // found — a fixed window of LIMIT × 4 rows was filled by held, already-read leads (measured live 12-18: 1174 of the
+  // 1200 rows not due, 0–3 pages a run while 5748 leads were due, 519 of them PT leads waiting for their licence number).
+  // Within a priority, a register country's lead without an e-mail comes first: its page's licence number is its
+  // contact source (lodgingRegister.ts).
+  const due = (raw: Record<string, unknown>): number => PORTALS.filter((p) => leadListingUrl(p, raw) && (IDS.length > 0 || readingDue(p, raw))).length;
+  const out: LeadRow[] = [];
+  let pages = 0;
+  const BATCH = Math.max(LIMIT * 4, 400);
+  for (let offset = 0; pages < LIMIT; offset += BATCH) {
+    const rows = await loadBatch(db, offset, BATCH);
+    for (const row of rows) {
+      const n = due(row.raw);
+      if (!n) continue;
+      out.push(row);
+      pages += n;
+    }
+    if (rows.length < BATCH) break;
+  }
+  return out;
+}
+
+async function loadBatch(db: Awaited<typeof import("../src/db/client.js")>["db"], offset: number, batch: number): Promise<LeadRow[]> {
   const r = await sql<LeadRow & { prio: number }>`
     select l.id, l.name, l.raw,
       case when exists (select 1 from outreach_dispatch d where d.lead_id = l.id and d.status = 'queued') then 0
@@ -143,8 +166,11 @@ async function loadLeads(): Promise<LeadRow[]> {
            or (jsonb_typeof(l.raw->'bookingRating'->'value') = 'number' and not l.raw ? 'bookingReviews')
            or (jsonb_typeof(l.raw->'airbnbRating'->'value') = 'number' and not l.raw ? 'airbnbReviews'))
       and (${IDS.length === 0} or l.id = any(${IDS}::uuid[]))
-    order by prio, l.id
-    limit ${LIMIT * 4}`.execute(db);
+    order by prio,
+      case when upper(coalesce(l.raw->>'country', '')) = any(${[...REGISTER_COUNTRIES]}::text[])
+                and btrim(coalesce(l.raw->>'email', '')) = '' then 0 else 1 end,
+      l.id
+    limit ${batch} offset ${offset}`.execute(db);
   return r.rows;
 }
 

@@ -12,10 +12,12 @@
 //   ⑥ a portál saját képtárhelye (bstatic.com / muscache.com) nem „idegen domain”, más CDN továbbra is az;
 //   ⑦ a vélemény-linkek: Booking `#tab-reviews` (+ mobil `#reviews-block-mobile`), Airbnb `/rooms/<id>/reviews`;
 //   ⑧ esedékesség: nincs olvasás / más hirdetésé / 30 napnál régebbi → esedékes; friss → nem.
+//   ⑪ munkalista: lapozás az esedékes oldalakig (nem fix ablak), a regiszteres ország e-mail nélküli leadje előre.
 //
 //   npx tsx scripts/portal-page-read-check.mts              # zöld futás
 //   npx tsx scripts/portal-page-read-check.mts --self-test  # PIROS kontroll: idegen tétel-kulcsú lap → az azonosságnak bukni kell
 
+import { readFileSync } from "node:fs";
 import { judgePhoto } from "../src/scraper/sources/portals/photoQuality.js";
 import { bookingRatingForSite } from "../src/scraper/bookingRating.js";
 import { galleryOrder } from "../src/scraper/portalPhotos.js";
@@ -216,6 +218,16 @@ expect(leadListingUrl("booking", { country: "PT", portalSearch: { hits: [{ porta
   expect(!suggestDue({ portalSuggest: { booking: null, at: now.toISOString() } }, now) && suggestDue({}, now), "⑩ esedékesség rossz");
 }
 
+// ⑪ the work list (12-18, measured live: a fixed LIMIT × 4 row window held 1174 not-due rows of 1200, the reader read 0–3
+// pages a run while 5748 leads were due): rows are taken page by page until LIMIT due pages, and in a register country a
+// lead without an e-mail comes first within its priority (its page's licence number is its contact source)
+{
+  const src = readFileSync("scripts/portal-page-read.mts", "utf8");
+  expect(/for \(let offset = 0; pages < LIMIT; offset \+= BATCH\)/.test(src) && /limit \$\{batch\} offset \$\{offset\}/.test(src), "⑪ a munkalista fix ablakból jön (nem lapoz az esedékes oldalakig)");
+  expect(!/limit \$\{LIMIT \* 4\}/.test(src), "⑪ a fix LIMIT × 4 ablak visszakerült");
+  expect(/btrim\(coalesce\(l\.raw->>'email', ''\)\) = '' then 0 else 1 end/.test(src), "⑪ a regiszteres ország e-mail nélküli leadje nem kerül előre");
+}
+
 if (SELF_TEST) {
   const caught = fails.some((f) => f.includes("PIROS KONTROLL"));
   console.log(caught ? "✅ PIROS KONTROLL: az idegen tétel-kulcsú lapot az azonosság elutasította" : "⛔ PIROS KONTROLL: az idegen lap átment");
@@ -225,4 +237,4 @@ if (fails.length) {
   console.log(`⛔ ${fails.length} hiba:\n  ` + fails.join("\n  "));
   process.exit(1);
 }
-console.log("✅ portál-oldal olvasó: elemzés, azonosság, fal, képsorrend, CDN, vélemény-linkek, esedékesség");
+console.log("✅ portál-oldal olvasó: elemzés, azonosság, fal, képsorrend, CDN, vélemény-linkek, esedékesség, munkalista");
