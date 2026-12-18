@@ -324,6 +324,13 @@ function LIBRARY_RE_OK(cs: string): boolean {
   const g = read("../src/outreach/mockRenderGate.ts");
   check("mennyiség: a mérő-böngésző nem tölti a Google-térképet (mobil + asztali), a térkép-dobozt az iframe megléte dönti el", (g.match(/maps\\\.google\\\.com\|www\\\.google\\\.com\\\/maps/g) ?? []).length >= 2 && /mapBlank = !\(await page\.\$\("\.cit-map-box iframe\[src\]"\)\)/.test(g));
 }
+// 12-18 (coordinator, PT): a reviewer-held plan marked for the town re-pick is refreshed — last in the order, not in the brake
+{
+  const mr = read("../src/generator/mockRefresh.ts");
+  check("átnéző-tartás + településkép-újraválasztás: a frissítés felveszi (utolsó szint, a fék nem)",
+    /eb\.or\(\[CHAIN_ROWS\(eb\), MOCK_REVIEW_HOLD_STALE_SQL, REVIEW_HOLD_REPICK_SQL\]\)/.test(mr) && /or \$\{TOWN_PICK_STALE_SQL\} or \$\{TOWN_REPICK_MARKED_SQL\} or \$\{PAIR_REPICK_DUE_SQL\}/.test(mr)
+      && !/when \$\{TOWN_PICK_STALE_SQL\} or \$\{TOWN_REPICK_MARKED_SQL\}/.test(mr));
+}
 // GATE CAPACITY (coordinator 11-29, 17:4x): the refresh yields to the gate, the gate takes the page first, the room is measured
 {
   const mr = read("../src/generator/mockRefresh.ts");
@@ -627,7 +634,7 @@ function LIBRARY_RE_OK(cs: string): boolean {
   check("átnéző-tartás nem örök: a friss tartást a frissítés bélyegenként egyszer újrarendereli (a félkészekkel egy sorban, a fék alatt is), mindkét render bélyegez, a pár 2. terve jön, a tulaj Mehet-je marad",
     /MOCK_REVIEW_RULE_STAMP = "[^"]+";/.test(pg2) && /reviewRuleAt'[\s\S]{0,80}MOCK_REVIEW_RULE_STAMP\}[\s\S]{0,400}and not \$\{MOCK_OWNER_KEPT_SQL\}/.test(pg2)
       && /reviewRuleAt: MOCK_REVIEW_RULE_STAMP/.test(gen2) && /reviewRuleAt: MOCK_REVIEW_RULE_STAMP/.test(mr)
-      && /eb\.or\(\[CHAIN_ROWS\(eb\), MOCK_REVIEW_HOLD_STALE_SQL\]\)/.test(mr) && /or \$\{MOCK_REVIEW_HOLD_STALE_SQL\}\s/.test(mr)
+      && /eb\.or\(\[CHAIN_ROWS\(eb\), MOCK_REVIEW_HOLD_STALE_SQL(?:, REVIEW_HOLD_REPICK_SQL)?\]\)/.test(mr) && /or \$\{MOCK_REVIEW_HOLD_STALE_SQL\}\s/.test(mr)
       && /or \$\{MOCK_REVIEW_HOLD_STALE_SQL\}[^`]*\)`\.as\("due"\)/.test(read("../src/outreach/secondPlan.ts"))
       // 12-15: ranked with the half-done and taken under the refresh brake too (an offer at the page's door)
       && /or \$\{ROOMS_HELD_SQL\} or \$\{MOCK_REVIEW_HOLD_STALE_SQL\}\)`\)\)/.test(mr)

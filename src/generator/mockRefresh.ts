@@ -29,7 +29,7 @@ import { ownHeroWhy } from "../media/ownHeroFit.js";
 import { ocrStats } from "../media/photoText.js";
 import { appealRank, appealWhy, heroAppeal } from "../media/heroAppeal.js";
 import { stockHeroOutOfReach, stockLibrary } from "../engine/stock.js";
-import { DEFAULT_MIN_OWN_PHOTOS, TOWN_HERO_FALLBACK, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, ownerApprovalLiveOf, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT, MOCK_ROOMS_RULE_STAMP, MOCK_ROOMS_STALE_SQL, MOCK_PROGRAMS_RULE_STAMP, MOCK_PROGRAMS_STALE_SQL, MOCK_ORDER_RULE_STAMP, MOCK_ORDER_STALE_SQL, MOCK_RATING_LINK_RULE_STAMP, MOCK_RATING_LINK_STALE_SQL, MOCK_BOOKING_RATING_STALE_SQL, MOCK_REVIEW_RULE_STAMP, MOCK_REVIEW_HOLD_STALE_SQL } from "../outreach/mockPhotoGate.js";
+import { DEFAULT_MIN_OWN_PHOTOS, TOWN_HERO_FALLBACK, DISPATCH_PHOTOS_OK_SQL, LEAD_MIN_OWN_PHOTOS_SQL, LEAD_OWN_PHOTOS_SQL, LEAD_STORED_PHOTOS_SQL, recordUsablePhotos, MOCK_CURRENT_GENERATOR_SQL, MOCK_OWNER_KEPT_SQL, ownerApprovalLiveOf, MOCK_HEROFIX_STAMP, MOCK_MIN_GENERATED_AT, MOCK_ROOMS_RULE_STAMP, MOCK_ROOMS_STALE_SQL, MOCK_PROGRAMS_RULE_STAMP, MOCK_PROGRAMS_STALE_SQL, MOCK_ORDER_RULE_STAMP, MOCK_ORDER_STALE_SQL, MOCK_RATING_LINK_RULE_STAMP, MOCK_RATING_LINK_STALE_SQL, MOCK_BOOKING_RATING_STALE_SQL, MOCK_REVIEW_RULE_STAMP, MOCK_REVIEW_HOLD_STALE_SQL, REVIEW_HOLD_PREFIX } from "../outreach/mockPhotoGate.js";
 import { LEAD_COUNTRY_SQL } from "../db/leadCountrySql.js";
 import { GALLERY_LATE_SQL, PAGE_PHOTOS_AT_SQL, PAGE_PHOTOS_LATE_SQL } from "../outreach/galleryGate.js";
 import { APPROVAL_PENDING_NOTE, CHAIN_WAIT_NOTES, GATE_EXHAUSTED_PREFIX, GATE_HOLD_PREFIX, LEAD_HAS_EMAIL_SQL, NO_EMAIL_HOLD_NOTE, PHOTO_SETASIDE_PREFIX, QA_HOLD_PREFIX, QA_WAIT_NOTE, QA_WAIT_NOTE_LEGACY, REPLAN_NOTE, SECOND_PLAN_CHAIN_NOTE_HEAD, OWNER_APPROVAL_KEY, mockFileMtime, ownerApprovalBlock, ownerApprovalOf, ownerKeepsLive, qaReviewState } from "../outreach/mockQaReview.js";
@@ -1137,6 +1137,22 @@ export const TOWN_PICK_STALE_SQL = sql<boolean>`(a.inputs->'siteData'->'townPhot
       and coalesce((a.inputs->>'townRepickAt')::timestamptz, 'epoch'::timestamptz) < now() - interval '24 hours')))`;
 
 
+/**
+ * 12-18 (coordinator, PT: 37 of the 49 reviewer-held PT plans still showed the town picture the town-photo audit had taken out,
+ * marked townRepickDue hours before): the plan carries the town re-pick mark — its town HERO or only a GALLERY picture left
+ * the set (TOWN_PICK_STALE_SQL reads the hero only). Alias `a`.
+ */
+const TOWN_REPICK_MARKED_SQL = sql<boolean>`(a.inputs->>'townRepickDue' = 'true' and not ${MOCK_OWNER_KEPT_SQL})`;
+/**
+ * …and the reviewer held it: the row is not a chain row (CHAIN_ROWS), and the review-stamp refresh (MOCK_REVIEW_HOLD_STALE_SQL)
+ * takes a hold once per stamp only — so the marked plan was never re-rendered and the reviewer never saw the new page.
+ * A held reviewer row whose plan carries the mark is refreshed (the chain's reviewer judges a changed page again). Alias `a`.
+ * Measured on prod 12-18: 1 685 such rows (HU 1 149, HR 500, PT 36) — they take the LAST tier of the order and stay out of the
+ * brake's page-only firings, so the owner's page and the half-done offers keep their place.
+ */
+export const REVIEW_HOLD_REPICK_SQL = sql<boolean>`(${TOWN_REPICK_MARKED_SQL}
+  and exists (select 1 from outreach_dispatch dr where dr.lead_id = a.lead_id and dr.status = 'held' and dr.note like ${REVIEW_HOLD_PREFIX + "%"}))`;
+
 /** The lead's other live plan carries the upgrade mark (inputs.townRepickDue): the pair refresh takes it. Alias `a`. */
 const PAIR_REPICK_DUE_SQL = sql<boolean>`(not ${MOCK_OWNER_KEPT_SQL} and exists (select 1 from mock_artifact b
   where b.lead_id = a.lead_id and b.id <> a.id and b.status <> 'rejected' and b.inputs->>'townRepickDue' = 'true'))`;
@@ -1184,7 +1200,7 @@ export async function refreshStaleQueue(
     .where("d.status", "in", ["queued", "held"])
     // Not the rows a person or a rule took out (twins, no contact …): only those waiting for the review chain — and the
     // reviewer's recent holds once per review stamp (mockPhotoGate.MOCK_REVIEW_HOLD_STALE_SQL, 12-15).
-    .where((eb: any) => eb.or([CHAIN_ROWS(eb), MOCK_REVIEW_HOLD_STALE_SQL]))
+    .where((eb: any) => eb.or([CHAIN_ROWS(eb), MOCK_REVIEW_HOLD_STALE_SQL, REVIEW_HOLD_REPICK_SQL]))
     .where(LEAD_HAS_EMAIL_SQL)
     .where(sql<string>`a.inputs->'recipe'->>'template'`, "in", [...DEPTH_TEMPLATES])
     // Since qafix7 (11-26 night) the TOWN-PAGE mocks (<5 own photos, town picture) are refreshed too: the HU
@@ -1195,7 +1211,7 @@ export async function refreshStaleQueue(
     // was a 2. terv): the pair is re-rendered together below (ADR-0517).
     // …or its rooms are the mock's samples rendered before the rooms rule (MOCK_ROOMS_STALE_SQL, owner 12-03): not a row
     // still on the owner's page (it stays there with its old plan, coordinator 12-03) unless it was taken off for it.
-    .where(sql<boolean>`(not ${MOCK_CURRENT_GENERATOR_SQL} or ${TOWN_PICK_STALE_SQL} or ${PAIR_REPICK_DUE_SQL}
+    .where(sql<boolean>`(not ${MOCK_CURRENT_GENERATOR_SQL} or ${TOWN_PICK_STALE_SQL} or ${TOWN_REPICK_MARKED_SQL} or ${PAIR_REPICK_DUE_SQL}
       or (${MOCK_ROOMS_STALE_SQL} and not ${ON_OWNER_PAGE_SQL}) or ${ROOMS_HELD_SQL}
       -- the programs rule (ADR-0575): on the owner's page too — the page's offers come first by PAGE_FIRST_ORDER's tier
       or ${MOCK_PROGRAMS_STALE_SQL}
