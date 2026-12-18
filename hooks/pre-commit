@@ -1170,7 +1170,7 @@ fi
 # helységneve nem veszi ki a név szavát, a csak hétköznapi szavú név a teljes nevével köt ≤ 0,3 km, a lead települése
 # nem kulcs. Hermetikus, <1 mp. ⚠️ ÖN-TRIGGER: a minta az őr saját fájlját is tartalmazza.
 if [ -f scripts/lodging-register-match-check.mts ] && \
-   changed_files | grep -qE '^src/scraper/lodgingRegister\.ts$|^src/scraper/registers/.*\.ts$|^scripts/lodging-register-match-check\.mts$'; then
+   changed_files | grep -qE '^src/scraper/(lodgingRegister|registerPlaces)\.ts$|^src/scraper/registers/.*\.ts$|^ops/lanc/kontakt-reg/reg-(match|pages)\.mts$|^scripts/lodging-register-match-check\.mts$'; then
   echo "[pre-commit] lodging-register-match-check (szállás-regiszter névkötés)…"
   npx tsx scripts/lodging-register-match-check.mts >"$GATE_LOG" || gate_failed
 fi

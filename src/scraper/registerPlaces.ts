@@ -91,3 +91,39 @@ export function leadPlaceFtid(raw: Record<string, unknown> | null | undefined): 
   const f = refs && typeof refs === "object" ? (refs as Record<string, unknown>).magellan : null;
   return typeof f === "string" && /^0x[0-9a-f]+:0x[0-9a-f]+$/i.test(f) ? f.toLowerCase() : null;
 }
+
+/**
+ * The register step's own Booking reads (ops/lanc/kontakt-reg/reg-pages.mts → <out>/pages/*.jsonl, one portal-page-read
+ * line per page: {id, ok, registerIds}): lead id → the register ids its OWN identity-checked page printed. A page whose
+ * identity failed gives nothing (the same rule as raw.registerIds, which portal-page-read writes only when ok).
+ */
+export function pageRegisterIds(lines: readonly string[]): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const l of lines) {
+    let x: { id?: unknown; ok?: unknown; registerIds?: unknown };
+    try {
+      x = JSON.parse(l) as typeof x;
+    } catch {
+      continue;
+    }
+    if (typeof x.id !== "string" || x.ok !== true || !Array.isArray(x.registerIds)) continue;
+    const ids = out.get(x.id) ?? [];
+    for (const r of x.registerIds) if (typeof r === "string" && r && !ids.includes(r)) ids.push(r);
+    if (ids.length) out.set(x.id, ids);
+  }
+  return out;
+}
+
+/** The leads the register step read a page for (any outcome) — reg-pages does not read them again within its window. */
+export function pageReadLeadIds(lines: readonly string[]): Set<string> {
+  const out = new Set<string>();
+  for (const l of lines) {
+    try {
+      const x = JSON.parse(l) as { id?: unknown };
+      if (typeof x.id === "string") out.add(x.id);
+    } catch {
+      // not a JSON line
+    }
+  }
+  return out;
+}

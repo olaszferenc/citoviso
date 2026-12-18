@@ -4,6 +4,8 @@
 #   1) reg-match.mts: per register country (REG_CC, default every country with a register adapter) the e-mail-less
 #      leads → the register record (the id the lead's own listing prints, raw.registerIds; name/place only as fallback),
 #      judged by the landed gate → out/run-<ts>/writes.jsonl
+#   0) reg-pages.mts (12-18): the lead's own Booking page read on this box with the live reader's identity gate (nothing
+#      written to a DB), ≤ REG_PAGES pages a run (default 40) → out/pages/*.jsonl; reg-match ties by the licence number it printed
 #   2) the chain's apply.mjs --only data (an EMPTY e-mail field only, source <register>:<record url>); with APPLY_GO=1.
 # CIT_DB=dev → the dev DB and the dev console (out-dev/); unset → the live DB (read) and apply's live console — live
 # only with the coordinator's permission (§0.3).
@@ -26,6 +28,10 @@ if (( ${load%.*} > LOADMAX )) || (( mem < MEMMIN_MB )); then echo "$(date -Is) t
 
 cd "$D/../../.."   # the repo root: reg-match imports the landed gate and the register source
 for CC in ${REG_CC:-PT}; do
+  if (( ${REG_PAGES:-40} > 0 )); then
+    pg=$(nice -n 19 timeout 1500 npx tsx "$D/reg-pages.mts" --cc "$CC" --limit "${REG_PAGES:-40}" --budget-min 20 2>&1 | tail -1)
+    echo "$(date -Is) $CC oldalak: $pg"
+  fi
   res=$(nice -n 19 timeout 3000 npx tsx "$D/reg-match.mts" --cc "$CC" ${REG_LIMIT:+--limit "$REG_LIMIT"} 2>&1 | tail -2)
   echo "$(date -Is) $CC $res" | tr '\n' ' '; echo
   W=$(echo "$res" | sed -n 's/^writes: //p')

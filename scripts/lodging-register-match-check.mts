@@ -10,6 +10,7 @@
 //
 //   npx tsx scripts/lodging-register-match-check.mts
 import { indexRows, leadNameKeys, matchRegisterRows, recordProvesLead, registerNameKeys, REGISTER_WHOLE_NAME_KM, type LodgingRegisterAdapter, type RegisterLead, type RegisterRecord, type RegisterRow } from "../src/scraper/lodgingRegister.js";
+import { pageReadLeadIds, pageRegisterIds } from "../src/scraper/registerPlaces.js";
 
 const fails: string[] = [];
 const expect = (ok: boolean, msg: string): void => {
@@ -53,6 +54,17 @@ const rec = (name: string, locality: string, municipality: string): RegisterReco
 expect(recordProvesLead(rec("Casa D' Oliveira", "Sete", "Castro Verde"), lead("Casa D'Oliveira", "Sete", 37.7, -8.1)) === "name_town", "④ a teljes név + település nem bizonyít");
 expect(recordProvesLead(rec("Casa D' Oliveira", "Sete", "Castro Verde"), lead("Casa D'Oliveira", "Beja", 37.7, -8.1)) === null, "④ más településen is bizonyít");
 expect(recordProvesLead(rec("Casa d´Abela", "Abela", "Santiago do Cacém"), lead("Casa d´Abela", "Santiago do Cacém", 38, -8.6)) === "name_town", "④ a helységnevű adatlap nem bizonyít (Abela)");
+
+// ⑤ the register step's own Booking reads (reg-pages, 12-18): only an identity-checked page's ids tie; every read lead is seen
+const pageLines = [
+  JSON.stringify({ id: "a", ok: true, registerIds: ["12345/AL", "12345/AL"] }),
+  JSON.stringify({ id: "b", ok: false, registerIds: ["999/AL"] }),
+  JSON.stringify({ id: "c", ok: true, registerIds: [] }),
+  "not json",
+];
+const pageIds = pageRegisterIds(pageLines);
+expect(pageIds.get("a")?.join(",") === "12345/AL" && !pageIds.has("b") && !pageIds.has("c") && pageReadLeadIds(pageLines).size === 3,
+  "⑤ a nem azonosság-ellenőrzött Booking-oldal azonosítója is köt, vagy az olvasott lead nem „látott”");
 
 if (fails.length) {
   console.log(`⛔ ${fails.length} hiba:\n  ` + fails.join("\n  "));

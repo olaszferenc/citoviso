@@ -38,7 +38,7 @@ import {
   indexRows, lodgingRegister, matchRegisterRows, recordProvesLead, RegisterBlocked, RegisterFetcher,
   type RegisterLead, type RegisterRecord, type RegisterRow,
 } from "../../../src/scraper/lodgingRegister.ts";
-import { leadPlaceFtid, placeRegisterIds } from "../../../src/scraper/registerPlaces.ts";
+import { leadPlaceFtid, pageRegisterIds, placeRegisterIds } from "../../../src/scraper/registerPlaces.ts";
 
 const argv = process.argv.slice(2);
 const opt = (k: string, d: string) => (argv.includes(k) ? argv[argv.indexOf(k) + 1]! : d);
@@ -88,11 +88,27 @@ const PLACE_IDS = (() => {
   return placeRegisterIds(lines);
 })();
 
+// the register step's own Booking reads (reg-pages.mts → <out>/pages/*.jsonl): lead id → the ids its identity-checked page
+// printed, and when that page was read (a lead judged before its page gave a number is judged again)
+const PAGE_IDS = new Map<string, string[]>();
+const PAGE_AT = new Map<string, number>();
+{
+  const dir = path.join(OUT, "pages");
+  if (existsSync(dir))
+    for (const f of readdirSync(dir).filter((f) => f.endsWith(".jsonl")).sort()) {
+      const at = Date.parse(`${f.slice(0, 4)}-${f.slice(4, 6)}-${f.slice(6, 8)}T${f.slice(8, 10)}:${f.slice(10, 12)}:00Z`);
+      for (const [id, ids] of pageRegisterIds(readFileSync(path.join(dir, f), "utf8").split("\n"))) {
+        PAGE_IDS.set(id, [...new Set([...(PAGE_IDS.get(id) ?? []), ...ids])]);
+        if (!Number.isNaN(at)) PAGE_AT.set(id, Math.max(PAGE_AT.get(id) ?? 0, at));
+      }
+    }
+}
+
 interface Row { id: string; name: string; lat: number | null; lng: number | null; raw: Record<string, unknown>; qualification?: string | null }
 const leadOf = (r: Row): RegisterLead => {
   const raw = r.raw;
   const text = [raw.description, JSON.stringify(raw.listings ?? ""), JSON.stringify(raw.portalProfiles ?? "")].map((x) => String(x ?? "")).join("\n");
-  return { name: r.name, city: String(raw.city ?? ""), lat: r.lat, lon: r.lng, phone: String(raw.phone ?? ""), text, ids: [...storedRegisterIds(raw), ...(PLACE_IDS.get(leadPlaceFtid(raw) ?? "") ?? [])] };
+  return { name: r.name, city: String(raw.city ?? ""), lat: r.lat, lon: r.lng, phone: String(raw.phone ?? ""), text, ids: [...storedRegisterIds(raw), ...(PLACE_IDS.get(leadPlaceFtid(raw) ?? "") ?? []), ...(PAGE_IDS.get(r.id) ?? [])] };
 };
 
 // ---- input -------------------------------------------------------------------------------------------------------
@@ -140,7 +156,10 @@ async function gate(r: Row, email: string, url: string): Promise<string | null> 
   const raw = r.raw;
   const contacts = [...(Array.isArray(raw.contacts) ? (raw.contacts as unknown[]) : []), { kind: "email", value: email, source: "curator", sourceUrl: url, accepted: true, firstSeen: day }];
   // the register pass's find counts as the lead's own printed id (placeRegisterIds): the gate proves it as listing_id
-  const placeIds = (PLACE_IDS.get(leadPlaceFtid(raw) ?? "") ?? []).map((id) => ({ cc: CC, id, url: "reg-places", at: day }));
+  const placeIds = [
+    ...(PLACE_IDS.get(leadPlaceFtid(raw) ?? "") ?? []).map((id) => ({ cc: CC, id, url: "reg-places", at: day })),
+    ...(PAGE_IDS.get(r.id) ?? []).map((id) => ({ cc: CC, id, url: "reg-pages", at: day })),
+  ];
   const registerIds = [...(Array.isArray(raw.registerIds) ? raw.registerIds : []), ...placeIds];
   const lead = evidenceLeadFromRaw(r.name, r.lat, r.lng, { ...raw, registerIds, email, contacts, contactEvidence: undefined });
   try {
@@ -159,7 +178,7 @@ let blocked = false;
 for (const r of rows) {
   if (tally.leads >= LIMIT || blocked) break;
   if (reservedByOthers.has(r.id)) { tally.reserved++; continue; }
-  if (Date.now() - (doneAt.get(r.id) ?? 0) < REJUDGE_MS) { tally.recent++; continue; }
+  if (Date.now() - (doneAt.get(r.id) ?? 0) < REJUDGE_MS && !((PAGE_AT.get(r.id) ?? 0) > (doneAt.get(r.id) ?? 0))) { tally.recent++; continue; }
   tally.leads++;
   const lead = leadOf(r);
   const cands = matchRegisterRows(lead, reg, byId, byName);
