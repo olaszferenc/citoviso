@@ -795,6 +795,8 @@
   },
   "chainHonlapStartpageLui": "portugues",
   "chainNevjavRules": "neutral",
+  "chainNameLowerConnectors": ["da", "de", "do", "das", "dos", "e"],
+  "chainNameRegionNames": ["Alentejo", "Alentejo Litoral", "Litoral Alentejano", "Costa Alentejana", "Baixo Alentejo", "Alto Alentejo", "Algarve", "Costa Vicentina", "Barlavento", "Sotavento", "Ribatejo", "Estremadura", "Beira", "Beira Baixa", "Beira Alta", "Beira Litoral", "Minho", "Douro", "Trás-os-Montes", "Madeira", "Açores", "Portugal"],
   "chainCountryNames": {
     "PT": [
       "Portugal",
@@ -811,7 +813,7 @@
     "camp_site": "Parque de campismo",
     "caravan_site": "Parque de caravanismo"
   },
-  "chainNameLodgingRegex": "alojamento|apartamentos?|quartos?|moradia|vivenda|casas? de (?:campo|férias|ferias|hóspedes|hospedes)|turismo rural|turismo de habitação|agroturismo|quinta|herdade|residencial|pensão|pensao|hospedaria|estalagem|rooms|studios?|apartments?|villa|suites|hotel|guest ?house|hostel|camping|parque de campismo",
+  "chainNameLodgingRegex": "alojamento(?: local)?|country house|apartamentos?|quartos?|moradia|vivenda|casas? de (?:campo|férias|ferias|hóspedes|hospedes)|turismo rural|turismo de habitação|agroturismo|quinta|herdade|residencial|pensão|pensao|hospedaria|estalagem|rooms|studios?|apartments?|villa|suites|hotel|guest ?house|hostel|camping|parque de campismo",
   "chainBareTypeNames": [
     "alojamento",
     "alojamento local",

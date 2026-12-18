@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import { sql } from "kysely";
 import { db } from "../src/db/client.js";
-import { BUSY_RETRIES, hilltopRefusal, HILLTOP_RISE_M, setBusyBackoffForTest, townPickJsonForTest, inTownCategory, namesTownInFile, personRefusal, townHillRefusal, townVerdict, TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION, type TownPick, type TownScores } from "../src/media/townPick.js";
+import { BAD_FILE_NAME, BUSY_RETRIES, hilltopRefusal, namesElsewhere, titlePlacePhrases, HILLTOP_RISE_M, setBusyBackoffForTest, townPickJsonForTest, inTownCategory, namesTownInFile, personRefusal, townHillRefusal, townVerdict, TOWN_PICK_THRESHOLD, TOWN_PICK_VERSION, type TownPick, type TownScores } from "../src/media/townPick.js";
 import { shareTownSet, townKey, townName, type TownPhotoSetRow } from "../src/media/townPhotoSet.js";
 import { DISPATCH_PHOTOS_OK_SQL, MOCK_TOWN_PICK_OK_SQL } from "../src/outreach/mockPhotoGate.js";
 import { graveSubject, lodgingSubject, personNamedTitle, titleNamesTownAsPlace, townHeroesOnly, townHeroRefusal, TOWN_HERO_LAND_MAX_KM } from "../src/media/townCurated.js";
@@ -42,6 +42,39 @@ check("homlokzat-részlet → ki", townVerdict(S({}, { wide: 0.3 }), "town") !==
 check("alkonyi / sötét → ki", townVerdict(S({}, { day: 0.2 }), "town") !== null);
 check("névrokon 20 km-re (Cheb ≠ Eger) → ki", townVerdict(good, "town", 20) !== null);
 check("15 km-en belül → marad", townVerdict(good, "town", 9) === null);
+// 12-18 (coordinator, PT: 16 of 66 held plans showed another place): a lodging named in the title, the title's place phrases,
+// and a title naming a far place Wikidata knows (a stubbed Wikidata — the check makes no network call)
+check("szálláshely a fájlnévben (hostel / alojamento / pousada) → ki", ["File:48 Zambujeira do Mar Hostel (25925973514).jpg", "File:Alojamento Local Casa Azul.jpg", "File:Pousada de Évora.jpg"].every((x) => BAD_FILE_NAME.test(x)) && !BAD_FILE_NAME.test("File:Grândola - Portugal (54460951628).jpg"));
+check("a fájlcím helynevei (szám, kiterjesztés, zárójel nélkül)", JSON.stringify(titlePlacePhrases("File:Praia da Ursa, Portugal (3639798682).jpg")) === JSON.stringify(["Praia da Ursa", "Portugal"]) && JSON.stringify(titlePlacePhrases("File:Lisboa (22538803755).jpg")) === JSON.stringify(["Lisboa"]));
+{
+  const items: Record<string, { label: string; lat: number; lon: number; extra?: Record<string, unknown[]> }[]> = {
+    Lisboa: [{ label: "Lisboa", lat: 38.72, lon: -9.14 }],
+    Estrela: [{ label: "Estrela", lat: 38.71, lon: -9.16 }, { label: "Estrela", lat: 40.32, lon: -7.61 }],
+    "Guadiana river": [{ label: "Guadiana River", lat: 37.17, lon: -7.4, extra: { P403: [{ id: "Q1" }] } }],
+    Zambujeira: [{ label: "Zambujeira", lat: 39.6, lon: -8.9 }, { label: "Zambujeira do Mar", lat: 37.52, lon: -8.78 }],
+  };
+  const stub = {
+    async wikidata(p: Record<string, string>): Promise<any> {
+      if (p.action === "wbsearchentities") return { search: (items[p.search!] ?? []).map((x, i) => ({ id: `${p.search}#${i}`, label: x.label })) };
+      const entities: Record<string, unknown> = {};
+      for (const id of p.ids!.split("|")) {
+        if (id === "QPT") { entities[id] = { claims: { P297: [{ mainsnak: { datavalue: { value: "PT" } } }] } }; continue; }
+        const [k, i] = id.split("#");
+        const x = items[k!]![Number(i)]!;
+        entities[id] = { claims: { P17: [{ mainsnak: { datavalue: { value: { id: "QPT" } } } }], P625: [{ mainsnak: { datavalue: { value: { latitude: x.lat, longitude: x.lon } } } }], ...Object.fromEntries(Object.entries(x.extra ?? {}).map(([pp, v]) => [pp, v.map((value) => ({ mainsnak: { datavalue: { value } } }))])) } };
+      }
+      return { entities };
+    },
+  };
+  const grandola = { city: "Grândola", country: "PT", lat: 38.2, lon: -8.56, lang: "pt" };
+  const moura = { city: "Moura", country: "PT", lat: 38.14, lon: -7.45, lang: "pt" };
+  const zamb = { city: "Zambujeira do Mar", country: "PT", lat: 37.52, lon: -8.78, lang: "pt" };
+  check("a fájlcím messzi helyet nevez meg (Lisboa Grândolánál, kategóriából is) → ki", (await namesElsewhere(stub as any, grandola, "File:Lisboa (22538803755).jpg", { placedNear: true })) === "Lisboa");
+  check("több helyen ismert név (Estrela) a bizonyított képen → marad", (await namesElsewhere(stub as any, moura, "File:Estrela - Portugal (5693532277).jpg", { placedNear: true })) === null);
+  check("folyónév (Guadiana) → marad", (await namesElsewhere(stub as any, moura, "File:Guadiana river.jpg", { placedNear: true })) === null);
+  check("a település nevével kezdődő közeli hely (Zambujeira → Zambujeira do Mar) → marad", (await namesElsewhere(stub as any, zamb, "File:Zambujeira.jpg")) === null);
+  check("a fájlcím a települést nevezi → nincs keresés, marad", (await namesElsewhere(stub as any, grandola, "File:Grândola - Lisboa road.jpg")) === null);
+}
 check("tartalékban település-jellegű kép → ki", townVerdict(S({ town: 0.5, land: 0.4 }), "land") !== null);
 check("tartalékban tájkép → elfogadva", townVerdict(S({ town: 0.1, land: 0.8, topKind: "land", top: "a forest landscape" }), "land") === null);
 check("gyenge téma (<0,50) → ki", townVerdict(S({ town: 0.3, land: 0.1 }), "town") !== null);

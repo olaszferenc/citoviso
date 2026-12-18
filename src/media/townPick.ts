@@ -34,6 +34,7 @@ import { cropBlamed, framedPicture, heroCrops, heroFocus, heroFocusAlternative }
 import { barrenHeroWhy } from "./heroRegions.js";
 import { islandAt, shoreMapLoaded } from "../engine/shore.js";
 import { SIGNAGE_MAX, signageMass } from "./signage.js";
+import { countryLexicon, lexList } from "../countryLexicon.js";
 
 /** Bump when the labels, the rules or the thresholds change: the send gate refuses an older pick. */
 export const TOWN_PICK_VERSION = 6;
@@ -634,7 +635,7 @@ export function kmBetween(a: { lat: number; lon: number }, b: { lat: number; lon
 export const FREE_LICENSE = /^(?:cc[ -]?by(?:[ -]sa)?(?:[ -]\d(?:\.\d)?)?(?:[ -][a-z]{2,})?|cc0(?:[ -]1\.0)?|public domain|pd(?:[ -].*)?)$/i;
 /** File names of forbidden subjects (many languages — the files are named by their uploaders). */
 export const BAD_FILE_NAME =
-  /c[ií]mer|coat[ _-]?of[ _-]?arms|wappen|\bgrb\b|zastava|flag|\bmap\b|térkép|karta|locator|location|logo|montage|collage|kollázs|cemetery|temető|groblje|friedhof|grave|interior|belső|unutra|statue|szobor|\bkip\b|portrait|\bbust\b|plaque|tábla|ploča|train|vonat|vlak|locomotive|mozdony|\bbus\b|busz|\btram\b|^File:ISS\d|astronaut|view of earth|station|állomás|kolodvor|bahnhof|stadium|night|éjszak|\bnoć|nacht|hotel|apartm|szálló|panzió|pension|vendégház|\bsign\b|községház|polgármester|városház|rathaus|gemeindeamt|zgrada op[cć]ine|op[cć]inska zgrada|hivatal|town hall|city hall|fortepan/i;
+  /c[ií]mer|coat[ _-]?of[ _-]?arms|wappen|\bgrb\b|zastava|flag|\bmap\b|térkép|karta|locator|location|logo|montage|collage|kollázs|cemetery|temető|groblje|friedhof|grave|interior|belső|unutra|statue|szobor|\bkip\b|portrait|\bbust\b|plaque|tábla|ploča|train|vonat|vlak|locomotive|mozdony|\bbus\b|busz|\btram\b|^File:ISS\d|astronaut|view of earth|station|állomás|kolodvor|bahnhof|stadium|night|éjszak|\bnoć|nacht|hotel|hostel|guest ?house|alojamento|albergue|pousada|\bresort\b|\bb ?& ?b\b|bed and breakfast|apartm|szálló|panzió|pension|vendégház|\bsign\b|községház|polgármester|városház|rathaus|gemeindeamt|zgrada op[cć]ine|op[cć]inska zgrada|hivatal|town hall|city hall|fortepan/i;
 
 interface Cand {
   readonly title: string;
@@ -715,6 +716,105 @@ function toCand(net: Net, p: any, tier: TownTier, origin: string): Cand | null {
     cats: (p.categories ?? []).map((c: { title: string }) => c.title.replace(/^Category:/, "")).join(" | "),
   };
 }
+
+/**
+ * The place phrases of a file title („Lisboa (22538803755).jpg” → „Lisboa”; „Praia da Ursa, Portugal (3639798682).jpg” →
+ * „Praia da Ursa”, „Portugal”): the parts between , . ; ( ) – -, the dates, numbers and the extension off, each a capitalised
+ * phrase of 1–5 words. Exported for the check.
+ */
+export function titlePlacePhrases(title: string): string[] {
+  const bare = title.replace(/^File:/, "").replace(/\.[a-z0-9]{3,4}$/i, "").replace(/\([^()]*\)/g, " ").replace(/_/g, " ");
+  const out: string[] = [];
+  for (const part of bare.split(/\s*[,.;:–]\s*|\s+-\s+/)) {
+    const p = part.replace(/\b\d[\d\s-]*\b/g, " ").replace(/[-–]+(?=\s|$)/g, " ").replace(/\b(?:IMG|DSC|DSCF|DSCN|P)\b/gi, " ").replace(/\s+/g, " ").trim();
+    const words = p.split(" ").filter(Boolean);
+    if (!words.length || words.length > 5 || !/^\p{Lu}/u.test(p) || p.replace(/[^\p{L}]/gu, "").length < 4) continue;
+    out.push(p);
+  }
+  return out;
+}
+
+/**
+ * 12-18 (coordinator, PT: 16 of 66 held plans showed another place — „Lisboa (…).jpg” filed under Grândola, „Praia da Ursa,
+ * Portugal” geotagged by mistake near Zambujeira, a Spanish „Sierra Salvada” for the Portuguese Salvada): a picture whose
+ * title does not name the town but names a place Wikidata knows only farther than NAMED_FAR_KM from the town is that place's
+ * picture, whatever its source or coordinate says. A phrase that is the town's country or a region of it (lexicon
+ * chainCountryNames / chainNameRegionNames) or an area with a capital (P36: a country, a district) proves nothing.
+ * Returns the far place's phrase, or null.
+ */
+export async function namesElsewhere(
+  net: Pick<Net, "wikidata">,
+  t: { readonly city: string; readonly country: string; readonly lat: number; readonly lon: number; readonly lang: string },
+  title: string,
+  opts: { readonly placedNear?: boolean } = {},
+): Promise<string | null> {
+  if (namesTown(title.replace(/^File:/, ""), t.city)) return null;
+  const skip = new Set(
+    [
+      ...(((countryLexicon(t.country)?.chainCountryNames as Record<string, string[]> | undefined)?.[t.country.toUpperCase()]) ?? []),
+      ...lexList(t.country, "chainNameRegionNames"),
+    ].map((x) => fold(x)),
+  );
+  for (const ph of titlePlacePhrases(title)) {
+    const f = fold(ph);
+    if (skip.has(f)) continue;
+    const s = await net.wikidata({ action: "wbsearchentities", search: ph, language: t.lang, uselang: t.lang, type: "item", limit: "10" });
+    const hits = (s?.search ?? []) as any[];
+    // the item's LABEL only — an alias match is weak (blind HU run 12-18: „Sólyomvár” is an alias of the village Doba, the
+    // castle above Solymár shares the name; „Domonkos templom” an alias of a Sopron church)
+    const exact = hits.filter((x) => fold(x.label ?? "") === f).map((x) => x.id as string);
+    if (!exact.length) continue;
+    // a longer name that starts with the phrase counts as near too („Zambujeira” → Zambujeira do Mar), and so does an alias
+    // match („Egri vár” is an alias of Eger vára in Eger; a replica labelled „egri vár” stands in Pilisborosjenő)
+    const longer = hits.filter((x) => fold(x.label ?? "").startsWith(`${f} `) || (fold(x.label ?? "") !== f && fold(x.match?.text ?? "") === f)).map((x) => x.id as string);
+    const e = await net.wikidata({ action: "wbgetentities", ids: [...new Set([...exact, ...longer])].slice(0, 20).join("|"), props: "claims" });
+    let near = false;
+    const farAt: { lat: number; lon: number }[] = [];
+    // a watercourse's name („Guadiana river”): its coordinate is a mouth or a source, the river runs past the town too
+    if (exact.some((id) => { const it = e?.entities?.[id]; return it && (claim(it, "P403").length || claim(it, "P885").length || claim(it, "P2043").length); })) continue;
+    for (const id of [...exact, ...longer]) {
+      const it = e?.entities?.[id];
+      // an area with a capital (a country, a district) proves nothing
+      if (!it || claim(it, "P36").length || claim(it, "P403").length || claim(it, "P885").length || claim(it, "P2043").length) continue;
+      const co = claim(it, "P625")[0];
+      if (!co || typeof co.latitude !== "number") continue;
+      const at = { lat: co.latitude, lon: co.longitude };
+      if (kmBetween(t, at) <= NAMED_FAR_KM) near = true;
+      // only a place of the town's OWN country counts as „elsewhere” (blind HR run 12-18: „Beach view”, „Wybrzeże” — Polish
+      // for coast — matched foreign items; a foreign place's picture is the country rule's and the coordinate rule's)
+      else if (exact.includes(id) && (await countryIso(net, claim(it, "P17")[0]?.id)) === t.country.toUpperCase()) farAt.push(at);
+    }
+    if (near || !farAt.length) continue;
+    // a name places in different parts of the world share („Estrela”: a Lisbon parish, a Brazilian town — and the Moura parish
+    // Wikidata has under another label) proves nothing for a picture placed near the town or proven by its source
+    const spots: { lat: number; lon: number }[] = [];
+    for (const id of exact) {
+      const it = e?.entities?.[id];
+      const co = it && !claim(it, "P36").length ? claim(it, "P625")[0] : null;
+      if (co && typeof co.latitude === "number" && !spots.some((g) => kmBetween(g, { lat: co.latitude, lon: co.longitude }) <= NAMED_FAR_KM)) spots.push({ lat: co.latitude, lon: co.longitude });
+    }
+    if (opts.placedNear && spots.length > 1) continue;
+    // a common name („Sunset Beach”): its places lie scattered — ≥ 4 groups farther than NAMED_FAR_KM from each other
+    const groups: { lat: number; lon: number }[] = [];
+    for (const a of farAt) if (!groups.some((g) => kmBetween(g, a) <= NAMED_FAR_KM)) groups.push(a);
+    if (groups.length >= 4) continue;
+    return ph;
+  }
+  return null;
+}
+const countryIsoMemo = new Map<string, string | null>();
+/** ISO-2 of a Wikidata country item (P297), cached. */
+async function countryIso(net: Pick<Net, "wikidata">, qid: string | undefined): Promise<string | null> {
+  if (!qid) return null;
+  if (countryIsoMemo.has(qid)) return countryIsoMemo.get(qid)!;
+  const e = await net.wikidata({ action: "wbgetentities", ids: qid, props: "claims" });
+  const iso = claim(e?.entities?.[qid], "P297")[0];
+  const v = typeof iso === "string" ? iso.toUpperCase() : null;
+  countryIsoMemo.set(qid, v);
+  return v;
+}
+/** A place a file title names is „elsewhere” only farther than this from the town (a reservoir, a parish of the area is near). */
+export const NAMED_FAR_KM = 45;
 
 const claim = (it: any, p: string): any[] => (it?.claims?.[p] ?? []).map((c: any) => c.mainsnak?.datavalue?.value).filter(Boolean);
 
@@ -1031,7 +1131,9 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
         }
         const s = scoreTownEmbedding(emb);
         const km = c.lat !== undefined && c.lon !== undefined ? +kmBetween(t, { lat: c.lat, lon: c.lon }).toFixed(1) : undefined;
-        const far = c.tier === "land" && km !== undefined && km > LAND_MAX_KM ? `a környék tája túl messze: ${km.toFixed(1)} km` : c.tier === "region" && km !== undefined && km > REGION_MAX_KM ? `a régió képe túl messze: ${km.toFixed(1)} km` : null;
+        // 12-18: a landscape „of the area” is only one whose coordinate puts it there (a coordinate-less file found by the
+        // town's NAME may show a namesake anywhere — the Spanish Sierra Salvada for the Portuguese Salvada)
+        const far = c.tier === "land" && km === undefined ? "a környék tája koordináta nélkül" : c.tier === "land" && km !== undefined && km > LAND_MAX_KM ? `a környék tája túl messze: ${km.toFixed(1)} km` : c.tier === "region" && km !== undefined && km > REGION_MAX_KM ? `a régió képe túl messze: ${km.toFixed(1)} km` : null;
         const why = far ?? townVerdict(s, c.tier, km, { proven: c.proven === true });
         if (why) {
           net.reject(process.env.TOWN_TRACE && c.proven ? `[bizonyított] ${why}` : why);
@@ -1095,6 +1197,15 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
       accepted.splice(i, 1);
       continue;
     }
+    if (a.c.tier !== "region") {
+      const elsewhere = await namesElsewhere(net, t, a.c.title, { placedNear: (a.km !== undefined && a.km <= LAND_MAX_KM) || a.c.proven === true });
+      if (elsewhere) {
+        net.reject(`a fájlcím másik helyet nevez meg`);
+        if (process.env.TOWN_TRACE) trace(`  ✗ ${a.c.title}: „${elsewhere}” messze van`);
+        accepted.splice(i, 1);
+        continue;
+      }
+    }
     if (a.c.tier !== "town") continue;
     let own: boolean;
     if (a.c.lat !== undefined && a.c.lon !== undefined) {
@@ -1122,7 +1233,9 @@ export async function pickTownPhotos(t: TownPickInput): Promise<TownPickResult> 
       continue;
     }
     const asLand: Cand = { ...a.c, tier: "land", proven: false };
-    const why = a.km !== undefined && a.km > LAND_MAX_KM ? "messze" : townVerdict(a.s, "land", a.km);
+    // 12-18: not the town and no coordinate → not „the area” either (it may be a namesake anywhere)
+    // (a title naming the town does not do: „Sierra salvada.jpg” names Salvada, „… Santa Cruz de Tenerife …” Santa Cruz)
+    const why = a.km === undefined ? "koordináta nélkül" : a.km > LAND_MAX_KM ? "messze" : townVerdict(a.s, "land", a.km);
     if (why) {
       net.reject("másik település képe");
       accepted.splice(i, 1);
