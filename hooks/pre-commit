@@ -1174,6 +1174,14 @@ if [ -f scripts/lodging-register-match-check.mts ] && \
   echo "[pre-commit] lodging-register-match-check (szállás-regiszter névkötés)…"
   npx tsx scripts/lodging-register-match-check.mts >"$GATE_LOG" || gate_failed
 fi
+# SAJÁT-HONLAP KAPU: A TALÁLAT HOSTJÁNAK FAJTÁJA (koordinátor 2026-12-18, ADR-0037): közintézmény, ismert portál és
+# szálláskatalógus lead-nevű aldomainje nem honlap-gyanú; honlapépítő aldomainje és intézmény saját oldala saját marad.
+# Hermetikus, ~2 mp. ⚠️ ÖN-TRIGGER: a minta az őr saját fájlját is tartalmazza.
+if [ -f scripts/own-site-hit-check.mts ] && \
+   changed_files | grep -qE '^src/scraper/(ownSiteHit|qualify|publicBodyMailbox)\.ts$|^scripts/own-site-hit-(check|kind)\.mts$|^src/countryLexicon/.*\.json$'; then
+  echo "[pre-commit] own-site-hit-check (saját-honlap kapu: a találat hostjának fajtája)…"
+  npx tsx scripts/own-site-hit-check.mts >"$GATE_LOG" || gate_failed
+fi
 # REGISZTER-SOR → MAPS-HELY (koordinátor 2026-12-17, a CSV-indulás): csak magánszemély gazda e-maillel, a sor helyén
 # álló, névben egyező hely lesz kártya. Hermetikus, <1 mp. ⚠️ ÖN-TRIGGER: a minta az őr saját fájlját is tartalmazza.
 if [ -f scripts/register-places-check.mts ] && \

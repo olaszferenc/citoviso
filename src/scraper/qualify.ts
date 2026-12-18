@@ -273,11 +273,11 @@ export function ownSiteSightingIsForeign(c: { readonly source?: string | null; r
 // unresolved, a short link stays a has_own candidate (the safe direction, see above).
 const SHORTENER_HOSTS = ["tinyurl.com", "bit.ly", "goo.gl", "t.ly", "rb.gy", "is.gd", "cutt.ly", "redirect.viglink.com"];
 
-function hostMatches(host: string, list: readonly string[]): boolean {
+export function hostMatches(host: string, list: readonly string[]): boolean {
   return list.some((d) => host === d || host.endsWith(`.${d}`));
 }
 
-function hostOfUrl(url: string): string | null {
+export function hostOfUrl(url: string): string | null {
   try {
     return new URL(url).hostname.toLowerCase().replace(/^www\./, "");
   } catch {
@@ -312,7 +312,7 @@ export function isShortLink(website: string): boolean {
 // The generic words are every country's (lexicon `foreignLinkGenericWords`; HU verbatim): the
 // stock this runs over has no single country, and a trade word of any language is no brand.
 let genericNameWords: ReadonlySet<string> | null = null;
-function nameTokens(name: string): string[] {
+export function nameTokens(name: string): string[] {
   genericNameWords ??= wordSetAll("foreignLinkGenericWords");
   const generic = genericNameWords;
   // A Greek / Cyrillic name in Latin first: hosts are ASCII, and the split would drop every letter.

@@ -168,6 +168,12 @@ export function publicBodyDomainOf(domain: string | null | undefined): string | 
   return null;
 }
 
+/** Does a domain label carry a lodging word of any country (hotelsalgarve → „hotel”)? Words shorter than 4 letters never count. */
+export function labelHasLodgingWord(label: string): boolean {
+  const k = placeKey(label);
+  return compiled().lodgingWords.some((w) => w.length >= 4 && k.includes(placeKey(w)));
+}
+
 /** Does the local part name a lodging — a lodging word, or a distinctive word of the lead's name? */
 function namesLodging(localPart: string, leadName: string | null | undefined, domainKey: string): boolean {
   const lp = placeKey(localPart);
