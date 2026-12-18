@@ -305,7 +305,7 @@ check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/me
   // 12-17 (coordinator: „miért 0 készült PT-re?”): the reserved upgrades took the whole budget, 11 of 12 runs made 0 new
   // towns — the first JIT_RESERVED waiting towns go BEFORE the reserved upgrades, the new market's (< NEW_MARKET_SETS sets) first
   check("frissítő sáv: 3 új település fix helye a frissítések előtt, új piac elöl, a frissítések fix helye a többi új előtt, elöl a nyitóképre váró jóváhagyott tervek városa, egy join-kulcs",
-    /const jitNow = todo\.slice\(0, JIT_RESERVED\);\njit = jitNow\.length;\nawait inParallel\(jitNow, \(t\) => marked\(t\.country, t\.city, \(\) => pickTown\(t\)\)\);\nawait inParallel\(upgrades\.slice\(0, UPGRADE_RESERVED\), \(u\) => marked\(u\.country, u\.city, \(\) => upgradeOne\(u\)\)\);\nawait inParallel\(todo\.slice\(jit\)/.test(g)
+    /const jitNow = inBudget\(\) \? todo\.slice\(0, JIT_RESERVED\) : \[\];\njit = jitNow\.length;\nawait inParallel\(jitNow, \(t\) => marked\(t\.country, t\.city, \(\) => pickTown\(t\)\)\);\nawait inParallel\(inBudget\(\) \? upgrades\.slice\(0, UPGRADE_RESERVED\) : \[\], \(u\) => marked\(u\.country, u\.city, \(\) => upgradeOne\(u\)\)\);\nawait inParallel\(todo\.slice\(jit\)/.test(g)
       && /const JIT_RESERVED = [1-9];/.test(g) && /const NEW_MARKET_SETS = 30;/.test(g)
       && /\[\.\.\.ordered\.filter\(\(t\) => newMarket\(t\.country\)\), \.\.\.ordered\.filter\(\(t\) => !newMarket\(t\.country\)\)\]/.test(g) && /Number\(b\.blocked \?\? 0\) - Number\(a\.blocked \?\? 0\)/.test(g)
       && !/\n\s+or \(jsonb_array_length\(tps\.heroes\) = 0 and/.test(g));
@@ -316,6 +316,11 @@ check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/me
     /inflight\.json/.test(g) && /if \(into >= STRIKE_STARTED_WITHIN_S\) continue;/.test(g) && /todo\.sort\(\(a, b\) => strikesOf\(a\.country, a\.city\) - strikesOf\(b\.country, b\.city\)\)/.test(g)
       && /upgrades\.sort\(\(a, b\) => strikesOf/.test(g) && /delete inflight\.strikes\[key\]/.test(g) && /Number\(val\("--parallel"\) \?\? 2\)/.test(g)
       && /slot\.last = at;/.test(pick) && !/lastGeocode = Date\.now\(\)|lastTopo = Date\.now\(\)/.test(pick));
+  // 12-18 (PT: 7 struck towns, none finished — Vila Nova de Milfontes 27 leads: alone 1957 s, beside another town > 2700 s):
+  // the town with exactly one strike and the most waiting leads runs FIRST in the next run, ALONE; a second strike sends it last as before
+  check("egyszer kifutott település a következő kör elején egyedül, a második kifutás után a sor végére",
+    /const solo = todo\.filter\(\(t\) => strikesOf\(t\.country, t\.city\) === 1\)\.sort\(\(a, b\) => b\.leads - a\.leads\)\[0\];/.test(g) && /await marked\(solo\.country, solo\.city, \(\) => pickTown\(solo\)\);\n\}\nconst inBudget = /.test(g)
+      && g.indexOf("const solo = ") < g.indexOf("const jitNow = "));
   // 12-17 (telepkép, Moura: the focus search 2/3 of the judge stage, measured again for every candidate of a killed town):
   // the focus and the thumbnail embedding are cached by bytes, the model / code / labels in the key
   check("fókuszpont és bélyegkép-CLIP gyorstárban a bájtok szerint (modell, kód, címkék a kulcsban)",

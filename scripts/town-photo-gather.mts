@@ -224,7 +224,7 @@ const todo = [...ordered.filter((t) => newMarket(t.country)), ...ordered.filter(
 // the queue never moved). The town being picked is written to <skip-file>.inflight.json; a run that finds it there (its
 // predecessor died inside that town) counts a strike for it, and a town with strikes goes behind every other one (fewest
 // strikes first) — the rest of the queue flows, the long town comes back to the front once the shorter ones are done.
-// A finished town loses its strikes.
+// A finished town loses its strikes. One strike: the town first runs once more ALONE (12-18, see the run order below).
 const inflightFile = skipFile ? `${skipFile.replace(/\.tsv$/, "")}.inflight.json` : null;
 /** A town killed this many seconds or more into the run only started late — no strike (it comes first next run anyway). */
 const STRIKE_STARTED_WITHIN_S = 600;
@@ -241,7 +241,7 @@ if (!check) {
   for (const [key, into] of Object.entries(inflight.now)) {
     if (into >= STRIKE_STARTED_WITHIN_S) continue;
     inflight.strikes[key] = (inflight.strikes[key] ?? 0) + 1;
-    console.log(`⏱ ${key}: az előző kör elején indult, és az időkorlát előtt nem végzett vele (${inflight.strikes[key]}×) — a sor végére kerül`); // i18n-exempt: operator log
+    console.log(`⏱ ${key}: az előző kör elején indult, és az időkorlát előtt nem végzett vele (${inflight.strikes[key]}×) — ${inflight.strikes[key] === 1 ? "most egyedül, a kör elején" : "a sor végére kerül"}`); // i18n-exempt: operator log
   }
   inflight.now = {};
 }
@@ -494,10 +494,23 @@ const pickTown = async (t: (typeof todo)[number]): Promise<void> => {
     console.log(`✗ ${t.city} (${t.country}): ${(e as Error).message.slice(0, 160)} — a következő körben újra`); // i18n-exempt: operator log
   }
 };
-const jitNow = todo.slice(0, JIT_RESERVED);
+// A STRUCK TOWN ONCE MORE, ALONE (12-18, PT: 7 towns struck — Vila Nova de Milfontes with 27 waiting leads, Monchique 7 —
+// none finished: a struck town went behind the others, came back to the front a few runs later and was killed again,
+// beside a parallel town). Measured: Vila Nova de Milfontes alone 1957 s (488 candidates, 380 CLIP runs, 24 judge calls,
+// a hero), beside another town > 2700 s. So the town with exactly ONE strike and the most waiting leads runs FIRST in the next run, ALONE (its
+// cached focus points and embeddings from the killed try make it shorter still); killed again (a second strike) it goes
+// behind every other town as before. After it, the reserved towns and upgrades respect the time budget too.
+const solo = todo.filter((t) => strikesOf(t.country, t.city) === 1).sort((a, b) => b.leads - a.leads)[0];
+if (solo) {
+  todo.splice(todo.indexOf(solo), 1);
+  console.log(`⏱ ${solo.country}:${solo.city}: egyszer kifutott az időből — most egyedül, a kör elején`); // i18n-exempt: operator log
+  await marked(solo.country, solo.city, () => pickTown(solo));
+}
+const inBudget = (): boolean => !solo || Date.now() - t0 < budgetMs;
+const jitNow = inBudget() ? todo.slice(0, JIT_RESERVED) : [];
 jit = jitNow.length;
 await inParallel(jitNow, (t) => marked(t.country, t.city, () => pickTown(t)));
-await inParallel(upgrades.slice(0, UPGRADE_RESERVED), (u) => marked(u.country, u.city, () => upgradeOne(u)));
+await inParallel(inBudget() ? upgrades.slice(0, UPGRADE_RESERVED) : [], (u) => marked(u.country, u.city, () => upgradeOne(u)));
 await inParallel(todo.slice(jit), async (t) => {
   if (Date.now() - t0 >= budgetMs) {
     sum.left++;
