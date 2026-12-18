@@ -16,7 +16,8 @@
 //   · collectiveHolder() — a holder that is a company (a management office runs many lodgings: marked, not the owner).
 // Ties (matchRegisterRows): the record id in the lead's name / listing text; else a record within REGISTER_MATCH_KM whose
 // name carries EXACTLY the lead name's distinctive words (contactEvidence.distinctiveNameWords — type, place and common
-// words dropped on both sides; one shared word is no tie: Algarve 2026-12-16, up to ~850 records within 1.5 km).
+// words dropped on both sides; one shared word is no tie: Algarve 2026-12-16, up to ~850 records within 1.5 km) — with and
+// without the town's words — or, within REGISTER_WHOLE_NAME_KM, exactly its whole name (registerNameKeys, 12-18).
 // A record's contact proves the lead (recordProvesLead) when the record names the lodging (the same distinctive words)
 // AND its town (locality / parish / municipality = the lead's town), or when a holder's phone is the lead's phone.
 // Fetching is polite (RegisterFetcher): ≤ 1 request a second, every page cached, a 403 / 429 stops the run (brake).
@@ -86,6 +87,44 @@ export function nameKeys(name: string, city?: string | null): string[] {
   return [...keys];
 }
 
+/** A whole-name tie („=” key) farther than this from the lead is another lodging (measured live 12-18: 0.0–0.3 km). */
+export const REGISTER_WHOLE_NAME_KM = 0.3;
+
+const WHOLE_NAME_JOIN = new Set(["the", "and", "of", "de", "da", "do", "das", "dos", "di", "del", "la", "le", "el", "e", "a", "o"]);
+function nameParts(name: string): string[] {
+  const segs = name.split(/(\s+[-–—|]\s+|\s*\|\s*|,\s+)/);
+  const parts = [name];
+  for (let i = 1; i <= segs.length; i += 2) parts.push(segs.slice(0, i).join(""));
+  return parts.filter((p) => p.trim());
+}
+
+/**
+ * The keys a register record and a lead are tied by (12-18, PT live: 133 of 2052 untied no-site leads had their record
+ * within 1.5 km under another spelling of the same name): nameKeys with the town AND without it — the register's
+ * locality is often the hamlet the name itself carries („Monte das Alpenduradas”, locality Alpenduradas: its only
+ * distinctive word was dropped as the town's, while the lead, in Zambujeira do Mar, kept it) — and the WHOLE name
+ * („=casa d oliveira”: every word, the lodging words kept, only the joining words dropped), which ties a name made of
+ * everyday words only („Casa D'Oliveira”, „A Casa da Vila”) to the record of exactly that name — within
+ * REGISTER_WHOLE_NAME_KM only (matchRegisterRows). The proof (recordProvesLead) still needs the lead's town.
+ */
+export function registerNameKeys(name: string, city?: string | null): string[] {
+  return [...new Set([...leadNameKeys(name, city), ...nameKeys(name, null)])];
+}
+
+/**
+ * The LEAD's side of the tie: nameKeys with its town dropped, and the whole name — never the town-less keys: a lead named
+ * after its own town („Villa in Melides”, „Vila nova de Milfontes”) would tie every record named after the town (blind
+ * sample 12-18: 2 of 20 wrong that way).
+ */
+export function leadNameKeys(name: string, city?: string | null): string[] {
+  const whole = nameParts(name)
+    .map((p) => foldWord(p).split(/[^a-z0-9]+/).map(placeKey).filter((w) => w && !WHOLE_NAME_JOIN.has(w)).join(" "))
+    // one word is a content-word key's business (nameKeys); a lone „Casa” names nothing
+    .filter((k) => k.includes(" "))
+    .map((k) => `=${k}`);
+  return [...new Set([...nameKeys(name, city), ...whole])];
+}
+
 export interface RegisterCandidate {
   readonly row: RegisterRow;
   readonly tie: "id" | "name";
@@ -96,7 +135,7 @@ export interface RegisterCandidate {
 export function indexRows(rows: readonly RegisterRow[]): Map<string, RegisterRow[]> {
   const ix = new Map<string, RegisterRow[]>();
   for (const r of rows)
-    for (const k of nameKeys(r.name, r.locality)) {
+    for (const k of registerNameKeys(r.name, r.locality)) {
       const list = ix.get(k);
       if (list) list.push(r);
       else ix.set(k, [r]);
@@ -127,15 +166,18 @@ export function matchRegisterRows(
   if (byPrinted.some((c) => byId.has(c.row.id))) return byPrinted;
   out.length = 0;
   out.push(...byPrinted);
-  const keys = nameKeys(lead.name, lead.city);
+  const keys = leadNameKeys(lead.name, lead.city);
   if (!keys.length || lead.lat == null || lead.lon == null) return out;
   const seen = new Set<string>(out.map((c) => c.row.id));
-  for (const row of keys.flatMap((k) => byName.get(k) ?? [])) {
-    if (row.lat == null || row.lon == null || seen.has(row.id)) continue;
-    seen.add(row.id);
-    const km = kmBetween(lead.lat, lead.lon, row.lat, row.lon);
-    if (km <= REGISTER_MATCH_KM) out.push({ row, tie: "name", km });
-  }
+  // the content-word keys first (≤ REGISTER_MATCH_KM), then the whole name (≤ REGISTER_WHOLE_NAME_KM)
+  for (const whole of [false, true])
+    for (const row of keys.filter((k) => k.startsWith("=") === whole).flatMap((k) => byName.get(k) ?? [])) {
+      if (row.lat == null || row.lon == null || seen.has(row.id)) continue;
+      const km = kmBetween(lead.lat, lead.lon, row.lat, row.lon);
+      if (km > (whole ? REGISTER_WHOLE_NAME_KM : REGISTER_MATCH_KM)) continue;
+      seen.add(row.id);
+      out.push({ row, tie: "name", km });
+    }
   return out.sort((a, b) => (a.tie === b.tie ? (a.km ?? 0) - (b.km ?? 0) : a.tie === "id" ? -1 : 1));
 }
 
@@ -157,8 +199,8 @@ export function recordProvesLead(rec: RegisterRecord, lead: RegisterLead): "list
   const inTown = !!town && places.some((p) => p === town || p.includes(town) || town.includes(p));
   // the lead's own listing page (identity-checked: name + town) prints this record's id, and the record is in its town
   if (inTown && (lead.ids ?? []).includes(rec.id)) return "listing_id";
-  const recKeys = new Set(nameKeys(rec.name, rec.locality));
-  if (!nameKeys(lead.name, lead.city).some((k) => recKeys.has(k))) return null;
+  const recKeys = new Set(registerNameKeys(rec.name, rec.locality));
+  if (!leadNameKeys(lead.name, lead.city).some((k) => recKeys.has(k))) return null;
   return inTown ? "name_town" : null;
 }
 
