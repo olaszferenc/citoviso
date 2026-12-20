@@ -170,10 +170,12 @@ export async function measureDb(q: Q): Promise<{ cells: Record<string, CellMeasu
 /** The last time a systemd unit ran (start of its last run), or null where systemctl does not know it / is absent. */
 export function unitLastRun(unit: string): string | null {
   try {
-    const out = execFileSync("systemctl", ["show", `${unit}.service`, "-p", "ExecMainStartTimestamp", "-p", "LoadState"], {
+    const out = execFileSync("systemctl", ["show", `${unit}.service`, "-p", "ExecMainStartTimestamp", "-p", "LoadState", "-p", "SubState"], {
       encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"],
     });
     if (/LoadState=not-found/.test(out)) return null;
+    // a long-running service that is running right now is alive now — its start time is only its last restart
+    if (/SubState=running/.test(out)) return new Date().toISOString();
     // a oneshot timer service is inactive between runs; its last start still proves the run
     const m = /ExecMainStartTimestamp=(.+)/.exec(out);
     const t = m?.[1]?.trim() ? new Date(m[1].trim()) : null;
