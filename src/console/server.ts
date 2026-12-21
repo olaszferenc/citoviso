@@ -19,6 +19,7 @@ import {
 import { startTrial } from "../trial/start.js";
 import { askQuestion } from "../replies/pageQuestion.js";
 import { clientIp } from "../server/clientIp.js";
+import { sweepDetector } from "../analytics/sweepVisitor.js";
 import { configuredTrialPackage, tenantTrialPackage, trialModuleLabel } from "../trial/package.js";
 import { liveTrialOffer } from "../trial/offer.js";
 import { trialDaysLeft } from "../trial/notices.js";
@@ -133,6 +134,7 @@ import {
   pendingTwinInitialOrder,
   recordOrderIntent,
   recordView,
+  markViewAsMachine,
   resubscribeProspect,
   saveLeadEdits,
   setProspectContactEmail,
@@ -4908,6 +4910,15 @@ async function handle(
     // a discount the form never printed.
     const fromTrialMail = body.forras === "proba";
     const escalation = fromTrialMail ? null : await ensureEscalationOffer(p.id);
+    // Sweep visitor (src/analytics/sweepVisitor.ts, tulaj 12-21): one client opening several
+    // different leads' plans within half an hour is a machine (or one of us) — every view of
+    // the sweep becomes a machine view, the offer it minted expires (markViewAsMachine).
+    const swept = sweepDetector.note(`${clientIp(req)}|${(req.headers["user-agent"] as string | undefined) ?? ""}`, p.id, viewId, Date.now());
+    if (swept.length) {
+      const startedOf = await db.selectFrom("mock_view").select(["id", "prospect_id", "started_at"]).where("id", "in", swept).execute();
+      for (const v of startedOf) await markViewAsMachine(v.prospect_id, v.id, new Date(v.started_at as unknown as string));
+      console.log(`[sweep] ${swept.length} látogatás gépi (egy kliens több lead tervét nyitotta meg)`);
+    }
     if (escalation) {
       console.log(
         `[offer] eszkalációs ajánlat (−${escalation.percent}%, ` +
