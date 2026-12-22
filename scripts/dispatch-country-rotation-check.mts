@@ -13,7 +13,7 @@
 //
 //   npx tsx scripts/dispatch-country-rotation-check.mts
 import { readFileSync } from "node:fs";
-import { brakeStopsLaneOnly, mergeDispatchSettings, dispatchRowStatus, isWindowHoldNote, homeRampCap, dayCapOf, parseDayMax, parseSourceMaxRank, RESEND_NOTE_PREFIX, rotateByCountry, shareDayMax } from "../src/outreach/autoDispatch.js";
+import { starvedWarmBoxes, brakeStopsLaneOnly, mergeDispatchSettings, dispatchRowStatus, isWindowHoldNote, homeRampCap, dayCapOf, parseDayMax, parseSourceMaxRank, RESEND_NOTE_PREFIX, rotateByCountry, shareDayMax } from "../src/outreach/autoDispatch.js";
 import { parseResendFillWindow } from "../src/outreach/resendFill.js";
 import { isSeedMailbox, seedTargets } from "../src/outreach/seedMailboxes.js";
 import { buildOpenTable, byExpectedOpen, estimateOpen, recipientType } from "../src/outreach/openEstimate.js";
@@ -294,6 +294,15 @@ console.log("⑤ az újraküldések elöl (minden országban), a napi keret az o
   const ws = readFileSync(new URL("../src/outreach/warmSender.ts", import.meta.url), "utf8");
   const body = ws.slice(ws.indexOf("export async function warmSentToday()"), ws.indexOf("export async function warmSentTodayIn"));
   check("⛔ bemelegítő fiók napi kerete: a visszapattant levél is beleszámít (a fiók nem küld helyette újat)", body.includes("c.sender_box is not null") && !/bounced_at/.test(body));
+}
+
+{
+  // Coordinator 2026-12-22: the .hu box sent 3 of 10 and stopped — no candidate; a box with room and no candidate says so.
+  const wo = new Map([["HU", "ajanlat@citoviso.hu"], ["HR", "ajanlat@citoviso.eu"], ["GR", "ajanlat@citoviso.eu"]]);
+  const st = starvedWarmBoxes(wo, new Set(["GR"]));
+  check("kifogyott bemelegítő fiók: a HU fiók jelölt nélkül → jelzés; a „*” fiók, ha bármely országában van jelölt, nem", st.size === 1 && JSON.stringify(st.get("ajanlat@citoviso.hu")) === '["HU"]' && starvedWarmBoxes(wo, new Set()).size === 2);
+  const ad = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
+  check("bekötés: a bemelegítő menet a jelöltes országokat gyűjti, a tick után a riasztó napi egyszer fut fiókonként", /for \(const r of ok\) warmCandIsos\.add/.test(ad) && /if \(warmCandIsos\) await warmStarvedAlert\(now, warmOpen, warmCandIsos\)/.test(ad) && /seen\[box\] !== day/.test(ad));
 }
 
 if (failures) {

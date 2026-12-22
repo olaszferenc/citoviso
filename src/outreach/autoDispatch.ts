@@ -727,6 +727,63 @@ export function rotateByCountry<T>(
 /** How many queued rows one claim looks through for a lead of an open country. */
 const CLAIM_SCAN = 500;
 
+/** The warm-up boxes that have room in an open window but no candidate in any of their countries. Pure. */
+export function starvedWarmBoxes(warmOpen: ReadonlyMap<string, string>, candIsos: ReadonlySet<string>): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const [iso, box] of warmOpen) out.set(box, [...(out.get(box) ?? []), iso]);
+  for (const [box, isos] of [...out]) if (isos.some((i) => candIsos.has(i))) out.delete(box);
+  return out;
+}
+
+export const WARM_STARVED_SETTING = "outreach_warm_starved";
+
+/**
+ * A WARM-UP BOX THAT STOPS FOR WANT OF CANDIDATES SAYS SO (coordinator 2026-12-22: the .hu box sent 3 of its 10, then
+ * nothing — the HU queue had no best-source fresh row left, while 1058 such rows sat held upstream; it was found by hand
+ * in the evening). Once a Budapest day per box, the house gets the countries and what holds their best-source fresh rows.
+ * The box itself keeps the rule (best source only, no address that had a letter) — this only makes the dry queue visible.
+ */
+async function warmStarvedAlert(now: Date, warmOpen: ReadonlyMap<string, string>, candIsos: ReadonlySet<string>): Promise<void> {
+  const starved = starvedWarmBoxes(warmOpen, candIsos);
+  if (!starved.size) return;
+  const day = budapestIsoDay(now);
+  let seen: Record<string, string> = {};
+  try {
+    seen = JSON.parse((await getSetting(WARM_STARVED_SETTING)) ?? "{}") as Record<string, string>;
+  } catch {
+    seen = {};
+  }
+  const due = [...starved].filter(([box]) => seen[box] !== day);
+  if (!due.length) return;
+  await setSetting(WARM_STARVED_SETTING, JSON.stringify({ ...seen, ...Object.fromEntries(due.map(([box]) => [box, day])) }));
+  const held = await db
+    .selectFrom("outreach_dispatch")
+    .select(["lead_id", "note"])
+    .where("status", "=", "held")
+    .where(sql<boolean>`${DISPATCH_SOURCE_RANK} <= 0`)
+    .where(sql<boolean>`not exists (select 1 from cold_mail_log c where c.lead_id = outreach_dispatch.lead_id)`)
+    .where(sql<boolean>`not exists (select 1 from outreach_reply r where r.lead_id = outreach_dispatch.lead_id)`)
+    .execute();
+  const cc = await countryOfLeads(held.map((r) => r.lead_id));
+  const { alertHouse } = await import("../console/houseAlert.js");
+  for (const [box, isos] of due) {
+    const why = new Map<string, number>();
+    for (const r of held) {
+      if (!isos.includes(cc.get(r.lead_id) ?? "")) continue;
+      const k = (r.note ?? "").replace(/\[[^\]]*\]/g, "").split(/[:(—]/)[0]!.trim().slice(0, 60) || "ok nélkül"; // i18n-exempt: operátori ok
+      why.set(k, (why.get(k) ?? 0) + 1);
+    }
+    const lines = [...why].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `  ${n} × ${k}`);
+    const total = [...why.values()].reduce((a, b) => a + b, 0);
+    await alertHouse({
+      tag: "warm-starved",
+      subject: `Bemelegítő fiók jelölt nélkül: ${box} (${isos.join(", ")}) — ${(await warmSentToday()).get(box) ?? 0} levél ma`, // i18n-exempt: ház-riasztás
+      text: `A ${box} fióknak van még mai kerete, de a sorban (${isos.join(", ")}) nincs legjobb forrású, friss jelölt, ezért nem küld. Tartásban ${total} ilyen sor vár:\n${lines.join("\n")}\nA fiók szabálya változatlan (csak a legjobb címforrás, levelet még nem kapott cím).`, // i18n-exempt: ház-riasztás
+      sms: false,
+    });
+  }
+}
+
 /**
  * One tick: at most ONE lead. `force` skips only the master switch (for a supervised first
  * run); the window and the cap always hold.
@@ -801,6 +858,8 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
   // within its rank, among the leads of an OPEN country — the order holds within each country. A
   // lead whose country has no layer row is claimed too, and held with the reason (fail closed).
   // An overlapping tick finds nothing (SKIP LOCKED + status flip).
+  // the warm-up countries that had a candidate this tick (warmStarvedAlert); null = the warm pass did not look
+  let warmCandIsos: Set<string> | null = null;
   const claimed = await db.transaction().execute(async (trx) => {
     const rows = await trx
       .selectFrom("outreach_dispatch")
@@ -852,6 +911,7 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
         const iso = isoOf(r);
         return !isTestLeadName(r.lead_name) && Number(r.src_rank) <= 0 && iso != null && warmOpen.has(iso) && (planLeadOk(cc.get(r.lead_id) ?? null, r.lead_q, r.lead_name) || ownerOwnYes(r.note));
       });
+      warmCandIsos = new Set();
       if (warmCands.length) {
         const facts = await sql<{ id: string; address: string | null; kind: string | null; fresh: boolean }>`
           select d.id,
@@ -875,6 +935,7 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
           const f = byId.get(r.id);
           return f != null && f.fresh && f.address != null && !used.has(recipientKey(f.address));
         });
+        for (const r of ok) warmCandIsos.add(isoOf(r)!);
         for (const cand of byExpectedOpen(ok, (r) => estimateOpen(table, byId.get(r.id)!.address, byId.get(r.id)!.kind))) {
           const iso = isoOf(cand)!;
           const row = await trx
@@ -924,6 +985,7 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
     }
     return null;
   });
+  if (warmCandIsos) await warmStarvedAlert(now, warmOpen, warmCandIsos).catch((e) => console.error(`[dispatch] bemelegítő-kifogyás riasztás hiba: ${(e as Error).message}`)); // i18n-exempt: operátori napló
   if (!claimed) {
     // Ferenc 2026-12-15: no fresh row to send → the day's leftover goes to a never-opened letter of the resend window
     // (resendFill.ts; off unless the app setting names the window). Fresh rows always go first: this runs only here.
