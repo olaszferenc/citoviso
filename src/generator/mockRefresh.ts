@@ -1153,6 +1153,17 @@ const TOWN_REPICK_MARKED_SQL = sql<boolean>`(a.inputs->>'townRepickDue' = 'true'
 export const REVIEW_HOLD_REPICK_SQL = sql<boolean>`(${TOWN_REPICK_MARKED_SQL}
   and exists (select 1 from outreach_dispatch dr where dr.lead_id = a.lead_id and dr.status = 'held' and dr.note like ${REVIEW_HOLD_PREFIX + "%"}))`;
 
+/**
+ * AN EXHAUSTED ROW ON AN OLD GENERATOR IS NO END STATE (coordinator 2026-12-22): a row held „az automata újrapróba kimerült”
+ * whose plan is not on the current generator was taken by no step — the refresh takes the chain's rows only (CHAIN_ROWS), and
+ * the retry ladder (chainSupply.retryFailedQueue) and the exhausted re-judge (exhaustedRejudgeRows) take current-generator
+ * plans only. Measured on prod 12-22: 154 of 470 exhausted rows (HU 115), their last look 12-07 or never. Such a plan is
+ * re-rendered like any stale plan — the row then waits for the render gate (QA_WAIT_NOTE), whose verdict it follows: a pass
+ * goes on to the owner's page, a fail back to the ladder. Once per generator stamp: a re-rendered plan is current, and an
+ * exhausted row on it is the ladder's again. Aliases `d` = outreach_dispatch, `a` = its plan.
+ */
+export const EXHAUSTED_OLD_GENERATOR_SQL = sql<boolean>`(d.status = 'held' and d.note like ${`${GATE_EXHAUSTED_PREFIX}%`} and not ${MOCK_CURRENT_GENERATOR_SQL})`;
+
 /** The lead's other live plan carries the upgrade mark (inputs.townRepickDue): the pair refresh takes it. Alias `a`. */
 const PAIR_REPICK_DUE_SQL = sql<boolean>`(not ${MOCK_OWNER_KEPT_SQL} and exists (select 1 from mock_artifact b
   where b.lead_id = a.lead_id and b.id <> a.id and b.status <> 'rejected' and b.inputs->>'townRepickDue' = 'true'))`;
@@ -1200,7 +1211,8 @@ export async function refreshStaleQueue(
     .where("d.status", "in", ["queued", "held"])
     // Not the rows a person or a rule took out (twins, no contact …): only those waiting for the review chain — and the
     // reviewer's recent holds once per review stamp (mockPhotoGate.MOCK_REVIEW_HOLD_STALE_SQL, 12-15).
-    .where((eb: any) => eb.or([CHAIN_ROWS(eb), MOCK_REVIEW_HOLD_STALE_SQL, REVIEW_HOLD_REPICK_SQL]))
+    // …and an exhausted row whose plan is on an old generator (EXHAUSTED_OLD_GENERATOR_SQL, 12-22).
+    .where((eb: any) => eb.or([CHAIN_ROWS(eb), MOCK_REVIEW_HOLD_STALE_SQL, REVIEW_HOLD_REPICK_SQL, EXHAUSTED_OLD_GENERATOR_SQL]))
     .where(LEAD_HAS_EMAIL_SQL)
     .where(sql<string>`a.inputs->'recipe'->>'template'`, "in", [...DEPTH_TEMPLATES])
     // Since qafix7 (11-26 night) the TOWN-PAGE mocks (<5 own photos, town picture) are refreshed too: the HU

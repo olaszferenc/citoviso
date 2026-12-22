@@ -328,7 +328,7 @@ function LIBRARY_RE_OK(cs: string): boolean {
 {
   const mr = read("../src/generator/mockRefresh.ts");
   check("átnéző-tartás + településkép-újraválasztás: a frissítés felveszi (utolsó szint, a fék nem)",
-    /eb\.or\(\[CHAIN_ROWS\(eb\), MOCK_REVIEW_HOLD_STALE_SQL, REVIEW_HOLD_REPICK_SQL\]\)/.test(mr) && /or \$\{TOWN_PICK_STALE_SQL\} or \$\{TOWN_REPICK_MARKED_SQL\} or \$\{PAIR_REPICK_DUE_SQL\}/.test(mr)
+    /eb\.or\(\[CHAIN_ROWS\(eb\), MOCK_REVIEW_HOLD_STALE_SQL, REVIEW_HOLD_REPICK_SQL(?:, EXHAUSTED_OLD_GENERATOR_SQL)?\]\)/.test(mr) && /or \$\{TOWN_PICK_STALE_SQL\} or \$\{TOWN_REPICK_MARKED_SQL\} or \$\{PAIR_REPICK_DUE_SQL\}/.test(mr)
       && !/when \$\{TOWN_PICK_STALE_SQL\} or \$\{TOWN_REPICK_MARKED_SQL\}/.test(mr));
 }
 // GATE CAPACITY (coordinator 11-29, 17:4x): the refresh yields to the gate, the gate takes the page first, the room is measured
@@ -634,7 +634,7 @@ function LIBRARY_RE_OK(cs: string): boolean {
   check("átnéző-tartás nem örök: a friss tartást a frissítés bélyegenként egyszer újrarendereli (a félkészekkel egy sorban, a fék alatt is), mindkét render bélyegez, a pár 2. terve jön, a tulaj Mehet-je marad",
     /MOCK_REVIEW_RULE_STAMP = "[^"]+";/.test(pg2) && /reviewRuleAt'[\s\S]{0,80}MOCK_REVIEW_RULE_STAMP\}[\s\S]{0,400}and not \$\{MOCK_OWNER_KEPT_SQL\}/.test(pg2)
       && /reviewRuleAt: MOCK_REVIEW_RULE_STAMP/.test(gen2) && /reviewRuleAt: MOCK_REVIEW_RULE_STAMP/.test(mr)
-      && /eb\.or\(\[CHAIN_ROWS\(eb\), MOCK_REVIEW_HOLD_STALE_SQL(?:, REVIEW_HOLD_REPICK_SQL)?\]\)/.test(mr) && /or \$\{MOCK_REVIEW_HOLD_STALE_SQL\}\s/.test(mr)
+      && /eb\.or\(\[CHAIN_ROWS\(eb\), MOCK_REVIEW_HOLD_STALE_SQL(?:, REVIEW_HOLD_REPICK_SQL)?(?:, EXHAUSTED_OLD_GENERATOR_SQL)?\]\)/.test(mr) && /or \$\{MOCK_REVIEW_HOLD_STALE_SQL\}\s/.test(mr)
       && /or \$\{MOCK_REVIEW_HOLD_STALE_SQL\}[^`]*\)`\.as\("due"\)/.test(read("../src/outreach/secondPlan.ts"))
       // 12-15: ranked with the half-done and taken under the refresh brake too (an offer at the page's door)
       && /or \$\{ROOMS_HELD_SQL\} or \$\{MOCK_REVIEW_HOLD_STALE_SQL\}\)`\)\)/.test(mr)
@@ -673,6 +673,16 @@ function LIBRARY_RE_OK(cs: string): boolean {
       && /chainSendHolds\(rows\.map/.test(sh) && /syncChainSendHolds\(\)/.test(read("./outreach-dispatch.mts")));
   check("mock-frissítés: a tulaj élő Mehet-es (újra nem renderelhető) terve nem foglal helyet a kör elején",
     /if \(await ownerKeepsLive\(r\.inputs, r\.path\)\) continue;/.test(mr));
+}
+
+{
+  // coordinator 2026-12-22: an exhausted row on an old generator was taken by no step (154 rows on prod) — the refresh takes it
+  const mr = readFileSync(new URL("../src/generator/mockRefresh.ts", import.meta.url), "utf8");
+  const body = mr.slice(mr.indexOf("export async function refreshStaleQueue"), mr.indexOf("export const HALF_DONE_SQL"));
+  check("⛔ kimerült + régi generátor: a frissítés felveszi (EXHAUSTED_OLD_GENERATOR_SQL), újrarenderel, és a sor a render-kapura vár (QA_WAIT_NOTE)",
+    /EXHAUSTED_OLD_GENERATOR_SQL = sql<boolean>`\(d\.status = 'held' and d\.note like \$\{`\$\{GATE_EXHAUSTED_PREFIX\}%`\} and not \$\{MOCK_CURRENT_GENERATOR_SQL\}\)`/.test(mr)
+      && /eb\.or\(\[CHAIN_ROWS\(eb\), MOCK_REVIEW_HOLD_STALE_SQL, REVIEW_HOLD_REPICK_SQL, EXHAUSTED_OLD_GENERATOR_SQL\]\)/.test(body)
+      && /await refreshMock\(r, \{ backupDir \}\);\s*\/\/[^\n]*\n\s*await db\.updateTable\("outreach_dispatch"\)\.set\(\{ status: "held", note: QA_WAIT_NOTE \}\)/.test(body));
 }
 
 console.log(failed ? `\n✗ chain-supply-check: ${failed} hiba` : "\n✓ chain-supply-check: minden szabály zöld");
