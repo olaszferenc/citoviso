@@ -35,7 +35,7 @@
 import { strict as assert } from "node:assert";
 import { execFileSync } from "node:child_process";
 import {
-  closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, readSync,
+  accessSync, chmodSync, constants as fsConstants, closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readlinkSync, readSync,
   renameSync, rmSync, statfsSync, statSync, truncateSync, unlinkSync, utimesSync, writeFileSync, writeSync, type Stats,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -237,6 +237,8 @@ export function bigLogs(root: string, depth: number, limit: number): string[] {
 }
 /** Rotate: the whole log gzipped to <log>.1.gz, the last LOG_KEEP_TAIL bytes stay in the file (from a line start). */
 export async function rotate(f: string, ctx: Ctx, t: Tally, keepTail = LOG_KEEP_TAIL): Promise<void> {
+  // a log this user cannot write (e.g. root's service log in our home) cannot be cut in place: skip it, never abort the run
+  try { accessSync(f, fsConstants.W_OK); } catch { console.log(`naplo: kihagyva, nem írható: ${f}`); return; }
   const size = statSync(f).size;
   const before = used(f) + used(`${f}.1.gz`);
   if (ctx.dry) { t.files++; t.bytes += Math.max(0, size - keepTail); return; }
@@ -306,7 +308,7 @@ export async function run(P: Paths, opts: RunOpts = {}): Promise<RunResult> {
   for (const p of P.profiles) gcProfile(p, procs, ctx, R.bongeszo);
   for (const { dir, depth } of P.logRoots) {
     if (!existsSync(dir)) continue;
-    for (const f of bigLogs(dir, depth, hard(levelAt(dir)) ? logL.hard : logL.normal)) await rotate(f, ctx, R.naplo, logL.keepTail);
+    for (const f of bigLogs(dir, depth, hard(levelAt(dir)) ? logL.hard : logL.normal)) { try { await rotate(f, ctx, R.naplo, logL.keepTail); } catch (e) { console.log(`naplo: forgatás sikertelen, kihagyva: ${f} — ${(e as Error).message}`); } }
   }
   // free space after the run (a fresh measurement)
   const filesystems = [...fsCache.values()].map((x) => {
@@ -387,6 +389,14 @@ async function selftest(): Promise<void> {
   assert.ok(!existsSync(join(cases, "eeeeeeee", "ok")), "hard: case from 1 day");
   assert.equal((await run(P, { now, dry: true, free: () => 4 * GB, procs, log })).level, "riaszt");
   assert.match(line(r), /lemez-gc \[normal\] felszabadítva/);
+  // a log this user cannot write is skipped, the run does not abort (12-23: root's log in our home stopped every run)
+  writeFileSync(bigLog, "sor x\n".repeat(Math.ceil((log.normal + 1) / 6)));
+  const roSize = statSync(bigLog).size;
+  chmodSync(bigLog, 0o444);
+  const ro = await run(P, { now, free: ample, procs, log });
+  assert.equal(statSync(bigLog).size, roSize, "read-only log left as it is");
+  assert.equal(ro.level, "normal", "the run finished");
+  chmodSync(bigLog, 0o644);
   rmSync(H, { recursive: true, force: true });
   console.log("lemez-gc selftest OK");
 }
