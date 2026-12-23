@@ -126,10 +126,14 @@ const fresh = { planPhoto: 0, lead: 0, templateLeft: true };
   }
   check("a nehéz lépés (generálás) kevés memórián kimarad", !memoryHasRoom({ freeMb: 0, availMb: REGATE_MIN_FREE_MB - 1 }) && memoryHasRoom({ freeMb: 0, availMb: REGATE_MIN_FREE_MB }));
   const mr = read("../src/generator/mockRefresh.ts");
-  check("⑧ félkész ajánlat elöl, az országok felváltásán belül (FAIR_ORDER: országon belül a lapon volt / félkész (bármely kapu-verzió), a mai passz, aztán a kor)", /partition by \$\{LEAD_COUNTRY_SQL\} order by \$\{OFFER_PROGRESS_SQL\} desc, \$\{sql`\(select \$\{HALF_DONE_SQL\}\)`\} desc, d\.queued_at/.test(mr) && /renderGate'->>'verdict' = 'pass' and \(hm\.inputs->'renderGate'->>'version'\)::int = \$\{RENDER_GATE_VERSION\}/.test(mr));
+  check("⑧ félkész ajánlat elöl, az országok felváltásán belül (FAIR_ORDER: országon belül a lapon volt / félkész (bármely kapu-verzió), a mai passz, aztán a kor)", /partition by \$\{LEAD_COUNTRY_SQL\}, \$\{SENDABLE_SOURCE_FIRST_SQL\} order by \$\{OFFER_PROGRESS_SQL\} desc, \$\{sql`\(select \$\{HALF_DONE_SQL\}\)`\} desc, d\.queued_at/.test(mr) && /renderGate'->>'verdict' = 'pass' and \(hm\.inputs->'renderGate'->>'version'\)::int = \$\{RENDER_GATE_VERSION\}/.test(mr));
   check("⑧ a frissítés és a kapu nem tesz globális kulcsot a FAIR_ORDER elé (az országok felváltva maradnak)", !/qaReview'->>'verdict' = 'pass'\) desc`\)\s*\n?\s*\.orderBy\(FAIR_ORDER\)/.test(mr) && !/m\.inputs->'qaReview'->>'verdict' = 'pass'\) desc/.test(mr));
   check("a kapu-újramérésnek kemény határideje van (keret + türelem után a böngésző zár, a lépés visszatér) és a kiküldő tick folyamata a parancs végén kilép (a 600 s-os systemd-kilövés ellen, 11-27)",
     /REGATE_GRACE_MS/.test(mr) && /Promise\.race\(\[/.test(mr) && /cut = true/.test(mr) && /process\.exit\(process\.exitCode \?\? 0\)/.test(read("./outreach-dispatch.mts")));
+  check("⑧ a kiküldhető címforrású sor elöl (SENDABLE_SOURCE_FIRST_SQL: a ház forrás-küszöbe, hiányzó beállításnál minden forrás), az országok felváltása ezen belül",
+    /export const SENDABLE_SOURCE_FIRST_SQL = sql<boolean>`\(\$\{sourceRankSql\(sql\.ref\("d\.lead_id"\)\)\} <= coalesce\(\(select btrim\(s\.value\)::int from app_setting s/.test(mr)
+      && /where s\.key = \$\{SOURCE_MAX_RANK_SETTING\} and btrim\(s\.value\) ~ '\^-\?\[0-2\]\$'\), 2\)\)`;/.test(mr)
+      && /FAIR_ORDER = sql`\$\{REQUESTED_FIRST_SQL\} desc, \$\{SENDABLE_SOURCE_FIRST_SQL\} desc, row_number\(\) over \(partition by \$\{LEAD_COUNTRY_SQL\}, \$\{SENDABLE_SOURCE_FIRST_SQL\}/.test(mr));
   check("⑧ a lánc-utánpótlás lépései is a FAIR_ORDER-t használják", (read("../src/generator/chainSupply.ts").match(/orderBy\(FAIR_ORDER\)/g) ?? []).length >= 2);
   check("a regate közös böngészőt ad a kapunak (nem mérésenként indít)", /renderGateFor\(id, \{ browser: await sharedBrowser\(\) \}\)/.test(read("../src/generator/mockRefresh.ts")));
 }
@@ -349,7 +353,7 @@ function LIBRARY_RE_OK(cs: string): boolean {
     /const GATE_BEHIND = 60;/.test(od) && /const gateBehind = gateQueue > GATE_BEHIND;/.test(od) &&
       /behind \|\| gateBehind \? SWEEP_BEHIND_MS : ms/.test(od) && /if \(firstLeft !== 0 && \(behind \|\| !gateBehind\)\) await refreshOnce\(/.test(od));
   check("kapu-kapacitás: a kapu és a frissítés sorrendje: a kérő leadje, aztán a szint (lapon volt → félkész → többi), azon belül az országok felváltva",
-    /export const PAGE_FIRST_ORDER = \(tier: RawBuilder<unknown>\) =>\s*sql`\$\{REQUESTED_FIRST_SQL\} desc, \$\{tier\} desc, row_number\(\) over \(partition by \$\{LEAD_COUNTRY_SQL\}, \$\{tier\}/.test(mr) && /\.orderBy\(PAGE_FIRST_ORDER\(OFFER_PROGRESS_SQL\)\)\s*\.execute\(\);\s*(\}|(\/\/.*\n\s*)*return \(await withoutSendHolds\(rows,)/.test(mr));
+    /export const PAGE_FIRST_ORDER = \(tier: RawBuilder<unknown>\) =>\s*sql`\$\{REQUESTED_FIRST_SQL\} desc, \$\{SENDABLE_SOURCE_FIRST_SQL\} desc, \$\{tier\} desc, row_number\(\) over \(partition by \$\{LEAD_COUNTRY_SQL\}, \$\{SENDABLE_SOURCE_FIRST_SQL\}, \$\{tier\}/.test(mr) && /\.orderBy\(PAGE_FIRST_ORDER\(OFFER_PROGRESS_SQL\)\)\s*\.execute\(\);\s*(\}|(\/\/.*\n\s*)*return \(await withoutSendHolds\(rows,)/.test(mr));
   check("kapu-kapacitás: az új audit indításának helye a futás MÉRT átlag-auditja (60–150 s), nem fix 60 s; a lépés kiírja (auditS)",
     /const room = \(\) => Math\.min\(REGATE_ROOM_MAX_MS, Math\.max\(REGATE_RENDER_ROOM_MS, audits \? auditMs \/ audits : 0\)\);/.test(mr) && !/REGATE_RENDER_ROOM_MS > budgetMs/.test(mr) && /auditS:/.test(mr));
   check("kapu-kapacitás: a kapu a futás végéig kap keretet (REGATE_TAIL_MS 30 s)", /const REGATE_TAIL_MS = 30_000;/.test(od));

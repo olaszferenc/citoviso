@@ -19,6 +19,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { sql, type RawBuilder } from "kysely";
+import { SOURCE_MAX_RANK_SETTING, sourceRankSql } from "../outreach/autoDispatch.js";
 import { db } from "../db/client.js";
 import type { Photo, Recipe, SiteData } from "../engine/recipe.js";
 import { gatePhotoOf } from "../engine/templates/gateOpening.js";
@@ -1368,18 +1369,32 @@ export const OFFER_PROGRESS_SQL = sql<number>`(select least(count(*), 2) from mo
  */
 export const REQUESTED_FIRST_SQL = sql<boolean>`(coalesce(l.raw->'contactEvidence'->>'kind', '') = 'requested')`;
 
-export const FAIR_ORDER = sql`${REQUESTED_FIRST_SQL} desc, row_number() over (partition by ${LEAD_COUNTRY_SQL} order by ${OFFER_PROGRESS_SQL} desc, ${sql`(select ${HALF_DONE_SQL})`} desc, d.queued_at), d.queued_at`;
+/**
+ * A ROW WHOSE ADDRESS MAY GO OUT GOES FIRST: the lead's address source (autoDispatch.sourceRankSql) is within the house's
+ * source floor (app_setting outreach_source_max_rank; missing / malformed = every source, so every row is true and the
+ * order is the old one). Every chain step — the supply, the retry ladder, the refresh, the gate — walks FAIR_ORDER or
+ * PAGE_FIRST_ORDER, and a row below the floor is never claimed, so the work spent on it waits until the floor moves.
+ * Measured on prod 2026-12-23 (floor 0, the lane braked, only the warm boxes send): the HU warm box sent 3 and 4 of its 10
+ * on 12-22 / 12-23 with no rank-0 HU row queued, while of the waiting fresh HU rows ~1 070 were rank 0 and ~4 690 rank 1–2 —
+ * the chain's turns went to both alike (supply 462 / 546, render gate 106 / 166, gate wait 12 / 30, refresh brake on in
+ * most firings). Inside it the countries still take turns (the flag is in the partition too). Aliases `d`, `l`.
+ */
+export const SENDABLE_SOURCE_FIRST_SQL = sql<boolean>`(${sourceRankSql(sql.ref("d.lead_id"))} <= coalesce((select btrim(s.value)::int from app_setting s
+  where s.key = ${SOURCE_MAX_RANK_SETTING} and btrim(s.value) ~ '^-?[0-2]$'), 2))`;
+
+export const FAIR_ORDER = sql`${REQUESTED_FIRST_SQL} desc, ${SENDABLE_SOURCE_FIRST_SQL} desc, row_number() over (partition by ${LEAD_COUNTRY_SQL}, ${SENDABLE_SOURCE_FIRST_SQL} order by ${OFFER_PROGRESS_SQL} desc, ${sql`(select ${HALF_DONE_SQL})`} desc, d.queued_at), d.queued_at`;
 
 /**
  * THE PAGE FIRST, THEN THE COUNTRIES' TURNS (coordinator 11-29, 17:4x: „elöl a lap sorai és a lapra váró párok …, ezen belül
  * az ország-fair sorrend”). FAIR_ORDER puts the countries' turns first: the n-th row of every country before the (n+1)-th
  * of any, so after a stamp bump HU's 577 page rows and HR's 36 alternated with each country's NEW rows, and the 33 HR pairs
- * whose main plan had passed waited behind HU's page rows and HR's own stock alike. Here the tier comes first — `tier` is
+ * whose main plan had passed waited behind HU's page rows and HR's own stock alike. Here (after a sendable source,
+ * SENDABLE_SOURCE_FIRST_SQL) the tier comes first — `tier` is
  * 2 for an offer that was on the owner's page, 1 for a half-done one (OFFER_PROGRESS_SQL) — and inside a tier the
  * countries take turns, a pass of the current rule version first, then the oldest. Aliases `d` = outreach_dispatch, `l` = its lead.
  */
 export const PAGE_FIRST_ORDER = (tier: RawBuilder<unknown>) =>
-  sql`${REQUESTED_FIRST_SQL} desc, ${tier} desc, row_number() over (partition by ${LEAD_COUNTRY_SQL}, ${tier} order by ${sql`(select ${HALF_DONE_SQL})`} desc, d.queued_at), d.queued_at`;
+  sql`${REQUESTED_FIRST_SQL} desc, ${SENDABLE_SOURCE_FIRST_SQL} desc, ${tier} desc, row_number() over (partition by ${LEAD_COUNTRY_SQL}, ${SENDABLE_SOURCE_FIRST_SQL}, ${tier} order by ${sql`(select ${HALF_DONE_SQL})`} desc, d.queued_at), d.queued_at`;
 
 /**
  * OFFERS THAT WERE ON THE OWNER'S PAGE AND WAIT FOR THEIR NEW VERDICT (coordinator 11-27, 16:10): waiting rows whose two
