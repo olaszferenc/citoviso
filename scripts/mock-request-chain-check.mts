@@ -91,7 +91,7 @@ say(/export async function regenerateGainedPhotoPlans/.test(csup) && /ownerAppro
 say(/regenerateGainedPhotoPlans\(/.test(src("scripts/chain-supply.mts")), "⑥ a lánc-utánpótlás köre futtatja");
 // ⑦ the requester's lead first in every queue (owner 2026-12-07: „soron kívül”)
 const mrf = src("src/generator/mockRefresh.ts");
-say(/export const FAIR_ORDER = sql`\$\{REQUESTED_FIRST_SQL\} desc/.test(mrf) && /sql`\$\{REQUESTED_FIRST_SQL\} desc, \$\{tier\} desc/.test(mrf), "⑦ a lánc sorai (újragenerálás, kapu) a kérő leadjével kezdenek");
+say(/export const FAIR_ORDER = sql`\$\{REQUESTED_FIRST_SQL\} desc/.test(mrf) && /sql`\$\{REQUESTED_FIRST_SQL\} desc, (?:\$\{SENDABLE_SOURCE_FIRST_SQL\} desc, )?\$\{tier\} desc/.test(mrf), "⑦ a lánc sorai (újragenerálás, kapu) a kérő leadjével kezdenek");
 say(/'requested' then -1000/.test(ad), "⑦ a reggeli kiküldés a kérő leadjével kezd");
 // Ferenc 2026-12-15: the page orders by the dispatch's contact-source rank first (sourceRankSql: 'requested' = -1, the
 // lowest), then by the earlier keys — the requester's lead stays first either way.

@@ -737,6 +737,36 @@ export function starvedWarmBoxes(warmOpen: ReadonlyMap<string, string>, candIsos
 
 export const WARM_STARVED_SETTING = "outreach_warm_starved";
 
+/** How long a box must stay without candidates before the house hears of it (2026-12-24: at 07:00 only the GR window was
+ * open, so the .eu box was "starved" for the hour until the other countries' windows opened — a false alarm). */
+export const WARM_STARVED_AFTER_MS = 90 * 60_000;
+
+/**
+ * The starved-box state machine. Pure. State: `<box>` = the Budapest day it was alerted on; `<box>@since` = when its
+ * current dry spell began. A box that has candidates again (or whose countries are all shut) drops its spell; one dry
+ * for WARM_STARVED_AFTER_MS, not yet alerted today, is due.
+ */
+export function warmStarvedStep(
+  state: Readonly<Record<string, string>>, starved: ReadonlySet<string>, warmOpen: ReadonlyMap<string, string>, day: string, now: Date,
+): { next: Record<string, string>; due: string[] } {
+  const next: Record<string, string> = { ...state };
+  const due: string[] = [];
+  const openBoxes = new Set(warmOpen.values());
+  for (const k of Object.keys(next)) {
+    if (!k.endsWith("@since")) continue;
+    const box = k.slice(0, -"@since".length);
+    if (!starved.has(box) || !openBoxes.has(box)) delete next[k];
+  }
+  for (const box of starved) {
+    const since = next[`${box}@since`] ?? (next[`${box}@since`] = now.toISOString());
+    if (next[box] !== day && now.getTime() - Date.parse(since) >= WARM_STARVED_AFTER_MS) {
+      due.push(box);
+      next[box] = day;
+    }
+  }
+  return { next, due };
+}
+
 /**
  * A WARM-UP BOX THAT STOPS FOR WANT OF CANDIDATES SAYS SO (coordinator 2026-12-22: the .hu box sent 3 of its 10, then
  * nothing — the HU queue had no best-source fresh row left, while 1058 such rows sat held upstream; it was found by hand
@@ -745,17 +775,17 @@ export const WARM_STARVED_SETTING = "outreach_warm_starved";
  */
 async function warmStarvedAlert(now: Date, warmOpen: ReadonlyMap<string, string>, candIsos: ReadonlySet<string>): Promise<void> {
   const starved = starvedWarmBoxes(warmOpen, candIsos);
-  if (!starved.size) return;
   const day = budapestIsoDay(now);
-  let seen: Record<string, string> = {};
+  let state: Record<string, string> = {};
   try {
-    seen = JSON.parse((await getSetting(WARM_STARVED_SETTING)) ?? "{}") as Record<string, string>;
+    state = JSON.parse((await getSetting(WARM_STARVED_SETTING)) ?? "{}") as Record<string, string>;
   } catch {
-    seen = {};
+    state = {};
   }
-  const due = [...starved].filter(([box]) => seen[box] !== day);
+  const { next, due: dueBoxes } = warmStarvedStep(state, new Set(starved.keys()), warmOpen, day, now);
+  if (JSON.stringify(next) !== JSON.stringify(state)) await setSetting(WARM_STARVED_SETTING, JSON.stringify(next));
+  const due = [...starved].filter(([box]) => dueBoxes.includes(box));
   if (!due.length) return;
-  await setSetting(WARM_STARVED_SETTING, JSON.stringify({ ...seen, ...Object.fromEntries(due.map(([box]) => [box, day])) }));
   const held = await db
     .selectFrom("outreach_dispatch")
     .select(["lead_id", "note"])

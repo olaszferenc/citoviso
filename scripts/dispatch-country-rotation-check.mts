@@ -13,7 +13,7 @@
 //
 //   npx tsx scripts/dispatch-country-rotation-check.mts
 import { readFileSync } from "node:fs";
-import { starvedWarmBoxes, brakeStopsLaneOnly, mergeDispatchSettings, dispatchRowStatus, isWindowHoldNote, homeRampCap, dayCapOf, parseDayMax, parseSourceMaxRank, RESEND_NOTE_PREFIX, rotateByCountry, shareDayMax } from "../src/outreach/autoDispatch.js";
+import { starvedWarmBoxes, warmStarvedStep, WARM_STARVED_AFTER_MS, brakeStopsLaneOnly, mergeDispatchSettings, dispatchRowStatus, isWindowHoldNote, homeRampCap, dayCapOf, parseDayMax, parseSourceMaxRank, RESEND_NOTE_PREFIX, rotateByCountry, shareDayMax } from "../src/outreach/autoDispatch.js";
 import { parseResendFillWindow } from "../src/outreach/resendFill.js";
 import { isSeedMailbox, seedTargets } from "../src/outreach/seedMailboxes.js";
 import { buildOpenTable, byExpectedOpen, estimateOpen, recipientType } from "../src/outreach/openEstimate.js";
@@ -302,7 +302,18 @@ console.log("⑤ az újraküldések elöl (minden országban), a napi keret az o
   const st = starvedWarmBoxes(wo, new Set(["GR"]));
   check("kifogyott bemelegítő fiók: a HU fiók jelölt nélkül → jelzés; a „*” fiók, ha bármely országában van jelölt, nem", st.size === 1 && JSON.stringify(st.get("ajanlat@citoviso.hu")) === '["HU"]' && starvedWarmBoxes(wo, new Set()).size === 2);
   const ad = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
-  check("bekötés: a bemelegítő menet a jelöltes országokat gyűjti, a tick után a riasztó napi egyszer fut fiókonként", /for \(const r of ok\) warmCandIsos\.add/.test(ad) && /if \(warmCandIsos\) await warmStarvedAlert\(now, warmOpen, warmCandIsos\)/.test(ad) && /seen\[box\] !== day/.test(ad));
+  check("bekötés: a bemelegítő menet a jelöltes országokat gyűjti, a tick után a riasztó napi egyszer fut fiókonként", /for \(const r of ok\) warmCandIsos\.add/.test(ad) && /if \(warmCandIsos\) await warmStarvedAlert\(now, warmOpen, warmCandIsos\)/.test(ad) && /warmStarvedStep\(state, new Set\(starved\.keys\(\)\), warmOpen, day, now\)/.test(ad));
+  // 2026-12-24: at 07:00 only the GR window was open → the .eu box was "starved" for an hour; a dry spell must last 90 min
+  const box = "ajanlat@citoviso.eu", t0 = new Date("2026-12-24T06:00:00Z"), day = "2026-12-24";
+  const open1 = new Map([["GR", box]]);
+  const a = warmStarvedStep({}, new Set([box]), open1, day, t0);
+  check("kifogyás: az első száraz ütem még nem riaszt, csak a kezdetét jegyzi", a.due.length === 0 && a.next[`${box}@since`] === t0.toISOString());
+  const b = warmStarvedStep(a.next, new Set(), new Map([["GR", box], ["HR", box]]), day, new Date(t0.getTime() + 60 * 60_000));
+  check("kifogyás: ha közben jelölt lett, a száraz szakasz törlődik", b.due.length === 0 && !(`${box}@since` in b.next));
+  const c = warmStarvedStep(a.next, new Set([box]), open1, day, new Date(t0.getTime() + WARM_STARVED_AFTER_MS));
+  check("kifogyás: 90 perc szárazság után riaszt, és a napot bejegyzi", c.due.length === 1 && c.next[box] === day);
+  const d = warmStarvedStep(c.next, new Set([box]), open1, day, new Date(t0.getTime() + 3 * WARM_STARVED_AFTER_MS));
+  check("kifogyás: naponta fiókonként egyszer", d.due.length === 0);
 }
 
 if (failures) {
