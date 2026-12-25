@@ -23,7 +23,13 @@
 //              logins are never touched.
 //   naplo      a *.log over the size limit under ~/rc-briefs (depth ≤ 4) or ~/.claude: the whole file is kept gzipped
 //              as <log>.1.gz (replacing the previous one), the file keeps its last 5 MB in place (appending writers go on).
-// Never touched: state files, result JSON, run directories, the discovery's raw walk files (read back by elesit.py,
+//   archiv     a closed contact-run directory (~/rc-briefs/uj-lanc/kontakt/out/{jegyzek-<CC>-,tomeges-,run[-x]-}<ts>,
+//              written only by its own run; the state lives in the *-done.txt files) whose newest file is older than the
+//              age (7 days, hard 2) MOVES to the cold disk (/mnt/hdd/citoviso/rc-briefs-data/<same relative path>) and a
+//              symlink stays in its place, so every reader (valaszt.mjs --backfill) still finds it. Copy → verify size →
+//              delete; only while the cold disk keeps ≥ 20 GB free. Nothing is deleted. (2026-12-26: 4.5 GB left on /,
+//              these run dirs held ~4 GB.)
+// Never touched: state files, result JSON, run directories (other than the archive move above), the discovery's raw walk files (read back by elesit.py,
 // galeria_potlas.py, kartya_potlas.py), the worktrees (~/wt: the RC watchdog), the transcripts.
 //
 // Levels by the free space of the filesystem a rule's data lives on: ≥ 15 GB normal (2 days), < 15 GB hard (1 day,
@@ -62,6 +68,9 @@ export interface Paths {
   readonly pixabay: readonly string[];
   readonly profiles: readonly string[]; // Chrome user-data dirs (globs resolved by the caller)
   readonly logRoots: readonly { readonly dir: string; readonly depth: number }[];
+  readonly archive: readonly { readonly dir: string; readonly re: RegExp }[]; // closed run dirs → cold disk
+  readonly hot: string; // the tree the archive mirrors (relative paths are kept under `cold`)
+  readonly cold: string;
   readonly stop: string;
   readonly state: string;
 }
@@ -80,10 +89,16 @@ export function defaultPaths(home: string): Paths {
       ...ls(join(home, ".cache"), /^(maps-galeria-profile(-[a-z0-9]+)?|email-google-profile)$/),
     ],
     logRoots: [{ dir: rb, depth: 4 }, { dir: join(home, ".claude"), depth: 1 }],
+    archive: [{ dir: join(uj, "kontakt", "out"), re: RUN_DIR_RE }],
+    hot: rb,
+    cold: "/mnt/hdd/citoviso/rc-briefs-data",
     stop: join(uj, "STOP-lemez-gc"),
     state: join(home, ".citoviso", "lemez-gc.json"),
   };
 }
+
+export const RUN_DIR_RE = /^(jegyzek-[A-Z]{2}|tomeges|run(-[a-z]+)?)-\d{8}(-\d{4,6})?$/;
+export const COLD_MIN_FREE = 20 * GB;
 
 export const freeOf = (p: string): number => {
   const s = statfsSync(p);
@@ -215,6 +230,61 @@ export function gcProfile(profile: string, procs: readonly string[], ctx: Ctx, t
   }
 }
 
+// ── archiv ──────────────────────────────────────────────────────────────────────────────
+/** Newest mtime and total allocated bytes of a directory tree (symlinks not followed). */
+function treeStat(d: string): { newest: number; bytes: number; files: number } {
+  let newest = lstatSync(d).mtimeMs, bytes = 0, files = 0;
+  const walk = (dir: string) => {
+    for (const e of readdirSync(dir)) {
+      const p = join(dir, e);
+      let st;
+      try { st = lstatSync(p); } catch { continue; }
+      newest = Math.max(newest, st.mtimeMs);
+      if (st.isDirectory()) walk(p);
+      else { bytes += st.blocks * 512; files++; }
+    }
+  };
+  walk(d);
+  return { newest, bytes, files };
+}
+const apparent = (d: string): number => Number(execFileSync("du", ["-sb", "--apparent-size", d], { encoding: "utf8" }).split("\t")[0]);
+export function archiveRuns(P: Paths, ctx: Ctx, t: Tally, coldFree: (p: string) => number): void {
+  for (const { dir, re } of P.archive) {
+    if (!existsSync(dir) || !dir.startsWith(P.hot + "/")) continue;
+    const age = (hard(ctx.levelAt(dir)) ? 2 : 7) * DAY;
+    for (const e of readdirSync(dir).sort()) {
+      if (!re.test(e)) continue;
+      const src = join(dir, e);
+      const st = lstatSync(src);
+      if (st.isSymbolicLink() || !st.isDirectory()) continue;
+      const ts = treeStat(src);
+      if (ctx.now - ts.newest < age) continue;
+      const dst = join(P.cold, src.slice(P.hot.length + 1));
+      if (!existsSync(existing(P.cold)) || coldFree(existing(P.cold)) - ts.bytes < COLD_MIN_FREE) { t.skipped++; t.note = "hideg lemez kevés"; return; }
+      if (existsSync(dst)) { t.skipped++; continue; }
+      if (ctx.dry) { t.files += ts.files; t.bytes += ts.bytes; continue; }
+      const tmp = `${dst}.tmp-lemez-gc`;
+      rmSync(tmp, { recursive: true, force: true });
+      mkdirSync(dirname(dst), { recursive: true });
+      try {
+        execFileSync("cp", ["-a", src, tmp]);
+        if (apparent(tmp) !== apparent(src)) throw new Error("méret-eltérés a másolat után");
+        renameSync(tmp, dst);
+      } catch (err) {
+        rmSync(tmp, { recursive: true, force: true });
+        console.log(`archiv: kihagyva ${src} — ${(err as Error).message}`);
+        t.skipped++; continue;
+      }
+      // swap: the hot dir becomes a symlink to the cold copy (rename first, so a reader never sees a gap without data)
+      const old = `${src}.old-lemez-gc`;
+      renameSync(src, old);
+      execFileSync("ln", ["-s", dst, src]);
+      rmSync(old, { recursive: true, force: true });
+      t.files += ts.files; t.bytes += ts.bytes;
+    }
+  }
+}
+
 // ── naplo ───────────────────────────────────────────────────────────────────────────────
 const SKIP_DIRS = new Set(["cases", "cache", "cache-dev", "apicache", "node_modules", "photos", "__pycache__", ".git"]);
 export function bigLogs(root: string, depth: number, limit: number): string[] {
@@ -282,6 +352,8 @@ export interface RunOpts {
   readonly dry?: boolean;
   readonly free?: (p: string) => number;
   readonly procs?: string[];
+  /** Free bytes on the cold disk (the archive move). */
+  readonly coldFree?: (p: string) => number;
   /** Log rotation: the size limit in normal / hard mode and the tail kept in place (bytes). */
   readonly log?: { readonly normal: number; readonly hard: number; readonly keepTail: number };
 }
@@ -299,13 +371,14 @@ export async function run(P: Paths, opts: RunOpts = {}): Promise<RunResult> {
   };
   levelAt(P.home);
   const ctx: Ctx = { now, dry, levelAt };
-  const R: Record<string, Tally> = { esetfoto: tally(), jegyzek: tally(), pixabay: tally(), bongeszo: tally(), naplo: tally() };
+  const R: Record<string, Tally> = { esetfoto: tally(), jegyzek: tally(), pixabay: tally(), bongeszo: tally(), naplo: tally(), archiv: tally() };
   for (const c of P.cases) gcCases(c, ctx, R.esetfoto);
   for (const j of P.jegyzek) gcFlat(j, /\.html$/, hard(levelAt(j)) ? 2 : 7, ctx, R.jegyzek);
   for (const x of P.pixabay) gcFlat(x, /\.json$/, 1, ctx, R.pixabay);
   const procs = opts.procs ?? cmdlines();
   const logL = opts.log ?? { normal: 200 * MB, hard: 50 * MB, keepTail: LOG_KEEP_TAIL };
   for (const p of P.profiles) gcProfile(p, procs, ctx, R.bongeszo);
+  archiveRuns(P, ctx, R.archiv, opts.coldFree ?? freeOf);
   for (const { dir, depth } of P.logRoots) {
     if (!existsSync(dir)) continue;
     for (const f of bigLogs(dir, depth, hard(levelAt(dir)) ? logL.hard : logL.normal)) { try { await rotate(f, ctx, R.naplo, logL.keepTail); } catch (e) { console.log(`naplo: forgatás sikertelen, kihagyva: ${f} — ${(e as Error).message}`); } }
@@ -331,7 +404,7 @@ export function line(r: RunResult): string {
 // ── selftest ────────────────────────────────────────────────────────────────────────────
 async function selftest(): Promise<void> {
   const H = mkdtempSync(join(tmpdir(), "lemez-gc-"));
-  const P: Paths = { ...defaultPaths(H), profiles: [join(H, ".cache", "maps-galeria-profile"), join(H, ".cache", "email-google-profile")] };
+  const P: Paths = { ...defaultPaths(H), cold: join(H, "cold"), profiles: [join(H, ".cache", "maps-galeria-profile"), join(H, ".cache", "email-google-profile")] };
   const now = Date.now();
   const old = (p: string, days: number) => { const t = (now - days * DAY) / 1000; utimesSync(p, t, t); };
   const mk = (p: string, body = "x".repeat(5000), days = 0) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, body); old(p, days); };
@@ -358,13 +431,21 @@ async function selftest(): Promise<void> {
   const log = { normal: 2 * MB, hard: 1 * MB, keepTail: 256 * 1024 };
   const procs = [`chrome --user-data-dir=${P.profiles[1]}`];
   const ample = () => 50 * GB;
+  const out = P.archive[0].dir;
+  mk(join(out, "tomeges-20261201-120000", "run-1", "aaaaaaaa.json"), "{}", 9); // closed, old → cold + symlink
+  old(join(out, "tomeges-20261201-120000", "run-1"), 9); old(join(out, "tomeges-20261201-120000"), 9);
+  mk(join(out, "jegyzek-HR-20261225-120000", "x.json"), "{}", 1); // fresh → stays
+  mk(join(out, "tomeges-done.txt"), "id\n", 30); // state file → never
+  mkdirSync(join(H, "cold"), { recursive: true });
 
-  const dry = await run(P, { now, dry: true, free: ample, procs, log });
+  const dry = await run(P, { now, dry: true, free: ample, procs, log, coldFree: ample });
   assert.equal(dry.rules.esetfoto.files, 2, "dry counts photo + ok of the old case");
   assert.ok(existsSync(join(cases, "aaaaaaaa", "photos", "p01.jpg")), "dry deletes nothing");
   assert.ok(!existsSync(P.state));
+  assert.equal(dry.rules.archiv.files, 1, "dry counts the old run dir");
+  assert.ok(!lstatSync(join(out, "tomeges-20261201-120000")).isSymbolicLink(), "dry moves nothing");
 
-  const r = await run(P, { now, free: ample, procs, log });
+  const r = await run(P, { now, free: ample, procs, log, coldFree: ample });
   assert.ok(!existsSync(join(cases, "aaaaaaaa", "photos", "p01.jpg")) && !existsSync(join(cases, "aaaaaaaa", "ok")), "old case cleaned, mark gone");
   assert.ok(existsSync(join(cases, "aaaaaaaa", "result-live.json")), "results stay");
   assert.ok(existsSync(join(cases, "bbbbbbbb", "photos", "p01.jpg")), "fresh case stays");
@@ -380,20 +461,30 @@ async function selftest(): Promise<void> {
   assert.ok(readFileSync(bigLog, "utf8").startsWith("sor "), "tail starts at a line");
   assert.ok(existsSync(`${bigLog}.1.gz`), "rotated copy gzipped");
   assert.equal(r.level, "normal");
+  const moved = join(out, "tomeges-20261201-120000");
+  assert.ok(lstatSync(moved).isSymbolicLink(), "old run dir → symlink");
+  assert.equal(readlinkSync(moved), join(H, "cold", "uj-lanc", "kontakt", "out", "tomeges-20261201-120000"));
+  assert.equal(readFileSync(join(moved, "run-1", "aaaaaaaa.json"), "utf8"), "{}", "readable through the link");
+  assert.ok(!lstatSync(join(out, "jegyzek-HR-20261225-120000")).isSymbolicLink(), "fresh run dir stays");
+  assert.ok(lstatSync(join(out, "tomeges-done.txt")).isFile(), "state file stays");
+  mk(join(out, "tomeges-20261202-120000", "a.json"), "{}", 9); old(join(out, "tomeges-20261202-120000"), 9);
+  const lowCold = await run(P, { now, free: ample, procs, log, coldFree: () => 10 * GB });
+  assert.equal(lowCold.rules.archiv.files, 0, "cold disk under 20 GB → nothing moves");
+  assert.ok(!lstatSync(join(out, "tomeges-20261202-120000")).isSymbolicLink());
 
   // hard mode: < 15 GB → jegyzek from 2 days, cases from 1 day; < 5 GB → riaszt
   mkCase("eeeeeeee", 1.5);
-  const h = await run(P, { now, free: () => 10 * GB, procs, log });
+  const h = await run(P, { now, free: () => 10 * GB, procs, log, coldFree: ample });
   assert.equal(h.level, "kemeny");
   assert.ok(!existsSync(join(P.jegyzek[0], "b.html")), "hard: jegyzek from 2 days");
   assert.ok(!existsSync(join(cases, "eeeeeeee", "ok")), "hard: case from 1 day");
-  assert.equal((await run(P, { now, dry: true, free: () => 4 * GB, procs, log })).level, "riaszt");
+  assert.equal((await run(P, { now, dry: true, free: () => 4 * GB, procs, log, coldFree: ample })).level, "riaszt");
   assert.match(line(r), /lemez-gc \[normal\] felszabadítva/);
   // a log this user cannot write is skipped, the run does not abort (12-23: root's log in our home stopped every run)
   writeFileSync(bigLog, "sor x\n".repeat(Math.ceil((log.normal + 1) / 6)));
   const roSize = statSync(bigLog).size;
   chmodSync(bigLog, 0o444);
-  const ro = await run(P, { now, free: ample, procs, log });
+  const ro = await run(P, { now, free: ample, procs, log, coldFree: ample });
   assert.equal(statSync(bigLog).size, roSize, "read-only log left as it is");
   assert.equal(ro.level, "normal", "the run finished");
   chmodSync(bigLog, 0o644);
