@@ -1015,6 +1015,14 @@
   "unit": "HR-central-dalmatia",
   "licence": "CC BY-SA 3.0"
  },
+ "Tárkányi völgy - panoramio (1).jpg": {
+  "country": "HU",
+  "lat": 48.0601,
+  "lon": 20.4732,
+  "category": "landscape-upland",
+  "unit": "HU-bukk",
+  "licence": "CC BY-SA 3.0"
+ },
  "Večer u Podgori - panoramio.jpg": {
   "country": "HR",
   "lat": 43.2408,
@@ -1070,6 +1078,14 @@
   "category": "landscape-upland",
   "unit": "HR-zagora",
   "licence": "CC BY 3.0"
+ },
+ "Vörös-kő bérc - panoramio.jpg": {
+  "country": "HU",
+  "lat": 48.0526,
+  "lon": 20.438,
+  "category": "landscape-upland",
+  "unit": "HU-bukk",
+  "licence": "CC BY-SA 3.0"
  },
  "Widok z cmentarza w Primosten. - panoramio.jpg": {
   "country": "HR",
