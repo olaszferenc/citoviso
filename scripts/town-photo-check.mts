@@ -290,6 +290,19 @@ check("csak e-mailes leadért gyűjt", /townHasEmailLeadInNeed/.test(src("src/me
   const mr = src("src/generator/mockRefresh.ts");
   check("frissítés: a felújított település tervei újraválasztanak, a rossz hero lekerül", /townRepickDue/.test(mr) && /else if \(due\)/.test(mr) && /townRepickDue: undefined/.test(mr) && /alt\.townRepickDue/.test(mr));
   const g = src("scripts/town-photo-gather.mts");
+  {
+    // ONE TOWN A RUN for the chain's rows waiting for an opening picture (12-25): the first place, the rest in the chain's order,
+    // and the gatherer's source ranks are autoDispatch.sourceRankSql's (the house's source floor decides „sendable” in both)
+    const ad = src("src/outreach/autoDispatch.ts");
+    const kinds = (t: string, re: RegExp): string => (t.match(re)?.[1] ?? "?").replace(/\s+/g, "");
+    const kind0 = /= 'requested' then -1\s+when coalesce\(l\.raw->'contactEvidence'->>'kind', ''\) in \(([^)]*)\) then 0/;
+    check("lánc: a nyitóképre váró, küldhető forrású lánc-sorok települése futásonként az első helyet kapja, a többi a lánc sorrendjében, ugyanazokkal a forrás-rangokkal, mint a kiküldés",
+      /note like 'lánc-utánpótlás: nyitóképre vár%' and \$\{SOURCE_RANK_OF_LEAD\} <= \$\{SOURCE_FLOOR\}/.test(g)
+        && /key = 'outreach_source_max_rank'/.test(g) && /SOURCE_MAX_RANK_SETTING = "outreach_source_max_rank"/.test(ad)
+        && kinds(g, kind0) === kinds(ad, kind0) && kinds(g, kind0) !== "?"
+        && /const inChain = chainIds \? waiting\.filter/.test(g) && /fairOrder\(inChain\)/.test(g)
+        && /const todo = \[\.\.\.\(heroWaitTown \? \[heroWaitTown\] : \[\]\)/.test(g));
+  }
   check("lánc: --upgrade a várakozó tervek településeit választja újra és jelöli", /--upgrade/.test(g) && /stats->>'rules'/.test(g) && /townRepickDue/.test(g));
   check("lánc: a gyűjtő a MÉRT képszámot nézi (mint a kapu és a fo-cand), a néma kimaradás riaszt", /usablePhotos'->'n'/.test(g) && /usablePhotos'->>'n'/.test(src("src/outreach/mockPhotoGate.ts")) && /RIASZTÁS: a lánc/.test(g));
   // rules 8 (12-05: owner-approved Kaposvár / Debrecen / Szeged / Miskolc plans waited with an empty city set): more town

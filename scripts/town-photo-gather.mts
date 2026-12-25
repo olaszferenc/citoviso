@@ -97,6 +97,7 @@ const LEAD_CC = `coalesce(nullif(upper(trim(l.raw->>'country')), ''), (select up
 
 let ids: string[] = [];
 if (leadsFile) ids = readFileSync(leadsFile, "utf8").split(/\s+/).filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+
 // THE CORRECTION LETTER's leads go first (src/outreach/fixLetter.ts, ADR-0508): a selected correction waits for its
 // town's current set, and it is never in the main plan's list the chain passes — without this it would wait forever.
 // A DB without migration 0161 (no fix_letter table) simply adds nothing.
@@ -108,6 +109,42 @@ if (leadsFile) {
     ids = [...new Set([...fix, ...ids])];
   } catch (e) {
     console.warn(`a javító levelek leadjei nem olvashatók: ${(e as Error).message.slice(0, 160)}`); // i18n-exempt: operator log
+  }
+}
+
+// ONE TOWN A RUN FOR THE CHAIN'S ROWS WAITING FOR AN OPENING PICTURE WITH A SENDABLE ADDRESS (12-25, Production coordinator — the
+// HU warm box sent 1 of its 20 on 12-24): a row the chain regenerated with no own photo, no town picture and no library landscape
+// in reach is held „lánc-utánpótlás: nyitóképre vár” (chainSupply.REGEN_NO_HERO_NOTE) and wakes only when a picture source
+// changes — its town's set is the one this step makes. It is never in the main plan's list the chain passes (fo-cand.sql leaves
+// out every lead with a dispatch row), and the plans' bare-lead list below comes after that list, so with 0–6 towns a run its
+// towns were not reached. Measured on prod 12-25: 464 HU rows held so with a sendable address (rank 0), 82 of them in a town
+// with no set at all; the run's 20 towns were all the main plan's (PT, 1–52 new leads each). The first place of every run goes
+// to the town with the most such rows whose address may go out (the house's source floor; the same ranks as
+// autoDispatch.sourceRankSql) and that has no current set; the rest of the run keeps the chain's order — the main plan's many
+// new leads a town are not pushed back (a whole run of 1-lead villages would be: HU picks found a hero in 8 of 119 sets, 12-19..25).
+const SOURCE_RANK_OF_LEAD = `(case
+    when coalesce(l.raw->'contactEvidence'->>'kind', '') = 'requested' then -1
+    when coalesce(l.raw->'contactEvidence'->>'kind', '') in ('own_site', 'own_domain', 'named_mailbox', 'named_site') then 0
+    when coalesce(l.raw->'contactEvidence'->>'kind', '') = 'portal' then 2
+    else 1 end)`;
+const SOURCE_FLOOR = `coalesce((select btrim(s.value)::int from app_setting s where s.key = 'outreach_source_max_rank' and btrim(s.value) ~ '^-?[0-2]$'), 2)`;
+/** The leads of the chain's rows waiting for an opening picture whose address may go out. */
+let heroWaitSendable = new Set<string>();
+/** The run's leads without them — the chain's order is built from these alone. */
+let chainIds: Set<string> | null = null;
+if (leadsFile) {
+  try {
+    heroWaitSendable = new Set(
+      psql(`select coalesce(string_agg(distinct d.lead_id::text, ' '), '') from outreach_dispatch d join lead l on l.id = d.lead_id
+           where d.status = 'held' and d.note like 'lánc-utánpótlás: nyitóképre vár%' and ${SOURCE_RANK_OF_LEAD} <= ${SOURCE_FLOOR};`)
+        .split(/\s+/)
+        .filter((x) => /^[0-9a-f-]{36}$/i.test(x))
+        .map((x) => x.toLowerCase()),
+    );
+    chainIds = new Set(ids.map((x) => x.toLowerCase()));
+    ids = [...new Set([...ids, ...heroWaitSendable])];
+  } catch (e) {
+    console.warn(`a nyitóképre váró lánc-sorok leadjei nem olvashatók: ${(e as Error).message.slice(0, 160)}`); // i18n-exempt: operator log
   }
 }
 
@@ -124,6 +161,7 @@ if (leadsFile) {
       .split(/\s+/)
       .filter((x) => /^[0-9a-f-]{36}$/i.test(x));
     ids = [...new Set([...ids, ...bare])];
+    for (const x of bare) chainIds?.add(x.toLowerCase());
   } catch (e) {
     console.warn(`a kép nélküli várakozó tervek leadjei nem olvashatók: ${(e as Error).message.slice(0, 160)}`); // i18n-exempt: operator log
   }
@@ -248,8 +286,14 @@ const NEW_MARKET_SETS = 30;
 const setsPer = new Map<string, number>();
 for (const s of sets) setsPer.set(s.country, (setsPer.get(s.country) ?? 0) + 1);
 const newMarket = (c: string): boolean => (setsPer.get(c) ?? 0) < NEW_MARKET_SETS;
-const ordered = ids.length ? fairOrder(waiting) : waiting.sort((a, b) => b.leads - a.leads || a.city.localeCompare(b.city));
-const todo = [...ordered.filter((t) => newMarket(t.country)), ...ordered.filter((t) => !newMarket(t.country))]
+const inChain = chainIds ? waiting.filter((t) => t.ids.some((id) => chainIds!.has(id.toLowerCase()))) : waiting;
+const ordered = ids.length ? fairOrder(inChain) : inChain.sort((a, b) => b.leads - a.leads || a.city.localeCompare(b.city));
+// the chain's picture-waiting town with the most sendable rows takes the first place (ONE TOWN A RUN …, above)
+const heroWaitTown = waiting
+  .map((t) => ({ t, n: t.ids.filter((id) => heroWaitSendable.has(id.toLowerCase())).length }))
+  .filter((x) => x.n > 0)
+  .sort((a, b) => b.n - a.n || a.t.first - b.t.first)[0]?.t;
+const todo = [...(heroWaitTown ? [heroWaitTown] : []), ...[...ordered.filter((t) => newMarket(t.country)), ...ordered.filter((t) => !newMarket(t.country))].filter((t) => t !== heroWaitTown)]
   .slice(0, limit)
   .map((t) => ({ city: t.city, country: t.country, lat: median(t.lats), lon: median(t.lons), leads: t.leads, ids: t.ids, retry: false }));
 
