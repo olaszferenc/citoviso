@@ -32,7 +32,7 @@
 // runs the machine render gate — a mock that fails it needs regeneration, not eyes, and is listed
 // apart. Screenshots land in sites/_qa-review/<artifactId>/: the opening at 3 moments of its
 // animation, the page screen by screen at 390 px, and the letter's picture.
-import { mkdir, readFile, copyFile, rm, stat } from "node:fs/promises";
+import { mkdir, readFile, copyFile, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { sql } from "kysely";
 import { chromium } from "playwright-core";
@@ -73,7 +73,30 @@ const SAMPLER_TIMEOUT_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500"><rect width="800" height="500" fill="#d9d4cc"/>' +
   '<text x="400" y="250" font-family="sans-serif" font-size="34" text-anchor="middle" fill="#5a5148">mintavevő: a kép nem töltődött be (időtúllépés)</text></svg>';
 
+/** Screenshot dirs untouched this long are deleted: `shots <id>` remakes them on demand (2026-12-26: 5 000 dirs, 48 GB,
+ *  filled the live disk and stopped Postgres — 1.1 GB a day was never pruned). */
+export const QA_SHOT_KEEP_DAYS = 3;
+let pruned = false;
+async function pruneOldShots(keepDir: string): Promise<void> {
+  if (pruned) return;
+  pruned = true;
+  const cutoff = Date.now() - QA_SHOT_KEEP_DAYS * 86400_000;
+  let names: string[];
+  try { names = await readdir(OUT); } catch { return; }
+  let n = 0;
+  for (const name of names) {
+    const d = path.join(OUT, name);
+    if (d === keepDir) continue;
+    try {
+      const st = await stat(d);
+      if (st.isDirectory() && st.mtimeMs < cutoff) { await rm(d, { recursive: true, force: true }); n++; }
+    } catch { /* vanished */ }
+  }
+  if (n) console.log(`(régi képernyőképek törölve: ${n} mappa, ${QA_SHOT_KEEP_DAYS} napnál régebbiek)`);
+}
+
 async function shots(artifactId: string): Promise<string[]> {
+  await pruneOldShots(path.join(OUT, artifactId));
   const a = await db.selectFrom("mock_artifact").select(["path"]).where("id", "=", artifactId).executeTakeFirst();
   if (!a?.path) throw new Error("a mockhoz nincs fájl");
   const dir = path.join(OUT, artifactId);
@@ -244,6 +267,7 @@ async function heroes(artifactId: string): Promise<void> {
     return;
   }
   const dir = path.join(OUT, artifactId);
+  await pruneOldShots(dir);
   await mkdir(dir, { recursive: true });
   const tiles: string[] = [];
   for (const [i, u] of urls.entries()) {
