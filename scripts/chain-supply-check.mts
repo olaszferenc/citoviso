@@ -689,5 +689,21 @@ function LIBRARY_RE_OK(cs: string): boolean {
       && /await refreshMock\(r, \{ backupDir \}\);\s*\/\/[^\n]*\n\s*await db\.updateTable\("outreach_dispatch"\)\.set\(\{ status: "held", note: QA_WAIT_NOTE \}\)/.test(body));
 }
 
+{
+  // Production 12-27: the 12-26 full disk held 391 rows as exhausted through the retry's catch — a house error is no verdict
+  const { HOUSE_ERROR_RE, HOUSE_ERROR_PATTERN, HOUSE_ERROR_RELEASE_NOTE } = await import("../src/generator/chainSupply.js");
+  const cs = readFileSync(new URL("../src/generator/chainSupply.ts", import.meta.url), "utf8");
+  const house = ['could not extend file "base/130387/131665": No space left on device', "FATAL: the database system is in recovery mode", "Connection terminated unexpectedly", "connect ECONNREFUSED 127.0.0.1:5432"];
+  const plan = ["nincs több sablon", "a tulaj jóváhagyta — nem tervezzük újra", "TypeError: cannot read properties of undefined"];
+  check("⛔ szerverhiba (teli lemez, induló/leálló adatbázis, megszakadt kapcsolat) nem ítélet a tervről: a felismerő elkapja, a terv saját hibáját nem",
+    house.every((m) => HOUSE_ERROR_RE.test(m)) && !plan.some((m) => HOUSE_ERROR_RE.test(m)) && !/[\\[\]{}+*?^$.]/.test(HOUSE_ERROR_PATTERN.replace(/\(|\)|\|/g, "")));
+  check("⛔ az újrapróba szerverhibánál nem tart: a catch továbblép, a sor marad, ahol volt",
+    /if \(HOUSE_ERROR_RE\.test\(\(e as Error\)\.message\)\) continue;\s*await hold\(w\.dispatchId, `\$\{RETRY_ERROR_HEAD\}/.test(cs));
+  check("⛔ a szerverhiba miatt kimerültnek tartott sor minden futáskor visszamegy a létra várakozó állapotába (gépi kapu, WAITING_SQL)",
+    HOUSE_ERROR_RELEASE_NOTE.startsWith("gépi kapu megfogta:")
+      && /export async function retryFailedQueue[\s\S]{0,200}await releaseHouseErrorHolds\(\)/.test(cs)
+      && /\.where\("note", "like", `\$\{GATE_EXHAUSTED_PREFIX\} \$\{RETRY_ERROR_HEAD\}%`\)\s*\.where\(sql<boolean>`note ~\* \$\{HOUSE_ERROR_PATTERN\}`\)/.test(cs));
+}
+
 console.log(failed ? `\n✗ chain-supply-check: ${failed} hiba` : "\n✓ chain-supply-check: minden szabály zöld");
 process.exit(failed ? 1 : 0);

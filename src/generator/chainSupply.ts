@@ -1031,9 +1031,40 @@ const RETRY_NOOPS: ReadonlySet<string> = new Set(["tulaj jóváhagyta — nem te
 /** Places of retryFailedQueue's limit kept for the exhausted rows each firing (the waiting rows take the rest). */
 export const EXHAUSTED_SHARE = 5;
 
+/** The retry step's own head for a thrown error (retryFailedQueue's catch). */
+export const RETRY_ERROR_HEAD = "az újrapróba hibára futott:";
+
+/**
+ * A THROWN ERROR OF THE HOUSE IS NO VERDICT ON THE PLAN (Production 12-27: the prod disk filled on 12-26, Postgres went into
+ * recovery, and every retry of the firing threw „could not extend file …: No space left on device” — the catch held each row
+ * as exhausted, 391 rows; 62 of them best-source HR rows of the .eu warm box, which then sent 0). Such an error — the disk
+ * full, the database down or restarting, the connection cut — says nothing of the plan: the row is left as it was and the next
+ * firing tries again. One pattern for JS (the catch) and Postgres (`~*`, the self-heal): plain alternation only.
+ */
+export const HOUSE_ERROR_PATTERN =
+  "No space left on device|could not extend file|ENOSPC|database system is (in recovery mode|starting up|shutting down|not yet accepting connections)|terminating connection|Connection terminated|ECONNREFUSED|ECONNRESET|ETIMEDOUT|too many clients";
+export const HOUSE_ERROR_RE = new RegExp(HOUSE_ERROR_PATTERN, "i");
+
+/** The ladder's waiting note a row held for a house error goes back to (WAITING_SQL takes GATE_HOLD_PREFIX rows). */
+export const HOUSE_ERROR_RELEASE_NOTE = `${GATE_HOLD_PREFIX} a render-kapu bukása vár a létrára (az előző újrapróbát a szerver hibája szakította meg)`; // i18n-exempt: operátori ok
+
+/** Rows held as exhausted only because a retry hit a house error go back to the ladder's waiting state. Idempotent. */
+export async function releaseHouseErrorHolds(): Promise<number> {
+  const r = await db
+    .updateTable("outreach_dispatch")
+    .set({ note: HOUSE_ERROR_RELEASE_NOTE })
+    .where("status", "=", "held")
+    .where("note", "like", `${GATE_EXHAUSTED_PREFIX} ${RETRY_ERROR_HEAD}%`)
+    .where(sql<boolean>`note ~* ${HOUSE_ERROR_PATTERN}`)
+    .executeTakeFirst();
+  return Number(r.numUpdatedRows ?? 0);
+}
+
 /** ⑤ The timer's step: every waiting row's plan whose current verdict is a fail — a half-done offer first. */
 export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ tried: number; held: number }> {
   const started = Date.now();
+  const released = await releaseHouseErrorHolds().catch(() => 0);
+  if (released) console.log(`  ↺ ${released} sor vissza a létrára (szerverhiba miatti tartás)`); // i18n-exempt: operator log
   // HR tölcsér (11-29): a row held as exhausted comes back to the ladder too — it moves only when the ladder now has a
   // way for it (the accent switch with the photos, the town hero), else it stays as it is (retryFailedPlan `exhausted`)
   const rows = await db
@@ -1132,7 +1163,9 @@ export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ 
       console.log(`  ⟲ ${w.planId.slice(0, 8)} ${what}`); // i18n-exempt: operator log
     } catch (e) {
       console.warn(`  ⚠️ újrapróba ${w.planId.slice(0, 8)}: ${(e as Error).message.slice(0, 200)}`); // i18n-exempt: operator log
-      await hold(w.dispatchId, `az újrapróba hibára futott: ${(e as Error).message.slice(0, 200)}`);
+      // a house error (HOUSE_ERROR_RE) is no verdict: the row stays as it is, the next firing tries again
+      if (HOUSE_ERROR_RE.test((e as Error).message)) continue;
+      await hold(w.dispatchId, `${RETRY_ERROR_HEAD} ${(e as Error).message.slice(0, 200)}`);
       held++;
     }
   }
