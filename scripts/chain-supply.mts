@@ -7,12 +7,12 @@
 //
 // CHAIN_SUPPLY=off stops the tick (the unit then does nothing). Own unit (citoviso-chain-supply), low CPU weight:
 // the send tick, the console and the scrapers come first, and the heavy steps skip a firing on a loaded box.
-import { cpus } from "node:os";
+import { cpus, loadavg } from "node:os";
 import { sql } from "kysely";
 import { db } from "../src/db/client.js";
-import { chainSupplyEnabled, enqueueReadyWithoutRow, regenerateLeadPlans, regenerateOldQueue, releaseFailedRegenerations, regenerateRow, regenerateRowOrHold, restoreParallaxQueue, retryFailedPlan, retryFailedQueue } from "../src/generator/chainSupply.js";
+import { chainSupplyEnabled, enqueueReadyWithoutRow, regenerateLeadPlans, regenerateOldQueue, releaseFailedRegenerations, regenerateRow, regenerateRowOrHold, restoreParallaxQueue, retryFailedPlan, retryFailedQueue, RETRY_LIMIT_FAST, RETRY_PARALLEL } from "../src/generator/chainSupply.js";
 import { MOCK_MIN_GENERATED_AT } from "../src/outreach/mockPhotoGate.js";
-import { pageRejudgePending, syncNoEmailHolds, gateWorkBacklog, REGEN_MAX_GATE_BACKLOG } from "../src/generator/mockRefresh.js";
+import { memoryHasRoom, pageRejudgePending, syncNoEmailHolds, gateWorkBacklog, REGEN_MAX_GATE_BACKLOG } from "../src/generator/mockRefresh.js";
 
 /** One firing's budget (TimeoutStartSec=600, with air): the retry first (a half-done offer), then the old stock. */
 const RETRY_BUDGET_MS = 150_000;
@@ -23,6 +23,13 @@ const REGEN_YIELD_BUDGET_MS = 90_000;
 const REGEN_CPU_MAX = 70;
 /** Rows regenerated at once while the gate's queue is empty and the box is cool (12-04). */
 const REGEN_PARALLEL = 3;
+/**
+ * The retry ladder's load guard (12-28): above this CPU busy share (%) or load average per core it walks one row at a time.
+ * Not the old stock's 70: measured 12-28 the box sits at 48–83 % with a quarter of it niced work, and the unit itself runs at
+ * CPUWeight=10 / Nice=15 — it only takes the cycles the send, the console and the scouts leave.
+ */
+const RETRY_CPU_MAX = 85;
+const RETRY_LOAD_PER_CORE = 1.25;
 
 /** The box's CPU busy share over one second (all cores, /proc/stat via os.cpus). */
 async function cpuBusyPct(): Promise<number> {
@@ -122,8 +129,17 @@ async function main(): Promise<void> {
       // generator step back to the waiting note FIRST — cheap, and the retry below takes them in the same firing
       const rl = await releaseFailedRegenerations();
       if (rl) console.log(`visszalépett várakozó sor: ${rl}`);
-      const r = await retryFailedQueue(left(RETRY_BUDGET_MS));
-      if (r.tried || r.held) console.log(`render-kapu újrapróba: ${JSON.stringify(r)}`);
+      // the load guard (Production 12-28, the ladder's throughput — chainSupply.RETRY_LIMIT_FAST): a cool box takes more rows,
+      // several at once; a hot one keeps the old one-at-a-time step, and a box that gets hot mid-step stops the extra workers
+      const retryBusy = await cpuBusyPct();
+      const cool = retryBusy < RETRY_CPU_MAX && loadavg()[0]! < RETRY_LOAD_PER_CORE * cpus().length && memoryHasRoom();
+      const r = await retryFailedQueue(
+        left(RETRY_BUDGET_MS),
+        cool ? RETRY_LIMIT_FAST : 20,
+        cool ? RETRY_PARALLEL : 1,
+        () => loadavg()[0]! < RETRY_LOAD_PER_CORE * cpus().length && memoryHasRoom(),
+      );
+      if (r.tried || r.held) console.log(`render-kapu újrapróba: ${JSON.stringify({ ...r, cpu: retryBusy, load: Math.round(loadavg()[0]! * 10) / 10 })}`);
       // the lead's OWN website into its photo set (11-29, owner: „HORVÁT leaden nem találunk képet?”) — one read per lead,
       // never blocking the main plan; a held offer that gained photos is regenerated with them
       const { foundSiteStep, ownSitePhotoStep } = await import("../src/scraper/ownSitePhotoStep.js");

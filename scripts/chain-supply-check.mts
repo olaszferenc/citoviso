@@ -222,7 +222,7 @@ function LIBRARY_RE_OK(cs: string): boolean {
         && /note: `\$\{REGEN_NO_HERO_NOTE\} \$\{heroMark\(sig\)\} \$\{regenTriedMark\(\)\}`/.test(blk));
   }
   check("⑤ út nélküli kimerült sor nem foglal helyet: nem számít a korlátba, megnézési bélyeget kap, a legrégebben nézett jön előbb",
-    /if \(acted >= limit/.test(cs) && /'retryLookedAt', \$\{new Date\(\)\.toISOString\(\)\}::text, 'retryLookedRule', \$\{LADDER_RULE_STAMP\}/.test(cs) && /a\.exhausted \? a\.looked\.localeCompare\(b\.looked\)/.test(cs) && !/work\.slice\(0, limit\)/.test(cs));
+    /if \(acted \+ inFlight >= limit/.test(cs) && /'retryLookedAt', \$\{new Date\(\)\.toISOString\(\)\}::text, 'retryLookedRule', \$\{LADDER_RULE_STAMP\}/.test(cs) && /a\.exhausted \? a\.looked\.localeCompare\(b\.looked\)/.test(cs) && !/work\.slice\(0, limit\)/.test(cs));
   // 12-09 („48 javítás alatt terv … nem nőnek a jóváhagyandók”): the owner's refused opening picture is a new fact, not a retry
   check("⑤ a tulaj által elutasított nyitókép: tervenként egyszer újrarenderel (kimerült / elavult ítéletnél is), a saját képpróbák újraindulnak",
     /if \(gate\.findings\.some\(\(f\) => OWNER_REFUSED_RE\.test\(f\.detail\)\)\) \{\s*const sig = await refusedSig/.test(cs)
@@ -239,7 +239,7 @@ function LIBRARY_RE_OK(cs: string): boolean {
         && /if \(!refused\(h\.url\) && !\(await offPage\(h\.url\)\)\) heroes\.push\(h\)/.test(th) && /first && !refused\(first\.url\)/.test(th));
   }
   check("⑤ a kimerült soroknak körönként EXHAUSTED_SHARE hely jár (a friss bukások nem töltik ki mind a 20-at)",
-    /const waitingCap = work\.some\(\(w\) => w\.exhausted\) \? Math\.max\(1, limit - EXHAUSTED_SHARE\) : limit;/.test(cs) && /if \(!w\.exhausted && actedWaiting >= waitingCap\) continue;/.test(cs) && /export const EXHAUSTED_SHARE = [1-9];/.test(cs));
+    /const waitingCap = work\.some\(\(w\) => w\.exhausted\) \? Math\.max\(1, limit - Math\.max\(EXHAUSTED_SHARE, Math\.floor\(limit \/ 4\)\)\) : limit;/.test(cs) && /if \(!w\.exhausted && actedWaiting \+ inFlightWaiting >= waitingCap\) continue;/.test(cs) && /export const EXHAUSTED_SHARE = [1-9];/.test(cs));
 }
 // ⑭ no e-mail → no chain (owner 2026-11-20; coordinator 11-27)
 {
@@ -698,10 +698,10 @@ function LIBRARY_RE_OK(cs: string): boolean {
   check("⛔ szerverhiba (teli lemez, induló/leálló adatbázis, megszakadt kapcsolat) nem ítélet a tervről: a felismerő elkapja, a terv saját hibáját nem",
     house.every((m) => HOUSE_ERROR_RE.test(m)) && !plan.some((m) => HOUSE_ERROR_RE.test(m)) && !/[\\[\]{}+*?^$.]/.test(HOUSE_ERROR_PATTERN.replace(/\(|\)|\|/g, "")));
   check("⛔ az újrapróba szerverhibánál nem tart: a catch továbblép, a sor marad, ahol volt",
-    /if \(HOUSE_ERROR_RE\.test\(\(e as Error\)\.message\)\) continue;\s*await hold\(w\.dispatchId, `\$\{RETRY_ERROR_HEAD\}/.test(cs));
+    /if \(HOUSE_ERROR_RE\.test\(\(e as Error\)\.message\)\) return;\s*await hold\(w\.dispatchId, `\$\{RETRY_ERROR_HEAD\}/.test(cs));
   check("⛔ a szerverhiba miatt kimerültnek tartott sor minden futáskor visszamegy a létra várakozó állapotába (gépi kapu, WAITING_SQL)",
     HOUSE_ERROR_RELEASE_NOTE.startsWith("gépi kapu megfogta:")
-      && /export async function retryFailedQueue[\s\S]{0,200}await releaseHouseErrorHolds\(\)/.test(cs)
+      && /export async function retryFailedQueue[\s\S]{0,300}await releaseHouseErrorHolds\(\)/.test(cs)
       && /\.where\("note", "like", `\$\{GATE_EXHAUSTED_PREFIX\} \$\{RETRY_ERROR_HEAD\}%`\)\s*\.where\(sql<boolean>`note ~\* \$\{HOUSE_ERROR_PATTERN\}`\)/.test(cs));
 }
 
@@ -715,6 +715,20 @@ function LIBRARY_RE_OK(cs: string): boolean {
   check("⛔ húzható kártyasorban (idézet-körhinta) a képernyőn túli kártya nem „kilógó szöveg”: ott csak a saját dobozából kilógó számít",
     /if \(\(ox === "auto" \|\| ox === "scroll"\) && p\.scrollWidth > p\.clientWidth \+ 1\) \{ scroller = p; break; \}/.test(gate)
       && /if \(scroller\) \{ if \(el\.scrollWidth > r\.width \+ 1\)/.test(gate));
+}
+
+{
+  // Production 12-28: „a létra 15 sor/10 perc” — sequential re-renders at a fixed cap on a box 30 % idle
+  const cs = read("../src/generator/chainSupply.ts");
+  const tick = read("chain-supply.mts");
+  check("⑤ a létra áteresztése: hűvös gépen RETRY_LIMIT_FAST sor, RETRY_PARALLEL szálon; egy sor két terve egy szálon, egymás után",
+    /export const RETRY_LIMIT_FAST = (\d+);/.test(cs) && Number(/export const RETRY_LIMIT_FAST = (\d+);/.exec(cs)![1]) > 20
+      && /export const RETRY_PARALLEL = ([2-9]);/.test(cs)
+      && /const groupOf = new Map<string, typeof work>\(\);/.test(cs) && /const g = groups\[next\+\+\]!;\s*for \(const w of g\)/.test(cs));
+  check("⑤ terhelés-őr: forró gépen (CPU, terhelés/mag, memória) a régi egyszálas lépés; ha futás közben felforrósodik, csak az első szál indít új sort",
+    /const cool = retryBusy < RETRY_CPU_MAX && loadavg\(\)\[0\]! < RETRY_LOAD_PER_CORE \* cpus\(\)\.length && memoryHasRoom\(\);/.test(tick)
+      && /cool \? RETRY_LIMIT_FAST : 20,\s*cool \? RETRY_PARALLEL : 1,/.test(tick)
+      && /if \(k > 0 && !keepGoing\(\)\) return;/.test(cs));
 }
 
 console.log(failed ? `\n✗ chain-supply-check: ${failed} hiba` : "\n✓ chain-supply-check: minden szabály zöld");

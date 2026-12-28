@@ -1060,8 +1060,25 @@ export async function releaseHouseErrorHolds(): Promise<number> {
   return Number(r.numUpdatedRows ?? 0);
 }
 
+/**
+ * THE LADDER'S THROUGHPUT (Production 12-28: „a létra 15 sor/10 perc”). Measured on prod 12-28 16:20 UTC: a firing's retry
+ * step walked its rows one at a time (a re-render 3–7 s each, ~2 min for 15) and stopped at the fixed cap (20 places, 5 kept
+ * for the exhausted rows) while the 8-core box sat 30 % idle with 11 G free — 744 machine-gate rows waited in front of the
+ * rows a gate fix had just freed. A re-render (refreshMock) takes no browser slot (the old stock already runs it 3 at once),
+ * so a cool box takes RETRY_LIMIT_FAST rows RETRY_PARALLEL at once; a row's two plans stay in one worker, one after the other.
+ * The load guard (scripts/chain-supply.mts: CPU, load average) sizes it per firing, and every worker but the first stops
+ * starting new rows the moment the box gets hot or short of memory (keepGoing).
+ */
+export const RETRY_LIMIT_FAST = 60;
+export const RETRY_PARALLEL = 3;
+
 /** ⑤ The timer's step: every waiting row's plan whose current verdict is a fail — a half-done offer first. */
-export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ tried: number; held: number }> {
+export async function retryFailedQueue(
+  budgetMs: number,
+  limit = 20,
+  concurrency = 1,
+  keepGoing: () => boolean = () => true,
+): Promise<{ tried: number; held: number; concurrency: number }> {
   const started = Date.now();
   const released = await releaseHouseErrorHolds().catch(() => 0);
   if (released) console.log(`  ↺ ${released} sor vissza a létrára (szerverhiba miatti tartás)`); // i18n-exempt: operator log
@@ -1130,10 +1147,20 @@ export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ 
   let actedWaiting = 0;
   // EXHAUSTED_SHARE places a firing are kept for the exhausted rows while any is in the work (12-04, measured after
   // 1003dddb: the waiting rows' fresh fails filled all 20 places in every firing, 0 of 1317 exhausted rows were looked at)
-  const waitingCap = work.some((w) => w.exhausted) ? Math.max(1, limit - EXHAUSTED_SHARE) : limit;
+  // (the exhausted rows' share grows with the limit: a quarter, at least EXHAUSTED_SHARE)
+  const waitingCap = work.some((w) => w.exhausted) ? Math.max(1, limit - Math.max(EXHAUSTED_SHARE, Math.floor(limit / 4))) : limit;
+  // a row's plans (main + second) in one group, in the work's order: never two workers on one dispatch row
+  const groups: (typeof work)[] = [];
+  const groupOf = new Map<string, typeof work>();
   for (const w of work) {
-    if (acted >= limit || Date.now() - started > budgetMs || !boxHasRoom()) break;
-    if (!w.exhausted && actedWaiting >= waitingCap) continue;
+    let g = groupOf.get(w.dispatchId);
+    if (!g) groupOf.set(w.dispatchId, (g = [])), groups.push(g);
+    g.push(w);
+  }
+  // places taken by the rows in flight (a no-op gives its place back)
+  let inFlight = 0;
+  let inFlightWaiting = 0;
+  const one = async (w: (typeof work)[number]): Promise<void> => {
     try {
       const what = await retryFailedPlan(w.dispatchId, w.planId, { exhausted: w.exhausted });
       // a send-gate hold the ladder had no step for (an approved plan's non-text fail) leaves the mail note: it waits as a
@@ -1154,7 +1181,7 @@ export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ 
           .set({ inputs: sql`coalesce(inputs, '{}'::jsonb) || jsonb_build_object('retryLookedAt', ${new Date().toISOString()}::text, 'retryLookedRule', ${LADDER_RULE_STAMP}::text)` as never })
           .where("id", "=", w.planId)
           .execute();
-        continue;
+        return;
       }
       acted++;
       if (!w.exhausted) actedWaiting++;
@@ -1164,12 +1191,35 @@ export async function retryFailedQueue(budgetMs: number, limit = 20): Promise<{ 
     } catch (e) {
       console.warn(`  ⚠️ újrapróba ${w.planId.slice(0, 8)}: ${(e as Error).message.slice(0, 200)}`); // i18n-exempt: operator log
       // a house error (HOUSE_ERROR_RE) is no verdict: the row stays as it is, the next firing tries again
-      if (HOUSE_ERROR_RE.test((e as Error).message)) continue;
+      if (HOUSE_ERROR_RE.test((e as Error).message)) return;
       await hold(w.dispatchId, `${RETRY_ERROR_HEAD} ${(e as Error).message.slice(0, 200)}`);
       held++;
     }
-  }
-  return { tried, held };
+  };
+  let next = 0;
+  const workers = Math.max(1, Math.min(concurrency, groups.length || 1));
+  const worker = async (k: number): Promise<void> => {
+    while (next < groups.length) {
+      if (acted + inFlight >= limit || Date.now() - started > budgetMs || !boxHasRoom()) return;
+      // the load guard: past the first worker, none starts a new row on a hot box
+      if (k > 0 && !keepGoing()) return;
+      const g = groups[next++]!;
+      for (const w of g) {
+        if (acted + inFlight >= limit || Date.now() - started > budgetMs) return;
+        if (!w.exhausted && actedWaiting + inFlightWaiting >= waitingCap) continue;
+        inFlight++;
+        if (!w.exhausted) inFlightWaiting++;
+        try {
+          await one(w);
+        } finally {
+          inFlight--;
+          if (!w.exhausted) inFlightWaiting--;
+        }
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: workers }, (_, k) => worker(k)));
+  return { tried, held, concurrency: workers };
 }
 
 /**
