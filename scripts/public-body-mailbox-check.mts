@@ -32,6 +32,9 @@
 //   9. (14:17 sample) a lodging address naming another settlement beyond OTHER_TOWN_OWN_KM refused
 //      (klaravendeghazkisleta@ for Somlóvásárhely); the own compound place, the lake, a riviera town, a
 //      common word, a person's name, a lead without a place kept.
+//  10. (QA-1 2026-12-28) a lodging address naming ANOTHER COUNTRY's town (OSM city|town, far) or island / region refused
+//      (agavesuiteschania@ for Szeged); the own town, the own region, a foreign village that is our word, a town over
+//      the border nearby kept. Prod 2026-12-28, read-only, all 11 808 queued/held/sent rows: 1 hit (the Agave).
 // Mutation-verified (2026-12-02), each RED, restored → GREEN:
 //   · publicBodyMailboxReason call removed from foreignMailbox.ts → ① red;
 //   · the lodging-word exemption removed (namesLodging → false) → ② hostel controls red;
@@ -251,6 +254,41 @@ for (const [e, lead] of SAME_TOWN) {
 for (const l of allCountryLexicons()) {
   for (const k of ["landscapeWords", "commonPlaceWords"]) if (!lexList(l.iso2, k).length) fails.push(`${l.iso2}: hiányzó szótárkulcs ${k}`);
 }
+
+// 10. ANOTHER COUNTRY'S place (QA-1 2026-12-28: „Agave Suites Szeged” ← agavesuiteschania@gmail.com, the Agave Suites
+//     of Chania, Crete): its town (OSM city|town, towns/<cc>.json) far from the lead, or its island / region.
+const SZEGED: Place = { name: "Agave Suites Szeged", city: "Szeged", country: "HU", lat: 46.2578, lng: 20.142 };
+const FOREIGN_PLACE: readonly (readonly [string, Place])[] = [
+  ["agavesuiteschania@gmail.com", SZEGED],
+  ["agave.apartments.split@gmail.com", { name: "Agave Apartman", city: "Szeged", country: "HU", lat: 46.2578, lng: 20.142 }],
+  ["agavevillascrete@gmail.com", SZEGED],
+  ["villaagaveporto@gmail.com", { name: "Villa Agave", city: "Makarska", country: "HR", lat: 43.296, lng: 17.017 }],
+  ["agaveapartmanheviz@gmail.com", { name: "Agave Apartments", city: "Chania", country: "GR", lat: 35.512, lng: 24.019 }],
+];
+const NOT_FOREIGN_PLACE: readonly (readonly [string, Place])[] = [
+  // The lead's own town in the address; the lead's own region; a foreign VILLAGE that is our word / a surname
+  // (prod 2026-12-28, each a false hit of the whole-gazetteer reading: Berek, Varos, Porti, Milina, Gravia).
+  ["agaveszeged@gmail.com", SZEGED],
+  ["agavesuites@gmail.com", SZEGED],
+  ["istravillas@gmail.com", { name: "Villa Mare", city: "Poreč", country: "HR", lat: 45.227, lng: 13.595 }],
+  ["agavesuiteschania@gmail.com", { name: "Agave Suites", city: "Chania", country: "GR", lat: 35.512, lng: 24.019 }],
+  ["berek.birtok@gmail.com", { name: "Decanter Vendégház", city: "Rém", country: "HU", lat: 46.236, lng: 19.143 }],
+  ["belvarosapartman@gmail.com", { name: "Napfény Apartman", city: "Budakeszi", country: "HU", lat: 47.51, lng: 18.93 }],
+  ["porticasa@outlook.com", { name: "Bungalow Jaulino", city: "Pataias", country: "PT", lat: 39.67, lng: -8.99 }],
+  ["house.milina.pace@gmail.com", { name: "House Pace", city: "Lumbarda", country: "HR", lat: 42.92, lng: 17.17 }],
+  ["montegravia.2019@gmail.com", { name: "Quinta do Castelo", city: "Salvada", country: "PT", lat: 37.94, lng: -7.78 }],
+  // A town over the border, within OTHER_TOWN_OWN_KM (Osijek ↔ Udvar region is farther; Čakovec ↔ Letenye ~25 km).
+  ["cakovecapartman@gmail.com", { name: "Rózsa Apartman", city: "Letenye", country: "HU", lat: 46.433, lng: 16.726 }],
+];
+for (const [e, lead] of FOREIGN_PLACE) {
+  const why = foreignMailboxReason(e, lead);
+  if (!why || !/másik ország/.test(why)) fails.push(`más ország helynevét viselő cím nem lett kizárva: ${e} („${lead.name}”, ${lead.city}) — ${why}`);
+}
+for (const [e, lead] of NOT_FOREIGN_PLACE) {
+  const why = foreignMailboxReason(e, lead);
+  if (why) fails.push(`idegen helynévnek számított: ${e} („${lead.name}”, ${lead.city}) — ${why}`);
+}
+if (!/Chania/.test(foreignMailboxReason("agavesuiteschania@gmail.com", SZEGED) ?? "")) fails.push("az idegen település neve nem latin betűs a tartás okában");
 
 // 6. Every country lexicon has its data.
 for (const l of allCountryLexicons()) {

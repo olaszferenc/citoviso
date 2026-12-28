@@ -75,6 +75,31 @@ function load(iso: string | null | undefined): Gazetteer | null {
   return g;
 }
 
+const TOWN_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "countryLexicon", "towns");
+const townCache = new Map<string, ReadonlySet<string> | null>();
+
+/**
+ * The country's TOWNS (OpenStreetMap place=city|town, src/countryLexicon/towns/<iso2>.json — every name form, keyed):
+ * the notable places, not the villages. Another country's place a mailbox names is read only from this list
+ * (mailboxTownMismatch.ts, QA-1 12-28): its villages are too often a word or a surname of ours (Berek, Varos, Porti,
+ * Milina — prod 2026-12-28). No file → an empty set (the rule stays silent for that country).
+ */
+export function townKeys(iso: string | null | undefined): ReadonlySet<string> {
+  const cc = (iso ?? "").trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(cc)) return new Set();
+  if (!townCache.has(cc)) {
+    const file = join(TOWN_DIR, `${cc.toLowerCase()}.json`);
+    let set: Set<string> | null = null;
+    if (existsSync(file)) {
+      const raw = JSON.parse(readFileSync(file, "utf8")) as { iso2: string; towns: string[] };
+      if (raw.iso2 !== cc) throw new Error(`[settlementGazetteer] ${file}: iso2 "${raw.iso2}" ≠ ${cc}`);
+      set = new Set(raw.towns.map(placeKey).filter(Boolean));
+    }
+    townCache.set(cc, set);
+  }
+  return townCache.get(cc) ?? new Set();
+}
+
 /** Does this country have a gazetteer file? */
 export function hasGazetteer(iso: string | null | undefined): boolean {
   return load(iso) !== null;

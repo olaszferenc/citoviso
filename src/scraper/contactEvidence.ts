@@ -329,9 +329,11 @@ function namesForeign(text: string | null | undefined, foreign: string): boolean
  *     country's / region's / island's name as the only mark (isPlaceWord in distinctiveNameWords) go by no name.
  * 10 = (coordinator 2026-12-12) only a free provider's mailbox goes by its name; a domain of its own needs a page of the
  *     domain that names the lodging (orbanviktor@orbanviktor.hu on „Orbán Apartman”).
+ * 11 = (QA-1 2026-12-28) an address naming ANOTHER COUNTRY's town or island / region goes by no name (foreignMailboxReason →
+ *     mailboxTownMismatch: agavesuiteschania@ on the Szeged „Agave Suites”) — the stored ones are judged again, taken back.
  * A lead held by an older version (raw.contactEvidenceTried.rule) is looked at again by the runner as well.
  */
-export const NAMED_MAILBOX_RULE = 10;
+export const NAMED_MAILBOX_RULE = 11;
 /**
  * 4 = (coordinator 2026-12-04, „Palermo Kert Vendégház” ← aliceroompalermo@) another language's lodging-type word
  * beside a stranger's word never proves (foreignTypeWithStranger), and a known place's name (isPlaceWord) is no

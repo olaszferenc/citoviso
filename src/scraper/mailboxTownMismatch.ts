@@ -25,9 +25,17 @@
 //   · a town in the lead's own name is removed with the name („Hévízi Apartman” in Keszthely);
 //   · a town within OTHER_TOWN_OWN_KM (35 km) is the lead's region (see the constant);
 //   · no place on the lead (no city in the gazetteer and no pin) → not judged.
+//
+// ANOTHER COUNTRY'S PLACE (QA-1 2026-12-28: „Agave Suites Szeged” ← agavesuiteschania@gmail.com — the Agave Suites
+// of Chania, Crete; the name alone matched): the same read against every OTHER country's TOWNS (OSM city|town,
+// settlementGazetteer.townKeys — never its villages: Berek, Varos, Porti, Milina are words and surnames of ours; a
+// name of FOREIGN_MIN_TOWN_LEN+ letters, beyond OTHER_TOWN_OWN_KM of the lead — a town over the border nearby stays
+// the lead's region) and against every other country's landscape words (island, region: crete, dalmacija, algarve),
+// unless the lead's own country lists the word too. The same guards hold (a lodging word must be there, the lead's
+// own name and town are removed first, a common place word of either country is no place).
 import { foldWord, lexList, allCountryLexicons } from "../countryLexicon.js";
 import { FREEMAIL } from "./contactLedger.js";
-import { nearestKm, placeKey, settlementByKey, type Settlement } from "./settlementGazetteer.js";
+import { hasGazetteer, nearestKm, placeKey, settlementByKey, townKeys, type Settlement } from "./settlementGazetteer.js";
 
 /**
  * The lead's own place: its city, or within this distance of its pin / its city. Not 10 km: a
@@ -37,7 +45,33 @@ import { nearestKm, placeKey, settlementByKey, type Settlement } from "./settlem
 export const OTHER_TOWN_OWN_KM = 35;
 /** Shorter settlement names are everyday syllables in a mailbox (Ság, Bér, Ete). */
 export const MIN_TOWN_LEN = 5;
+/** Another country's settlement is read from this length on (its short names are more often a word of ours). */
+export const FOREIGN_MIN_TOWN_LEN = 5;
 
+/** The other countries' (iso2) with a gazetteer, and every country's landscape words (keyed) with their countries. */
+function foreignPlaceSources(own: string): { readonly gaz: readonly string[]; readonly landscape: ReadonlyMap<string, string> } {
+  const gaz: string[] = [];
+  const landscape = new Map<string, string>();
+  const ownLand = new Set(lexList(own, "landscapeWords").map(placeKey));
+  for (const l of allCountryLexicons()) {
+    const iso = l.iso2.toUpperCase();
+    if (iso === own) continue;
+    if (hasGazetteer(iso)) gaz.push(iso);
+    for (const w of lexList(iso, "landscapeWords")) {
+      const k = placeKey(w);
+      if (k.length >= MIN_TOWN_LEN && !ownLand.has(k) && !landscape.has(k)) landscape.set(k, iso);
+    }
+  }
+  return { gaz, landscape };
+}
+
+/** Every country's common place words (Marina, Petra, Monte …), keyed: a word anyone's mailbox may carry. */
+let commonAllCache: Set<string> | null = null;
+function commonPlaceWordsAll(): ReadonlySet<string> {
+  if (commonAllCache) return commonAllCache;
+  commonAllCache = new Set(allCountryLexicons().flatMap((l) => lexList(l.iso2, "commonPlaceWords").map(placeKey)));
+  return commonAllCache;
+}
 export interface MailboxPlaceLead {
   readonly name?: string | null;
   readonly city?: string | null;
@@ -113,7 +147,7 @@ function ownPlaceOf(lead: MailboxPlaceLead, country: string): readonly (readonly
 export function otherTownInMailbox(
   email: string | null | undefined,
   lead: MailboxPlaceLead | undefined,
-): { readonly town: string; readonly km: number } | null {
+): { readonly town: string; readonly km: number | null; readonly country?: string } | null {
   const e = (email ?? "").trim().toLowerCase();
   const at = e.lastIndexOf("@");
   if (at <= 0 || !lead) return null;
@@ -132,6 +166,8 @@ export function otherTownInMailbox(
   const nameKeys = nameWords(lead.name);
   const leadNameKey = placeKey(lead.name ?? "");
   const common = new Set(lexList(country, "commonPlaceWords").map(placeKey));
+  const foreign = foreignPlaceSources(country);
+  const commonAll = commonPlaceWordsAll();
   for (const part of parts) {
     const key = placeKey(part).replace(/[0-9]+/g, " ");
     for (const chunk of key.split(" ").filter(Boolean)) {
@@ -145,10 +181,27 @@ export function otherTownInMailbox(
           // Part of the lead's own compound place or name: Karos ← Zalakaros, Tárkány ← Felsőtárkány.
           if (cityKey.includes(k) || leadNameKey.includes(k)) continue;
           const s: Settlement | null = settlementByKey(country, k);
-          if (!s) continue;
-          let km = Infinity;
-          for (const p of own) km = Math.min(km, nearestKm(s, p));
-          if (km > OTHER_TOWN_OWN_KM) return { town: s.name, km: Math.round(km) };
+          if (s) {
+            let km = Infinity;
+            for (const p of own) km = Math.min(km, nearestKm(s, p));
+            if (km > OTHER_TOWN_OWN_KM) return { town: s.name, km: Math.round(km) };
+            continue;
+          }
+          // Another country's place (QA-1 12-28): its island / region, or its settlement far from the lead.
+          if (commonAll.has(k)) continue;
+          const land = foreign.landscape.get(k);
+          if (land) return { town: k, km: null, country: land };
+          if (k.length < FOREIGN_MIN_TOWN_LEN) continue;
+          for (const iso of foreign.gaz) {
+            if (!townKeys(iso).has(k)) continue;
+            const f = settlementByKey(iso, k);
+            if (!f) continue;
+            let km = Infinity;
+            for (const p of own) km = Math.min(km, nearestKm(f, p));
+            // A Greek / Cyrillic display name is shown in its Latin key (Χανιά → Chania): the operator reads Latin.
+            const town = /^[\p{Script=Latin}\s'’.-]+$/u.test(f.name) ? f.name : k.charAt(0).toUpperCase() + k.slice(1);
+            if (km > OTHER_TOWN_OWN_KM) return { town, km: Math.round(km), country: iso };
+          }
         }
       }
     }
@@ -163,5 +216,8 @@ export function otherTownMailboxReason(
 ): string | null {
   const t = otherTownInMailbox(email, lead);
   if (!t) return null;
-  return `a(z) ${(email ?? "").trim().toLowerCase()} egy másik település (${t.town}, ${t.km} km-re a lead helyétől) szállásának címe — nincs egyezés, nem a leadé`;
+  const e = (email ?? "").trim().toLowerCase();
+  if (t.country && t.km == null) return `a(z) ${e} egy másik ország tájának (${t.town}, ${t.country}) szállásának címe — nincs egyezés, nem a leadé`;
+  if (t.country) return `a(z) ${e} egy másik ország településének (${t.town}, ${t.country}, ${t.km} km-re a lead helyétől) szállásának címe — nincs egyezés, nem a leadé`;
+  return `a(z) ${e} egy másik település (${t.town}, ${t.km} km-re a lead helyétől) szállásának címe — nincs egyezés, nem a leadé`;
 }

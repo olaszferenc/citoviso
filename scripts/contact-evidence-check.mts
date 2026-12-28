@@ -288,6 +288,9 @@ const fails: string[] = [];
   if (!m.staleEvidenceWhy("f@gmail.com", { email: "f@gmail.com", kind: "named_mailbox", rule: m.NAMED_MAILBOX_RULE }, "send")) fails.push("a más településű leadekkel össze nem vetett név-alapú bizonyíték kimehet");
   // …held at the send only: the owner's page keeps it (12-07: every unstamped row would have left the page at once).
   if (m.staleEvidenceWhy("f@gmail.com", { email: "f@gmail.com", kind: "named_mailbox", rule: m.NAMED_MAILBOX_RULE })) fails.push("a más-település bélyeg hiánya a tulaj lapjáról is leveszi a sort");
+  // NAMED_MAILBOX_RULE 11 (QA-1 12-28): another country's town in the address — no name evidence (the Chania Agave Suites).
+  if (m.namedMailboxEvidence({ name: "Agave Suites Szeged", city: "Szeged", country: "HU", lat: 46.2578, lng: 20.142, email: "agavesuiteschania@gmail.com" } as never, "2026-12-28T00:00:00Z")) fails.push("agavesuiteschania@ (Szeged) névegyezéssel igazolt");
+  if (!m.namedMailboxEvidence({ name: "Agave Suites Szeged", city: "Szeged", country: "HU", lat: 46.2578, lng: 20.142, email: "agavesuitesszeged@gmail.com" } as never, "2026-12-28T00:00:00Z")) fails.push("agavesuitesszeged@ (Szeged, saját település) nem igazolt");
   // NAMED_MAILBOX_RULE 10 (12-12): a domain of its own never goes by the name it shares; a free provider's still does.
   {
     const orban = { name: "Orbán Apartman", city: "Kővágóörs", email: "orbanviktor@orbanviktor.hu", country: "HU" };
