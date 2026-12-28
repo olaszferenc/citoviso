@@ -296,7 +296,10 @@ async function main(): Promise<void> {
       // 0171 (brief 2026-12-01): a lead that told us its unit count / sent its own photos in its reply gets its plan
       // re-rendered with them (same link) — before the stock refresh, these are answers a person waits for. Up to 2 min.
       {
-        const { backfillOwnerUnits, renderDueOwnerPlans } = await import("../src/generator/ownerPlan.js");
+        const { backfillOwnerUnits, renderDueOwnerPlans, dropOwnLetterPhotos } = await import("../src/generator/ownerPlan.js");
+        // our own letter picture quoted back as „the lead's photo” leaves first (brief sajat-kep-visszajon 12-28)
+        const own = await dropOwnLetterPhotos().catch((e) => (console.error(`[owner-plan] saját levélkép levétele: ${(e as Error).message}`), null));
+        if (own?.dropped) console.log(`saját levélkép levéve a lead képei közül: ${JSON.stringify(own)}`);
         const noted = await backfillOwnerUnits().catch((e) => (console.error(`[owner-plan] egységszám-visszaolvasás: ${(e as Error).message}`), 0));
         const o = await renderDueOwnerPlans(Math.min(120_000, UNIT_BUDGET_MS - (Date.now() - tickStarted)));
         if (noted || o.rendered || o.failed) console.log(`lead saját adataival újrarenderelt terv: ${JSON.stringify({ noted, ...o })}`);

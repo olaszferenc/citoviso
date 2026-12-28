@@ -17,6 +17,7 @@
 //
 //   npx tsx scripts/owner-plan-check.mts
 import pg from "pg";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import path from "node:path";
@@ -235,6 +236,71 @@ try {
     }
     await browser.close();
     check("--shot: JS-hiba 0", errs.length === 0, errs.join("; "));
+  }
+
+  console.log("⑦b a saját levélképünk nem lesz a lead képe (brief sajat-kep-visszajon 12-28)");
+  {
+    const own = await import("../src/replies/ownLetterImage.js");
+    const { dHashFromBuffer } = await import("../src/generator/photoHash.js");
+    const { curateMockPhotos } = await import("../src/generator/photoCurate.js");
+    // the plan's raw opening photo, and the shot of the page it opens (dark overlay + the title over it), as heroShot makes it
+    const photo = await jpeg(1600, 1000, 5);
+    const title = `<svg width="1216" height="760"><rect width="1216" height="760" fill="#000" fill-opacity="0.45"/><rect y="0" width="1216" height="40" fill="#123"/><text x="60" y="330" font-size="96" font-family="serif" fill="#fff">VILLA E2E PANZIÓ</text><text x="60" y="440" font-size="96" font-family="serif" fill="#9bc">PIHENÉS</text><rect x="60" y="560" width="300" height="60" fill="#2a6f7f"/></svg>`;
+    const shot = await sharp(photo).resize(1216, 760, { fit: "cover" }).composite([{ input: Buffer.from(title) }]).png().toBuffer();
+    const shotName = `${art}-1794898103-v5.png`;
+    const shotFile = path.resolve("sites/_outreach-shots", shotName);
+    const { mkdirSync, writeFileSync, existsSync, unlinkSync } = await import("node:fs");
+    mkdirSync(path.dirname(shotFile), { recursive: true });
+    writeFileSync(shotFile, shot);
+    try {
+      check("fájlnév-minta: <uuid>-<ts>-v<n>.png → saját", own.ownLetterNameWhy(shotName) !== null && own.ownLetterNameWhy("x/" + `${art}-1794898103-v9.card.jpg`) !== null);
+      check("fájlnév: a link kódja.jpg → saját; IMG_0001.jpg → nem", own.ownLetterNameWhy("tok-e2e-owner-plan.jpg", ["tok-e2e-owner-plan"]) !== null && own.ownLetterNameWhy("IMG_0001.jpg", ["tok-e2e-owner-plan"]) === null);
+      const r3 = await reply(leadId, "Köszönjük, érdekel!\n\n> idézett levél", "outreach", "Re: terv");
+      const n0 = (await db.selectFrom("lead_owner_photo").select("id").where("lead_id", "=", leadId).execute()).length;
+      const a1 = await op.addOwnerPhoto({ replyKey: r3.source_key, name: shotName, data: shot });
+      check("az idézett levélkép (saját fájlnév) → nem a lead képe", !a1.ok && /own letter/.test(a1.reason ?? ""), JSON.stringify(a1));
+      const a2 = await op.addOwnerPhoto({ replyKey: r3.source_key, name: "image003.png", data: shot });
+      check("átnevezve, bájtra azonos (Outlook „image003.png”) → nem a lead képe", !a2.ok && /bájtra/.test(a2.reason ?? ""), JSON.stringify(a2));
+      const outlook = await sharp(shot).resize(840, 525).jpeg({ quality: 70 }).toBuffer();
+      const a3 = await op.addOwnerPhoto({ replyKey: r3.source_key, name: "image002.jpg", data: outlook });
+      check("újrakódolva, átméretezve (Outlook „image002.jpg”) → nem a lead képe", !a3.ok && /képpontra/.test(a3.reason ?? ""), JSON.stringify(a3));
+      const a4 = await op.addOwnerPhoto({ replyKey: r3.source_key, name: "IMG_2001.jpg", data: photo });
+      check("a terv nyitóképének NYERS fotója (felirat nélkül) → a lead képe marad", a4.ok, JSON.stringify(a4));
+      const n1 = (await db.selectFrom("lead_owner_photo").select("id").where("lead_id", "=", leadId).execute()).length;
+      check("3 levélkép kimaradt, 1 valódi kép bekerült", n1 === n0 + 1, `${n0} → ${n1}`);
+      // the rows an older server stored: taken off, the plan due again
+      const { getAssetStore } = await import("../src/tenant/assetStore.js");
+      const old1 = await getAssetStore().save(leadId, "jpg", await sharp(shot).resize(608, 380).jpeg().toBuffer());
+      const old2 = await getAssetStore().save(leadId, "jpg", outlook);
+      const shaOf = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+      await db.insertInto("lead_owner_photo").values([
+        { lead_id: leadId, reply_id: r3.id, unit_no: null, file: old1.url, sha256: shaOf(shot), original_name: shotName, width: 608, height: 380 },
+        { lead_id: leadId, reply_id: r3.id, unit_no: null, file: old2.url, sha256: shaOf(outlook), original_name: "image002.jpg", width: 840, height: 525 },
+      ] as never).execute();
+      await db.updateTable("lead_owner_plan").set({ rendered_at: new Date() } as never).where("lead_id", "=", leadId).execute();
+      // the plan an older render made: the screenshot opens it (as on prod)
+      const before = op.withOwnerPlan(siteData as never, (await op.ownerPlanOf(leadId))!);
+      const d = await op.dropOwnLetterPhotos();
+      check("a régi szerver tárolta 2 levélkép levéve, a terv újra esedékes", d.dropped === 2 && d.plans === 1 && (await op.ownerPlanStatus(leadId))?.state === "waiting", JSON.stringify(d));
+      check("…a fájljuk is törölve", !existsSync(path.resolve("sites", old1.url.slice("/uploads/".length).replace("/", "/uploads/"))) && !existsSync(path.resolve("sites", old2.url.slice("/uploads/".length).replace("/", "/uploads/"))));
+      check("újra futtatva semmit nem vesz le (a valódi képek maradnak)", (await op.dropOwnLetterPhotos()).dropped === 0);
+      const after = op.withOwnerPlan(before, (await op.ownerPlanOf(leadId))!);
+      const gone = [old1.url, old2.url].map((u) => `https://citoviso.example${u}`);
+      check("az előző renderben bent maradt levélkép a lapról is lekerül", before.photos.some((p) => gone.includes(p.url)) && !after.photos.some((p) => gone.includes(p.url)), after.photos.map((p) => p.url).join(" "));
+      // THE HERO PICKER: a plan whose first photo is our letter picture opens on the next candidate
+      const up = await getAssetStore().save(leadId, "jpg", outlook);
+      const upUrl = `https://citoviso.example${up.url}`;
+      const marked = await own.ownLetterPhotoUrls(leadId, [
+        { url: upUrl, dhash: await dHashFromBuffer(outlook) },
+        { url: `https://citoviso.example/uploads/${leadId}/nincs.jpg`, dhash: await dHashFromBuffer(photo) },
+      ]);
+      check("nyitókép-választó: a levélkép-másolat kiesik, a nyers fotó nem", marked.has(upUrl) && marked.size === 1, JSON.stringify([...marked]));
+      const c = await curateMockPhotos([{ url: upUrl }], { leadId }).catch((e) => (console.log(`    (curate: ${(e as Error).message})`), null));
+      check("curateMockPhotos: a levélkép nem nyitja a lapot, nem kap helyet", c !== null && !c.photos.some((p) => p.url === upUrl), JSON.stringify(c?.photos.map((p) => p.url)));
+      await getAssetStore().remove(leadId, up.url);
+    } finally {
+      if (existsSync(shotFile)) unlinkSync(shotFile);
+    }
   }
 
   console.log("⑧ a gyűjtő MIME-bejárása");

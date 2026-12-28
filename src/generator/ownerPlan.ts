@@ -17,6 +17,7 @@
 // up to OWNER_PLAN_MAX_TRIES times and stays visible on the console (render_error).
 
 import path from "node:path";
+import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { sql } from "kysely";
 import sharp from "sharp";
@@ -29,6 +30,7 @@ import { normalizeUpload } from "../tenant/photoUpload.js";
 import { MAX_OWNER_UNITS, ownerUnitsOf, type OwnerUnitKind } from "../replies/ownerUnits.js";
 import { ownerSeasonOf } from "../replies/ownerSeason.js";
 import { refreshMock } from "./mockRefresh.js";
+import { ownLetterImageWhy } from "../replies/ownLetterImage.js";
 
 /** A plan whose re-render failed this many times waits for a person (the console shows the error). */
 export const OWNER_PLAN_MAX_TRIES = 5;
@@ -143,6 +145,9 @@ export async function addOwnerPhoto(a: {
   if (a.data.length > OWNER_PHOTO_MAX_BYTES) return { ok: false, reason: "too big" };
   if (isStockBytes(a.data)) return { ok: false, reason: "our stock illustration" };
   const sha256 = createHash("sha256").update(a.data).digest("hex");
+  // OUR OWN LETTER PICTURE quoted back in the reply (brief sajat-kep-visszajon 12-28): never the lead's photo.
+  const ours = await ownLetterImageWhy({ leadId: reply.lead_id, name: a.name, data: a.data, sha256 });
+  if (ours) return { ok: false, reason: `our own letter picture — ${ours}` };
   const dup = await db.selectFrom("lead_owner_photo").select("id").where("lead_id", "=", reply.lead_id).where("sha256", "=", sha256).executeTakeFirst();
   if (dup) return { ok: true, reason: "already stored" };
   const count = await db.selectFrom("lead_owner_photo").select((eb) => eb.fn.countAll<string>().as("n")).where("lead_id", "=", reply.lead_id).executeTakeFirstOrThrow();
@@ -231,7 +236,10 @@ export function withOwnerPlan(
   owner: { units: OwnerUnitsSite | null; photos: readonly Photo[]; season?: { readonly from: string; readonly until: string } | null },
 ): SiteData {
   const ownUrls = new Set(owner.photos.map((p) => p.url));
-  const rest = (sd.photos ?? []).filter((p) => !ownUrls.has(p.url));
+  // …and a lead photo an EARLIER render put in, no longer among the lead's photos (dropOwnLetterPhotos took it off,
+  // brief sajat-kep-visszajon 12-28): it leaves the page, it never stays on as a „portal” photo.
+  const stale = (p: Photo): boolean => p.provenance === "owner" && /\/uploads\/[0-9a-f-]{36}\//.test(p.url) && !ownUrls.has(p.url);
+  const rest = (sd.photos ?? []).filter((p) => !ownUrls.has(p.url) && !stale(p));
   const { rooms: _portalRooms, ...noRooms } = sd as SiteData & { rooms?: unknown };
   const base = (owner.units ? noRooms : sd) as SiteData;
   return {
@@ -255,7 +263,12 @@ export async function renderOwnerPlan(leadId: string, refresh: typeof refreshMoc
     const sd = inputs.siteData as SiteData | undefined;
     if (!sd) continue;
     const next = withOwnerPlan(sd, owner);
-    await refresh({ ...p, inputs: { ...inputs, siteData: next, ownerPlanAt: new Date().toISOString() } }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup") });
+    // A plan left with NO picture (its only „photo” was our own letter picture, taken off — brief sajat-kep-visszajon
+    // 12-28: 9 of the 34): re-rendered as the sent plan it is, so the town's judged pictures are offered to it
+    // (mockRefresh: a sent plan without any picture) — never an empty opening.
+    const sdn = next as SiteData & { townPhoto?: unknown; townGallery?: unknown };
+    const noPicture = (next.photos?.length ?? 0) === 0 && !sdn.townPhoto && !sdn.townGallery;
+    await refresh({ ...p, inputs: { ...inputs, siteData: next, ownerPlanAt: new Date().toISOString() } }, { backupDir: path.resolve(process.cwd(), "sites/_mock-refresh-backup"), ...(noPicture ? { sentPlan: true } : {}) });
     done++;
   }
   if (!done) throw new Error("a terveknek nincs mentett adata");
@@ -289,6 +302,37 @@ export async function backfillOwnerUnits(limit = 200): Promise<number> {
     if (units || season) n++;
   }
   return n;
+}
+
+/**
+ * THE PICTURES WE SENT, TAKEN OFF (brief sajat-kep-visszajon, owner 12-28 „wtf”): a stored lead photo that is our own
+ * letter picture (replies/ownLetterImage.ts — by name, bytes or pixels) is deleted with its file, and the lead's plan
+ * is marked due, so the dispatcher re-renders it on the next candidate (removing a lead's not-own picture is a standing
+ * permission). Idempotent; the rows the rule clears are counted for the log.
+ */
+export async function dropOwnLetterPhotos(limit = 500): Promise<{ looked: number; dropped: number; plans: number }> {
+  const rows = await db.selectFrom("lead_owner_photo").select(["id", "lead_id", "file", "sha256", "original_name"]).orderBy("created_at", "desc").limit(limit).execute();
+  const leads = new Set<string>();
+  let dropped = 0;
+  for (const r of rows) {
+    const local = /^\/uploads\/([0-9a-f-]{36})\/([A-Za-z0-9._-]+)$/.exec(r.file);
+    const data = local ? await readFile(path.resolve(process.cwd(), "sites", local[1]!, "uploads", local[2]!)).catch(() => null) : null;
+    // the stored file is the normalised copy: the name and the original bytes' sha still prove it, the pixels too
+    const why = await ownLetterImageWhy({ leadId: r.lead_id, name: r.original_name, data: data ?? Buffer.alloc(0), sha256: r.sha256 }).catch(() => null);
+    if (!why) continue;
+    await db.deleteFrom("lead_owner_photo").where("id", "=", r.id).execute();
+    await getAssetStore().remove(r.lead_id, r.file).catch(() => {});
+    leads.add(r.lead_id);
+    dropped++;
+  }
+  if (leads.size) {
+    await db
+      .updateTable("lead_owner_plan")
+      .set({ changed_at: sql`now()`, rendered_at: null, render_error: null, render_tries: 0 })
+      .where("lead_id", "in", [...leads])
+      .execute();
+  }
+  return { looked: rows.length, dropped, plans: leads.size };
 }
 
 /** The dispatcher's step: the due owner plans, one by one, inside the budget. */

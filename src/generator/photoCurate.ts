@@ -14,6 +14,7 @@ import { ownHeroViewWhy } from "../media/ownHeroFit.js";
 import { appealRank, heroAppeal } from "../media/heroAppeal.js";
 import { heroScore, ownHeroBarWhy, passesOwnHeroBar, bandScore, classifyPhotoUrl, fitsBand, fitsContact, fitsHero, fitsOpening, NOT_CARD_MASS, notCardMass, photoFocusX, isOffPagePhoto, isShowcase, withBestHeroFirst, withLetters, withShowcaseFirst, photoTextWhy, type PhotoKind } from "../media/photoKind.js";
 import { fingerprintAndDedupe } from "./photoHash.js";
+import { ownLetterPhotoUrls } from "../replies/ownLetterImage.js";
 import { deadPhotoUrls } from "./photoAlive.js";
 import { detectPhotoObjects, type DetectedObject, showsBathroomFixture, showsBed, showsPerson, showsSittingArea, showsVehicleOrAnimal } from "../media/photoObjects.js";
 import { applyHeroPin } from "./heroOverride.js";
@@ -91,6 +92,13 @@ export async function curateMockPhotos<T extends { url: string }>(
     for (const p of input) if (gone.has(pictureFileKey(p.url))) ownerGone.add(p.url), dead.add(p.url);
   }
   const dd = await fingerprintAndDedupe(dead.size ? input.filter((p) => !dead.has(p.url)) : input);
+  // OUR OWN LETTER PICTURE NEVER OPENS THE PAGE, NOR TAKES A SLOT (brief sajat-kep-visszajon, owner 12-28 „wtf”): a photo
+  // that is the screenshot of this lead's plan we mailed it (quoted back in its reply — replies/ownLetterImage.ts: name,
+  // bytes or pixels) leaves before anything is picked; the next candidate opens.
+  if (opts.leadId && dd.photos.length) {
+    const ownLetter = await ownLetterPhotoUrls(opts.leadId, dd.photos).catch(() => new Set<string>());
+    for (let i = dd.photos.length - 1; i >= 0; i--) if (ownLetter.has(dd.photos[i]!.url)) dd.photos.splice(i, 1);
+  }
   // THE SAME PHOTO IN ANOTHER LEAD'S SOURCE (QA-3, 12-06 — crossLeadPhoto.ts): attribution doubtful → no hero, no slot.
   const cross = opts.leadId ? await crossLeadPhotos(opts.leadId, dd.photos).catch(() => new Map<string, string>()) : new Map<string, string>();
   // THE OWNER'S REFUSED OPENING PICTURE (ADR-0561 — measured on prod 12-09: 58 marked leads held „kimerült — a tulaj „Rossz
