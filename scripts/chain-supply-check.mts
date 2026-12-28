@@ -705,5 +705,17 @@ function LIBRARY_RE_OK(cs: string): boolean {
       && /\.where\("note", "like", `\$\{GATE_EXHAUSTED_PREFIX\} \$\{RETRY_ERROR_HEAD\}%`\)\s*\.where\(sql<boolean>`note ~\* \$\{HOUSE_ERROR_PATTERN\}`\)/.test(cs));
 }
 
+{
+  // Production 12-28: 105 Parallax rows held on „Vendégek véleménye” ↔ „VendégTeljes vélemény a Google-on” — a quote card's signature
+  const gate = readFileSync(new URL("../src/outreach/mockRenderGate.ts", import.meta.url), "utf8");
+  check("⛔ a vendég-idézet kártyája (aláírás + forrás-link) kártya: kimarad az ismétlés-szabályból, mint a szoba / egység / program, kapu-verzió 32+",
+    /mod: el\.closest\("\[data-cit-quote\]"\) \? "quotes" : modOf\(el\)/.test(gate)
+      && /const card = \(mod: string\): boolean => \/\^\(\?:rooms\|poi\|units\|quotes\)\$\/\.test\(mod\);/.test(gate)
+      && Number(/RENDER_GATE_VERSION = (\d+);/.exec(gate)?.[1]) >= 32);
+  check("⛔ húzható kártyasorban (idézet-körhinta) a képernyőn túli kártya nem „kilógó szöveg”: ott csak a saját dobozából kilógó számít",
+    /if \(\(ox === "auto" \|\| ox === "scroll"\) && p\.scrollWidth > p\.clientWidth \+ 1\) \{ scroller = p; break; \}/.test(gate)
+      && /if \(scroller\) \{ if \(el\.scrollWidth > r\.width \+ 1\)/.test(gate));
+}
+
 console.log(failed ? `\n✗ chain-supply-check: ${failed} hiba` : "\n✓ chain-supply-check: minden szabály zöld");
 process.exit(failed ? 1 : 0);

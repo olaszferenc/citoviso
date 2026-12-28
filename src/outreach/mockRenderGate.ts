@@ -97,7 +97,10 @@ import { cleanEmailAddress, validEmailSyntax } from "../scraper/contactEvidence.
 //    stay out of the repeat rule; a word of the shorter line counts once (textOverlap).
 // 31 (12-10, Gépi kapu áteresztés — 204 rows exhausted on „kevés kép a lapon”): an own-photo page with a town opening picture
 //    meets the own-photo page's rule (the country's minimum of distinct own photos), not the few-photo town page's 12 pictures.
-export const RENDER_GATE_VERSION = 31;
+// 32 (12-28, Production — 105 Parallax rows held on „ismétlődő szöveg”): a guest-quote card's signature („Vendég” + „Teljes
+//    vélemény a Google-on”, the owner's 12-14 quote row) is a card, out of the repeat rule like the room / unit / POI cards;
+//    and a card in a swipe row (the quote carousel) past the screen edge is not „kilógó szöveg” unless its own box cuts it.
+export const RENDER_GATE_VERSION = 32;
 /**
  * The tallest ink-free vertical run a phone page may have (CSS px at 390). Above it a whole band rendered empty
  * (a background that never painted, a section whose content is missing — the §B no-JS empty-band case). The
@@ -729,7 +732,15 @@ const MEASURE_JS = `(() => {
     if (r.width < 1 || r.bottom < 0) continue;
     // Past the SCREEN edge, not merely past its own box (a centred masthead name 6 px wider than
     // its box still sits inside the phone — Mecsekgyöngye, 11-24).
-    if (r.left + Math.max(el.scrollWidth, r.width) > iw + 1) wideText.push((el.textContent || "").trim().replace(/\\s+/g, " ").slice(0, 40));
+    // Inside a horizontal scroller (a swipe row of cards: the guest-quote carousel) the next card sits
+    // past the screen edge by design and is reached by swiping — there only text cut by its OWN box counts.
+    let scroller = null;
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      const ox = getComputedStyle(p).overflowX;
+      if ((ox === "auto" || ox === "scroll") && p.scrollWidth > p.clientWidth + 1) { scroller = p; break; }
+    }
+    if (scroller) { if (el.scrollWidth > r.width + 1) wideText.push((el.textContent || "").trim().replace(/\\s+/g, " ").slice(0, 40)); }
+    else if (r.left + Math.max(el.scrollWidth, r.width) > iw + 1) wideText.push((el.textContent || "").trim().replace(/\\s+/g, " ").slice(0, 40));
     if (wideText.length >= 5) break;
   }
   // A word broken across two lines in a heading ("BALATONBOGLÁRO / N", 11-24): the word's own
@@ -782,7 +793,8 @@ const MEASURE_JS = `(() => {
     const t = (el.textContent || "").trim().replace(/\\s+/g, " ");
     if (t.length < 8) continue;
     const r = el.getBoundingClientRect();
-    texts.push({ text: t.slice(0, 160), mod: modOf(el), y: Math.round(r.top + scrollY), tag: el.classList.contains("t-quote") ? "caption" : el.tagName.toLowerCase() });
+    // a guest-quote card ([data-cit-quote], the „Vendégek véleménye” quote row) is its own card: mod „quotes”
+    texts.push({ text: t.slice(0, 160), mod: el.closest("[data-cit-quote]") ? "quotes" : modOf(el), y: Math.round(r.top + scrollY), tag: el.classList.contains("t-quote") ? "caption" : el.tagName.toLowerCase() });
     if (texts.length >= 40) break;
   }
   // CONTRAST (ADR-0500 ⑦): the text of every fixed / sticky bar on screen, and the h1 / h2 / buttons, against the
@@ -1166,7 +1178,9 @@ export async function auditMockFile(
     // A CARD OF A LIST NAMES A THING, it states nothing about the lodging (12-07, 127 rows exhausted on „ismétlődő szöveg”:
     // 11 on a POI card „Családi nap” / „Obiteljski dan” — a nearby event's name — against the H1 or the intro; „Spavaća
     // soba” — a room card — against the gallery's caption). Room, unit and POI cards stay out of the rule on both sides.
-    const card = (mod: string): boolean => /^(?:rooms|poi|units)$/.test(mod);
+    // …and a GUEST-QUOTE card (12-28, Production: 105 Parallax rows held on „Vendégek véleménye” ↔ „VendégTeljes vélemény a
+    // Google-on” — the owner's 12-14 quote row signs every card „Vendég” + its source link; a signature, not our statement).
+    const card = (mod: string): boolean => /^(?:rooms|poi|units|quotes)$/.test(mod);
     for (const l of lines) {
       if (card(l.mod)) continue;
       const dup = seen.find((k) => repeatsText(k.text, l.text, proper));
