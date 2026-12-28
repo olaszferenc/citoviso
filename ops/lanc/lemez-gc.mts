@@ -28,7 +28,9 @@
 //              age (7 days, hard 2) MOVES to the cold disk (/mnt/hdd/citoviso/rc-briefs-data/<same relative path>) and a
 //              symlink stays in its place, so every reader (valaszt.mjs --backfill) still finds it. Copy → verify size →
 //              delete; only while the cold disk keeps ≥ 20 GB free. Nothing is deleted. (2026-12-26: 4.5 GB left on /,
-//              these run dirs held ~4 GB.)
+//              these run dirs held ~4 GB.) The same move takes a discovery re-walk directory
+//              (~/rc-briefs/uj-lanc/felderito/out{,/most}/<area>-ujra-<YYYYMMDDHH>): 2026-12-28 300 of them held 3.4 GB
+//              and / was down to 4.8 GB again.
 // Never touched: state files, result JSON, run directories (other than the archive move above), the discovery's raw walk files (read back by elesit.py,
 // galeria_potlas.py, kartya_potlas.py), the worktrees (~/wt: the RC watchdog), the transcripts.
 //
@@ -89,7 +91,11 @@ export function defaultPaths(home: string): Paths {
       ...ls(join(home, ".cache"), /^(maps-galeria-profile(-[a-z0-9]+)?|email-google-profile)$/),
     ],
     logRoots: [{ dir: rb, depth: 4 }, { dir: join(home, ".claude"), depth: 1 }],
-    archive: [{ dir: join(uj, "kontakt", "out"), re: RUN_DIR_RE }],
+    archive: [
+      { dir: join(uj, "kontakt", "out"), re: RUN_DIR_RE },
+      { dir: join(uj, "felderito", "out"), re: REWALK_DIR_RE },
+      { dir: join(uj, "felderito", "out", "most"), re: REWALK_DIR_RE },
+    ],
     hot: rb,
     cold: "/mnt/hdd/citoviso/rc-briefs-data",
     stop: join(uj, "STOP-lemez-gc"),
@@ -98,6 +104,8 @@ export function defaultPaths(home: string): Paths {
 }
 
 export const RUN_DIR_RE = /^(jegyzek-[A-Z]{2}|tomeges|run(-[a-z]+)?)-\d{8}(-\d{4,6})?$/;
+/** A discovery re-walk of one area (<area>-ujra-<YYYYMMDDHH>): written once by its own run, later only read. */
+export const REWALK_DIR_RE = /^[a-z0-9-]+-ujra-\d{10}$/;
 export const COLD_MIN_FREE = 20 * GB;
 
 export const freeOf = (p: string): number => {
@@ -436,13 +444,16 @@ async function selftest(): Promise<void> {
   old(join(out, "tomeges-20261201-120000", "run-1"), 9); old(join(out, "tomeges-20261201-120000"), 9);
   mk(join(out, "jegyzek-HR-20261225-120000", "x.json"), "{}", 1); // fresh → stays
   mk(join(out, "tomeges-done.txt"), "id\n", 30); // state file → never
+  const fout = P.archive[2].dir; // felderito/out/most
+  mk(join(fout, "terulet-hr-17-maps-ujra-2026121903", "walk.jsonl"), "{}\n", 9); old(join(fout, "terulet-hr-17-maps-ujra-2026121903"), 9); // old re-walk → cold
+  mk(join(fout, "terulet-hr-17-maps", "walk.jsonl"), "{}\n", 9); old(join(fout, "terulet-hr-17-maps"), 9); // the area's own dir → never
   mkdirSync(join(H, "cold"), { recursive: true });
 
   const dry = await run(P, { now, dry: true, free: ample, procs, log, coldFree: ample });
   assert.equal(dry.rules.esetfoto.files, 2, "dry counts photo + ok of the old case");
   assert.ok(existsSync(join(cases, "aaaaaaaa", "photos", "p01.jpg")), "dry deletes nothing");
   assert.ok(!existsSync(P.state));
-  assert.equal(dry.rules.archiv.files, 1, "dry counts the old run dir");
+  assert.equal(dry.rules.archiv.files, 2, "dry counts the old run dir and the old re-walk");
   assert.ok(!lstatSync(join(out, "tomeges-20261201-120000")).isSymbolicLink(), "dry moves nothing");
 
   const r = await run(P, { now, free: ample, procs, log, coldFree: ample });
@@ -467,6 +478,9 @@ async function selftest(): Promise<void> {
   assert.equal(readFileSync(join(moved, "run-1", "aaaaaaaa.json"), "utf8"), "{}", "readable through the link");
   assert.ok(!lstatSync(join(out, "jegyzek-HR-20261225-120000")).isSymbolicLink(), "fresh run dir stays");
   assert.ok(lstatSync(join(out, "tomeges-done.txt")).isFile(), "state file stays");
+  const rw = join(fout, "terulet-hr-17-maps-ujra-2026121903");
+  assert.ok(lstatSync(rw).isSymbolicLink() && readFileSync(join(rw, "walk.jsonl"), "utf8") === "{}\n", "old re-walk → cold, readable");
+  assert.ok(!lstatSync(join(fout, "terulet-hr-17-maps")).isSymbolicLink(), "area dir stays");
   mk(join(out, "tomeges-20261202-120000", "a.json"), "{}", 9); old(join(out, "tomeges-20261202-120000"), 9);
   const lowCold = await run(P, { now, free: ample, procs, log, coldFree: () => 10 * GB });
   assert.equal(lowCold.rules.archiv.files, 0, "cold disk under 20 GB → nothing moves");
