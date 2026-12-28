@@ -38,6 +38,9 @@ import { getEmailSender, type EmailMessage } from "../email/sender.js";
 import { esc, mailPara, platformMail } from "../email/platformLayout.js";
 import { bareMailbox, isColdDomainMailbox } from "../outreach/countryMailbox.js";
 import { sendSms } from "../sms/sender.js";
+import { hostBrandImages } from "../email/hostedBrandImages.js";
+import { NEVER_COLD_DOMAIN, warmReplyBoxes } from "../outreach/warmSender.js";
+import { warmLinkHost } from "../outreach/letterArm.js";
 import { countryConfig, countryOfLead } from "../country.js";
 import { answerWindowOpenIn, nextAnswerWindowStartIn, type ClockRules } from "../crm/countryClock.js";
 import { loadTranslations, sourceHash, translationOf } from "./translation.js";
@@ -113,12 +116,34 @@ export function answerMailbox(replyMailbox: string | null | undefined): string |
   return a && isColdDomainMailbox(a) ? a : null;
 }
 
+/**
+ * The WARM-UP box an e-mail answer leaves from (brief torles-keres-gomb, measured 2026-12-28 on prod): a reply that came to
+ * a warm-up box (ajanlat@citoviso.hu / .eu, warmSender.ts) is answered from that box over its own login — not from the
+ * neutral platform box, and never from the getcitoviso.com lane (switched off). The box counts when it is in today's
+ * warm plan OR the lead's own cold letter left from it (cold_mail_log.sender_box) — a plan switched off later does not
+ * move the conversation to another domain. Never a citoviso.com box (the platform's own domain). null = not a warm box.
+ */
+export async function warmAnswerBox(replyMailbox: string | null | undefined, leadId: string): Promise<string | null> {
+  const a = bareMailbox(replyMailbox);
+  if (!a || isColdDomainMailbox(a)) return null;
+  const domain = a.split("@")[1] ?? "";
+  if (!domain || domain === NEVER_COLD_DOMAIN || domain.endsWith(`.${NEVER_COLD_DOMAIN}`)) return null;
+  if ((await warmReplyBoxes()).includes(a)) return a;
+  const sent = await db
+    .selectFrom("cold_mail_log")
+    .select("lead_id")
+    .where("lead_id", "=", leadId)
+    .where(sql<string>`lower(sender_box)`, "=", a)
+    .executeTakeFirst();
+  return sent ? a : null;
+}
+
 /** Put one stored send on the wire. Updates its row; returns the new status. */
 async function transmit(sendId: string): Promise<SendOutcome> {
   const s = await db
     .selectFrom("outreach_reply_send as s")
     .innerJoin("outreach_reply as r", "r.id", "s.reply_id")
-    .select(["s.id", "s.reply_id", "s.channel", "s.to_addr", "s.subject", "s.body", "s.sent_by", "r.source_key", "r.mailbox"])
+    .select(["s.id", "s.reply_id", "s.channel", "s.to_addr", "s.subject", "s.body", "s.sent_by", "r.source_key", "r.mailbox", "r.lead_id"])
     .where("s.id", "=", sendId)
     .executeTakeFirst();
   if (!s) return { ok: false, status: "failed", message: "Nincs ilyen küldés." };
@@ -162,9 +187,17 @@ async function transmit(sendId: string): Promise<SendOutcome> {
     // ADR-0529 (owner 2026-11-30): the answer leaves from the mailbox the reply came to — a cold-domain box
     // (the country's own or the lane's) sends on the cold lane; anything else from the neutral platform box.
     const box = answerMailbox(s.mailbox);
+    // A reply that came to a warm-up box is answered from that box (its login, its domain's DKIM, its pictures).
+    const warm = box ? null : await warmAnswerBox(s.mailbox, s.lead_id);
+    const mail = answerMail({ to: s.to_addr, subject: s.subject || replySubject(""), body: s.body });
+    const out = warm
+      ? hostBrandImages(
+          { ...mail, lane: "cold" as const, senderBox: warm, fromAddress: warm, fromName: "Citoviso", country: await countryOfLead(s.lead_id) },
+          warmLinkHost(warm),
+        )
+      : { ...mail, ...(box ? { lane: "cold" as const, fromAddress: box, fromName: "Citoviso" } : {}) };
     const r = await getEmailSender().send({
-      ...answerMail({ to: s.to_addr, subject: s.subject || replySubject(""), body: s.body }),
-      ...(box ? { lane: "cold" as const, fromAddress: box, fromName: "Citoviso" } : {}),
+      ...out,
       headers: inReplyTo ? { "In-Reply-To": inReplyTo, References: inReplyTo } : undefined,
     });
     if (r.provider === "blocked") return fail("foglalt teszt-címre nem megy levél");
@@ -221,7 +254,9 @@ export async function sendAnswer(
   // ⛔ A rejecter / „not concerned” replier gets nothing more — not even an answer (ADR-0421).
   const { leadContactBlock } = await import("../console/partnerMessages.js");
   const blocked = await leadContactBlock(r.lead_id);
-  if (blocked) return { ok: false, status: "failed", message: blocked };
+  // The one exception (brief torles-keres-gomb, 2026-12-28): the written confirmation of a „Törlés-kérés” done from THIS
+  // reply — one answer, and only until it was created (erasureConfirmOpen). Nothing else ever passes the block.
+  if (blocked && !(await (await import("./erasure.js")).erasureConfirmOpen(r.id))) return { ok: false, status: "failed", message: blocked };
   const busy = await db
     .selectFrom("outreach_reply_send")
     .select("id")

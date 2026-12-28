@@ -39,7 +39,7 @@ import { contradictionHold, foreignCountryDomain } from "../scraper/contactEvide
 export const INACTIVE = ["terminated", "disqualified"] as const;
 
 /** Same threshold as the Duplikátumok page: a value on more leads than this is an intermediary's. */
-const INTERMEDIARY_MIN = 7;
+export const INTERMEDIARY_MIN = 7;
 
 export type ContactKind = "email" | "phone";
 
@@ -63,7 +63,7 @@ function rulesOfRaw(raw: { readonly country?: unknown }): PhoneRules | null {
 
 /** Every e-mail/phone this lead is known by: the primaries (all of the lead's e-mail
  *  addresses, ADR-0321) plus the ACCEPTED ledger entries. */
-function contactKeysOf(raw: QualifiedLead, kind: ContactKind): Set<string> {
+export function contactKeysOf(raw: QualifiedLead, kind: ContactKind): Set<string> {
   const out = new Set<string>();
   const primaries = kind === "email" ? leadEmails(raw) : raw.phone ? [raw.phone] : [];
   const values = [

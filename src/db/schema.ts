@@ -2548,6 +2548,10 @@ export interface OutreachReplyTable {
   answered_at: Timestamp | null;
   /** Operator display name, or 'postafiók' when set from the Sent folder. */
   answered_by: string | null;
+  /** 0200: „Törlés-kérés” done from this reply (src/replies/erasure.ts) — when and by whom; null = never. While set and no
+   *  answer has left since, sendAnswer lets ONE answer (the written confirmation) through the lead's block. */
+  erasure_at: Timestamp | null;
+  erasure_by: string | null;
   /** Last manual undo — after it the Sent-folder automation never re-marks. */
   answer_undone_at: Timestamp | null;
   /** 0096: Poe's suggested answer (ADR-0340) — text, subject (mail), who, when, what it rests on. */

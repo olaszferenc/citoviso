@@ -6,6 +6,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [2026-12-28_torles-keres-gomb.md](2026-12-28_torles-keres-gomb.md) — 2026-12-28 — Törlés-kérés gomb a válasz-kártyán
 - [2026-12-21_sorozat-latogato-robot.md](2026-12-21_sorozat-latogato-robot.md) — 2026-12-21 — Sorozat-látogató robot kiszűrése a terv-megnyitásokból
 - [2026-12-17_gr-uzleti-adatlap-kontakt-forras.md](2026-12-17_gr-uzleti-adatlap-kontakt-forras.md) — 2026-12-17 — GR kontakt: üzleti adatlap (Airbnb DSA + ΓΕΜΗ) mint általános forrás, vak mérés 5,5%
 - [2026-12-16_vendeg-idezet-portal-terven.md](2026-12-16_vendeg-idezet-portal-terven.md) — Vendég-idézet a terven: Booking / Airbnb szó szerint (2026-12-16)

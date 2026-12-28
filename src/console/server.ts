@@ -1919,6 +1919,29 @@ async function handle(
       return redirect(res, `/?reply=${id}${all}#replies`);
     }
   }
+  // POST /replies/<id>/erase — „Törlés-kérés” (brief torles-keres-gomb, 2026-12-28): the lead and its twins lose their
+  // mocks, files and caches, and get the block mark; the written confirmation is the operator's next step (not sent here).
+  {
+    const m = method === "POST" ? path.match(/^\/replies\/([0-9a-f-]{36})\/erase$/) : null;
+    if (m) {
+      const op = await currentOperator(req);
+      if (!op) return redirect(res, "/login");
+      const form = await readBody(req);
+      const id = m[1]!;
+      const { eraseOnRequest } = await import("../replies/erasure.js");
+      const r = await eraseOnRequest(id, op.displayName);
+      if (!r.ok && !r.leads.length) return send(res, 404, layout("404", `<p>${T(consoleLang(), "Nincs ilyen válasz.")}</p>`));
+      replyNotices.set(
+        id,
+        r.ok
+          ? { kind: "erased", detail: T(consoleLang(), "{n} lead · {m} bemutató oldal · {f} fájl törölve", { n: r.leads.length, m: r.artifacts, f: r.files }), at: null }
+          : { kind: "failed", detail: r.problem ?? null, at: null },
+      );
+      resetNavCountsCache();
+      const all = form.get("f") === "all" ? "&replies=all" : "";
+      return redirect(res, `/?reply=${id}${all}#replies`);
+    }
+  }
   // POST /replies/<id>/send — „Elküldöm" (ADR-0340, plan valaszok-valasz ③④⑦⑦b⑧): the
   // operator's answer on the reply's own channel; inside the weekday window it goes now,
   // outside it is queued for the next opening. POST /replies/<id>/suggest — Poe's

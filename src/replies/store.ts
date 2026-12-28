@@ -510,6 +510,9 @@ export interface ReplyView {
   readonly answeredBy: string | null;
   /** „Elutasító / nem érintett — ne keressük” on the lead (ADR-0421), or null. */
   readonly block: { readonly at: Date; readonly reason: string; readonly by: string } | null;
+  /** 0200: „Törlés-kérés” done from this reply (src/replies/erasure.ts), or null. `confirmOpen` = the one written
+   *  confirmation may still go out through the block (no answer created since, a failed one aside). */
+  readonly erasure?: { readonly at: Date; readonly by: string; readonly confirmOpen: boolean } | null;
   /** Poe's „Javasolt válasz” (ADR-0340), or null while it is still being written. */
   readonly suggestion: ReplySuggestion | null;
   /** 0170: when Poe's ticket was due — received or first collected, whichever is later (a re-scanned old reply counts from today). */
@@ -641,6 +644,8 @@ export async function getRepliesBlock(limit = 200): Promise<RepliesBlock> {
         "l.contact_block_at",
         "l.contact_block_reason",
         "l.contact_block_by",
+        "r.erasure_at",
+        "r.erasure_by",
       ])
       .orderBy("r.received_at", "desc")
       .limit(limit)
@@ -711,6 +716,16 @@ export async function getRepliesBlock(limit = 200): Promise<RepliesBlock> {
     answeredBy: r.answered_by,
     block: r.contact_block_at
       ? { at: new Date(r.contact_block_at), reason: r.contact_block_reason ?? "", by: r.contact_block_by ?? "—" }
+      : null,
+    erasure: r.erasure_at
+      ? {
+          at: new Date(r.erasure_at),
+          by: r.erasure_by ?? "—",
+          // Same rule as erasureConfirmOpen (the send path's check), on the rows already read.
+          confirmOpen: !sendRows.some(
+            (x) => x.reply_id === r.id && x.status !== "failed" && new Date(x.created_at as unknown as Date).getTime() >= new Date(r.erasure_at!).getTime(),
+          ),
+        }
       : null,
     suggestion:
       r.suggestion_text && r.suggestion_at

@@ -9823,7 +9823,7 @@ export interface RepliesQuery {
 
 /** What the redirect after a send / suggestion tells the operator (ADR-0340). */
 export interface ReplyNotice {
-  readonly kind: "translating" | "untranslated" | "scheduled" | "queued" | "sent" | "failed" | "suggested" | "translated" | "blocked" | "unblocked";
+  readonly kind: "translating" | "untranslated" | "scheduled" | "queued" | "sent" | "failed" | "suggested" | "translated" | "blocked" | "unblocked" | "erased";
   readonly detail: string | null;
   readonly at: Date | null;
 }
@@ -10304,6 +10304,8 @@ function replyToast(r: ReplyView | null, n: ReplyNotice | null | undefined, lang
               ? T(lang, "Elutasítónak jelölve — {lead} többé semmilyen üzenetet nem kap", { lead: r.leadName })
               : n.kind === "unblocked"
                 ? T(lang, "Az elutasító-jel levéve — {lead}", { lead: r.leadName })
+              : n.kind === "erased"
+                ? `${T(lang, "Törölve — {lead}: a bemutató oldal nem nyílik meg többé. Most írd meg a megerősítést.", { lead: r.leadName })}${n.detail ? ` · ${n.detail}` : ""}`
             : `${T(lang, "Nem ment ki — a tétel megválaszolatlan maradt")}${n.detail ? ` · ${n.detail}` : ""}`;
   return `<div class="con-rep__toast${n.kind === "failed" ? " is-err" : ""}" role="status" data-rep-toast>${esc(text)}</div>`;
 }
@@ -10329,7 +10331,11 @@ function replyPanel(r: ReplyView, q: RepliesQuery, selected: boolean, lang: stri
         ? `<div class="con-rep__bub is-in"><span class="con-rep__lbl">${esc(T(lang, "Kérdés a terv lapjáról"))} · ${esc(T(lang, "válasz: {ch}", { ch: repChName(r.channel, lang) }))} · ${esc(whenShort(r.receivedAt.toISOString(), lang))}</span>${trText(r, "body", r.body, lang)}</div>`
         : `<div class="con-rep__bub is-out"><span class="con-rep__lbl">${esc(oursLabel(r, lang))}</span>${trText(r, "ours", r.oursText ?? "", lang, { cut: (x) => (x.length > OURS_MAX ? replyExcerpt(x, OURS_MAX) : x) })}</div>` +
         `<div class="con-rep__bub is-in"><span class="con-rep__lbl">${esc(repChName(r.channel, lang))} · ${esc(whenShort(r.receivedAt.toISOString(), lang))}${r.mailbox ? ` · ${esc(T(lang, "postafiók: {box}", { box: r.mailbox }))}` : ""}</span>${trText(r, "body", r.body, lang)}</div>`) +
-    (r.block ? "" : replyAnswer(r, q, hidden, lang)) +
+    // „Törlés-kérés” (2026-12-28): the one written confirmation passes the block — its editor stays, with the rule above it.
+    (r.erasure?.confirmOpen
+      ? `<p class="con-rep__hint"><b>${esc(T(lang, "Írd meg a törlés megerősítését."))}</b> ${esc(T(lang, "Ez az egyetlen üzenet, ami még kimehet neki; utána semmi."))}</p>`
+      : "") +
+    (r.block && !r.erasure ? "" : replyAnswer(r, q, hidden, lang)) +
     (q.translateForm ? repBabelForm(r, hidden, lang) : "") +
     `<div class="con-rep__acts">${acts}<a class="con-btn" href="/lead/${esc(r.leadId)}">${esc(T(lang, "Lead lapja"))}${icf("fwd", 13)}</a></div>` +
     replyBlock(r, hidden, lang) +
@@ -10343,6 +10349,29 @@ function replyPanel(r: ReplyView, q: RepliesQuery, selected: boolean, lang: stri
  * the answer editor is gone and nothing can be sent to the lead from anywhere in the console.
  */
 function replyBlock(r: ReplyView, hidden: string, lang: string): string {
+  return replyBlockMark(r, hidden, lang) + replyErasure(r, hidden, lang);
+}
+
+/**
+ * „Törlés-kérés” (brief torles-keres-gomb, Ferenc „Mehet” 2026-12-28): the lead asked us to delete its demo page and
+ * photos and to confirm it in writing. One step (src/replies/erasure.ts) for the lead and its twins; the confirmation is
+ * the operator's own answer afterwards. Same element pattern as the block mark; done → one line.
+ */
+function replyErasure(r: ReplyView, hidden: string, lang: string): string {
+  if (r.erasure)
+    return (
+      `<div class="con-rep__block is-on">${icf("lock", 14)}<span><b>${esc(T(lang, "Törlés-kérés teljesítve"))}</b> · ` +
+      `${esc(whenShort(r.erasure.at.toISOString(), lang))} · ${esc(r.erasure.by)}</span></div>`
+    );
+  return (
+    `<details class="con-rep__block"><summary>${icf("lock", 13)}${esc(T(lang, "Törlés-kérés — töröljük a bemutató oldalát és a képeit"))}</summary>` +
+    `<form method="post" action="/replies/${esc(r.id)}/erase" onsubmit="return confirm('${esc(jsStr(T(lang, "Biztosan törlöd? A bemutató oldalak és a képek véglegesen törlődnek, ez nem vonható vissza.")))}')">${hidden}` +
+    `<p class="con-rep__meta">${esc(T(lang, "Egy lépésben: ennek a leadnek és az azonos szállás többi leadjének minden bemutató oldala megszűnik (a link nem nyílik meg), a fájlok és a képek törlődnek, és ezután semmilyen üzenet nem megy neki. Egyetlen kivétel: a törlés írásos megerősítése, amit utána te írsz meg és küldesz el."))}</p>` +
+    `<button type="submit" class="con-btn con-rep__blockbtn">${esc(T(lang, "Törlöm és megjelölöm"))}</button></form></details>`
+  );
+}
+
+function replyBlockMark(r: ReplyView, hidden: string, lang: string): string {
   if (r.block)
     return (
       `<div class="con-rep__block is-on">${icf("lock", 14)}<span><b>${esc(T(lang, "Elutasító / nem érintett — nem keressük"))}</b> · ` +
