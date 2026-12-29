@@ -55,7 +55,7 @@ import { baseHeroInReach, baseHeroPool, leadUnit, stockLibrary } from "../engine
 import { landscapeUnitAt } from "../engine/landscapeUnit.js";
 import { baseHeroStamp } from "./baseHeroCap.js";
 import { refusedHeroKeysOf } from "./photoCurate.js";
-import { pictureFileKey } from "../outreach/refusedHero.js";
+import { ownerRefusedHeroes, pictureFileKey } from "../outreach/refusedHero.js";
 import { LADDER_RULE_STAMP } from "../outreach/fixMark.js";
 import { countryConfigSync, countryOfLead } from "../country.js";
 
@@ -737,8 +737,13 @@ export async function retryFailedPlan(dispatchId: string, planId: string, opts: 
   // plan's own photo tries start again (they were spent on another picture).
   if (gate.findings.some((f) => OWNER_REFUSED_RE.test(f.detail))) {
     const sig = await refusedSig(plan.lead_id, gate);
-    if ((plan.inputs as { refusedHeroSig?: string } | null)?.refusedHeroSig !== sig) {
-      const inputs = { ...structuredClone((plan.inputs ?? {}) as Record<string, unknown>), refusedHeroSig: sig } as Record<string, unknown> & {
+    // ONCE PER SIGNATURE, EVER (12-29, measured on prod: the signature names the gate's refused picture, and the photo step's
+    // re-deal below changed it back and forth — the two steps took turns on ~40 plans in every firing, and this one reset the
+    // plan's photo tries each time). A signature this plan was already re-rendered for falls through to the photo tries.
+    const was = plan.inputs as { refusedHeroSig?: string; refusedHeroSigs?: string[] } | null;
+    const tried = new Set([...(was?.refusedHeroSigs ?? []), ...(was?.refusedHeroSig ? [was.refusedHeroSig] : [])]);
+    if (!tried.has(sig)) {
+      const inputs = { ...structuredClone((plan.inputs ?? {}) as Record<string, unknown>), refusedHeroSig: sig, refusedHeroSigs: [...tried, sig].slice(-20) } as Record<string, unknown> & {
         siteData?: { townPhoto?: { url: string } };
         gateRetry?: unknown;
         townRepickDue?: boolean;
@@ -1015,7 +1020,8 @@ export const OWNER_REFUSED_RE = /„Rossz főkép”-nek jelölte/;
 
 /** The refusal set a plan was re-rendered for: the lead's refused file keys + the refused pictures the gate names. */
 async function refusedSig(leadId: string, gate: Pick<RenderGateResult, "findings">): Promise<string> {
-  const keys = [...(await refusedHeroKeysOf(leadId))].sort();
+  // the lead's own refusals only: the shared ones (refusedHeroKeysOf) change with any lead's mark and would re-open every row
+  const keys = [...(await ownerRefusedHeroes(leadId).then((m) => m.keys()).catch(() => [] as string[]))].sort();
   const named = gate.findings.filter((f) => OWNER_REFUSED_RE.test(f.detail)).map((f) => f.url ?? f.detail).sort();
   return createHash("sha1").update([...keys, "|", ...named].join("\n")).digest("hex").slice(0, 12);
 }

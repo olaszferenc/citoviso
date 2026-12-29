@@ -214,4 +214,9 @@ main()
     console.error((e as Error).message);
     process.exitCode = 1;
   })
-  .finally(() => db.destroy());
+  // the process ends with main: a read left behind past its time (ownSitePhotoStep's cut) must not hold the firing open until
+  // systemd's TimeoutStartSec kills it (12-29) — the firing then counts as failed and fires the alert
+  .finally(async () => {
+    await db.destroy().catch(() => {});
+    process.exit(process.exitCode ?? 0);
+  });

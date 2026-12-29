@@ -340,27 +340,62 @@ export async function probeImageSize(url: string): Promise<{ width: number; heig
 export async function keepUsablePhotos<T extends PhotoLike>(
   photos: readonly T[],
   onDrop?: (photo: T, why: string) => void,
+  opts: { readonly concurrency?: number; readonly budgetMs?: number } = {},
 ): Promise<T[]> {
+  // THE PROBES HAVE A BUDGET (12-29, measured on prod: an own site with 106 pictures on a host that answers one range request at
+  // a time, ~12 s each, took ~20 min — the chain's firing was killed by systemd in every firing for 15 h, and every step after it
+  // never ran). One host is probed one picture at a time (the same host answered parallel probes with 429, measured from the dev
+  // box); different hosts side by side, PROBE_CONCURRENCY at most. A picture not probed in time is judged as an unmeasurable
+  // one: by its URL, else kept.
+  const started = Date.now();
+  const budgetMs = opts.budgetMs ?? PROBE_BUDGET_MS;
+  const sizes: ({ width: number; height: number } | null)[] = photos.map(() => null);
+  const byHost = new Map<string, number[]>();
+  photos.forEach((p, i) => {
+    if (!judgePhoto(p).usable || (p.width && p.height)) return;
+    let host = "";
+    try {
+      host = new URL(p.url).host;
+    } catch {
+      /* an unparsable URL: its own queue */
+    }
+    byHost.set(host, [...(byHost.get(host) ?? []), i]);
+  });
+  const queues = [...byHost.values()];
+  let nextQueue = 0;
+  const worker = async (): Promise<void> => {
+    while (nextQueue < queues.length && Date.now() - started < budgetMs) {
+      for (const i of queues[nextQueue++]!) {
+        if (Date.now() - started >= budgetMs) return;
+        sizes[i] = await probeImageSize(photos[i]!.url);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(opts.concurrency ?? PROBE_CONCURRENCY, queues.length)) }, worker));
   const out: T[] = [];
-  for (const p of photos) {
+  photos.forEach((p, i) => {
     const cheap = judgePhoto(p);
     if (!cheap.usable) {
       onDrop?.(p, cheap.why);
-      continue;
+      return;
     }
     if (p.width && p.height) {
       out.push(p);
-      continue;
+      return;
     }
-    const size = (await probeImageSize(p.url)) ?? dimensionsFromUrl(p.url);
+    const size = sizes[i] ?? dimensionsFromUrl(p.url);
     if (!size) {
       out.push(p); // unmeasurable — keep rather than lose a real photo
-      continue;
+      return;
     }
     const measured = { ...p, width: size.width, height: size.height };
     const verdict = judgePhoto(measured);
     if (verdict.usable) out.push(measured);
     else onDrop?.(p, verdict.why);
-  }
+  });
   return out;
 }
+
+/** keepUsablePhotos' hosts probed at once (one picture at a time on each) and the probes' budget per call. */
+export const PROBE_CONCURRENCY = 6;
+export const PROBE_BUDGET_MS = 60_000;

@@ -226,7 +226,7 @@ function LIBRARY_RE_OK(cs: string): boolean {
   // 12-09 („48 javítás alatt terv … nem nőnek a jóváhagyandók”): the owner's refused opening picture is a new fact, not a retry
   check("⑤ a tulaj által elutasított nyitókép: tervenként egyszer újrarenderel (kimerült / elavult ítéletnél is), a saját képpróbák újraindulnak",
     /if \(gate\.findings\.some\(\(f\) => OWNER_REFUSED_RE\.test\(f\.detail\)\)\) \{\s*const sig = await refusedSig/.test(cs)
-      && /refusedHeroSig !== sig/.test(cs) && /delete inputs\.gateRetry;/.test(cs) && /inputs\.townRepickDue = true;/.test(cs)
+      && /if \(!tried\.has\(sig\)\)/.test(cs) && /refusedHeroSigs: \[\.\.\.tried, sig\]/.test(cs) && /delete inputs\.gateRetry;/.test(cs) && /inputs\.townRepickDue = true;/.test(cs)
       && cs.indexOf("OWNER_REFUSED_RE.test(f.detail))) {") < cs.indexOf("const plans = await db.selectFrom(\"mock_artifact\").select([\"id\", \"inputs\"]).where(\"lead_id\", \"=\", d.lead_id)"));
   check("⑤ mindkét bukott terv sorra kerül (a fő terv kimerülése nem rejti a 2. tervet), a megjelölt leadek kimerült sorai előre",
     /if \(mainFail\) work\.push/.test(cs) && /\n\s*if \(alt && altFail\) work\.push/.test(cs) && /a\.exhausted \? Number\(b\.marked\) - Number\(a\.marked\)/.test(cs));
@@ -418,8 +418,22 @@ function LIBRARY_RE_OK(cs: string): boolean {
   // the lead's own website into its photo set (11-29): the tick reads it, through the operator-link reader, once per lead
   const os = read("../src/scraper/ownSitePhotoStep.ts");
   check("saját honlap képei: az időzítő olvassa (ownSitePhotoStep), a meglévő olvasón át (attachPhotoLinks), leadenként egyszer, a tartott ajánlatot újragenerálja",
-    /ownSitePhotoStep\(left\(OWN_SITE_BUDGET_MS\), \(id\) => regenerateRowOrHold\(id\)\)/.test(tick) && /await attachPhotoLinks\(c\.id, c\.website\)/.test(os)
+    /ownSitePhotoStep\(left\(OWN_SITE_BUDGET_MS\), \(id\) => regenerateRowOrHold\(id\)\)/.test(tick) && /attachPhotoLinks\(c\.id, c\.website\),/.test(os)
       && /l\.raw->'ownSiteRead' is null/.test(os) && /'\{ownSiteRead\}'/.test(os) && /c\.dispatchStatus === "held" \|\| c\.dispatchStatus === "queued"/.test(os) && /coalesce\(d\.status, '-'\) in \('-', 'held', 'queued'\)/.test(os));
+  // 12-29 (Production: the firing timed out in every firing for 15 h — one slow own site, read first every time)
+  check("saját honlap: a lead az olvasás ELŐTT jelölve, egy olvasás legfeljebb OWN_SITE_ITEM_MAX_MS, utána a következő lead jön",
+    os.indexOf("OWN_SITE_CUT_NOTE}` });") > 0 && os.indexOf("OWN_SITE_CUT_NOTE}` });") < os.indexOf("attachPhotoLinks(c.id, c.website),")
+      && /Promise\.race\(\[\s*attachPhotoLinks/.test(os) && /OWN_SITE_ITEM_MAX_MS = 120_000/.test(os) && /process\.exit\(process\.exitCode \?\? 0\)/.test(tick));
+  check("talált honlap újraítélése: az ítélet nélküli olvasás is bélyeget kap (FOUND_REJUDGE_RETRY_HOURS múlva, legfeljebb FOUND_REJUDGE_MAX_TRIES-szor)",
+    /rejudgeTries'\)::int, 0\) < \$\{FOUND_REJUDGE_MAX_TRIES\}/.test(os) && /'\{foundSiteRead,rejudgeTries\}'/.test(os));
+  {
+    const pq = read("../src/scraper/sources/portals/photoQuality.ts");
+    check("képméret-próba: párhuzamosan (PROBE_CONCURRENCY), hívásonként PROBE_BUDGET_MS-on belül; a ki nem mért kép a mérhetetlen szabálya szerint",
+      /export const PROBE_CONCURRENCY = 6/.test(pq) && /export const PROBE_BUDGET_MS = 60_000/.test(pq) && /Date\.now\(\) - started < budgetMs/.test(pq) && /sizes\[i\] \?\? dimensionsFromUrl\(p\.url\)/.test(pq));
+    const pc = read("../src/generator/photoCurate.ts");
+    check("a generátor ugyanazt a képet hagyja ki a nyitásból, amit a kapu elutasít: a lead saját ÉS a közös (más leadnél elutasított) képei",
+      /ownerRefusedSharedHeroes\(\)\.catch/.test(pc) && /new Set\(\[\.\.\.own\.keys\(\), \.\.\.shared\.keys\(\)\]\)/.test(pc));
+  }
   // coordinator 12-05 (QA-2: own-site leads with a 100 % stock plan on the page): the page and the send wait for the read
   const pg = read("../src/console/approvalQueue.ts");
   const ad = read("../src/outreach/autoDispatch.ts");

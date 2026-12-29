@@ -20,7 +20,7 @@ import { detectPhotoObjects, type DetectedObject, showsBathroomFixture, showsBed
 import { applyHeroPin } from "./heroOverride.js";
 import { crossLeadPhotos, crossLeadWhy } from "./crossLeadPhoto.js";
 import { foreignSignOfUrl } from "../media/foreignSign.js";
-import { ownerRefusedHeroes, ownerRefusedPhotos, pictureFileKey } from "../outreach/refusedHero.js";
+import { ownerRefusedHeroes, ownerRefusedPhotos, ownerRefusedSharedHeroes, pictureFileKey } from "../outreach/refusedHero.js";
 
 export interface CuratedPhotos<T> {
   readonly photos: T[];
@@ -62,13 +62,20 @@ export function slotMarks(v: PhotoKind | null, objs: readonly DetectedObject[] |
 
 const fileOf = (u: string): string => u.split(/[?#]/)[0]!.split("/").pop() ?? u;
 
-/** The file keys of the pictures the owner refused as this lead's opening (refusedHero.ownerRefusedHeroes); none on a read error. */
+/**
+ * The file keys of the pictures that may not open this lead's page: the owner's refusals for this lead
+ * (refusedHero.ownerRefusedHeroes) AND the shared pictures he refused on any lead (refusedHero.ownerRefusedSharedHeroes — a town
+ * picture refused on one lead opens no lead). The render gate fails a page opening on either (mockRenderGate.refusedHeroFinding);
+ * the picker must leave out the same set. 12-29, measured on prod: with only the lead's own refusals here, ~40 plans whose town
+ * picture the owner refused on a neighbour were re-picked onto that picture again, failed the gate again, and took a ladder place
+ * in every firing (84 re-renders each in 15 h). None on a read error.
+ */
 export async function refusedHeroKeysOf(leadId: string): Promise<Set<string>> {
-  try {
-    return new Set((await ownerRefusedHeroes(leadId)).keys());
-  } catch {
-    return new Set();
-  }
+  const [own, shared] = await Promise.all([
+    ownerRefusedHeroes(leadId).catch(() => new Map<string, string>()),
+    ownerRefusedSharedHeroes().catch(() => new Map<string, string>()),
+  ]);
+  return new Set([...own.keys(), ...shared.keys()]);
 }
 
 export async function curateMockPhotos<T extends { url: string }>(
