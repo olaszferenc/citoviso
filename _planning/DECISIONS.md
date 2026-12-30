@@ -16,7 +16,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
-- [ADR-XXXX](decisions/XXXX-eles-gep-beallitasa-verzioval-fagyas-ellen.md) — Az éles gép saját beállítása verzióval (deploy/host, GATE 7): fagyás → magától újraindul, memória-plafon, sar-történet
+- [ADR-0620](decisions/0620-az-eles-gep-sajat-beallitasa-verzioval-deploy.md) — Az éles gép saját beállítása verzióval (deploy/host, GATE 7): fagyás → magától újraindul, memória-plafon, sar-történet
 - [ADR-0619](decisions/0619-uzleti-adatlap-mint-kontakt-forras-airbnb-eu.md) — Üzleti adatlap mint kontakt-forrás (Airbnb EU-DSA cégadat + ország-cégjegyzék, GR: ΓΕΜΗ); a builder-oldal honlap marad
 - [ADR-0618](decisions/0618-az-orszag-szallas-regisztere-mint-kontakt.md) — Az ország szállás-regisztere mint kontakt-forrás (PT: RNAL)
 - [ADR-0617](decisions/0617-bemelegito-kuldo-domainek-hu-a-citoviso-hu-rol.md) — Bemelegítő küldő-domainek: HU a citoviso.hu-ról, a többi a citoviso.eu-ról

@@ -1,4 +1,4 @@
-## ADR-XXXX — Az éles gép saját beállítása verzióval (deploy/host, GATE 7): fagyás → magától újraindul, memória-plafon, sar-történet
+## ADR-0620 — Az éles gép saját beállítása verzióval (deploy/host, GATE 7): fagyás → magától újraindul, memória-plafon, sar-történet
 
 **Dátum:** 2026-12-30 · **Döntött:** a Production-koordinátor briefje (`~/rc-briefs/eles-fagyas-mentes.md`) ·
 **Állapot:** kód kész; élesen a következő deployjal (GATE 7) kerül fel · **Visszafordíthatóság:** 🔄 (a fájl törlése + deploy, ill. `sysctl`/`daemon-reexec`)

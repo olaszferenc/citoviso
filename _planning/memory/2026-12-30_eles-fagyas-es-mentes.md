@@ -10,7 +10,7 @@
 - Mentés: `TimeoutStartSec=1800` (kézzel telepített unit) ölte meg a sites/ rsync-et 12-16 óta minden éjjel (SIGTERM/„Broken pipe”); 12-15 a pg_restore-ellenőrzés közben halt meg. A félkész-takarítás a szkript végén volt → 16 félkész, 12-30 03:08 tele a /mnt/hdd.
 
 ## Elvégezve
-- `deploy/host/` (files + apply.sh + verify.sh + README) és `scripts/deploy-prod.sh` GATE 7 (terv a dry-runban, telepítés + független visszamérés a restart előtt). ADR-XXXX.
+- `deploy/host/` (files + apply.sh + verify.sh + README) és `scripts/deploy-prod.sh` GATE 7 (terv a dry-runban, telepítés + független visszamérés a restart előtt). ADR-0620.
 - `scripts/backup-pull.sh`: félkész-takarítás az elején, folytatás a legújabb félkészből, ssh ServerAlive, rsync --partial/--timeout + 4 próba, éles oldalon nice/ionice, helyőr.
 - `deploy/systemd/citoviso-backup.{service,timer}` a repóba (dev), TimeoutStartSec 6 óra.
 
