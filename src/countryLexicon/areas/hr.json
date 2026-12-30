@@ -1,0 +1,168 @@
+{
+ "iso2": "HR",
+ "source": "Hand-listed 2026-12-30 (QA-1 DolceVita, Vinkovci ← istria.dolcevita@): a landscape / region / island group a mailbox may name, and the settlements that lie in it (anchors, resolved by the country's gazetteer). A lead within REGION_OWN_KM of an anchor is in the area (mailboxRegion.ts). Generic words (jadran, riviera, aegean, atlantico, beira, oeste, tisza, duna, hegyhat) are deliberately absent: they name no one place.",
+ "areas": [
+  {
+   "words": [
+    "istra",
+    "istria",
+    "istrien"
+   ],
+   "anchors": [
+    "Pula",
+    "Rovinj",
+    "Poreč",
+    "Pazin",
+    "Umag",
+    "Labin",
+    "Buzet",
+    "Novigrad",
+    "Buje",
+    "Vodnjan",
+    "Medulin",
+    "Motovun",
+    "Rabac",
+    "Fažana",
+    "Vrsar",
+    "Funtana"
+   ]
+  },
+  {
+   "words": [
+    "dalmacija",
+    "dalmatia",
+    "dalmatien",
+    "dalmazia"
+   ],
+   "anchors": [
+    "Zadar",
+    "Šibenik",
+    "Split",
+    "Trogir",
+    "Makarska",
+    "Dubrovnik",
+    "Omiš",
+    "Sinj",
+    "Knin",
+    "Biograd na Moru",
+    "Vodice",
+    "Hvar",
+    "Korčula",
+    "Supetar",
+    "Imotski",
+    "Metković",
+    "Ploče",
+    "Drniš",
+    "Nin",
+    "Primošten",
+    "Vis",
+    "Stari Grad",
+    "Cavtat",
+    "Ston",
+    "Kaštela",
+    "Benkovac",
+    "Obrovac",
+    "Novalja",
+    "Pag",
+    "Jelsa",
+    "Bol",
+    "Vela Luka",
+    "Orebić",
+    "Tisno",
+    "Pirovac",
+    "Pakoštane",
+    "Sukošan"
+   ]
+  },
+  {
+   "words": [
+    "kvarner",
+    "quarnero",
+    "quarnaro"
+   ],
+   "anchors": [
+    "Rijeka",
+    "Opatija",
+    "Crikvenica",
+    "Novi Vinodolski",
+    "Krk",
+    "Mali Lošinj",
+    "Cres",
+    "Rab",
+    "Baška",
+    "Malinska",
+    "Lovran",
+    "Kraljevica",
+    "Senj",
+    "Punat",
+    "Omišalj",
+    "Selce",
+    "Kastav",
+    "Bakar"
+   ]
+  },
+  {
+   "words": [
+    "zagorje"
+   ],
+   "anchors": [
+    "Krapina",
+    "Zabok",
+    "Donja Stubica",
+    "Oroslavje",
+    "Pregrada",
+    "Klanjec",
+    "Zlatar",
+    "Marija Bistrica",
+    "Stubičke Toplice",
+    "Krapinske Toplice",
+    "Bedekovčina",
+    "Tuhelj"
+   ]
+  },
+  {
+   "words": [
+    "slavonija",
+    "slavonia",
+    "slawonien"
+   ],
+   "anchors": [
+    "Osijek",
+    "Vinkovci",
+    "Vukovar",
+    "Slavonski Brod",
+    "Požega",
+    "Đakovo",
+    "Našice",
+    "Virovitica",
+    "Županja",
+    "Nova Gradiška",
+    "Valpovo",
+    "Ilok",
+    "Orahovica",
+    "Slatina",
+    "Pakrac",
+    "Daruvar",
+    "Belišće",
+    "Donji Miholjac",
+    "Kutjevo",
+    "Pleternica"
+   ]
+  },
+  {
+   "words": [
+    "makarskariviera"
+   ],
+   "anchors": [
+    "Makarska",
+    "Baška Voda",
+    "Brela",
+    "Tučepi",
+    "Podgora",
+    "Gradac",
+    "Igrane",
+    "Živogošće"
+   ]
+  }
+ ]
+}

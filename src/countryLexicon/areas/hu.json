@@ -1,0 +1,276 @@
+{
+ "iso2": "HU",
+ "source": "Hand-listed 2026-12-30 (QA-1 DolceVita, Vinkovci ← istria.dolcevita@): a landscape / region / island group a mailbox may name, and the settlements that lie in it (anchors, resolved by the country's gazetteer). A lead within REGION_OWN_KM of an anchor is in the area (mailboxRegion.ts). Generic words (jadran, riviera, aegean, atlantico, beira, oeste, tisza, duna, hegyhat) are deliberately absent: they name no one place.",
+ "areas": [
+  {
+   "words": [
+    "balaton"
+   ],
+   "anchors": [
+    "Siófok",
+    "Keszthely",
+    "Balatonfüred",
+    "Fonyód",
+    "Tihany",
+    "Balatonboglár",
+    "Balatonalmádi",
+    "Balatonlelle",
+    "Badacsonytomaj",
+    "Zamárdi",
+    "Révfülöp",
+    "Balatonkenese",
+    "Hévíz",
+    "Balatonföldvár",
+    "Balatonszárszó",
+    "Balatonmáriafürdő",
+    "Balatonkeresztúr",
+    "Szigliget",
+    "Gyenesdiás",
+    "Vonyarcvashegy",
+    "Balatonakali",
+    "Balatonudvari",
+    "Paloznak",
+    "Csopak",
+    "Alsóörs",
+    "Balatonvilágos",
+    "Balatonberény",
+    "Zalakaros"
+   ]
+  },
+  {
+   "words": [
+    "matra"
+   ],
+   "anchors": [
+    "Gyöngyös",
+    "Parádsasvár",
+    "Parád",
+    "Mátraszentimre",
+    "Pásztó",
+    "Recsk",
+    "Mátraderecske",
+    "Gyöngyöstarján",
+    "Markaz",
+    "Abasár",
+    "Domoszló",
+    "Gyöngyössolymos"
+   ]
+  },
+  {
+   "words": [
+    "bukk"
+   ],
+   "anchors": [
+    "Miskolc",
+    "Eger",
+    "Szilvásvárad",
+    "Répáshuta",
+    "Felsőtárkány",
+    "Noszvaj",
+    "Bükkzsérc",
+    "Bükkszentkereszt",
+    "Bélapátfalva",
+    "Cserépfalu",
+    "Mónosbél",
+    "Nagyvisnyó",
+    "Bükkszék",
+    "Mályinka"
+   ]
+  },
+  {
+   "words": [
+    "zemplen"
+   ],
+   "anchors": [
+    "Sárospatak",
+    "Sátoraljaújhely",
+    "Tokaj",
+    "Telkibánya",
+    "Pálháza",
+    "Füzér",
+    "Hollóháza",
+    "Mád",
+    "Erdőbénye",
+    "Regéc",
+    "Komlóska",
+    "Makkoshotyka",
+    "Mikóháza",
+    "Vágáshuta",
+    "Gönc"
+   ]
+  },
+  {
+   "words": [
+    "orseg"
+   ],
+   "anchors": [
+    "Őriszentpéter",
+    "Szalafő",
+    "Velemér",
+    "Magyarszombatfa",
+    "Szentgotthárd",
+    "Kercaszomor",
+    "Hegyhátszentjakab",
+    "Ispánk",
+    "Pankasz",
+    "Bajánsenye",
+    "Kerkáskápolna"
+   ]
+  },
+  {
+   "words": [
+    "pilis"
+   ],
+   "anchors": [
+    "Pilisszentkereszt",
+    "Pilisborosjenő",
+    "Pomáz",
+    "Dömös",
+    "Visegrád",
+    "Szentendre",
+    "Esztergom",
+    "Piliscsaba",
+    "Pilisszentlászló",
+    "Pilismarót",
+    "Pilisvörösvár",
+    "Pilisszántó",
+    "Csobánka",
+    "Tahitótfalu"
+   ]
+  },
+  {
+   "words": [
+    "bakony"
+   ],
+   "anchors": [
+    "Zirc",
+    "Bakonybél",
+    "Pápa",
+    "Ajka",
+    "Városlőd",
+    "Bakonyszentlászló",
+    "Veszprém",
+    "Herend",
+    "Bakonykoppány",
+    "Bakonyszücs",
+    "Bakonyjákó",
+    "Olaszfalu",
+    "Eplény",
+    "Bakonynána",
+    "Lókút",
+    "Úrkút",
+    "Németbánya"
+   ]
+  },
+  {
+   "words": [
+    "hortobagy"
+   ],
+   "anchors": [
+    "Hortobágy",
+    "Balmazújváros",
+    "Tiszacsege",
+    "Egyek",
+    "Nádudvar",
+    "Tiszafüred",
+    "Nagyhegyes"
+   ]
+  },
+  {
+   "words": [
+    "koros"
+   ],
+   "anchors": [
+    "Békés",
+    "Gyula",
+    "Szarvas",
+    "Gyomaendrőd",
+    "Békésszentandrás",
+    "Kunszentmárton",
+    "Mezőberény",
+    "Köröstarcsa",
+    "Dévaványa",
+    "Körösladány",
+    "Csongrád",
+    "Békéscsaba",
+    "Kondoros",
+    "Öcsöd"
+   ]
+  },
+  {
+   "words": [
+    "mecsek"
+   ],
+   "anchors": [
+    "Pécs",
+    "Komló",
+    "Orfű",
+    "Abaliget",
+    "Magyaregregy",
+    "Pécsvárad",
+    "Mecsekpölöske",
+    "Kisújbánya",
+    "Hosszúhetény",
+    "Cserkút",
+    "Kővágószőlős",
+    "Óbánya",
+    "Zengővárkony"
+   ]
+  },
+  {
+   "words": [
+    "tokaj"
+   ],
+   "anchors": [
+    "Tokaj",
+    "Tarcal",
+    "Mád",
+    "Tállya",
+    "Bodrogkeresztúr",
+    "Sárospatak",
+    "Erdőbénye",
+    "Olaszliszka",
+    "Tolcsva",
+    "Szerencs",
+    "Mezőzombor",
+    "Rátka",
+    "Bodrogkisfalud"
+   ]
+  },
+  {
+   "words": [
+    "badacsony"
+   ],
+   "anchors": [
+    "Badacsonytomaj",
+    "Badacsonytördemic",
+    "Szigliget",
+    "Gyulakeszi",
+    "Hegymagas",
+    "Révfülöp",
+    "Káptalantóti",
+    "Salföld",
+    "Ábrahámhegy",
+    "Kisapáti",
+    "Raposka",
+    "Nemesgulács"
+   ]
+  },
+  {
+   "words": [
+    "velence"
+   ],
+   "anchors": [
+    "Velence",
+    "Gárdony",
+    "Pákozd",
+    "Sukoró",
+    "Kápolnásnyék",
+    "Pázmánd",
+    "Nadap",
+    "Vereb",
+    "Zichyújfalu"
+   ]
+  }
+ ]
+}

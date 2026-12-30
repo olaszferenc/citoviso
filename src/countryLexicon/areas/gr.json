@@ -1,0 +1,304 @@
+{
+ "iso2": "GR",
+ "source": "Hand-listed 2026-12-30 (QA-1 DolceVita, Vinkovci ← istria.dolcevita@): a landscape / region / island group a mailbox may name, and the settlements that lie in it (anchors, resolved by the country's gazetteer). A lead within REGION_OWN_KM of an anchor is in the area (mailboxRegion.ts). Generic words (jadran, riviera, aegean, atlantico, beira, oeste, tisza, duna, hegyhat) are deliberately absent: they name no one place.",
+ "areas": [
+  {
+   "words": [
+    "kriti",
+    "crete",
+    "κρητη",
+    "creta",
+    "kreta"
+   ],
+   "anchors": [
+    "Chania",
+    "Rethymno",
+    "Heraklion",
+    "Agios Nikolaos",
+    "Sitia",
+    "Ierapetra",
+    "Kissamos",
+    "Malia",
+    "Hersonissos",
+    "Elounda",
+    "Matala",
+    "Paleochora",
+    "Sfakia",
+    "Plakias",
+    "Georgioupoli",
+    "Agia Galini"
+   ]
+  },
+  {
+   "words": [
+    "cyclades",
+    "kyklades",
+    "κυκλαδες",
+    "kykladen",
+    "cicladi"
+   ],
+   "anchors": [
+    "Naxos",
+    "Paros",
+    "Mykonos",
+    "Fira",
+    "Thira",
+    "Oia",
+    "Milos",
+    "Ermoupoli",
+    "Tinos",
+    "Andros",
+    "Ios",
+    "Sifnos",
+    "Serifos",
+    "Folegandros",
+    "Amorgos",
+    "Kea",
+    "Kythnos",
+    "Antiparos",
+    "Naoussa",
+    "Parikia",
+    "Adamas",
+    "Plaka"
+   ]
+  },
+  {
+   "words": [
+    "dodecanese",
+    "δωδεκανησα",
+    "dodekanisa",
+    "dodekanes"
+   ],
+   "anchors": [
+    "Rhodes",
+    "Rodos",
+    "Kos",
+    "Kalymnos",
+    "Karpathos",
+    "Patmos",
+    "Leros",
+    "Symi",
+    "Lindos",
+    "Astypalaia",
+    "Tilos",
+    "Nisyros",
+    "Kastellorizo",
+    "Pothia",
+    "Faliraki"
+   ]
+  },
+  {
+   "words": [
+    "ionio",
+    "ionian",
+    "ιονιο",
+    "ionion"
+   ],
+   "anchors": [
+    "Kerkyra",
+    "Corfu",
+    "Lefkada",
+    "Argostoli",
+    "Zakynthos",
+    "Lixouri",
+    "Sami",
+    "Fiskardo",
+    "Vasiliki",
+    "Nydri",
+    "Ithaki",
+    "Vathy",
+    "Paxoi",
+    "Gaios",
+    "Laganas"
+   ]
+  },
+  {
+   "words": [
+    "peloponnese",
+    "πελοποννησος",
+    "peloponnisos",
+    "peloponnes"
+   ],
+   "anchors": [
+    "Patra",
+    "Kalamata",
+    "Nafplio",
+    "Tripoli",
+    "Sparti",
+    "Pyrgos",
+    "Monemvasia",
+    "Korinthos",
+    "Argos",
+    "Gytheio",
+    "Pylos",
+    "Methoni",
+    "Kyparissia",
+    "Aigio",
+    "Xylokastro",
+    "Ermioni",
+    "Porto Cheli",
+    "Leonidio",
+    "Kardamyli",
+    "Stoupa",
+    "Areopoli"
+   ]
+  },
+  {
+   "words": [
+    "halkidiki",
+    "chalkidiki",
+    "χαλκιδικη",
+    "chalkidike"
+   ],
+   "anchors": [
+    "Polygyros",
+    "Kassandreia",
+    "Nea Moudania",
+    "Ierissos",
+    "Sarti",
+    "Neos Marmaras",
+    "Nikiti",
+    "Pefkochori",
+    "Hanioti",
+    "Ouranoupoli",
+    "Nea Fokea",
+    "Afytos",
+    "Sykia"
+   ]
+  },
+  {
+   "words": [
+    "pilio",
+    "pelion",
+    "πηλιο",
+    "pilion"
+   ],
+   "anchors": [
+    "Volos",
+    "Portaria",
+    "Milies",
+    "Afissos",
+    "Agria",
+    "Makrinitsa",
+    "Tsagkarada",
+    "Chorto",
+    "Argalasti",
+    "Kala Nera",
+    "Mouresi"
+   ]
+  },
+  {
+   "words": [
+    "zagori",
+    "ζαγορι",
+    "zagoria"
+   ],
+   "anchors": [
+    "Monodendri",
+    "Papingo",
+    "Tsepelovo",
+    "Kipoi",
+    "Vitsa",
+    "Aristi",
+    "Koukouli",
+    "Elati",
+    "Konitsa",
+    "Ioannina"
+   ]
+  },
+  {
+   "words": [
+    "epirus",
+    "ηπειρος",
+    "ipeiros",
+    "epiros"
+   ],
+   "anchors": [
+    "Ioannina",
+    "Preveza",
+    "Arta",
+    "Igoumenitsa",
+    "Parga",
+    "Konitsa",
+    "Metsovo",
+    "Sivota",
+    "Filiates",
+    "Kanallaki",
+    "Perdika"
+   ]
+  },
+  {
+   "words": [
+    "macedonia",
+    "μακεδονια",
+    "makedonia",
+    "makedonien"
+   ],
+   "anchors": [
+    "Thessaloniki",
+    "Kavala",
+    "Kozani",
+    "Serres",
+    "Drama",
+    "Kastoria",
+    "Florina",
+    "Veria",
+    "Edessa",
+    "Katerini",
+    "Grevena",
+    "Kilkis",
+    "Naousa",
+    "Polygyros",
+    "Litochoro"
+   ]
+  },
+  {
+   "words": [
+    "thrace",
+    "θρακη",
+    "thraki",
+    "thrakien"
+   ],
+   "anchors": [
+    "Alexandroupoli",
+    "Komotini",
+    "Xanthi",
+    "Orestiada",
+    "Soufli",
+    "Didymoteicho",
+    "Samothraki"
+   ]
+  },
+  {
+   "words": [
+    "mani",
+    "μανη"
+   ],
+   "anchors": [
+    "Areopoli",
+    "Gytheio",
+    "Kardamyli",
+    "Stoupa",
+    "Gerolimenas",
+    "Limeni",
+    "Kotronas"
+   ]
+  },
+  {
+   "words": [
+    "sporades",
+    "σποραδες",
+    "sporaden"
+   ],
+   "anchors": [
+    "Skiathos",
+    "Skopelos",
+    "Alonnisos",
+    "Skyros",
+    "Glossa",
+    "Patitiri",
+    "Linaria"
+   ]
+  }
+ ]
+}

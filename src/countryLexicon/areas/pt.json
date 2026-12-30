@@ -1,0 +1,306 @@
+{
+ "iso2": "PT",
+ "source": "Hand-listed 2026-12-30 (QA-1 DolceVita, Vinkovci ← istria.dolcevita@): a landscape / region / island group a mailbox may name, and the settlements that lie in it (anchors, resolved by the country's gazetteer). A lead within REGION_OWN_KM of an anchor is in the area (mailboxRegion.ts). Generic words (jadran, riviera, aegean, atlantico, beira, oeste, tisza, duna, hegyhat) are deliberately absent: they name no one place.",
+ "areas": [
+  {
+   "words": [
+    "algarve"
+   ],
+   "anchors": [
+    "Faro",
+    "Lagos",
+    "Albufeira",
+    "Portimão",
+    "Tavira",
+    "Loulé",
+    "Sagres",
+    "Vila Real de Santo António",
+    "Aljezur",
+    "Silves",
+    "Monchique",
+    "Olhão",
+    "Lagoa",
+    "Quarteira",
+    "Vilamoura",
+    "Carvoeiro",
+    "Armação de Pêra",
+    "Castro Marim",
+    "Vila do Bispo",
+    "Alvor",
+    "Luz"
+   ]
+  },
+  {
+   "words": [
+    "alentejo"
+   ],
+   "anchors": [
+    "Évora",
+    "Beja",
+    "Portalegre",
+    "Elvas",
+    "Sines",
+    "Odemira",
+    "Estremoz",
+    "Mértola",
+    "Grândola",
+    "Moura",
+    "Serpa",
+    "Marvão",
+    "Castelo de Vide",
+    "Monsaraz",
+    "Reguengos de Monsaraz",
+    "Vila Nova de Milfontes",
+    "Zambujeira do Mar",
+    "Alcácer do Sal",
+    "Comporta",
+    "Montemor-o-Novo",
+    "Arraiolos",
+    "Vila Viçosa",
+    "Ourique",
+    "Castro Verde"
+   ]
+  },
+  {
+   "words": [
+    "minho"
+   ],
+   "anchors": [
+    "Braga",
+    "Viana do Castelo",
+    "Guimarães",
+    "Ponte de Lima",
+    "Valença",
+    "Monção",
+    "Barcelos",
+    "Caminha",
+    "Melgaço",
+    "Arcos de Valdevez",
+    "Ponte da Barca",
+    "Vila Nova de Cerveira",
+    "Esposende",
+    "Fafe",
+    "Vieira do Minho",
+    "Paredes de Coura"
+   ]
+  },
+  {
+   "words": [
+    "douro"
+   ],
+   "anchors": [
+    "Peso da Régua",
+    "Lamego",
+    "Pinhão",
+    "Vila Real",
+    "Mesão Frio",
+    "Tabuaço",
+    "São João da Pesqueira",
+    "Miranda do Douro",
+    "Torre de Moncorvo",
+    "Alijó",
+    "Sabrosa",
+    "Armamar",
+    "Resende",
+    "Baião",
+    "Cinfães",
+    "Vila Nova de Foz Côa",
+    "Porto",
+    "Vila Nova de Gaia",
+    "Marco de Canaveses",
+    "Santa Marta de Penaguião"
+   ]
+  },
+  {
+   "words": [
+    "trasosmontes",
+    "tralosmontes"
+   ],
+   "anchors": [
+    "Bragança",
+    "Chaves",
+    "Mirandela",
+    "Macedo de Cavaleiros",
+    "Vila Real",
+    "Miranda do Douro",
+    "Montalegre",
+    "Vinhais",
+    "Valpaços",
+    "Mogadouro",
+    "Vimioso",
+    "Boticas"
+   ]
+  },
+  {
+   "words": [
+    "ribatejo"
+   ],
+   "anchors": [
+    "Santarém",
+    "Tomar",
+    "Abrantes",
+    "Torres Novas",
+    "Cartaxo",
+    "Coruche",
+    "Almeirim",
+    "Benavente",
+    "Salvaterra de Magos",
+    "Rio Maior",
+    "Constância",
+    "Golegã",
+    "Chamusca"
+   ]
+  },
+  {
+   "words": [
+    "costavicentina"
+   ],
+   "anchors": [
+    "Aljezur",
+    "Odemira",
+    "Vila do Bispo",
+    "Sines",
+    "Odeceixe",
+    "Vila Nova de Milfontes",
+    "Zambujeira do Mar",
+    "Carrapateira",
+    "Porto Covo",
+    "Sagres"
+   ]
+  },
+  {
+   "words": [
+    "barlavento"
+   ],
+   "anchors": [
+    "Lagos",
+    "Portimão",
+    "Sagres",
+    "Albufeira",
+    "Silves",
+    "Lagoa",
+    "Monchique",
+    "Aljezur",
+    "Vila do Bispo",
+    "Alvor",
+    "Carvoeiro"
+   ]
+  },
+  {
+   "words": [
+    "sotavento"
+   ],
+   "anchors": [
+    "Tavira",
+    "Olhão",
+    "Faro",
+    "Vila Real de Santo António",
+    "Castro Marim",
+    "Loulé",
+    "Alcoutim",
+    "São Brás de Alportel",
+    "Cabanas"
+   ]
+  },
+  {
+   "words": [
+    "serradaestrela"
+   ],
+   "anchors": [
+    "Seia",
+    "Covilhã",
+    "Manteigas",
+    "Gouveia",
+    "Guarda",
+    "Belmonte",
+    "Fornos de Algodres",
+    "Celorico da Beira",
+    "Penhas da Saúde",
+    "Loriga",
+    "Sabugueiro"
+   ]
+  },
+  {
+   "words": [
+    "geres",
+    "peneda"
+   ],
+   "anchors": [
+    "Terras de Bouro",
+    "Gerês",
+    "Montalegre",
+    "Ponte da Barca",
+    "Arcos de Valdevez",
+    "Vieira do Minho",
+    "Melgaço",
+    "Caldas do Gerês",
+    "Soajo",
+    "Lindoso"
+   ]
+  },
+  {
+   "words": [
+    "arrabida"
+   ],
+   "anchors": [
+    "Setúbal",
+    "Palmela",
+    "Sesimbra",
+    "Azeitão",
+    "Vila Nogueira de Azeitão",
+    "Portinho da Arrábida"
+   ]
+  },
+  {
+   "words": [
+    "madeira"
+   ],
+   "anchors": [
+    "Funchal",
+    "Machico",
+    "Santa Cruz",
+    "Calheta",
+    "Porto Moniz",
+    "São Vicente",
+    "Santana",
+    "Ponta do Sol",
+    "Câmara de Lobos",
+    "Ribeira Brava",
+    "Caniço",
+    "Porto Santo",
+    "Vila Baleira",
+    "Caniçal",
+    "Jardim do Mar",
+    "Paul do Mar"
+   ]
+  },
+  {
+   "words": [
+    "acores",
+    "azores",
+    "azoren",
+    "açores"
+   ],
+   "anchors": [
+    "Ponta Delgada",
+    "Angra do Heroísmo",
+    "Horta",
+    "Ribeira Grande",
+    "Lagoa",
+    "Praia da Vitória",
+    "Vila Franca do Campo",
+    "Madalena",
+    "Velas",
+    "Santa Cruz das Flores",
+    "Furnas",
+    "Povoação",
+    "Nordeste",
+    "Calheta",
+    "Santa Cruz da Graciosa",
+    "Vila do Porto",
+    "Lajes do Pico",
+    "São Roque do Pico"
+   ]
+  }
+ ]
+}

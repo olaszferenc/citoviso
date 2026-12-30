@@ -35,6 +35,10 @@
 //  10. (QA-1 2026-12-28) a lodging address naming ANOTHER COUNTRY's town (OSM city|town, far) or island / region refused
 //      (agavesuiteschania@ for Szeged); the own town, the own region, a foreign village that is our word, a town over
 //      the border nearby kept. Prod 2026-12-28, read-only, all 11 808 queued/held/sent rows: 1 hit (the Agave).
+//  11. (QA-1 2026-12-30) a name mailbox naming a REGION the lead is not in — its own country's too (istria.dolcevita@ for
+//      Vinkovci) — refused by mailboxRegion; the own region, a word inside another word, the lodging's own name, a lead
+//      without a place kept; every area resolves ≥3 settlements; every lexicon has its areas file. Prod 2026-12-30,
+//      read-only, 2 863 named_mailbox evidences: 58 carry an area word, 1 hit (DolceVita), 0 own-region held.
 // Mutation-verified (2026-12-02), each RED, restored → GREEN:
 //   · publicBodyMailboxReason call removed from foreignMailbox.ts → ① red;
 //   · the lodging-word exemption removed (namesLodging → false) → ② hostel controls red;
@@ -55,6 +59,7 @@ import { isBusinessEmail } from "../src/scraper/enrichWebSearch.js";
 import { foreignMailboxReason } from "../src/scraper/foreignMailbox.js";
 import { bareSettlementName, cityFarFromPin, lodgingMatchHold } from "../src/scraper/lodgingMatch.js";
 import { hasGazetteer } from "../src/scraper/settlementGazetteer.js";
+import { allAreas, otherRegionMailboxReason } from "../src/scraper/mailboxRegion.js";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const fails: string[] = [];
@@ -289,6 +294,44 @@ for (const [e, lead] of NOT_FOREIGN_PLACE) {
   if (why) fails.push(`idegen helynévnek számított: ${e} („${lead.name}”, ${lead.city}) — ${why}`);
 }
 if (!/Chania/.test(foreignMailboxReason("agavesuiteschania@gmail.com", SZEGED) ?? "")) fails.push("az idegen település neve nem latin betűs a tartás okában");
+
+// 11. A REGION the lead is not in, its own country's too (QA-1 2026-12-30: „DolceVita”, Vinkovci ← istria.dolcevita@ —
+//     Istria ~400 km away). Read by the name rule (namedMailboxEvidence, NAMED_MAILBOX_RULE 12).
+const OTHER_REGION: readonly (readonly [string, Place])[] = [
+  ["istria.dolcevita@gmail.com", { name: "DolceVita", city: "Vinkovci", country: "HR", lat: 45.288, lng: 18.805 }],
+  ["dalmatia.dolcevita@gmail.com", { name: "DolceVita", city: "Vinkovci", country: "HR" }],
+  ["dolcevitabalaton@gmail.com", { name: "Dolce Vita Apartman", city: "Debrecen", country: "HU" }],
+  ["dolcevita.algarve@gmail.com", { name: "Casa Dolce Vita", city: "Peso da Régua", country: "PT" }],
+  ["dolcevita.crete@gmail.com", { name: "Dolce Vita Studios", city: "Kalambaka", country: "GR" }],
+  ["dolcevita.istra@gmail.com", { name: "Dolce Vita Apartman", city: "Szeged", country: "HU", lat: 46.2578, lng: 20.142 }],
+];
+const OWN_REGION: readonly (readonly [string, Place])[] = [
+  // measured on prod 2026-12-30: own-region name mailboxes (Istria, Dalmatia, Balaton, Körös, Douro, Algarve …)
+  ["villaluka.istria@gmail.com", { name: "Villa Luka", city: "Barići", country: "HR" }],
+  ["casalucianaistria@gmail.com", { name: "Casa Luciana", city: "Kanfanar", country: "HR" }],
+  ["dalmatian.tiny.houses.camp@gmail.com", { name: "Tiny Houses Camp", city: "Tkon", country: "HR" }],
+  ["korospartiwellnessfahaz@gmail.com", { name: "Wellness Faház", city: "Gyomaendrőd", country: "HU" }],
+  ["nosztalgiabalaton@gmail.com", { name: "Nosztalgia Vendégház", city: "Vonyarcvashegy", country: "HU" }],
+  ["casadouroterrace@gmail.com", { name: "Casa Terrace", city: "Gouvães do Douro", country: "PT" }],
+  ["casacatarina.algarve@gmail.com", { name: "Casa Catarina", city: "Tavira", country: "PT" }],
+  // the area's word inside another word (caminho ⊄ minho area: a short word counts only as a whole segment)
+  ["casaazul.caminho@gmail.com", { name: "Casa Azul", city: "Évora", country: "PT" }],
+  ["apartmani.karmen1@gmail.com", { name: "Karmen", city: "Arbanija", country: "HR" }],
+  // the area word is the lodging's own name
+  ["istriaapartments@gmail.com", { name: "Istria Apartments", city: "Vinkovci", country: "HR" }],
+  // no place on the lead
+  ["istria.dolcevita@gmail.com", { name: "DolceVita", city: "", country: "HR" }],
+];
+for (const [e, lead] of OTHER_REGION) if (!otherRegionMailboxReason(e, lead)) fails.push(`másik tájegység címe nem lett kizárva: ${e} („${lead.name}”, ${lead.city})`);
+for (const [e, lead] of OWN_REGION) {
+  const why = otherRegionMailboxReason(e, lead);
+  if (why) fails.push(`a lead saját tájegységének címe idegennek számított: ${e} („${lead.name}”, ${lead.city}) — ${why}`);
+}
+for (const a of allAreas()) {
+  if (a.points.length < 3) fails.push(`${a.iso2} „${a.words[0]}”: 3-nál kevesebb feloldott település (areas/${a.iso2.toLowerCase()}.json)`);
+}
+for (const l of allCountryLexicons()) if (!allAreas().some((a) => a.iso2 === l.iso2.toUpperCase())) fails.push(`${l.iso2}: nincs tájegység-lista (src/countryLexicon/areas/${l.iso2.toLowerCase()}.json)`);
+if (!/if \(otherRegionInMailbox\(e, lead\)\) return null;/.test(readFileSync(`${ROOT}src/scraper/contactEvidence.ts`, "utf8"))) fails.push("a névegyezés-szabály (namedMailboxEvidence) nem olvassa a tájegység-szabályt");
 
 // 6. Every country lexicon has its data.
 for (const l of allCountryLexicons()) {

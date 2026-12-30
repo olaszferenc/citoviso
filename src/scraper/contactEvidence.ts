@@ -31,6 +31,7 @@ import { TYPO_DOMAINS } from "../email/typoDomain.js";
 import { FREEMAIL, freemailRe } from "./contactLedger.js";
 import { isPlaceholderMailbox } from "./enrichWebSearch.js";
 import { foreignMailboxReason, isReservedTestMailbox } from "./foreignMailbox.js";
+import { otherRegionInMailbox } from "./mailboxRegion.js";
 import { publicBodyDomainOf } from "./publicBodyMailbox.js";
 import { isBotWallUrl, isPortalBrandMailDomain, isPortalHost, isPortalMailDomain, ownSiteSightingIsForeign } from "./qualify.js";
 import { haversineKm, placeKey, settlementByKey } from "./settlementGazetteer.js";
@@ -331,9 +332,11 @@ function namesForeign(text: string | null | undefined, foreign: string): boolean
  *     domain that names the lodging (orbanviktor@orbanviktor.hu on „Orbán Apartman”).
  * 11 = (QA-1 2026-12-28) an address naming ANOTHER COUNTRY's town or island / region goes by no name (foreignMailboxReason →
  *     mailboxTownMismatch: agavesuiteschania@ on the Szeged „Agave Suites”) — the stored ones are judged again, taken back.
+ * 12 = (QA-1 2026-12-30) an address naming a region / landscape / island group the lead is not in — its own country's too
+ *     (mailboxRegion.otherRegionInMailbox: istria.dolcevita@ on the Vinkovci „DolceVita”) goes by no name.
  * A lead held by an older version (raw.contactEvidenceTried.rule) is looked at again by the runner as well.
  */
-export const NAMED_MAILBOX_RULE = 11;
+export const NAMED_MAILBOX_RULE = 12;
 /**
  * 4 = (coordinator 2026-12-04, „Palermo Kert Vendégház” ← aliceroompalermo@) another language's lodging-type word
  * beside a stranger's word never proves (foreignTypeWithStranger), and a known place's name (isPlaceWord) is no
@@ -2116,6 +2119,9 @@ export function namedMailboxEvidence(lead: EvidenceLead, at: string): ContactEvi
   // (c) the address names ANOTHER settlement and not the lead's town (rule 7, coordinator 2026-12-05: Frank vendégház,
   // Kővágóörs ← frankveszpremvarsany@): another place's mailbox until a source shows it here.
   if (mailboxOtherSettlement(e.slice(0, i), lead)) return null;
+  // (e) the address names a REGION the lead is not in — its own country's or another's (rule 12, QA-1 12-30: DolceVita,
+  // Vinkovci ← istria.dolcevita@ — Istria ~400 km away): another region's lodging's mailbox until a source shows it here.
+  if (otherRegionInMailbox(e, lead)) return null;
   // (b) another trade's address (dental, szerviz, kft …): never by its name (tradeMailboxWord).
   if (tradeMailboxWord(e, lead)) return null;
   // A domain named after the lodging is no evidence by its name (CONTRA_RULE 4: borostyan-panzio.hu is a Debrecen
