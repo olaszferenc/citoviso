@@ -53,6 +53,28 @@ export interface OwnedSite {
 }
 
 /**
+ * Which of these leads COULD own a site: a paid `initial` payment or a tenant — the two legs
+ * ownedSiteForLead starts from (neither → it returns null). One read for a whole list; a caller asks
+ * ownedSiteForLead only for the leads in the set (offer-followup tick 2026-12-30: ~3000 per-lead calls).
+ */
+export async function leadsWithOwnershipTrace(leadIds: readonly string[]): Promise<Set<string>> {
+  if (!leadIds.length) return new Set();
+  const ids = [...leadIds];
+  const paid = await db
+    .selectFrom("payment")
+    .innerJoin("order_intent", "order_intent.id", "payment.order_intent_id")
+    .innerJoin("prospect", "prospect.id", "order_intent.prospect_id")
+    .select("prospect.lead_id as lead_id")
+    .where("prospect.lead_id", "in", ids)
+    .where("order_intent.kind", "=", "initial")
+    .where("payment.status", "=", "paid")
+    .distinct()
+    .execute();
+  const tenants = await db.selectFrom("tenant").select("lead_id").where("lead_id", "in", ids).execute();
+  return new Set([...paid, ...tenants].map((r) => r.lead_id).filter((x): x is string => Boolean(x)));
+}
+
+/**
  * Does this lead already own a site — and how far did it get?
  *
  * TRUE when EITHER leg holds, deliberately:

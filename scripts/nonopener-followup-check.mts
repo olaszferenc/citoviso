@@ -47,11 +47,16 @@ import {
   listNonOpenerCandidates,
   runNonOpenerFollowups,
   sendNonOpenerFollowup,
+  walkFromCursor,
   type NonOpenerCandidate,
 } from "../src/outreach/nonOpenerFollowup.js";
 import { openViaFromTag, tagLink } from "../src/outreach/openVia.js";
 import { contradictionHold } from "../src/scraper/contactEvidence.js";
 import { checkOutreachDraft } from "../src/outreach/outreachCheck.js";
+import { isEmailSuppressed, suppressedEmailKeys } from "../src/outreach/sendBatch.js";
+import { isPhoneSuppressed, suppressedPhones } from "../src/outreach/sendOutreachSms.js";
+import { leadPhoneE164 } from "../src/outreach/leadClock.js";
+import { recipientKey } from "../src/email/address.js";
 
 const SELF_TEST = process.argv.includes("--self-test");
 if (config.emailProvider !== "mock") {
@@ -375,9 +380,34 @@ if (!SELF_TEST) {
       ).rows[0]?.n ?? 0,
     );
     await setHuNonOpener({ nonopener_on: true, nonopener_days: 14, nonopener_daily_cap: huUsed + 1 });
+    // 2026-12-30: the step's time budget — spent → the walk stops, nothing goes, the rest waits for the next tick.
+    const budgetRec = new Recorder();
+    const noTime = await runNonOpenerFollowups(WEEKDAY, { ...base, mailer: budgetRec, onlyLeads: walk, budgetMs: 0 });
+    check("⑦ elfogyott időkeret → a séta megáll, levél nem megy, budgetStop jelzi", noTime.sent === 0 && budgetRec.sent.length === 0 && !!noTime.budgetStop, JSON.stringify(noTime));
+    const rot = (c: string | null) => walkFromCursor([{ leadId: "a" }, { leadId: "b" }, { leadId: "c" }], c).map((x) => x.leadId).join("");
+    check("⑦ a keret-megállás után a séta a kurzortól folytatódik, körbefordul; eltűnt kurzor → elejéről", rot("b") === "bca" && rot("a") === "abc" && rot("zz") === "abc" && rot(null) === "abc");
     const walkRec = new Recorder();
     const walked = await runNonOpenerFollowups(WEEKDAY, { ...base, mailer: walkRec, onlyLeads: walk });
     check("⑥ a sor elején álló 5 végleg tartott lead nem fogyasztja el a kört — a jó lead kimegy", walked.sent === 1 && walkRec.sent.length === 1 && walkRec.sent[0]!.to.includes("walkgood"), JSON.stringify({ walked, cc: (await listNonOpenerCandidates({ onlyLeads: walk, now: WEEKDAY })).map((c) => `${c.country}:${c.excluded}`) }));
+
+    // 2026-12-30: the batch twins the candidate list reads must judge exactly as the per-call checks they replace.
+    const stopRows = await db
+      .selectFrom("prospect")
+      .innerJoin("lead", "lead.id", "prospect.lead_id")
+      .select(["prospect.contact_email as email", "lead.raw as raw"])
+      .where((eb) => eb.or([eb("prospect.unsubscribed_at", "is not", null), eb("lead.contact_block_at", "is not", null)]))
+      .limit(200)
+      .execute();
+    const [eKeys, pSet] = [await suppressedEmailKeys(), await suppressedPhones()];
+    let twinMiss = 0;
+    for (const r of stopRows) {
+      const e = (r.email ?? "").trim();
+      if (e && recipientKey(e) && eKeys.has(recipientKey(e)) !== (await isEmailSuppressed(e))) twinMiss++;
+      const ph = leadPhoneE164(r.raw as { phone?: unknown; country?: unknown } | null);
+      if (ph && pSet.has(ph) !== (await isPhoneSuppressed(ph))) twinMiss++;
+    }
+    for (const e of ["nobody-ever@example.invalid"]) if (eKeys.has(recipientKey(e)) !== (await isEmailSuppressed(e))) twinMiss++;
+    check("⑦ a kötegelt leiratkozás-halmazok ugyanúgy ítélnek, mint az egyedi ellenőrzés", twinMiss === 0, `eltérés: ${twinMiss} / ${stopRows.length} sor`);
 
     await setHuNonOpener({ nonopener_on: true, nonopener_days: 14, nonopener_daily_cap: 0 });
     const capped = await runNonOpenerFollowups(WEEKDAY, base);

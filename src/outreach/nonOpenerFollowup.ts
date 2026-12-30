@@ -34,8 +34,8 @@
 import { sql } from "kysely";
 import { db } from "../db/client.js";
 import { config } from "../config.js";
-import { getSetting } from "../console/appSettings.js";
-import { ownedSiteForLead } from "../conversion/owned.js";
+import { getSetting, setSetting } from "../console/appSettings.js";
+import { leadsWithOwnershipTrace, ownedSiteForLead } from "../conversion/owned.js";
 import { ELEK_LEAD_NAME } from "../elek/park.js";
 import { recipientKey } from "../email/address.js";
 import { buildNonOpenerEmail, renderNonOpenerLetter, type NonOpenerLetter } from "../email/nonOpenerEmail.js";
@@ -57,10 +57,10 @@ import { assessMockPhotos, photoAcksOf, photoGateBlocks } from "./mockPhotoHealt
 import { tagLink } from "./openVia.js";
 import { checkOutreachDraft } from "./outreachCheck.js";
 import { isTestLeadName } from "./ownerTestPhone.js";
-import { isEmailSuppressed } from "./sendBatch.js";
+import { isEmailSuppressed, suppressedEmailKeys } from "./sendBatch.js";
 import { bouncedAddressesOf } from "./coldMailLog.js";
 import { emailBouncedSql } from "./delivered.js";
-import { isPhoneSuppressed } from "./sendOutreachSms.js";
+import { suppressedPhones } from "./sendOutreachSms.js";
 import { INACTIVE, sharedContactBlocks } from "./sharedContactGate.js";
 import { artifactBlocks } from "./trialCampaign.js";
 import { ownerApprovalBlock } from "./mockQaReview.js";
@@ -233,6 +233,15 @@ export async function listNonOpenerCandidates(
   const replanRejected = await leadSet(
     db.selectFrom("nonopener_replan").select("lead_id").where("lead_id", "in", leadIds).where("status", "=", "rejected").execute(),
   );
+  // BATCHED (offer-followup tick 2026-12-30: ~4000 candidates × per-lead suppression / ownership reads took
+  // ~200 s of the tick's 600): the same checks as isEmailSuppressed / isPhoneSuppressed / ownedSiteForLead, one read each.
+  const emailStop = await suppressedEmailKeys();
+  const phoneStop = await suppressedPhones();
+  const mayOwn = await leadsWithOwnershipTrace(leadIds);
+  const emailSuppressed = (e: string | null): boolean => {
+    const k = e ? recipientKey(e) : "";
+    return Boolean(k) && emailStop.has(k);
+  };
   const done = await db.selectFrom("nonopener_followup").select(["lead_id", "address_key"]).execute();
   const doneLeads = new Set(done.map((r) => r.lead_id));
   const takenKeys = new Set(done.map((r) => r.address_key));
@@ -282,9 +291,9 @@ export async function listNonOpenerCandidates(
       // NEMZETKÖZI B védőháló: „ne keressük” on the lead itself, whatever its prospects say.
       lead.contact_block_at ||
       rows.some((p) => p.unsubscribed_at) ||
-      (mailedEmail && (await isEmailSuppressed(mailedEmail))) ||
-      (liveEmail && (await isEmailSuppressed(liveEmail))) ||
-      (phone && (await isPhoneSuppressed(phone)))
+      emailSuppressed(mailedEmail) ||
+      emailSuppressed(liveEmail) ||
+      (phone && phoneStop.has(phone))
     ) {
       no("unsubscribed");
       continue;
@@ -299,7 +308,7 @@ export async function listNonOpenerCandidates(
     if (!lastTouch || lastTouch.getTime() > now.getTime() - nonOpener.days * 86_400_000) { no("too_recent"); continue; }
     if (!mailedEmail || !target.addressKey) { no("no_address"); continue; }
     if (liveEmail && recipientKey(liveEmail) !== target.addressKey) { no("address_changed"); continue; }
-    if (await ownedSiteForLead(lead.id)) { no("bought"); continue; }
+    if (mayOwn.has(lead.id) && (await ownedSiteForLead(lead.id))) { no("bought"); continue; }
     eligible.push({ ...target, excluded: null });
   }
 
@@ -340,6 +349,33 @@ export interface NonOpenerDeps {
   readonly onlyLeads?: readonly string[];
   /** Test seam: the sender name (product code reads the country's sender — countrySender.ts). */
   readonly senderName?: string;
+  /** The tick's time budget for this step (ms; default NONOPENER_TICK_BUDGET_MS). */
+  readonly budgetMs?: number;
+}
+
+/**
+ * The non-opener step's share of the hourly tick (TimeoutStartSec=600): the walk stops when it is spent, the rest waits for
+ * the next tick (production 2026-12-30: an unbounded walk killed the whole tick every working hour from 12-29 07:00 UTC).
+ * Override: NONOPENER_TICK_BUDGET_SEC.
+ */
+export const NONOPENER_TICK_BUDGET_MS = 240_000;
+/**
+ * Where a budget-stopped walk goes on (app_setting): the lead it did not reach. Without it every tick walked the same head
+ * — production 2026-12-30: ~35 owner-approved leads at the head, each held by the shared-contact gate (~6.5 s a lead,
+ * a whole-table read), spent the 240 s and the ~2200 leads behind them never got their turn. The next tick starts at
+ * the cursor and wraps round; a walk that ends inside its budget clears it (the send order starts from the top again).
+ */
+export const NONOPENER_CURSOR_KEY = "nonopener_walk_cursor";
+
+/** The walk order: from the cursor's lead to the end, then the head (a gone cursor lead → the ranked order). Pure. */
+export function walkFromCursor<T extends { readonly leadId: string }>(ranked: readonly T[], cursor: string | null): T[] {
+  const at = cursor ? ranked.findIndex((c) => c.leadId === cursor) : -1;
+  return at > 0 ? [...ranked.slice(at), ...ranked.slice(0, at)] : [...ranked];
+}
+function tickBudgetMs(deps: NonOpenerDeps): number {
+  if (deps.budgetMs !== undefined) return deps.budgetMs;
+  const env = Number(process.env.NONOPENER_TICK_BUDGET_SEC);
+  return Number.isFinite(env) && env > 0 ? env * 1000 : NONOPENER_TICK_BUDGET_MS;
 }
 
 /** A letter with its render's Hungarian fallbacks (foreign letter only — ORSZÁG-RÉTEG 3/6). */
@@ -438,9 +474,13 @@ export async function sendNonOpenerFollowup(c: NonOpenerCandidate, deps: NonOpen
   return sendBuiltNonOpener(c, deps);
 }
 
-/** The cheap gates — every one a DB read, no letter built, no page fetched. */
+/** The cheap gates — every one a DB read, no letter built, no page fetched. The PLAN gate first (production 2026-12-30:
+ *  ~5 ms, and it holds nearly every candidate — no owner yes yet), the contact gate after it (sharedContactBlocks ~6.5 s a
+ *  lead): contact-first walked ~2900 leads × 6.5 s and the hourly tick died on its 600 s limit. A lead held by both gates
+ *  is held either way; only the reason shown changes. */
 async function earlyNonOpenerSkip(c: NonOpenerCandidate, deps: NonOpenerDeps): Promise<string | null> {
-  return (await nonOpenerContactSkip(c, deps)) ?? nonOpenerPlanBlocks(c.artifactId);
+  if (c.excluded) return NONOPENER_EXCLUSION_LABEL[c.excluded];
+  return (await nonOpenerPlanBlocks(c.artifactId)) ?? nonOpenerContactSkip(c, deps);
 }
 
 /**
@@ -552,6 +592,8 @@ export interface NonOpenerTickResult {
   readonly eligible: number;
   readonly deferred?: string;
   readonly reasons?: readonly string[];
+  /** The walk stopped on the time budget; the leads after it wait for the next tick. */
+  readonly budgetStop?: string;
 }
 
 /**
@@ -559,6 +601,8 @@ export interface NonOpenerTickResult {
  * cap, only inside the mock-outreach window. A skipped lead does not use up a slot — the tick walks on (bounded).
  */
 export async function runNonOpenerFollowups(now: Date = new Date(), deps: NonOpenerDeps = {}): Promise<NonOpenerTickResult> {
+  const started = Date.now();
+  const budget = tickBudgetMs(deps);
   // Deferred only when no country's window is open (the HU row's sentence first, as before);
   // each lead's own window is re-read in sendNonOpenerFollowup.
   if (allCountriesSync().every((cfg) => nonOpenerWindowBlocksIn(now, cfg) !== null)) {
@@ -579,7 +623,11 @@ export async function runNonOpenerFollowups(now: Date = new Date(), deps: NonOpe
   }
   const room = [...share.values()].reduce((a, b) => a + b, 0);
   if (room === 0) return { sent: 0, skipped: 0, eligible: 0, deferred: "e körre egyik országnak sem jut nem-nyitó levél" }; // i18n-exempt: operátori kimenet
-  const list = (await listNonOpenerCandidates({ onlyLeads: deps.onlyLeads, now })).filter((c) => !c.excluded);
+  const ranked = (await listNonOpenerCandidates({ onlyLeads: deps.onlyLeads, now })).filter((c) => !c.excluded);
+  // The cursor is the product walk's (a fixture run with onlyLeads, or a dry run, neither reads nor writes it).
+  const useCursor = !deps.onlyLeads && !deps.dryRun;
+  const cursor = useCursor ? await getSetting(NONOPENER_CURSOR_KEY) : null;
+  const list = walkFromCursor(ranked, cursor);
   let sent = 0;
   let skipped = 0;
   const reasons: string[] = [];
@@ -587,8 +635,16 @@ export async function runNonOpenerFollowups(now: Date = new Date(), deps: NonOpe
   // leads that got as far as a built letter count (production 2026-12-08: the same ~35 leads, held by a cheap gate for
   // good, stood at the head of the list and spent the whole room × 4 every tick — the next lead never got its turn).
   let tried = 0;
+  let walked = 0;
+  let budgetStop: string | undefined;
   for (const c of list) {
     if (sent >= room || tried >= room * 4) break;
+    if (Date.now() - started >= budget) {
+      if (useCursor) await setSetting(NONOPENER_CURSOR_KEY, c.leadId);
+      budgetStop = `időkeret (${Math.round(budget / 1000)} s) elfogyott ${walked}/${list.length} jelölt után — a többi a következő körben`; // i18n-exempt: operátori kimenet
+      break;
+    }
+    walked++;
     if ((share.get(c.country ?? "") ?? 0) <= 0 || roomOf(c.country) <= 0) continue;
     const r = await sendNonOpenerFollowup(c, { ...deps, now });
     if (!(r.kind === "skipped" && r.early)) tried++;
@@ -598,8 +654,10 @@ export async function runNonOpenerFollowups(now: Date = new Date(), deps: NonOpe
       sentBy.set(c.country ?? "", (sentBy.get(c.country ?? "") ?? 0) + 1);
     } else {
       skipped++;
-      reasons.push(`${c.leadName}: ${r.kind === "skipped" ? r.reason : r.detail}`);
+      // The log line stays readable: the first reasons only (a full walk skips thousands).
+      if (reasons.length < 40) reasons.push(`${c.leadName}: ${r.kind === "skipped" ? r.reason : r.detail}`);
     }
   }
-  return { sent, skipped, eligible: list.length, ...(reasons.length ? { reasons } : {}) };
+  if (useCursor && !budgetStop && cursor) await setSetting(NONOPENER_CURSOR_KEY, "");
+  return { sent, skipped, eligible: list.length, ...(reasons.length ? { reasons } : {}), ...(budgetStop ? { budgetStop } : {}) };
 }

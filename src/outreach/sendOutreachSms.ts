@@ -155,6 +155,26 @@ export async function isPhoneSuppressed(phoneE164: string): Promise<boolean> {
 }
 
 /**
+ * The BATCH twin of isPhoneSuppressed (offer-followup tick 2026-12-30: the per-number call reads every
+ * suppressed row with its lead.raw, once per candidate): every suppressed number in ONE read, the very
+ * same normalisation. `set.has(phoneE164)` ≡ isPhoneSuppressed(phoneE164).
+ */
+export async function suppressedPhones(): Promise<Set<string>> {
+  const rows = await db
+    .selectFrom("prospect")
+    .innerJoin("lead", "lead.id", "prospect.lead_id")
+    .select(["lead.raw as raw"])
+    .where((eb) => eb.or([eb("prospect.unsubscribed_at", "is not", null), eb("lead.contact_block_at", "is not", null)]))
+    .execute();
+  const out = new Set<string>();
+  for (const r of rows) {
+    const p = leadPhoneE164(r.raw as { phone?: unknown; country?: unknown } | null);
+    if (p) out.add(p);
+  }
+  return out;
+}
+
+/**
  * The two PERSON-level checks of the mobile chain: number-level opt-out, then the
  * shared-contact gate. Returns the operator-facing reason, or null. Split out so the
  * owner-test-phone exemption (ADR-0319) is measured on the real code path, not on a

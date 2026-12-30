@@ -93,6 +93,21 @@ export async function isEmailSuppressed(email: string): Promise<boolean> {
 }
 
 /**
+ * The BATCH twin of isEmailSuppressed (offer-followup tick 2026-12-30: one call per candidate × ~4000
+ * candidates, each a sequential scan of prospect, put the hourly tick past its 600 s limit): every
+ * suppressed address key in ONE read, the very same comparison. `set.has(recipientKey(email))` ≡
+ * isEmailSuppressed(email) for a non-empty key.
+ */
+export async function suppressedEmailKeys(): Promise<Set<string>> {
+  const rows = await db
+    .selectFrom("prospect")
+    .select(sql<string | null>`${recipientKeySql("contact_email")}`.as("k"))
+    .where("unsubscribed_at", "is not", null)
+    .execute();
+  return new Set(rows.map((r) => r.k).filter((k): k is string => Boolean(k)));
+}
+
+/**
  * ⛔ ADDRESS-level one-shot: has a cold mail ALREADY gone to this address, on ANY
  * prospect row? (Elek FK-004 ③.)
  *

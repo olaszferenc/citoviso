@@ -26,7 +26,8 @@
 // for a day, a dead Anthropic key → house mail (+ filtered SMS for the severe ones), once each.
 // ADR-0442 — and the NON-OPENER FOLLOW-UP letter (src/outreach/nonOpenerFollowup.ts): a lead who
 // never opened the link, 14 days after its last outreach on any channel, gets ONE letter that opens
-// with the plan image; ≤ 5 per tick, ≤ the daily cap, weekday 8–17 Budapest.
+// with the plan image; ≤ the country's share per tick, ≤ the daily cap, weekday 8–17 Budapest. It runs LAST, on its own
+// time budget (2026-12-30 — see the step).
 // 2026-11-30 (owner: „Ha egy próba lejár, a gép magától zárja le”) — and the trial LAPSE itself
 // (src/trial/expiry.ts lapseExpiredTrials, the same code path as the daily billing tick): a trial
 // that ended at 09:33 UTC stayed 'active' with its site up until the next 07:00 UTC billing run,
@@ -103,14 +104,6 @@ try {
   process.exitCode = 1;
 }
 try {
-  // ADR-0442: the non-opener follow-up letter (one per lead, image first, from a person).
-  const no = await runNonOpenerFollowups(now);
-  console.log(`nonopener-followup (e-mail éles) @ ${now.toISOString()}:`, JSON.stringify(no));
-} catch (e) {
-  console.error("nonopener-followup HIBA:", e);
-  process.exitCode = 1;
-}
-try {
   // ADR-0417: a trialist who has not set a password yet — e-mail + SMS on trial day 2/4/6/8.
   const l = await runLoginReminders(now, loginReminderDeps());
   console.log(`trial-login-reminders (e-mail + SMS éles) @ ${now.toISOString()}:`, JSON.stringify(l));
@@ -174,6 +167,17 @@ try {
   if (w.failedKinds.length > 0) process.exitCode = 1;
 } catch (e) {
   console.error("trial-watch HIBA:", e);
+  process.exitCode = 1;
+}
+// ADR-0442: the non-opener follow-up letter (one per lead, image first, from a person). LAST and on its own time
+// budget (NONOPENER_TICK_BUDGET_MS, the walk stops and the rest waits for the next tick): production 2026-12-29/30 its
+// unbounded walk over ~3000 candidates ran the tick into its 600 s limit every working hour, and every step after it
+// (stall-watch, client-notices, trial-watch) never ran.
+try {
+  const no = await runNonOpenerFollowups(now);
+  console.log(`nonopener-followup (e-mail éles) @ ${now.toISOString()}:`, JSON.stringify(no));
+} catch (e) {
+  console.error("nonopener-followup HIBA:", e);
   process.exitCode = 1;
 } finally {
   await db.destroy();
