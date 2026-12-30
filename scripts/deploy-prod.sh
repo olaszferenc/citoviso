@@ -16,6 +16,8 @@
 #           (marker before the code swap), and AFTER the restart it VERIFIES that the worker is
 #           alive and the interrupted work was taken over (or still finishing its step) — else red;
 #           EVERY job kind (ADR-0513: scrape, scout, mock generation, text rewrite — src/worker/kinds.ts);
+#   GATE 7  a gép beállítása (deploy/host/files → /, apply.sh, verify.sh): memória-plafon,
+#           hang → pánik → újraindulás, soft watchdog, sar-történet; telepítve ÉS érvényben mérve;
 #   GATE 6  systemd-időzítők: a cél-commit deploy/systemd/targets.json-jának MINDEN prod
 #           időzítője telepítve (éles alakra renderelve), engedélyezve ÉS futva — visszamérve;
 #           élesen futó, nem-deklarált időzítő is bukás. Nincs kapcsoló, ami átugorja.
@@ -150,6 +152,57 @@ timers_install_and_verify() {
   done
   [ -z "$bad" ] || fail "GATE 6b: az időzítők NEM állnak úgy, ahogy a cél-commit előírja:$bad — a servicek NEM lettek újraindítva"
   echo "     ✓ $(grep -c '\.timer$' "$UNITS_TMP/names") prod időzítő telepítve, engedélyezve, fut"
+}
+
+# ── GATE 7 — a gép saját beállítása (deploy/host, 2026-12-30) ─────────────────────────
+# 2026-12-29 18:13 és 12-30 05:58 UTC az éles VPS kernel-üzenet és OOM nélkül megállt; a második
+# 2 óra 8 percig állt, amíg kívülről újra nem indították. Ami ez ellen véd — a kernel hang-detektorai
+# pánikra (és a pánik 10 mp-es újraindításra), soft watchdog a PID 1-re, memória-plafon a user.slice-ra
+# és minden citoviso-* egységre, percenkénti sar-történet, sűrűbb journal-írás —, az a gép beállítása,
+# nem egy unit-fájl. Eddig ilyet kézzel állítottunk (a user.slice CPU/IO-súlya 11-26-án), és a
+# 11-28-i gépváltáskor nyomtalanul elveszett. Innentől a deploy/host/files/ fája a cél-commitból
+# 1:1 a gép /-ába kerül, az apply.sh élesíti (újraindítás nélkül), a verify.sh FÜGGETLENÜL méri, hogy
+# érvényben is van. Bármi nem stimmel → a deploy bukik, a servicek nem indulnak újra.
+HOST_TMP=""
+HOST_FILES=""
+HOST_CHANGED=""
+host_render() {
+  HOST_TMP="$(mktemp -d)"
+  ( set -o pipefail
+    git archive "$SHA" deploy/host 2>/dev/null | tar -x -C "$HOST_TMP"
+  ) || { HOST_FILES=""; return 0; }   # older target commit: no host config of its own
+  [ -d "$HOST_TMP/deploy/host/files" ] || { HOST_FILES=""; return 0; }
+  HOST_FILES="$(cd "$HOST_TMP/deploy/host/files" && find . -type f | sed 's|^\./||' | sort)"
+}
+host_plan() {
+  local f l r
+  HOST_CHANGED=""
+  echo "── GATE 7 — a gép beállítása (deploy/host, terv):"
+  if [ -z "$HOST_FILES" ]; then echo "     a cél-commitban nincs deploy/host — kihagyva (a gépen lévő beállítás marad)"; return 0; fi
+  for f in $HOST_FILES; do
+    l="$(sha256sum "$HOST_TMP/deploy/host/files/$f" | cut -d' ' -f1)"
+    r="$($SSH "sha256sum '/$f' 2>/dev/null | cut -d' ' -f1" </dev/null || true)"
+    if [ -z "$r" ]; then echo "     új        /$f"; HOST_CHANGED="$HOST_CHANGED $f"
+    elif [ "$r" != "$l" ]; then echo "     módosul   /$f"; HOST_CHANGED="$HOST_CHANGED $f"
+    else echo "     egyezik   /$f"; fi
+  done
+}
+host_install_and_verify() {
+  local f bad=""
+  [ -n "$HOST_FILES" ] || return 0
+  for f in $HOST_CHANGED; do
+    $SSH "mkdir -p \"\$(dirname '/$f')\" && cat > '/$f'" < "$HOST_TMP/deploy/host/files/$f" || fail "GATE 7: /$f írása sikertelen"
+  done
+  # apply.sh runs every time (idempotent): a unit it needs may have been disabled by hand since.
+  $SSH "bash -s -- $HOST_CHANGED" < "$HOST_TMP/deploy/host/apply.sh" || fail "GATE 7: a gép-beállítás élesítése (apply.sh) hibázott"
+  echo "── GATE 7b — visszamérés (fájl-egyezés + érvényben van):"
+  for f in $HOST_FILES; do
+    [ "$($SSH "sha256sum '/$f' | cut -d' ' -f1" </dev/null)" = "$(sha256sum "$HOST_TMP/deploy/host/files/$f" | cut -d' ' -f1)" ] \
+      || bad="$bad /$f"
+  done
+  [ -z "$bad" ] || fail "GATE 7b: a gépen NEM a cél-commit beállítása áll:$bad — a servicek NEM lettek újraindítva"
+  $SSH "bash -s" < "$HOST_TMP/deploy/host/verify.sh" \
+    || fail "GATE 7b: a gép-beállítás nincs érvényben (lásd ✗ fent) — a servicek NEM lettek újraindítva"
 }
 
 # ── súgó-képek frissessége — 2026-12-06 óta NEM deploy-kapu (ADR-0594 felülírja az ADR-0220
@@ -536,6 +589,8 @@ if [ -n "$PENDING" ]; then echo "── futtatandó migrációk:"; echo "$PENDIN
 
 timers_render
 timers_plan
+host_render
+host_plan
 
 if [ "$GO" != "--go" ]; then
   # The dry-run reached its end, every local gate green: the stamp lets the --go that follows skip
@@ -658,6 +713,8 @@ fi
 
 # GATE 6 — az időzítők a restart ELŐTT állnak fel: ha nem, a servicek nem indulnak újra.
 timers_install_and_verify
+# GATE 7 — a gép beállítása (memória-plafon, hang-pánik, watchdog, sar) szintén a restart előtt.
+host_install_and_verify
 
 # Tájékoztatás a restart előtt: mi fut most (a konzol-restart ezt NEM éri el — a dolgozóban fut).
 scrape_gate "közvetlenül a restart előtt"

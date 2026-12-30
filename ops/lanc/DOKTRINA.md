@@ -38,6 +38,8 @@ Gazdája: a mérőlap gazdája (📊, cita715e15a).
    (`megye-<kód>` HU, `terulet-<cc>-<kód>` más ország).
 5. **Minden futásnak van gazdája, STOP-kapcsolója vagy indoka, hogy miért nincs, terhelés- és memória-őre, ha nehéz.** A gép terhelt
    (load 50+): nehéz futás `nice`-szal, `LOADMAX` / `MEMMIN` őrrel, legfeljebb 1 böngészővel futásonként.
+   Élesen a gép maga is őriz (2026-12-30, `deploy/host/`, deploy GATE 7): minden `citoviso-*` egység MemoryMax 8G, az ssh-s
+   munka (user.slice) MemoryHigh 6G / MemoryMax 8G — egy elszabadult futás egyedül hal meg, nem fagyasztja le a gépet.
 6. **Kézi session-futás nem a lánc része.** Ami csak akkor fut, ha egy session elindítja, a mérőlapon piros („csak kézi futás”),
    amíg cron-sort vagy időzítőt nem kap.
 7. Marad minden korábbi: §2c (egy hiba = egy általános szabály), élesen kézzel semmi, jóváhagyás CSAK a tulaj Mehet-je, ADR-0547
@@ -169,6 +171,6 @@ is; a kapu ezt tartja egyben. Sorrend és határidő:
 | Booking / Airbnb hirdetés-oldal (pontszám + saját képek + vendég-vélemények) | 4 | egység (citoviso-portal-page-read) | 2 h | HU: egész ország · éles (tulaj 12-14: élesre mehet, óránként)<br>HR: egész ország · éles (tulaj 12-14: élesre mehet, óránként)<br>GR: egész ország · **NEM ÉLES** (12-14: a GR leadeknek még nincs tárolt Booking-URL-je (a sitemap-egyeztetés HU/HR))<br>PT: egész ország · éles (12-16 22:32 PT élesen indult; az oldal forrása: vendég-keresés találata (searchBookingUrl) + a Booking saját név-kiegészítője (citoviso-portal-booking-suggest)) | citoviso-portal-page-read |
 | Portál-jelenlét (Google, közös keresősor) | 2 | egység (citoviso-portal-search) | 2 h | HU: egész ország · éles<br>HR: egész ország · éles<br>GR: egész ország · éles (12-14 GR piac élesítve — futoszalag.mts 11:16: a GR sor élesen fut (10:05))<br>PT: egész ország · éles (12-16 22:32 PT élesen indult; az e-mail nélküli PT lead az 5. sorban (regiszteres ország); a böngészős keresősor tiltás után szünetel — a Booking-oldalt a név-kiegészítő keresőmotor nélkül is hozza) | citoviso-portal-search |
 
-A lánchoz NEM tartozó éles időzítők: citoviso-backup-dev, citoviso-billing, citoviso-booking-maintenance, citoviso-domain-renewal, citoviso-domain-resume, citoviso-events-pending, citoviso-events, citoviso-gate-hourly, citoviso-google-cost-report, citoviso-maps-website, citoviso-messenger-watch, citoviso-mms-relay, citoviso-multilang-resume, citoviso-offer-followup, citoviso-pair-repair, citoviso-rank-check, citoviso-replies-email, citoviso-replies-sms, citoviso-search-console, citoviso-sms-relay, citoviso-tenant-tls, citoviso-traffic-mail.
+A lánchoz NEM tartozó éles időzítők: citoviso-backup, citoviso-backup-dev, citoviso-billing, citoviso-booking-maintenance, citoviso-domain-renewal, citoviso-domain-resume, citoviso-events-pending, citoviso-events, citoviso-gate-hourly, citoviso-google-cost-report, citoviso-maps-website, citoviso-messenger-watch, citoviso-mms-relay, citoviso-multilang-resume, citoviso-offer-followup, citoviso-pair-repair, citoviso-rank-check, citoviso-replies-email, citoviso-replies-sms, citoviso-search-console, citoviso-sms-relay, citoviso-tenant-tls, citoviso-traffic-mail.
 
 <!-- futoszalag:generalt:vege -->

@@ -23,8 +23,9 @@ Mérve 2026-11-26 13:20: a sessionök ssh-n párhuzamosan futtattak 22 `rerender
 súllyal versenyeztek, mint a `system.slice` (konzol, public, időzítők). A konzol oldalai 12–29 mp-re
 lassultak. Beállítás: `systemctl set-property user.slice CPUWeight=10 IOWeight=10` (tartós drop-in a
 `/etc/systemd/system.control/` alatt). Utána ugyanazon terhelés mellett a hub-oldalak 0,2–1,3 mp.
-Semmit nem állít le, csak a szolgáltatások maradék idejét kapja az ssh-s munka. ⚠️ Ezt NEM a GATE 6
-telepíti; új VPS-en kézzel kell, az ellenőrzés: `systemctl show user.slice -p CPUWeight`.
+Semmit nem állít le, csak a szolgáltatások maradék idejét kapja az ssh-s munka. ⚠️ A 11-28-i gépváltáskor
+ez a kézi beállítás elveszett (mérve 2026-12-30: `CPUWeight=[not set]`); 2026-12-30 óta verzióval él a
+`deploy/host/` alatt (memória-plafonnal együtt), és a deploy GATE 7-je telepíti és visszaméri.
 
 ## `citoviso-alert@` — a ház riasztást kap, ha egy időzített feladat elhasal (ADR-0276)
 

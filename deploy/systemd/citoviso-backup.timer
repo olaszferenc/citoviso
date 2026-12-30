@@ -1,0 +1,13 @@
+[Unit]
+Description=Citoviso éles mentés naponta hajnalban (ADR-0086)
+
+[Timer]
+# Hajnali 3: az éles ilyenkor a legcsendesebb, és a pg_dump terhelése nem esik
+# egybe a napi billing-tickkel (07:00) vagy a domain-folytatással.
+OnCalendar=*-*-* 03:00:00
+# Ha a gép aludt: bepótolja. Kihagyott nap = kimaradt mentés, ami pont a lényeget veszti.
+Persistent=true
+AccuracySec=30min
+
+[Install]
+WantedBy=timers.target

@@ -27,6 +27,10 @@
       "target": "dev",
       "why": "a landot nem blokkoló böngészős kapukat futtatja óránként az origin/main-en a dev gépen (ADR-0446); élesen nincs fejlesztői fa és kapu"
     },
+    "citoviso-backup.timer": {
+      "target": "dev",
+      "why": "a dev gép HÚZZA LE az éles mentését (ADR-0085/0086, pull-modell): az élesnek nincs hozzáférése a mentésekhez, így egy feltört éles gép sem éri el őket"
+    },
     "citoviso-backup-dev.timer": {
       "target": "dev",
       "why": "a DEV adatbázist menti a dev gépen; az éles mentése a deploy GATE 3 pg_dump-ja és a VPS saját mentése"

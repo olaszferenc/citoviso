@@ -1,0 +1,23 @@
+[Unit]
+# ADR-0086: napi éles mentés PULL-modellben (a dev gép húzza le az élest), teljes
+# visszaállítás-ellenőrzéssel. Az éles oldalon CSAK OLVASÁS — pg_dump + rsync.
+Description=Citoviso éles mentés (DB + sites/), önellenőrzéssel (ADR-0086)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=citoviso
+# A FŐ FÁBÓL fut, nem worktree-ből: a worktree-k jönnek-mennek (ADR-0052).
+WorkingDirectory=/home/citoviso/citoviso
+ExecStart=/bin/bash /home/citoviso/citoviso/scripts/backup-pull.sh
+# 6 óra (2026-12-30): a sites/ 53G, és egy kimaradt nap után a különbség 20–40G is lehet.
+# A régi 30 perc 12-15 óta minden éjjel félúton megölte az átvitelt (SIGTERM → „Broken
+# pipe”), és minden nap elölről kezdte. A szkript a félkészből folytat és újrapróbál.
+TimeoutStartSec=21600
+# A dev gépen a Claude-sessionök tmp-je ugyanazon a lemezen van: a mentés legyen halk.
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+StandardOutput=append:/home/citoviso/.claude/citoviso-backup.log
+StandardError=append:/home/citoviso/.claude/citoviso-backup.log
