@@ -6,6 +6,7 @@
 
 <!-- GENERÁLT FÁJL (scripts/planning-index.mts build) — ne szerkeszd kézzel. -->
 
+- [2026-12-30_postafiok-helynev-kapu.md](2026-12-30_postafiok-helynev-kapu.md) — Postafiók-helynév kapu: más ország helye (RULE 11) és idegen tájegység (RULE 12)
 - [2026-12-28_torles-keres-gomb.md](2026-12-28_torles-keres-gomb.md) — 2026-12-28 — Törlés-kérés gomb a válasz-kártyán
 - [2026-12-21_sorozat-latogato-robot.md](2026-12-21_sorozat-latogato-robot.md) — 2026-12-21 — Sorozat-látogató robot kiszűrése a terv-megnyitásokból
 - [2026-12-17_gr-uzleti-adatlap-kontakt-forras.md](2026-12-17_gr-uzleti-adatlap-kontakt-forras.md) — 2026-12-17 — GR kontakt: üzleti adatlap (Airbnb DSA + ΓΕΜΗ) mint általános forrás, vak mérés 5,5%
