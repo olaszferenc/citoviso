@@ -114,13 +114,9 @@ COUNT_SQL="$($SSH "sudo -u citoviso psql -d $REMOTE_DB -t -A -c \"
 # ⚠️ Elválasztó: CSŐ, nem tabulátor. A -F'\t' az SSH kettős idézésén át literális
 # „\t" karakterpárként érkezett meg, és az egész sor egyetlen mezővé olvadt (az első
 # futáson minden tábla „HIBA"-ként bukott). Táblanév és szám nem tartalmaz csövet.
-$SSH "sudo -u citoviso psql -d $REMOTE_DB -t -A -F'|' -c \"$COUNT_SQL ORDER BY 1\"" </dev/null \
-  > "$TMP/counts.tsv" 2>/dev/null || fail "nem sikerült lekérdezni az éles sorszámokat"
-# Üres sorok ki, majd a listát innen vesszük át a formai ellenőrzéshez is.
-sed -i '/^[[:space:]]*$/d' "$TMP/counts.tsv"
-[ -s "$TMP/counts.tsv" ] || fail "üres a sor-manifeszt"
-mapfile -t TABLES < <(cut -d"|" -f1 "$TMP/counts.tsv")
-echo "   ${#TABLES[@]} tábla, összesen $(awk -F'|' '{s+=$2} END{print s}' "$TMP/counts.tsv") sor"
+# The counts are NOT taken here: they come from the SAME snapshot as the pg_dump
+# (see below). Measured 2026-12-30: counted here, then dumped minutes later, a
+# live DELETE in between (town_photo_set 1424 → 1422) failed a perfectly good backup.
 
 # ── sites/: kiindulópont + HELYŐR (a pg_dump ELŐTT, hogy bukáskor semmi ne foglaljon) ──
 # A változatlan fájlok HARDLINKEK a legutóbbi kész napi mentésre (--link-dest).
@@ -163,9 +159,36 @@ gb() { awk -v b="$1" 'BEGIN{printf "%.1fG", b/1073741824}'; }
 echo "   átjön $(gb "$NEED_SITES") (sites/) + legfeljebb $(gb "$NEED_DB") (DB) + $RESERVE_GB G tartalék — szabad $(gb "$FREE")"
 [ "$FREE" -ge "$NEED" ] || fail "KEVÉS A HELY a mentés-lemezen: kell $(gb "$NEED"), szabad $(gb "$FREE") — nem indítom (a lemez a Claude-sessionök tmp-je is)"
 
-echo "── pg_dump (custom formátum, tömörítve)…"
-$SSH "sudo -u citoviso pg_dump -Fc -Z6 -d $REMOTE_DB" </dev/null > "$TMP/db.dump" \
-  || fail "a pg_dump nem futott le"
+echo "── pg_dump + sor-manifeszt EGY snapshotból (custom formátum, tömörítve)…"
+# One remote session holds a REPEATABLE READ transaction and exports its snapshot;
+# the row counts and pg_dump --snapshot both read exactly that state, so the
+# restore check compares like with like. Read-only on prod (no file is written
+# there). Counts go to stderr with a CNT| prefix, the dump to stdout.
+SNAP_SCRIPT="$(printf 'DB=%q\nCOUNT_SQL=%q\n' "$REMOTE_DB" "$COUNT_SQL"; cat <<'REMOTE'
+set -euo pipefail
+coproc HOLD { sudo -u citoviso psql -d "$DB" -X -q -t -A; }
+echo "BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT pg_export_snapshot();" >&"${HOLD[1]}"
+read -r -t 60 SNAP <&"${HOLD[0]}" || true
+[ -n "$SNAP" ] || { echo "no snapshot" >&2; exit 3; }
+sudo -u citoviso psql -d "$DB" -X -q -t -A -F'|' <<SQL | sed '/^[[:space:]]*$/d; s/^/CNT|/' >&2
+BEGIN ISOLATION LEVEL REPEATABLE READ;
+SET TRANSACTION SNAPSHOT '$SNAP';
+$COUNT_SQL ORDER BY 1;
+COMMIT;
+SQL
+sudo -u citoviso pg_dump -Fc -Z6 --snapshot="$SNAP" -d "$DB"
+echo "COMMIT;" >&"${HOLD[1]}"
+exec {HOLD[1]}>&-
+wait
+REMOTE
+)"
+$SSH "bash -c $(printf %q "$SNAP_SCRIPT")" </dev/null > "$TMP/db.dump" 2> "$TMP/dump.err" \
+  || { sed 's/^CNT|.*//' "$TMP/dump.err" | sed '/^$/d' | tail -5 >&2; fail "a pg_dump nem futott le"; }
+sed -n 's/^CNT|//p' "$TMP/dump.err" > "$TMP/counts.tsv"
+rm -f "$TMP/dump.err"
+[ -s "$TMP/counts.tsv" ] || fail "üres a sor-manifeszt"
+mapfile -t TABLES < <(cut -d"|" -f1 "$TMP/counts.tsv")
+echo "   ${#TABLES[@]} tábla, összesen $(awk -F'|' '{s+=$2} END{print s}' "$TMP/counts.tsv") sor (a dump snapshotjából)"
 [ -s "$TMP/db.dump" ] || fail "a dump ÜRES"
 # Ellenőrzőösszeg a KIÍRÁSKOR. Mérve 2026-09-09: a pg_restore egy 95%-ra CSONKOLT
 # archívumra is exit 0-t ad, a visszaállítás lefut és a sorszámok is egyeznek —
