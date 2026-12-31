@@ -195,6 +195,26 @@ export function siteAutoPicks(items: readonly PendingApproval[], waiting: Readon
   return items.filter((i) => SITE_AUTO_QUALIFICATIONS.has(i.qualification) && !waiting.has(i.country));
 }
 
+/** How long the site rule leaves a lead alone after the SEND claimed its row (and it came back to the page). */
+export const SITE_AUTO_RESEND_COOL_HOURS = 6;
+
+/**
+ * Production 2026-12-31: the leads the send claimed within SITE_AUTO_RESEND_COOL_HOURS. Such a row is on the page again
+ * because the send held it and a release put it back — approving it again at once only repeats the hold (be687d68 276×,
+ * cd6ca5f7 46× in a day, while nothing else went out). It waits a while; the owner's own Mehet is not affected.
+ */
+export async function sendHeldRecently(leadIds: readonly string[], now: Date = new Date()): Promise<Set<string>> {
+  if (!leadIds.length) return new Set();
+  const since = new Date(now.getTime() - SITE_AUTO_RESEND_COOL_HOURS * 3600_000);
+  const rows = await db
+    .selectFrom("outreach_dispatch")
+    .select("lead_id")
+    .where("lead_id", "in", [...new Set(leadIds)])
+    .where("last_attempt_at", ">", since)
+    .execute();
+  return new Set(rows.map((r) => r.lead_id));
+}
+
 /**
  * Owner 2026-12-12: every lead on the owner's page that HAS a website is approved automatically. The page
  * list (listPendingApprovals) already carries every machine gate (contact, photos, render verdict, current
@@ -203,7 +223,9 @@ export function siteAutoPicks(items: readonly PendingApproval[], waiting: Readon
  */
 export async function runSiteAutoApprove(opts: { readonly go: boolean }): Promise<{ pending: number; picks: number; approved: number }> {
   const all = await listPendingApprovals();
-  const picks = siteAutoPicks(all, await siteAutoWaiting(all.map((i) => i.country)));
+  const eligible = siteAutoPicks(all, await siteAutoWaiting(all.map((i) => i.country)));
+  const cooling = await sendHeldRecently(eligible.map((i) => i.leadId));
+  const picks = eligible.filter((i) => !cooling.has(i.leadId));
   let approved = 0;
   if (opts.go) for (const i of picks) if (await decideApproval(i.leadId, true, SITE_AUTO_NOTE)) approved++;
   return { pending: all.length, picks: picks.length, approved };

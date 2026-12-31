@@ -302,7 +302,9 @@ console.log("⑤ az újraküldések elöl (minden országban), a napi keret az o
   const st = starvedWarmBoxes(wo, new Set(["GR"]));
   check("kifogyott bemelegítő fiók: a HU fiók jelölt nélkül → jelzés; a „*” fiók, ha bármely országában van jelölt, nem", st.size === 1 && JSON.stringify(st.get("ajanlat@citoviso.hu")) === '["HU"]' && starvedWarmBoxes(wo, new Set()).size === 2);
   const ad = readFileSync(new URL("../src/outreach/autoDispatch.ts", import.meta.url), "utf8");
-  check("bekötés: a bemelegítő menet a jelöltes országokat gyűjti, a tick után a riasztó napi egyszer fut fiókonként", /for \(const r of ok\) warmCandIsos\.add/.test(ad) && /if \(warmCandIsos\) await warmStarvedAlert\(now, warmOpen, warmCandIsos\)/.test(ad) && /warmStarvedStep\(state, new Set\(starved\.keys\(\)\), warmOpen, day, now\)/.test(ad));
+  // Production 2026-12-31: one held row ate every tick (the warm boxes sent 0 for a day) — a held / skipped row does not end the tick
+  check("bekötés: a küldés által tartott / kihagyott sor után a kör a következő sorral folytatódik (korláttal)", /for \(let tries = 0; ; tries\+\+\)/.test(ad) && /\(rowStatus === "held" \|\| rowStatus === "skipped"\) && tries \+ 1 < TICK_MAX_CLAIMS && Date\.now\(\) - tickStarted < TICK_CLAIM_BUDGET_MS/.test(ad) && /return last \?\? closed \?\? \{ kind: "empty" \}/.test(ad));
+  check("bekötés: a bemelegítő menet a jelöltes országokat gyűjti, a tick után a riasztó napi egyszer fut fiókonként", /for \(const r of ok\) warmCandIsos\.add/.test(ad) && /if \(warmCandIsos && tries === 0\) await warmStarvedAlert\(now, warmOpen, warmCandIsos\)/.test(ad) && /warmStarvedStep\(state, new Set\(starved\.keys\(\)\), warmOpen, day, now\)/.test(ad));
   // 2026-12-24: at 07:00 only the GR window was open → the .eu box was "starved" for an hour; a dry spell must last 90 min
   const box = "ajanlat@citoviso.eu", t0 = new Date("2026-12-24T06:00:00Z"), day = "2026-12-24";
   const open1 = new Map([["GR", box]]);

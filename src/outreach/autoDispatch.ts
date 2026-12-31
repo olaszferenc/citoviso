@@ -819,6 +819,10 @@ async function warmStarvedAlert(now: Date, warmOpen: ReadonlyMap<string, string>
  * run); the window and the cap always hold.
  */
 
+/** How many queued rows one tick may claim while the send holds or skips them, and for how long (runDispatchTick). */
+export const TICK_MAX_CLAIMS = 6;
+export const TICK_CLAIM_BUDGET_MS = 150_000;
+
 export async function runDispatchTick(now: Date, opts: { force?: boolean } = {}): Promise<TickOutcome> {
   // A tick that died mid-send leaves `sending`: it may or may not have sent, so a person
   // looks (held), never an automatic retry.
@@ -888,178 +892,191 @@ export async function runDispatchTick(now: Date, opts: { force?: boolean } = {})
   // within its rank, among the leads of an OPEN country — the order holds within each country. A
   // lead whose country has no layer row is claimed too, and held with the reason (fail closed).
   // An overlapping tick finds nothing (SKIP LOCKED + status flip).
-  // the warm-up countries that had a candidate this tick (warmStarvedAlert); null = the warm pass did not look
-  let warmCandIsos: Set<string> | null = null;
-  const claimed = await db.transaction().execute(async (trx) => {
-    const rows = await trx
-      .selectFrom("outreach_dispatch")
-      .select(["id", "lead_id", "artifact_id", "note"])
-      .select(sql<string>`(select name from lead where lead.id = outreach_dispatch.lead_id)`.as("lead_name"))
-      .select(sql<string | null>`(select qualification from lead where lead.id = outreach_dispatch.lead_id)`.as("lead_q"))
-      .select(DISPATCH_SOURCE_RANK.as("src_rank"))
-      .where("status", "=", "queued")
-      // Owner 2026-11-23: only leads with at least their country's minimum own photos (0155) go out, and the
-      // mock that goes out actually shows them (2026-11-24); since 2026-11-25 (ADR-0479) a lead with
-      // fewer goes too when its mock carries the CURRENT town pick (mockPhotoGate.DISPATCH_PHOTOS_OK_SQL).
-      // The rest stay QUEUED, untouched, for a rerender (no hold churn, no lost place).
-      .where(sql<boolean>`exists (select 1 from lead l, mock_artifact a where l.id = outreach_dispatch.lead_id and a.id = outreach_dispatch.artifact_id and ${DISPATCH_PHOTOS_OK_SQL} and ${MOCK_CURRENT_GENERATOR_SQL})`)
-      // coordinator 12-05: not while the lead's own site is unread or its photos came after the plan (OWN_SITE_PENDING_SQL)
-      .where(sql<boolean>`not exists (select 1 from lead l, mock_artifact a where l.id = outreach_dispatch.lead_id and a.id = outreach_dispatch.artifact_id and ${OWN_SITE_PENDING_SQL})`)
-      // …and the OWNER approved it on his page (owner 2026-11-25). Owner 2026-11-26: the quality colleague's
-      // pass is not asked here any more (mockQaReview.ts) — dispatchOne still holds a colleague-FAILED file.
-      .where(sql<boolean>`exists (select 1 from mock_artifact a where a.id = outreach_dispatch.artifact_id and ${MOCK_OWNER_APPROVED_SQL})`)
-      // 0155: only the site classes the lead's country row picks (dispatch_sites).
-      .where(DISPATCH_SITE_OK)
-      // 2026-12-01 (Nyugi-lak, 131 letters): a lead / address that got a cold letter within 24 hours stays queued,
-      // untouched, until the day has passed — the send's own guard (sendBatch) would refuse it and alert.
-      .where(DISPATCH_DAY_FREE_SQL)
-      // SOURCE_MAX_RANK_SETTING (Ferenc 12-15): a worse source stays queued, untouched; a test lead goes whatever its source
-      .$if(sourceMaxRank != null, (q) => q.where(sql<boolean>`(${DISPATCH_SOURCE_RANK} <= ${sourceMaxRank} or exists (select 1 from lead tl where tl.id = outreach_dispatch.lead_id and ltrim(tl.name) like '[TESZT]%'))`))
-      // ADR-0498: an approved test lead (the owner's own walk, to his own address) goes on the next tick, ahead of
-      // the real queue — it takes no real lead's place in the day's cap, only one tick's turn.
-      .orderBy(sql`(not exists (select 1 from lead tl where tl.id = outreach_dispatch.lead_id and ltrim(tl.name) like '[TESZT]%'))`)
-      // Owner 2026-11-30 („a visszapattantakkal kezdjük. Hogy azok menjenek el”): a re-queued bounced
-      // row (ÚJRAKÜLDÉS) goes first within its country — rotateByCountry keeps this order per country.
-      .orderBy(RESEND_FIRST)
-      .orderBy(DISPATCH_SOURCE_RANK)
-      .orderBy(DISPATCH_PRIORITY)
-      .orderBy("queued_at")
-      .limit(CLAIM_SCAN)
-      .execute();
-    const cc = await countryOfLeads(rows.map((r) => r.lead_id));
-    const isoOf = (r: (typeof rows)[number]): string | null => {
-      const iso = cc.get(r.lead_id) ?? null;
-      return iso ? (countryConfigSync(iso)?.iso2 ?? iso) : null;
-    };
-    // warmSender.ts: a best-source row (rank ≤ 0) of a country whose warm-up box has room goes from that box —
-    // whether the lane is open or not — in the order of its EXPECTED OPEN (openEstimate.ts, owner 2026-12-16), not
-    // the queue's. Out: an address that ever bounced / was refused, a lead that answered or is blocked, and an
-    // address or lead that already got a letter from us. What the boxes do not take goes the lane's way below.
-    // ADR-0498: an approved test lead still goes first (the lane loop below takes it ahead of everything).
-    if (warmOpen.size && !rows.some((r) => isTestLeadName(r.lead_name))) {
-      const warmCands = rows.filter((r) => {
-        const iso = isoOf(r);
-        return !isTestLeadName(r.lead_name) && Number(r.src_rank) <= 0 && iso != null && warmOpen.has(iso) && (planLeadOk(cc.get(r.lead_id) ?? null, r.lead_q, r.lead_name) || ownerOwnYes(r.note));
-      });
-      warmCandIsos = new Set();
-      if (warmCands.length) {
-        const facts = await sql<{ id: string; address: string | null; kind: string | null; fresh: boolean }>`
-          select d.id,
-            coalesce((select p.contact_email from prospect p where p.lead_id = d.lead_id and p.contact_email is not null order by p.created_at desc limit 1),
-                     l.raw->'contactEvidence'->>'email') as address,
-            l.raw->'contactEvidence'->>'kind' as kind,
-            (l.contact_block_at is null
-             and not exists (select 1 from outreach_reply r where r.lead_id = d.lead_id)
-             and not exists (select 1 from cold_mail_log c where c.lead_id = d.lead_id)) as fresh
-          from outreach_dispatch d join lead l on l.id = d.lead_id
-          where d.id in (${sql.join(warmCands.map((r) => r.id))})`.execute(trx);
-        const byId = new Map(facts.rows.map((f) => [f.id, f]));
-        const addrs = [...new Set(facts.rows.map((f) => recipientKey(f.address)).filter(Boolean))];
-        const used = new Set(
-          addrs.length
-            ? (await trx.selectFrom("cold_mail_log").select("address_key").distinct().where("address_key", "in", addrs).execute()).map((r) => r.address_key)
-            : [],
-        );
-        const table = await openTable(now);
-        const ok = warmCands.filter((r) => {
-          const f = byId.get(r.id);
-          return f != null && f.fresh && f.address != null && !used.has(recipientKey(f.address));
-        });
-        for (const r of ok) warmCandIsos.add(isoOf(r)!);
-        for (const cand of byExpectedOpen(ok, (r) => estimateOpen(table, byId.get(r.id)!.address, byId.get(r.id)!.kind))) {
-          const iso = isoOf(cand)!;
-          const row = await trx
-            .selectFrom("outreach_dispatch")
-            .select(["id", "lead_id", "artifact_id", "note"])
-            .where("id", "=", cand.id)
-            .where("status", "=", "queued")
-            .forUpdate()
-            .skipLocked()
-            .executeTakeFirst();
-          if (!row) continue;
-          await trx
-            .updateTable("outreach_dispatch")
-            .set({ status: "sending", attempts: sql`attempts + 1`, last_attempt_at: now, country: iso })
-            .where("id", "=", row.id)
-            .execute();
-          return { ...row, country: countryConfigSync(iso), senderBox: warmOpen.get(iso)! as string | null };
-        }
-      }
-    }
-    for (const cand of rotateByCountry(rows, isoOf, (r) => isTestLeadName(r.lead_name), fill)) {
-      const iso = cc.get(cand.lead_id) ?? null;
-      const known = iso ? countryConfigSync(iso) : null;
-      const testRow = isTestLeadName(cand.lead_name);
-      const box: string | null = null; // the warm boxes chose above (expected open); the lane sends the rest
-      // ADR-0498: a test lead goes whatever its country's window / cap; with everything closed, only it.
-      if (!testRow && !box && (closed || (known && !open.has(known.iso2)))) continue;
-      // 0194 (owner 2026-12-14): a qualification the lead's country does not plan for (country.plan_qualifications) goes
-      // only with the OWNER's own yes on his page; an automatic approval of it stays queued, untouched. 12-15: so does a
-      // lead whose name is a type the country does not plan for (lexicon planExcludeNameWords — hotel, resort …).
-      if (!isTestLeadName(cand.lead_name) && !planLeadOk(iso, cand.lead_q, cand.lead_name) && !ownerOwnYes(cand.note)) continue;
-      const row = await trx
+  // Production 2026-12-31 (the warm boxes sent 0 from 12-30 10:42: every tick claimed the same row, the send held it, and
+  // the tick ended): a row the send HOLDS or SKIPS does not use up the tick — the next queued row is claimed, up to
+  // TICK_MAX_CLAIMS rows and TICK_CLAIM_BUDGET_MS. A row put back in the queue (a window hold) ends the tick as before.
+  let last: Extract<TickOutcome, { kind: "done" }> | null = null;
+  const tickStarted = Date.now();
+  for (let tries = 0; ; tries++) {
+    // the warm-up countries that had a candidate this tick (warmStarvedAlert); null = the warm pass did not look
+    let warmCandIsos: Set<string> | null = null;
+    const claimed = await db.transaction().execute(async (trx) => {
+      const rows = await trx
         .selectFrom("outreach_dispatch")
         .select(["id", "lead_id", "artifact_id", "note"])
-        .where("id", "=", cand.id)
+        .select(sql<string>`(select name from lead where lead.id = outreach_dispatch.lead_id)`.as("lead_name"))
+        .select(sql<string | null>`(select qualification from lead where lead.id = outreach_dispatch.lead_id)`.as("lead_q"))
+        .select(DISPATCH_SOURCE_RANK.as("src_rank"))
         .where("status", "=", "queued")
-        .forUpdate()
-        .skipLocked()
-        .executeTakeFirst();
-      if (!row) continue;
-      await trx
-        .updateTable("outreach_dispatch")
-        .set({ status: "sending", attempts: sql`attempts + 1`, last_attempt_at: now, country: known?.iso2 ?? iso })
-        .where("id", "=", row.id)
+        // Owner 2026-11-23: only leads with at least their country's minimum own photos (0155) go out, and the
+        // mock that goes out actually shows them (2026-11-24); since 2026-11-25 (ADR-0479) a lead with
+        // fewer goes too when its mock carries the CURRENT town pick (mockPhotoGate.DISPATCH_PHOTOS_OK_SQL).
+        // The rest stay QUEUED, untouched, for a rerender (no hold churn, no lost place).
+        .where(sql<boolean>`exists (select 1 from lead l, mock_artifact a where l.id = outreach_dispatch.lead_id and a.id = outreach_dispatch.artifact_id and ${DISPATCH_PHOTOS_OK_SQL} and ${MOCK_CURRENT_GENERATOR_SQL})`)
+        // coordinator 12-05: not while the lead's own site is unread or its photos came after the plan (OWN_SITE_PENDING_SQL)
+        .where(sql<boolean>`not exists (select 1 from lead l, mock_artifact a where l.id = outreach_dispatch.lead_id and a.id = outreach_dispatch.artifact_id and ${OWN_SITE_PENDING_SQL})`)
+        // …and the OWNER approved it on his page (owner 2026-11-25). Owner 2026-11-26: the quality colleague's
+        // pass is not asked here any more (mockQaReview.ts) — dispatchOne still holds a colleague-FAILED file.
+        .where(sql<boolean>`exists (select 1 from mock_artifact a where a.id = outreach_dispatch.artifact_id and ${MOCK_OWNER_APPROVED_SQL})`)
+        // 0155: only the site classes the lead's country row picks (dispatch_sites).
+        .where(DISPATCH_SITE_OK)
+        // 2026-12-01 (Nyugi-lak, 131 letters): a lead / address that got a cold letter within 24 hours stays queued,
+        // untouched, until the day has passed — the send's own guard (sendBatch) would refuse it and alert.
+        .where(DISPATCH_DAY_FREE_SQL)
+        // SOURCE_MAX_RANK_SETTING (Ferenc 12-15): a worse source stays queued, untouched; a test lead goes whatever its source
+        .$if(sourceMaxRank != null, (q) => q.where(sql<boolean>`(${DISPATCH_SOURCE_RANK} <= ${sourceMaxRank} or exists (select 1 from lead tl where tl.id = outreach_dispatch.lead_id and ltrim(tl.name) like '[TESZT]%'))`))
+        // ADR-0498: an approved test lead (the owner's own walk, to his own address) goes on the next tick, ahead of
+        // the real queue — it takes no real lead's place in the day's cap, only one tick's turn.
+        .orderBy(sql`(not exists (select 1 from lead tl where tl.id = outreach_dispatch.lead_id and ltrim(tl.name) like '[TESZT]%'))`)
+        // Owner 2026-11-30 („a visszapattantakkal kezdjük. Hogy azok menjenek el”): a re-queued bounced
+        // row (ÚJRAKÜLDÉS) goes first within its country — rotateByCountry keeps this order per country.
+        .orderBy(RESEND_FIRST)
+        .orderBy(DISPATCH_SOURCE_RANK)
+        .orderBy(DISPATCH_PRIORITY)
+        .orderBy("queued_at")
+        .limit(CLAIM_SCAN)
         .execute();
-      return { ...row, country: known, senderBox: box };
+      const cc = await countryOfLeads(rows.map((r) => r.lead_id));
+      const isoOf = (r: (typeof rows)[number]): string | null => {
+        const iso = cc.get(r.lead_id) ?? null;
+        return iso ? (countryConfigSync(iso)?.iso2 ?? iso) : null;
+      };
+      // warmSender.ts: a best-source row (rank ≤ 0) of a country whose warm-up box has room goes from that box —
+      // whether the lane is open or not — in the order of its EXPECTED OPEN (openEstimate.ts, owner 2026-12-16), not
+      // the queue's. Out: an address that ever bounced / was refused, a lead that answered or is blocked, and an
+      // address or lead that already got a letter from us. What the boxes do not take goes the lane's way below.
+      // ADR-0498: an approved test lead still goes first (the lane loop below takes it ahead of everything).
+      if (warmOpen.size && !rows.some((r) => isTestLeadName(r.lead_name))) {
+        const warmCands = rows.filter((r) => {
+          const iso = isoOf(r);
+          return !isTestLeadName(r.lead_name) && Number(r.src_rank) <= 0 && iso != null && warmOpen.has(iso) && (planLeadOk(cc.get(r.lead_id) ?? null, r.lead_q, r.lead_name) || ownerOwnYes(r.note));
+        });
+        warmCandIsos = new Set();
+        if (warmCands.length) {
+          const facts = await sql<{ id: string; address: string | null; kind: string | null; fresh: boolean }>`
+            select d.id,
+              coalesce((select p.contact_email from prospect p where p.lead_id = d.lead_id and p.contact_email is not null order by p.created_at desc limit 1),
+                       l.raw->'contactEvidence'->>'email') as address,
+              l.raw->'contactEvidence'->>'kind' as kind,
+              (l.contact_block_at is null
+               and not exists (select 1 from outreach_reply r where r.lead_id = d.lead_id)
+               and not exists (select 1 from cold_mail_log c where c.lead_id = d.lead_id)) as fresh
+            from outreach_dispatch d join lead l on l.id = d.lead_id
+            where d.id in (${sql.join(warmCands.map((r) => r.id))})`.execute(trx);
+          const byId = new Map(facts.rows.map((f) => [f.id, f]));
+          const addrs = [...new Set(facts.rows.map((f) => recipientKey(f.address)).filter(Boolean))];
+          const used = new Set(
+            addrs.length
+              ? (await trx.selectFrom("cold_mail_log").select("address_key").distinct().where("address_key", "in", addrs).execute()).map((r) => r.address_key)
+              : [],
+          );
+          const table = await openTable(now);
+          const ok = warmCands.filter((r) => {
+            const f = byId.get(r.id);
+            return f != null && f.fresh && f.address != null && !used.has(recipientKey(f.address));
+          });
+          for (const r of ok) warmCandIsos.add(isoOf(r)!);
+          for (const cand of byExpectedOpen(ok, (r) => estimateOpen(table, byId.get(r.id)!.address, byId.get(r.id)!.kind))) {
+            const iso = isoOf(cand)!;
+            const row = await trx
+              .selectFrom("outreach_dispatch")
+              .select(["id", "lead_id", "artifact_id", "note"])
+              .where("id", "=", cand.id)
+              .where("status", "=", "queued")
+              .forUpdate()
+              .skipLocked()
+              .executeTakeFirst();
+            if (!row) continue;
+            await trx
+              .updateTable("outreach_dispatch")
+              .set({ status: "sending", attempts: sql`attempts + 1`, last_attempt_at: now, country: iso })
+              .where("id", "=", row.id)
+              .execute();
+            return { ...row, country: countryConfigSync(iso), senderBox: warmOpen.get(iso)! as string | null };
+          }
+        }
+      }
+      for (const cand of rotateByCountry(rows, isoOf, (r) => isTestLeadName(r.lead_name), fill)) {
+        const iso = cc.get(cand.lead_id) ?? null;
+        const known = iso ? countryConfigSync(iso) : null;
+        const testRow = isTestLeadName(cand.lead_name);
+        const box: string | null = null; // the warm boxes chose above (expected open); the lane sends the rest
+        // ADR-0498: a test lead goes whatever its country's window / cap; with everything closed, only it.
+        if (!testRow && !box && (closed || (known && !open.has(known.iso2)))) continue;
+        // 0194 (owner 2026-12-14): a qualification the lead's country does not plan for (country.plan_qualifications) goes
+        // only with the OWNER's own yes on his page; an automatic approval of it stays queued, untouched. 12-15: so does a
+        // lead whose name is a type the country does not plan for (lexicon planExcludeNameWords — hotel, resort …).
+        if (!isTestLeadName(cand.lead_name) && !planLeadOk(iso, cand.lead_q, cand.lead_name) && !ownerOwnYes(cand.note)) continue;
+        const row = await trx
+          .selectFrom("outreach_dispatch")
+          .select(["id", "lead_id", "artifact_id", "note"])
+          .where("id", "=", cand.id)
+          .where("status", "=", "queued")
+          .forUpdate()
+          .skipLocked()
+          .executeTakeFirst();
+        if (!row) continue;
+        await trx
+          .updateTable("outreach_dispatch")
+          .set({ status: "sending", attempts: sql`attempts + 1`, last_attempt_at: now, country: known?.iso2 ?? iso })
+          .where("id", "=", row.id)
+          .execute();
+        return { ...row, country: known, senderBox: box };
+      }
+      return null;
+    });
+    if (warmCandIsos && tries === 0) await warmStarvedAlert(now, warmOpen, warmCandIsos).catch((e) => console.error(`[dispatch] bemelegítő-kifogyás riasztás hiba: ${(e as Error).message}`)); // i18n-exempt: operátori napló
+    if (!claimed) {
+      // Ferenc 2026-12-15: no fresh row to send → the day's leftover goes to a never-opened letter of the resend window
+      // (resendFill.ts; off unless the app setting names the window). Fresh rows always go first: this runs only here.
+      if (!closed && open.size) {
+        const order = [...open].sort((a, b) => (fill.get(a) ?? 0) - (fill.get(b) ?? 0));
+        const r = await resendFillTick(order).catch((e) => (console.error(`[resend-fill] hiba: ${(e as Error).message}`), null)); // i18n-exempt: operátori napló
+        if (r) return { kind: "done", leadId: r.leadId, status: r.status, note: r.note };
+      }
+      return last ?? closed ?? { kind: "empty" };
     }
-    return null;
-  });
-  if (warmCandIsos) await warmStarvedAlert(now, warmOpen, warmCandIsos).catch((e) => console.error(`[dispatch] bemelegítő-kifogyás riasztás hiba: ${(e as Error).message}`)); // i18n-exempt: operátori napló
-  if (!claimed) {
-    // Ferenc 2026-12-15: no fresh row to send → the day's leftover goes to a never-opened letter of the resend window
-    // (resendFill.ts; off unless the app setting names the window). Fresh rows always go first: this runs only here.
-    if (!closed && open.size) {
-      const order = [...open].sort((a, b) => (fill.get(a) ?? 0) - (fill.get(b) ?? 0));
-      const r = await resendFillTick(order).catch((e) => (console.error(`[resend-fill] hiba: ${(e as Error).message}`), null)); // i18n-exempt: operátori napló
-      if (r) return { kind: "done", leadId: r.leadId, status: r.status, note: r.note };
-    }
-    return closed ?? { kind: "empty" };
-  }
 
-  let result: { status: "sent" | "held" | "skipped"; note: string; prospectId?: string };
-  try {
-    // Owner rule 2026-10-26 (again 11-09): whoever already answered (refusal, "not mine", closed) or
-    // unsubscribed gets NOTHING more. In doubt we do not send — any reply or unsubscribe skips the lead.
-    const answered = await db
-      .selectFrom("outreach_reply")
-      .select("id")
-      .where("lead_id", "=", claimed.lead_id)
-      .union(db.selectFrom("prospect").select("id").where("lead_id", "=", claimed.lead_id).where("unsubscribed_at", "is not", null))
-      .limit(1)
-      .executeTakeFirst();
-    result = answered
-      ? { status: "skipped", note: "nem küldjük: a lead már válaszolt vagy leiratkozott (tulaj-szabály 2026-10-26)" }
-      : !claimed.country
-        ? { status: "held", note: "a lead országa nincs az ország-rétegben — nem küldhető (zárva)" }
-        : await dispatchOne(claimed.lead_id, claimed.artifact_id, { resend: Boolean(claimed.note?.startsWith(RESEND_NOTE_PREFIX)), earlierNote: claimed.note, ...(claimed.senderBox ? { senderBox: claimed.senderBox } : {}) });
-  } catch (e) {
-    result = { status: "held", note: `hiba: ${(e as Error).message}`.slice(0, 500) };
+    let result: { status: "sent" | "held" | "skipped"; note: string; prospectId?: string };
+    try {
+      // Owner rule 2026-10-26 (again 11-09): whoever already answered (refusal, "not mine", closed) or
+      // unsubscribed gets NOTHING more. In doubt we do not send — any reply or unsubscribe skips the lead.
+      const answered = await db
+        .selectFrom("outreach_reply")
+        .select("id")
+        .where("lead_id", "=", claimed.lead_id)
+        .union(db.selectFrom("prospect").select("id").where("lead_id", "=", claimed.lead_id).where("unsubscribed_at", "is not", null))
+        .limit(1)
+        .executeTakeFirst();
+      result = answered
+        ? { status: "skipped", note: "nem küldjük: a lead már válaszolt vagy leiratkozott (tulaj-szabály 2026-10-26)" }
+        : !claimed.country
+          ? { status: "held", note: "a lead országa nincs az ország-rétegben — nem küldhető (zárva)" }
+          : await dispatchOne(claimed.lead_id, claimed.artifact_id, { resend: Boolean(claimed.note?.startsWith(RESEND_NOTE_PREFIX)), earlierNote: claimed.note, ...(claimed.senderBox ? { senderBox: claimed.senderBox } : {}) });
+    } catch (e) {
+      result = { status: "held", note: `hiba: ${(e as Error).message}`.slice(0, 500) };
+    }
+    if (claimed.senderBox && result.status === "sent") result = { ...result, note: `${result.note} (${claimed.senderBox})` };
+    const rowStatus = dispatchRowStatus(result.status, result.note);
+    await db
+      .updateTable("outreach_dispatch")
+      .set({
+        status: rowStatus,
+        // a resend row keeps its mark (RESEND_NOTE_PREFIX) when the window sends it back
+        note: (rowStatus === "queued" ? (claimed.note?.startsWith(RESEND_NOTE_PREFIX) ? claimed.note : `${WINDOW_REQUEUE_PREFIX} · ${result.note}`) : result.note).slice(0, 1000),
+        ...(result.prospectId ? { prospect_id: result.prospectId } : {}),
+        ...(result.status === "sent" ? { sent_at: new Date() } : {}),
+      })
+      .where("id", "=", claimed.id)
+      .execute();
+    const outcome = { kind: "done", leadId: claimed.lead_id, status: result.status, note: result.note } as const;
+    if ((rowStatus === "held" || rowStatus === "skipped") && tries + 1 < TICK_MAX_CLAIMS && Date.now() - tickStarted < TICK_CLAIM_BUDGET_MS) {
+      console.log(`outreach-dispatch @ ${now.toISOString()}: ${JSON.stringify(outcome)} · a kör a következő sorral folytatódik`); // i18n-exempt: operátori napló
+      last = outcome;
+      continue;
+    }
+    return outcome;
   }
-  if (claimed.senderBox && result.status === "sent") result = { ...result, note: `${result.note} (${claimed.senderBox})` };
-  const rowStatus = dispatchRowStatus(result.status, result.note);
-  await db
-    .updateTable("outreach_dispatch")
-    .set({
-      status: rowStatus,
-      // a resend row keeps its mark (RESEND_NOTE_PREFIX) when the window sends it back
-      note: (rowStatus === "queued" ? (claimed.note?.startsWith(RESEND_NOTE_PREFIX) ? claimed.note : `${WINDOW_REQUEUE_PREFIX} · ${result.note}`) : result.note).slice(0, 1000),
-      ...(result.prospectId ? { prospect_id: result.prospectId } : {}),
-      ...(result.status === "sent" ? { sent_at: new Date() } : {}),
-    })
-    .where("id", "=", claimed.id)
-    .execute();
-  return { kind: "done", leadId: claimed.lead_id, status: result.status, note: result.note };
 }
 
 
@@ -1308,12 +1325,24 @@ export async function dispatchRecipient(
   const raw = (lead?.raw ?? null) as Parameters<typeof leadEmails>[0];
   const chosen = await db
     .selectFrom("prospect")
-    .select("contact_email")
+    .select(["contact_email", sql<boolean>`(sent_at is null and email_sent_at is null)`.as("unsent")])
     .where("lead_id", "=", leadId)
     .where("mock_artifact_id", "=", artifactId)
     .where("contact_email", "is not", null)
     .executeTakeFirst();
-  if (!chosen && leadEmails(raw).length > 1) return { contactEmail: undefined, ambiguous: true };
+  // Production 2026-12-31: an unsent prospect made before the lead's address was replaced (the evidence runner proved
+  // another one and dropped the old) kept the old address, so the send held the row on it while the runner — reading
+  // the lead — released it again, every tick. An address the lead no longer carries is not the recipient any more.
+  const current = leadEmails(raw);
+  const stale = chosen?.contact_email != null && chosen.unsent && !current.some((e) => recipientKey(e) === recipientKey(chosen.contact_email));
+  if ((!chosen || stale) && current.length > 1) return { contactEmail: undefined, ambiguous: true };
+  if (stale) {
+    const next = outreachPrefill(raw) || undefined;
+    if (next) {
+      await db.updateTable("prospect").set({ contact_email: next }).where("lead_id", "=", leadId).where("mock_artifact_id", "=", artifactId).where("email_sent_at", "is", null).where("sent_at", "is", null).execute();
+      return { contactEmail: next, ambiguous: false };
+    }
+  }
   return { contactEmail: chosen?.contact_email ?? (outreachPrefill(raw) || undefined), ambiguous: false };
 }
 
@@ -1799,8 +1828,10 @@ export async function releaseStaleTwinHolds(): Promise<{ released: number; kept:
   const rows = await db
     .selectFrom("outreach_dispatch as d")
     .innerJoin("lead as l", "l.id", "d.lead_id")
-    // Only the contact fields (and the country, for the phone plan) — the whole raw of every held lead is not needed.
-    .select(["d.id", "d.lead_id", sql<QualifiedLead>`jsonb_build_object('email', l.raw->'email', 'otherEmails', l.raw->'otherEmails', 'phone', l.raw->'phone', 'contacts', l.raw->'contacts', 'country', l.raw->'country')`.as("raw")])
+    // Only the fields twinAlreadyContacted reads — the whole raw of every held lead is not needed. Production 2026-12-31:
+    // without the website and the town the same-site / name-in-town twin was never seen here, so a „TARTVA iker” row of
+    // that kind went back to the page, was approved again and held again by the send on every tick (276× in a day).
+    .select(["d.id", "d.lead_id", sql<QualifiedLead>`jsonb_build_object('email', l.raw->'email', 'otherEmails', l.raw->'otherEmails', 'phone', l.raw->'phone', 'contacts', l.raw->'contacts', 'country', l.raw->'country', 'website', l.raw->'website', 'city', l.raw->'city', 'contactEvidence', l.raw->'contactEvidence')`.as("raw")])
     .where("d.status", "=", "held")
     .where("d.note", "like", `${TWIN_HOLD_PREFIX}%`)
     .execute();

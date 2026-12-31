@@ -587,6 +587,33 @@ console.log("⑥ a tulaj Mehet-je áll");
   await releaseStaleTwinHolds();
   check("iker-tartás, ma nincs iker: vissza a láncba (gépi kapura vár)", (await noteOf(staleTwin)) === QA_WAIT_NOTE, await noteOf(staleTwin));
   check("iker-tartás, valódi iker: marad", (await noteOf(realTwin)) === TWIN, await noteOf(realTwin));
+  // Production 2026-12-31 (276× in a day): a SAME-SITE twin (no shared contact) is a twin for the release too
+  const SITE_TWIN = "TARTVA iker: ugyanerre a honlapra (e2e) már ment megkeresés (e2e)";
+  const site = `http://iker${stamp}.example/`;
+  const sentSite = await lead("Honlapos Már Megkeresett", cc2, { portalPhotos: 8 }, { email: `elso${stamp}@x.example`, website: `${site}a` });
+  await db.insertInto("prospect").values({ lead_id: sentSite, token: `ts-${stamp}`, contact_email: `elso${stamp}@x.example`, email_sent_at: new Date() } as never).execute();
+  const siteTwin = await lead("Honlapos Iker", cc2, { portalPhotos: 8 }, { email: `masik${stamp}@x.example`, website: `${site}b` });
+  await row(siteTwin, await plan(siteTwin, { template: "parallax", photos: 8 }), SITE_TWIN);
+  await releaseStaleTwinHolds();
+  check("iker-tartás, ugyanaz a honlap (közös kontakt nélkül): a feloldó is ikernek látja, marad", (await noteOf(siteTwin)) === SITE_TWIN, await noteOf(siteTwin));
+  // …and the site rule leaves a row the send claimed lately alone (sendHeldRecently)
+  const { sendHeldRecently } = await import("../src/outreach/autoApprove.js");
+  await db.updateTable("outreach_dispatch").set({ last_attempt_at: new Date() }).where("lead_id", "=", siteTwin).execute();
+  await db.updateTable("outreach_dispatch").set({ last_attempt_at: new Date(Date.now() - 7 * 3600_000) }).where("lead_id", "=", realTwin).execute();
+  const cool = await sendHeldRecently([siteTwin, realTwin, staleTwin]);
+  check("automata jóváhagyás: a küldés által nemrég tartott sort nem veszi újra, a régebbit és a sosem próbáltat igen", cool.has(siteTwin) && !cool.has(realTwin) && !cool.has(staleTwin), [...cool].join());
+  // the send's recipient: an unsent prospect's address the lead no longer carries gives way to the lead's own (dispatchRecipient)
+  const { dispatchRecipient } = await import("../src/outreach/autoDispatch.js");
+  const moved = await lead("Címcserés", cc2, { portalPhotos: 8 }, { email: `uj${stamp}@x.example` });
+  const movedPlan = await plan(moved, { template: "parallax", photos: 8 });
+  await db.insertInto("prospect").values({ lead_id: moved, token: `tm-${stamp}`, contact_email: `regi${stamp}@x.example`, mock_artifact_id: movedPlan } as never).execute();
+  const rc = await dispatchRecipient(moved, movedPlan);
+  const stored = (await db.selectFrom("prospect").select("contact_email").where("lead_id", "=", moved).executeTakeFirst())?.contact_email;
+  check("címzett: a lead már nem viseli a régi címet → a lead mostani címe, a még ki nem ment prospect is átírva", rc.contactEmail === `uj${stamp}@x.example` && stored === `uj${stamp}@x.example`, `${rc.contactEmail} / ${stored}`);
+  const kept = await lead("Választott Címes", cc2, { portalPhotos: 8 }, { email: `a${stamp}@x.example`, otherEmails: [`b${stamp}@x.example`] });
+  const keptPlan = await plan(kept, { template: "parallax", photos: 8 });
+  await db.insertInto("prospect").values({ lead_id: kept, token: `tk-${stamp}`, contact_email: `b${stamp}@x.example`, mock_artifact_id: keptPlan } as never).execute();
+  check("címzett: a lead egyik mostani címe (a tulaj választása) marad", (await dispatchRecipient(kept, keptPlan)).contactEmail === `b${stamp}@x.example`);
   // ADR-0552: a row taken off the page at the owner's request gets the moment of the take-down, once; before it no plan counts
   const { stampTakedownHolds, takedownSince } = await import("../src/generator/mockRefresh.js");
   const TAKEN = "FŐKÉP: általános stock tájkép — a tulaj kérésére levéve a lapról (2026-12-02), újratervezésre vár";
