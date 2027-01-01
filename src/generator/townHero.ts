@@ -10,7 +10,7 @@
 // generator reads the finished set (coordinator 2026-11-26).
 
 import type { TownPhoto } from "../engine/recipe.js";
-import { liveTownHeroUses, townHeroBan } from "./baseHeroCap.js";
+import { leadSendable, liveTownHeroUses, townHeroBan, TOWN_HERO_LIVE_MAX } from "./baseHeroCap.js";
 import { refusedHeroKeysOf } from "./photoCurate.js";
 import { pictureFileKey } from "../outreach/refusedHero.js";
 import { ownHeroViewWhy } from "../media/ownHeroFit.js";
@@ -100,7 +100,8 @@ export async function townPhotosForMock(input: {
   // (the landscape unit's library picture, else the lead waits). No reading (a DB hiccup) → no ban this render; the stored-plan
   // sweep (baseHeroCap.markTownHeroPlans) meets it afterwards.
   const uses = await liveTownHeroUses().catch(() => null);
-  const shared = shareTownSet(set, slot, 6, uses ? townHeroBan(uses, input.leadId) : new Set());
+  // …a lead whose address may go out is not kept off by leads below the source floor (baseHeroCap.countsAgainst, 2027-01-01)
+  const shared = shareTownSet(set, slot, 6, uses ? townHeroBan(uses, input.leadId, TOWN_HERO_LIVE_MAX, await leadSendable(input.leadId)) : new Set());
 
   const first = input.ownPhotos[0];
   const ownHeroStays = first && !refused(first.url) ? await ownHeroKeepsOpening(first.url) : false;

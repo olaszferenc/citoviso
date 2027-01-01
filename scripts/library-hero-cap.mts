@@ -5,7 +5,9 @@
 //                                                    where each would go (the unit's next picture, or it waits)
 //   npx tsx scripts/library-hero-cap.mts supply    — per landscape unit: how many leads wait for an opening picture (inputs.baseHeroWait),
 //                                                    and per unit × reason × island (detail: ban = the owner's refusal, cap = the
-//                                                    ceiling, shore = the water rule, island = the island rule) — for the gatherer
+//                                                    ceiling, shore = the water rule, island = the island rule) — for the gatherer;
+//                                                    `sendable` per unit = the waiting leads whose address may go out now (the
+//                                                    source floor) — bring those units' pictures first
 //   npx tsx scripts/library-hero-cap.mts history   — the dispatcher's hourly waiting counts (out/library-hero-wait.jsonl, last 48)
 //   npx tsx scripts/library-hero-cap.mts dry       — what the dispatcher's step would mark now (no write)
 //   npx tsx scripts/library-hero-cap.mts mark      — the dispatcher's step by hand (markLibraryHeroPlans)
@@ -16,7 +18,7 @@ import { sql } from "kysely";
 import { db } from "../src/db/client.js";
 import type { SiteData } from "../src/engine/recipe.js";
 import { baseHeroPool, leadUnit } from "../src/engine/stock.js";
-import { libraryHeroBan, libraryHeroOverCap, libraryHeroWaitBreakdown, libraryHeroWaitCounts, liveLibraryHeroUses, markLibraryHeroPlans, LIBRARY_HERO_LIVE_MAX, LIBRARY_WAIT_LOG } from "../src/generator/baseHeroCap.js";
+import { libraryHeroBan, libraryHeroOverCap, libraryHeroWaitBreakdown, libraryHeroWaitCounts, liveLibraryHeroUses, markLibraryHeroPlans, sendableWaitByUnit, LIBRARY_HERO_LIVE_MAX, LIBRARY_WAIT_LOG } from "../src/generator/baseHeroCap.js";
 import { APPROVAL_PENDING_NOTE } from "../src/outreach/mockQaReview.js";
 import { ownerRefusedLibraryHeroes } from "../src/outreach/refusedHero.js";
 
@@ -85,11 +87,19 @@ async function measure(): Promise<unknown> {
 
 function history(): unknown {
   const abs = path.resolve(process.cwd(), LIBRARY_WAIT_LOG);
-  return existsSync(abs) ? readFileSync(abs, "utf8").trim().split("\n").filter(Boolean).slice(-48).map((l) => JSON.parse(l) as unknown) : [];
+  // a torn line (a firing killed mid-append) is passed over, never the end of the history (baseHeroCap.lastLogAt)
+  const parse = (l: string): unknown => {
+    try {
+      return JSON.parse(l) as unknown;
+    } catch {
+      return null;
+    }
+  };
+  return existsSync(abs) ? readFileSync(abs, "utf8").trim().split("\n").filter(Boolean).map(parse).filter((x) => x != null).slice(-48) : [];
 }
 
 const out =
-  cmd === "supply" ? { units: await libraryHeroWaitCounts(), detail: await libraryHeroWaitBreakdown() } : cmd === "history" ? history() : cmd === "mark" ? await markLibraryHeroPlans() : cmd === "dry" ? await markLibraryHeroPlans({ dry: true }) : await measure();
+  cmd === "supply" ? await (async () => { const detail = await libraryHeroWaitBreakdown(); return { units: await libraryHeroWaitCounts(), sendable: sendableWaitByUnit(detail), detail }; })() : cmd === "history" ? history() : cmd === "mark" ? await markLibraryHeroPlans() : cmd === "dry" ? await markLibraryHeroPlans({ dry: true }) : await measure();
 const json = JSON.stringify(out, null, 2);
 if (process.env.OUT) writeFileSync(process.env.OUT, json);
 console.log(json);

@@ -15,9 +15,18 @@
 //   2. a picture the owner refused as an opening picture on any lead (refusedHero.ownerRefusedLibraryHeroes) opens no lead.
 // The stored plans meet both rules in markLibraryHeroPlans (the chain's barren-hero re-render path): the plans over the
 // ceiling or on a refused picture leave the owner's page and are re-rendered. The owner's live Mehet stands (ADR-0549).
+//
+// A LEAD WHOSE ADDRESS MAY GO OUT TAKES A CEILING PLACE FIRST (Production coordinator 2027-01-01 — the .hu warm box sent 0 of
+// its 20: the HU send queue held 24 rows, 22 of them below the house's source floor, so no letter could leave; measured the same
+// day on prod, 20 rank-0 HU leads waited for a library picture on the ceiling, and 9 full HU town pictures held 21 places for
+// leads below the floor). The ceiling's order (libraryHeroOverCap), the render's ban (libraryHeroBan, townHeroBan) and the
+// wake order of a freed / new picture (markLibraryHeroPlans) put a lead within the source floor (sendableLeadSql — the claim's
+// own source rank, autoDispatch.sourceRankSql, against app_setting outreach_source_max_rank; none set = every lead, the old
+// order) before one below it: a lead below the floor never keeps a picture a sendable one waits for. Same rule as the chain's
+// FAIR_ORDER (mockRefresh.SENDABLE_SOURCE_FIRST_SQL, 12-23). The owner's live Mehet still stands first.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { sql } from "kysely";
+import { sql, type RawBuilder } from "kysely";
 import { db } from "../db/client.js";
 import type { SiteData } from "../engine/recipe.js";
 import { renderedHeroUrl } from "../engine/render.js";
@@ -25,6 +34,27 @@ import { baseHeroPool, leadIsland, leadUnit, settlementKey, shoreRefusal } from 
 import { CHAIN_WAIT_NOTES, GATE_HOLD_PREFIX, QA_HOLD_PREFIX } from "../outreach/mockQaReview.js";
 import { ownerRefusedLibraryHeroes } from "../outreach/refusedHero.js";
 import { budapestIsoDay } from "../text/budapestTime.js";
+
+/**
+ * Whether the lead's address may go out now: its source rank (autoDispatch.sourceRankSql — the claim's own) within the
+ * house's source floor (app_setting outreach_source_max_rank; missing / malformed = every source → true). Imported at call
+ * time: autoDispatch is the send's module, this one is read by the engine (no load-order cycle).
+ */
+export async function sendableLeadSql(leadId: RawBuilder<unknown>): Promise<RawBuilder<boolean>> {
+  const { SOURCE_MAX_RANK_SETTING, sourceRankSql } = await import("../outreach/autoDispatch.js");
+  return sql<boolean>`(${sourceRankSql(leadId)} <= coalesce((select btrim(s.value)::int from app_setting s
+    where s.key = ${SOURCE_MAX_RANK_SETTING} and btrim(s.value) ~ '^-?[0-2]$'), 2))`;
+}
+
+/** One lead's standing against the source floor (sendableLeadSql); true on a read error (the old order, never a lost place). */
+export async function leadSendable(leadId: string): Promise<boolean> {
+  try {
+    const r = await sql<{ ok: boolean }>`select ${await sendableLeadSql(sql.ref("l.id"))} as ok from lead l where l.id = ${leadId}::uuid`.execute(db);
+    return r.rows[0]?.ok !== false;
+  } catch {
+    return true;
+  }
+}
 
 /** One library landscape opens at most this many leads' plans a day in one country. */
 export const BASE_HERO_DAILY_MAX = 8;
@@ -64,6 +94,13 @@ export interface LibraryHeroUse {
   /** The owner's live Mehet on one of the lead's plans (ADR-0549): it keeps its picture, and it counts. */
   readonly kept: boolean;
   readonly at: number;
+  /** The lead's address may go out (sendableLeadSql); unset = true (every lead alike, the old order). */
+  readonly sendable?: boolean;
+}
+
+/** Whether `u` holds a place against a lead of standing `selfSendable` (the ban side of the ceiling). Pure. */
+export function countsAgainst(u: Pick<LibraryHeroUse, "kept" | "sendable">, selfSendable: boolean): boolean {
+  return u.kept || u.sendable !== false || !selfSendable;
 }
 
 /**
@@ -90,8 +127,9 @@ export function townHeroKey(p: { readonly pageUrl?: string; readonly url: string
 
 async function liveHeroUses(fileExpr: ReturnType<typeof sql>): Promise<LibraryHeroUse[]> {
   const notes = sql.join([...CHAIN_WAIT_NOTES]);
-  const rows = await sql<{ id: string; lead_id: string; f: string; city: string | null; tier: number; kept: boolean; at: Date }>`
-    select a.id, a.lead_id, ${fileExpr} as f, a.inputs->'siteData'->'place'->>'city' as city,
+  const sendable = await sendableLeadSql(sql.ref("a.lead_id"));
+  const rows = await sql<{ id: string; lead_id: string; f: string; city: string | null; tier: number; kept: boolean; at: Date; sendable: boolean }>`
+    select a.id, a.lead_id, ${fileExpr} as f, a.inputs->'siteData'->'place'->>'city' as city, ${sendable} as sendable,
       case when exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and d.status = 'queued') then 0
            when exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and d.status = 'held'
              and (d.note in (${notes}) or d.note like ${QA_HOLD_PREFIX + "%"} or d.note like ${GATE_HOLD_PREFIX + "%"} or d.note like 'FŐKÉP:%' or d.note like 'SZOBÁK:%')) then 1
@@ -107,12 +145,13 @@ async function liveHeroUses(fileExpr: ReturnType<typeof sql>): Promise<LibraryHe
       and (exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and (d.status = 'queued' or (d.status = 'held'
              and (d.note in (${notes}) or d.note like ${QA_HOLD_PREFIX + "%"} or d.note like ${GATE_HOLD_PREFIX + "%"} or d.note like 'FŐKÉP:%' or d.note like 'SZOBÁK:%'))))
         or coalesce(to_timestamp((a.inputs->>'fileMtime')::numeric), a.generated_at) > now() - make_interval(days => ${LIBRARY_HERO_FRESH_DAYS}))`.execute(db);
-  return rows.rows.map((r) => ({ planId: r.id, leadId: r.lead_id, file: r.f, town: settlementKey(r.city), tier: Number(r.tier), kept: r.kept === true, at: new Date(r.at).getTime() }));
+  return rows.rows.map((r) => ({ planId: r.id, leadId: r.lead_id, file: r.f, town: settlementKey(r.city), tier: Number(r.tier), kept: r.kept === true, at: new Date(r.at).getTime(), sendable: r.sendable !== false }));
 }
 
 /**
  * WHO KEEPS A PICTURE (rule 1, the stored plans): per library picture its leads in order — the owner's live Mehet first (it
- * stands), then the send queue, the owner's page / chain, the fresh plans; the earlier first — and the first
+ * stands), then a lead whose address may go out (sendable, 2027-01-01), then the send queue, the owner's page / chain, the fresh
+ * plans; the earlier first — and the first
  * LIBRARY_HERO_LIVE_MAX leads of distinct settlements keep it. Returns the leads over the ceiling, with the reason; a kept
  * (Mehet) lead is never among them.
  */
@@ -128,12 +167,12 @@ export function libraryHeroOverCap(
     const leads = byFile.get(u.file) ?? new Map<string, LibraryHeroUse>();
     const had = leads.get(u.leadId);
     // a lead's best standing among its plans
-    if (!had || Number(u.kept) > Number(had.kept) || u.tier < had.tier || (u.tier === had.tier && u.at < had.at)) leads.set(u.leadId, had ? { ...u, kept: u.kept || had.kept, tier: Math.min(u.tier, had.tier), at: Math.min(u.at, had.at) } : u);
+    if (!had || Number(u.kept) > Number(had.kept) || u.tier < had.tier || (u.tier === had.tier && u.at < had.at)) leads.set(u.leadId, had ? { ...u, kept: u.kept || had.kept, tier: Math.min(u.tier, had.tier), at: Math.min(u.at, had.at), sendable: u.sendable !== false && had.sendable !== false } : u);
     byFile.set(u.file, leads);
   }
   const over = new Map<string, { file: string; why: string }>();
   for (const [file, leads] of byFile) {
-    const order = [...leads.values()].sort((a, b) => Number(b.kept) - Number(a.kept) || a.tier - b.tier || a.at - b.at || a.leadId.localeCompare(b.leadId));
+    const order = [...leads.values()].sort((a, b) => Number(b.kept) - Number(a.kept) || Number(b.sendable !== false) - Number(a.sendable !== false) || a.tier - b.tier || a.at - b.at || a.leadId.localeCompare(b.leadId));
     const towns = new Set<string>();
     let kept = 0;
     for (const u of order) {
@@ -152,19 +191,20 @@ export function libraryHeroOverCap(
 /**
  * THE LIBRARY PICTURES THIS LEAD'S RENDER MAY NOT TAKE (rules 1 + 2): the owner's refused ones, the ones LIBRARY_HERO_LIVE_MAX
  * other leads' live plans open on, and the ones another lead of the same settlement opens on. `uses`/`refused` may be given
- * (a batch reads them once).
+ * (a batch reads them once). For a lead whose address may go out (`sendable`, read when not given) a lead below the source floor
+ * holds no place (countsAgainst): the picture opens, and the sweep moves the other one on (libraryHeroOverCap's order).
  */
 export async function libraryHeroBan(
   sd: Pick<SiteData, "place">,
   leadId: string,
-  pre: { readonly uses?: readonly LibraryHeroUse[]; readonly refused?: ReadonlyMap<string, string> } = {},
+  pre: { readonly uses?: readonly LibraryHeroUse[]; readonly refused?: ReadonlyMap<string, string>; readonly sendable?: boolean } = {},
 ): Promise<string[]> {
-  const [uses, refused] = await Promise.all([pre.uses ?? liveLibraryHeroUses(), pre.refused ?? ownerRefusedLibraryHeroes()]);
+  const [uses, refused, self] = await Promise.all([pre.uses ?? liveLibraryHeroUses(), pre.refused ?? ownerRefusedLibraryHeroes(), pre.sendable ?? leadSendable(leadId)]);
   const town = settlementKey(sd.place?.city);
   const leads = new Map<string, Set<string>>();
   const townTaken = new Set<string>();
   for (const u of uses) {
-    if (u.leadId === leadId) continue;
+    if (u.leadId === leadId || !countsAgainst(u, self)) continue;
     (leads.get(u.file) ?? leads.set(u.file, new Set()).get(u.file)!).add(u.leadId);
     if (town && u.town === town) townTaken.add(u.file);
   }
@@ -182,11 +222,11 @@ export function libraryHeroUsed(uses: readonly LibraryHeroUse[], leadId: string)
 /** The render's site data with the day's cap and the hard ban (only for a plan that may open on a library landscape). */
 export async function withBaseHeroCap(sd: SiteData, leadId: string): Promise<SiteData> {
   const { baseHeroAvoid: _old, baseHeroBan: _oldBan, baseHeroRefused: _oldRef, ...rest } = sd;
-  const [uses, refused] = await Promise.all([liveLibraryHeroUses().catch(() => null), ownerRefusedLibraryHeroes().catch(() => null)]);
+  const [uses, refused, sendable] = await Promise.all([liveLibraryHeroUses().catch(() => null), ownerRefusedLibraryHeroes().catch(() => null), leadSendable(leadId)]);
   const [daily, ban] = await Promise.all([
     baseHeroDailyAvoid(sd.place?.country ?? sd.country, leadId).catch(() => [] as string[]),
     // no reading (a DB hiccup) → no ban this render; the stored-plan sweep (markLibraryHeroPlans) meets it afterwards
-    uses ? libraryHeroBan(sd, leadId, { uses, ...(refused ? { refused } : {}) }).catch(() => [] as string[]) : Promise.resolve([] as string[]),
+    uses ? libraryHeroBan(sd, leadId, { uses, sendable, ...(refused ? { refused } : {}) }).catch(() => [] as string[]) : Promise.resolve([] as string[]),
   ]);
   // the supply count's reason (baseHeroStamp): which of the banned ones the owner refused („ban”), the rest is the ceiling („cap”)
   const banRefused = refused ? ban.filter((f) => refused.has(f)) : [];
@@ -289,13 +329,13 @@ export async function markLibraryHeroPlans(opts: { readonly dry?: boolean; reado
       marks.set(w.planId, LIBRARY_WAKE_WHY);
       continue;
     }
-    const ban = await libraryHeroBan(w.sd, w.leadId, { uses: after, refused });
+    const ban = await libraryHeroBan(w.sd, w.leadId, { uses: after, refused, sendable: w.sendable });
     const next = baseHeroPool({ ...w.sd, baseHeroBan: ban, baseHeroAvoid: libraryHeroUsed(after, w.leadId) } as SiteData)[0];
     if (!next) continue;
     woken.add(w.leadId);
     wake++;
     marks.set(w.planId, LIBRARY_WAKE_WHY);
-    after.push({ planId: w.planId, leadId: w.leadId, file: next.file, town: settlementKey(w.sd.place?.city), tier: w.tier, kept: false, at: Date.now() });
+    after.push({ planId: w.planId, leadId: w.leadId, file: next.file, town: settlementKey(w.sd.place?.city), tier: w.tier, kept: false, at: Date.now(), sendable: w.sendable });
   }
   let marked = 0;
   if (!opts.dry) {
@@ -321,14 +361,19 @@ interface WaitingPlan {
   readonly leadId: string;
   readonly sd: SiteData;
   readonly tier: number;
+  readonly sendable: boolean;
 }
 
-/** The plans waiting for a library picture (inputs.baseHeroWait), in the order they get one: queue → page / chain → fresh, earlier first. */
+/**
+ * The plans waiting for a library picture (inputs.baseHeroWait), in the order they get one: a lead whose address may go out
+ * first (2027-01-01), then queue → page / chain → fresh, earlier first.
+ */
 async function waitingLibraryHeroPlans(): Promise<WaitingPlan[]> {
   const notes = sql.join([...CHAIN_WAIT_NOTES]);
   const chain = sql`(d.note in (${notes}) or d.note like ${QA_HOLD_PREFIX + "%"} or d.note like ${GATE_HOLD_PREFIX + "%"} or d.note like 'FŐKÉP:%' or d.note like 'SZOBÁK:%')`;
-  const rows = await sql<{ id: string; lead_id: string; sd: unknown; tier: number }>`
-    select a.id, a.lead_id, a.inputs->'siteData' as sd,
+  const sendable = await sendableLeadSql(sql.ref("a.lead_id"));
+  const rows = await sql<{ id: string; lead_id: string; sd: unknown; tier: number; sendable: boolean }>`
+    select a.id, a.lead_id, a.inputs->'siteData' as sd, ${sendable} as sendable,
       case when exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and d.status = 'queued') then 0
            when exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and d.status = 'held' and ${chain}) then 1 else 2 end as tier
     from mock_artifact a
@@ -336,8 +381,8 @@ async function waitingLibraryHeroPlans(): Promise<WaitingPlan[]> {
       and not (coalesce(a.inputs, '{}'::jsonb) ? 'barrenHero')
       and not exists (select 1 from outreach_dispatch s where s.lead_id = a.lead_id and s.status = 'sent')
       and exists (select 1 from outreach_dispatch d where d.lead_id = a.lead_id and (d.status = 'queued' or (d.status = 'held' and ${chain})))
-    order by 4, coalesce(to_timestamp((a.inputs->>'fileMtime')::numeric), a.generated_at), a.lead_id`.execute(db);
-  return rows.rows.filter((r) => r.sd && typeof r.sd === "object").map((r) => ({ planId: r.id, leadId: r.lead_id, sd: r.sd as SiteData, tier: Number(r.tier) }));
+    order by 4 desc, 5, coalesce(to_timestamp((a.inputs->>'fileMtime')::numeric), a.generated_at), a.lead_id`.execute(db);
+  return rows.rows.filter((r) => r.sd && typeof r.sd === "object").map((r) => ({ planId: r.id, leadId: r.lead_id, sd: r.sd as SiteData, tier: Number(r.tier), sendable: r.sendable !== false }));
 }
 
 /**
@@ -353,12 +398,17 @@ export async function libraryHeroWaitCounts(): Promise<Record<string, number>> {
   return Object.fromEntries(rows.rows.map((r) => [r.unit, Number(r.n)]));
 }
 
-/** One line of the supply breakdown: the unit, the reason, the island (the shore map's key, "" = the mainland) and the leads. */
+/**
+ * One line of the supply breakdown: the unit, the reason, the island (the shore map's key, "" = the mainland) and the leads;
+ * `sendable` = those of them whose address may go out now (sendableLeadSql, 2027-01-01 — the gatherer's first target: a picture
+ * there is a letter the warm-up box can send).
+ */
 export interface LibraryWaitRow {
   readonly unit: string;
   readonly why: string;
   readonly island: string;
   readonly n: number;
+  readonly sendable: number;
 }
 
 /**
@@ -367,30 +417,61 @@ export interface LibraryWaitRow {
  * „ban” (the only reason then was the ceiling / the refusal together).
  */
 export async function libraryHeroWaitBreakdown(): Promise<LibraryWaitRow[]> {
-  const rows = await sql<{ unit: string; why: string; island: string; n: number }>`select a.inputs->>'baseHeroWait' as unit,
+  const sendable = await sendableLeadSql(sql.ref("a.lead_id"));
+  const rows = await sql<{ unit: string; why: string; island: string; n: number; sendable: number }>`select a.inputs->>'baseHeroWait' as unit,
       coalesce(a.inputs->>'baseHeroWaitWhy', 'ban') as why, coalesce(a.inputs->>'baseHeroWaitIsland', '') as island,
-      count(distinct a.lead_id)::int as n from mock_artifact a
+      count(distinct a.lead_id)::int as n, count(distinct a.lead_id) filter (where ${sendable})::int as sendable from mock_artifact a
     where a.status <> 'rejected' and a.inputs->>'baseHeroWait' is not null
       and not exists (select 1 from outreach_dispatch s where s.lead_id = a.lead_id and s.status = 'sent')
-    group by 1, 2, 3 order by 4 desc, 1, 2, 3`.execute(db);
-  return rows.rows.map((r) => ({ unit: r.unit, why: r.why, island: r.island, n: Number(r.n) }));
+    group by 1, 2, 3 order by 5 desc, 4 desc, 1, 2, 3`.execute(db);
+  return rows.rows.map((r) => ({ unit: r.unit, why: r.why, island: r.island, n: Number(r.n), sendable: Number(r.sendable) }));
+}
+
+/** The sendable waiting leads per unit (the breakdown summed; most first). Pure. */
+export function sendableWaitByUnit(detail: readonly LibraryWaitRow[]): Record<string, number> {
+  const by = new Map<string, number>();
+  for (const r of detail) if (r.sendable > 0) by.set(r.unit, (by.get(r.unit) ?? 0) + r.sendable);
+  return Object.fromEntries([...by].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])));
+}
+
+/**
+ * The time of the log's last WHOLE line, or NaN. A line cut short (a firing killed mid-append — prod 12-26 07:34: the maintain
+ * unit ran out of memory inside the write) is passed over, never a reason to stop: before 2027-01-01 the JSON.parse threw on it,
+ * the caller's catch swallowed it, and the count was never written again (six days dark while 2 700 rows waited). Pure.
+ */
+export function lastLogAt(text: string): number {
+  const lines = text.split("\n");
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const l = lines[i]!.trim();
+    if (!l) continue;
+    try {
+      const at = Date.parse((JSON.parse(l) as { at?: string }).at ?? "");
+      if (Number.isFinite(at)) return at;
+    } catch {
+      // a torn line: look at the one before it
+    }
+  }
+  return NaN;
 }
 
 export const LIBRARY_WAIT_LOG = "out/library-hero-wait.jsonl";
 
 /** Append the hourly count (once an hour); returns the line written, or null when the last one is under an hour old. */
-export async function logLibraryHeroWaitHourly(file = LIBRARY_WAIT_LOG, now = new Date()): Promise<{ at: string; total: number; units: Record<string, number>; detail: LibraryWaitRow[] } | null> {
+export async function logLibraryHeroWaitHourly(file = LIBRARY_WAIT_LOG, now = new Date()): Promise<{ at: string; total: number; units: Record<string, number>; sendable: Record<string, number>; detail: LibraryWaitRow[] } | null> {
   const abs = path.resolve(process.cwd(), file);
+  let torn = false;
   if (existsSync(abs)) {
-    const last = readFileSync(abs, "utf8").trim().split("\n").pop();
-    const at = last ? Date.parse((JSON.parse(last) as { at?: string }).at ?? "") : NaN;
+    const text = readFileSync(abs, "utf8");
+    const at = lastLogAt(text);
     if (Number.isFinite(at) && now.getTime() - at < 55 * 60_000) return null;
+    // a torn last line ends without its newline: the new line starts on a line of its own
+    torn = text.length > 0 && !text.endsWith("\n");
   }
   const units = await libraryHeroWaitCounts();
   const detail = await libraryHeroWaitBreakdown().catch(() => [] as LibraryWaitRow[]);
-  const line = { at: now.toISOString(), total: Object.values(units).reduce((a, b) => a + b, 0), units, detail };
+  const line = { at: now.toISOString(), total: Object.values(units).reduce((a, b) => a + b, 0), units, sendable: sendableWaitByUnit(detail), detail };
   mkdirSync(path.dirname(abs), { recursive: true });
-  appendFileSync(abs, `${JSON.stringify(line)}\n`);
+  appendFileSync(abs, `${torn ? "\n" : ""}${JSON.stringify(line)}\n`);
   return line;
 }
 
@@ -400,12 +481,13 @@ export const TOWN_HERO_LIVE_MAX = 3;
 
 /**
  * THE TOWN PICTURES THIS LEAD'S PAGE MAY NOT OPEN ON (townHeroKey): the ones TOWN_HERO_LIVE_MAX other leads' live plans open on.
- * (Every lead of a town shares its set, so the library's „one lead per settlement” rule does not apply here.)
+ * (Every lead of a town shares its set, so the library's „one lead per settlement” rule does not apply here.) For a lead whose
+ * address may go out (`selfSendable`) a lead below the source floor holds no place (countsAgainst — 2027-01-01).
  */
-export function townHeroBan(uses: readonly LibraryHeroUse[], leadId: string, max = TOWN_HERO_LIVE_MAX): Set<string> {
+export function townHeroBan(uses: readonly LibraryHeroUse[], leadId: string, max = TOWN_HERO_LIVE_MAX, selfSendable = false): Set<string> {
   const leads = new Map<string, Set<string>>();
   for (const u of uses) {
-    if (u.leadId === leadId) continue;
+    if (u.leadId === leadId || !countsAgainst(u, selfSendable)) continue;
     (leads.get(u.file) ?? leads.set(u.file, new Set()).get(u.file)!).add(u.leadId);
   }
   return new Set([...leads].filter(([, ls]) => ls.size >= max).map(([f]) => f));

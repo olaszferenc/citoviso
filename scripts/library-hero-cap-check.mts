@@ -122,7 +122,7 @@ console.log("④ a bekötés");
   check("a render-kapu a gyorsítótár előtt bukatja az elutasított tárképes tervet", /ownerRefusedLibraryHeroes/.test(read("../src/outreach/mockRenderGate.ts")));
   check("a tulaj panelje a tárképet is mutatja (a jelölés megnevezi)", /baseHeroFile'`\.as\("baseHero"\)/.test(read("../src/outreach/fixMark.ts")));
   check("a tulaj élő Mehet-je áll (ADR-0549): a söprés nem jelöli", /if \(u\.kept\)/.test(cap));
-  check("a várakozók sorrendben kapják az új tárképet (sor → lap → friss, korábbi előbb; csak annyi, amennyi befér)", /order by 4, coalesce\(to_timestamp/.test(cap) && /after\.push\(/.test(cap) && /LIBRARY_WAKE_WHY/.test(cap));
+  check("a várakozók sorrendben kapják az új tárképet (küldhető forrás → sor → lap → friss, korábbi előbb; csak annyi, amennyi befér)", /order by 4 desc, 5, coalesce\(to_timestamp/.test(cap) && /after\.push\(/.test(cap) && /LIBRARY_WAKE_WHY/.test(cap));
   check("óránkénti várakozó-számláló tájegységenként (diszpécser → out/library-hero-wait.jsonl)", /logLibraryHeroWaitHourly\(\)/.test(read("./outreach-dispatch.mts")) && /55 \* 60_000/.test(cap));
   check("a szórás: a más élő terven nyitó kép a még nem használt mögé kerül", /libraryHeroUsed\(uses, leadId\)/.test(cap));
 }
@@ -146,8 +146,38 @@ console.log("⑤ a településkép plafonja (koordinátor 12-06, QA-3: Komiža �
   check("a lead a település KÖVETKEZŐ kiváló képét kapja, ha az övé a plafonon", shareTownSet(set, 0, 6, new Set([A])).hero?.pageUrl === B);
   check("minden kép a plafonon → nincs településkép (tájegységi tárkép, különben vár)", shareTownSet(set, 1, 6, new Set([A, B])).hero === null);
   check("plafon nélkül a régi szórás (slot szerint)", shareTownSet(set, 1).hero?.pageUrl === B);
-  check("a generátor olvasója a tiltással osztja (townHero → townHeroBan)", /townHeroBan\(uses, input\.leadId\)/.test(read("../src/generator/townHero.ts")));
+  check("a generátor olvasója a tiltással osztja (townHero → townHeroBan)", /townHeroBan\(uses, input\.leadId, TOWN_HERO_LIVE_MAX, await leadSendable\(input\.leadId\)\)/.test(read("../src/generator/townHero.ts")));
   check("a diszpécser a tárolt terveket is jelöli (markTownHeroPlans → barrenHero + townRepickDue)", /markTownHeroPlans\(\)/.test(read("./outreach-dispatch.mts")) && /barrenHero: why, townRepickDue: true/.test(read("../src/generator/baseHeroCap.ts")));
+}
+
+console.log("⑥ a küldhető forrású lead elöl (Production 2027-01-01: a .hu bemelegítő 0/20 — a sor 22 sora a forrás-padló alatt)");
+{
+  const { townHeroBan, libraryHeroBan, countsAgainst, lastLogAt, sendableWaitByUnit, logLibraryHeroWaitHourly: _l } = await import("../src/generator/baseHeroCap.js");
+  const F = "landscape-upland/landscape-upland-cc512c7070e.jpg";
+  const u = (leadId: string, town: string, tier: number, at: number, sendable: boolean, kept = false) => ({ planId: `p-${leadId}`, leadId, file: F, town, tier, kept, at, sendable });
+  // three queued leads below the floor hold the picture; a sendable chain lead competes
+  const over = libraryHeroOverCap([u("q1", "t1", 0, 1, false), u("q2", "t2", 0, 2, false), u("q3", "t3", 0, 3, false), u("s1", "t4", 1, 9, true)], 3);
+  check("plafon: a küldhető (lánc) lead megelőzi a forrás-padló alatti (sorban álló) leadet", !over.has("s1") && over.has("q3") && over.size === 1, [...over.keys()]);
+  const town = libraryHeroOverCap([u("q1", "t1", 0, 1, false), u("s1", "t1", 1, 9, true)], 3);
+  check("egy település helye is a küldhetőé", !town.has("s1") && town.has("q1"), [...town.keys()]);
+  const kept = libraryHeroOverCap([u("k1", "t1", 2, 9, false, true), u("s1", "t2", 1, 1, true), u("s2", "t3", 1, 2, true), u("s3", "t4", 1, 3, true)], 3);
+  check("a tulaj élő Mehet-je továbbra is első (akkor is, ha padló alatti)", !kept.has("k1") && kept.has("s3"), [...kept.keys()]);
+  const legacy = libraryHeroOverCap([{ planId: "p-x", leadId: "x", file: F, town: "t1", tier: 1, kept: false, at: 1 }, u("y", "t2", 1, 9, true)], 1);
+  check("jelölés nélküli (régi) használat küldhetőnek számít — a régi sorrend marad", legacy.has("y") && !legacy.has("x"), [...legacy.keys()]);
+  check("tiltás-oldal: padló alatti lead nem tart helyet a küldhető ellen, a Mehet igen", !countsAgainst({ kept: false, sendable: false }, true) && countsAgainst({ kept: true, sendable: false }, true) && countsAgainst({ kept: false, sendable: false }, false) && countsAgainst({ kept: false }, true));
+  const A = "https://commons.wikimedia.org/wiki/File:Siofok.jpg";
+  const tu = [1, 2, 3].map((i) => ({ planId: `p${i}`, leadId: `l${i}`, file: A, town: "siofok", tier: 0, kept: false, at: i, sendable: false }));
+  check("településkép: 3 padló alatti terv mellett a küldhető leadnek nyit, a padló alattinak nem", !townHeroBan(tu, "s", 3, true).has(A) && townHeroBan(tu, "n", 3, false).has(A) && townHeroBan(tu, "n").has(A));
+  const lib = await libraryHeroBan({ place: { city: "Nowhere" } } as never, "s", { uses: [1, 2, 3, 4, 5, 6].map((i) => ({ ...u(`q${i}`, `t${i}`, 0, i, false) })), refused: new Map(), sendable: true });
+  const libN = await libraryHeroBan({ place: { city: "Nowhere" } } as never, "n", { uses: [1, 2, 3, 4, 5, 6].map((i) => ({ ...u(`q${i}`, `t${i}`, 0, i, false) })), refused: new Map(), sendable: false });
+  check("tárkép: 6 padló alatti terv mellett a küldhetőnek nem tiltott, a padló alattinak igen", !lib.includes(F) && libN.includes(F), { lib, libN });
+  const dep = read("../src/generator/baseHeroCap.ts");
+  check("a küldhetőség a kiküldés saját forrás-rangja + a ház padlója (egy szabály)", /sourceRankSql\(leadId\)/.test(dep) && /SOURCE_MAX_RANK_SETTING/.test(dep) && /'\^-\?\[0-2\]\$'\), 2\)\)/.test(dep));
+  check("óránkénti számláló: a csonka utolsó sor nem állítja le (az előtte lévő ép sor számít)",
+    lastLogAt(`{"at":"2026-12-26T00:33:46.823Z"}\n{"at":"2026-12-26T07:3`) === Date.parse("2026-12-26T00:33:46.823Z") && Number.isNaN(lastLogAt("{\"at\":")) && Number.isNaN(lastLogAt("")));
+  check("a számláló új sora a csonka után saját sorban kezdődik", /\$\{torn \? "\\n" : ""\}/.test(dep));
+  const sw = sendableWaitByUnit([{ unit: "HU-balaton", why: "none", island: "", n: 10, sendable: 4 }, { unit: "HU-balaton", why: "cap", island: "", n: 3, sendable: 2 }, { unit: "HU-bukk", why: "none", island: "", n: 30, sendable: 0 }, { unit: "HU-matra", why: "none", island: "", n: 2, sendable: 7 }]);
+  check("küldhető várakozók tájegységenként, a legtöbb elöl (a gyűjtő első célja)", JSON.stringify(sw) === JSON.stringify({ "HU-matra": 7, "HU-balaton": 6 }), sw);
 }
 
 if (failures) {
