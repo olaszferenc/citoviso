@@ -1646,6 +1646,10 @@ function missingOf(refs: readonly string[], publicDir: string): string[] {
     return abs.startsWith(pub + path.sep) && !existsSync(abs);
   });
 }
+/** A copy of `s` that shares no memory with the string it was cut from (a substring / match keeps its parent alive). */
+export function detachedString(s: string): string {
+  return Buffer.from(s, "utf8").toString("utf8");
+}
 export function missingLocalAssets(mockAbs: string, mtime: number): string[] {
   const key = `${mockAbs}|${mtime}`;
   let refs = localAssetMemo.get(key);
@@ -1656,7 +1660,10 @@ export function missingLocalAssets(mockAbs: string, mtime: number): string[] {
     } catch {
       return [];
     }
-    refs = [...new Set(html.match(LOCAL_ASSET_RE) ?? [])];
+    // DETACHED COPIES, NOT MATCHES (Production 2027-01-01: the maintain unit died on the heap limit 421× since 12-30). A regex
+    // match is a V8 sliced string that keeps its whole page alive (a plan is ~370 KB, ~740 KB as a two-byte string), so this
+    // memo held every page of the re-gate walk: measured on prod, 2 500 pages kept 1 642 MB vs 23 MB with copies.
+    refs = [...new Set(html.match(LOCAL_ASSET_RE) ?? [])].map(detachedString);
     if (localAssetMemo.size > 5000) localAssetMemo.clear();
     localAssetMemo.set(key, refs);
   }
